@@ -1,0 +1,261 @@
+/**
+ * What the Host Server says about one Agent conversation, in the keyed items
+ * of a `conversation` subscription, as the phone holds it. The contract is
+ * the "Conversation Feed contract" of `.scratch/chat-view/spec.md`; the wire
+ * frames are pinned in `src/ssh/__fixtures__/host-server/7-conversation`.
+ */
+
+import { array, number, object, string } from '@/topics/json-shape';
+
+export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result';
+/** A user Entry that the app draws as a Marker. */
+export type EntryMeta = 'compact_summary' | 'interrupt';
+export type MarkerKind = 'compacted' | 'resumed' | 'aborted' | 'api_error';
+export type AgentStatus = 'working' | 'blocked' | 'done' | 'failed';
+
+/** The sub-agent that a `tool_call` Entry started. */
+export interface EntryThread {
+  id: string;
+  kind: string;
+  title: string;
+}
+
+/** One row of the Transcript. Its `index` never changes. Thinking never arrives. */
+export interface Entry {
+  index: number;
+  at: string | null;
+  role: EntryRole;
+  tool: string | null;
+  text: string;
+  /** The vendor call id that links a `tool_result` to its `tool_call`. */
+  call: string | null;
+  thread: EntryThread | null;
+  /** The full length of `text` in UTF-8 bytes when the Host clipped it. */
+  clipped: number | null;
+  meta: EntryMeta | null;
+  /** Which user turn the Entry belongs to. */
+  turn: number;
+}
+
+/** A line between Entries, with no index of its own. */
+export interface Marker {
+  before: number;
+  kind: MarkerKind;
+}
+
+/**
+ * Where the Pane's Agent stands. `agent` null: no Agent in the Pane now.
+ * `id` null: the Agent has no conversation yet. A new `id` means that every
+ * Entry held is of another conversation.
+ */
+export interface Head {
+  agent: string | null;
+  id: string | null;
+  count: number;
+  status: AgentStatus | null;
+  /** The ids of the open Approvals. */
+  approvals: string[];
+}
+
+export type ApprovalKind = 'tool' | 'question' | 'plan';
+export type OptionStyle = 'primary' | 'normal' | 'destructive';
+
+export interface ApprovalOption {
+  id: string;
+  label: string;
+  style: OptionStyle;
+  /** Opens a text field. */
+  takesText: boolean;
+  /** Needs a second tap. */
+  confirm: boolean;
+  /** Hands the Approval to the terminal. */
+  toTerminal: boolean;
+}
+
+export interface ApprovalQuestion {
+  id: string;
+  text: string;
+  options: ApprovalOption[];
+  multi: boolean;
+  other: boolean;
+}
+
+export interface Approval {
+  id: string;
+  kind: ApprovalKind;
+  title: string;
+  body: string;
+  call: string | null;
+  thread: EntryThread | null;
+  terminal: 'live' | 'blocked';
+  options: ApprovalOption[];
+  questions: ApprovalQuestion[];
+}
+
+export type ApprovalClosedBy = 'chat' | 'terminal' | 'timeout' | 'interrupt';
+
+/** One `item` of a conversation subscription. */
+export type ConversationItem =
+  | { kind: 'head'; head: Head }
+  | { kind: 'entry'; entry: Entry }
+  | { kind: 'marker'; marker: Marker }
+  | { kind: 'approval'; approval: Approval }
+  | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
+
+const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_result'];
+const METAS: readonly EntryMeta[] = ['compact_summary', 'interrupt'];
+const MARKER_KINDS: readonly MarkerKind[] = ['compacted', 'resumed', 'aborted', 'api_error'];
+const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'failed'];
+const APPROVAL_KINDS: readonly ApprovalKind[] = ['tool', 'question', 'plan'];
+const OPTION_STYLES: readonly OptionStyle[] = ['primary', 'normal', 'destructive'];
+const CLOSED_BY: readonly ApprovalClosedBy[] = ['chat', 'terminal', 'timeout', 'interrupt'];
+
+/** The member of `known` that `value` is, or null for a value a newer Host may send. */
+function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
+  return known.find((each) => each === value) ?? null;
+}
+
+function optionalString(value: unknown, at: string): string | null {
+  return value === undefined || value === null ? null : string(value, at);
+}
+
+function bool(value: unknown, at: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`${at}: expected a boolean`);
+  return value;
+}
+
+function parseThread(value: unknown, at: string): EntryThread | null {
+  if (value === undefined || value === null) return null;
+  const thread = object(value, at);
+  return { id: string(thread.id, `${at}.id`), kind: string(thread.kind, `${at}.kind`), title: string(thread.title, `${at}.title`) };
+}
+
+/**
+ * One Entry. Throws with the path of the first wrong field. An unknown `role`
+ * gives null, so that a newer Host's new kind of row shows as no row.
+ */
+export function parseEntry(value: unknown, at = 'entry'): Entry | null {
+  const entry = object(value, at);
+  const role = oneOf(ROLES, entry.role);
+  const index = number(entry.index, `${at}.index`);
+  if (role === null) {
+    string(entry.role, `${at}.role`);
+    return null;
+  }
+  return {
+    index,
+    at: optionalString(entry.at, `${at}.at`),
+    role,
+    tool: optionalString(entry.tool, `${at}.tool`),
+    text: string(entry.text, `${at}.text`),
+    call: optionalString(entry.call, `${at}.call`),
+    thread: parseThread(entry.thread, `${at}.thread`),
+    clipped: entry.clipped === undefined || entry.clipped === null ? null : number(entry.clipped, `${at}.clipped`),
+    meta: oneOf(METAS, entry.meta),
+    turn: number(entry.turn, `${at}.turn`),
+  };
+}
+
+/** The `entries` of a `conversation_entries` answer, in the order sent. Unknown roles are left out. */
+export function parseEntries(json: unknown): Entry[] {
+  const entries = array(object(json, 'answer').entries, 'entries');
+  return entries.flatMap((value, i) => parseEntry(value, `entries[${i}]`) ?? []);
+}
+
+function parseMarker(value: unknown): Marker | null {
+  const marker = object(value, 'marker');
+  const before = number(marker.before, 'marker.before');
+  const kind = oneOf(MARKER_KINDS, marker.kind);
+  if (kind === null) {
+    string(marker.kind, 'marker.kind');
+    return null;
+  }
+  return { before, kind };
+}
+
+function parseHead(value: unknown): Head {
+  const head = object(value, 'head');
+  const status = head.status === null ? null : string(head.status, 'head.status');
+  return {
+    agent: head.agent === null ? null : string(head.agent, 'head.agent'),
+    id: head.id === null ? null : string(head.id, 'head.id'),
+    count: number(head.count, 'head.count'),
+    status: oneOf(STATUSES, status),
+    approvals: array(head.approvals, 'head.approvals').map((id, i) => string(id, `head.approvals[${i}]`)),
+  };
+}
+
+function parseOption(value: unknown, at: string): ApprovalOption {
+  const option = object(value, at);
+  return {
+    id: string(option.id, `${at}.id`),
+    label: string(option.label, `${at}.label`),
+    style: oneOf(OPTION_STYLES, option.style) ?? 'normal',
+    takesText: bool(option.takes_text, `${at}.takes_text`),
+    confirm: bool(option.confirm, `${at}.confirm`),
+    toTerminal: bool(option.to_terminal, `${at}.to_terminal`),
+  };
+}
+
+function parseOptions(value: unknown, at: string): ApprovalOption[] {
+  return array(value, at).map((option, i) => parseOption(option, `${at}[${i}]`));
+}
+
+function parseApproval(value: unknown): Approval | null {
+  const approval = object(value, 'approval');
+  const kind = oneOf(APPROVAL_KINDS, approval.kind);
+  if (kind === null) {
+    string(approval.kind, 'approval.kind');
+    return null;
+  }
+  const terminal = string(approval.terminal, 'approval.terminal');
+  return {
+    id: string(approval.id, 'approval.id'),
+    kind,
+    title: string(approval.title, 'approval.title'),
+    body: string(approval.body, 'approval.body'),
+    call: optionalString(approval.call, 'approval.call'),
+    thread: parseThread(approval.thread, 'approval.thread'),
+    terminal: terminal === 'blocked' ? 'blocked' : 'live',
+    options: parseOptions(approval.options, 'approval.options'),
+    questions: array(approval.questions, 'approval.questions').map((value, i) => {
+      const at = `approval.questions[${i}]`;
+      const question = object(value, at);
+      return {
+        id: string(question.id, `${at}.id`),
+        text: string(question.text, `${at}.text`),
+        options: parseOptions(question.options, `${at}.options`),
+        multi: bool(question.multi, `${at}.multi`),
+        other: bool(question.other, `${at}.other`),
+      };
+    }),
+  };
+}
+
+/**
+ * Parses one `item` once, at the boundary. Throws with the path of the first
+ * wrong field of a known item. An item, role, marker kind or Approval kind
+ * that this phone does not know gives null and never throws, because a newer
+ * Host may send one.
+ */
+export function parseConversationItem(json: unknown): ConversationItem | null {
+  const item = object(json, 'item');
+  if ('head' in item) return { kind: 'head', head: parseHead(item.head) };
+  if ('entry' in item) {
+    const entry = parseEntry(item.entry);
+    return entry && { kind: 'entry', entry };
+  }
+  if ('marker' in item) {
+    const marker = parseMarker(item.marker);
+    return marker && { kind: 'marker', marker };
+  }
+  if ('approval' in item) {
+    const approval = parseApproval(item.approval);
+    return approval && { kind: 'approval', approval };
+  }
+  if ('approval_closed' in item) {
+    const closed = object(item.approval_closed, 'approval_closed');
+    return { kind: 'approval_closed', id: string(closed.id, 'approval_closed.id'), by: oneOf(CLOSED_BY, closed.by) };
+  }
+  return null;
+}
