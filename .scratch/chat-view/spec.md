@@ -103,14 +103,14 @@ Entry  { index, at?, role: user|assistant|tool_call|tool_result, tool?, text,
          clipped?     // full length in UTF-8 bytes when text was clipped; cut on a character boundary
          meta?        // compact_summary | interrupt: a user Entry that the app draws as a Marker
          turn }       // which user turn the Entry belongs to
-Marker { before, kind: compacted|resumed|aborted|apiError }   // between Entries, no index
+Marker { before, kind: compacted|resumed|aborted|api_error }   // between Entries, no index; wire values are snake_case (desktop ADR 0085)
 ```
 
 Thinking stays out. Image placeholders are not in the first version.
 
 ### Subscription
 
-- Client → `subscribe {conversation: {pane: "%65", after: <index>|null, have: <conversation id>|null, watch: true|false}}`, or `{thread: {id, kind, parent}, after, have}` for a sub-agent's conversation.
+- Client → `subscribe {conversation: {pane: "%65", after: <index>|null, have: <conversation id>|null, watch: true|false}}`, or `subscribe {conversation: {thread: {id, kind, parent}, after, have, watch}}` for a sub-agent's conversation (`parent`: the parent conversation id; one key, so one capability check). `after` counts only when `have` is the current id. A `head` with a smaller `count` than the client holds means the Transcript got shorter: drop every Entry at `count` and above.
   - `after: null` = open: the server sends the last N Entries (N = 200).
   - `after` more than N behind the end: the server sends the last N only; the client loads the gap by scrolling up.
   - `have` differs from the current conversation id (`/clear`, resume): the server sends the new `head`, and `after` is ignored.
