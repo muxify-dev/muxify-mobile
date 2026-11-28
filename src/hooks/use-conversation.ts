@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { statusBeganAt } from '@/chat/chat-rows';
 import type { ConversationState } from '@/chat/conversation-store';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -9,16 +10,44 @@ import { appConnections } from '@/tmux/ssh-connection';
 
 const say = speakingAs(deviceLog(), 'chat');
 
-/** What a screen knows of a Pane's conversation: `waiting` until the Host says anything. */
-export type PaneConversation = ConversationFeedState | { kind: 'waiting' };
+/**
+ * What a screen knows of a Pane's conversation: `waiting` until the Host says
+ * anything. `statusSince` is when the Status began, as far as the phone can
+ * tell: the moment it saw the Status change, or on first sight what the
+ * Entries say.
+ */
+export type PaneConversation =
+  | Exclude<ConversationFeedState, { kind: 'following' }>
+  | { kind: 'following'; conversation: ConversationState; statusSince: number }
+  | { kind: 'waiting' };
+
+interface Held {
+  conversation: ConversationState;
+  statusSince: number;
+}
 
 /**
  * What the phone held of each Pane's conversation when it last followed it,
  * for the process. The feed after it asks only for what came since, so a
  * Pane Swipe back or a switch of view costs no second copy of the Entries.
  */
-const held = new Map<string, ConversationState>();
+const held = new Map<string, Held>();
 const paneKey = (hostId: string, paneId: string) => `${hostId}\u0000${paneId}`;
+
+/** What `conversation` adds to what was held: the same Status of the same conversation keeps its time. */
+function holdOf(previous: Held | undefined, conversation: ConversationState): Held {
+  const now = Date.now();
+  const sameStatus = previous !== undefined && previous.conversation.id === conversation.id && previous.conversation.status === conversation.status;
+  if (sameStatus) return { conversation, statusSince: previous.statusSince };
+  const sameConversation = previous !== undefined && previous.conversation.id === conversation.id;
+  return { conversation, statusSince: sameConversation ? now : statusBeganAt(conversation, now) };
+}
+
+/** Whether the phone already knows an Agent runs in the Pane, from the head it held. */
+export function agentKnownIn(hostId: string | undefined, paneId: string | null): boolean {
+  if (hostId === undefined || paneId === null) return false;
+  return (held.get(paneKey(hostId, paneId))?.conversation.agent ?? null) !== null;
+}
 
 /** The Host Server of the Host's open Connection. It changes when a Connection ends and a new one starts. */
 function useHostServer(hostId: string | undefined): HostServer | null {
@@ -40,7 +69,7 @@ function useHostServer(hostId: string | undefined): HostServer | null {
 export function useConversation(hostId: string | undefined, paneId: string | null, options: { active: boolean; watch: boolean }): PaneConversation {
   const server = useHostServer(hostId);
   const key = hostId !== undefined && paneId !== null ? paneKey(hostId, paneId) : null;
-  const [reported, setReported] = useState<{ key: string; feed: ConversationFeedState } | null>(null);
+  const [reported, setReported] = useState<{ key: string; feed: PaneConversation } | null>(null);
   const { active, watch } = options;
 
   useEffect(() => {
@@ -51,11 +80,16 @@ export function useConversation(hostId: string | undefined, paneId: string | nul
         target: { pane: paneId },
         watch,
         lifecycle: (listener) => appConnections().subscribeLifecycle(listener),
-        resume: held.get(key),
+        resume: held.get(key)?.conversation,
       },
       (feed) => {
-        if (feed.kind === 'following') held.set(key, feed.conversation);
-        setReported({ key, feed });
+        if (feed.kind !== 'following') {
+          setReported({ key, feed });
+          return;
+        }
+        const next = holdOf(held.get(key), feed.conversation);
+        held.set(key, next);
+        setReported({ key, feed: { kind: 'following', ...next } });
       },
       (line) => say(`${paneId}: ${line}`),
     );
@@ -63,7 +97,7 @@ export function useConversation(hostId: string | undefined, paneId: string | nul
 
   if (key !== null && reported?.key === key) return reported.feed;
   const kept = key === null ? undefined : held.get(key);
-  return kept ? { kind: 'following', conversation: kept } : { kind: 'waiting' };
+  return kept ? { kind: 'following', ...kept } : { kind: 'waiting' };
 }
 
 /** Whether the Pane's feed says an Agent runs in it. */

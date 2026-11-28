@@ -6,6 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
 import type { Appearance, TerminalPalette } from '@/constants/app-theme';
+import type { PaneView } from '@/chat/chat-view-choice';
 import { optionGroups } from '@/lib/options-table';
 
 /** What the header says the screen is showing. */
@@ -47,6 +48,12 @@ export interface TerminalHeaderProps {
   chrome: Appearance | null;
   onTitle: () => void;
   options: OptionsItem[];
+  /**
+   * The view the active Pane shows, or null when no Agent runs in it: with no
+   * Agent there is nothing to switch to, so the Header has no icon.
+   */
+  view?: PaneView | null;
+  onSwitchView?: () => void;
   /** The content area: it starts below the Header. */
   children: ReactNode;
 }
@@ -58,6 +65,8 @@ export function TerminalHeader({
   chrome,
   onTitle,
   options,
+  view = null,
+  onSwitchView,
   children,
 }: TerminalHeaderProps) {
   return (
@@ -65,6 +74,14 @@ export function TerminalHeader({
       <Stack.Screen options={{ headerTintColor: chrome ? chrome.toolbarTint : terminal.foreground }} />
       <HeaderTitleButton title={title} colors={terminal} onTitle={onTitle} />
       <Stack.Toolbar placement="right">
+        {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
+        {view === null ? null : (
+          <Stack.Toolbar.Button
+            icon={view === 'chat' ? 'apple.terminal' : 'bubble.left'}
+            accessibilityLabel={view === 'chat' ? 'Terminal View' : 'Chat View'}
+            onPress={onSwitchView}
+          />
+        )}
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Options">
           <Stack.Toolbar.Label>Options</Stack.Toolbar.Label>
           {renderOptions(options)}

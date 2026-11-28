@@ -76,6 +76,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     refreshTopology: () => {},
     refreshTopic: () => {},
     terminalFocused: () => () => {},
+    chatViewShown: () => {},
     movedIntoTopic: () => {},
     showTopic: () => () => {},
     reconnect: () => {

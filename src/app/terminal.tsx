@@ -21,6 +21,7 @@ import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
+import { ChatView } from '@/components/chat-view';
 import { EdgeGrip } from '@/components/edge-grip';
 import { LayoutMap } from '@/components/layout-map';
 import { OptionsSheet } from '@/components/options-sheet';
@@ -46,6 +47,7 @@ import { actionLabel, coverOf, type Cover, type CoverAction } from '@/domain/cov
 import { keyboardPlan } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
+import { usePaneView } from '@/hooks/use-pane-view';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -75,6 +77,7 @@ import {
   type Modifiers,
 } from '@/lib/modifier-keys';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
+import { chatViewOption } from '@/lib/chat-view-option';
 import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
@@ -287,9 +290,18 @@ export default function TerminalScreen() {
     setScreenFocused(true);
     return () => setScreenFocused(false);
   }, []));
+  /**
+   * The active Pane's view: the Chat View where an Agent runs in it (and the
+   * user has not chosen the Terminal View), else the Terminal View.
+   */
+  const paneView = usePaneView(hostId, activePaneId || null, screenFocused);
+  const { chatShown } = paneView;
   const sheetOpen = picker.open || chooser.sheet.isPresented || optionsOpen;
-  /** The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches. */
-  const inputElsewhere = composerOpen || selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused;
+  /**
+   * The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches.
+   * The Chat View holds input as a sheet does (ADR 0039).
+   */
+  const inputElsewhere = composerOpen || selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused || chatShown;
   /**
    * Every keyboard decision of this screen, made once from what iOS says, what
    * the user wants and what is open here. Nothing below decides one itself.
@@ -356,6 +368,15 @@ export default function TerminalScreen() {
     if (windowArea.width > 0 && windowArea.height > 0) attach?.containerLaidOut(windowArea);
   }, [attach, windowArea]);
 
+  const switchView = useCallback(() => {
+    say(`view: ${paneView.view === 'chat' ? 'Terminal View' : 'Chat View'}`);
+    paneView.switchView();
+  }, [paneView]);
+  const chooseView = useCallback((next: 'chat' | 'terminal') => {
+    say(`view: ${next === 'chat' ? 'Chat View' : 'Terminal View'}`);
+    paneView.choose(next);
+  }, [paneView]);
+
   /**
    * The Pane follows the finger only where it is the one Pane on screen and
    * there is another to go to. See usePaneSwipe.
@@ -364,7 +385,8 @@ export default function TerminalScreen() {
     attach,
     panes: topology?.panes ?? [],
     activePaneId,
-    follows: spansWindow && (topology?.panes.length ?? 0) > 1,
+    // The Chat View fills the area as a zoomed Pane does, so it follows the finger in a split Window too.
+    follows: (spansWindow || chatShown) && (topology?.panes.length ?? 0) > 1,
     width: windowArea.width,
     // The Surface refuses the pan itself. This is for the other Panes of a
     // split, which are not under the Selection Layer.
@@ -612,6 +634,17 @@ export default function TerminalScreen() {
     say('keyboard: blur');
     for (const surface of surfaces.current.values()) surface.blur();
   }, [targetKind, targetPaneId, hasActiveSlot]);
+  // The Chat View holds input as a sheet does (ADR 0039), and the keyboard goes down: no Surface keeps it.
+  // The Keyboard Intent stays, so the Terminal View brings the keyboard back if it was up.
+  useEffect(() => {
+    if (!chatShown) return;
+    for (const surface of surfaces.current.values()) surface.blur();
+  }, [chatShown]);
+  // Unread on visit: the Chat View shows the active Pane alone.
+  useEffect(() => {
+    attach?.chatViewShown(chatShown);
+    return () => attach?.chatViewShown(false);
+  }, [attach, chatShown]);
   const mouseGrid = activeSlot
     ? activeSlot.fillsWindow
       ? visibleGrid
@@ -1022,9 +1055,10 @@ export default function TerminalScreen() {
     'pane-down': () => attach.selectPaneToward('down'),
     'pane-up': () => attach.selectPaneToward('up'),
     'pane-right': () => attach.selectPaneToward('right'),
+    'switch-view': paneView.view === null ? undefined : switchView,
     // ⌘C is the system's Copy wherever a text has the keys.
     'copy-pane': inputElsewhere ? undefined : paneActions['copy-pane'],
-  } : {}, [attach, openGoTo, paneActions, inputElsewhere]);
+  } : {}, [attach, openGoTo, paneActions, inputElsewhere, paneView.view, switchView]);
   useScreenKeyboardShortcuts(shortcutHandlers);
 
   const quickActions = useMemo(() => {
@@ -1129,6 +1163,7 @@ export default function TerminalScreen() {
           attach?.setZoom(on);
         },
       },
+      ...chatViewOption(paneView.view, chooseView),
       action(
         'new-window',
         'New Window',
@@ -1185,6 +1220,8 @@ export default function TerminalScreen() {
     toggleKeyboard,
     activePaneId,
     state?.zoomed,
+    paneView.view,
+    chooseView,
     attach,
     open,
     runVerb,
@@ -1212,9 +1249,29 @@ export default function TerminalScreen() {
     'split-down': optionRun(options, 'split-down'),
     'new-window': optionRun(options, 'new-window'),
     'zoom-pane': optionRun(options, 'zoom'),
+    'chat-view': optionRun(options, 'chat-view'),
     paste: open && !composerOpen ? () => pickQuickAction('paste') : undefined,
     'copy-pane': optionRun(options, 'copy-pane'),
   };
+
+  /**
+   * The Chat View that the layer over the Surfaces draws, if any. It stays
+   * mounted, unseen, once shown, so that the switch back to it is at once and
+   * keeps its place. A Pane Swipe keeps the Pane it leaves in its Chat View
+   * until it is off the screen, because the Chat View is what slides out.
+   */
+  const chatKey = `${hostId}\u0000${activePaneId}`;
+  const feed = paneView.feed.kind === 'following' ? paneView.feed : null;
+  const [chatMountedFor, setChatMountedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (chatShown) setChatMountedFor(chatKey);
+  }, [chatShown, chatKey]);
+  const liveChat = feed && (chatShown || chatMountedFor === chatKey)
+    ? { key: chatKey, conversation: feed.conversation, statusSince: feed.statusSince, shown: chatShown }
+    : null;
+  const [lastLiveChat, setLastLiveChat] = useState(liveChat);
+  if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
+  const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1235,7 +1292,9 @@ export default function TerminalScreen() {
       terminal={terminal}
       chrome={cover.kind === 'connection-screen' ? chrome : null}
       onTitle={openTitleSheet}
-      options={options}>
+      options={options}
+      view={paneView.view}
+      onSwitchView={switchView}>
       <View
         ref={rootView}
         onLayout={() => rootView.current?.measureInWindow((x, y, width, height) => {
@@ -1297,7 +1356,9 @@ export default function TerminalScreen() {
 
           <TrackpadScroll
             style={StyleSheet.absoluteFill}
-            enabled={canType && screenFocused && !composerOpen && !sheetOpen}
+            enabled={canType && screenFocused && !composerOpen && !sheetOpen && !chatShown}
+            accessibilityElementsHidden={chatShown}
+            importantForAccessibility={chatShown ? 'no-hide-descendants' : 'auto'}
             context={trackpadContext}
             targets={trackpadTargets}
             scrollSpeed={SCROLL_SPEED}
@@ -1343,7 +1404,7 @@ export default function TerminalScreen() {
                 Layer's then, which is under this one. Not before the press
                 that began it lifts: its finger is this layer's touch, and the
                 selection follows it. */}
-            {state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
+            {!chatShown && state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
               <MouseLayer
                 box={activeSlot.box}
                 grid={mouseGrid}
@@ -1368,7 +1429,21 @@ export default function TerminalScreen() {
 
           </TrackpadScroll>
 
-          {state?.scrolled ? (
+          {chatLayer ? (
+            <ChatView
+              key={chatLayer.key}
+              scrollKey={chatLayer.key}
+              conversation={chatLayer.conversation}
+              statusSince={chatLayer.statusSince}
+              palette={terminal}
+              appearance={appearance}
+              swipe={swipe}
+              width={containerSize.width}
+              shown={chatLayer.shown}
+            />
+          ) : null}
+
+          {state?.scrolled && !chatShown ? (
             <>
               <ScrollRail
                 position={state.scrolled}
@@ -1392,7 +1467,7 @@ export default function TerminalScreen() {
           ) : null}
 
           {/* Last, so it is over the mouse layer and a tap on it is the map's. */}
-          {!hidePanesPicker && (state?.topology.panes.length ?? 0) > 1 ? (
+          {!hidePanesPicker && !chatShown && (state?.topology.panes.length ?? 0) > 1 ? (
             <LayoutMap
               panes={state?.topology.panes ?? []}
               appearance={appearance}
@@ -1407,7 +1482,7 @@ export default function TerminalScreen() {
           <EdgeGrip
             enabled={open && !selecting && !sheetOpen}
             actions={gripActions}
-            titles={composerOpen ? { compose: 'Close composer' } : undefined}
+            titles={{ ...(composerOpen ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
             onFanChange={setFanOpen}
             {...switcher.grip}
             swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
@@ -1467,7 +1542,7 @@ export default function TerminalScreen() {
             }}
           />
         ) : null}
-        {plan.keyRow ? <KeyRow
+        {plan.keyRow && !chatShown ? <KeyRow
           key={JSON.stringify([hostId, sessionName, activePaneId])}
           quickActions={quickActions}
           onQuickAction={pickQuickAction}
@@ -2299,6 +2374,13 @@ function confirmRunLines(): Promise<boolean> {
       { onDismiss: () => resolve(false) },
     );
   });
+}
+
+interface ChatLayer { key: string; conversation: unknown; statusSince: number; shown: boolean }
+
+function sameChat(a: ChatLayer | null, b: ChatLayer | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.key === b.key && a.conversation === b.conversation && a.statusSince === b.statusSince && a.shown === b.shown;
 }
 
 function plural(count: number, word: string): string {
