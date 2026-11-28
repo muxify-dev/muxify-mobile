@@ -1,0 +1,276 @@
+#!/bin/bash
+#
+# The read-only Chat View in the Surface's place, against a sandboxed Muxify on
+# this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
+# `conversation` capability (desktop 01, 02 and 03):
+#
+#   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
+#     ios-sim run iphone -- bash e2e/chat-view.sh
+#
+# Topic Ship has one Session. Its Window 0 has two Panes: Pane A runs the fake
+# `claude` with a copy of the Claude Code fixture Transcript (e2e/lib/transcript.sh),
+# and Pane B runs the shell.
+#
+#   1  Ship opens in the Chat View: the last fixture text is on screen and the
+#      Header offers the Terminal View
+#   2  a user line and an assistant line that the suite appends show within 3 s,
+#      and the view stays at the bottom
+#   3  scrolled up, three more lines raise "↓ 3 new", and a tap on it brings the
+#      last line on screen
+#   4  the Header icon shows the Terminal View at once, with no Connection
+#      Screen, and back shows the chat at the same place
+#   5  the Options toggle and the Grip action each switch the view
+#   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon,
+#      and one right shows Pane A in its Chat View
+#   7  with Pane A done and Unread on the Mac, opening Ship makes it read
+#
+# With `--no-conversation` it runs only the last check, which wants a Host CLI
+# without `conversation` (the one in /Applications/Muxify.app, run as a separate
+# process and never the app itself): Pane A opens in the Terminal View with no icon.
+#
+# ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
+#
+# MUXIFY_E2E_TRACE=<folder> records the first two steps with Instruments (Time
+# Profiler and Hangs, as ADR 0041 measured) into <folder>/open.trace.
+
+[ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
+
+set -uo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/lib/transcript.sh"
+
+APP=dev.muxify.app
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
+DEVICE_ARGS=()
+[ -z "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-}}" ] || DEVICE_ARGS=(--udid "${MUXIFY_E2E_DEVICE:-$SIMULATOR_UDID}")
+SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
+NO_CONVERSATION=0
+[ "${1:-}" != --no-conversation ] || NO_CONVERSATION=1
+
+fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+
+case "$(tmux display-message -p '#{socket_path}')" in
+  "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
+  *) echo "tmux is not the sandbox's server"; exit 1 ;;
+esac
+
+# Writes the whole screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
+snap() {
+  for _ in $(seq 10); do
+    agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null \
+      && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# Every text and label on the last snapshot, one a line.
+texts() {
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    for key in ("label", "text", "value"):
+        if n.get(key):
+            print(n[key])
+PY
+}
+shows() { snap && texts | grep -qF -- "$1"; }
+exists() { agent-device is exists "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
+
+# Waits up to $2 seconds (10 by default) for the shell test $1 to hold.
+until_true() {
+  local n=$(( ${2:-10} * 4 ))
+  for _ in $(seq "$n"); do
+    eval "$1" && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+mac_mark() {
+  muxify environment show --json | python3 -c '
+import json, sys
+e = json.load(sys.stdin)
+u = e["unpinned"]
+cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
+print(next((c.get("mark") or "none") for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1]))' "$1"
+}
+agent_mark() {
+  muxify environment show --json | python3 -c '
+import json, sys
+e = json.load(sys.stdin)
+u = e["unpinned"]
+cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
+card = next(c for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1])
+print(next((s.get("mark") or "none") for s in e["sessions"] if s["id"] == card["sessions"][0]))' "$1"
+}
+
+# Home to Ship's Terminal Screen.
+open_ship() {
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
+  agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+  agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topics on the Host Screen"
+  trace_start
+  agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+}
+
+TRACE_PID=
+# Instruments on the app, from here until the end of the second step (20 s).
+trace_start() {
+  [ -n "${MUXIFY_E2E_TRACE:-}" ] || return 0
+  mkdir -p "$MUXIFY_E2E_TRACE"
+  rm -rf "$MUXIFY_E2E_TRACE/open.trace"
+  xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$APP" \
+    --time-limit 20s --output "$MUXIFY_E2E_TRACE/open.trace" >"$MUXIFY_E2E_TRACE/open.log" 2>&1 &
+  TRACE_PID=$!
+  sleep 3
+}
+trace_stop() { [ -z "$TRACE_PID" ] || { wait "$TRACE_PID" 2>/dev/null; TRACE_PID=; }; }
+
+# A one-finger drag: where it starts, how far it goes, how long.
+drag() { agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; sleep 1.5; }
+
+# The active Pane's index and the Window's Zoom, as `index zoomed`.
+window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
+
+# The Grip's centre on screen, as `x y`.
+grip_centre() {
+  snap && python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or n.get("frame") or {}
+    if n.get("label") == "Grip actions" and r.get("width", 0) < 100:
+        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break
+PY
+}
+
+# Holds the Grip and slides to the slot at $1 degrees (120 is the first slot), 120 points out, and lifts there.
+slide_to_slot() {
+  local gx gy x y
+  read -r gx gy <<<"$(grip_centre)"
+  [ -n "${gx:-}" ] || fail "the Grip is not in the accessibility tree"
+  read -r x y <<<"$(python3 -c "
+import math
+a = math.radians($1)
+print(int($gx + 120 * math.cos(a)), int($gy - 120 * math.sin(a)))")"
+  agent-device gesture pan "$gx" "$gy" "$((x - gx))" "$((y - gy))" 2400 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  sleep 1.5
+}
+
+# The app's Settings for this run: the Board tab, and Chat View in the first slot of the Grip.
+python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+settings = json.load(open(path))
+settings.pop("hostScreenTabs", None)
+settings["gripActions"] = ["chat-view", "compose", "options"]
+json.dump(settings, open(path, "w"))
+PY
+
+seed_ship || fail "could not seed Ship"
+TEXT=$(last_assistant_text)
+
+if [ "$NO_CONVERSATION" = 1 ]; then
+  echo "== a Host CLI without conversation"
+  open_ship
+  agent-device wait 'id="topic-title"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Ship did not attach"
+  sleep 4
+  exists 'id="chat-view"' && fail "the Chat View shows with no conversation feed"
+  exists 'label="Terminal View"' && fail "a Header icon shows with no conversation feed"
+  exists 'label="Chat View"' && fail "a Header icon shows with no conversation feed"
+  exists 'role="text-view" editable=true' || fail "the Terminal View is not there"
+  echo "ok: Pane A opens in the Terminal View with no icon"
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  echo "PASS"
+  exit 0
+fi
+
+[ -n "$TEXT" ] || fail "the Host reads no assistant Entry from the Transcript"
+tmux select-pane -t "$PANE_A"
+
+echo "== 1  Ship opens in the Chat View"
+open_ship
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View"
+until_true 'shows "$TEXT"' 10 || fail "the last assistant text '$TEXT' is not on screen"
+exists 'label="Terminal View"' || fail "the Header has no Terminal View icon"
+echo "ok: the Chat View shows '$TEXT', and the Header offers the Terminal View"
+
+echo "== 2  appended lines come in at the bottom"
+append_user "SUITE-USER-ONE"
+append_assistant "SUITE-ASSISTANT-ONE"
+until_true 'shows SUITE-USER-ONE && shows SUITE-ASSISTANT-ONE' 3 || fail "the two appended rows did not show within 3 s"
+exists 'label="1 new"' && fail "the view says '1 new' at the bottom"
+echo "ok: both rows within 3 s, and the view is at the bottom"
+trace_stop
+
+echo "== 3  scrolled up, new lines raise the pill"
+for line in 1 2 3; do append_assistant "SUITE-FILL-$line $(printf 'x%.0s' $(seq 80))"; done
+sleep 1
+drag 200 250 0 500 400
+drag 200 250 0 500 400
+until_true 'exists "id=\"chat-view\""' 3
+append_assistant "SUITE-LATE-1"
+append_assistant "SUITE-LATE-2"
+append_assistant "SUITE-LATE-3"
+agent-device wait 'label="3 new"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no '3 new' pill after three lines while scrolled up"
+agent-device press 'label="3 new"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true 'shows SUITE-LATE-3' 5 || fail "the pill did not bring the last row on screen"
+exists 'label="3 new"' && fail "the pill stays after the tap"
+echo "ok: '3 new' showed, and the tap brought SUITE-LATE-3 on screen"
+
+echo "== 4  the Header icon switches to the Terminal View and back"
+drag 200 250 0 500 400
+snap; BEFORE=$(texts | grep -c "SUITE-" || true); FIRST_SEEN=$(texts | grep "SUITE-" | head -1)
+agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
+snap
+texts | grep -qF "Connecting" && fail "a Connection Screen shows after the switch"
+exists 'role="text-view" editable=true' || fail "the Surface is not there in the Terminal View"
+texts | grep -q "SUITE-" && fail "the Chat View's rows still show in the Terminal View"
+agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View again"
+snap
+[ "$(texts | grep "SUITE-" | head -1)" = "$FIRST_SEEN" ] || fail "the chat is not at the same place: '$FIRST_SEEN' was first, now '$(texts | grep "SUITE-" | head -1)'"
+echo "ok: the Terminal View at once, and the chat back at the same place"
+
+echo "== 5  the Options toggle and the Grip action switch the view"
+agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Chat View"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Chat View toggle"
+agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Chat View" hittable=true' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true '! exists "id=\"chat-view\""' 5 || fail "the Options toggle did not switch to the Terminal View"
+exists 'label="Chat View"' || fail "the Header does not offer the Chat View after the toggle"
+slide_to_slot 120
+until_true 'exists "id=\"chat-view\""' 5 || fail "the Grip action did not switch back to the Chat View"
+exists 'label="Terminal View"' || fail "the Header does not offer the Terminal View after the Grip action"
+echo "ok: the Options toggle went to the Terminal View, and the Grip action came back"
+
+echo "== 6  Pane Swipe"
+drag 320 400 -220 0
+until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
+sleep 1
+exists 'id="chat-view"' && fail "Pane B shows a Chat View"
+exists 'label="Terminal View"' && fail "Pane B has a view icon"
+exists 'label="Chat View"' && fail "Pane B has a view icon"
+drag 80 400 220 0
+until_true '[ "$(window_now)" = "0 1" ]' 5 || fail "a swipe right did not reach Pane A: $(window_now)"
+until_true 'exists "id=\"chat-view\""' 5 || fail "Pane A does not show its Chat View"
+exists 'label="Terminal View"' || fail "Pane A's Header has no Terminal View icon"
+echo "ok: Pane B in its Terminal View with no icon, and Pane A back in its Chat View"
+
+echo "== 7  Unread on visit"
+agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+tmux set -p -t "$PANE_A" @muxify_agent_status done
+muxify topic mark-unread --topic "$SHIP" --json >/dev/null || fail "no Unread"
+muxify topic mark-read --topic-only --topic "$SHIP" --json >/dev/null || fail "could not clear the Topic's own Unread"
+until_true '[ "$(agent_mark Ship)" = done ]' 5 || fail "the Mac has Ship's Agent $(agent_mark Ship), not done"
+open_ship
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View on the second visit"
+until_true '[ "$(mac_mark Ship)" = none ]' 10 || fail "the Mac still has Ship $(mac_mark Ship) after the visit in the Chat View"
+echo "ok: the visit in the Chat View made Ship read"
+
+agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+echo "PASS"

@@ -449,7 +449,9 @@ while the Window is zoomed. While the Zoom preference is about to zoom a
 Window again, the phone reads nothing, and reads the one Pane it then shows.
 An entry reads every shown Pane: the Terminal Screen comes into focus, or the
 Attach moves to another Session. After that, only a Pane that newly shows is
-read, such as after an unzoom, a split or a move to another Window. A visit
+read, such as after an unzoom, a split or a move to another Window. The Chat View
+shows the active Pane alone, so it reads only that Pane, and reads the others
+when the Terminal View comes back. A Pane shown in the Chat View is a visit. A visit
 does not clear a Topic's own Unread. Only a visit to an Empty Topic's page
 does, which on the phone is the tap on its card that opens Add a Session. The
 phone cannot read the Mac's Config, so it sends these reads also when
@@ -821,13 +823,14 @@ One slot of the Fan. The slot at 12 o'clock is always Destinations, which
 opens the Edge Drawer. Settings chooses the other three, as it chooses the
 Key Row quick actions. The catalog is Go to, Compose, Options, Keyboard,
 Title Sheet, Host Screen, Split right, Split down, New Window, Zoom Pane,
-Paste and Copy Pane text. An empty slot stays empty, an action cannot be in
+Paste, Copy Pane text and Chat View. An empty slot stays empty, an action cannot be in
 two slots, and the defaults are Go to, Compose and Options.
 
 A screen that cannot run an action draws its slot dimmed, and the slots do
 not move between screens. On the Terminal Screen most of them do what the
 same item of Options does. Compose says "Close composer" while the Composer
-is open. Options opens the Options table in a sheet, because iOS cannot open
+is open. Chat View switches the active Pane to its Chat View, says "Terminal
+View" while the Chat View shows, and is dimmed for a Pane with no Agent. Options opens the Options table in a sheet, because iOS cannot open
 the Header's ⋯ menu from code. The Web View runs Go to, Title Sheet and Host
 Screen, and dims the rest.
 _Avoid_: shortcut, gesture action
@@ -903,7 +906,10 @@ _Avoid_: dead zone, gutter, safe area
 **Header**:
 The native bar at the top of the Terminal Screen, and of the Web View with
 the same title (see Web View). It owns the top safe area,
-with Back on the left, the title in the middle and Options on the right. The
+with Back on the left, the title in the middle and Options on the right. Left
+of Options, a Pane where an Agent runs has the view icon: `>_` named "Terminal
+View" while the Chat View shows, and a speech bubble named "Chat View" while the
+Terminal View shows. A tap switches the view. A Pane with no Agent has no icon. The
 bar has no colour of its own. The screen paints the band under it: on the
 Terminal Screen the Theme's terminal background, or the chrome while the
 Connection Screen covers the Surface, and on the Web View the chrome. So
@@ -999,7 +1005,8 @@ _Avoid_: tab (that is the Host's), cached page, kept page
 **Options**:
 The Header's ⋯ menu starts with Compose. For an Attach with a Topic, Topic
 follows with Edit Topic and Add a Session. Session follows, with the Session
-Actions of the Session the Attach is on. Then come Zoom Pane, New Window, Split
+Actions of the Session the Attach is on. Then come Zoom Pane, Chat View (a toggle, only for
+a Pane where an Agent runs), New Window, Split
 Pane (Split → and Split ↓), Font size − and +, Copy Pane text, then Copy log
 and Disconnect. Font size changes the setting live, and the Surfaces reflow to
 it. Copy Pane text puts the active Pane's text on the clipboard, plain and
@@ -1067,7 +1074,8 @@ Shortcut shows its current binding.
 **Keyboard Shortcut**:
 A ⌘ chord that does something in Muxify: ⌘, opens Settings, ⌘D and ⇧⌘D split
 the active Pane right and down, ⇧⌘H, ⇧⌘J, ⇧⌘K and ⇧⌘L go to the Pane on that
-side, ⌘C copies the active Pane's text as Copy Pane text does, and ⌘K clears
+side, ⌘C copies the active Pane's text as Copy Pane text does, ⇧⌘C switches the
+active Pane between its Chat View and its Terminal View, and ⌘K clears
 the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.
 On the Host Screen, ⌘P puts the keys in the Go to field, ⌘N opens New Topic
@@ -1241,6 +1249,74 @@ in a make hold, one for each tap in the order tapped. They go to the new Pane
 when the verb is made, and are held on the old Pane when it is not. See ADR 0023
 and ADR 0039.
 _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
+
+**Agent**:
+A coding-agent CLI (Claude Code, Codex, OpenCode or Pi) running in a Pane,
+which reports its Status to Muxify through its Extension. The Host Server's
+`head` says whether one runs in a Pane. Its own conversation is a
+"conversation", never a Session.
+_Avoid_: bot, assistant, agent session
+
+**Status**:
+What an Agent is doing: working (a turn is running), blocked (waiting for the
+user to answer an Approval), done (the last turn ended) or failed (the last turn
+ended with an error). An Agent that has not run a turn yet has no Status. The
+Chat View's last row says it with its mark and the time since it changed, for
+example "working · 2 min", and says "No turn yet" for no Status.
+_Avoid_: state, idle
+
+**Extension**:
+The file or plugin folder installed into an Agent's own plugin or hook system
+that reports the Agent and its Status to Muxify.
+_Avoid_: integration, hook (when you mean the whole file), plugin (when you mean ours)
+
+**Transcript**:
+The file in which an Agent's own CLI stores one conversation. Muxify reads it
+and never writes it.
+_Avoid_: log, history, session file
+
+**Entry**:
+One message, tool call or tool result in an Agent's conversation, with an index
+that never changes. A turn holds many Entries. A tool call and its result, which
+share a call id, are one row in the Chat View. An Entry that the Host marks
+`compact_summary` or `interrupt` draws as a Marker line and not as a bubble.
+_Avoid_: line, record, event, turn, message (when you mean the Entry)
+
+**Conversation Feed**:
+The Host Server's live stream of one Agent conversation: its Entries after an
+index the app names, its Markers, its Status, and its open Approvals. The phone
+follows one for the active Pane while the Terminal Screen has focus, and holds
+what it received in memory only, never in the Log or on disk. It asks for what
+comes after the last Entry it holds. A Host Server with no `conversation`
+capability has no feed, and every Pane shows its Terminal View.
+_Avoid_: transcript stream, chat subscription
+
+**Terminal View**:
+A Pane shown as its terminal, as Muxify has always shown it. Every Pane has a
+Terminal View; a Pane where an Agent runs also has a Chat View.
+_Avoid_: raw view, terminal mode
+
+**Chat View**:
+A Pane where an Agent runs, shown as a read-only native chat of the Agent's
+conversation, in the place of the Surfaces. It shows the active Pane alone and
+fills the area as Zoom does. The newest row is at the bottom, and the view stays
+there while the user is. Scrolled up, a "↓ N new" pill in the place and look of
+Jump to latest says what came and takes the user back. User text is a bubble,
+assistant text is markdown, each tool call with its result is one closed row
+with the tool name, a one-line summary and the result size, and a Marker is a
+thin line ("context compacted", "resumed", "aborted", "API error"). The last row
+is the Status.
+
+A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
+when none does. The user's switch is kept per Pane in memory for the process
+(ADR 0043). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
+the view. The Chat View holds input as a sheet does: the keyboard goes down and
+the Key Row hides, hardware keys without ⌘ go nowhere, and the Keyboard Intent
+stays, so the Terminal View brings the keyboard back. A horizontal drag is the
+Pane Swipe, with the Surface's thresholds. The Surfaces and the attach stay
+mounted under it, so the switch back is at once. The Cover draws over it as over
+the Surfaces.
+_Avoid_: Read Mode, conversation mode, chat mode
 
 ### Diagnosing
 

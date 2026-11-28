@@ -17,3 +17,16 @@ The phone shows an Agent's Pane as a Chat View: the Entries as a native chat, an
 - **Two rows per Agent Pane in the Edge Drawer and the Title Sheet**, "Chat" and "Terminal", as a Window lists its Browser Tabs. Rejected: three steps for a switch the user makes often.
 - **A gesture, such as a three-finger tap.** Rejected: nothing on screen shows it, and a double-tap on the terminal clashes with the taps that raise the keyboard.
 - **A Setting per Agent kind for the first view.** Rejected for now: the per-Pane switch covers it, and a Setting can come later.
+
+## Consequences
+
+Decided with the first build (mobile issue 02). Gleb reviews the interaction choices and can change any of them.
+
+- **One Pane at a time.** The Chat View shows the active Pane alone and fills the area, as Zoom does. In a Window that is not zoomed, the other Panes are not on screen while it shows, so Unread on visit reads only the active Pane while the Chat View shows. `Attach.chatViewShown` tells the Attach which view shows, and the Panes it left out are read when the Terminal View is back.
+- **No keyboard in the Chat View.** It holds input as a sheet does ([ADR 0039](0039-only-the-active-pane-holds-the-keyboard.md)): `keyboardTarget` gets `inputElsewhere`, the Surfaces give up the keyboard, and the Key Row hides. A hardware key without ⌘ goes nowhere. The Keyboard Intent stays as it was, so the Terminal View brings the keyboard back if it was up.
+- **Pane Swipe on the Chat View.** A horizontal drag is the Pane Swipe through `usePaneSwipe`, with the Surface's thresholds (a quarter of the width, or a flick over 600 points a second). The drag that starts in the back-swipe band stays the back swipe's. A vertical drag scrolls the chat. The Chat View slides with the finger, and the Pane it leaves stays in its Chat View until it is off the screen.
+- **⇧⌘C** switches the view ("Switch Chat View and Terminal View"). No other Keyboard Shortcut uses it, and Settings lists it from `KEYBOARD_ACTIONS`.
+- **The Status row** is the last row: the mark of the Status and the time since it changed, "working · 2 min". The Host's `head` has no time, so the phone counts from the moment it saw the Status change, and on first sight from the last user turn (working) or the last Entry. With no Status it says "No turn yet".
+- **The first view waits for the first `head`.** The Terminal View follows the feed with `watch` off, because the `head` is how the screen learns that an Agent runs in the Pane. Until it comes, a Pane with no choice shows its Terminal View, so a shell Pane never flashes an empty chat. An Agent Pane then switches to the Chat View when the `head` arrives. A Pane whose feed ends, or whose Host has no `conversation`, keeps its Terminal View and has no Header icon.
+- **The Chat View stays mounted** under the Terminal View once it has shown, unseen and untouched, so the switch back is at once and the scroll place is the one the user left.
+
