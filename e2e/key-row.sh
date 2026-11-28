@@ -35,6 +35,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SESSION=0
 PANE="$SESSION:0.0"
@@ -49,6 +51,9 @@ fail() { echo "FAIL: $1"; exit 1; }
 # The Pane's lines, without the empty ones under the prompt.
 pane() { on_host "tmux capture-pane -p $1 -t '$PANE'" | grep -v '^[[:space:]]*$'; }
 typed_line() { pane "" | tail -1; }
+# The prompt holds exactly this typed text, or the Pane has this whole line.
+on_prompt() { [ "$(typed_line)" = "\$ $1" ]; }
+in_pane() { pane "" | grep -q "^$1\$"; }
 # A prompt with nothing typed on it, and a Pane with nothing else in it.
 fresh_prompt() {
   on_host "tmux send-keys -t '$PANE' C-c; tmux send-keys -t '$PANE' C-u; tmux send-keys -t '$PANE' 'clear' Enter"
@@ -73,6 +78,20 @@ press_at() {
   read -r x y w h <<<"$(frame_of "$1")"
   [ -n "${x:-}" ] || fail "no $1 on screen"
   agent-device press "$((x + w / 2))" "$((y + h / 2))" >/dev/null 2>&1
+}
+
+# Sets the app's "Paste from Other Apps" to Allow. ⌘v from the Key Row reads
+# the clipboard from code, which iOS lets through only after its Allow Paste
+# prompt, and the simulator cannot show that prompt: SpringBoard refuses
+# `pasted` the alert, so the read fails and the setting drops to Ask. A
+# phone shows the prompt. The setting is the simulator's TCC record.
+allow_paste() {
+  local udid=${MUXIFY_E2E_DEVICE:-$(xcrun simctl list devices booted -j | python3 -c '
+import json, sys
+print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"] == "Booted"))')}
+  sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, flags)
+     VALUES ('kTCCServicePasteboard', '$APP', 0, 2, 2, 2, 0, 0);"
 }
 
 # A sticky modifier from the Key Row, then one letter on the software keyboard.
@@ -210,25 +229,17 @@ echo "     the Pane's text is on the clipboard"
 
 echo "7/9  ⌘ then v pastes the clipboard and runs nothing"
 fresh_prompt
+allow_paste || fail "could not allow the app to paste"
 agent-device clipboard write 'echo key-row-paste' >/dev/null 2>&1
 chord command v
-# iOS asks before an app reads a clipboard that another app wrote.
-for _ in 1 2 3 4 5; do
-  [ "$(typed_line)" = '$ echo key-row-paste' ] && break
-  agent-device press 'label="Allow Paste"' >/dev/null 2>&1
-  sleep 1
-done
+wait_until 5 "the pasted text on the prompt" on_prompt 'echo key-row-paste'
 [ "$(typed_line)" = '$ echo key-row-paste' ] || fail "⌘v left this on the prompt: $(typed_line)"
 pane "" | grep -q '^key-row-paste$' && fail "⌘v ran what it pasted"
 echo "     the text is on the prompt, and it did not run"
 fresh_prompt
 agent-device clipboard write "$(printf 'echo key-row-one\necho key-row-two')" >/dev/null 2>&1
 chord command v
-for _ in 1 2 3 4 5; do
-  pane "" | grep -q '^echo key-row-two$' && break
-  agent-device press 'label="Allow Paste"' >/dev/null 2>&1
-  sleep 1
-done
+wait_until 5 "the second pasted line" in_pane 'echo key-row-two'
 [ "$(pane "")" = "$(printf '$ echo key-row-one\necho key-row-two')" ] \
   || fail "⌘v of two lines left this in the Pane: $(pane "")"
 echo "     two lines are on the prompt, and neither ran"
