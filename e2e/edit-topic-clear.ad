@@ -18,7 +18,10 @@ wait "label=\"Edit Topic…\" role=button" 8000
 press "label=\"Edit Topic…\" role=button"
 wait "label=\"Tag #personal\"" 15000
 fill "label=\"Topic Note\" editable=true" ""
-press "label=\"Tag #personal\""
+# The keyboard from the fill moves the sheet, and a sheet in motion has the
+# chip more than once: the press waits for the one button.
+wait "role=button label=\"Tag #personal\"" 8000
+press "role=button label=\"Tag #personal\""
 press "label=\"Save\""
 wait "id=\"pane-command\"" 15000
 wait 1500

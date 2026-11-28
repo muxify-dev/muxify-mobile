@@ -1,0 +1,65 @@
+# e2e suites
+
+The suites drive the Debug app on one iOS simulator with `agent-device`, against
+a throwaway Host that `e2e/sandbox.sh` makes on this Mac. They follow the same
+rules as the desktop repo's tests (`docs/testing.md` and
+`scripts/verify/README.md` in muxify).
+
+## Run them
+
+```sh
+ios-sim run iphone -- bash e2e/run.sh              # every suite, about 40 minutes
+ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
+bash e2e/run.sh --list                             # the suite names
+```
+
+`e2e/run.sh` runs one suite at a time, because all suites share the simulator.
+Before each suite it closes every agent-device session on the simulator, also
+one that another workspace left (`ios-sim run` gave the simulator to this run),
+dismisses a system alert and stops the app. Each run keeps its evidence in
+`build/e2e/runs/<run>/`: the output of each attempt, and for each failure a
+screenshot, the accessibility tree and the app's logs.
+
+The Host CLI is the one that `(cd ../muxify-shell && make host-cli)` builds.
+When the desktop repo is somewhere else, set `MUXIFY_HOST_CLI_DIR` to its
+`build/host-cli` folder. The suites that need the Host CLI fail when it is
+missing; they do not skip.
+
+## Verdicts
+
+| Verdict | Meaning |
+|---|---|
+| PASS | It passed. |
+| FLAKY | It failed, then passed when it ran again. The run does not fail on it. |
+| FAIL | It failed two times. |
+
+**A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
+that another suite left. Find the cause and fix it. A single pass proves
+nothing about a flaky suite: a fix is proven when the suite passes 10 runs in a
+row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
+
+## Rules for a suite
+
+- **Wait for what you assert, never for a fixed time.** Use
+  `agent-device wait <selector>` or `wait_until` from `e2e/wait.sh`. A
+  fixed `sleep` (or `wait <ms>` in an `.ad`) is only for proving that something
+  does NOT happen, with an `# absence:` comment that says what must stay away.
+  `pnpm lint` runs `e2e/check-sleeps.sh`, which fails a new fixed wait. The
+  older ones are in `e2e/sleeps-baseline.txt`, and that number only goes down.
+- **Wait for the selector you press.** A menu item is first a cell and only
+  later a button: wait for `role=button label="X"` before you press it.
+- **Press by role when a label has two elements.** "close" and "New" are an
+  `[other]` and a `[button]`; a bare `label=` gets AMBIGUOUS_MATCH.
+- **No deadline under 2 seconds.** A snapshot alone can take 1.5 s.
+  `MUXIFY_E2E_TIME_SCALE` multiplies the `wait_until` deadlines and the time a
+  suite may take.
+- **Leave nothing behind, and expect nothing left.** Dismiss a system alert
+  that your suite causes, close your agent-device session, and let the runner
+  reset the rest. A suite must pass alone and in any order.
+- **The debug build's warning toast covers the bar at the bottom.** Run
+  `agent-device react-native dismiss-overlay` before you press or drag there.
+- **Name the simulator.** `e2e/run.sh` sets `MUXIFY_E2E_DEVICE` and
+  `AGENT_DEVICE_UDID`. A suite that you run directly needs
+  `MUXIFY_E2E_DEVICE`, and passes `--udid "$MUXIFY_E2E_DEVICE"` to
+  `agent-device test`.
+- **tmux only through `e2e/sandbox.sh`.** See AGENTS.md.

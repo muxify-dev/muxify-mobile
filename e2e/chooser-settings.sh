@@ -22,14 +22,14 @@ ad wait 'label="Host Options"' 8000
 # A Host Server serves Go to, so New Topic is in the ＋ menu of its bar. A
 # debug build's warning toast lies over the bar and takes the tap.
 ad react-native dismiss-overlay
-ad press 'label="New"' --settle
+ad press 'role=button label="New"' --settle
 ad wait 'role=button label="New Topic"' 8000
 ad press 'role=button label="New Topic"' --settle
 ad wait 'label="Tag #work"' 15000
 ad press 'label="Cancel"' --settle
 ad wait 'label="Host Options"' 8000
 ad press 'label="Host Options"' --settle
-ad wait 'label="Configure chooser"' 8000
+ad wait 'role=button label="Configure chooser"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
 python3 - "$MUXIFY_E2E_ROOT/menu.json" <<'PY'
 import json, sys
@@ -59,6 +59,7 @@ print('Windows opens directly with no list selector.')
 PY
 ad press 'label="Close Choose"' --settle
 ad press 'label="Options"' --settle
+ad wait 'role=button label="Configure chooser"' 8000
 ad press 'role=button label="Configure chooser"' --settle
 ad wait 'id="chooser-hidden-sessions"' 8000
 ad press 'id="chooser-hidden-sessions"' --settle
@@ -85,7 +86,7 @@ ad wait 'label="Host Dev Host"' 15000
 ad press 'label="Host Dev Host"' --settle
 ad wait 'label="Host Options"' 8000
 ad press 'label="Host Options"' --settle
-ad wait 'label="Configure chooser"' 8000
+ad wait 'role=button label="Configure chooser"' 8000
 ad press 'role=button label="Configure chooser"' --settle
 ad wait 'id="chooser-shown-sessions"' 8000
 ad back --settle

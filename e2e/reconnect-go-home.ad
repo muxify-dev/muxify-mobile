@@ -21,6 +21,9 @@ wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 press "label=\"Options\""
 wait "role=button label=\"Disconnect\"" 8000
+# The menu is two pages on an iPhone 17, and Disconnect is below its glass,
+# although it reads as visible: swipe from Font size − up to the menu's end.
+swipe 262 387 262 137
 press "role=button label=\"Disconnect\""
 wait "label=\"Host Options\"" 8000
 wait 2000

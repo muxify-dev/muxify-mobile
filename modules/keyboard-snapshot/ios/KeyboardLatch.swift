@@ -35,6 +35,12 @@ struct KeyboardLatch: Equatable {
   private(set) var gcConnected: Bool?
   /// A full software keyboard came up after GameController said "connected".
   private(set) var staleSuspected = false
+  /// A key press proved the keyboard since GameController last said "not
+  /// connected". A check or a connect notice proves nothing: iOS posts the
+  /// notice at launch for the stale "connected" from before the app started,
+  /// which the iOS simulator always reports. Only a confirmed keyboard can be
+  /// one that left.
+  private(set) var confirmed = false
 
   var physical: PhysicalKeyboard {
     guard let gcConnected else { return .unknown }
@@ -45,6 +51,7 @@ struct KeyboardLatch: Equatable {
   mutating func gameControllerNotice(connected: Bool) {
     gcConnected = connected
     staleSuspected = false
+    if !connected { confirmed = false }
   }
 
   /// A read of `GCKeyboard.coalesced`, at start and on each return to the
@@ -59,6 +66,7 @@ struct KeyboardLatch: Equatable {
     guard connected != gcConnected else { return }
     self.gcConnected = connected
     staleSuspected = false
+    if !connected { confirmed = false }
   }
 
   /// `keyboardDidShow`, with the height of its end frame that is visible in
@@ -75,6 +83,7 @@ struct KeyboardLatch: Equatable {
   mutating func keyPressed() {
     gcConnected = true
     staleSuspected = false
+    confirmed = true
   }
 }
 

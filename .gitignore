@@ -24,6 +24,9 @@ expo-env.d.ts
 # agent-device run artifacts (e2e scripts live in e2e/)
 .agent-device/
 
+# e2e/run.sh evidence: one folder per run
+/build/e2e/
+
 # debug
 npm-debug.*
 pnpm-debug.*

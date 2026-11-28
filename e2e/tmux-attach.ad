@@ -33,7 +33,9 @@ is "text" "id=\"attached-session\"" "0"
 # The Key Row's keyboard button toggles the system keyboard in both directions.
 # A letter key is the signal: the library's Accessory Bar used to serve, but it
 # is hidden now (see ADR 0003), and the system keyboard only exists while the
-# Surface holds first responder.
+# Surface holds first responder. The debug build's warning toast covers the
+# Key Row, so it goes first.
+react-native dismiss-overlay
 press "label=\"Keyboard\""
 wait "label=\"q\"" 5000
 is "visible" "label=\"q\""

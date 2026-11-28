@@ -141,7 +141,7 @@ echo "3/8  the Layout map names the active Pane and opens the Panes picker"
 swipe_right
 [ "$(map_label)" = "Layout map, Pane 0 of 3" ] || fail "the map says '$(map_label)' on Pane 0 of 3"
 agent-device press 'id="layout-map"' >/dev/null 2>&1
-agent-device wait 'label="Close Panes"' 5000 >/dev/null 2>&1 \
+agent-device wait 'role=button label="Close Panes"' 5000 >/dev/null 2>&1 \
   || fail "a tap on the Layout map did not open the Panes picker"
 agent-device press 'role=button label="Close Panes"' >/dev/null 2>&1
 agent-device wait 1500 >/dev/null 2>&1

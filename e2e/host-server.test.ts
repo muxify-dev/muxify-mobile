@@ -5,8 +5,8 @@
  *
  *   pnpm e2e:host-server
  *
- * It runs the Host CLI that `(cd ../muxify-shell && make host-cli)` builds, or
- * the one MUXIFY_HOST_CLI names, as the link would over SSH: one exec channel,
+ * It runs the Host CLI that `(cd ../muxify-shell && make host-cli)` builds, in
+ * MUXIFY_HOST_CLI_DIR when set, as the link would over SSH: one exec channel,
  * here a child shell whose stdin, stdout and stderr are the channel's. It
  * checks the handshake, a `ping`, the snapshot subscription's first item, a
  * clean close, and the requests the phone sends: Host Writes, Go to, Browser
@@ -45,9 +45,10 @@ jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () =>
 jest.mock('@/storage/device-store', () => ({}));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => { throw new Error('this suite gives its own Connections'); } }));
 
-const MUXIFY =
-  process.env.MUXIFY_HOST_CLI ??
-  resolve(__dirname, '..', '..', 'muxify-shell', 'build', 'host-cli', `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`);
+const MUXIFY = join(
+  process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '..', '..', 'muxify-shell', 'build', 'host-cli'),
+  `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
+);
 
 // /tmp, not os.tmpdir(): a tmux socket path must stay under 104 bytes.
 const root = realpathSync(mkdtempSync('/tmp/muxify-e2e-host-server.'));
@@ -104,7 +105,7 @@ function until(server: HostServer, kinds: HostServerState['kind'][]): Promise<Ho
 }
 
 beforeAll(async () => {
-  if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: run (cd ../muxify-shell && make host-cli)`);
+  if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: run (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR`);
   // The folders under projects are the Session Paths of this Muxify.
   mkdirSync(projects);
   await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\nsessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);

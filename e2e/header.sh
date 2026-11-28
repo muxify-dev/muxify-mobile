@@ -40,7 +40,9 @@ on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-window() { on_host "tmux display-message -p -t '$SESSION' '#{window_width}x#{window_height}'"; }
+# `=0:`, not `0`: tmux reads a bare `0` as Window 0 of the newest Session, and
+# step 0 makes the Topic's Session after Session 0.
+window() { on_host "tmux display-message -p -t '=$SESSION:' '#{window_width}x#{window_height}'"; }
 
 attach() {
   agent-device close >/dev/null 2>&1
@@ -57,14 +59,23 @@ attach() {
 
 # Opens ⋯ and presses one of its items. Pressed again if the menu did not come
 # up: a press landing while the screen is still settling does nothing at all.
-# With `bottom`, the menu is scrolled to its end first: with a Topic and the
-# keyboard up, its last items are under the keyboard, where a press lands on a
-# key although the item reads as visible.
+# With `bottom`, the menu is swiped to its end first. On an iPhone the menu is
+# two pages, and its last items are below the menu's glass, although they read
+# as visible. `agent-device scroll` does not move the menu, so the swipe starts
+# on Font size −, an item in the menu.
 option() {
   for _ in 1 2 3; do
     agent-device press 'label="Options"' >/dev/null 2>&1
-    if agent-device wait "label=\"$1\"" 3000 >/dev/null 2>&1; then
-      [ "${2:-}" != bottom ] || { agent-device scroll down >/dev/null 2>&1; sleep 1; }
+    if agent-device wait "role=button label=\"$1\"" 3000 >/dev/null 2>&1; then
+      if [ "${2:-}" = bottom ]; then
+        read -r X Y < <(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+import json, sys
+for n in json.load(sys.stdin)["data"]["nodes"]:
+    if n.get("label") == "Font size −":
+        r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break')
+        agent-device swipe "$X" "$Y" "$X" "$((Y - 250))" >/dev/null 2>&1
+        agent-device wait "role=button label=\"$1\"" 3000 >/dev/null 2>&1
+      fi
       # By role: a menu item is a cell and a button under one label.
       agent-device press "role=button label=\"$1\"" >/dev/null 2>&1
       return 0
@@ -159,9 +170,9 @@ echo "6/6  Disconnect ends the Attach and returns to the Host Screen"
 option "Disconnect" bottom
 agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Disconnect did not return to the Host Screen"
 sleep 2
-# The Host Server's own control client, on its Session muxify-watch, stays
-# while the Host Screen holds the Connection: it is not the Attach's.
-CLIENTS=$(on_host "tmux list-clients -F '#{session_name}'" | grep -vc '^muxify-watch$')
+# The Host Server's Listener stays while the Host Screen holds the Connection.
+# It attaches with ignore-size and can sit in any Session: it is not the Attach's.
+CLIENTS=$(on_host "tmux list-clients -F '#{client_flags}'" | grep -vc ignore-size)
 [ "$CLIENTS" = 0 ] || fail "the Host still has $CLIENTS Client(s) on Session $SESSION after Disconnect"
 echo "     Host Screen, and no Client left on the Host"
 

@@ -29,4 +29,4 @@ empty=$(topic_new "e2e Topic Screen empty") || exit 1
 muxify topic pin --topic "$empty" --json >/dev/null || exit 1
 muxify topic pin --topic "$live" --json >/dev/null || exit 1
 
-agent-device test ./e2e/topic-screen.ad
+agent-device test ./e2e/topic-screen.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"}

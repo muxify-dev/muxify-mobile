@@ -13,7 +13,7 @@ wait "label=\"Host Options\"" 15000
 wait 1500
 
 press "label=\"Host Options\""
-wait "label=\"New Session\"" 15000
+wait "role=button label=\"New Session\"" 15000
 press "role=button label=\"New Session\""
 # Create belongs to the New Session sheet.
 wait "label=\"Create\"" 8000

@@ -90,7 +90,7 @@ sleep 1
 bar_on_screen && fail "the bar shows on the Topic Screen"
 back_to_host_screen
 open_go_to "after the Topic Screen"
-agent-device press 'label="close"' --settle >/dev/null
+agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: the bar is not on the Topic Screen, and takes a tap after it"
 
 echo "== The tab control and Go to"
@@ -124,7 +124,7 @@ for k in 1 2 3; do
   agent-device wait 'label="Topic One"' 8000 >/dev/null || fail "no Topic One in Go to"
   go_to_top=$(edge "$(rects Topics)" top Topics)
   [ -n "$go_to_top" ] && [ "$go_to_top" -le "$bar" ] || fail "the Topics section starts at $go_to_top (time $k)"
-  agent-device press 'label="close"' --settle >/dev/null
+  agent-device press 'role=button label="close"' --settle >/dev/null
   agent-device wait 'label="Host Screen view"' 5000 >/dev/null || fail "no tab control after Go to closed (time $k)"
   sleep 1
   now=$(rects "${LAYOUT[@]}")
@@ -145,7 +145,7 @@ sleep 1
 bar_on_screen && fail "the bar shows on the Terminal"
 back_to_host_screen
 open_go_to "after the Terminal"
-agent-device press 'label="close"' --settle >/dev/null
+agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: the bar is not on the Terminal, and takes a tap after it"
 
 agent-device press 'label="Board"' --settle >/dev/null
@@ -261,7 +261,7 @@ fast_each
 echo "ok: on a slow link the rows stay and Go to says it reads, until the answer replaces them"
 
 # Each open of Go to is a new search: the rows of the last search do not show.
-agent-device press 'label="close"' --settle >/dev/null
+agent-device press 'role=button label="close"' --settle >/dev/null
 slow_each
 open_go_to "a second time over the slow link"
 agent-device wait 'label="Reading Go to"' 5000 >/dev/null || fail "no Reading Go to line when Go to opens again"
@@ -274,7 +274,7 @@ echo "== Go to after a scroll"
 # Enough Topics that the Board scrolls, and enough folders that the Go to list
 # is longer than the Board's scroll offset. Go to opens at the top, not at the
 # Board's offset. A new visit to the Host Screen reads the new folders.
-agent-device press 'label="close"' --settle >/dev/null
+agent-device press 'role=button label="close"' --settle >/dev/null
 for i in $(seq 60); do mkdir -p "$PROJECTS/folder-$i"; done
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
@@ -293,7 +293,7 @@ shown=$(rects Topics)
 top=$(edge "$shown" top Topics)
 [ -n "$top" ] && [ "$top" -le "$bar" ] \
   || fail "the Go to list is cut at the top after a scroll down on the Board: '$shown'"
-agent-device press 'label="close"' --settle >/dev/null
+agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: Go to opens at the top after a scroll down on the Board"
 
 agent-device close >/dev/null 2>&1

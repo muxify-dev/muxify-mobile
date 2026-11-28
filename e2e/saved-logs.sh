@@ -8,8 +8,8 @@ device=()
 
 open_logs() {
   agent-device open "$APP" --platform ios --relaunch "${device[@]}"
-  agent-device wait 'label="Settings"' 15000
-  agent-device press 'label="Settings"' --settle
+  agent-device wait 'role=button label="Settings"' 15000
+  agent-device press 'role=button label="Settings"' --settle
   agent-device wait 'label="Logs"' 8000
   agent-device press 'label="Logs"' --settle
   agent-device wait 'label="Current launch"' 8000
@@ -28,7 +28,7 @@ assert 'Saved logs unavailable' not in text, text
 assert 'App: Muxify' in text, text
 print('Current launch is saved and can be copied.')
 PY
-agent-device press 'label="OK"' --settle
+agent-device press 'role=button label="OK"' --settle
 agent-device close
 
 open_logs
@@ -43,8 +43,8 @@ before, after = [pathlib.Path(path).read_text() for path in sys.argv[1:]]
 assert before in after, 'The previous launch lost saved events.'
 print('The complete copied log survives process termination and restart.')
 PY
-agent-device press 'label="OK"' --settle
-agent-device press 'label="All logs"' --settle
+agent-device press 'role=button label="OK"' --settle
+agent-device press 'role=button label="All logs"' --settle
 agent-device scroll down --until 'label="iOS crash reports"' --max-passes 5 --settle
 agent-device wait 'label="iOS crash reports"' 8000
 agent-device wait text 'No iOS reports received yet.' 8000

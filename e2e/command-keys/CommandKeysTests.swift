@@ -119,7 +119,13 @@ final class CommandKeysTests: XCTestCase {
 
   /// ⌘ from the Key Row, then the key from the software keyboard.
   private func keyRow(_ key: String) {
-    if !app.keys[key].exists { app.buttons.matching(NSPredicate(format: "label == 'Keyboard'")).firstMatch.tap() }
+    if !app.keys["numbers"].exists && !app.keys["letters"].exists {
+      app.buttons.matching(NSPredicate(format: "label == 'Keyboard'")).firstMatch.tap()
+      _ = app.keys["numbers"].waitForExistence(timeout: 10)
+    }
+    // The iPhone keyboard has "," on its numbers layer only. The layer changes
+    // before ⌘ is armed, so the sticky ⌘ goes with the key, not with the layer key.
+    if !app.keys[key].exists && app.keys["numbers"].exists { app.keys["numbers"].tap() }
     XCTAssert(app.keys[key].waitForExistence(timeout: 10), "no \(key) key on the software keyboard")
     app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch.tap()
     app.keys[key].tap()

@@ -431,7 +431,7 @@ it('does not retain delivery guards in the new Attach', async () => {
 
 describe('a physical keyboard that leaves', () => {
   const open = { host: host('a'), zoomed: true } as const;
-  const at = (physical: KeyboardSnapshot['physical']): KeyboardSnapshot => ({ physical, software: null });
+  const at = (physical: KeyboardSnapshot['physical'], confirmed = true): KeyboardSnapshot => ({ physical, confirmed, software: null });
 
   /** A holder that hears the keyboard through a fake in place of the native module. */
   function holderHearing() {
@@ -444,7 +444,8 @@ describe('a physical keyboard that leaves', () => {
       (listener) => { heard = listener; return () => { heard = undefined; }; },
     );
     const says = (before: KeyboardSnapshot['physical'], now: KeyboardSnapshot['physical']) => heard?.(at(now), at(before));
-    return { holder, log, says };
+    const hears = (now: KeyboardSnapshot, before: KeyboardSnapshot) => heard?.(now, before);
+    return { holder, log, says, hears };
   }
 
   it('tells the Attach it holds, once, when a keyboard in use is no longer', async () => {
@@ -469,6 +470,16 @@ describe('a physical keyboard that leaves', () => {
     log.length = 0;
 
     says(before, now);
+
+    expect(log).toEqual([]);
+  });
+
+  it('tells it nothing when iOS shows that a keyboard only a check reported was never there', async () => {
+    const { holder, log, hears } = holderHearing();
+    await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
+    log.length = 0;
+
+    hears(at('absent', false), at('inUse', false));
 
     expect(log).toEqual([]);
   });
