@@ -223,7 +223,7 @@ echo "== 1  Ship opens in the Chat View"
 open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View"
 until_true 'shows "$TEXT"' 10 || fail "the last assistant text '$TEXT' is not on screen"
-exists 'label="Terminal View"' || fail "the Header has no Terminal View icon"
+until_true 'exists "label=\"Terminal View\""' 5 || fail "the Header has no Terminal View icon"
 echo "ok: the Chat View shows '$TEXT', and the Header offers the Terminal View"
 trace_stop
 
