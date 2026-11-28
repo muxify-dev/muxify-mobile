@@ -65,6 +65,8 @@ function runInShell(command: string): Promise<{ stdout: string; exitCode: number
 }
 
 const children: ChildProcess[] = [];
+/** Feeds and servers a test opened. A failed test never reaches its own stop, and an open server keeps Jest alive. */
+const opened: (() => void)[] = [];
 /** The bytes that the channels have printed so far: the frames, as the Host sent them. */
 let channelBytes = 0;
 
@@ -91,7 +93,7 @@ const openChannel: OpenServerChannel = (command, events) => {
 };
 
 function startServer(cli: string): HostServer {
-  return createHostServer({
+  const server = createHostServer({
     open: openChannel,
     locate: () => Promise.resolve(cli),
     forget: () => {},
@@ -99,6 +101,8 @@ function startServer(cli: string): HostServer {
     connected: () => true,
     build: 'Muxify e2e build 1',
   });
+  opened.push(() => server.close());
+  return server;
 }
 
 function until(server: HostServer, kinds: HostServerState['kind'][]): Promise<HostServerState> {
@@ -146,6 +150,7 @@ function feedOf(server: HostServer, pane: string) {
     { target: { pane }, watch: false, lifecycle: (listener) => { phases.add(listener); return () => phases.delete(listener); } },
     (next) => { state = next; },
   );
+  opened.push(stop);
   return {
     subscribed,
     frames,
@@ -230,6 +235,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  for (const close of opened.reverse()) close();
   for (const child of children) if (child.exitCode === null) child.kill();
   const socket = (await tmux("display -p '#{socket_path}'")).stdout.trim();
   if (socket.startsWith(`${root}/`)) await tmux('kill-server');
