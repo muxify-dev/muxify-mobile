@@ -38,9 +38,12 @@ export function windowGrid(topology: Topology): Grid | null {
   return cols > 0 && rows > 0 ? { cols, rows } : null;
 }
 
-/** The Panes the Terminal Screen shows, as the Mac's Unread on visit counts them. */
-export function shownPanes(topology: Topology): string[] {
-  if (topology.activeWindow?.zoomed) return topology.activePane ? [topology.activePane.id] : [];
+/**
+ * The Panes the Terminal Screen shows, as the Mac's Unread on visit counts
+ * them. The Chat View shows the active Pane alone, as Zoom does.
+ */
+export function shownPanes(topology: Topology, chatView = false): string[] {
+  if (chatView || topology.activeWindow?.zoomed) return topology.activePane ? [topology.activePane.id] : [];
   return topology.panes.map((pane) => pane.id);
 }
 

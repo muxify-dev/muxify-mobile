@@ -2,6 +2,9 @@ import type { LifecyclePhase } from '@/tmux/attach';
 import { fakeHostServer, type FakeSubscription } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
+import { parseConversationItem } from '@/chat/conversation';
+import { emptyConversation, reduceConversation } from '@/chat/conversation-store';
+
 import { followConversation, type ConversationFeedState } from './conversation-feed';
 import { HostServerError } from './host-server';
 
@@ -199,5 +202,24 @@ describe('followConversation', () => {
 
     expect(said.length).toBeGreaterThan(0);
     expect(said.join('\n')).not.toContain(SENTINEL);
+  });
+});
+
+describe('followConversation, resumed', () => {
+  it('asks only for what comes after the Entries it was given, of the id it was given', async () => {
+    const host = fakeHostServer();
+    host.become(WITH);
+    host.streams.conversation = [];
+    const held = [head('c1', 3), entry(0), entry(1), entry(2)].map((json) => parseConversationItem(json)!)
+      .reduce(reduceConversation, emptyConversation);
+    const stop = followConversation(
+      host.server,
+      { target: { pane: '%65' }, watch: true, lifecycle: () => () => {}, resume: held },
+      () => {},
+    );
+    host.become({ ...WITH });
+    await settle();
+    expect(payloads(host.subscriptions)).toEqual([{ pane: '%65', after: 2, have: 'c1', watch: true }]);
+    stop();
   });
 });

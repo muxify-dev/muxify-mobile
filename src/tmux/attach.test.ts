@@ -4124,6 +4124,18 @@ describe('Unread on visit', () => {
     expect(zoomedVisits.marked).toEqual(['host-1 %0']);
   });
 
+  it('reads only the active Pane while the Chat View shows it, and the others when the Terminal View is back', async () => {
+    const { marked, markPanesRead } = visits();
+    const kit = attachOn({ hosts: [splitHost(false)], zoomed: false, markPanesRead });
+    await connected(kit);
+    kit.attach.chatViewShown(true);
+    kit.attach.terminalFocused();
+    expect(marked).toEqual(['host-1 %0']);
+
+    kit.attach.chatViewShown(false);
+    expect(marked).toEqual(['host-1 %0', 'host-1 %2']);
+  });
+
   it('reads only the Pane that newly shows when the Window is unzoomed, each time, as the Mac does', async () => {
     const { marked, markPanesRead } = visits();
     const split = splitHost(true);

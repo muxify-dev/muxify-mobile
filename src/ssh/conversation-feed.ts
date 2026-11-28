@@ -22,6 +22,11 @@ export interface ConversationFeedOptions {
   watch: boolean;
   /** The app's foreground and background, as `HostConnections.subscribeLifecycle` gives them. */
   lifecycle: (listener: (phase: LifecyclePhase) => void) => () => void;
+  /**
+   * What the phone held when it followed this conversation last. The first
+   * subscription asks only for what comes after it.
+   */
+  resume?: ConversationState;
 }
 
 /**
@@ -50,7 +55,7 @@ export function followConversation(
   /** Counts the times the app went to the background, so that a ping that a later one overtook subscribes nothing. */
   let backgrounds = 0;
   let call: HostServerCall<unknown> | null = null;
-  let conversation = emptyConversation;
+  let conversation = options.resume ?? emptyConversation;
   let reported: ConversationFeedState['kind'] | null = null;
 
   function report(state: ConversationFeedState): void {

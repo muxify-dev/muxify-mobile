@@ -1,0 +1,85 @@
+import React, { useEffect } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { fakeHostServer } from '@/test-support/fake-host-server';
+
+import { paneHasAgent, useConversation, type PaneConversation } from './use-conversation';
+
+const SENTINEL = 'SENTINEL-ENTRY-TEXT';
+const mockLines: string[] = [];
+const mockHost = fakeHostServer();
+
+jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockLines.push(text) }) }));
+jest.mock('@/tmux/ssh-connection', () => ({
+  appConnections: () => ({
+    hostServer: () => mockHost.server,
+    subscribeListing: () => () => {},
+    subscribeLifecycle: () => () => {},
+  }),
+}));
+
+const head = { head: { agent: 'claude', approvals: [], count: 2, id: 'c1', status: 'working' } };
+const entry = (index: number) => ({ entry: { index, role: 'assistant', text: SENTINEL, turn: 1 } });
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+let renderer: ReactTestRenderer;
+let feed: PaneConversation;
+function Probe(props: { pane: string | null; active: boolean; watch: boolean }) {
+  const value = useConversation('h1', props.pane, { active: props.active, watch: props.watch });
+  useEffect(() => { feed = value; });
+  return null;
+}
+const show = (props: React.ComponentProps<typeof Probe>) => act(async () => { renderer.update(<Probe {...props} />); });
+
+beforeEach(() => {
+  mockHost.become({ kind: 'live', build: 'muxify 1', protocol: 2, conversation: true });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  mockLines.length = 0;
+  mockHost.subscriptions.length = 0;
+  mockHost.streams.conversation = [head, entry(0), entry(1)];
+});
+afterEach(() => act(async () => renderer?.unmount()));
+
+it('follows the active Pane, and its head says that an Agent runs there', async () => {
+  await act(async () => { renderer = create(<Probe pane="%1" active watch={false} />); });
+  await settle();
+  expect(mockHost.subscriptions.map((each) => each.payload)).toEqual([{ pane: '%1', after: null, have: null, watch: false }]);
+  expect(feed).toMatchObject({ kind: 'following', conversation: { agent: 'claude', entries: [{ index: 0 }, { index: 1 }] } });
+  expect(paneHasAgent(feed)).toBe(true);
+});
+
+it('follows nothing while the screen is not active, and says it waits', async () => {
+  await act(async () => { renderer = create(<Probe pane="%9" active={false} watch />); });
+  await settle();
+  expect(mockHost.subscriptions).toEqual([]);
+  expect(feed).toEqual({ kind: 'waiting' });
+  expect(paneHasAgent(feed)).toBe(false);
+});
+
+it('watches only while the Chat View shows the Pane, and asks again for only what came after', async () => {
+  mockHost.streams.conversation = [head, entry(0), entry(1)];
+  await act(async () => { renderer = create(<Probe pane="%2" active watch={false} />); });
+  await settle();
+  await show({ pane: '%2', active: true, watch: true });
+  await settle();
+  expect(mockHost.subscriptions.map((each) => each.payload)).toEqual([
+    { pane: '%2', after: null, have: null, watch: false },
+    { pane: '%2', after: 1, have: 'c1', watch: true },
+  ]);
+  expect(mockHost.subscriptions[0]!.cancelled).toBe(true);
+});
+
+it('says no Agent for a head with none', async () => {
+  mockHost.streams.conversation = [{ head: { agent: null, approvals: [], count: 0, id: null, status: null } }];
+  await act(async () => { renderer = create(<Probe pane="%3" active watch={false} />); });
+  await settle();
+  expect(feed.kind).toBe('following');
+  expect(paneHasAgent(feed)).toBe(false);
+});
+
+it('writes no Entry text to the Log', async () => {
+  await act(async () => { renderer = create(<Probe pane="%4" active watch />); });
+  await settle();
+  expect(mockLines.length).toBeGreaterThan(0);
+  expect(mockLines.join('\n')).not.toContain(SENTINEL);
+});
