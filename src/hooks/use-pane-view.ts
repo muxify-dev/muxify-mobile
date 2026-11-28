@@ -24,12 +24,15 @@ export interface PaneViewState {
  * that an Agent runs.
  */
 export function usePaneView(hostId: string | undefined, paneId: string | null, active: boolean): PaneViewState {
-  useSyncExternalStore(chatViewChoices.subscribe, chatViewChoices.version);
-  const watch = active && hostId !== undefined && paneId !== null && agentKnownIn(hostId, paneId) &&
-    chatViewChoices.viewOf(hostId, paneId, true) === 'chat';
+  // The choice is read through the store's snapshot, so that a switch re-renders this and nothing caches the old view.
+  const choice = useSyncExternalStore(
+    chatViewChoices.subscribe,
+    () => (hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, true) : null),
+  );
+  const watch = active && hostId !== undefined && paneId !== null && agentKnownIn(hostId, paneId) && choice === 'chat';
   const feed = useConversation(hostId, paneId, { active, watch });
   const hasAgent = paneHasAgent(feed);
-  const view = hasAgent && hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, true) : null;
+  const view = hasAgent ? choice : null;
   const chatShown = view === 'chat';
 
   const choose = useCallback((next: PaneView) => {

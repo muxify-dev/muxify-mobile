@@ -16,8 +16,6 @@ export interface ChatViewChoices {
   choose(hostId: string, paneId: string, view: PaneView): void;
   /** Hears each choice. Answers the way to stop hearing. */
   subscribe(listener: () => void): () => void;
-  /** A number that changes with every choice, for `useSyncExternalStore`. */
-  version(): number;
 }
 
 /**
@@ -28,21 +26,18 @@ export interface ChatViewChoices {
 export function createChatViewChoices(): ChatViewChoices {
   const chosen = new Map<string, PaneView>();
   const listeners = new Set<() => void>();
-  let version = 0;
   const key = (hostId: string, paneId: string) => `${hostId}\u0000${paneId}`;
   return {
     viewOf: (hostId, paneId, hasAgent) => chosen.get(key(hostId, paneId)) ?? (hasAgent ? 'chat' : 'terminal'),
     choose(hostId, paneId, view) {
       if (chosen.get(key(hostId, paneId)) === view) return;
       chosen.set(key(hostId, paneId), view);
-      version += 1;
       for (const listener of [...listeners]) listener();
     },
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    version: () => version,
   };
 }
 

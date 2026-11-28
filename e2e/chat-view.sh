@@ -230,15 +230,17 @@ exists 'label="1 new"' && fail "the view says '1 new' at the bottom"
 echo "ok: both rows within 3 s, and the view is at the bottom"
 
 echo "== 3  scrolled up, new lines raise the pill"
-for line in 1 2 3; do append_assistant "SUITE-FILL-$line $(printf 'x%.0s' $(seq 80))"; done
-sleep 1
+# Enough rows for more than two screens, so the drags below leave the bottom.
+for line in $(seq 1 14); do append_assistant "SUITE-FILL-$line $(printf 'filler text %.0s' $(seq 20))"; done
+until_true 'shows SUITE-FILL-14' 5 || fail "the filler rows did not show"
 drag 200 250 0 500 400
 drag 200 250 0 500 400
-until_true 'exists "id=\"chat-view\""' 3
+snap
+texts | grep -qF SUITE-FILL-14 && fail "two drags down left the newest row on screen: the chat did not scroll"
 append_assistant "SUITE-LATE-1"
 append_assistant "SUITE-LATE-2"
 append_assistant "SUITE-LATE-3"
-agent-device wait 'label="3 new"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no '3 new' pill after three lines while scrolled up"
+agent-device wait 'label="3 new"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || { snap; texts | tr '\n' '|' | cut -c1-600; echo; fail "no '3 new' pill after three lines while scrolled up"; }
 agent-device press 'label="3 new"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'shows SUITE-LATE-3' 5 || fail "the pill did not bring the last row on screen"
 exists 'label="3 new"' && fail "the pill stays after the tap"

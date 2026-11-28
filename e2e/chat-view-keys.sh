@@ -51,7 +51,9 @@ if xcodebuild test-without-building -project "$PROJECT/AgentDeviceRunner.xcodepr
   -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests > "$LOGS/test.log" 2>&1; then
   echo "PASS: ⇧⌘C switched to the Terminal View and back"
 else
-  grep -E "error|failed|XCTAssert" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
+  grep -E "error|failed|XCTAssert|crashed" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
+  KEPT="${MUXIFY_E2E_KEEP:-${TMPDIR:-/tmp}}/muxify-chat-view-keys-test.log"
+  cp "$LOGS/test.log" "$KEPT" && echo "The whole test log: $KEPT"
   echo "FAIL: see the lines above"
   exit 1
 fi

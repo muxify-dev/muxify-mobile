@@ -19,13 +19,13 @@ describe('the choice of view for each Pane', () => {
 
   it('tells its listeners of a change, and of nothing that changes nothing', () => {
     const choices = createChatViewChoices();
-    const heard: number[] = [];
-    const stop = choices.subscribe(() => heard.push(choices.version()));
+    const heard: string[] = [];
+    const stop = choices.subscribe(() => heard.push(choices.viewOf('h1', '%1', true)));
     choices.choose('h1', '%1', 'terminal');
     choices.choose('h1', '%1', 'terminal');
     choices.choose('h1', '%1', 'chat');
     stop();
     choices.choose('h1', '%1', 'terminal');
-    expect(heard).toEqual([1, 2]);
+    expect(heard).toEqual(['terminal', 'chat']);
   });
 });
