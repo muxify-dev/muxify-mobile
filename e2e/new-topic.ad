@@ -10,8 +10,8 @@ wait "label=\"Host Options\"" 15000
 # A Host Server serves Go to, so New Topic is in the ＋ menu of its bar. A
 # debug build's warning toast lies over the bar and takes the tap.
 react-native dismiss-overlay
-press "label=\"New\""
-wait "label=\"New Topic\"" 5000
+press "role=button label=\"New\""
+wait "role=button label=\"New Topic\"" 5000
 is "visible" "role=button label=\"New Session at a folder\""
 press "role=button label=\"New Topic\""
 wait "label=\"Tag #work\"" 8000

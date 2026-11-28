@@ -13,7 +13,7 @@ const ROW = 52;
 const bounds = { x: 0, y: 0, width: 834, height: 1210 };
 const docked = { x: 0, y: 870, width: 834, height: 340 };
 
-const snapshot = (over: Partial<KeyboardSnapshot> = {}): KeyboardSnapshot => ({ physical: 'absent', software: null, ...over });
+const snapshot = (over: Partial<KeyboardSnapshot> = {}): KeyboardSnapshot => ({ physical: 'absent', confirmed: false, software: null, ...over });
 const screen = (over: Partial<KeyboardScreen> = {}): KeyboardScreen => ({
   activePaneId: '%1',
   typingOpen: true,
@@ -104,7 +104,7 @@ describe('keyboardPlan: where the keyboard is and the room it leaves', () => {
 });
 
 describe('physicalKeyboardLeft', () => {
-  const at = (physical: KeyboardSnapshot['physical']) => snapshot({ physical });
+  const at = (physical: KeyboardSnapshot['physical']) => snapshot({ physical, confirmed: true });
 
   it.each<[KeyboardSnapshot['physical'], KeyboardSnapshot['physical'], boolean]>([
     ['inUse', 'absent', true],
@@ -114,8 +114,12 @@ describe('physicalKeyboardLeft', () => {
     ['absent', 'absent', false],
     ['unknown', 'absent', false],
     ['unknown', 'inUse', false],
-  ])('%s then %s: %s', (before, after, left) => {
+  ])('a confirmed keyboard, %s then %s: %s', (before, after, left) => {
     expect(physicalKeyboardLeft(at(before), at(after))).toBe(left);
+  });
+
+  it('is not a keyboard that left when only a check said it was there, as in the iOS simulator', () => {
+    expect(physicalKeyboardLeft(snapshot({ physical: 'inUse' }), snapshot({ physical: 'absent' }))).toBe(false);
   });
 });
 

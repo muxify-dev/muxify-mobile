@@ -153,3 +153,25 @@ while nothing is on screen, and only the Surface knows. `toggleKeyboard` in
   the plan names the Pane, and the focus effect asks again when the slot exists.
 - The native module is renamed. A build made before this change has the old
   module, so the app must be rebuilt.
+
+## Amendment, 28 Nov 2026: only a confirmed keyboard leaves
+
+The e2e planning page of 28 Nov 2026 (D2) found that the iOS simulator always
+reports a GameController keyboard, also with no test runner. Its first check
+says "connected", the active Pane takes the keys, iOS shows the full software
+keyboard, and that keyboard marks the report stale. The rule above read that
+as a physical keyboard that left, and the Attach raised the Keyboard Intent: the
+keyboard came up on every Attach, with no user act. A real device whose stale
+report comes from before the app started does the same.
+
+- The latch holds `confirmed`: a key press from a physical keyboard sets it.
+  A disconnect notice, or a check that says "not connected", clears it. A
+  check that says "connected" does not set it, because it can be the stale
+  report. A connect notice does not set it either: iOS posts one at launch for
+  the stale report, as the simulator showed on the rebuilt app.
+- The snapshot carries `confirmed`, and the Log line names it.
+- `physicalKeyboardLeft(before, after)` is `inUse` and `confirmed` before, and
+  `absent` after. It stays the one rule and the one entry point.
+- A Bluetooth keyboard that typed and then left still raises the intent, as
+  above. One that never typed leaves the intent as the user set it.
+

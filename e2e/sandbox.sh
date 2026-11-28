@@ -44,9 +44,10 @@
 # Tabs removes them, as for a Window whose Browser has none.
 #
 # The real CLI is the Host CLI that `(cd ../muxify-shell && make host-cli)`
-# builds, whose Host Server offers every capability the app uses, or
-# MUXIFY_E2E_MUXIFY when set. With neither, it is the `muxify` on your PATH,
-# and the app may find its Host Server too old and show Sessions only.
+# builds, whose Host Server offers every capability the app uses. Set
+# MUXIFY_HOST_CLI_DIR to its build/host-cli folder when the desktop repo is
+# elsewhere. With no build, it is the `muxify` on your PATH, and the app may
+# find its Host Server too old and show Sessions only.
 #
 # The sshd also sets XDG_CONFIG_HOME to an empty folder, so that your login
 # shell's own config does not put another `muxify` ahead of the stub on the
@@ -99,6 +100,13 @@ keyboard_minimization() {
 }
 
 cleanup() {
+  status=$?
+  # e2e/run.sh keeps what a failed suite left on screen, which stop_app ends.
+  if [ "$status" != 0 ] && [ -n "${MUXIFY_E2E_EVIDENCE:-}" ]; then
+    mkdir -p "$MUXIFY_E2E_EVIDENCE"
+    xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_EVIDENCE/screen.png" >/dev/null 2>&1
+    agent-device snapshot >"$MUXIFY_E2E_EVIDENCE/tree.txt" 2>&1
+  fi
   stop_app
   socket=$(TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux display -p '#{socket_path}' 2>/dev/null)
   case "$socket" in
@@ -146,9 +154,10 @@ StrictModes no
 SetEnv MUXIFY_CONFIG=$ROOT/config.yaml XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
 EOF
 
-BUILT_MUXIFY="$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli/muxify-darwin-$(uname -m)"
-if [ -n "${MUXIFY_E2E_MUXIFY:-}" ]; then
-  REAL_MUXIFY=$MUXIFY_E2E_MUXIFY
+HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
+BUILT_MUXIFY="$HOST_CLI_DIR/muxify-darwin-$(uname -m)"
+if [ -n "${MUXIFY_HOST_CLI_DIR:-}" ] && [ ! -x "$BUILT_MUXIFY" ]; then
+  echo "MUXIFY_HOST_CLI_DIR has no $(basename "$BUILT_MUXIFY")"; exit 1
 elif [ -x "$BUILT_MUXIFY" ]; then
   REAL_MUXIFY=$BUILT_MUXIFY
 else

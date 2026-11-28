@@ -7,6 +7,8 @@
  *   (cd ../muxify-shell && make host-cli)
  *   pnpm e2e:host-cli
  *
+ * MUXIFY_HOST_CLI_DIR names another build/host-cli folder.
+ *
  * For each architecture, arm64 and then amd64 through Rosetta, it creates a
  * uniquely named Ubuntu machine with tmux, git and curl. It never uses or
  * changes a machine it did not create, and deletes its own afterwards, also
@@ -29,8 +31,8 @@
  * Every command on the machine runs with a HOME and TMUX_TMPDIR of its own,
  * and without TMUX and TMUX_PANE, as e2e/sandbox.sh asks.
  *
- * It skips with a message when `orb` is not on PATH, or when
- * `../muxify-shell/build/host-cli/install.sh` is missing.
+ * It skips with a message when `orb` is not on PATH. A missing Host CLI build
+ * fails it: a skip there once passed a run that tested nothing.
  */
 import { execFile, spawn, type ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
@@ -51,7 +53,7 @@ import { createMuxifyPath } from '@/topics/muxify-path';
 import { shellQuote } from '@/tmux/commands';
 import type { TmuxExecResult } from '@/tmux/transport';
 
-const ASSETS = resolve(__dirname, '../../muxify-shell/build/host-cli');
+const ASSETS = process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '../../muxify-shell/build/host-cli');
 const ARCHS = ['arm64', 'amd64'] as const;
 /** This run's machines are named `muxify-mobile-e2e-<run>-<arch>`. */
 const RUN = randomUUID().slice(0, 8);
@@ -91,16 +93,11 @@ function onPath(program: string): boolean {
   return (process.env.PATH ?? '').split(':').some((dir) => dir && existsSync(join(dir, program)));
 }
 
-function skipReason(): string | null {
-  if (!onPath('orb')) return 'orb is not on PATH (it needs OrbStack)';
-  if (!existsSync(join(ASSETS, 'install.sh'))) {
-    return `${join(ASSETS, 'install.sh')} is missing; run make host-cli in ../muxify-shell`;
-  }
-  return null;
-}
-
-const skipped = skipReason();
+const skipped = onPath('orb') ? null : 'orb is not on PATH (it needs OrbStack)';
 if (skipped) console.warn(`pnpm e2e:host-cli: skipped, ${skipped}`);
+else if (!existsSync(join(ASSETS, 'install.sh'))) {
+  throw new Error(`${join(ASSETS, 'install.sh')} is missing: run make host-cli in ../muxify-shell, or set MUXIFY_HOST_CLI_DIR`);
+}
 
 async function machines(): Promise<string[]> {
   return (await must('orb', ['list', '-q'])).split('\n').filter(Boolean);
@@ -382,13 +379,14 @@ function frames(text: string): Record<string, unknown>[] {
 
       const state = await until(server, ['live', 'sessions-only']);
       console.log(`${arch} Host Server: ${logged.join('; ')}`);
-      expect(state).toEqual({ kind: 'live', build: oldLine, protocol: 2 });
+      expect(state).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true });
       expect(channels).toHaveLength(1);
       expect(channels[0]!.command).toBe(`${shellQuote(`${home}/.local/bin/muxify`)} server`);
       const hello = helloOn(channels[0]!);
       expect(hello?.build).toBe(oldLine);
       expect(hello?.capabilities).toEqual(expect.arrayContaining([...PHONE_CAPABILITIES]));
-      expect(PHONE_CAPABILITIES).toHaveLength(5);
+      // arrayContaining passes on an empty list.
+      expect(PHONE_CAPABILITIES.length).toBeGreaterThan(0);
 
       expect(await firstSnapshot(server)).toMatchObject({ sessions: [expect.objectContaining({ name: '0' })] });
     } finally {
@@ -402,7 +400,7 @@ function frames(text: string): Record<string, unknown>[] {
     const logged: string[] = [];
     const server = link(home, logged);
     try {
-      expect(await until(server, ['live', 'sessions-only'])).toEqual({ kind: 'live', build: oldLine, protocol: 2 });
+      expect(await until(server, ['live', 'sessions-only'])).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true });
       expect(channels).toHaveLength(before + 1);
       const first = channels[before]!;
 
@@ -420,7 +418,7 @@ function frames(text: string): Record<string, unknown>[] {
         });
       });
       console.log(`${arch} Host Server: ${logged.join('; ')}`);
-      expect(restarted).toEqual({ kind: 'live', build: newLine, protocol: 2 });
+      expect(restarted).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true });
       expect(frames(first.sent).some((frame) => frame.kind === 'request' && 'shutdown' in (frame.request as object))).toBe(true);
       await first.closed;
       expect(channels).toHaveLength(before + 2);
@@ -433,7 +431,7 @@ function frames(text: string): Record<string, unknown>[] {
       console.log(`${arch} third install: ${third.line}`);
       expect(third.kind).toBe('current');
       server.installAnswered(third);
-      expect(server.state()).toEqual({ kind: 'live', build: newLine, protocol: 2 });
+      expect(server.state()).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true });
       expect(channels).toHaveLength(before + 2);
     } finally {
       server.close();

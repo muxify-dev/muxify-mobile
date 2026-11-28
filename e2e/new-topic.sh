@@ -18,7 +18,7 @@ TITLE="e2e New Topic it's"
 
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
 
-agent-device test ./e2e/new-topic.ad || exit 1
+agent-device test ./e2e/new-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 
 muxify topic show --topic "$TITLE" --json | python3 -c '
 import json, sys
@@ -29,4 +29,4 @@ print("the Mac has the Topic, with #work")
 ' "$TITLE" || exit 1
 
 touch "$MUXIFY_E2E_ROOT/no-host-server"
-agent-device test ./e2e/plus-without-topics.ad
+agent-device test ./e2e/plus-without-topics.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"}

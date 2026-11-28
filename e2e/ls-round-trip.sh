@@ -49,6 +49,8 @@ agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
   || fail "never reached Connected"
 
 echo "3/5  raising the keyboard from the Key Row"
+# The debug build's warning toast covers the Key Row, and hides it from snapshot -i.
+agent-device react-native dismiss-overlay >/dev/null 2>&1
 KB=$(agent-device snapshot -i 2>/dev/null | grep -E '^@e[0-9]+ \[button\] "Keyboard"' | head -1 | awk '{print $1}')
 [ -n "$KB" ] || fail "no Keyboard button in the Key Row"
 agent-device press "$KB" >/dev/null 2>&1

@@ -234,7 +234,7 @@ muxify topic settle --topic "$B_ID" --json >/dev/null || fail "could not settle 
 agent-device wait absent "label=\"Topic $TOPIC_B\"" 20000 >/dev/null 2>&1 || fail "the Host Screen still lists $TOPIC_B"
 released=
 for _ in $(seq 20); do
-  if grep -rqsF "releasing the page of $URL (its owner is gone from the Host)" "$DATA/muxify-logs"; then released=1; break; fi
+  if grep -rqsF "releasing the page of $URL (its owner is gone from the Host)" "$DATA/Documents/muxify-logs"; then released=1; break; fi
   sleep 0.5
 done
 [ -n "$released" ] || fail "the app's log does not say that $TOPIC_B's page was released"

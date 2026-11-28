@@ -49,7 +49,7 @@ for id in "$reopened" "$fresh" "$menu"; do
   [ "$state" = dormant ] || { echo "the Topic is $state before the suite, not dormant"; exit 1; }
 done
 
-agent-device test ./e2e/wake-topic.ad || exit 1
+agent-device test ./e2e/wake-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 
 for id in "$reopened" "$fresh" "$menu"; do
   muxify topic show --topic "$id" --json | python3 -c '

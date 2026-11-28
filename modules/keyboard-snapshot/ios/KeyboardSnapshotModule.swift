@@ -172,6 +172,7 @@ private struct SnapshotPayload: Equatable {
       "event": event,
       "gcConnected": value.latch.gcConnected,
       "staleSuspected": value.latch.staleSuspected,
+      "confirmed": value.latch.confirmed,
     ]
   }
 }

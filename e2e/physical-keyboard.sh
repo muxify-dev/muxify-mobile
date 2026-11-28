@@ -19,7 +19,7 @@ ad wait 'label="Copy log"' 8000
 ad press 'label="Copy log"' --settle
 xcrun simctl pbpaste "$MUXIFY_E2E_DEVICE" > "$MUXIFY_E2E_ROOT/keyboard-app.log"
 ad wait 'label="OK"' 8000
-ad press 'label="OK"' --settle
+ad press 'role=button label="OK"' --settle
 python3 - "$MUXIFY_E2E_ROOT" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
@@ -32,16 +32,19 @@ connected=states[-1].endswith('physical keyboard connected')
 row=any(n.get('label','').lower()=='escape' for n in nodes)
 assert row != connected, (row,connected)
 print('Key Row matches native physical keyboard presence.')
-focused=[l for l in log.splitlines() if l.endswith('keyboard: focus')]
-print('\n'.join(focused))
-assert bool(focused) == connected, (focused, connected)
+# The end state, not every step: on a stale report (the simulator always has
+# one) the Pane takes the keyboard, and gives it back when the full software
+# keyboard shows that the report is stale.
+focus=[l for l in log.splitlines() if l.endswith(('keyboard: focus', 'keyboard: blur'))]
+print('\n'.join(focus))
+assert bool(focus) and focus[-1].endswith('focus') == connected or not focus and not connected, (focus, connected)
 print('The active Pane takes the keyboard on Attach only with a physical keyboard.' if connected
       else 'Without a physical keyboard, Attach leaves the on-screen keyboard down.')
 PY
 ad press 'label="Options"' --settle
 ad press 'label="Panes"' --settle
-ad wait 'label="Close Panes"' 8000
-ad press 'label="Close Panes"' --settle
+ad wait 'role=button label="Close Panes"' 8000
+ad press 'role=button label="Close Panes"' --settle
 ad press 'label="Options"' --settle
 ad press 'label="Keyboard"' --settle
 ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-after.json"

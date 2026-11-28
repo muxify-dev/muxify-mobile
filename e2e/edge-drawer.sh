@@ -337,7 +337,7 @@ echo "4/11  a slide to Options runs it, and opens the Options sheet"
 RAN=$(said "the Fan ran options")
 slide_to_slot 180
 said_more "the Fan ran options" "$RAN" || fail "the lift on the Options slot ran no Options"
-agent-device wait 'label="Close Options"' 10000 >/dev/null 2>&1 || fail "Options did not open its sheet"
+agent-device wait 'role=button label="Close Options"' 10000 >/dev/null 2>&1 || fail "Options did not open its sheet"
 # The button, not the first node with that label: that one is the dimmed area behind the sheet.
 agent-device press 'role=button label="Close Options"' >/dev/null 2>&1
 for i in $(seq 1 10); do

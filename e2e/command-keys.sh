@@ -125,15 +125,20 @@ answer() {
   done
 }
 
+# A bundle id of its own: with agent-device's id, iOS kills one of the two
+# runners, because the agent-device daemon keeps its runner on the simulator
+# after `agent-device close`.
+RUNNER_ID=(AGENT_DEVICE_IOS_RUNNER_APP_BUNDLE_ID=dev.muxify.e2e.command-keys)
+
 echo "Building the runner with the command-keys test"
 xcodebuild build-for-testing -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" > "$KEYS/build.log" 2>&1 \
+  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" > "$KEYS/build.log" 2>&1 \
   || { grep -E "error:" "$KEYS/build.log" | head -20; exit 1; }
 
 echo "Pressing the chords"
 TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" xcodebuild test-without-building \
   -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" \
+  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" \
   -only-testing AgentDeviceRunnerUITests/CommandKeysTests > "$KEYS/test.log" 2>&1 &
 TEST=$!
 answer "$TEST"

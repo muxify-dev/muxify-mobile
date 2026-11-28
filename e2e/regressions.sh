@@ -141,7 +141,7 @@ surface() {
   local line
   for _ in 1 2 3; do
     agent-device press 'label="Options"' >/dev/null 2>&1
-    if agent-device wait 'label="Copy log"' 3000 >/dev/null 2>&1; then
+    if agent-device wait 'role=button label="Copy log"' 3000 >/dev/null 2>&1; then
       agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
       agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
       agent-device press 'label="OK"' >/dev/null 2>&1
@@ -156,7 +156,7 @@ surface() {
 # The row the screen keeps above the keyboard, from the Log's report.
 row_in_sight() {
   agent-device press 'label="Options"' >/dev/null 2>&1
-  agent-device wait 'label="Copy log"' 3000 >/dev/null 2>&1 || return 0
+  agent-device wait 'role=button label="Copy log"' 3000 >/dev/null 2>&1 || return 0
   agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
   agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
   agent-device press 'label="OK"' >/dev/null 2>&1
@@ -233,6 +233,9 @@ attach() {
   # The program line renders once the Topology is in, which is after Connected.
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
+  # The debug build's warning toast covers the Key Row, and a press on the
+  # Keyboard button then lands on the toast.
+  agent-device react-native dismiss-overlay >/dev/null 2>&1
   sleep 3
 }
 
@@ -268,7 +271,8 @@ assert header is not None, "the native Header is missing"
 assert surface is not None, "the Surface area is missing"
 bar, area = header["rect"], surface["rect"]
 assert area["height"] > 0 and area["y"] >= bar["y"] + bar["height"] - 1, (bar, area)
-assert any(n.get("type") == "Button" and n.get("label") == "Dev Host" for n in nodes), "native Back to Dev Host is missing"
+# The Header title is a view of its own, so iOS labels Back "Back", not with the Host.
+assert any(n.get("type") == "Button" and n.get("identifier") == "BackButton" for n in nodes), "native Back is missing"
 print("     the Surface starts below the native Header")
 ' || fail "the Header covers the Surface"
 

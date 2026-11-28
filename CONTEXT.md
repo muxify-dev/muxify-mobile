@@ -1138,7 +1138,8 @@ it, so it stays through a split, a Pane change, a Composer, a sheet, and a trip
 to the Host Screen and back. Only a user act changes it: the Keyboard key, a tap
 on the Pane, a physical keyboard that stops being in use (the Attach does this
 once, while Typing is open and a Terminal Screen is in focus: the Attach cannot
-see a Composer or a sheet), and a Pane that the phone makes (a split, a New Window, a Session made on the
+see a Composer or a sheet; and only for a keyboard that a key press
+confirmed, not one that only iOS reported), and a Pane that the phone makes (a split, a New Window, a Session made on the
 phone), which sets it `up` when tmux has made the Pane. A new Attach starts
 `down`, unless the phone made the Pane it opens on. One rule turns the intent
 into the keyboard: only the active Pane's Surface holds it, and only while

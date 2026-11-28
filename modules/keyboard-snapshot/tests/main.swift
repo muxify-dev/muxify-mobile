@@ -28,12 +28,15 @@ struct Case {
   let steps: [Step]
   let physical: PhysicalKeyboard
   let stale: Bool
+  let confirmed: Bool
   let software: CGRect?
-  init(_ name: String, _ steps: [Step], _ physical: PhysicalKeyboard, stale: Bool = false, software: CGRect? = nil) {
+  init(_ name: String, _ steps: [Step], _ physical: PhysicalKeyboard, stale: Bool = false, confirmed: Bool = false,
+       software: CGRect? = nil) {
     self.name = name
     self.steps = steps
     self.physical = physical
     self.stale = stale
+    self.confirmed = confirmed
     self.software = software
   }
 }
@@ -68,13 +71,25 @@ let cases: [Case] = [
   Case("reconnect, then the off-screen hide frame: in use and stays",
        [connected, shown, left, joined, .software(frame: hideFrame, window: window), hidden], .inUse),
   Case("a key press from a physical keyboard clears stale",
-       [connected, shown, key], .inUse),
+       [connected, shown, key], .inUse, confirmed: true),
   Case("a key press with no GameController answer is in use",
-       [key], .inUse),
+       [key], .inUse, confirmed: true),
   Case("a key press after a disconnect brings it back",
-       [connected, left, key], .inUse),
-  Case("a full keyboard after a key press sets stale again",
-       [connected, shown, key, shown], .absent, stale: true),
+       [connected, left, key], .inUse, confirmed: true),
+  Case("a full keyboard after a key press sets stale again, and the keyboard stays confirmed: it left",
+       [connected, shown, key, shown], .absent, stale: true, confirmed: true),
+  Case("a check alone does not confirm a keyboard",
+       [connected], .inUse),
+  Case("the simulator: a check says connected, then the full keyboard; nothing confirmed it",
+       [connected, shown], .absent, stale: true),
+  Case("a connect notice alone does not confirm a keyboard: iOS posts it at launch",
+       [joined], .inUse),
+  Case("the simulator at launch: a connect notice, then the full keyboard; nothing confirmed it",
+       [joined, shown], .absent, stale: true),
+  Case("a disconnect notice forgets a keyboard that typed",
+       [key, left], .absent),
+  Case("a check that says not connected forgets a keyboard that typed",
+       [key, notConnected], .absent),
   Case("a return check while stale, in the same state, keeps stale",
        [connected, shown, .software(frame: hideFrame, window: window), connected], .absent, stale: true),
   Case("software frame inside the window is kept clipped",
@@ -95,6 +110,7 @@ for test in cases {
   var problems: [String] = []
   if state.physical != test.physical { problems.append("physical \(state.physical), expected \(test.physical)") }
   if state.latch.staleSuspected != test.stale { problems.append("stale \(state.latch.staleSuspected), expected \(test.stale)") }
+  if state.latch.confirmed != test.confirmed { problems.append("confirmed \(state.latch.confirmed), expected \(test.confirmed)") }
   if state.software != test.software { problems.append("software \(String(describing: state.software)), expected \(String(describing: test.software))") }
   if problems.isEmpty {
     print("ok   \(test.name)")

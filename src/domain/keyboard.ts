@@ -19,20 +19,28 @@ export type PhysicalKeyboard = 'unknown' | 'inUse' | 'absent';
  */
 export interface KeyboardSnapshot {
   readonly physical: PhysicalKeyboard;
+  /**
+   * A key press proved the physical keyboard since GameController last said
+   * "not connected". A check or a connect notice does not: iOS gives both at
+   * launch for a stale "connected" from before the app started.
+   */
+  readonly confirmed: boolean;
   /** The software keyboard where it shows in the window, or null when none does. */
   readonly software: ScreenRect | null;
 }
 
 /** What the app holds until the native module has answered. */
-export const UNKNOWN_KEYBOARD: KeyboardSnapshot = { physical: 'unknown', software: null };
+export const UNKNOWN_KEYBOARD: KeyboardSnapshot = { physical: 'unknown', confirmed: false, software: null };
 
 /**
- * A physical keyboard that was in use and is not: it left, or iOS shows the
- * full software keyboard in its place. The keyboard that is up is then the
- * user's, and ADR 0039 has the Attach keep it up.
+ * A physical keyboard that the user had, and that is no longer in use: it
+ * left, or iOS shows the full software keyboard in its place. The keyboard
+ * that is up is then the user's, and ADR 0039 has the Attach keep it up. A
+ * keyboard that only a check reported, and that iOS then shows to be stale,
+ * was never there: the iOS simulator always reports one. See ADR 0043.
  */
 export function physicalKeyboardLeft(before: KeyboardSnapshot, after: KeyboardSnapshot): boolean {
-  return before.physical === 'inUse' && after.physical === 'absent';
+  return before.physical === 'inUse' && before.confirmed && after.physical === 'absent';
 }
 
 /** Which Surface must hold the keyboard, if any. */

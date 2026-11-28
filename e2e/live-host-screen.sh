@@ -53,7 +53,7 @@ sys.exit(not any(re.search(r"muxify\S* server$", command) and under_sshd(pid) fo
 ) &
 maker=$!
 
-agent-device test ./e2e/live-host-screen.ad
+agent-device test ./e2e/live-host-screen.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"}
 status=$?
 wait "$maker" || status=1
 exit "$status"

@@ -20,8 +20,9 @@ wait "label=\"Tag #e2eold\"" 15000
 fill "label=\"Topic title\"" "e2e Edited it's"
 # The Host Server takes a value that starts with -, which the Host CLI read as an option.
 fill "label=\"Topic Note\" editable=true" "-x e2e second note"
-press "label=\"Tag #e2eold\""
-press "label=\"Tag #personal\""
+wait "role=button label=\"Tag #e2eold\"" 8000
+press "role=button label=\"Tag #e2eold\""
+press "role=button label=\"Tag #personal\""
 press "label=\"Save\""
 wait "id=\"pane-command\"" 15000
 wait 1500

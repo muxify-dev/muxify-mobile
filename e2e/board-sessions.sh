@@ -7,13 +7,14 @@
 # change, and then checks that the Host Screen shows the Mac's order.
 #
 # The Host CLI must send Dormant Board Sessions, as one built from muxify's
-# master does. Give it to the sandbox with MUXIFY_E2E_MUXIFY:
+# master does. Give it to the sandbox with MUXIFY_HOST_CLI_DIR:
 #
-#   MUXIFY_E2E_MUXIFY=<muxify built from master> bash e2e/board-sessions.sh
+#   MUXIFY_HOST_CLI_DIR=<build/host-cli of muxify master> bash e2e/board-sessions.sh
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
 set -uo pipefail
+. "$(dirname "$0")/wait.sh"
 
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
@@ -211,12 +212,17 @@ print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button"
 PY
 }
 
+# Whether the open menu's items, as `snapshot -i` reads them, include $1. While
+# the menu opens, `-i` leaves its items out although `wait` already finds them.
+menu_lists() { case "|$(menu_items)|" in *"|$1|"*) return 0 ;; esac; return 1; }
+
 # Long-presses card $1, checks that its menu is exactly $2 (labels joined by |), and presses $3.
 menu() {
   local items
   reveal "$1" || fail "no card $1"
   agent-device longpress "label=\"$1\"" 1000 --settle >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
+  wait_until 5 "the menu of $1 reads with $3" menu_lists "$3" || fail "the menu of $1 never read with $3"
   items=$(menu_items)
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
   echo "ok: the menu of $1 is $items"
@@ -407,6 +413,7 @@ expect "TopA~ bspin~ | $PLACES | bsextra~ | TopB~"
 reveal "Topic TopA" || fail "no card TopA"
 agent-device longpress 'label="Topic TopA"' 1000 --settle >/dev/null
 agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of TopA"
+wait_until 5 "the menu of TopA reads with Move…" menu_lists "Move…" || fail "the menu of TopA never read with Move…"
 items=$(menu_items)
 case "|$items|" in *"|Bench|"*) fail "the Pinned Topic TopA offers Bench: $items" ;; esac
 echo "ok: the menu of Pinned Dormant TopA is $items, with no Bench"

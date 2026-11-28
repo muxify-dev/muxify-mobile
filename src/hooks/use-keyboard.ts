@@ -14,6 +14,7 @@ interface NativeSnapshot {
   event: string;
   gcConnected?: boolean | null;
   staleSuspected: boolean;
+  confirmed?: boolean;
 }
 
 interface KeyboardSnapshotModule {
@@ -30,7 +31,7 @@ if (Platform.OS === 'ios' && !native) {
 }
 
 /** A platform with no native module has no physical keyboard to wait for. */
-const NO_NATIVE: KeyboardSnapshot = { physical: 'absent', software: null };
+const NO_NATIVE: KeyboardSnapshot = { physical: 'absent', confirmed: false, software: null };
 
 /**
  * The one mirror of the native snapshot for the whole app, fed from the first
@@ -52,9 +53,9 @@ const rectWords = (rect: ScreenRect | null) =>
  * of the physical keyboard also gets the line that the Log has always had for it.
  */
 function receive(from: NativeSnapshot) {
-  const next: KeyboardSnapshot = { physical: from.physical, software: from.software ?? null };
+  const next: KeyboardSnapshot = { physical: from.physical, confirmed: from.confirmed ?? false, software: from.software ?? null };
   say(`${from.event} → physical ${from.physical}, software ${rectWords(next.software)}, ` +
-    `gcConnected ${from.gcConnected ?? 'unknown'}, staleSuspected ${from.staleSuspected}`);
+    `gcConnected ${from.gcConnected ?? 'unknown'}, staleSuspected ${from.staleSuspected}, confirmed ${from.confirmed ?? false}`);
   const before = current;
   current = next;
   if (before.physical !== next.physical && next.physical !== 'unknown') {

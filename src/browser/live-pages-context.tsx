@@ -93,7 +93,14 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
     <LivePagesContext.Provider value={kept}>
       <PortalProvider>
         <View style={styles.fill}>
-          <View style={StyleSheet.absoluteFill}>
+          {/* A parked page is out of sight but still loaded: without this,
+              VoiceOver reads it under the screen that is on top. A shown page
+              is not hidden, because it moves into its Web View's PortalHost. */}
+          <View
+            style={StyleSheet.absoluteFill}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
             {pages.map((page) => (
               <KeptPage key={page.id} page={page} view={kept.view(page.id)} />
             ))}

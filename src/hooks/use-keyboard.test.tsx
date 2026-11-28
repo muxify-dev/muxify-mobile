@@ -8,6 +8,7 @@ interface Native {
   event: string;
   gcConnected?: boolean | null;
   staleSuspected: boolean;
+  confirmed?: boolean;
 }
 
 let mockNative: { snapshot: jest.Mock; addListener: jest.Mock };
@@ -100,6 +101,33 @@ it('tells a subscriber outside React each change with the snapshot before it', a
   expect(heard).toEqual(['unknown → inUse', 'inUse → absent']);
 });
 
+// The iOS simulator: GameController reports a keyboard that does not exist,
+// and only a check said so. The app gives the Pane the keys for it, so iOS
+// shows the full software keyboard, which marks the report stale. Nothing
+// confirmed that keyboard, so it is not one that left, and the Keyboard
+// Intent stays as the user set it.
+it('does not read a stale report that nothing confirmed as a keyboard that left', async () => {
+  const { subscribeKeyboard } = load();
+  const { physicalKeyboardLeft } = require('@/domain/keyboard') as typeof import('@/domain/keyboard');
+  held = answer({ physical: 'inUse', event: 'first check', gcConnected: true, confirmed: false });
+  const left: boolean[] = [];
+  const stop = subscribeKeyboard((now, before) => left.push(physicalKeyboardLeft(before, now)));
+  await nativeSays({ physical: 'absent', event: 'keyboardDidShow', software: FULL, gcConnected: true, staleSuspected: true, confirmed: false });
+  stop();
+  expect(left).toEqual([false, false]);
+});
+
+it('reads a keyboard that typed, and that iOS then shows to be gone, as one that left', async () => {
+  const { subscribeKeyboard } = load();
+  const { physicalKeyboardLeft } = require('@/domain/keyboard') as typeof import('@/domain/keyboard');
+  held = answer({ physical: 'inUse', event: 'key press', gcConnected: true, confirmed: true });
+  const left: boolean[] = [];
+  const stop = subscribeKeyboard((now, before) => left.push(physicalKeyboardLeft(before, now)));
+  await nativeSays({ physical: 'absent', event: 'keyboardDidShow', software: FULL, gcConnected: true, staleSuspected: true, confirmed: true });
+  stop();
+  expect(left).toEqual([false, true]);
+});
+
 it('writes one line for each snapshot, with the event that changed it', async () => {
   await mount(load().useKeyboard);
   await nativeSays({
@@ -107,8 +135,8 @@ it('writes one line for each snapshot, with the event that changed it', async ()
     event: 'keyboardDidShow, frame y 870, height 340, window 1210, shows 340',
   });
   expect(logLines()).toEqual(expect.arrayContaining([
-    'read → physical unknown, software none, gcConnected unknown, staleSuspected false',
-    'keyboardDidShow, frame y 870, height 340, window 1210, shows 340 → physical absent, software 0,870 834x340, gcConnected true, staleSuspected true',
+    'read → physical unknown, software none, gcConnected unknown, staleSuspected false, confirmed false',
+    'keyboardDidShow, frame y 870, height 340, window 1210, shows 340 → physical absent, software 0,870 834x340, gcConnected true, staleSuspected true, confirmed false',
   ]));
 });
 
