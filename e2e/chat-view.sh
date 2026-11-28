@@ -134,7 +134,7 @@ trace_start() {
   TRACE_NAME=$1
   # By process id: xctrace finds no process by the bundle id.
   local pid
-  pid=$(pgrep -f "Devices/$DEVICE/.*muxify.app/muxify" | head -1)
+  pid=$(xcrun simctl spawn "$DEVICE" launchctl list | awk -v app="UIKitApplication:$APP" 'index($3, app) == 1 && $1 != "-" { print $1; exit }')
   xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$pid" \
     --time-limit "${2:-12}s" --output "$MUXIFY_E2E_TRACE/$1.trace" >"$MUXIFY_E2E_TRACE/$1.log" 2>&1 &
   TRACE_PID=$!
