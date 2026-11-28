@@ -118,15 +118,30 @@ type_into_pane() { on_host "tmux send-keys -t '$SESSION:' -l '$1'"; }
 # The last line the Pane is showing, which is the one being typed on.
 typed_line() { on_host "tmux capture-pane -t '$SESSION' -p" | grep -v '^$' | tail -1; }
 
-# The lowest point in the Pane, which is just above the Key Row. The row's own
-# padding is what stands between the two, so the scrolling pairs locate it.
-pane_bottom() {
-  agent-device snapshot --json 2>/dev/null | python3 -c "
-import json, sys
-for n in json.load(sys.stdin)['data']['nodes']:
-    if n['type'] == 'ScrollView':
-        print(round(n['rect']['y']) - 10)
-        break
+# Two heights on the screen inside the Pane's last row, as `low high`, from
+# where the Surface is and the cell height the Log says it measured.
+#
+# `low` is two points above the last row's bottom edge, where any reading
+# lands on the last row. `high` is in the middle of the band at the top of the
+# last row where the two readings of a touch disagree. Whole cells end short
+# of the Surface's bottom by a strip, and dividing the Surface by its grid
+# spreads that strip over the rows, so it puts the last row's top edge lower.
+# Between the two edges, dividing by the grid answers the row above. Empty
+# when the band is under two points: a tap there proves nothing.
+last_row_targets() {
+  local cell
+  cell=$(launch_log | grep -oE '"cell [0-9.]+x[0-9.]+ points"' | tail -1 | grep -oE 'x[0-9.]+' | tr -d x)
+  [ -n "$cell" ] || return 0
+  agent-device snapshot --json 2>/dev/null | CELL="$cell" ROWS="$1" python3 -c "
+import json, os, sys
+nodes = json.load(sys.stdin)['data']['nodes']
+area = next((n['rect'] for n in nodes if n.get('identifier') == 'surface-area'), None)
+if area is None: sys.exit(0)
+cell, rows = float(os.environ['CELL']), int(os.environ['ROWS'])
+by_cell = (rows - 1) * cell
+by_grid = (rows - 1) * area['height'] / rows
+if by_grid - by_cell < 2: sys.exit(0)
+print(round(area['y'] + rows * cell - 2), round(area['y'] + (by_cell + by_grid) / 2))
 "
 }
 
@@ -134,29 +149,38 @@ for n in json.load(sys.stdin)['data']['nodes']:
 clicked_row() {
   on_host "tmux capture-pane -t '$SESSION' -p" | tr -d '\n' | sed -n 's/.*<0;[0-9]*;\([0-9]*\)M.*/\1/p'
 }
-# The grid the Surface last reported, read from the Log: ⋯ → Copy log puts it
-# on the clipboard, and the Pane view's line says what the Surface measured.
-# The Status Lines used to show it on screen; the Header does not.
-surface() {
-  local line
-  for _ in 1 2 3; do
-    agent-device press 'label="Options"' >/dev/null 2>&1
-    if agent-device wait 'role=button label="Copy log"' 3000 >/dev/null 2>&1; then
-      agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
-      agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
-      agent-device press 'label="OK"' >/dev/null 2>&1
-      sleep 1
-      line=$(xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -oE 'Surface for %[0-9]+ reported [0-9]+x[0-9]+' | tail -1)
-      echo "$line" | grep -oE '[0-9]+x[0-9]+'
-      return 0
-    fi
-  done
-  echo ""
+# The app's Log of this launch, as the app writes it: one file per 256 KB
+# segment, the newest file being the launch now running.
+LOGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-logs"
+launch_log() {
+  local newest
+  newest=$(ls -t "$LOGS"/*.jsonl 2>/dev/null | head -1)
+  [ -n "$newest" ] || return 0
+  ls "$LOGS/$(basename "$newest" | cut -d. -f1)".*.jsonl | sort -t. -k2 -n | xargs cat
 }
-# The row the screen keeps above the keyboard, from the Log's report.
+# The grid the Surface last reported, from the Pane view's line in the Log.
+# Read from the file, not through ⋯ → Copy log: with the keyboard up, Copy log
+# is below the fold of the menu, a press on it lands on the keyboard, and the
+# open menu puts Compose under the next press on ⋯.
+surface() {
+  launch_log | grep -oE 'Surface for %[0-9]+ reported [0-9]+x[0-9]+' | tail -1 | grep -oE '[0-9]+x[0-9]+$'
+}
+# The row the screen keeps above the keyboard. Only the report that Copy log
+# makes has it, so this opens ⋯ and swipes the menu to its end first, as
+# e2e/header.sh does: with the keyboard up, Copy log is below the fold. The
+# clipboard is emptied first, so a press that missed reads as unread, not as
+# the row of an earlier copy.
 row_in_sight() {
+  local x y
+  printf '' | xcrun simctl pbcopy "${MUXIFY_E2E_DEVICE:-booted}"
   agent-device press 'label="Options"' >/dev/null 2>&1
-  agent-device wait 'role=button label="Copy log"' 3000 >/dev/null 2>&1 || return 0
+  agent-device wait 'role=button label="Font size −"' 3000 >/dev/null 2>&1 || return 0
+  read -r x y < <(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+import json, sys
+for n in json.load(sys.stdin)["data"]["nodes"]:
+    if n.get("label") == "Font size −":
+        r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break')
+  agent-device swipe "$x" "$y" "$x" "$((y - 250))" >/dev/null 2>&1
   agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
   agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
   agent-device press 'label="OK"' >/dev/null 2>&1
@@ -357,11 +381,13 @@ echo "7/10  a tap on the bottom row lands on the bottom row"
 # the question: it turns the flag on, and echoes back the SGR of whatever is
 # clicked, so the row this asserts is the row the application was told.
 #
-# Twice, and the second one is the check. A tap in the last few points of the
-# Pane lands on the last row either way, because both readings clamp there —
-# what tells them apart is a tap on the *upper* part of the last row, which
-# dividing the Pane by its grid calls the row above.
-for OFFSET in 8 24; do
+# Twice, and the second one is the check. A tap low in the last row lands on
+# the last row either way — what tells the two readings apart is a tap on the
+# *upper* part of the last row, which dividing the Pane by its grid calls the
+# row above. Both heights come from the Surface's frame and its cell, not from
+# a fixed distance above the Key Row: where the Key Row sits against the Pane
+# is layout, and moving it once made such a distance miss the last row.
+for TARGET in low high; do
   # With the keyboard away, because that is when the Pane is at its tallest and
   # the error this stands for is at its worst: it grows with the row number, so
   # forty rows show it and the twenty-four the keyboard leaves do not. And it
@@ -382,14 +408,15 @@ for OFFSET in 8 24; do
   # leaves it alone, and this is what makes that matter.
   ROWS=$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_height}'")
   [ "$ROWS" -ge 32 ] || fail "the Pane is only $ROWS rows; this check proves nothing that short"
-  BOTTOM=$(pane_bottom)
-  [ -n "$BOTTOM" ] || fail "could not find the Key Row, so could not find the Pane's bottom"
-  agent-device press 200 "$((BOTTOM - OFFSET))" >/dev/null 2>&1
+  read -r LOW HIGH <<<"$(last_row_targets "$ROWS")"
+  [ -n "$HIGH" ] || fail "could not place a tap where the two readings of a touch disagree"
+  if [ "$TARGET" = low ]; then Y=$LOW; else Y=$HIGH; fi
+  agent-device press 200 "$Y" >/dev/null 2>&1
   sleep 2
   CLICKED=$(clicked_row)
-  [ -n "$CLICKED" ] || fail "a tap $OFFSET points up from the bottom sent no click at all"
+  [ -n "$CLICKED" ] || fail "a tap $TARGET in the last row, at y $Y, sent no click at all"
   [ "$CLICKED" = "$ROWS" ] \
-    || fail "a tap $OFFSET points up from the bottom reported row $CLICKED of $ROWS"
+    || fail "a tap $TARGET in the last row, at y $Y, reported row $CLICKED of $ROWS"
 done
 echo "     the bottom row answers to its own row, $CLICKED of $ROWS"
 on_host "tmux send-keys -t '$SESSION:' C-c; sleep 1; tmux send-keys -t '$SESSION:' 'clear' Enter"
