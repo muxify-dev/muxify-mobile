@@ -17,9 +17,12 @@ press "label=\"Topic\" role=button"
 wait "label=\"Edit Topic…\" role=button" 8000
 press "label=\"Edit Topic…\" role=button"
 wait "label=\"Tag #personal\"" 15000
+# The keyboard from the fill lifts the sheet to full height. A press before
+# the lift ends reads the chip at its old place, where the keyboard's Z key
+# now is, and types "Z" into the Note. After the lift, a snapshot can still
+# hold only the keyboard's window: the press waits until it has the chip.
 fill "label=\"Topic Note\" editable=true" ""
-# The keyboard from the fill moves the sheet, and a sheet in motion has the
-# chip more than once: the press waits for the one button.
+wait stable 500 8000
 wait "role=button label=\"Tag #personal\"" 8000
 press "role=button label=\"Tag #personal\""
 press "label=\"Save\""
