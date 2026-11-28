@@ -35,6 +35,11 @@ describe('Keyboard Shortcuts', () => {
     expect(rebind(undefined, 'pane-left', press('h', { command: false, control: true })).kind).toBe('no-command');
   });
 
+  it('gives Switch Chat View and Terminal View ⇧⌘C, and refuses it to another action while it has it', () => {
+    expect(chordLabel(chordFor(undefined, 'switch-view'))).toBe('⇧⌘C');
+    expect(rebind(undefined, 'pane-left', press('c', { shift: true }))).toEqual({ kind: 'taken', by: 'switch-view' });
+  });
+
   it('refuses a key another action has', () => {
     expect(rebind(undefined, 'pane-left', press('d'))).toEqual({ kind: 'taken', by: 'split-right' });
   });

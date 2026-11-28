@@ -26,6 +26,7 @@ export const GRIP_ACTIONS = {
   'zoom-pane': { title: 'Zoom Pane', symbol: 'arrow.up.left.and.arrow.down.right' },
   paste: { title: 'Paste', symbol: 'doc.on.clipboard' },
   'copy-pane': { title: 'Copy Pane text', symbol: 'doc.on.doc' },
+  'chat-view': { title: 'Chat View', symbol: 'bubble.left' },
 } as const satisfies Record<string, GripActionLook>;
 
 export type GripActionId = keyof typeof GRIP_ACTIONS;
