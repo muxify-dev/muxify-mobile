@@ -83,6 +83,7 @@
     "e2e:go-to-screen": "bash e2e/go-to.sh",
     "e2e:host-cli": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/host-cli.test.ts",
     "e2e:host-server": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/host-server.test.ts",
+    "e2e:conversation-feed": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/conversation-feed.test.ts",
     "e2e:tmux-keys": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/tmux-keys.test.ts",
     "e2e:topic-screen": "bash e2e/topic-screen.sh",
     "e2e:live-host-screen": "bash e2e/live-host-screen.sh",
