@@ -30,8 +30,12 @@
 #
 # ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
 #
-# MUXIFY_E2E_TRACE=<folder> records the first two steps with Instruments (Time
-# Profiler and Hangs, as ADR 0041 measured) into <folder>/open.trace.
+# MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
+# the two switches of step 4 with Instruments (Time Profiler and Hangs, as ADR 0041
+# measured) into <folder>/open.trace and <folder>/switch.trace, and prints what
+# e2e/lib/trace-summary.py says about each. With MUXIFY_E2E_BASELINE=1 the suite
+# opens Ship and ends after step 1: run it on an app from the commit before the
+# Chat View (it has none), where Pane A shows its Terminal View, for the baseline.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -47,6 +51,7 @@ DEVICE_ARGS=()
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 NO_CONVERSATION=0
 [ "${1:-}" != --no-conversation ] || NO_CONVERSATION=1
+BASELINE=${MUXIFY_E2E_BASELINE:-0}
 
 fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
 
@@ -113,22 +118,30 @@ open_ship() {
   agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
   agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topics on the Host Screen"
-  trace_start
+  trace_start open
   agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 }
 
 TRACE_PID=
-# Instruments on the app, from here until the end of the second step (20 s).
+TRACE_NAME=
+# Instruments on the app, for $2 seconds (12 by default) from here. The recorder needs a moment to attach.
 trace_start() {
   [ -n "${MUXIFY_E2E_TRACE:-}" ] || return 0
   mkdir -p "$MUXIFY_E2E_TRACE"
-  rm -rf "$MUXIFY_E2E_TRACE/open.trace"
+  rm -rf "$MUXIFY_E2E_TRACE/$1.trace"
+  TRACE_NAME=$1
   xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$APP" \
-    --time-limit 20s --output "$MUXIFY_E2E_TRACE/open.trace" >"$MUXIFY_E2E_TRACE/open.log" 2>&1 &
+    --time-limit "${2:-12}s" --output "$MUXIFY_E2E_TRACE/$1.trace" >"$MUXIFY_E2E_TRACE/$1.log" 2>&1 &
   TRACE_PID=$!
   sleep 3
 }
-trace_stop() { [ -z "$TRACE_PID" ] || { wait "$TRACE_PID" 2>/dev/null; TRACE_PID=; }; }
+# Waits for the recording to end, and says what the main thread did in it.
+trace_stop() {
+  [ -n "$TRACE_PID" ] || return 0
+  wait "$TRACE_PID" 2>/dev/null
+  TRACE_PID=
+  echo "trace $TRACE_NAME: $(python3 -I "$HERE/lib/trace-summary.py" "$MUXIFY_E2E_TRACE/$TRACE_NAME.trace")"
+}
 
 # A one-finger drag: where it starts, how far it goes, how long.
 drag() { agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; sleep 1.5; }
@@ -191,12 +204,23 @@ fi
 [ -n "$TEXT" ] || fail "the Host reads no assistant Entry from the Transcript"
 tmux select-pane -t "$PANE_A"
 
+if [ "$BASELINE" = 1 ]; then
+  echo "== baseline: Ship opens in the Terminal View"
+  open_ship
+  agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Surface never came"
+  trace_stop
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  echo "PASS"
+  exit 0
+fi
+
 echo "== 1  Ship opens in the Chat View"
 open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View"
 until_true 'shows "$TEXT"' 10 || fail "the last assistant text '$TEXT' is not on screen"
 exists 'label="Terminal View"' || fail "the Header has no Terminal View icon"
 echo "ok: the Chat View shows '$TEXT', and the Header offers the Terminal View"
+trace_stop
 
 echo "== 2  appended lines come in at the bottom"
 append_user "SUITE-USER-ONE"
@@ -204,7 +228,6 @@ append_assistant "SUITE-ASSISTANT-ONE"
 until_true 'shows SUITE-USER-ONE && shows SUITE-ASSISTANT-ONE' 3 || fail "the two appended rows did not show within 3 s"
 exists 'label="1 new"' && fail "the view says '1 new' at the bottom"
 echo "ok: both rows within 3 s, and the view is at the bottom"
-trace_stop
 
 echo "== 3  scrolled up, new lines raise the pill"
 for line in 1 2 3; do append_assistant "SUITE-FILL-$line $(printf 'x%.0s' $(seq 80))"; done
@@ -224,6 +247,7 @@ echo "ok: '3 new' showed, and the tap brought SUITE-LATE-3 on screen"
 echo "== 4  the Header icon switches to the Terminal View and back"
 drag 200 250 0 500 400
 snap; BEFORE=$(texts | grep -c "SUITE-" || true); FIRST_SEEN=$(texts | grep "SUITE-" | head -1)
+trace_start switch 14
 agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
 snap
@@ -232,6 +256,7 @@ exists 'role="text-view" editable=true' || fail "the Surface is not there in the
 texts | grep -q "SUITE-" && fail "the Chat View's rows still show in the Terminal View"
 agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View again"
+trace_stop
 snap
 [ "$(texts | grep "SUITE-" | head -1)" = "$FIRST_SEEN" ] || fail "the chat is not at the same place: '$FIRST_SEEN' was first, now '$(texts | grep "SUITE-" | head -1)'"
 echo "ok: the Terminal View at once, and the chat back at the same place"
