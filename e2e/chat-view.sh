@@ -132,7 +132,10 @@ trace_start() {
   mkdir -p "$MUXIFY_E2E_TRACE"
   rm -rf "$MUXIFY_E2E_TRACE/$1.trace"
   TRACE_NAME=$1
-  xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$APP" \
+  # By process id: xctrace finds no process by the bundle id.
+  local pid
+  pid=$(pgrep -f "Devices/$DEVICE/.*muxify.app/muxify" | head -1)
+  xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$pid" \
     --time-limit "${2:-12}s" --output "$MUXIFY_E2E_TRACE/$1.trace" >"$MUXIFY_E2E_TRACE/$1.log" 2>&1 &
   TRACE_PID=$!
   sleep 3
