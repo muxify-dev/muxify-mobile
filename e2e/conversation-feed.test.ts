@@ -70,13 +70,26 @@ const opened: (() => void)[] = [];
 /** The bytes that the channels have printed so far: the frames, as the Host sent them. */
 let channelBytes = 0;
 
+/**
+ * The speed of the phone's link, in bits per second, for the channels' Host output. Null: as fast as the pipe. The
+ * first-open check sets it, so the time it measures includes what a mobile link costs, not only the Host's work.
+ */
+let linkBitsPerSecond: number | null = null;
+let linkFreeAt = 0;
+function overTheLink(chunk: Buffer, deliver: () => void) {
+  if (linkBitsPerSecond === null) return deliver();
+  const now = performance.now();
+  linkFreeAt = Math.max(linkFreeAt, now) + (chunk.byteLength * 8 * 1000) / linkBitsPerSecond;
+  setTimeout(deliver, linkFreeAt - now);
+}
+
 const openChannel: OpenServerChannel = (command, events) => {
   const child = spawn('/bin/sh', ['-c', command], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   children.push(child);
   const bytes = (chunk: Buffer) => chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer;
   child.stdout.on('data', (chunk: Buffer) => {
     channelBytes += chunk.byteLength;
-    events.onData(bytes(chunk));
+    overTheLink(chunk, () => events.onData(bytes(chunk)));
   });
   child.stderr.on('data', (chunk: Buffer) => events.onStderr(bytes(chunk)));
   child.on('close', (code) => events.onClosed(code ?? undefined));
@@ -293,7 +306,7 @@ describe('the conversation feed against a real muxify server', () => {
     server.close();
   }, 60_000);
 
-  it('opens an 11 MB Transcript with no more than 1 MiB and N Entries, and applies the first batch in 50 ms', async () => {
+  it('opens an 11 MB Transcript on a 10 Mbit/s link within 1 s, with N Entries, and applies the first batch in 50 ms', async () => {
     const server = startServer(MUXIFY);
     await until(server, ['live']);
 
@@ -305,11 +318,23 @@ describe('the conversation feed against a real muxify server', () => {
     });
     const snapshotMs = performance.now() - topic;
 
-    const startBytes = channelBytes;
-    const feed = feedOf(server, bigPane);
-    await eventually(() => (feed.held()?.entries.length === FIRST_BATCH ? true : undefined), 'the first batch', 15_000);
-    await new Promise((done) => setTimeout(done, 300));
-    const sent = channelBytes - startBytes;
+    // The time from the subscribe to the whole first batch in the store, over a link of each speed. 10 Mbit/s is an
+    // average mobile link and has the limit; 1 Mbit/s, a weak one, is printed only.
+    const firstOpen = async (bitsPerSecond: number) => {
+      linkBitsPerSecond = bitsPerSecond;
+      linkFreeAt = 0;
+      const startBytes = channelBytes;
+      const start = performance.now();
+      const opened = feedOf(server, bigPane);
+      await eventually(() => (opened.held()?.entries.length === FIRST_BATCH ? true : undefined), 'the first batch', 30_000);
+      const ms = performance.now() - start;
+      await new Promise((done) => setTimeout(done, 300));
+      linkBitsPerSecond = null;
+      return { feed: opened, ms, sent: channelBytes - startBytes };
+    };
+    const weak = await firstOpen(1_000_000);
+    weak.feed.stop();
+    const { feed, ms: averageMs, sent } = await firstOpen(10_000_000);
     const items = feed.frames.map((frame) => frame.item);
 
     // (b) for the big Transcript too: the last N Entries, with no gap.
@@ -330,9 +355,10 @@ describe('the conversation feed against a real muxify server', () => {
     console.log(
       `first open of ${Math.round(readFileSync(bigTranscript).length / 1024 / 1024)} MB: ${sent} bytes on the channel (${items.length} items, ` +
         `${feed.frames.reduce((sum, frame) => sum + frame.bytes, 0)} item bytes), entries ${held.entries.length}/${held.count}, ` +
-        `parse+apply (cold first) ${times.map((time) => time.toFixed(2)).join('/')} ms, snapshot first item ${snapshotMs.toFixed(1)} ms`,
+        `parse+apply (cold first) ${times.map((time) => time.toFixed(2)).join('/')} ms, snapshot first item ${snapshotMs.toFixed(1)} ms, ` +
+        `first batch held after ${averageMs.toFixed(0)} ms at 10 Mbit/s, ${weak.ms.toFixed(0)} ms at 1 Mbit/s`,
     );
-    expect(sent).toBeLessThan(1024 * 1024);
+    expect(averageMs).toBeLessThan(1000);
     expect(held.entries.length).toBeLessThanOrEqual(FIRST_BATCH);
     expect(slowest).toBeLessThan(50);
 

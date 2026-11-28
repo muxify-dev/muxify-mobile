@@ -67,6 +67,6 @@ Nothing on screen changes. The Log of a Host whose Host Server has `conversation
 
 - [ ] Metric: bytes that cross the channel for the first open, and the JS time to parse and apply them. Probe: the live suite counts the bytes of each `item` frame on the channel, and times `parse + apply` of the first batch with `performance.now()` under Node. A second Transcript of about 11 MB is made in the run folder by repeating the fixture's lines with new indexes.
 - [ ] Baseline on `master`: no feed exists, so there is no baseline for bytes. Record the time of the Topic subscription's first item on the same run, for scale.
-- [ ] Fails when: the first open of the 11 MB Transcript sends more than 1 MiB, or more Entries than the server's N, or the apply of the first batch takes more than 50 ms under Node. A number over this goes back to the desktop side (problem: clip size or N).
+- [ ] Fails when: on a link limited to 10 Mbit/s (an average mobile link; the suite paces the channel's Host output), the time from the subscribe to the whole first batch in the store is more than 1 s, or the first open sends more Entries than the server's N, or the apply of the first batch takes more than 50 ms under Node. The suite also prints the time at 1 Mbit/s (a weak link), with no limit. A number over this goes back to the desktop side (problem: clip size or N). The bytes are logged, not limited: the server's N and clip cap them at about 850 KB.
 
 ## Comments
