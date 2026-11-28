@@ -36,6 +36,8 @@
 # e2e/lib/trace-summary.py says about each. With MUXIFY_E2E_BASELINE=1 the suite
 # opens Ship and ends after step 1: run it on an app from the commit before the
 # Chat View (it has none), where Pane A shows its Terminal View, for the baseline.
+# With MUXIFY_E2E_PERF=1 it opens Ship and makes the two switches of step 4, and
+# nothing else, so that one run costs the time of its two traces.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -221,6 +223,19 @@ until_true 'shows "$TEXT"' 10 || fail "the last assistant text '$TEXT' is not on
 exists 'label="Terminal View"' || fail "the Header has no Terminal View icon"
 echo "ok: the Chat View shows '$TEXT', and the Header offers the Terminal View"
 trace_stop
+
+if [ "${MUXIFY_E2E_PERF:-0}" = 1 ]; then
+  echo "== perf: the two switches"
+  trace_start switch 14
+  agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
+  agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View again"
+  trace_stop
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  echo "PASS"
+  exit 0
+fi
 
 echo "== 2  appended lines come in at the bottom"
 append_user "SUITE-USER-ONE"

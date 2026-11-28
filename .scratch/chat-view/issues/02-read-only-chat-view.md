@@ -86,3 +86,25 @@ Open a Topic whose active Pane runs Claude Code. The chat shows at once: your me
 - [ ] Fails when: any hang is over 250 ms (ADR 0041's bar), or the main-thread time from tap to first row is more than the `master` baseline plus 150 ms, or the switch to the Terminal View has a hang over 100 ms. The same numbers decide step 0's pick.
 
 ## Comments
+
+### Step 0: markdown library (prototype result)
+
+Release build, iPhone 17 simulator, React Native 0.86.3, New Architecture. 200 rows in an inverted FlatList through `useRowBudget`. Worst of 3 clean runs. The Claude fixture has no markdown, so the rows are generated (headings, lists, fenced and inline code, links, tables).
+
+| Criterion | A: react-native-enriched-markdown 1.2.0 | B: marked 18.3.0 + own renderer |
+|---|---|---|
+| Builds and runs (RN 0.86, New Arch, Release) | yes | yes |
+| Hangs instrument rows, budget path / drain | 0 / 0 | 0 / 0 |
+| Longest main-thread busy streak, budget / drain | 201 / 153 ms | 94 / 78 ms |
+| Main-thread busy in 20 s, budget / drain | 626 / 888 ms | 281 / 656 ms |
+| JS-thread busy, budget / drain | 314 / 243 ms | 114 / 621 ms |
+| Wall time to first 16 rows | 267 to 314 ms | 161 to 171 ms |
+| All 200 rows in one render (stress, not an app path) | hangs 773, 885 ms | hang 889 ms |
+| Native size added | +2.72 MB (highlight, math, video off) | 0 |
+| JS bytecode added | +67 KB | up to 145 KB |
+| Selection, link taps | not driven | not driven (selection stays in one block) |
+| Dark and light, Dynamic Type | table contrast low in dark; inline code did not scale | fine, all scaled |
+| Project | active (Software Mansion), lists RN 0.83 to 0.88 | very widely used |
+
+Pick: **B**. It has the lower main-thread cost and no native code. The row budget is needed with either (the one-render stress fails the 250 ms bar for both). Unproven: link taps and selection on a device, real assistant markdown, a 100 KB message.
+
