@@ -87,6 +87,8 @@ export interface HostConnections {
   write<T>(host: Host, use: ScreenUse<T>, options?: ScreenOptions): Promise<T>;
   /** React Native's app-state, forwarded as a fact. */
   lifecycleChanged(phase: LifecyclePhase): void;
+  /** Hears each phase that `lifecycleChanged` gets. Answers the way to stop hearing. */
+  subscribeLifecycle(listener: (phase: LifecyclePhase) => void): () => void;
   /**
    * The Host CLI install of the Host's latest Connection: not started, running,
    * or what it answered. The answer stays after its Connection closes, until a
@@ -193,6 +195,7 @@ export function createHostConnections(options: {
   const problems = new Map<string, DisconnectReason>();
   const problemListeners = new Set<(hostId: string) => void>();
   let backgrounded = false;
+  const lifecycleListeners = new Set<(phase: LifecyclePhase) => void>();
 
   function open(host: Host, progress?: (step: ConnectStep) => void): Entry {
     say(`${host.displayName}: connecting to ${host.address}:${host.port}`);
@@ -631,7 +634,15 @@ export function createHostConnections(options: {
       };
     },
 
+    subscribeLifecycle(listener) {
+      lifecycleListeners.add(listener);
+      return () => {
+        lifecycleListeners.delete(listener);
+      };
+    },
+
     lifecycleChanged(phase: LifecyclePhase): void {
+      for (const listener of [...lifecycleListeners]) listener(phase);
       if (phase === 'background') {
         backgrounded = true;
         // From now no list on screen is known to be the Host's.

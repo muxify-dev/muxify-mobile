@@ -1,0 +1,203 @@
+import type { LifecyclePhase } from '@/tmux/attach';
+import { fakeHostServer, type FakeSubscription } from '@/test-support/fake-host-server';
+import { protocolFrames } from '@/test-support/protocol-frames';
+
+import { followConversation, type ConversationFeedState } from './conversation-feed';
+import { HostServerError } from './host-server';
+
+const WITH: Parameters<ReturnType<typeof fakeHostServer>['become']>[0] = { kind: 'live', build: 'muxify 1', protocol: 2, conversation: true };
+const WITHOUT: typeof WITH = { kind: 'live', build: 'muxify 1', protocol: 2 };
+const SENTINEL = 'SENTINEL-ENTRY-TEXT';
+
+const frames = protocolFrames('7-conversation');
+/** The items of the Pane subscription in the pinned frames, up to its Marker. */
+const paneItems = frames.filter((frame) => frame.kind === 'item' && frame.id === 1).slice(0, 7).map((frame) => frame.item);
+
+const entry = (index: number, text = `entry ${index}`) => ({ entry: { index, role: 'assistant', text, turn: 1 } });
+const head = (id: string, count: number) => ({ head: { agent: 'claude', approvals: [], count, id, status: null } });
+const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+function setup(state = WITH) {
+  const host = fakeHostServer();
+  host.become(state);
+  const lifecycle = new Set<(phase: LifecyclePhase) => void>();
+  const states: ConversationFeedState[] = [];
+  const said: string[] = [];
+  const stop = followConversation(
+    host.server,
+    {
+      target: { pane: '%65' }, watch: false,
+      lifecycle: (listener) => { lifecycle.add(listener); return () => lifecycle.delete(listener); },
+    },
+    (next) => states.push(next),
+    (line) => said.push(line),
+  );
+  const phase = (next: LifecyclePhase) => lifecycle.forEach((listener) => listener(next));
+  const last = () => states[states.length - 1];
+  const held = () => { const s = last(); return s?.kind === 'following' ? s.conversation : null; };
+  return { host, states, said, stop, phase, last, held };
+}
+
+const payloads = (subscriptions: FakeSubscription[]) => subscriptions.map((each) => each.payload);
+
+describe('followConversation', () => {
+  it('plays the pinned frames of the Pane subscription through the store', async () => {
+    const { host, held } = setup();
+    host.streams.conversation = paneItems;
+    host.become({ ...WITH });
+    await settle();
+
+    expect(payloads(host.subscriptions)).toEqual([{ pane: '%65', after: null, have: null, watch: false }]);
+    expect(held()).toMatchObject({
+      id: '3b6a1f52-0c1d-4e8a-9d7e-5a2f4c8b1e90', agent: 'claude', status: 'working', count: 5,
+      entries: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3, clipped: 8144 }, { index: 4, thread: { id: 'a7c3e9d2b14f' } }],
+      markers: [{ before: 5, kind: 'aborted' }],
+    });
+  });
+
+  it('subscribes again with the cursor when the server stops and starts on the same Connection, once', async () => {
+    const { host, held } = setup();
+    host.streams.conversation = [head('c1', 812), entry(810), entry(811)];
+    host.become(WITH);
+    await settle();
+    expect(host.subscriptions).toHaveLength(1);
+
+    host.subscriptions[0]!.end(new HostServerError('unavailable', 'the Host Server stopped'));
+    host.become({ kind: 'starting' });
+    await settle();
+    expect(host.subscriptions).toHaveLength(1);
+    host.streams.conversation = [entry(812)];
+    host.become(WITH);
+    await settle();
+
+    expect(payloads(host.subscriptions)).toEqual([
+      { pane: '%65', after: null, have: null, watch: false },
+      { pane: '%65', after: 811, have: 'c1', watch: false },
+    ]);
+    expect(held()!.entries.map((each) => each.index)).toEqual([810, 811, 812]);
+  });
+
+  it('subscribes again with the cursor when the Host ends the subscription and the server stays live', async () => {
+    const { host } = setup();
+    host.streams.conversation = [head('c1', 2), entry(0), entry(1)];
+    host.become(WITH);
+    await settle();
+    host.subscriptions[0]!.end();
+    await settle();
+
+    expect(payloads(host.subscriptions)[1]).toEqual({ pane: '%65', after: 1, have: 'c1', watch: false });
+  });
+
+  it('does not subscribe again after a subscription that ended with nothing to say', async () => {
+    const { host } = setup();
+    host.streams.conversation = [];
+    host.become(WITH);
+    await settle();
+    host.subscriptions[0]!.end();
+    await settle();
+
+    expect(host.subscriptions).toHaveLength(1);
+  });
+
+  it('cancels its call on background and subscribes with the cursor after the return and a ping', async () => {
+    const { host, phase } = setup();
+    host.streams.conversation = [head('c1', 2), entry(0), entry(1)];
+    host.become(WITH);
+    await settle();
+
+    phase('background');
+    expect(host.subscriptions[0]!.cancelled).toBe(true);
+    phase('inactive');
+    await settle();
+    expect(host.subscriptions).toHaveLength(1);
+
+    host.streams.conversation = [entry(2)];
+    phase('active');
+    await settle();
+    expect(host.requests).toEqual([{ ping: {} }]);
+    expect(payloads(host.subscriptions)[1]).toEqual({ pane: '%65', after: 1, have: 'c1', watch: false });
+  });
+
+  it('does not subscribe after a return that a second background overtook', async () => {
+    const { host, phase } = setup();
+    host.streams.conversation = [];
+    host.become(WITH);
+    await settle();
+    phase('background');
+    phase('active');
+    phase('background');
+    await settle();
+
+    expect(host.subscriptions).toHaveLength(1);
+  });
+
+  it('sends nothing to a server whose hello has no conversation, and reports no feed', async () => {
+    const { host, last, said } = setup(WITHOUT);
+    host.streams.conversation = [entry(0)];
+    host.become({ ...WITHOUT });
+    await settle();
+
+    expect(host.subscriptions).toHaveLength(0);
+    expect(host.requests).toEqual([]);
+    expect(last()).toEqual({ kind: 'no-feed' });
+    expect(said.filter((line) => line.includes('no conversation feed'))).toHaveLength(1);
+  });
+
+  it('waits while the server starts, then follows', async () => {
+    const { host, states } = setup({ kind: 'starting' });
+    host.streams.conversation = [head('c1', 0)];
+    expect(states).toEqual([]);
+    host.become(WITH);
+    await settle();
+
+    expect(states[0]).toMatchObject({ kind: 'following' });
+  });
+
+  it('stops at once on its stop call and cancels the call', async () => {
+    const { host, stop, states } = setup();
+    host.streams.conversation = [];
+    host.become(WITH);
+    await settle();
+    stop();
+    host.subscriptions[0]!.push(head('c1', 0));
+    host.become(WITH);
+    await settle();
+
+    expect(host.subscriptions[0]!.cancelled).toBe(true);
+    expect(host.subscriptions).toHaveLength(1);
+    expect(states).toEqual([]);
+  });
+
+  it('ends with failed on an item it cannot read, naming the field and not the text', async () => {
+    const { host, last, said } = setup();
+    host.streams.conversation = [{ entry: { index: 0, role: 'assistant', text: SENTINEL, turn: 'one' } }];
+    host.become(WITH);
+    await settle();
+
+    expect(last()).toEqual({ kind: 'failed', error: 'This phone cannot read the conversation: entry.turn: expected a number' });
+    expect(host.subscriptions[0]!.cancelled).toBe(true);
+    expect(said.join('\n')).toContain('entry.turn');
+  });
+
+  it('skips an item of a kind it does not know', async () => {
+    const { host, held } = setup();
+    host.streams.conversation = [head('c1', 1), { entry: { index: 0, role: 'thinking', text: 'hm', turn: 1 } }, entry(0)];
+    host.become(WITH);
+    await settle();
+
+    expect(held()!.entries).toHaveLength(1);
+  });
+
+  it('says nothing that holds an Entry text', async () => {
+    const { host, phase, said } = setup();
+    host.streams.conversation = [head('c1', 1), entry(0, SENTINEL)];
+    host.become(WITH);
+    await settle();
+    phase('background');
+    phase('active');
+    await settle();
+
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.join('\n')).not.toContain(SENTINEL);
+  });
+});

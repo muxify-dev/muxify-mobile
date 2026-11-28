@@ -211,9 +211,9 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toEqual({
         id: 0,
         kind: 'hello',
-        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to'] },
+        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation'] },
       });
-      expect([...phoneHello.hello.capabilities, 'go-to']).toEqual([...PHONE_CAPABILITIES]);
+      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation']).toEqual([...PHONE_CAPABILITIES]);
     });
 
     it.each([
@@ -230,8 +230,18 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toMatchObject({ id: 0, kind: 'hello', hello: { protocol } });
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol,
         ...(hello.includes('"go-to"') ? { goTo: true } : {}),
+        ...(hello.includes('"conversation"') ? { conversation: true } : {}),
       });
-      expect(logged).toEqual([`muxify 1a2b3c4 1763100000, protocol ${protocol}`]);
+      expect(logged).toEqual([`muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);
+    });
+
+    it('is live with conversation on the pinned conversation hello, and the phone declares it', async () => {
+      const { server, channel, logged, answer } = setup();
+      await answer(`${readFileSync(join(__dirname, '__fixtures__', 'host-server', '7-conversation', 'frames.jsonl'), 'utf8').split('\n')[0]}\n`);
+
+      expect(channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['conversation']) } });
+      expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 2, goTo: true, conversation: true });
+      expect(logged).toEqual(['muxify 1a2b3c4 1763100000, protocol 2, conversation']);
     });
 
     it('is live, and logs the server’s build and protocol once', async () => {
