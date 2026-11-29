@@ -30,9 +30,14 @@ case "$(tmux display-message -p '#{socket_path}')" in
 esac
 
 # Writes the screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
+# `snap whole` writes the whole tree in place of the `-i` one. Read Buttons from
+# it: `-i` can fold a Button into the Cell around it when the two have one label.
+# A menu item's Cell and Button have one label, and so does the Bench row's.
 snap() {
+  local only=-i
+  [ "${1:-}" = whole ] && only=
   for _ in $(seq 10); do
-    agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
+    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
     sleep 0.5
   done
   return 1
@@ -40,12 +45,16 @@ snap() {
 
 # The labels of the menu items in $1 (joined by |) that are on screen now, in their order.
 menu_items() {
-  snap || return 1
+  snap whole || return 1
   python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
 words = sys.argv[2].split("|")
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button" in n.get("type", "") + n.get("role", "")))
+# The whole tree has the rows of the list behind the menu too, such as the Bench
+# row's Bench. A tree of the menu's window alone has no roles and no list.
+parent = {n["index"]: n for n in nodes}
+row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("type") == "Button" and not row(n)))
 PY
 }
 
@@ -100,8 +109,10 @@ menu() {
 
 # Types $2 into the name sheet's field $1 and saves.
 rename_to() {
-  agent-device wait "label=\"$1\"" 8000 >/dev/null || fail "the name sheet did not open"
-  agent-device fill "label=\"$1\"" "$2" >/dev/null || fail "could not type into $1"
+  agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
+  agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
+  # A press while the keyboard lifts the sheet lands on a key, not on Save.
+  agent-device wait stable 500 8000 >/dev/null
   agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the name sheet"
   agent-device wait absent "label=\"$1\"" 8000 >/dev/null || fail "the name sheet did not close"
 }

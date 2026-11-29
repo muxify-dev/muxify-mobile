@@ -29,9 +29,14 @@ APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
 # Writes the screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
+# `snap whole` writes the whole tree in place of the `-i` one. Read Buttons from
+# it: `-i` can fold a Button into the Cell around it when the two have one label.
+# A menu item's Cell and Button have one label, and so does the Bench row's.
 snap() {
+  local only=-i
+  [ "${1:-}" = whole ] && only=
   for _ in $(seq 10); do
-    agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
+    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
     sleep 0.5
   done
   python3 -c "import json, sys; e = json.load(open(sys.argv[1])); print(json.dumps(e)[:900])" "$SNAPSHOT"
@@ -180,12 +185,16 @@ MENU_EXTRA=
 
 # The labels of the open menu's buttons that are in the words $1 | $2, joined by |, in the order of the screen.
 menu_buttons() {
-  snap
+  snap whole
   python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
 words = set(filter(None, sys.argv[2].split("|")))
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button" in n.get("type", "") + n.get("role", "")))
+# The whole tree has the rows of the list behind the menu too, such as the Bench
+# row's Bench. A tree of the menu's window alone has no roles and no list.
+parent = {n["index"]: n for n in nodes}
+row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("type") == "Button" and not row(n)))
 PY
 }
 
@@ -242,10 +251,10 @@ expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 
 echo "== Trailing swipe"
 swipe B1 120
-agent-device press 'label="Mark as Read B1"' --settle >/dev/null || fail "no Read in the swipe of B1"
+agent-device press 'role=button label="Mark as Read B1"' --settle >/dev/null || fail "no Read in the swipe of B1"
 expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
 swipe B1 120
-agent-device press 'label="Mark as Unread B1"' --settle >/dev/null || fail "no Unread in the swipe of B1"
+agent-device press 'role=button label="Mark as Unread B1"' --settle >/dev/null || fail "no Unread in the swipe of B1"
 expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 swipe B1 350 200
 expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
@@ -290,11 +299,11 @@ move B2 "Move below G1"
 expect "PinB PinA | P1 G1 B2 | P3 AG(blocked) B1"
 move G1 "Trade P3"
 expect "PinB PinA | P1 P3 B2 | G1 AG(blocked) B1"
-move B1 "Unbench"
+move B1 "Unbench B1"
 expect "PinB PinA | P1 P3 B2 B1 | G1 AG(blocked)"
 move PinA "Move above PinB"
 expect "PinA PinB | P1 P3 B2 B1 | G1 AG(blocked)"
-move P3 "Bench"
+move P3 "Bench P3"
 expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
 reveal "Topic AG" || fail "no card AG"
 agent-device longpress 'label="Topic AG"' 1000 --settle >/dev/null
@@ -374,7 +383,7 @@ expect "PinA PinB | B1 B2 | G1 AG(blocked)"
 
 echo "== Mark as Unread on a card with a blocked Agent"
 # AG shows blocked, so it had no Mark item before: its menu now offers Mark as Unread, and the Mac takes it.
-menu AG "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Mark as Unread"
+menu AG "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Mark as Unread"
 expect "PinA PinB | B1 B2 | G1 AG(blocked)"
 echo "ok: AG offers Mark as Unread and the Mac still lists it as blocked"
 

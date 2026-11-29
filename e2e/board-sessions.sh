@@ -51,7 +51,7 @@ def one(c):
 def cards(cs):
     return " ".join(one(c) for c in cs)
 u = e["bench_line_board"]
-print(" | ".join([cards(e["pinned"]), cards(u["above"]), cards(u["below"])]))'
+print(" | ".join([cards(e["pinned"]), cards(u["above"]), cards(u["below"])]).strip())'
 }
 
 fail() {
@@ -87,9 +87,14 @@ new_topic() {
 }
 
 # Writes the screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
+# `snap whole` writes the whole tree in place of the `-i` one. Read Buttons from
+# it: `-i` can fold a Button into the Cell around it when the two have one label.
+# A menu item's Cell and Button have one label, and so does the Bench row's.
 snap() {
+  local only=-i
+  [ "${1:-}" = whole ] && only=
   for _ in $(seq 10); do
-    agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
+    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
     sleep 0.5
   done
   return 1
@@ -197,12 +202,16 @@ open_host_screen() {
 
 # The labels of the open long-press menu's buttons that are in the words $1, joined by |.
 menu_buttons() {
-  snap
+  snap whole
   python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
 words = set(sys.argv[2].split("|"))
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button" in n.get("type", "") + n.get("role", "")))
+# The whole tree has the rows of the list behind the menu too, such as the Bench
+# row's Bench. A tree of the menu's window alone has no roles and no list.
+parent = {n["index"]: n for n in nodes}
+row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("type") == "Button" and not row(n)))
 PY
 }
 
@@ -212,8 +221,7 @@ SUB_WORDS="Move Up|Move Down|Move…"
 # The menu items of the open long-press menu, joined by |. Move is the submenu.
 menu_items() { menu_buttons "$FIRST_WORDS"; }
 
-# Whether the open menu's items, as `snapshot -i` reads them, include $1. While
-# the menu opens, `-i` leaves its items out although `wait` already finds them.
+# Whether the open menu's items include $1.
 menu_lists() { case "|$(menu_items)|" in *"|$1|"*) return 0 ;; esac; return 1; }
 
 # Presses Move in the open menu, then item $1 of the submenu, which must hold exactly $2.
@@ -250,7 +258,7 @@ import json, sys
 for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
     label = n.get("label") or ""
     kind = (n.get("type", "") + n.get("role", "")).lower()
-    if "button" in kind and (label.startswith(("Move above ", "Move below ", "Trade ")) or label in ("Bench", "Unbench")):
+    if "button" in kind and (label.startswith(("Move above ", "Move below ", "Trade ", "Bench ", "Unbench "))):
         print(label)
 PY
 }
@@ -259,10 +267,10 @@ PY
 move_targets() {
   local top bottom
   scroll_to top
-  snap
+  snap whole
   top=$(targets_in_snapshot)
   scroll_to bottom
-  snap
+  snap whole
   bottom=$(targets_in_snapshot)
   printf '%s\n%s\n' "$top" "$bottom" | grep -v '^$' | LC_ALL=C sort -u | paste -sd '|' -
 }
@@ -357,7 +365,7 @@ expect "bspin TopA | bsplace bsguest bsextra | TopB"
 menu "Session bsguest" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsguest did not start"
 targets=$(move_targets)
-[ "$targets" = "Bench|Move above bsplace|Move below bsextra|Trade TopB" ] || fail "the targets of bsguest are '$targets'"
+[ "$targets" = "Bench bsguest|Move above bsplace|Move below bsextra|Trade TopB" ] || fail "the targets of bsguest are '$targets'"
 echo "ok: the targets of bsguest are $targets, none on a Pinned card"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
@@ -482,8 +490,10 @@ echo "ok: the Trade put TopB above the Bench line, and bstrade left the Board bu
 echo "== Rename Session… and Kill Session… on a live Board Session's card"
 scroll_to top
 menu "Session bsextra" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Rename Session…"
-agent-device wait 'label="Session name"' 8000 >/dev/null || fail "the name sheet did not open"
-agent-device fill 'label="Session name"' "bsrenamed" >/dev/null || fail "could not type the name"
+agent-device wait 'label="Session name" editable=true' 8000 >/dev/null || fail "the name sheet did not open"
+agent-device fill 'label="Session name" editable=true' "bsrenamed" >/dev/null || fail "could not type the name"
+# A press while the keyboard lifts the sheet lands on a key, not on Save.
+agent-device wait stable 500 8000 >/dev/null
 agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the name sheet"
 for _ in $(seq 40); do tmux has-session -t '=bsrenamed' 2>/dev/null && break; sleep 0.25; done
 tmux has-session -t '=bsrenamed' 2>/dev/null || fail "tmux has no Session bsrenamed"
@@ -510,8 +520,10 @@ agent-device wait 'label="Move to Topic…" role=button' 8000 >/dev/null || fail
 agent-device press 'label="Move to Topic…" role=button' >/dev/null
 agent-device wait 'label="New Topic…"' 8000 >/dev/null || fail "the Move to Topic sheet did not open"
 agent-device press 'label="New Topic…"' --settle >/dev/null
-agent-device wait 'label="Topic title"' 8000 >/dev/null || fail "New Topic… asked for no title"
-agent-device fill 'label="Topic title"' "Moved" >/dev/null || fail "could not type the title"
+agent-device wait 'label="Topic title" editable=true' 8000 >/dev/null || fail "New Topic… asked for no title"
+agent-device fill 'label="Topic title" editable=true' "Moved" >/dev/null || fail "could not type the title"
+# A press while the keyboard lifts the sheet lands on a key, not on Create.
+agent-device wait stable 500 8000 >/dev/null
 agent-device press 'label="Create"' --settle >/dev/null || fail "no Create"
 moved_topic() {
   muxify environment show --json | python3 -c '
