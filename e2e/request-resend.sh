@@ -123,7 +123,7 @@ muxify environment show --json | python3 -c '
 import json, sys
 title, calls = sys.argv[1], [line.split() for line in open(sys.argv[2])]
 snapshot = json.load(sys.stdin)
-cards = snapshot["pinned"] + [card for part in ("places", "guests", "bench") for card in snapshot["unpinned"][part]]
+cards = snapshot["pinned"] + [card for part in ("above", "below") for card in snapshot["bench_line_board"][part]]
 made = [card["topic"] for card in cards if card["kind"] == "topic" and card["topic"]["label"].startswith(title)]
 labels = [topic["label"] for topic in made if not topic["label"].endswith("over SSH")]
 assert labels == [title], f"the Host has {labels}"

@@ -164,8 +164,8 @@ _Avoid_: last session, resume point, saved state
 
 **Host Screen**:
 The screen of one Host. It has the two views of the Mac's Sidebar as tabs. The
-Board tab shows Pinned, In Play, the Guests, the Bench row and the No Topic
-row. The Sessions tab shows every running Session in the order tmux lists
+Board tab shows Pinned, the cards above the Bench line, the Bench row and
+the No Topic row. The Sessions tab shows every running Session in the order tmux lists
 them, with its Topic under the name, and no Bench. The Host's Config decides
 which tabs show, with `sidebar.topics` and `sidebar.sessions`, so the Mac and
 the phone show the same views. A Host CLI that does not say shows both. A Host
@@ -194,7 +194,7 @@ on the row of its Session.
 
 A bar at the bottom has the Go to field and the **＋** menu, with New Topic and
 New Session at a folder. The bar does not show while the user moves a Topic
-card or fills an Open Place. Home and the Terminal Screen have no bar. The
+card. Home and the Terminal Screen have no bar. The
 Options menu has Configure chooser. On a Host CLI that is too old for Go to,
 the bar does not show, and the Options menu has New Session, which asks for a
 name and no folder, and New Topic, with the sheets from before. Edit Host is
@@ -410,29 +410,25 @@ with "No live Sessions", the same as a Dormant Topic. A tap opens Add a Session.
 Cancel leaves the Empty Topic on the Host.
 _Avoid_: Dormant (when it remembers no Session), blank, cleared
 
-**In Play**:
-The Mac's limited set of places for the Topics in work now, and the Guests
-after them. In Play is always on: it is the only way the Mac and the phone show
-Topics. The Host Screen shows the sections Pinned, In Play, Guests, then the
-Bench row. A Host CLI that still sends the flat Topics list of a Mac from before
-this is too old: the phone treats it as old and offers the update.
-_Avoid_: active Topics, focus Topics, WIP limit
+**Bench line**:
+The one line in the Board's list of the cards that are not Pinned. The cards
+above it show, and the cards below it are the Bench. The Host keeps it, so the
+Mac and the phone show the same split. The Mac moves it any way it likes: the
+phone moves it only with the card actions Move Bench Line Above and Move Bench
+Line Below, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
+places and Guests, or the flat Topics list of a Mac from before that, is too
+old: the phone offers the update.
+_Avoid_: In Play, Guests, Open Place, fold
 
-**Open Place**:
-An In Play place that no card fills. The Host Screen shows it as an empty,
-dashed row, so the user sees how many places are free.
-_Avoid_: empty slot, hole, free place
-
-**Guest**:
-A card In Play above the number of places: a Topic with the Guest mark, or a
-Board Session. It shows in the Guests section, after the places. Unpin puts a
-card at the end of the Guests.
-_Avoid_: visitor, extra slot
+**Unbench**:
+The Action on a Benched Topic that puts its card last above the Bench line. It
+is the new name of Make a Guest, and the card menu of a Benched Topic offers it.
+_Avoid_: Make a Guest, Fill
 
 **Bench**:
-The open Topics that are not Pinned, not Guests and hold no In Play place. The
-Host Screen shows them as one Bench row, with no count and no marks, that opens
-to show their cards.
+The open Topics below the Bench line. The Host Screen shows them as one Bench
+row, with no count and no marks, that opens to show their cards. A Board
+Session is never on the Bench.
 _Avoid_: backlog, hidden Topics, overflow
 
 **Bench peek**:
@@ -556,14 +552,13 @@ _Avoid_: retry (for the second send), idempotency key, transaction
 
 **Board**:
 The cards of a Host's open Topics and Board Sessions in one order, as the Mac
-shows them: Pinned, the In Play places, the Guests and the Bench. The Host
+shows them: Pinned, the cards above the Bench line and the Bench. The Host
 Screen shows it in its Board tab.
 _Avoid_: Topics list, Topics view, Topics tab
 
 **Board Session**:
 A Session in no Topic that has a card on the Board, live or Dormant. Its card
-can be Pinned, take an In Play place or be a Guest, but it is never on the
-Bench. The Host keeps it in its state database, so a tmux restart leaves its
+can be Pinned or sit above the Bench line, but it is never on the Bench. The Host keeps it in its state database, so a tmux restart leaves its
 card at its place as a Dormant card. Its long-press menu has Pin or Unpin,
 Move Up, Move Down and, when it is not Pinned, Bench, which takes the card off
 the Board. A Dormant one also has Reopen and Start Fresh. A live one also has

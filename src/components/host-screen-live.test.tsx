@@ -62,7 +62,6 @@ jest.mock('@expo/ui/swift-ui', () => {
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null, TagMarks: () => null }));
-jest.mock('@/components/fill-place-sheet', () => ({ FillPlaceSheet: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
 jest.mock('@/hooks/use-row-budget', () => ({
   ...jest.requireActual('@/hooks/use-row-budget'),
@@ -151,13 +150,30 @@ const snapshotItem = (...labels: string[]) => ({
   sidebar: { sessions: true, topics: true },
   tags: [],
   unpinned: {
-    bench: [], guests: [], kind: 'in_play', limit: 3,
-    places: labels.map((label, index) => ({
+    below: [], kind: 'bench_line',
+    above: labels.map((label, index) => ({
       kind: 'topic', mark: null, sessions: [`$${index}`],
       topic: { id: `t${index}`, label, note: null, state: 'live', tags: [] },
     })),
   },
 });
+
+const benched = (label: string) => ({
+  kind: 'topic', mark: null, sessions: [],
+  topic: { id: `t${label}`, label, note: null, state: 'empty', tags: [] },
+});
+
+/**
+ * The snapshot of the board fixture, which has two Dormant Board Sessions
+ * above the Bench line in the form of `bench-line`: the fixture itself pins
+ * the older `in_play` form, which the Host sends only to a phone without the
+ * capability.
+ */
+function boardFixtureItem(below: object[] = []) {
+  const item = protocolFrames('5-board').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item;
+  const { places, guests } = item.unpinned;
+  return { ...item, unpinned: { kind: 'bench_line', above: [...places, ...guests], below } };
+}
 
 let renderer: ReactTestRenderer;
 let feed: ListingFeed;
@@ -325,8 +341,8 @@ describe('a live Host Screen', () => {
     await act(async () => { button('Pin').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'pin' }, expect.any(Function));
     const pinned = snapshotItem('Ship', 'Docs');
-    const [ship, ...rest] = pinned.unpinned.places;
-    await server.push({ ...pinned, pinned: [ship], unpinned: { ...pinned.unpinned, places: rest } });
+    const [ship, ...rest] = pinned.unpinned.above;
+    await server.push({ ...pinned, pinned: [ship], unpinned: { ...pinned.unpinned, above: rest } });
     expect(labels()).toEqual(expect.arrayContaining(['Unpin', 'Pin']));
 
     await act(async () => { button('Unpin').props.onPress(); });
@@ -348,13 +364,13 @@ describe('a live Host Screen', () => {
   it('draws the Board Sessions of the board fixture at their places, with the menu of each, and writes to the card', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
-    await server.push(protocolFrames('5-board').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item);
+    await server.push(boardFixtureItem());
 
     expect(labels()).toEqual([
       'Mark as Unread', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs', 'Mark as Unread docs',
       'Reopen', 'Start Fresh', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Session logs',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move…', 'Session scratch',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move…', 'Session notes',
+      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move Bench Line Below', 'Move…', 'Session scratch',
+      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move…', 'Session notes',
     ]);
     expect(texts().filter((text) => text === 'Dormant')).toHaveLength(3);
 
@@ -364,6 +380,12 @@ describe('a live Host Screen', () => {
     await act(async () => { labelled('Unpin')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function));
+    await act(async () => { labelled('Move Bench Line Above')[1]!.props.onPress(); });
+    expect(mockSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'host' }),
+      { kind: 'dormant-session', id: 's1' },
+      { kind: 'bench-line', side: 'above', move: { kind: 'after', card: { kind: 'dormant-session', id: 's2' } } },
+      expect.any(Function));
     await act(async () => { button('Mark as Unread docs').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function));
@@ -383,17 +405,26 @@ describe('a live Host Screen', () => {
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'kill-session', session: '$6' }, expect.any(Function));
   });
 
-  it('moves a Board Session card: a Guest trades with a card In Play', async () => {
+  it('moves a Board Session card: it moves above the other card above the line and trades with a Benched card', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
-    await server.push(protocolFrames('5-board').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item);
+    await server.push(boardFixtureItem([benched('Fix')]));
 
     await act(async () => { labelled('Move…')[3]!.props.onPress(); });
-    await act(async () => { button('Trade scratch').props.onPress(); });
+    await act(async () => { button('Move above scratch').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }),
       { kind: 'dormant-session', id: 's1' },
-      { kind: 'drop', drop: { kind: 'trade', with: { kind: 'dormant-session', id: 's2' } } },
+      { kind: 'drop', drop: { kind: 'place', side: 'before', anchor: { kind: 'dormant-session', id: 's2' } } },
+      expect.any(Function),
+    );
+
+    await act(async () => { labelled('Move…')[3]!.props.onPress(); });
+    await act(async () => { button('Trade Fix').props.onPress(); });
+    expect(mockSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'host' }),
+      { kind: 'dormant-session', id: 's1' },
+      { kind: 'drop', drop: { kind: 'trade', with: { kind: 'topic', id: 'tFix' } } },
       expect.any(Function),
     );
   });

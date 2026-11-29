@@ -127,7 +127,7 @@ it('reads an Empty Topic when its card opens Add a Session, as a visit to its pa
 describe('a Topic tapped on a list that was old', () => {
   const board = (...ids: string[]) => ({
     sessions: [], tags: [], pinned: [], no_topic: [], sidebar: null,
-    unpinned: { limit: 3, guests: [], bench: [], places: ids.map((id) => ({
+    unpinned: { kind: 'bench_line', below: [], above: ids.map((id) => ({
       kind: 'topic', mark: null, sessions: [], topic: { id, label: id, note: null, tags: [], state: 'live' },
     })) },
   });
@@ -230,7 +230,7 @@ describe('a Session with no Topic', () => {
   it.each([
     ['a row on the Sessions tab', () => actions.openSession('notes')],
     ['a live Board Session card', () => actions.openBoardSession({ kind: 'board-session', card: { kind: 'live-session', session: '$4' as SessionId },
-      name: 'notes', mark: null, pinned: false, section: 'guests' })],
+      name: 'notes', mark: null, pinned: false, section: 'unbenched' })],
   ])('opens from %s at its Session Place, and shows its Tab', async (_from, open) => {
     await mount();
     await act(async () => { open(); });
@@ -251,7 +251,7 @@ describe('a Session with no Topic', () => {
 
 describe('a tap on a Board Session card', () => {
   const dormant: BoardSessionRow = {
-    kind: 'board-session', card: { kind: 'dormant-session', id: 's1' as BoardSessionId }, name: 'notes', mark: null, pinned: false, section: 'guests',
+    kind: 'board-session', card: { kind: 'dormant-session', id: 's1' as BoardSessionId }, name: 'notes', mark: null, pinned: false, section: 'unbenched',
   };
   let pick: (index: number) => void;
 

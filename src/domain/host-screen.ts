@@ -80,9 +80,7 @@ export type HostScreenRow =
       seed: TopicDetail;
     }
   | BoardSessionRow
-  /** An empty In Play place. */
-  | { kind: 'open-place'; id: string }
-  /** The In Play Bench, as one row that opens to show its cards. */
+  /** The Bench line, as one row that opens to show the cards below it. */
   | { kind: 'bench'; opened: boolean }
   /** A card this phone does not know, drawn as one plain line. */
   | { kind: 'unknown-card'; text: string }
@@ -131,7 +129,7 @@ export function rowCard(row: HostScreenRow): BoardCard | null {
 export type OpenableRow = 'no-topic' | 'bench';
 
 export interface HostScreenSection {
-  id: 'status' | 'sessions' | 'topics' | 'pinned' | 'in-play' | 'guests' | 'bench' | 'no-topic';
+  id: 'status' | 'sessions' | 'topics' | 'pinned' | 'unbenched' | 'bench' | 'no-topic';
   /** Null when the section starts with its own named row. */
   title: string | null;
   rows: HostScreenRow[];
@@ -163,8 +161,8 @@ export interface HostScreenInput {
 /**
  * The sections of one tab of the Host Screen.
  *
- * The Board tab is the Mac's Board: Pinned, In Play, the Guests, the
- * Bench row, and the No Topic row. The Sessions tab is the Mac's Sessions
+ * The Board tab is the Mac's Board: Pinned, the cards above the Bench line,
+ * the Bench row, and the No Topic row. The Sessions tab is the Mac's Sessions
  * view: every running Session in the order the Host lists them, with its Topic
  * under the name, and no Bench.
  *
@@ -232,8 +230,7 @@ const SECTION_TITLES: Record<HostScreenSection['id'], string | null> = {
   sessions: 'Sessions',
   topics: 'Topics',
   pinned: 'Pinned',
-  'in-play': 'In Play',
-  guests: 'Guests',
+  unbenched: 'Unbenched',
   bench: 'Bench',
   'no-topic': 'No Topic',
 };
@@ -316,8 +313,9 @@ function topicsSection(
 }
 
 /**
- * The cards in the sections the Mac draws: Pinned, the In Play places, the
- * Guests, and then the Bench as one row that opens. Never sorted: the order is
+ * The cards in the sections the Mac draws: Pinned, the cards above the Bench
+ * line, and then the Bench line as one row that opens the cards below it.
+ * Never sorted: the order is
  * the Mac's, and a card the phone moved would not be where the user looks for it
  * on the Mac.
  *
@@ -341,9 +339,9 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
   const peek = benchPeek(snapshot, context.attach);
 
   const benchOpened = context.opened.has('bench');
-  const benchCards = benchOpened ? unpinned.bench : unpinned.bench.filter((card) => card === peek.card);
+  const benchCards = benchOpened ? unpinned.below : unpinned.below.filter((card) => card === peek.card);
   const bench: HostScreenRow[] = [
-    ...(unpinned.bench.length === 0 ? [] : [{ kind: 'bench' as const, opened: benchOpened }]),
+    ...(unpinned.below.length === 0 ? [] : [{ kind: 'bench' as const, opened: benchOpened }]),
     // The opened No Topic row lists the Session itself.
     ...(peek.session === null || noTopicOpened || !context.withNoTopic ? [] : [sessionRow(peek.session, null)]),
     ...rows(benchCards, 'bench'),
@@ -351,8 +349,7 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
   const noTopic = context.withNoTopic ? snapshot.no_topic.flatMap((id) => sessions.get(id) ?? []) : [];
   const sections = [
     topicsSection('pinned', 'Pinned', rows(snapshot.pinned, 'pinned')),
-    topicsSection('in-play', 'In Play', rows(unpinned.places, 'in-play')),
-    topicsSection('guests', 'Guests', rows(unpinned.guests, 'guests')),
+    topicsSection('unbenched', 'Unbenched', rows(unpinned.above, 'unbenched')),
     topicsSection('bench', null, bench),
     topicsSection('no-topic', null, noTopic.length === 0 ? [] : [
       { kind: 'no-topic', count: noTopic.length, opened: noTopicOpened },
@@ -361,7 +358,7 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
   ].filter((section) => section.rows.length > 0);
   return sections.length > 0
     ? sections
-    : [topicsSection('in-play', 'In Play', [{ kind: 'note', text: 'No Topics yet.' }])];
+    : [topicsSection('unbenched', 'Unbenched', [{ kind: 'note', text: 'No Topics yet.' }])];
 }
 
 /**
@@ -376,7 +373,7 @@ function benchPeek(
   const session = attach === null ? undefined : snapshot.sessions.find(({ name }) => name === attach.sessionName);
   if (attach === null || session === undefined) return { card: null, session: null };
   const topic = attach.topic ?? session.topic;
-  const card = snapshot.unpinned.bench.find((candidate) =>
+  const card = snapshot.unpinned.below.find((candidate) =>
     candidate.kind === 'topic' ? candidate.topic.id === topic : candidate.kind === 'session' && candidate.sessions[0] === session.id);
   return {
     card: card ?? null,
@@ -430,8 +427,6 @@ function cardRow(card: Card, { section, names, colors, sessions }: CardRowContex
     }
     case 'dormant_session':
       return { kind: 'board-session', card: { kind: 'dormant-session', id: card.id }, name: card.name, mark: null, pinned, section };
-    case 'open_place':
-      return { kind: 'open-place', id: card.id };
     case 'unknown': {
       const sessions = card.sessions.flatMap((id) => names.get(id) ?? []);
       return { kind: 'unknown-card', text: sessions.length > 0 ? sessions.join(', ') : card.sourceKind };

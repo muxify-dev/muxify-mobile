@@ -114,7 +114,7 @@ it('makes one Topic, and gives no error, when the answer of the first send is lo
 
   const snapshot = parseEnvironment(await connections.onServer(HOST, (server) => firstPush(server, { snapshot: {} })));
   const { pinned, unpinned } = snapshot;
-  const labels = [...pinned, ...unpinned.places, ...unpinned.guests, ...unpinned.bench]
+  const labels = [...pinned, ...unpinned.above, ...unpinned.below]
     .flatMap((card) => (card.kind === 'topic' ? [card.topic.label] : []))
     .filter((label) => label.startsWith(TITLE));
   expect(labels).toEqual([TITLE]);

@@ -21,7 +21,7 @@ export type TopicAction =
   | 'move-up'
   | 'move-down'
   | 'bench'
-  | 'make-guest'
+  | 'unbench'
   | 'pin'
   | 'unpin'
   | 'settle'
@@ -39,7 +39,7 @@ export const TOPIC_ACTION_LABEL: Record<TopicAction, string> = {
   'move-up': 'Move Up',
   'move-down': 'Move Down',
   bench: 'Bench',
-  'make-guest': 'Make a Guest',
+  unbench: 'Unbench',
   pin: 'Pin',
   unpin: 'Unpin',
   settle: 'Settle',
@@ -55,7 +55,7 @@ export const TOPIC_ACTION_ICON: Record<TopicAction, SFSymbol> = {
   'move-up': 'arrow.up',
   'move-down': 'arrow.down',
   bench: 'tray.and.arrow.down',
-  'make-guest': 'person.badge.plus',
+  unbench: 'tray.and.arrow.up',
   pin: 'pin',
   unpin: 'pin.slash',
   settle: 'checkmark.circle',
@@ -91,7 +91,7 @@ export function closeAlert(close: 'settle' | 'forget', topic: string): {
 }
 
 /** The section of the Host Screen that a card sits in. */
-export type CardSection = 'pinned' | 'in-play' | 'guests' | 'bench';
+export type CardSection = 'pinned' | 'unbenched' | 'bench';
 
 export type ReadScope = 'topic' | 'topic_mark' | 'session';
 
@@ -126,10 +126,10 @@ export interface MenuCard {
 
 /**
  * The actions the Mac's Sidebar menu offers for a card of this section, as
- * `WorkspaceStore.canBench` and `guestState` say. A Pinned card is never
- * Benched or made a Guest. A Benched card becomes a Guest. A card in a place
- * or among the Guests goes to the Bench. Move Up and Move Down are always offered: the Mac decides at the
- * edges, and a refusal shows its reason. A Pinned card offers Unpin, any other
+ * `WorkspaceStore.canBench` says. A Pinned card is never Benched or
+ * Unbenched. A Benched card is Unbenched. A card above the Bench line goes to
+ * the Bench. Move Up and Move Down are always offered: the Mac decides at the
+ * line, and a refusal shows its reason. A Pinned card offers Unpin, any other
  * Pin, as the Mac's `pinButton` does.
  */
 export function menuActions(card: MenuCard): CardAction[] {
@@ -138,8 +138,8 @@ export function menuActions(card: MenuCard): CardAction[] {
   if (read !== null) actions.push(read);
   actions.push(card.section === 'pinned' ? 'unpin' : 'pin');
   actions.push('move-up', 'move-down');
-  if (card.section === 'bench') actions.push('make-guest');
-  if (card.section === 'in-play' || card.section === 'guests') actions.push('bench');
+  if (card.section === 'bench') actions.push('unbench');
+  if (card.section === 'unbenched') actions.push('bench');
   return actions;
 }
 

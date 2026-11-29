@@ -119,7 +119,7 @@ describe('the orders of a Topic card', () => {
     [{ kind: 'action', action: 'move-up' }, { move_card: { move: { up: {} } } }],
     [{ kind: 'action', action: 'move-down' }, { move_card: { move: { down: {} } } }],
     [{ kind: 'action', action: 'bench' }, { bench_topic: {} }],
-    [{ kind: 'action', action: 'make-guest' }, { make_guest: {} }],
+    [{ kind: 'action', action: 'unbench' }, { unbench_topic: {} }],
     [{ kind: 'action', action: 'pin' }, { pin: {} }],
     [{ kind: 'action', action: 'unpin' }, { unpin: {} }],
     [
@@ -131,14 +131,9 @@ describe('the orders of a Topic card', () => {
       { move_card: { move: { after: { card: { lock: { session: '$4' } } } } } },
     ],
     [
-      { kind: 'drop', drop: { kind: 'place', side: 'before', anchor: { kind: 'open-place', id: 'open-place-2' } } },
-      { move_card: { move: { before: { card: { openPlace: { id: 'open-place-2' } } } } } },
-    ],
-    [
       { kind: 'drop', drop: { kind: 'trade', with: { kind: 'live-session', session: LIVE } } },
       { move_card: { move: { trade: { card: { lock: { session: '$4' } } } } } },
     ],
-    [{ kind: 'drop', drop: { kind: 'fill', place: 2 } }, { fill_open_place: { place: 2 } }],
     [{ kind: 'wake', wake: 'reopen' }, { reopen: {} }],
     [{ kind: 'wake', wake: 'start-fresh' }, { start_fresh: {} }],
   ])('%j sends %j on the Topic, and nothing else', async (order, command) => {
@@ -224,9 +219,6 @@ describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
     ['Bench on a live one', { kind: 'live-session', session: '$6' as SessionId }, { kind: 'action', action: 'bench' },
       { bench_topic: {} }, { session: '$6' }],
     ['Bench on a Dormant one', DORMANT, { kind: 'action', action: 'bench' }, { bench_topic: {} }, { board_session: 's1' }],
-    ['Fill on a Dormant one', DORMANT, { kind: 'drop', drop: { kind: 'fill', place: 2 } }, { fill_open_place: { place: 2 } }, { board_session: 's1' }],
-    ['Fill on a live one', { kind: 'live-session', session: '$6' as SessionId }, { kind: 'drop', drop: { kind: 'fill', place: 1 } },
-      { fill_open_place: { place: 1 } }, { session: '$6' }],
     ['a Trade of a live one with a Dormant one', { kind: 'live-session', session: '$6' as SessionId },
       { kind: 'drop', drop: { kind: 'trade', with: DORMANT } }, { move_card: { move: { trade: { card: { board_session: { id: 's1' } } } } } },
       { session: '$6' }],
@@ -254,12 +246,41 @@ describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
   });
 });
 
+describe('Unbench, as MuxifyCore pins it in the bench-line fixture', () => {
+  it('sends unbench_topic on the Topic, as the fixture has it, with its Request id', async () => {
+    const pinned = protocolFrames('7-bench-line')
+      .flatMap((frame) => (frame.kind === 'request' && 'environment' in frame.request ? [frame.request.environment as SentWrite] : []))
+      .find((write) => 'unbench_topic' in write.command)!;
+
+    await sendCardOrder(HOST, { kind: 'topic', id: 't2' as TopicId }, { kind: 'action', action: 'unbench' }, () => {});
+
+    const { request, ...sentWrite } = mockServer.writes()[0]!;
+    expect(sentWrite).toEqual(pinned);
+    expect(request).toEqual(expect.any(String));
+  });
+});
+
+describe('Move Bench Line, as MuxifyCore pins it in the bench-line fixture', () => {
+  it('sends move_bench_line after the card, as the fixture has it, with no target', async () => {
+    const pinned = protocolFrames('7-bench-line')
+      .flatMap((frame) => (frame.kind === 'request' && 'environment' in frame.request ? [frame.request.environment as SentWrite] : []))
+      .find((write) => 'move_bench_line' in write.command && JSON.stringify(write.command).includes('after'))!;
+    const card = { kind: 'topic', id: 't1' as TopicId } as const;
+
+    await sendCardOrder(HOST, card, { kind: 'bench-line', side: 'below', move: { kind: 'after', card } }, () => {});
+
+    const { request, ...sentWrite } = mockServer.writes()[0]!;
+    expect(sentWrite).toEqual(pinned);
+    expect(request).toEqual(expect.any(String));
+  });
+});
+
 describe('the checks of an unsure sheet', () => {
   it('read the Listing and the Topic from the Host Server’s first push', async () => {
     mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'made', label: 'Fix login' }] });
     mockServer.pushes.topic = topicPush('t1', 'Fix login', [{ id: '$1', name: 'api/fix-login' }]);
 
-    await expect(pushedListing(HOST)).resolves.toMatchObject({ unpinned: { bench: [expect.objectContaining({ topic: expect.objectContaining({ id: 'made' }) })] } });
+    await expect(pushedListing(HOST)).resolves.toMatchObject({ unpinned: { below: [expect.objectContaining({ topic: expect.objectContaining({ id: 'made' }) })] } });
     await expect(pushedTopic(HOST, TOPIC)).resolves.toMatchObject({ label: 'Fix login', sessions: [{ name: 'api/fix-login' }] });
     expect(mockServer.writes()).toEqual([]);
   });

@@ -72,7 +72,6 @@ jest.mock('@expo/ui/swift-ui', () => {
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null, TagMarks: () => null }));
-jest.mock('@/components/fill-place-sheet', () => ({ FillPlaceSheet: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
 jest.mock('@/hooks/use-row-budget', () => ({
   ...jest.requireActual('@/hooks/use-row-budget'),
@@ -115,7 +114,7 @@ const snapshot = (): EnvironmentSnapshot => ({
     { id: sid('$2'), name: 'api/fix-login', activity: 0, mark: null, topic: tid('t1'), windows: null },
   ],
   pinned: [],
-  unpinned: { limit: 3, places: [topicCard('t1', 'Fix login')], guests: [], bench: [] },
+  unpinned: { above: [topicCard('t1', 'Fix login')], below: [] },
   no_topic: [sid('$1')],
 });
 const got = (shown: EnvironmentSnapshot): Shown => ({ received: { snapshot: shown, at: 0 }, doubt: null });

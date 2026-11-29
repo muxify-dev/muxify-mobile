@@ -15,9 +15,10 @@ import { createFrameReader, HELLO_TIMEOUT_MS, MAX_PREAMBLE_BYTES, PING_AFTER_MS,
  * write its own frames the way they are written there. Of `3-colour-reports`
  * only the server's protocol 2 `hello` is copied: the phone sends no `colours`
  * and no `focus`. `5-board` adds the capability `board`, which the phone
- * requires since it shows Board Sessions.
+ * requires since it shows Board Sessions. `7-bench-line` adds `bench-line`, which the
+ * phone requires since it draws the Bench line.
  */
-function fixture(name: '1-first-server' | '2-phone' | '3-colour-reports' | '5-board'): string[] {
+function fixture(name: '1-first-server' | '2-phone' | '3-colour-reports' | '5-board' | '7-bench-line'): string[] {
   const text = readFileSync(join(__dirname, '__fixtures__', 'host-server', name, 'frames.jsonl'), 'utf8');
   return text.split('\n').filter((line) => line.length > 0);
 }
@@ -26,6 +27,7 @@ const FIRST = fixture('1-first-server');
 const PHONE = fixture('2-phone');
 const COLOURS = fixture('3-colour-reports');
 const BOARD = fixture('5-board');
+const BENCH_LINE = fixture('7-bench-line');
 
 /** The fixture's frame on `line` (from 1), with its id changed to `id`, as a line the server sends. */
 function line(frames: string[], at: number, id?: number): string {
@@ -33,10 +35,10 @@ function line(frames: string[], at: number, id?: number): string {
   return `${JSON.stringify(id === undefined ? frame : { ...frame, id })}\n`;
 }
 
-/** A server `hello` that also declares `board`, as a Host CLI from `5-board` on does. */
+/** A server `hello` that also declares `board` and `bench-line`, as a Host CLI from `7-bench-line` on does. */
 function withBoard(hello: string): string {
   const frame = JSON.parse(hello) as { hello: { capabilities: string[] } };
-  return `${JSON.stringify({ ...frame, hello: { ...frame.hello, capabilities: [...frame.hello.capabilities, 'board'] } })}\n`;
+  return `${JSON.stringify({ ...frame, hello: { ...frame.hello, capabilities: [...frame.hello.capabilities, 'board', 'bench-line'] } })}\n`;
 }
 
 const FIRST_SERVER_HELLO = line(FIRST, 1);
@@ -216,7 +218,7 @@ describe('the Host Server link', () => {
 
     it.each([
       { offers: '1 to 1', hello: SERVER_HELLO, protocol: 1 },
-      { offers: '2 to 2', hello: line(BOARD, 1), protocol: 2 },
+      { offers: '2 to 2', hello: line(BENCH_LINE, 1), protocol: 2 },
       { offers: '2 to 2, with the colour reports', hello: withBoard(line(COLOURS, 1)), protocol: 2 },
       { offers: '1 to 2', hello: offering(2, 1, 'muxify 1a2b3c4 1763100000'), protocol: 2 },
       { offers: '2 alone, with no min_protocol', hello: offering(2, undefined, 'muxify 1a2b3c4 1763100000'), protocol: 2 },
@@ -245,7 +247,15 @@ describe('the Host Server link', () => {
       await answer(line(PHONE, 1));
 
       expect(server.state()).toMatchObject({ kind: 'sessions-only', tooOld: 'host' });
-      expect(logged).toContain('muxify 1a2b3c4 1763100000 lacks the capabilities board');
+      expect(logged).toContain('muxify 1a2b3c4 1763100000 lacks the capabilities board, bench-line');
+    });
+
+    it('is Sessions only, too old, with a server from before `bench-line`, which would send the in_play form', async () => {
+      const { server, logged, answer } = setup();
+      await answer(line(BOARD, 1));
+
+      expect(server.state()).toMatchObject({ kind: 'sessions-only', tooOld: 'host' });
+      expect(logged).toContain('muxify 1a2b3c4 1763100000 lacks the capabilities bench-line');
     });
 
     it('is Sessions only, too old, when the server lacks a capability the phone uses', async () => {

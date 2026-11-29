@@ -17,7 +17,7 @@ function snapshot(sessions: [name: string, topic: string | null][]): Environment
       windows: null,
     })),
     pinned: [],
-    unpinned: { limit: 3, places: [], guests: [], bench: [] },
+    unpinned: { above: [], below: [] },
     no_topic: [],
   };
 }

@@ -6,8 +6,8 @@
 # After each write it waits until the Mac, asked through the CLI, has the
 # change, and then checks that the Host Screen shows the Mac's order.
 #
-# The Host CLI must send Dormant Board Sessions, as one built from muxify's
-# master does. Give it to the sandbox with MUXIFY_HOST_CLI_DIR:
+# The Host CLI must send Dormant Board Sessions and the Bench line, as one built
+# from muxify's master does. Give it to the sandbox with MUXIFY_HOST_CLI_DIR:
 #
 #   MUXIFY_HOST_CLI_DIR=<build/host-cli of muxify master> bash e2e/board-sessions.sh
 
@@ -30,8 +30,8 @@ sandbox_server() {
 }
 sandbox_server || { echo "tmux is not the sandbox's server"; exit 1; }
 
-# The Mac's Board as one line: pinned | places | guests | bench. A live Board
-# Session by its Session's name, a Dormant card with a trailing ~, an Open Place as "open".
+# The Mac's Board as one line: pinned | above the Bench line | below it. A live
+# Board Session by its Session's name, a Dormant card with a trailing ~.
 mac_listing() {
   muxify environment show --json | python3 -c '
 import json, subprocess, sys
@@ -47,13 +47,11 @@ def one(c):
         return names.get(c["sessions"][0], c["sessions"][0])
     if k == "dormant_session":
         return c["name"] + "~"
-    if k == "open_place":
-        return "open"
     return "?" + k
 def cards(cs):
     return " ".join(one(c) for c in cs)
-u = e["unpinned"]
-print(" | ".join([cards(e["pinned"]), cards(u.get("places", [])), cards(u.get("guests", [])), cards(u.get("bench", []))]))'
+u = e["bench_line_board"]
+print(" | ".join([cards(e["pinned"]), cards(u["above"]), cards(u["below"])]))'
 }
 
 fail() {
@@ -74,11 +72,11 @@ restart_tmux() {
   sandbox_server || fail "the new tmux server is not the sandbox's"
 }
 
-# A Session at a folder of its own, made a Guest: a Board Session.
+# A Session at a folder of its own, unbenched: a Board Session, last above the Bench line.
 new_board_session() {
   mkdir -p "$MUXIFY_E2E_ROOT/$1"
   muxify session new "$MUXIFY_E2E_ROOT/$1" --name "$1" --json >/dev/null || exit 1
-  muxify topic make-guest --session "$1" --json >/dev/null || exit 1
+  muxify topic unbench --session "$1" --json >/dev/null || exit 1
 }
 
 new_topic() {
@@ -97,7 +95,7 @@ snap() {
   return 1
 }
 
-# The cards on screen, top to bottom: a Topic or a Board Session by its name, an Open Place as "Open Place".
+# The cards on screen, top to bottom: a Topic or a Board Session by its name.
 cards_on_screen() {
   snap || return 1
   python3 - "$SNAPSHOT" <<'PY'
@@ -111,8 +109,6 @@ for n in nodes:
         continue
     if label.startswith("Topic ") or label.startswith("Session "):
         rows.add((n["rect"]["y"], label.split(" ", 1)[1]))
-    elif label == "Open Place" and "cell" in kind.lower():
-        rows.add((n["rect"]["y"], label))
 print("\n".join(label for _, label in sorted(rows)))
 PY
 }
@@ -160,7 +156,7 @@ PY
 
 # The Mac's listing $1 as the screen's order: no section lines, no Dormant marks.
 as_screen() {
-  python3 -c 'import sys; print(" ".join("Open Place" if w == "open" else w.rstrip("~") for w in sys.argv[1].split() if w != "|"))' "$1"
+  python3 -c 'import sys; print(" ".join(w.rstrip("~") for w in sys.argv[1].split() if w != "|"))' "$1"
 }
 
 # Waits until the Mac's listing is $1, then until the screen shows its cards in that order.
@@ -204,7 +200,7 @@ menu_items() {
   snap
   python3 - "$SNAPSHOT" <<'PY'
 import json, sys
-words = {"Mark as Read", "Mark as Unread", "Pin", "Unpin", "Move Up", "Move Down", "Bench", "Make a Guest",
+words = {"Mark as Read", "Mark as Unread", "Pin", "Unpin", "Move Up", "Move Down", "Bench", "Unbench",
          "Reopen", "Start Fresh", "Move…", "Settle…", "Forget…", "Note", "Tags", "Edit",
          "Rename Session…", "Move to Topic…", "Kill Session…"}
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
@@ -236,7 +232,7 @@ import json, sys
 for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
     label = n.get("label") or ""
     kind = (n.get("type", "") + n.get("role", "")).lower()
-    if "button" in kind and (label.startswith(("Move above ", "Move below ", "Trade ", "Fill ")) or label in ("Bench", "Make a Guest")):
+    if "button" in kind and (label.startswith(("Move above ", "Move below ", "Trade ")) or label in ("Bench", "Unbench")):
         print(label)
 PY
 }
@@ -306,12 +302,11 @@ windows_of() { tmux list-windows -t "=$1" -F '#{window_id}' 2>/dev/null | wc -l 
 
 echo "== Setup"
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
-# Pinned: TopA, bspin. In Play: bsplace and Open Places. Guests: bsguest, bsextra. Bench: TopB.
-printf 'topics:\n  in_play: 3\n  tags:\n    personal: {}\n    work: {}\n' >"$MUXIFY_CONFIG"
+printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$MUXIFY_CONFIG"
+# Pinned: TopA, bspin. Above the Bench line: bsplace, bsguest, bsextra. Bench: TopB.
 new_topic TopA
 muxify topic pin --topic TopA --json >/dev/null || exit 1
 for name in bsplace bspin bsguest; do new_board_session "$name"; done
-muxify topic choose-in-play --session bsplace --json >/dev/null || exit 1
 muxify topic pin --session bspin --json >/dev/null || exit 1
 new_topic TopB
 muxify topic bench --topic TopB --json >/dev/null || exit 1
@@ -321,7 +316,7 @@ expect_mac() {
   for _ in $(seq 60); do have=$(mac_listing); [ "$have" = "$1" ] && return 0; sleep 0.25; done
   fail "the Mac has '$have', not '$1'"
 }
-expect_mac "TopA bspin | bsplace open open | bsguest bsextra | TopB"
+expect_mac "TopA bspin | bsplace bsguest bsextra | TopB"
 echo "Mac: $(mac_listing)"
 
 echo "== The Board tab"
@@ -335,52 +330,26 @@ assert "Topics" not in labels, "a Topics label is on the Host Screen"
 assert "Sessions" in labels, "no Sessions tab"
 PY
 echo "ok: the Host Screen's tabs are Board and Sessions, with no Topics"
-expect "TopA bspin | bsplace open open | bsguest bsextra | TopB"
+expect "TopA bspin | bsplace bsguest bsextra | TopB"
 scroll_to top
 
 echo "== Live Board Sessions: menus and moves"
 menu "Session bspin" "Mark as Unread|Unpin|Move Up|Move Down|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move Up"
-expect "bspin TopA | bsplace open open | bsguest bsextra | TopB"
+expect "bspin TopA | bsplace bsguest bsextra | TopB"
 menu "Session bsguest" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsguest did not start"
 targets=$(move_targets)
-[ "$targets" = "Fill Open Place|Move below bsextra|Trade TopB|Trade bsplace" ] || fail "the targets of bsguest are '$targets'"
-echo "ok: the targets of Guest bsguest are $targets, none on a Pinned card"
+[ "$targets" = "Bench|Move above bsplace|Move below bsextra|Trade TopB" ] || fail "the targets of bsguest are '$targets'"
+echo "ok: the targets of bsguest are $targets, none on a Pinned card"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
-menu "Session bsplace" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
-agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsplace did not start"
-reveal "Trade bsguest" || fail "no Trade bsguest target"
-agent-device press 'label="Trade bsguest"' --settle >/dev/null || fail "no Trade bsguest"
-expect "bspin TopA | bsguest open open | bsplace bsextra | TopB"
+menu "Session bsextra" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsextra did not start"
+reveal "Move above bsplace" || fail "no Move above bsplace target"
+agent-device press 'label="Move above bsplace"' --settle >/dev/null || fail "no Move above bsplace"
+expect "bspin TopA | bsextra bsplace bsguest | TopB"
 
-echo "== Fill an Open Place with a Guest Board Session"
-reveal "Open Place" || fail "no Open Place"
-# Two Open Places: tap the first by its ref.
-OPEN_REF=$(python3 -c 'import json, sys; print(next("@" + n["ref"] for n in json.load(open(sys.argv[1]))["data"]["nodes"] if n.get("label") == "Open Place"))' "$SNAPSHOT")
-agent-device press "$OPEN_REF" --settle >/dev/null || fail "no Open Place to tap"
-agent-device wait 'label="Close Fill Open Place"' 5000 >/dev/null || fail "the Fill sheet did not open"
-snap
-python3 - "$SNAPSHOT" <<'PY' || fail "the Fill sheet does not offer the Guest Board Sessions and TopB"
-import json, sys
-labels = {n.get("label") for n in json.load(open(sys.argv[1]))["data"]["nodes"]}
-missing = {"Session bsplace", "Session bsextra", "Topic TopB"} - labels
-assert not missing, missing
-PY
-echo "ok: the Fill sheet offers bsplace, bsextra and TopB"
-agent-device press 'label="Session bsplace"' --settle >/dev/null || fail "no bsplace in the Fill sheet"
-agent-device wait absent 'label="Close Fill Open Place"' 5000 >/dev/null || fail "the Fill sheet did not close"
-filled=
-for _ in $(seq 60); do
-  case "$(mac_listing)" in
-    "bspin TopA | bsguest bsplace open | bsextra | TopB" | "bspin TopA | bsguest open bsplace | bsextra | TopB") filled=1; break ;;
-  esac
-  sleep 0.25
-done
-[ -n "$filled" ] || fail "the Fill did not put bsplace in a place: $(mac_listing)"
-expect "$(mac_listing)"
-
-echo "== A tap on a live Board Session in a place opens it"
+echo "== A tap on a live Board Session above the Bench line opens it"
 reveal "Session bsplace" || fail "no card bsplace"
 agent-device press 'label="Session bsplace"' --settle >/dev/null
 attaches "bsplace" "bsplace"
@@ -391,7 +360,7 @@ echo "== Restart the sandbox's tmux server"
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 restart_tmux
-DORMANT=$(python3 -c 'import sys; print(" ".join(w if w in ("|", "open") else w + "~" for w in sys.argv[1].split()))' "$BEFORE")
+DORMANT=$(python3 -c 'import sys; print(" ".join(w if w == "|" else w + "~" for w in sys.argv[1].split()))' "$BEFORE")
 expect_mac "$DORMANT"
 echo "Mac after the restart: $(mac_listing)"
 open_host_screen "Session bspin"
@@ -402,14 +371,13 @@ scroll_to top
 scroll_to bottom
 
 echo "== Dormant Board Sessions: menus and moves"
-PLACES=$(python3 -c 'import sys; print(sys.argv[1].split(" | ")[1])' "$DORMANT")
 menu "Session bspin" "Reopen|Start Fresh|Unpin|Move Up|Move Down|Move…" "Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bspin did not start"
 targets=$(move_targets)
 [ "$targets" = "Move below TopA" ] || fail "the targets of Pinned bspin are '$targets', not only Move below TopA"
 echo "ok: Pinned bspin moves only among the Pinned cards: $targets"
 agent-device press 'label="Move below TopA"' --settle >/dev/null || fail "no Move below TopA"
-expect "TopA~ bspin~ | $PLACES | bsextra~ | TopB~"
+expect "TopA~ bspin~ | bsextra~ bsplace~ bsguest~ | TopB~"
 reveal "Topic TopA" || fail "no card TopA"
 agent-device longpress 'label="Topic TopA"' 1000 --settle >/dev/null
 agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of TopA"
@@ -421,26 +389,26 @@ agent-device press 'role=button label="Move…"' --settle >/dev/null
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of TopA did not start"
 reveal "Move below bspin" || fail "no Move below bspin target"
 agent-device press 'label="Move below bspin"' --settle >/dev/null || fail "no Move below bspin"
-expect "bspin~ TopA~ | $PLACES | bsextra~ | TopB~"
+expect "bspin~ TopA~ | bsextra~ bsplace~ bsguest~ | TopB~"
 
-echo "== Bench a Dormant Board Session in a place: it leaves the Board"
+echo "== Bench a Dormant Board Session above the Bench line: it leaves the Board"
 menu "Session bsguest" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Bench"
-expect "bspin~ TopA~ | ${PLACES/bsguest~/open} | bsextra~ | TopB~"
+expect "bspin~ TopA~ | bsextra~ bsplace~ | TopB~"
 tmux has-session -t '=bsguest' 2>/dev/null && fail "Bench of a Dormant Board Session made a Session"
 echo "ok: bsguest is gone from the Board, and tmux has no Session bsguest"
 
-echo "== Tap a Dormant Guest: Cancel, then Reopen"
+echo "== Tap a Dormant card above the Bench line: Cancel, then Reopen"
 menu "Session bsextra" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Move…"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 wake_by_tap bsextra Cancel
 sleep 2
 agent-device is exists 'id="pane-command"' >/dev/null 2>&1 && fail "Cancel opened a Terminal"
-expect "bspin~ TopA~ | ${PLACES/bsguest~/open} | bsextra~ | TopB~"
+expect "bspin~ TopA~ | bsextra~ bsplace~ | TopB~"
 echo "ok: Cancel wakes nothing"
 wake_by_tap bsextra Reopen
 attaches "Reopen of bsextra" "bsextra"
-expect "bspin~ TopA~ | ${PLACES/bsguest~/open} | bsextra | TopB~"
+expect "bspin~ TopA~ | bsextra bsplace~ | TopB~"
 tmux has-session -t '=bsextra' || fail "tmux has no Session bsextra"
 dormant_mark no "Session bsextra"
 echo "ok: the sandbox's tmux server has bsextra again, and its row does not say Dormant"
@@ -448,39 +416,50 @@ echo "ok: the sandbox's tmux server has bsextra again, and its row does not say 
 echo "== Tap a Dormant Pinned card: Start Fresh"
 wake_by_tap bspin "Start Fresh"
 attaches "Start Fresh of bspin" "bspin"
-expect "bspin TopA~ | ${PLACES/bsguest~/open} | bsextra | TopB~"
+expect "bspin TopA~ | bsextra bsplace~ | TopB~"
 [ "$(windows_of bspin)" = 1 ] || fail "Start Fresh of bspin made $(windows_of bspin) Windows, not one"
 echo "ok: Start Fresh made bspin again with one Window"
 
-echo "== Reopen a Dormant Board Session in a place from its menu: a live one shows there"
+echo "== Reopen a Dormant Board Session above the Bench line from its menu: a live one shows there"
 menu "Session bsplace" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Reopen"
-LIVE_PLACES=$(python3 -c 'import sys; print(sys.argv[1].replace("bsguest~", "open").replace("bsplace~", "bsplace"))' "$PLACES")
-expect "bspin TopA~ | $LIVE_PLACES | bsextra | TopB~"
+expect "bspin TopA~ | bsextra bsplace | TopB~"
 tmux has-session -t '=bsplace' || fail "tmux has no Session bsplace"
 menu "Session bsplace" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
-echo "ok: live bsplace shows in its place, with the menu of a live card"
+echo "ok: live bsplace shows above the Bench line, with the menu of a live card"
 
-echo "== Unpin puts the card at the end of the Guests"
+echo "== Unpin puts the card last above the Bench line"
 menu "Session bspin" "Mark as Unread|Unpin|Move Up|Move Down|Move…|Rename Session…|Move to Topic…|Kill Session…" "Unpin"
-expect "TopA~ | $LIVE_PLACES | bsextra bspin | TopB~"
+expect "TopA~ | bsextra bsplace bspin | TopB~"
 
 echo "== Bench a live Board Session: it leaves the Board and stays a Session"
 menu "Session bspin" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Bench"
-expect_mac "TopA~ | $LIVE_PLACES | bsextra | TopB~"
+expect_mac "TopA~ | bsextra bsplace | TopB~"
 # The app is still attached to bspin, which is now in No Topic: the Bench
 # shows it as the Attach's peek, above the Benched cards.
-want_screen="$(as_screen "TopA~ | $LIVE_PLACES | bsextra |") bspin TopB"
+want_screen="$(as_screen "TopA~ | bsextra bsplace |") bspin TopB"
 for _ in $(seq 20); do
   screen=$(screen_order)
   [ "$screen" = "$want_screen" ] && break
   sleep 0.5
 done
 [ "$screen" = "$want_screen" ] || fail "the screen shows '$screen', not '$want_screen'"
-echo "ok: TopA~ | $LIVE_PLACES | bsextra | TopB~, and the attached bspin shows as the Bench peek"
+echo "ok: TopA~ | bsextra bsplace | TopB~, and the attached bspin shows as the Bench peek"
 tmux has-session -t '=bspin' || fail "Bench of a live Board Session stopped its Session"
 echo "ok: bspin left the Board and its Session runs"
+
+echo "== A Trade that sends a live Board Session below the Bench line takes it off the Board"
+new_board_session bstrade
+expect_mac "TopA~ | bsextra bsplace bstrade | TopB~"
+scroll_to top
+menu "Session bstrade" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bstrade did not start"
+reveal "Trade TopB" || fail "no Trade TopB target"
+agent-device press 'label="Trade TopB"' --settle >/dev/null || fail "no Trade TopB"
+expect_mac "TopA~ | bsextra bsplace TopB~ |"
+tmux has-session -t '=bstrade' || fail "the Trade stopped the Session of bstrade"
+echo "ok: the Trade put TopB above the Bench line, and bstrade left the Board but its Session runs"
 
 echo "== Rename Session… and Kill Session… on a live Board Session's card"
 scroll_to top
@@ -520,8 +499,8 @@ moved_topic() {
   muxify environment show --json | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
-u = e["unpinned"]
-labels = {c["topic"]["id"]: c["topic"]["label"] for c in e["pinned"] + u["places"] + u["guests"] + u["bench"] if c["kind"] == "topic"}
+u = e["bench_line_board"]
+labels = {c["topic"]["id"]: c["topic"]["label"] for c in e["pinned"] + u["above"] + u["below"] if c["kind"] == "topic"}
 print(next((labels.get(s["topic"], "none") for s in e["sessions"] if s["name"].startswith("bsmove")), "gone"))'
 }
 for _ in $(seq 40); do [ "$(moved_topic)" = Moved ] && break; sleep 0.25; done

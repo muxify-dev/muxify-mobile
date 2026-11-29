@@ -21,12 +21,12 @@ import type { AttachPhase } from '@/tmux/attach';
 import { phaseLabel } from '@/tmux/attach-labels';
 import { timeAgo } from '@/lib/relative-time';
 import { cardKey } from '@/topics/board-card';
+import { BENCH_LINE_ICON, BENCH_LINE_LABEL, type BenchLineOffer } from '@/topics/bench-line';
 import { menuActions, TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
-export type OpenPlaceRow = Extract<HostScreenRow, { kind: 'open-place' }>;
 
 /** What a tap on a row does is the screen's to say; the row only draws. */
 export interface RowActions {
@@ -42,6 +42,10 @@ export interface RowActions {
   onWake?: (row: CardRow, wake: Wake) => void;
   /** Sends one order of the long-press menu. A screen that does not pass it gives the card no order items. */
   onCardAction?: (row: CardRow, action: CardAction) => void;
+  /** The moves of the Bench line that a card's long-press menu offers. A screen that does not pass it gives the card none. */
+  benchLineOffers?: (row: CardRow) => BenchLineOffer[];
+  /** Sends one move of the Bench line from a card's long-press menu. */
+  onBenchLine?: (row: CardRow, offer: BenchLineOffer) => void;
   /** Starts a move of the card from its long-press menu. A screen that does not pass it gives the card no Move… item. */
   onMove?: (row: CardRow) => void;
   /** Asks how to Settle the Topic, from its long-press menu. A screen that does not pass it gives the card no Settle… item. */
@@ -54,8 +58,6 @@ export interface RowActions {
    * Server has not described, has no Session Actions.
    */
   onSessionAction?: (session: NamedSession, action: SessionAction) => void;
-  /** Offers the Topics that can fill an Open Place. A screen that does not pass it leaves the Open Place untappable. */
-  onFillPlace?: (row: OpenPlaceRow) => void;
   onToggle: (row: OpenableRow) => void;
   onRetry: () => void;
   /** True from the tap on Try again or Retry until its result: the row says so, and the button is off. */
@@ -78,7 +80,6 @@ export function rowKey(row: HostScreenRow, index: number): string {
     case 'session':
       return row.name;
     case 'topic':
-    case 'open-place':
       return row.id;
     case 'board-session':
       return cardKey(row.card);
@@ -292,31 +293,6 @@ export function HostScreenRowView({
         </CardMenu>
       );
     }
-    case 'open-place': {
-      const { onFillPlace } = actions;
-      const line = (
-        <HStack
-          spacing={12}
-          modifiers={[frame({ maxWidth: 3000 }), ...(onFillPlace === undefined ? [accessibilityLabel('Open Place')] : [TAPPABLE_ROW])]}>
-          <Image systemName="circle.dashed" size={20} color={palette.secondaryLabel} />
-          <Text modifiers={[font({ size: 17 }), foregroundColor(palette.secondaryLabel)]}>
-            Open Place
-          </Text>
-          <Spacer />
-          {onFillPlace === undefined ? null : (
-            <Image systemName="plus" size={15} color={palette.controlAccent} />
-          )}
-        </HStack>
-      );
-      if (onFillPlace === undefined) return line;
-      return (
-        <Button
-          onPress={() => onFillPlace(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('Open Place')]}>
-          {line}
-        </Button>
-      );
-    }
     case 'bench':
       return (
         <Button
@@ -381,10 +357,11 @@ function CardMenu({
   card: ReactElement;
   children?: ReactNode;
 }) {
-  const { onWake, onCardAction, onMove } = actions;
+  const { onWake, onCardAction, onMove, onBenchLine } = actions;
   const wakes = dormant && onWake !== undefined;
   const orders = onCardAction === undefined ? [] : menuActions(menuCard(row));
-  if (!wakes && orders.length === 0 && onMove === undefined && !hasItems(children)) return card;
+  const lineOffers = onBenchLine === undefined ? [] : actions.benchLineOffers?.(row) ?? [];
+  if (!wakes && orders.length === 0 && lineOffers.length === 0 && onMove === undefined && !hasItems(children)) return card;
   return (
     <ContextMenu>
       <ContextMenu.Items>
@@ -411,6 +388,15 @@ function CardMenu({
             systemImage={TOPIC_ACTION_ICON[action]}
             onPress={() => onCardAction?.(row, action)}
             modifiers={[accessibilityLabel(TOPIC_ACTION_LABEL[action])]}
+          />
+        ))}
+        {lineOffers.map((offer) => (
+          <Button
+            key={offer.side}
+            label={BENCH_LINE_LABEL[offer.side]}
+            systemImage={BENCH_LINE_ICON[offer.side]}
+            onPress={() => onBenchLine?.(row, offer)}
+            modifiers={[accessibilityLabel(BENCH_LINE_LABEL[offer.side])]}
           />
         ))}
         {onMove === undefined ? null : (
@@ -458,14 +444,6 @@ function moveFace(row: HostScreenRow, palette: Appearance): MoveFace | null {
         iconColor: row.pinned ? palette.controlAccent : palette.rowIcon,
         title: row.name,
         name: `Session ${row.name}`,
-      };
-    case 'open-place':
-      return {
-        icon: 'circle.dashed',
-        iconColor: palette.secondaryLabel,
-        title: 'Open Place',
-        titleColor: palette.secondaryLabel,
-        name: 'Open Place',
       };
     case 'bench':
       return { icon: 'tray.2', iconColor: palette.rowIcon, title: 'Bench', name: 'Bench' };

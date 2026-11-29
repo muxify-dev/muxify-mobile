@@ -60,8 +60,8 @@ mac_mark() {
   muxify environment show --json | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
-u = e["unpinned"]
-cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
+u = e["bench_line_board"]
+cards = e["pinned"] + u["above"] + u["below"]
 print(next((c.get("mark") or "none") for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1]))' "$1"
 }
 
@@ -70,8 +70,8 @@ agent_mark() {
   muxify environment show --json | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
-u = e["unpinned"]
-cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
+u = e["bench_line_board"]
+cards = e["pinned"] + u["above"] + u["below"]
 card = next(c for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1])
 print(next((s.get("mark") or "none") for s in e["sessions"] if s["id"] == card["sessions"][0]))' "$1"
 }

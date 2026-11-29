@@ -8,6 +8,7 @@ import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { parseAddedSession, type AddSessionRead } from './add-session';
+import { benchLineCommand, type BenchLineMove } from './bench-line';
 import { cardRef, cardTarget, type BoardCard } from './board-card';
 import { parseEnvironment, type BoardSessionId, type EnvironmentSnapshot, type SessionId, type TopicId } from './environment';
 import { array, object } from './json-shape';
@@ -65,8 +66,8 @@ export function actionCommand(action: CardAction, card: BoardCard['kind']): Envi
       return { move_card: { move: { down: {} } } };
     case 'bench':
       return { bench_topic: {} };
-    case 'make-guest':
-      return { make_guest: {} };
+    case 'unbench':
+      return { unbench_topic: {} };
     case 'pin':
       return { pin: {} };
     case 'unpin':
@@ -108,15 +109,13 @@ export async function closingCommand(
   return close === 'settle' ? settleCommand(choices, stopSessions) : forgetCommand(choices, stopSessions);
 }
 
-/** `move_card` next to or in trade with a card, or `fill_open_place`. */
+/** `move_card` next to or in trade with a card. */
 export function dropCommand(drop: Drop): EnvironmentCommand {
   switch (drop.kind) {
     case 'place':
       return { move_card: { move: { [drop.side]: { card: cardRef(drop.anchor) } } } };
     case 'trade':
       return { move_card: { move: { trade: { card: cardRef(drop.with) } } } };
-    case 'fill':
-      return { fill_open_place: { place: drop.place } };
   }
 }
 
@@ -206,6 +205,16 @@ export async function writeCard(
   sending?: () => void,
 ): Promise<TopicWrite> {
   return changed(await sendEnvironment(host, { command, target: cardTarget(card), request }, sending));
+}
+
+/** Moves the Bench line. It acts on the Host's one line, so the write has no target. */
+export async function benchLineWrite(
+  host: Host,
+  move: BenchLineMove,
+  request: RequestId,
+  sending?: () => void,
+): Promise<TopicWrite> {
+  return changed(await sendEnvironment(host, { command: benchLineCommand(move), request }, sending));
 }
 
 /** How a wake of a Dormant Board Session ended: the name of the Session the Host made, or why there is none. */

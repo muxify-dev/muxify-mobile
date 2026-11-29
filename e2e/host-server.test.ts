@@ -198,7 +198,7 @@ describe('the Host Server link against a real muxify server', () => {
     await expect(sendEnvironment(HOST, { command: createCommand('Live Other', []), request }, () => {}, connections))
       .resolves.toEqual({ kind: 'failed', error: REQUEST_MISMATCH_ERROR });
     const topic = request as unknown as TopicId;
-    const listed = (await firstPush(server, { snapshot: {} })) as { unpinned: { bench: { topic?: { label: string } }[] } };
+    const listed = (await firstPush(server, { snapshot: {} })) as { unpinned: { below: { topic?: { label: string } }[] } };
     expect(JSON.stringify(listed).match(/"label":"Live Writes"/g)).toHaveLength(1);
 
     // Edit Topic.
@@ -218,15 +218,13 @@ describe('the Host Server link against a real muxify server', () => {
       .toEqual({ ok: { changed: expect.objectContaining({ session_name: 'live-free' }) } });
 
     // The card's menu orders and drops: each decodes, though the Host may refuse one where the card is.
-    for (const action of ['mark-read', 'mark-unread', 'move-up', 'move-down', 'make-guest', 'bench'] as const) {
+    for (const action of ['mark-read', 'mark-unread', 'move-up', 'move-down', 'unbench', 'bench'] as const) {
       decoded(await write(actionCommand(action, 'topic'), topic));
     }
     const live = '$0' as never;
     for (const drop of [
-      { kind: 'place' as const, side: 'before' as const, anchor: { kind: 'open-place' as const, id: 'open-place-1' } },
       { kind: 'place' as const, side: 'after' as const, anchor: { kind: 'live-session' as const, session: live } },
       { kind: 'trade' as const, with: { kind: 'topic' as const, id: topic } },
-      { kind: 'fill' as const, place: 1 },
     ]) {
       decoded(await write(dropCommand(drop), topic));
     }
