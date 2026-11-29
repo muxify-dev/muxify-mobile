@@ -28,6 +28,19 @@
 #      the Composer nor the last row
 #   8  with Pane A done and Unread on the Mac, opening Ship makes it read
 #
+# Topic Long has one Pane with a Transcript of 1,000 Entries
+# (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
+#
+#   9  a scroll to the top brings the older pages in above until Entry 0 shows,
+#      and the row in view when a page comes does not move by more than a row
+#  10  "Show all" on the 400 KB and the 1 MB tool results opens a sheet whose
+#      last line is the result's last line
+#  11  the sub-agent's row opens its own chat, with its own rows, the Pane's
+#      title and no view icon or Composer, and a drag from the left edge comes
+#      back to the Chat View at the same place
+#
+# MUXIFY_E2E_LONG=1 runs steps 9 to 11 only, MUXIFY_E2E_LONG=10 steps 10 and 11, and =11 step 11.
+# With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
 # without `conversation` (the one in /Applications/Muxify.app, run as a separate
 # process and never the app itself): Pane A opens in the Terminal View with no icon.
@@ -35,7 +48,12 @@
 # ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
 #
 # MUXIFY_E2E_SHOTS=<folder> saves a screenshot of step 7, the docked Composer
-# with the keyboard up, as <folder>/chat-composer.png.
+# with the keyboard up, as <folder>/chat-composer.png, and of steps 9 to 11 as
+# <folder>/chat-older.png (the progress line at the top, when a look caught
+# it), chat-whole.png and chat-thread.png.
+#
+# With MUXIFY_E2E_TRACE, steps 9 and 10 record page.trace (the scroll to Entry
+# 0) and sheet-big-400k.trace and sheet-big-1m.trace (each sheet, from the tap).
 #
 # MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
 # the two switches of step 4 with Instruments (Time Profiler and Hangs, as ADR 0041
@@ -120,15 +138,16 @@ card = next(c for c in cards if c["kind"] == "topic" and c["topic"]["label"] == 
 print(next((s.get("mark") or "none") for s in e["sessions"] if s["id"] == card["sessions"][0]))' "$1"
 }
 
-# Home to Ship's Terminal Screen.
+# Home to the Terminal Screen of Topic $1, Ship by default.
 open_ship() {
+  local topic=${1:-Ship}
   agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
   agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
   agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-  agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topics on the Host Screen"
-  trace_start open
-  agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on the Host Screen"
+  [ "$topic" != Ship ] || trace_start open
+  agent-device press "label=\"Topic $topic\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 }
 
 TRACE_PID=
@@ -197,6 +216,165 @@ PY
 
 seed_ship || fail "could not seed Ship"
 TEXT=$(last_assistant_text)
+
+# The top and the height of the first node on the last snapshot whose label is $1, as `y height`.
+row_top() {
+  python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    if n.get("label") == sys.argv[2] and r:
+        print(int(r["y"]), int(r["height"])); break
+PY
+}
+# Scrolls up, toward older rows, until the label $1 is on screen: at most $2 passes.
+scroll_up_to() {
+  agent-device scroll up 0.7 --until "label=\"$1\"" --max-passes "${2:-100}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  shows "$1"
+}
+# The pids of the Host Server that the sandbox's sshd started (the stub and the CLI): each `muxify server`
+# whose environment has the sandbox's TMUX_TMPDIR. Never a process of the Muxify the user works in.
+sandbox_server() {
+  local pid found=
+  for pid in $(pgrep -f "muxify.* server"); do
+    ps eww -p "$pid" 2>/dev/null | grep -qE "TMUX_TMPDIR=($MUXIFY_E2E_ROOT|$(cd "$MUXIFY_E2E_ROOT" && pwd -P))( |$)" && found="$found $pid"
+  done
+  [ -n "$found" ] && echo $found
+}
+shot() {
+  [ -n "${MUXIFY_E2E_SHOTS:-}" ] || return 0
+  mkdir -p "$MUXIFY_E2E_SHOTS"
+  agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || echo "no screenshot $1"
+}
+
+long_steps() {
+  seed_long || fail "could not seed Long"
+  case "${MUXIFY_E2E_LONG:-}" in 10|11) long_sheets_and_thread; return ;; esac
+  if [ "$BASELINE" = 1 ]; then
+    # The baseline for page.trace, on an app from before the Chat View: Long in its Terminal View, the same
+    # 90 seconds of trace with a scroll up the Scrollback through all of it.
+    echo "== 9  baseline: a scroll up Long's Scrollback in the Terminal View"
+    open_ship Long
+    agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Terminal View"
+    sleep 3
+    trace_start page 90
+    local pass
+    for pass in $(seq 60); do agent-device scroll up 0.7 "${DEVICE_ARGS[@]}" >/dev/null 2>&1; done
+    trace_stop
+    return
+  fi
+  echo "== 9  older Entries come in above on a scroll to the top"
+  open_ship Long
+  agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
+  until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
+  # Entry 800 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
+  # "Bash echo LONG-800, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
+  # page before it is on its way, with its progress line, when the suite looks.
+  local server y0 h0 y1 moved first
+  server=$(sandbox_server) || fail "no Host Server of the sandbox runs"
+  trace_start page 90
+  kill -STOP $server
+  scroll_up_to "Bash echo LONG-800, 13 B" 80 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
+  if exists 'id="chat-older"'; then
+    shot chat-older
+    echo "the progress line shows at the top while the page is on its way"
+  else
+    kill -CONT $server; fail "no progress line at the top while the page is on its way"
+  fi
+  snap
+  read -r y0 h0 <<<"$(row_top "Bash echo LONG-800, 13 B")"
+  kill -CONT $server
+  until_true '! exists "id=\"chat-older\""' 15 || fail "the page before Entry 800 did not come"
+  sleep 2
+  snap
+  read -r y1 _ <<<"$(row_top "Bash echo LONG-800, 13 B")"
+  [ -n "${y0:-}" ] && [ -n "${y1:-}" ] || fail "the row of Entry 800 left the screen when the page came"
+  moved=$(( y1 > y0 ? y1 - y0 : y0 - y1 ))
+  echo "the row of Entry 800 moved $moved points (one row is $h0) as the page came"
+  [ "$moved" -le "$h0" ] || fail "the row in view moved by more than one row: $moved points"
+  # On to Entry 0, four more pages. A scroll stops at the top while a page is on its way, so it starts again.
+  local tries
+  for tries in $(seq 40); do scroll_up_to "LONG-0 the first message" 20 && break; done
+  shows "LONG-0 the first message" || fail "Entry 0 is not on screen after a scroll to the top"
+  trace_stop
+  echo "ok: Entry 0 is on screen, and the row in view stayed when its page came"
+
+  long_sheets_and_thread
+}
+
+long_sheets_and_thread() {
+  [ "${MUXIFY_E2E_LONG:-}" != 11 ] || { long_thread; return; }
+  echo "== 10  Show all opens the whole Entry"
+  # A new launch opens Long at its newest row: 800 rows down by drags is not what this step checks.
+  open_ship Long
+  agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
+  until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
+  local each words last file first
+  for each in "400 KB:LONG-400K-END:big-400k" "1.0 MB:LONG-1M-END:big-1m"; do
+    IFS=: read -r words last file <<<"$each"
+    agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no tool row for $file"
+    agent-device wait "label=\"Show all · $words\"" 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the $words result has no Show all"
+    trace_start "sheet-$file" 14
+    agent-device press "label=\"Show all · $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+    agent-device wait 'id="whole-entry-sheet"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Show all opened no sheet"
+    until_true '! exists "id=\"whole-entry-read\""' 15 || fail "the whole $words Entry did not come"
+    # The list mounts its pieces as the user's own scroll comes near them. `scroll bottom` moves the
+    # offset with no scroll events, so the list never mounts more: flings do what a thumb does.
+    local pass passes=150
+    [ "$file" = big-400k ] || { last=; passes=10; }
+    for pass in $(seq $passes); do
+      agent-device gesture fling up 200 760 620 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+      [ -n "$last" ] && [ $((pass % 10)) = 0 ] && { shows "$last" && break; echo "fling $pass: $(texts | grep -o 'line [0-9]*' | tail -1)"; }
+    done
+    [ -z "$last" ] || shows "$last" || { shot "sheet-fail-$file"; snap; texts | tail -c 600; echo; fail "the sheet's last line is not $last after $pass flings"; }
+    [ -z "$last" ] || echo "ok: $pass flings reach the end of the $words sheet"
+    # Copy gives the whole Entry, to its last line.
+    agent-device press 'label="Copy"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+    until_true 'exists "label=\"Copied\""' 5 || fail "Copy did not say Copied"
+    [ -z "$last" ] || [ "$(xcrun simctl pbpaste "$DEVICE" | tail -n 1)" = "$last" ] || fail "Copy did not give the whole $words text"
+    trace_stop
+    [ "$file" != big-400k ] || shot chat-whole
+    agent-device press 'label="Done"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+    until_true '! exists "id=\"whole-entry-sheet\""' 5 || fail "Done did not close the sheet"
+    agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+    if [ -n "$last" ]; then echo "ok: the $words sheet ends with $last"; else echo "ok: the $words sheet opened and drew its text"; fi
+  done
+
+  long_thread
+}
+
+long_thread() {
+  echo "== 11  the sub-agent's chat"
+  if [ "${MUXIFY_E2E_LONG:-}" = 11 ]; then
+    open_ship Long
+    agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
+    until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
+  fi
+  local first
+  snap; first=$(texts | grep "^LONG-" | head -1)
+  agent-device press 'id="chat-thread-row"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no thread row"
+  agent-device wait 'id="chat-thread"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread row opened no screen"
+  until_true 'shows "SUB-LAST found it in parser_test.go" && shows "SUB-0 find the flaky test"' 10 || { shot thread-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the thread screen does not show the sub-agent's rows"; }
+  snap
+  texts | grep -q "^LONG-" && fail "the thread screen shows the Pane's rows"
+  texts | grep -qx "Long" || fail "the thread screen's Header does not have the Pane's title"
+  exists 'label="Terminal View"' && fail "the thread screen has a view icon"
+  exists 'id="composer-input"' && fail "the thread screen has a Composer"
+  shot chat-thread
+  drag 2 400 220 0
+  until_true '! exists "id=\"chat-thread\""' 5 || fail "a drag from the left edge did not go back"
+  exists 'id="chat-view"' || fail "the left edge did not come back to the Chat View"
+  snap
+  [ "$(texts | grep "^LONG-" | head -1)" = "$first" ] || fail "the chat is not at the same place: '$first' was first, now '$(texts | grep "^LONG-" | head -1)'"
+  echo "ok: the sub-agent's rows on their own screen, and the left edge back to the same place"
+}
+
+if [ "${MUXIFY_E2E_LONG:-0}" != 0 ]; then
+  long_steps
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  echo "PASS"
+  exit 0
+fi
 
 if [ "$NO_CONVERSATION" = 1 ]; then
   echo "== a Host CLI without conversation"
@@ -402,6 +580,8 @@ open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View on the second visit"
 until_true '[ "$(mac_mark Ship)" = none ]' 10 || fail "the Mac still has Ship $(mac_mark Ship) after the visit in the Chat View"
 echo "ok: the visit in the Chat View made Ship read"
+
+long_steps
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "PASS"

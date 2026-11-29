@@ -49,6 +49,8 @@
 # elsewhere. With no build, it is the `muxify` on your PATH, and the app may
 # find its Host Server too old and show Sessions only.
 #
+# The sshd sets CLAUDE_CONFIG_DIR to a folder of the sandbox, so that the Host
+# Server looks for Claude Code Transcripts there and never in your ~/.claude.
 # The sshd also sets XDG_CONFIG_HOME to an empty folder, so that your login
 # shell's own config does not put another `muxify` ahead of the stub on the
 # app's PATH. Its PATH has tmux's folder after the stub's, and LC_CTYPE is
@@ -151,7 +153,7 @@ KbdInteractiveAuthentication no
 AuthorizedKeysFile .ssh/authorized_keys $ROOT/authorized_keys
 # The sandbox's own key file is under /tmp, which StrictModes refuses.
 StrictModes no
-SetEnv MUXIFY_CONFIG=$ROOT/config.yaml XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
+SetEnv MUXIFY_CONFIG=$ROOT/config.yaml XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config CLAUDE_CONFIG_DIR=$ROOT/claude-config LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
 EOF
 
 HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}

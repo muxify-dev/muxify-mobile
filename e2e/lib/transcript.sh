@@ -85,3 +85,30 @@ PY
 }
 append_user() { append_line user "$1"; }
 append_assistant() { append_line assistant "$1"; }
+
+LONG_CONVERSATION_ID=8d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6
+
+# Makes Topic Long with one Session whose Pane $PANE_LONG runs the fake `claude`
+# with a Transcript of 1,000 Entries (e2e/lib/long-transcript.py): older pages,
+# a 400 KB and a 1 MB tool result, and a sub-agent. Sets $LONG and $PANE_LONG.
+seed_long() {
+  [ -e "$MUXIFY_E2E_ROOT/claude" ] || ln -s /bin/sleep "$MUXIFY_E2E_ROOT/claude"
+  LONG=$(muxify topic new Long --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || return 1
+  # In the Claude Code folder of the sandbox's Host, as Claude Code writes it: a Host CLI from before desktop
+  # 2fe7e57a finds a sub-agent's file only beside a parent Transcript in that folder.
+  local folder="$MUXIFY_E2E_ROOT/claude-config/projects/-Long"
+  mkdir -p "$MUXIFY_E2E_ROOT/Long" "$folder"
+  muxify topic add-session "$MUXIFY_E2E_ROOT/Long" --topic "$LONG" --json >/dev/null || return 1
+  PANE_LONG=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Ll]ong\// { print $2; exit }')
+  [ -n "$PANE_LONG" ] || { echo "no Pane in the Session of Long"; return 1; }
+  local transcript="$folder/$LONG_CONVERSATION_ID.jsonl"
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/long-transcript.py" "$transcript" "$LONG_CONVERSATION_ID" || return 1
+  # The Pane's Scrollback has as many lines, for the Terminal View's baseline of the same scroll.
+  python3 -I -c 'import sys; print("\n".join("SCROLLBACK-%d a line" % i for i in range(1000)))' >"$MUXIFY_E2E_ROOT/Long/scrollback.txt"
+  tmux send-keys -t "$PANE_LONG" "cat $MUXIFY_E2E_ROOT/Long/scrollback.txt; exec $MUXIFY_E2E_ROOT/claude 100000" Enter
+  sleep 1
+  tmux set -p -t "$PANE_LONG" @muxify_agent claude
+  tmux set -p -t "$PANE_LONG" @muxify_agent_status working
+  tmux set -p -t "$PANE_LONG" @muxify_agent_conversation "$LONG_CONVERSATION_ID"
+  tmux set -p -t "$PANE_LONG" @muxify_agent_transcript "$transcript"
+}
