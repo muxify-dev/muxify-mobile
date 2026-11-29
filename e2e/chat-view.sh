@@ -52,7 +52,8 @@
 # <folder>/chat-older.png (the progress line at the top, when a look caught
 # it), chat-whole.png and chat-thread.png.
 #
-# With MUXIFY_E2E_TRACE, steps 9 and 10 record page.trace (the scroll to Entry
+# With MUXIFY_E2E_TRACE, steps 9 and 10 record page.trace (60 s from the answer
+# of the first older page, on the scroll to Entry
 # 0) and sheet-big-400k.trace and sheet-big-1m.trace (each sheet, from the tap).
 #
 # MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
@@ -143,7 +144,7 @@ open_ship() {
   local topic=${1:-Ship}
   agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+  agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
   agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on the Host Screen"
   [ "$topic" != Ship ] || trace_start open
@@ -252,14 +253,14 @@ long_steps() {
   case "${MUXIFY_E2E_LONG:-}" in 10|11) long_sheets_and_thread; return ;; esac
   if [ "$BASELINE" = 1 ]; then
     # The baseline for page.trace, on an app from before the Chat View: Long in its Terminal View, the same
-    # 90 seconds of trace with a scroll up the Scrollback through all of it.
+    # 60 seconds of trace with a scroll up the Scrollback.
     echo "== 9  baseline: a scroll up Long's Scrollback in the Terminal View"
     open_ship Long
     agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Terminal View"
     sleep 3
-    trace_start page 90
+    trace_start page 60
     local pass
-    for pass in $(seq 60); do agent-device scroll up 0.7 "${DEVICE_ARGS[@]}" >/dev/null 2>&1; done
+    for pass in $(seq 40); do agent-device scroll up 0.7 "${DEVICE_ARGS[@]}" >/dev/null 2>&1; done
     trace_stop
     return
   fi
@@ -272,10 +273,10 @@ long_steps() {
   # page before it is on its way, with its progress line, when the suite looks.
   local server y0 h0 y1 moved first
   server=$(sandbox_server) || fail "no Host Server of the sandbox runs"
-  trace_start page 90
   kill -STOP $server
   scroll_up_to "Bash echo LONG-800, 13 B" 80 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
-  if exists 'id="chat-older"'; then
+  # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
+  if until_true 'exists "id=\"chat-older\""' 10; then
     shot chat-older
     echo "the progress line shows at the top while the page is on its way"
   else
@@ -283,6 +284,9 @@ long_steps() {
   fi
   snap
   read -r y0 h0 <<<"$(row_top "Bash echo LONG-800, 13 B")"
+  # From the page's answer on: it mounts, and four more come on the scroll to Entry 0. A longer trace
+  # than 60 s can hang xctrace as it stops.
+  trace_start page 60
   kill -CONT $server
   until_true '! exists "id=\"chat-older\""' 15 || fail "the page before Entry 800 did not come"
   sleep 2
