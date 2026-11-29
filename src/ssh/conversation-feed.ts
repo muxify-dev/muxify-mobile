@@ -1,5 +1,7 @@
-import { conversationCursor, emptyConversation, reduceConversation, type ConversationState } from '@/chat/conversation-store';
-import { parseConversationItem } from '@/chat/conversation';
+import {
+  conversationCursor, emptyConversation, reduceConversation, resumedAt, withOlderEntries, type ConversationState,
+} from '@/chat/conversation-store';
+import { parseConversationItem, type Entry } from '@/chat/conversation';
 import { describeError } from '@/lib/describe-error';
 import type { LifecyclePhase } from '@/tmux/attach';
 
@@ -29,8 +31,20 @@ export interface ConversationFeedOptions {
   resume?: ConversationState;
 }
 
+/** A follow that runs. */
+export interface ConversationFollow {
+  /** Ends the subscription. No state is reported after it. */
+  stop(): void;
+  /**
+   * Puts older Entries, which a `conversation_entries` read got for the
+   * conversation `id`, in front of the held ones, and reports the state. A page
+   * for a conversation that a `head` reset replaced changes nothing.
+   */
+  addOlder(id: string, entries: readonly Entry[]): void;
+}
+
 /**
- * Follows one Agent conversation on a Host Server until the answer is called,
+ * Follows one Agent conversation on a Host Server until it is stopped,
  * and tells `onState` what the phone holds of it after each item. The store
  * is the reducer of the items, and its cursor is the `after` of every
  * subscription, with `have` the id it holds, so that a new subscription sends
@@ -49,7 +63,7 @@ export function followConversation(
   options: ConversationFeedOptions,
   onState: (state: ConversationFeedState) => void,
   say: (line: string) => void = () => {},
-): () => void {
+): ConversationFollow {
   let ended = false;
   let paused = false;
   /** Counts the times the app went to the background, so that a ping that a later one overtook subscribes nothing. */
@@ -89,6 +103,7 @@ export function followConversation(
     const after = conversationCursor(conversation);
     say(`following a conversation after ${after ?? 'its start'}`);
     let delivered = false;
+    let headSeen = false;
     const mine: HostServerCall<unknown> = server.subscribe(
       { conversation: { ...options.target, after, have: conversation.id, watch: options.watch } },
       (json) => {
@@ -97,6 +112,12 @@ export function followConversation(
           const item = parseConversationItem(json);
           if (item === null) return;
           delivered = true;
+          if (item.kind === 'head' && !headSeen) {
+            headSeen = true;
+            const resumed = resumedAt(conversation, after, item.head);
+            if (resumed !== conversation) say(`the Transcript grew more than a page past ${after}, so the held Entries go`);
+            conversation = resumed;
+          }
           conversation = reduceConversation(conversation, item);
         } catch (error) {
           say(`a conversation item this phone cannot read: ${describeError(error)}`);
@@ -155,13 +176,23 @@ export function followConversation(
 
   follow();
 
-  return () => {
-    if (ended) return;
-    ended = true;
-    stopHearing();
-    stopLifecycle();
-    const mine = call;
-    call = null;
-    mine?.cancel();
+  return {
+    stop: () => {
+      if (ended) return;
+      ended = true;
+      stopHearing();
+      stopLifecycle();
+      const mine = call;
+      call = null;
+      mine?.cancel();
+    },
+    addOlder: (id, entries) => {
+      if (ended) return;
+      const next = withOlderEntries(conversation, id, entries);
+      if (next === conversation) return;
+      say(`${next.entries.length - conversation.entries.length} older Entries from ${next.entries[0]!.index}`);
+      conversation = next;
+      report({ kind: 'following', conversation });
+    },
   };
 }

@@ -26,7 +26,7 @@ function setup(state = WITH) {
   const lifecycle = new Set<(phase: LifecyclePhase) => void>();
   const states: ConversationFeedState[] = [];
   const said: string[] = [];
-  const stop = followConversation(
+  const follow = followConversation(
     host.server,
     {
       target: { pane: '%65' }, watch: false,
@@ -38,7 +38,7 @@ function setup(state = WITH) {
   const phase = (next: LifecyclePhase) => lifecycle.forEach((listener) => listener(next));
   const last = () => states[states.length - 1];
   const held = () => { const s = last(); return s?.kind === 'following' ? s.conversation : null; };
-  return { host, states, said, stop, phase, last, held };
+  return { host, states, said, follow, stop: follow.stop, phase, last, held };
 }
 
 const payloads = (subscriptions: FakeSubscription[]) => subscriptions.map((each) => each.payload);
@@ -212,7 +212,7 @@ describe('followConversation, resumed', () => {
     host.streams.conversation = [];
     const held = [head('c1', 3), entry(0), entry(1), entry(2)].map((json) => parseConversationItem(json)!)
       .reduce(reduceConversation, emptyConversation);
-    const stop = followConversation(
+    const { stop } = followConversation(
       host.server,
       { target: { pane: '%65' }, watch: true, lifecycle: () => () => {}, resume: held },
       () => {},
@@ -220,6 +220,86 @@ describe('followConversation, resumed', () => {
     host.become({ ...WITH });
     await settle();
     expect(payloads(host.subscriptions)).toEqual([{ pane: '%65', after: 2, have: 'c1', watch: true }]);
+    stop();
+  });
+});
+
+describe('followConversation, older Entries', () => {
+  it('puts a page of older Entries in front of the held ones, with no copy and no gap', async () => {
+    const { host, follow, held, said } = setup();
+    host.streams.conversation = [head('c1', 800), ...Array.from({ length: 200 }, (_, i) => entry(600 + i))];
+    host.become(WITH);
+    await settle();
+
+    const page = Array.from({ length: 200 }, (_, i) => parseConversationItem(entry(400 + i, SENTINEL))!).flatMap((item) => (item.kind === 'entry' ? [item.entry] : []));
+    follow.addOlder('c1', [...page, ...page.slice(190)]);
+    expect(held()!.entries.map((each) => each.index)).toEqual(Array.from({ length: 400 }, (_, i) => 400 + i));
+    expect(said).toContain('200 older Entries from 400');
+    expect(said.join('\n')).not.toContain(SENTINEL);
+  });
+
+  it('drops a page of another conversation: the answer came after a /clear', async () => {
+    const { host, follow, held, states } = setup();
+    host.streams.conversation = [head('c2', 1), entry(0)];
+    host.become(WITH);
+    await settle();
+    const before = states.length;
+    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, thread: null, clipped: null, meta: null, turn: 1 }]);
+    expect(states).toHaveLength(before);
+    expect(held()!.entries.map((each) => each.text)).toEqual(['entry 0']);
+  });
+
+  it('drops the held Entries when the Transcript grew more than a page past them, so no gap stays between them', async () => {
+    const host = fakeHostServer();
+    host.become(WITH);
+    const resume = [head('c1', 3), entry(0), entry(1), entry(2)].map((json) => parseConversationItem(json)!)
+      .reduce(reduceConversation, emptyConversation);
+    const states: ConversationFeedState[] = [];
+    host.streams.conversation = [head('c1', 1000), ...Array.from({ length: 200 }, (_, i) => entry(800 + i))];
+    const { stop } = followConversation(
+      host.server,
+      { target: { pane: '%65' }, watch: false, lifecycle: () => () => {}, resume },
+      (next) => states.push(next),
+    );
+    host.become({ ...WITH });
+    await settle();
+    const last = states[states.length - 1];
+    expect(last?.kind === 'following' ? last.conversation.entries.map((each) => each.index) : null)
+      .toEqual(Array.from({ length: 200 }, (_, i) => 800 + i));
+    stop();
+  });
+
+  it('keeps the held Entries when what came since fits in one page', async () => {
+    const host = fakeHostServer();
+    host.become(WITH);
+    const resume = [head('c1', 3), entry(0), entry(1), entry(2)].map((json) => parseConversationItem(json)!)
+      .reduce(reduceConversation, emptyConversation);
+    const states: ConversationFeedState[] = [];
+    host.streams.conversation = [head('c1', 5), entry(3), entry(4)];
+    const { stop } = followConversation(
+      host.server,
+      { target: { pane: '%65' }, watch: false, lifecycle: () => () => {}, resume },
+      (next) => states.push(next),
+    );
+    host.become({ ...WITH });
+    await settle();
+    const last = states[states.length - 1];
+    expect(last?.kind === 'following' ? last.conversation.entries.map((each) => each.index) : null).toEqual([0, 1, 2, 3, 4]);
+    stop();
+  });
+
+  it('follows a thread by its id, in place of a Pane', async () => {
+    const host = fakeHostServer();
+    host.become(WITH);
+    host.streams.conversation = [];
+    const { stop } = followConversation(
+      host.server,
+      { target: { thread: { id: 'a7c3', kind: 'claude', parent: 'c1' } }, watch: false, lifecycle: () => () => {} },
+      () => {},
+    );
+    host.become({ ...WITH });
+    await settle();
+    expect(payloads(host.subscriptions)).toEqual([{ thread: { id: 'a7c3', kind: 'claude', parent: 'c1' }, after: null, have: null, watch: false }]);
     stop();
   });
 });

@@ -25,7 +25,7 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 let renderer: ReactTestRenderer;
 let feed: PaneConversation;
 function Probe(props: { pane: string | null; active: boolean; watch: boolean }) {
-  const value = useConversation('h1', props.pane, { active: props.active, watch: props.watch });
+  const value = useConversation('h1', props.pane === null ? null : { pane: props.pane }, { active: props.active, watch: props.watch }).feed;
   useEffect(() => { feed = value; });
   return null;
 }

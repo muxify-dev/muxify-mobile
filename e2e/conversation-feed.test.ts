@@ -158,7 +158,7 @@ function feedOf(server: HostServer, pane: string) {
     },
   };
   let state: ConversationFeedState | null = null;
-  const stop = followConversation(
+  const { stop } = followConversation(
     spy,
     { target: { pane }, watch: false, lifecycle: (listener) => { phases.add(listener); return () => phases.delete(listener); } },
     (next) => { state = next; },
@@ -375,7 +375,7 @@ describe('the conversation feed against a real muxify server', () => {
     const subscribed: object[] = [];
     const spy: HostServer = { ...server, subscribe: (payload, onItem) => { subscribed.push(payload); return server.subscribe(payload, onItem); } };
     let last: ConversationFeedState | null = null;
-    const stop = followConversation(spy, { target: { pane }, watch: false, lifecycle: () => () => {} }, (next) => { last = next; });
+    const { stop } = followConversation(spy, { target: { pane }, watch: false, lifecycle: () => () => {} }, (next) => { last = next; });
     await new Promise((done) => setTimeout(done, 500));
 
     expect(last).toEqual({ kind: 'no-feed' });

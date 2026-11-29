@@ -1,4 +1,4 @@
-import type { AgentStatus, Approval, ConversationItem, Entry, Marker } from './conversation';
+import type { AgentStatus, Approval, ConversationItem, Entry, Head, Marker } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -63,6 +63,36 @@ export function reduceConversation(state: ConversationState, item: ConversationI
     case 'approval_closed':
       return { ...state, approvals: state.approvals.filter((held) => held.id !== item.id) };
   }
+}
+
+/**
+ * The state with `older`, an answer to `conversation_entries`, in front of
+ * the Entries held. Only the Entries before the first one held count, each
+ * index once, so a late or repeated page adds no copy. A page for another
+ * conversation (a `head` reset came first) changes nothing.
+ */
+export function withOlderEntries(state: ConversationState, conversation: string, older: readonly Entry[]): ConversationState {
+  const first = state.entries[0];
+  if (conversation !== state.id || first === undefined) return state;
+  const seen = new Set<number>();
+  const front = older
+    .filter((entry) => entry.index < first.index && !seen.has(entry.index) && seen.add(entry.index))
+    .sort((a, b) => a.index - b.index);
+  return front.length === 0 ? state : { ...state, entries: [...front, ...state.entries] };
+}
+
+/** The most Entries the Host sends when a subscription opens, or when its `after` is further behind. */
+export const OPEN_COUNT = 200;
+
+/**
+ * The state when a subscription that asked `after` hears its first `head`.
+ * When the Transcript grew more than `OPEN_COUNT` past `after`, the Host
+ * sends only its last Entries, so the held ones would sit above a gap. They
+ * go: the rows stay one run of Entries, and scrolling up reads them again.
+ */
+export function resumedAt(state: ConversationState, after: number | null, head: Head): ConversationState {
+  if (after === null || head.id !== state.id || head.count - (after + 1) <= OPEN_COUNT) return state;
+  return { ...state, entries: [] };
 }
 
 /** The `after` of the next subscription: the highest index held, or null for none. */

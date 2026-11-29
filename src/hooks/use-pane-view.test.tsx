@@ -9,9 +9,9 @@ const mockWatches: boolean[] = [];
 jest.mock('./use-conversation', () => ({
   agentKnownIn: () => mockAgent !== null,
   paneHasAgent: (feed: { kind: string; conversation?: { agent: string | null } }) => feed.kind === 'following' && feed.conversation?.agent !== null,
-  useConversation: (_host: string, _pane: string, options: { watch: boolean }) => {
+  useConversation: (_host: string, _target: unknown, options: { watch: boolean }) => {
     mockWatches.push(options.watch);
-    return { kind: 'following', conversation: { agent: mockAgent }, statusSince: 0 };
+    return { feed: { kind: 'following', conversation: { agent: mockAgent }, statusSince: 0 }, server: null, addOlder: () => {} };
   },
 }));
 

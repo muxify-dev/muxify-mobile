@@ -1,10 +1,10 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import { chatViewChoices, otherView, type PaneView } from '@/chat/chat-view-choice';
 
-import { agentKnownIn, paneHasAgent, useConversation, type PaneConversation } from './use-conversation';
+import { agentKnownIn, paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
 
-export interface PaneViewState {
+export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addOlder'> {
   feed: PaneConversation;
   /** The view the active Pane shows, or null when no Agent runs in it: it has no other view. */
   view: PaneView | null;
@@ -30,7 +30,8 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     () => (hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, true) : null),
   );
   const watch = active && hostId !== undefined && paneId !== null && agentKnownIn(hostId, paneId) && choice === 'chat';
-  const feed = useConversation(hostId, paneId, { active, watch });
+  const target = useMemo(() => (paneId === null ? null : { pane: paneId }), [paneId]);
+  const { feed, server, addOlder } = useConversation(hostId, target, { active, watch });
   const hasAgent = paneHasAgent(feed);
   const view = hasAgent ? choice : null;
   const chatShown = view === 'chat';
@@ -42,5 +43,5 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     if (view !== null) choose(otherView(view));
   }, [view, choose]);
 
-  return { feed, view, chatShown, switchView, choose };
+  return { feed, server, addOlder, view, chatShown, switchView, choose };
 }

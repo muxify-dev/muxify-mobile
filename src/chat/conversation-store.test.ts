@@ -1,5 +1,5 @@
 import type { Approval, ConversationItem, Entry, Head } from './conversation';
-import { conversationCursor, emptyConversation, reduceConversation, type ConversationState } from './conversation-store';
+import { conversationCursor, emptyConversation, reduceConversation, withOlderEntries, type ConversationState } from './conversation-store';
 
 const entry = (index: number, text = `entry ${index}`): Entry => ({
   index, at: null, role: 'assistant', tool: null, text, call: null, thread: null, clipped: null, meta: null, turn: 1,
@@ -78,5 +78,22 @@ describe('the conversation store', () => {
     expect(open.approvals.map((each) => [each.id, each.title])).toEqual([['a2', 't'], ['a1', 'again']]);
     expect(play([{ kind: 'approval_closed', id: 'a2', by: 'chat' }], open).approvals.map((each) => each.id)).toEqual(['a1']);
     expect(play([head({ approvals: ['a2'] })], { ...open, id: 'c1' }).approvals.map((each) => each.id)).toEqual(['a2']);
+  });
+});
+
+describe('older Entries in the conversation store', () => {
+  const held = play([head({ count: 800 }), ...Array.from({ length: 200 }, (_, i) => ({ kind: 'entry' as const, entry: entry(600 + i) }))]);
+
+  it('puts the Entries before the first one held in front, in order, with no copy', () => {
+    const page = Array.from({ length: 200 }, (_, i) => entry(599 - i));
+    const next = withOlderEntries(held, 'c1', [...page, entry(600, 'a copy'), entry(450)]);
+    expect(indexes(next)).toEqual(Array.from({ length: 400 }, (_, i) => 400 + i));
+    expect(next.entries.find((each) => each.index === 600)!.text).toBe('entry 600');
+  });
+
+  it('keeps the state for another conversation id, or for no Entries before the first', () => {
+    expect(withOlderEntries(held, 'c2', [entry(10)])).toBe(held);
+    expect(withOlderEntries(held, 'c1', [entry(700)])).toBe(held);
+    expect(withOlderEntries(emptyConversation, 'c1', [entry(1)])).toBe(emptyConversation);
   });
 });
