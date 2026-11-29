@@ -15,6 +15,11 @@ export interface ComposerInputProps extends ViewProps {
   dark: boolean;
   textColor: string;
   tintColor: string;
+  /** Shown while the field is empty. */
+  placeholder?: string;
+  /** Above 0, onContentHeight reports the height the text needs, up to this many lines. */
+  maxLines?: number;
+  onContentHeight?(event: NativeSyntheticEvent<{ height: number }>): void;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
   onImagePaste(event: NativeSyntheticEvent<{ id: string }>): void;
 }

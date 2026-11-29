@@ -40,11 +40,20 @@ public class ComposerInputModule: Module {
     }.runOnQueue(.main)
 
     View(ComposerInputView.self) {
-      Events("onTextChange", "onImagePaste")
+      Events("onTextChange", "onImagePaste", "onContentHeight")
       Prop("value") { (view: ComposerInputView, value: ComposerText) in
         if value.eventCount >= view.eventCount && view.input.text != value.text && view.input.markedTextRange == nil {
           view.input.text = value.text
+          view.textDidChange()
         }
+      }
+      Prop("placeholder") { (view: ComposerInputView, text: String) in
+        view.placeholder.text = text
+        view.setNeedsLayout()
+      }
+      Prop("maxLines") { (view: ComposerInputView, lines: Int) in
+        view.maxLines = lines
+        view.setNeedsLayout()
       }
       Prop("editable") { (view: ComposerInputView, editable: Bool) in view.input.isEditable = editable }
       Prop("dark") { (view: ComposerInputView, dark: Bool) in
@@ -93,7 +102,13 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   let input = PasteTextView()
   let onTextChange = EventDispatcher()
   let onImagePaste = EventDispatcher()
+  let onContentHeight = EventDispatcher()
+  /// Shown in the empty field. UITextView has no placeholder of its own.
+  let placeholder = UILabel()
+  /// When above 0, the field reports the height its text needs, up to this many lines; the text scrolls past them.
+  var maxLines = 0
   var eventCount = 0
+  private var reportedHeight: CGFloat = 0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -109,16 +124,42 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
       PastedImages.providers[id] = (provider, type)
       self?.onImagePaste(["id": id])
     }
+    placeholder.font = input.font
+    placeholder.adjustsFontForContentSizeCategory = true
+    placeholder.textColor = .placeholderText
+    placeholder.isAccessibilityElement = false
+    input.addSubview(placeholder)
     addSubview(input)
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
     input.frame = bounds
+    let inset = input.textContainerInset
+    let padding = input.textContainer.lineFragmentPadding
+    placeholder.frame = CGRect(
+      x: inset.left + padding, y: inset.top,
+      width: max(0, bounds.width - inset.left - inset.right - 2 * padding),
+      height: placeholder.font.lineHeight)
+    textDidChange()
   }
 
   func textViewDidChange(_ textView: UITextView) {
     eventCount += 1
     onTextChange(["text": textView.text ?? "", "eventCount": eventCount])
+    textDidChange()
+  }
+
+  /// Hides the placeholder under text, and tells JS the height the text needs, so the field grows line by line.
+  func textDidChange() {
+    placeholder.isHidden = !input.text.isEmpty
+    guard maxLines > 0, bounds.width > 0, let font = input.font else { return }
+    let inset = input.textContainerInset
+    let needed = input.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
+    let height = ceil(min(needed, font.lineHeight * CGFloat(maxLines) + inset.top + inset.bottom))
+    if height != reportedHeight {
+      reportedHeight = height
+      onContentHeight(["height": height])
+    }
   }
 }
