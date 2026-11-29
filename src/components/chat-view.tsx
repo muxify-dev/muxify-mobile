@@ -147,8 +147,13 @@ export function ChatView({
   const offsetX = swipe?.offset;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
   const loading = rows.length === 0 && conversation.count > 0;
+  // While rows above are still to come, the top keeps the progress line's height when it hides: at the
+  // top of the list, a shorter content would pull the rows down by that much as a page comes.
+  const moreAbove = older.hasOlder || budget < newestFirst.length;
   const top = loading ? <Loading palette={palette} /> : (
-    <ChatReadLine read={older} doing="Loading earlier messages" palette={palette} testID="chat-older" />
+    <View style={moreAbove ? styles.readSpace : null}>
+      <ChatReadLine read={older} doing="Loading earlier messages" palette={palette} testID="chat-older" />
+    </View>
   );
 
   return (
@@ -229,6 +234,8 @@ function rowsAfter(rows: readonly ChatRow[], key: string | null): number {
 }
 
 const styles = StyleSheet.create({
+  /** The height of the progress line at the top: a spinner and 12 points above and below it. */
+  readSpace: { minHeight: 44 },
   fill: StyleSheet.absoluteFill,
   unseen: { opacity: 0 },
   column: { width: '100%', maxWidth: READING_COLUMN, alignSelf: 'center' },
