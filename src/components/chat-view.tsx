@@ -47,7 +47,8 @@ export interface ChatViewProps {
 
 /**
  * The Chat View: a Pane's Agent conversation, read only, in the Surface's
- * place. The newest row is at the bottom, and the view stays there while the
+ * place. Rows that do not fill the view start at the top, as on the Mac. A
+ * longer chat opens at its newest row, and the view stays there while the
  * user is. Scrolled up, a "↓ N new" pill says what came and takes the user
  * back. A horizontal drag is the Pane Swipe, with the Surface's thresholds.
  * It mounts one screenful of rows and the rest a few at a time (ADR 0041).
@@ -192,7 +193,8 @@ const styles = StyleSheet.create({
   fill: StyleSheet.absoluteFill,
   unseen: { opacity: 0 },
   column: { width: '100%', maxWidth: READING_COLUMN, alignSelf: 'center' },
-  content: { paddingVertical: 8 },
+  // The list is inverted, so its end is the top of the screen: rows that do not fill the view start at the top.
+  content: { paddingVertical: 8, flexGrow: 1, justifyContent: 'flex-end' },
   empty: { fontSize: 13, textAlign: 'center', padding: 16 },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   pill: {
