@@ -54,7 +54,7 @@ export default function ChatThreadScreen() {
   return (
     <HeaderBand color={terminal.background}>
       <Stack.Screen options={{ headerTintColor: terminal.foreground }} />
-      <HeaderTitleButton title={title} colors={terminal} testID="thread-title" detailTestID="thread-label" />
+      <HeaderTitleButton title={title} colors={terminal} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <View style={[styles.fill, { backgroundColor: terminal.background }]} testID="chat-thread">
         {params === null ? (

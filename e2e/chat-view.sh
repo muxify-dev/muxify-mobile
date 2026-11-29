@@ -35,9 +35,10 @@
 #      and the row in view when a page comes does not move by more than a row
 #  10  "Show all" on the 400 KB and the 1 MB tool results opens a sheet whose
 #      last line is the result's last line
-#  11  the sub-agent's row opens its own chat, with its own rows, the Pane's
-#      title and no view icon or Composer, and a drag from the left edge comes
-#      back to the Chat View at the same place
+#  11  the sub-agent's row opens its own chat, with its own rows, the
+#      sub-agent's name as the title, the Pane in the dim line and no view icon
+#      or Composer, and a drag from the left edge comes back to the Chat View at
+#      the same place
 #
 # MUXIFY_E2E_LONG=1 runs steps 9 to 11 only, MUXIFY_E2E_LONG=10 steps 10 and 11, and =11 step 11.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
@@ -361,7 +362,8 @@ long_thread() {
   until_true 'shows "SUB-LAST found it in parser_test.go" && shows "SUB-0 find the flaky test"' 10 || { shot thread-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the thread screen does not show the sub-agent's rows"; }
   snap
   texts | grep -q "^LONG-" && fail "the thread screen shows the Pane's rows"
-  texts | grep -qx "Long" || fail "the thread screen's Header does not have the Pane's title"
+  agent-device is text 'id="thread-name"' "Find the flaky test" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread screen's title is not the sub-agent's name"
+  agent-device is text 'id="thread-topic"' "Long" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread screen's dim line does not have the Pane's Topic"
   exists 'label="Terminal View"' && fail "the thread screen has a view icon"
   exists 'id="composer-input"' && fail "the thread screen has a Composer"
   shot chat-thread

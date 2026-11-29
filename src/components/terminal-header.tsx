@@ -13,6 +13,8 @@ import { optionGroups } from '@/lib/options-table';
 export type HeaderTitle = (
   | { kind: 'session'; session: string; program: string | null }
   | { kind: 'topic'; topic: string; program: string | null; session: string }
+  /** A sub-agent's chat: its name as the title, and the Pane it runs in, a Topic with its Session or a Session, as the dim line. */
+  | { kind: 'thread'; name: string; topic: string | null; session: string }
 ) & {
   /** A tmux verb that runs from a tap, such as "Splitting the Pane". The dim line says it, with a spinner, in place of the program. */
   doing?: string;
@@ -101,7 +103,7 @@ export interface TitleColors {
 /**
  * The Header's title, which opens the Title Sheet. The Terminal Screen's and
  * the Web View's, so that the way to the Title Sheet is the same on both.
- * `detailTestID` names the dim line: the Pane's program, or the Web View's page.
+ * `detailTestID` names the dim line's first part: the Pane's program, the Web View's page, or a sub-agent's Topic.
  */
 export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
   title: HeaderTitle | null;
@@ -129,7 +131,7 @@ export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-tit
 }
 
 function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
-  const name = title.kind === 'topic' ? title.topic : title.session;
+  const { name, nameTestID, detail, session } = titleParts(title);
   return (
     <>
       <View style={styles.nameRow}>
@@ -138,7 +140,7 @@ function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderT
         maxFontSizeMultiplier={1.2}
         style={[styles.name, { color: terminal.foreground }]}
         accessibilityHint={chevron ? 'Opens the Terminal chooser' : undefined}
-        testID={title.kind === 'topic' ? 'topic-title' : 'attached-session'}>
+        testID={nameTestID}>
         {name}
       </Text>
       {chevron ? <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} /> : null}
@@ -152,30 +154,41 @@ function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderT
             </Text>
           </>
         )}
-        {title.doing !== undefined || title.program === null ? null : (
+        {title.doing !== undefined || detail === null ? null : (
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            style={[styles.program, title.kind === 'topic' && styles.topicProgram, { color: terminal.dim }]}
+            style={[styles.program, session !== null && styles.topicProgram, { color: terminal.dim }]}
             testID={detailTestID}>
-            {title.program}
+            {detail}
           </Text>
         )}
-        {title.kind === 'topic' ? (
+        {session === null ? null : (
           <>
-            {title.doing === undefined && title.program === null ? null : <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>}
+            {title.doing === undefined && detail === null ? null : <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
               style={[styles.session, { color: terminal.dim }]}
               testID="attached-session">
-              {title.session}
+              {session}
             </Text>
           </>
-        ) : null}
+        )}
       </View>
     </>
   );
+}
+
+function titleParts(title: HeaderTitle): { name: string; nameTestID: string; detail: string | null; session: string | null } {
+  switch (title.kind) {
+    case 'session':
+      return { name: title.session, nameTestID: 'attached-session', detail: title.program, session: null };
+    case 'topic':
+      return { name: title.topic, nameTestID: 'topic-title', detail: title.program, session: title.session };
+    case 'thread':
+      return { name: title.name, nameTestID: 'thread-name', detail: title.topic, session: title.session };
+  }
 }
 
 function renderOptions(items: OptionsItem[]): ReactNode[] {

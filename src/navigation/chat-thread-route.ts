@@ -18,7 +18,7 @@ export interface ChatThreadParams {
   session?: string;
 }
 
-/** The push of a sub-agent's chat, from its thread row in the Chat View of the Pane `title` names. */
+/** The push of a sub-agent's chat from its thread row, in the Pane that `title`, a Pane's or a sub-agent's, names. */
 export function threadRoute({ hostId, thread, parent, title }: {
   hostId: string;
   thread: EntryThread;
@@ -31,7 +31,8 @@ export function threadRoute({ hostId, thread, parent, title }: {
     kind: thread.kind,
     parent,
     label: thread.title || thread.kind,
-    ...(title === null ? {} : title.kind === 'topic' ? { topic: title.topic, session: title.session } : { session: title.session }),
+    ...(title === null ? {} : { session: title.session }),
+    ...(title === null || title.kind === 'session' || title.topic === null ? {} : { topic: title.topic }),
   };
   return { pathname: '/chat-thread', params: { ...params } };
 }
@@ -40,7 +41,6 @@ export function threadRoute({ hostId, thread, parent, title }: {
 export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, string | string[]>>): {
   hostId: string;
   target: Extract<ConversationTarget, { thread: unknown }>;
-  label: string;
   title: HeaderTitle | null;
 } | null {
   const one = (value: string | string[] | undefined) => (typeof value === 'string' && value !== '' ? value : null);
@@ -49,13 +49,9 @@ export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, 
   const kind = one(params.kind);
   const parent = one(params.parent);
   if (hostId === null || id === null || kind === null || parent === null) return null;
-  const label = `Sub-agent · ${one(params.label) ?? kind}`;
-  const topic = one(params.topic);
   const session = one(params.session);
   const title: HeaderTitle | null = session === null
     ? null
-    : topic === null
-      ? { kind: 'session', session, program: label }
-      : { kind: 'topic', topic, session, program: label };
-  return { hostId, target: { thread: { id, kind, parent } }, label, title };
+    : { kind: 'thread', name: one(params.label) ?? kind, topic: one(params.topic), session };
+  return { hostId, target: { thread: { id, kind, parent } }, title };
 }

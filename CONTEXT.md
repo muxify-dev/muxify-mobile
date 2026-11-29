@@ -1340,10 +1340,10 @@ _Avoid_: Read Mode, conversation mode, chat mode
 **Thread Screen**:
 A pushed screen with a sub-agent's own conversation in a Chat View, opened from
 its thread row. It follows the sub-agent's conversation by its id, not a Pane,
-and only reads: it has no Composer, no Status row and no view icon, and its
-Header has the Pane's title with the sub-agent's name as the dim line. The
-sub-agent's Approvals show on its Pane. The left edge goes back to the Chat View
-at the place it had.
+and only reads: it has no Composer, no Status row and no view icon. Its Header
+has the sub-agent's name, as its thread row names it, and the Pane in the dim
+line. The sub-agent's Approvals show on its Pane. The left edge goes back to the
+Chat View at the place it had.
 _Avoid_: sub-agent view, thread view
 
 ### Diagnosing
