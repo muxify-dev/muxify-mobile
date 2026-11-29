@@ -50,6 +50,7 @@ jest.mock('@expo/ui/swift-ui', () => {
     BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
     HStack: 'HStack', Image: 'Image', Picker: 'Picker', ScrollView: 'ScrollView', Spacer: 'Spacer',
     Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack', ProgressView: 'ProgressView',
+    Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
   };
 });

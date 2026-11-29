@@ -1,4 +1,4 @@
-import { Button, ContextMenu, HStack, Image, ProgressView, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, HStack, Image, Menu, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -9,7 +9,7 @@ import {
   opacity,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
-import { Children, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage, TagMarks } from '@/components/topic-marks';
@@ -22,7 +22,8 @@ import { phaseLabel } from '@/tmux/attach-labels';
 import { timeAgo } from '@/lib/relative-time';
 import { cardKey } from '@/topics/board-card';
 import { BENCH_LINE_ICON, BENCH_LINE_LABEL, type BenchLineOffer } from '@/topics/bench-line';
-import { menuActions, TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
+import { cardMenu, type CardMenuEntry, type CardMenuItem } from '@/topics/card-menu';
+import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
@@ -48,6 +49,10 @@ export interface RowActions {
   onBenchLine?: (row: CardRow, offer: BenchLineOffer) => void;
   /** Starts a move of the card from its long-press menu. A screen that does not pass it gives the card no Move… item. */
   onMove?: (row: CardRow) => void;
+  /** Opens Edit Topic from the Topic card's long-press menu. A screen that does not pass it gives the card no Edit Topic… item. */
+  onEditTopic?: (row: TopicRow) => void;
+  /** Opens Add a Session from the Topic card's long-press menu. A screen that does not pass it gives the card no Add a Session… item. */
+  onAddSession?: (row: TopicRow) => void;
   /** Asks how to Settle the Topic, from its long-press menu. A screen that does not pass it gives the card no Settle… item. */
   onSettle?: (row: TopicRow) => void;
   /** Asks how to Forget the Topic, from its long-press menu. A screen that does not pass it gives the card no Forget… item. */
@@ -237,27 +242,7 @@ export function HostScreenRowView({
           </HStack>
         </Button>
       );
-      const { onSettle, onForget } = actions;
-      return (
-        <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card}>
-          {onSettle === undefined ? null : (
-            <Button
-              label="Settle…"
-              systemImage={TOPIC_ACTION_ICON.settle}
-              onPress={() => onSettle(row)}
-              modifiers={[accessibilityLabel('Settle…')]}
-            />
-          )}
-          {onForget === undefined ? null : (
-            <Button
-              label="Forget…"
-              systemImage={TOPIC_ACTION_ICON.forget}
-              onPress={() => onForget(row)}
-              modifiers={[accessibilityLabel('Forget…')]}
-            />
-          )}
-        </CardMenu>
-      );
+      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} />;
     }
     case 'board-session': {
       const dormant = row.card.kind === 'dormant-session';
@@ -283,15 +268,8 @@ export function HostScreenRowView({
           </HStack>
         </Button>
       );
-      const { onSessionAction } = actions;
-      const live = row.card.kind === 'live-session' ? { id: row.card.session, name: row.name } : null;
-      return (
-        <CardMenu row={row} dormant={dormant} actions={actions} card={card}>
-          {live === null || onSessionAction === undefined ? null : sessionActions({ id: live.id, inTopic: false }).map((action) => (
-            <SessionActionButton key={action} action={action} onPress={() => onSessionAction(live, action)} />
-          ))}
-        </CardMenu>
-      );
+      const session = row.card.kind === 'live-session' ? { id: row.card.session, name: row.name } : null;
+      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} />;
     }
     case 'bench':
       return (
@@ -340,82 +318,126 @@ export function HostScreenRowView({
 }
 
 /**
- * A card with its long-press menu: Reopen and Start Fresh when it is Dormant,
- * the orders of its section, Move…, and what `children` add. A screen that
- * passes none of them leaves the card with no menu.
+ * A card with its long-press menu, in the sections that `cardMenu` lays out.
+ * A screen that passes none of the handlers leaves the card with no menu.
  */
 function CardMenu({
   row,
   dormant,
   actions,
   card,
-  children,
+  session = null,
 }: {
   row: CardRow;
   dormant: boolean;
   actions: RowActions;
   card: ReactElement;
-  children?: ReactNode;
+  /** The live Session of a Board Session's card, which its Session Actions name. */
+  session?: NamedSession | null;
 }) {
-  const { onWake, onCardAction, onMove, onBenchLine } = actions;
-  const wakes = dormant && onWake !== undefined;
-  const orders = onCardAction === undefined ? [] : menuActions(menuCard(row));
-  const lineOffers = onBenchLine === undefined ? [] : actions.benchLineOffers?.(row) ?? [];
-  if (!wakes && orders.length === 0 && lineOffers.length === 0 && onMove === undefined && !hasItems(children)) return card;
+  const topic = row.kind === 'topic' ? row : null;
+  const sessionItems = session === null || actions.onSessionAction === undefined ? [] : sessionActions({ id: session.id, inTopic: false });
+  const sections = cardMenu({
+    card: menuCard(row),
+    dormant,
+    benchLineOffers: actions.onBenchLine === undefined ? [] : actions.benchLineOffers?.(row) ?? [],
+    sessionActions: sessionItems,
+    handlers: {
+      wake: actions.onWake !== undefined,
+      actions: actions.onCardAction !== undefined,
+      editTopic: actions.onEditTopic !== undefined,
+      addSession: actions.onAddSession !== undefined,
+      benchLine: actions.onBenchLine !== undefined,
+      move: actions.onMove !== undefined,
+      settle: actions.onSettle !== undefined,
+      forget: actions.onForget !== undefined,
+    },
+  });
+  if (sections.length === 0) return card;
+  const item = (entry: CardMenuItem) => {
+    const key = entryKey(entry);
+    switch (entry.kind) {
+      case 'wake': {
+        const label = WAKE_LABEL[entry.wake];
+        return <MenuButton key={key} label={label} icon={WAKE_ICON[entry.wake]} onPress={() => actions.onWake?.(row, entry.wake)} />;
+      }
+      case 'action': {
+        const label = TOPIC_ACTION_LABEL[entry.action];
+        return <MenuButton key={key} label={label} icon={TOPIC_ACTION_ICON[entry.action]} onPress={() => actions.onCardAction?.(row, entry.action)} />;
+      }
+      case 'edit-topic':
+        return <MenuButton key={key} label="Edit Topic…" icon="square.and.pencil" onPress={() => topic && actions.onEditTopic?.(topic)} />;
+      case 'add-session':
+        return <MenuButton key={key} label="Add a Session…" icon="plus" onPress={() => topic && actions.onAddSession?.(topic)} />;
+      case 'session':
+        return session === null ? null : <SessionActionButton key={key} action={entry.action} onPress={() => actions.onSessionAction?.(session, entry.action)} />;
+      case 'bench-line':
+        return <MenuButton key={key} label={BENCH_LINE_LABEL[entry.offer.side]} icon={BENCH_LINE_ICON[entry.offer.side]} onPress={() => actions.onBenchLine?.(row, entry.offer)} />;
+      case 'move':
+        return <MenuButton key={key} label="Move…" icon="arrow.up.arrow.down" onPress={() => actions.onMove?.(row)} />;
+      case 'close': {
+        const label = entry.close === 'settle' ? 'Settle…' : 'Forget…';
+        return (
+          <MenuButton
+            key={key}
+            label={label}
+            icon={TOPIC_ACTION_ICON[entry.close]}
+            destructive={entry.close === 'forget'}
+            onPress={() => topic && (entry.close === 'settle' ? actions.onSettle?.(topic) : actions.onForget?.(topic))}
+          />
+        );
+      }
+    }
+  };
+  const entryNode = (entry: CardMenuEntry) =>
+    entry.kind === 'move-menu' ? (
+      <Menu key="move-menu" label="Move" systemImage="arrow.up.arrow.down" modifiers={[accessibilityLabel('Move')]}>
+        {entry.items.map(item)}
+      </Menu>
+    ) : (
+      item(entry)
+    );
   return (
     <ContextMenu>
       <ContextMenu.Items>
-        {wakes ? (
-          <>
-            <Button
-              label={WAKE_LABEL.reopen}
-              systemImage="arrow.counterclockwise"
-              onPress={() => onWake(row, 'reopen')}
-              modifiers={[accessibilityLabel(WAKE_LABEL.reopen)]}
-            />
-            <Button
-              label={WAKE_LABEL['start-fresh']}
-              systemImage="sparkles"
-              onPress={() => onWake(row, 'start-fresh')}
-              modifiers={[accessibilityLabel(WAKE_LABEL['start-fresh'])]}
-            />
-          </>
-        ) : null}
-        {orders.map((action) => (
-          <Button
-            key={action}
-            label={TOPIC_ACTION_LABEL[action]}
-            systemImage={TOPIC_ACTION_ICON[action]}
-            onPress={() => onCardAction?.(row, action)}
-            modifiers={[accessibilityLabel(TOPIC_ACTION_LABEL[action])]}
-          />
+        {sections.map((section, index) => (
+          <Section key={index}>{section.map(entryNode)}</Section>
         ))}
-        {lineOffers.map((offer) => (
-          <Button
-            key={offer.side}
-            label={BENCH_LINE_LABEL[offer.side]}
-            systemImage={BENCH_LINE_ICON[offer.side]}
-            onPress={() => onBenchLine?.(row, offer)}
-            modifiers={[accessibilityLabel(BENCH_LINE_LABEL[offer.side])]}
-          />
-        ))}
-        {onMove === undefined ? null : (
-          <Button
-            label="Move…"
-            systemImage="arrow.up.arrow.down"
-            onPress={() => onMove(row)}
-            modifiers={[accessibilityLabel('Move…')]}
-          />
-        )}
-        {children}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{card}</ContextMenu.Trigger>
     </ContextMenu>
   );
 }
 
-function hasItems(children: ReactNode): boolean {
-  return Children.toArray(children).length > 0;
+const WAKE_ICON: Record<Wake, SFSymbol> = { reopen: 'arrow.counterclockwise', 'start-fresh': 'sparkles' };
+
+function entryKey(item: CardMenuItem): string {
+  switch (item.kind) {
+    case 'wake':
+      return item.wake;
+    case 'action':
+      return item.action;
+    case 'session':
+      return item.action;
+    case 'bench-line':
+      return `line-${item.offer.side}`;
+    case 'close':
+      return item.close;
+    default:
+      return item.kind;
+  }
+}
+
+function MenuButton({ label, icon, destructive = false, onPress }: { label: string; icon: SFSymbol; destructive?: boolean; onPress: () => void }) {
+  return (
+    <Button
+      label={label}
+      systemImage={icon}
+      role={destructive ? 'destructive' : undefined}
+      onPress={onPress}
+      modifiers={[accessibilityLabel(label)]}
+    />
+  );
 }
 
 /** What a card shows of itself while a card moves. */

@@ -31,6 +31,8 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
+import { fieldsParam } from '@/topics/topic-edit';
+import { topicSeedParam } from '@/topics/topic-detail';
 import { benchLineOffers, type BenchLineOffer } from '@/topics/bench-line';
 import { cardKey } from '@/topics/board-card';
 import { HostGoToList } from '@/components/host-go-to-list';
@@ -383,6 +385,9 @@ export default function HostScreen() {
     },
     onBenchLine: (row, offer) => void moveLine(cardOf(row), offer),
     onMove: startMove,
+    onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId: id, topicId: row.id,
+      topic: fieldsParam({ title: row.label, note: row.note, tags: row.seed.tags }) } }),
+    onAddSession: (row) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, seed: topicSeedParam(row.seed) } }),
     onSettle: askClose('settle'),
     onForget: askClose('forget'),
     onToggle: toggleOpened,
