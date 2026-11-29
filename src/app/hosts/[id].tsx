@@ -31,6 +31,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
+import { benchLineOffers, type BenchLineOffer } from '@/topics/bench-line';
 import { cardKey } from '@/topics/board-card';
 import { HostGoToList } from '@/components/host-go-to-list';
 import { HostReadRow } from '@/components/host-read-row';
@@ -347,6 +348,7 @@ export default function HostScreen() {
 
   const cardWrites = useCardWrites(id);
   const actFromMenu = (card: BoardCard, action: CardAction) => cardWrites.order(card, { kind: 'action', action });
+  const moveLine = (card: BoardCard, { side, move }: BenchLineOffer) => cardWrites.order(card, { kind: 'bench-line', side, move });
   const dropOnHost = (card: BoardCard, drop: Drop) => cardWrites.order(card, { kind: 'drop', drop });
   // The targets come from the newest Listing the Host Server pushed.
   const startMove = (row: CardRow) => setMoving(cardOf(row));
@@ -375,6 +377,11 @@ export default function HostScreen() {
     onSessionAction: sessionActions.act,
     onWake: (row, wake) => void cardWrites.order(cardOf(row), { kind: 'wake', wake }),
     onCardAction: (row, action) => void actFromMenu(cardOf(row), action),
+    benchLineOffers: (row) => {
+      const snapshot = lastSnapshot(topics);
+      return snapshot === null ? [] : benchLineOffers(snapshot, cardOf(row));
+    },
+    onBenchLine: (row, offer) => void moveLine(cardOf(row), offer),
     onMove: startMove,
     onSettle: askClose('settle'),
     onForget: askClose('forget'),

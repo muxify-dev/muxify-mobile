@@ -369,8 +369,8 @@ describe('a live Host Screen', () => {
     expect(labels()).toEqual([
       'Mark as Unread', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs', 'Mark as Unread docs',
       'Reopen', 'Start Fresh', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Session logs',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move…', 'Session scratch',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move…', 'Session notes',
+      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move Bench Line Below', 'Move…', 'Session scratch',
+      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move…', 'Session notes',
     ]);
     expect(texts().filter((text) => text === 'Dormant')).toHaveLength(3);
 
@@ -380,6 +380,12 @@ describe('a live Host Screen', () => {
     await act(async () => { labelled('Unpin')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function));
+    await act(async () => { labelled('Move Bench Line Above')[1]!.props.onPress(); });
+    expect(mockSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'host' }),
+      { kind: 'dormant-session', id: 's1' },
+      { kind: 'bench-line', side: 'above', move: { kind: 'after', card: { kind: 'dormant-session', id: 's2' } } },
+      expect.any(Function));
     await act(async () => { button('Mark as Unread docs').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function));

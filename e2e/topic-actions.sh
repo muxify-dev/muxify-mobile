@@ -175,6 +175,9 @@ open_host_screen() {
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
 }
 
+# Labels besides the base ones that menu() reads, joined by |. Empty reads the base ones only.
+MENU_EXTRA=
+
 # Long-presses card $1, checks that its menu is exactly $2 (labels joined by |), and presses $3.
 menu() {
   local items
@@ -182,9 +185,10 @@ menu() {
   agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
   snap
-  items=$(python3 - "$SNAPSHOT" <<'PY'
+  items=$(python3 - "$SNAPSHOT" "$MENU_EXTRA" <<'PY'
 import json, sys
 words = {"Mark as Read", "Mark as Unread", "Pin", "Unpin", "Move Up", "Move Down", "Bench", "Unbench"}
+words |= set(filter(None, sys.argv[2].split("|")))
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button" in n.get("type", "") + n.get("role", "")))
 PY
@@ -281,6 +285,21 @@ agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel 
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
 echo "ok: Cancel ends a move with no change"
+
+echo "== Move Bench Line"
+# Each card offers a move only where it changes something, and the moves end as
+# they began: the Mac's Listing is P1 B2 B1 above the line and P3 G1 AG below it.
+MENU_EXTRA="Move Bench Line Above|Move Bench Line Below"
+menu P3 "Mark as Unread|Pin|Move Up|Move Down|Unbench|Move Bench Line Below" "Move Bench Line Below"
+expect "PinA PinB | P1 B2 B1 P3 | G1 AG(blocked)"
+echo "ok: P3, right under the line, offers no Above, and its Below shows it"
+menu B2 "Mark as Unread|Pin|Move Up|Move Down|Bench|Move Bench Line Above|Move Bench Line Below" "Move Bench Line Above"
+expect "PinA PinB | P1 | B2 B1 P3 G1 AG(blocked)"
+echo "ok: Above puts the line under the card above B2, so B2 goes to the Bench"
+menu B1 "Mark as Unread|Pin|Move Up|Move Down|Unbench|Move Bench Line Above|Move Bench Line Below" "Move Bench Line Below"
+expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
+MENU_EXTRA=
+echo "ok: Below on a Benched card shows it and every card above it"
 
 echo "== Unbench a Dormant Topic"
 menu B1 "Mark as Unread|Pin|Move Up|Move Down|Bench" "Bench"

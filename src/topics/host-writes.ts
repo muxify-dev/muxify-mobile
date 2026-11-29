@@ -8,6 +8,7 @@ import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { parseAddedSession, type AddSessionRead } from './add-session';
+import { benchLineCommand, type BenchLineMove } from './bench-line';
 import { cardRef, cardTarget, type BoardCard } from './board-card';
 import { parseEnvironment, type BoardSessionId, type EnvironmentSnapshot, type SessionId, type TopicId } from './environment';
 import { array, object } from './json-shape';
@@ -204,6 +205,16 @@ export async function writeCard(
   sending?: () => void,
 ): Promise<TopicWrite> {
   return changed(await sendEnvironment(host, { command, target: cardTarget(card), request }, sending));
+}
+
+/** Moves the Bench line. It acts on the Host's one line, so the write has no target. */
+export async function benchLineWrite(
+  host: Host,
+  move: BenchLineMove,
+  request: RequestId,
+  sending?: () => void,
+): Promise<TopicWrite> {
+  return changed(await sendEnvironment(host, { command: benchLineCommand(move), request }, sending));
 }
 
 /** How a wake of a Dormant Board Session ended: the name of the Session the Host made, or why there is none. */

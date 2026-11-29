@@ -260,6 +260,21 @@ describe('Unbench, as MuxifyCore pins it in the bench-line fixture', () => {
   });
 });
 
+describe('Move Bench Line, as MuxifyCore pins it in the bench-line fixture', () => {
+  it('sends move_bench_line after the card, as the fixture has it, with no target', async () => {
+    const pinned = protocolFrames('7-bench-line')
+      .flatMap((frame) => (frame.kind === 'request' && 'environment' in frame.request ? [frame.request.environment as SentWrite] : []))
+      .find((write) => 'move_bench_line' in write.command && JSON.stringify(write.command).includes('after'))!;
+    const card = { kind: 'topic', id: 't1' as TopicId } as const;
+
+    await sendCardOrder(HOST, card, { kind: 'bench-line', side: 'below', move: { kind: 'after', card } }, () => {});
+
+    const { request, ...sentWrite } = mockServer.writes()[0]!;
+    expect(sentWrite).toEqual(pinned);
+    expect(request).toEqual(expect.any(String));
+  });
+});
+
 describe('the checks of an unsure sheet', () => {
   it('read the Listing and the Topic from the Host Server’s first push', async () => {
     mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'made', label: 'Fix login' }] });
