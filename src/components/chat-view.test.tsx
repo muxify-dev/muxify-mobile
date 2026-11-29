@@ -135,7 +135,7 @@ describe('the Chat View reads from the Host', () => {
    * held state, as the feed's `addOlder` does, and a `head` reset gives it a
    * new conversation.
    */
-  let reset: (next: ConversationState) => void;
+  let reset: React.Dispatch<React.SetStateAction<ConversationState>>;
   let opened: unknown[];
   function Screen({ start, fake }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer> }) {
     const [state, setState] = useState(start);
@@ -173,6 +173,19 @@ describe('the Chat View reads from the Host', () => {
     await reachTop();
     await frames(12);
     expect(texts()).toContain('entry 789');
+  });
+
+  it('counts the rows that came at the bottom as new, and no row of an older page', async () => {
+    const fake = await mountScreen(newest(790));
+    fake.on.conversation_entries = () => wire(590, 789);
+    const scrollTo = (y: number) => act(async () => {
+      renderer.root.findByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    });
+    await scrollTo(600);
+    await reachTop();
+    expect(byTestID('chat-new')).toHaveLength(0);
+    await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
+    expect(texts()).toContain('↓ 1 new');
   });
 
   it('asks once while a page read runs', async () => {

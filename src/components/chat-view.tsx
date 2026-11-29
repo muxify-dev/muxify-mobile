@@ -81,10 +81,11 @@ export function ChatView({
   const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
   const [atBottom, setAtBottom] = useState(place < AT_BOTTOM);
   const offset = useRef(place);
-  // How many rows the user has seen at the bottom: what comes after is "new".
-  const [seenRows, setSeenRows] = useState(rows.length);
-  if (atBottom && seenRows !== rows.length) setSeenRows(rows.length);
-  const unseen = atBottom ? 0 : Math.max(0, rows.length - seenRows);
+  // The newest row the user saw at the bottom: the rows after it are "new", and an older page before it is not.
+  const newestKey = rows.at(-1)?.key ?? null;
+  const [seenKey, setSeenKey] = useState(newestKey);
+  if (atBottom && seenKey !== newestKey) setSeenKey(newestKey);
+  const unseen = atBottom ? 0 : rowsAfter(rows, seenKey);
   const list = useRef<FlatList<ChatRow>>(null);
   useEffect(() => () => void scrollPlaces.set(scrollKey, offset.current), [scrollKey]);
 
@@ -219,6 +220,12 @@ function NewPill({ count, palette, appearance, onPress }: {
       <Text style={[styles.pillText, { color: palette.foreground }]}>{`↓ ${count} new`}</Text>
     </Pressable>
   );
+}
+
+/** How many of `rows` come after the row `key`: all of them when it is not there, as after a `/clear`. */
+function rowsAfter(rows: readonly ChatRow[], key: string | null): number {
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.key === key) return rows.length - 1 - i;
+  return rows.length;
 }
 
 const styles = StyleSheet.create({
