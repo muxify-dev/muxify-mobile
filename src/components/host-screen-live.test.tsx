@@ -55,6 +55,7 @@ jest.mock('@expo/ui/swift-ui', () => {
   return {
     Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', Picker: 'Picker', ProgressView: 'ProgressView',
     Section: 'Section', Text: 'Text', Image: 'Image', Spacer: 'Spacer',
+    Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
     SwipeActions: Object.assign(through, { Actions: through }),
   };
@@ -361,16 +362,42 @@ describe('a live Host Screen', () => {
     expect(topics()).toEqual(['Topic Docs']);
   });
 
+  it("opens Edit Topic and Add a Session from a Topic card's menu, and offers Mark as Unread on a working card", async () => {
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    await mount();
+    const item = snapshotItem('Ship');
+    const [card] = item.unpinned.above;
+    await server.push({
+      ...item,
+      unpinned: { ...item.unpinned, above: [{ ...card!, mark: 'working', topic: { ...card!.topic, note: 'Repro first', tags: ['work'] } }] },
+    });
+
+    await act(async () => { button('Edit Topic…').props.onPress(); });
+    expect(mockRouter.push).toHaveBeenLastCalledWith({
+      pathname: '/topic-edit',
+      params: { hostId: 'host', topicId: 't0', topic: JSON.stringify({ title: 'Ship', note: 'Repro first', tags: ['work'] }) },
+    });
+
+    await act(async () => { button('Add a Session…').props.onPress(); });
+    expect(mockRouter.push).toHaveBeenLastCalledWith({
+      pathname: '/topic-add-session',
+      params: { hostId: 'host', topicId: 't0', seed: expect.stringContaining('"id":"t0"') },
+    });
+
+    await act(async () => { button('Mark as Unread').props.onPress(); });
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'mark-unread' }, expect.any(Function));
+  });
+
   it('draws the Board Sessions of the board fixture at their places, with the menu of each, and writes to the card', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     await server.push(boardFixtureItem());
 
     expect(labels()).toEqual([
-      'Mark as Unread', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs', 'Mark as Unread docs',
+      'Mark as Unread', 'Rename Session…', 'Move to Topic…', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Kill Session…', 'Session docs', 'Mark as Unread docs',
       'Reopen', 'Start Fresh', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Session logs',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move Bench Line Below', 'Move…', 'Session scratch',
-      'Reopen', 'Start Fresh', 'Pin', 'Move Up', 'Move Down', 'Bench', 'Move Bench Line Above', 'Move…', 'Session notes',
+      'Reopen', 'Start Fresh', 'Pin', 'Bench', 'Move Up', 'Move Down', 'Move Bench Line Above', 'Move Bench Line Below', 'Move…', 'Session scratch',
+      'Reopen', 'Start Fresh', 'Pin', 'Bench', 'Move Up', 'Move Down', 'Move Bench Line Above', 'Move…', 'Session notes',
     ]);
     expect(texts().filter((text) => text === 'Dormant')).toHaveLength(3);
 

@@ -1,8 +1,10 @@
+import type { BoardCard } from './board-card';
 import type { Mark } from './environment';
 import {
   allowsFullSwipe,
   closeAlert,
-  menuActions,
+  boardActions,
+  menuReadAction,
   readAction,
   type CardSection,
   type ReadAction,
@@ -10,64 +12,35 @@ import {
   TOPIC_ACTION_LABEL,
 } from './topic-action';
 
-const offered = (section: CardSection, mark: Mark | null = null) => menuActions({ kind: 'topic', section, mark });
-
-describe('what the menu of a Topic card offers', () => {
+describe('the placing actions of a card', () => {
   it.each<[CardSection, TopicAction[]]>([
-    ['pinned', ['mark-unread', 'unpin', 'move-up', 'move-down']],
-    ['unbenched', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
-    ['bench', ['mark-unread', 'pin', 'move-up', 'move-down', 'unbench']],
+    ['pinned', ['unpin']],
+    ['unbenched', ['pin', 'bench']],
+    ['bench', ['pin', 'unbench']],
   ])('in %s', (section, expected) => {
-    expect(offered(section)).toEqual(expected);
-  });
-
-  it('offers Mark as Read, not Mark as Unread, on an Unread card', () => {
-    expect(offered('unbenched', 'unread')).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
-  });
-
-  it('offers Mark as Read on an Unread Pinned card', () => {
-    expect(offered('pinned', 'unread')).toEqual(['mark-read', 'unpin', 'move-up', 'move-down']);
-  });
-
-  it.each<Mark>(['done', 'failed'])('offers Mark as Read on a card with a %s Agent, which shows only while Unread', (mark) => {
-    expect(offered('unbenched', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
-  });
-
-  it.each<Mark>(['working', 'blocked'])('offers neither on a card with a %s Agent', (mark) => {
-    expect(offered('unbenched', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
-  });
-
-  it.each<CardSection>(['unbenched', 'bench'])('offers Pin, not Unpin, in %s', (section) => {
-    expect(offered(section)).toContain('pin');
-    expect(offered(section)).not.toContain('unpin');
-  });
-
-  it('offers Unpin, not Pin, on a Pinned card', () => {
-    expect(offered('pinned')).toContain('unpin');
-    expect(offered('pinned')).not.toContain('pin');
+    expect(boardActions({ section })).toEqual(expected);
   });
 });
 
-describe('what the menu of a Board Session card offers', () => {
-  const live = (section: CardSection, mark: Mark | null = null) => menuActions({ kind: 'live-session', section, mark });
+describe('the Mark item of a card menu', () => {
+  const mark = (kind: BoardCard['kind'], cardMark: Mark | null) => menuReadAction({ kind, mark: cardMark });
 
-  it.each<[CardSection, TopicAction[]]>([
-    ['pinned', ['mark-unread', 'unpin', 'move-up', 'move-down']],
-    ['unbenched', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
-  ])('on a live one in %s, with no Bench on a Pinned card', (section, expected) => {
-    expect(live(section)).toEqual(expected);
+  it.each<Mark | null>([null, 'working', 'blocked'])('is Mark as Unread on a card with no unread, done or failed mark (%s)', (cardMark) => {
+    expect(mark('topic', cardMark)).toBe('mark-unread');
+    expect(mark('live-session', cardMark)).toBe('mark-unread');
   });
 
-  it.each<Mark>(['done', 'failed'])('offers Mark as Read on a live one with a %s Agent', (mark) => {
-    expect(live('unbenched', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
+  it.each<Mark>(['unread', 'done', 'failed'])('is Mark as Read on a card that shows %s', (cardMark) => {
+    expect(mark('topic', cardMark)).toBe('mark-read');
+    expect(mark('live-session', cardMark)).toBe('mark-read');
   });
 
-  it.each<Mark>(['working', 'blocked'])('offers neither on a live one with a %s Agent', (mark) => {
-    expect(live('unbenched', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
+  it('is none on a Dormant Board Session, which has no Agents', () => {
+    expect(mark('dormant-session', null)).toBeNull();
   });
 
-  it('offers neither on a Dormant one, which has no Agents', () => {
-    expect(menuActions({ kind: 'dormant-session', section: 'unbenched', mark: null })).toEqual(['pin', 'move-up', 'move-down', 'bench']);
+  it.each<Mark>(['working', 'blocked'])('leaves the swipe with no button on a %s card, which the menu widens', (cardMark) => {
+    expect(readAction({ kind: 'topic', mark: cardMark })).toBeNull();
   });
 });
 

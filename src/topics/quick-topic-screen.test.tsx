@@ -27,6 +27,7 @@ jest.mock('@expo/ui/swift-ui', () => {
   return {
     Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', ScrollView: 'ScrollView', ProgressView: 'ProgressView',
     Section: 'Section', Text: 'Text', TextField: 'TextField', Image: 'Image', Spacer: 'Spacer',
+    Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
