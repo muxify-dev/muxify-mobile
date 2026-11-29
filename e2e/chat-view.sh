@@ -22,13 +22,20 @@
 #   5  the Options toggle and the Grip action each switch the view
 #   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon,
 #      and one right shows Pane A in its Chat View
-#   7  with Pane A done and Unread on the Mac, opening Ship makes it read
+#   7  the Composer docked under the Chat View sends its text into Pane A with
+#      one Enter, the Draft is the same one the Terminal View's Composer shows,
+#      Send is off while the Status is blocked, and the keyboard covers neither
+#      the Composer nor the last row
+#   8  with Pane A done and Unread on the Mac, opening Ship makes it read
 #
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
 # without `conversation` (the one in /Applications/Muxify.app, run as a separate
 # process and never the app itself): Pane A opens in the Terminal View with no icon.
 #
 # ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
+#
+# MUXIFY_E2E_SHOTS=<folder> saves a screenshot of step 7, the docked Composer
+# with the keyboard up, as <folder>/chat-composer.png.
 #
 # MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
 # the two switches of step 4 with Instruments (Time Profiler and Hangs, as ADR 0041
@@ -306,7 +313,86 @@ until_true 'exists "id=\"chat-view\""' 5 || fail "Pane A does not show its Chat 
 exists 'label="Terminal View"' || fail "Pane A's Header has no Terminal View icon"
 echo "ok: Pane B in its Terminal View with no icon, and Pane A back in its Chat View"
 
-echo "== 7  Unread on visit"
+echo "== 7  the docked Composer"
+OUT="$MUXIFY_E2E_ROOT/pane-a.out"
+: >"$OUT"
+# Pane A's tty echoes what reaches it: each line that the Composer sends, and its one Enter as \r\n.
+tmux pipe-pane -O -t "$PANE_A" "cat >> '$OUT'"
+# Holds when Pane A got exactly these lines, each with one Enter, and nothing more.
+pane_got() {
+  python3 - "$OUT" "$@" <<'PY'
+import sys
+got = open(sys.argv[1], "rb").read().decode("utf-8", "replace")
+sys.exit(0 if got == "".join(line + "\r\n" for line in sys.argv[2:]) else 1)
+PY
+}
+pane_text() { python3 -c 'import sys; print(repr(open(sys.argv[1], "rb").read()))' "$OUT"; }
+exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
+agent-device fill 'id="composer-input"' "SUITE-TYPED one" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
+agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true 'pane_got "SUITE-TYPED one"' 5 || fail "Pane A did not get the text with one Enter: $(pane_text)"
+sleep 1.5
+pane_got "SUITE-TYPED one" || fail "Pane A got more after the Send: $(pane_text)"
+until_true '! shows "SUITE-TYPED one"' 5 || fail "the Draft keeps the text that tmux confirmed"
+append_user "SUITE-TYPED one"
+until_true 'shows "SUITE-TYPED one"' 5 || fail "the user bubble did not show when the Transcript got the text"
+echo "ok: the text reached Pane A with one Enter, and shows as a bubble when the Transcript has it"
+
+agent-device fill 'id="composer-input"' "SUITE-DRAFT two" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
+agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
+exists 'id="composer-input"' && fail "the Composer stays docked in the Terminal View"
+agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Compose"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Compose"
+agent-device press 'label="Compose"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true 'exists "id=\"composer-input\"" && shows "SUITE-DRAFT two"' 5 || fail "the Terminal View's Composer does not have the Draft from the Chat View"
+agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Close composer"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Close composer"
+agent-device press 'label="Close composer"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true '! exists "id=\"composer-input\""' 5 || fail "the Composer did not close"
+agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View"
+until_true 'exists "id=\"composer-input\"" && shows "SUITE-DRAFT two"' 5 || fail "the docked Composer lost the Draft"
+echo "ok: the Draft started in the Chat View is in the Terminal View's Composer, and back"
+
+tmux set -p -t "$PANE_A" @muxify_agent_status blocked
+until_true 'shows "Answer the Approval first"' 5 || fail "no 'Answer the Approval first' while the Status is blocked"
+exists 'label="Send" enabled=false' || fail "Send is on while the Status is blocked"
+agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+sleep 2
+pane_got "SUITE-TYPED one" || fail "a Send reached Pane A while the Status is blocked: $(pane_text)"
+shows "SUITE-DRAFT two" || fail "the Draft went while Send was off"
+tmux set -p -t "$PANE_A" @muxify_agent_status working
+until_true '! shows "Answer the Approval first"' 5 || fail "Send stays off after the Status is working again"
+agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true 'pane_got "SUITE-TYPED one" "SUITE-DRAFT two"' 5 || fail "the kept Draft did not reach Pane A after the Approval: $(pane_text)"
+echo "ok: Send is off with 'Answer the Approval first' while blocked, the Draft stays, and it sends after"
+
+agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+sleep 1.5
+snap
+python3 - "$SNAPSHOT" <<'PY' || fail "the keyboard covers the docked Composer or the last row"
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+def rect(test):
+    n = next((n for n in nodes if test(n)), None)
+    return (n or {}).get("rect")
+keyboard = rect(lambda n: n.get("type") == "Keyboard")
+field = rect(lambda n: n.get("identifier") == "composer-input")
+last = rect(lambda n: n.get("identifier") == "chat-status")
+print(f"keyboard {keyboard}, composer {field}, last row {last}")
+if not (keyboard and field and last):
+    sys.exit(1)
+sys.exit(0 if field["y"] + field["height"] <= keyboard["y"] and last["y"] + last["height"] <= field["y"] else 1)
+PY
+if [ -n "${MUXIFY_E2E_SHOTS:-}" ]; then
+  mkdir -p "$MUXIFY_E2E_SHOTS"
+  agent-device screenshot "$MUXIFY_E2E_SHOTS/chat-composer.png" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no screenshot"
+fi
+tmux pipe-pane -t "$PANE_A"
+echo "ok: with the keyboard up, the docked Composer and the last row are above it"
+
+echo "== 8  Unread on visit"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 tmux set -p -t "$PANE_A" @muxify_agent_status done
 muxify topic mark-unread --topic "$SHIP" --json >/dev/null || fail "no Unread"
