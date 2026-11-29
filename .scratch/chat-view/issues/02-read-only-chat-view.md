@@ -56,7 +56,7 @@ Gleb: "i should just have an input and chat in the chat mode all the way". The C
 
 - [x] Unit: `keyboardTarget` gives the docked Composer the hardware keyboard and nothing else (`src/domain/keyboard.test.ts`). `sendOffReason` is off for `blocked` and for an open Approval (`src/chat/send-off.test.ts`). The docked panel shows "Answer the Approval first" with Send off and the Draft kept, shares the Draft with the Terminal View's Composer, takes no keyboard on mount, and takes it back after a Send (`src/composer/composer-panel.test.tsx`).
 - [x] Live, `e2e/chat-view.sh` step 7: the docked Composer sends "SUITE-TYPED one", and Pane A's tty gets exactly that text and one Enter; the Draft empties, and the user bubble shows when the Transcript has the text. A Draft typed in the Chat View is in the Terminal View's Composer, and back. With `@muxify_agent_status blocked`, "Answer the Approval first" shows, Send is off, a tap sends nothing and the Draft stays; with `working` again it sends. With the keyboard up, the Composer and the Status row are above the keyboard.
-- [ ] Live on the iPad: a hardware key in the Chat View types into the docked Composer (`e2e/chat-view-keys.sh`). The iPad simulator is missing.
+- [x] Live: a hardware key in the Chat View types into the docked Composer, with no tap first (`e2e/chat-view-keys.sh`, XCUITest `typeKey`). Run on the iPhone 17 simulator; the iPad simulator is missing. The first key only tells iOS that a hardware keyboard is there, and is lost, as in any app.
 
 ## The one change it builds
 

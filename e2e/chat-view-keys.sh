@@ -1,7 +1,9 @@
 #!/bin/bash
 #
-# ⇧⌘C switches the Chat View and the Terminal View, from a hardware keyboard,
-# on the iPad simulator. Topic Ship is seeded as in e2e/chat-view.sh.
+# From a hardware keyboard: ⇧⌘C switches the Chat View and the Terminal View,
+# and a printable key in the Chat View types into its docked Composer. Topic
+# Ship is seeded as in e2e/chat-view.sh. It runs on the iPad or the iPhone
+# simulator.
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
 #     ios-sim run ipad -- bash e2e/chat-view-keys.sh
@@ -45,11 +47,11 @@ xcodebuild build-for-testing -project "$PROJECT/AgentDeviceRunner.xcodeproj" -sc
   -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" > "$LOGS/build.log" 2>&1 \
   || { grep -E "error:" "$LOGS/build.log" | head -20; exit 1; }
 
-echo "Pressing ⇧⌘C"
+echo "Pressing ⇧⌘C, then printable keys"
 if xcodebuild test-without-building -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
   -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" \
   -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests > "$LOGS/test.log" 2>&1; then
-  echo "PASS: ⇧⌘C switched to the Terminal View and back"
+  echo "PASS: ⇧⌘C switched to the Terminal View and back, and keys typed into the docked Composer"
 else
   grep -E "error|failed|XCTAssert|crashed" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
   KEPT="${MUXIFY_E2E_KEEP:-${TMPDIR:-/tmp}}/muxify-chat-view-keys-test.log"
