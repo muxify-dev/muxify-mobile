@@ -432,7 +432,7 @@ describe('a live Host Screen', () => {
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'kill-session', session: '$6' }, expect.any(Function));
   });
 
-  it('moves a Board Session card: it moves above the other card above the line and trades with a Benched card', async () => {
+  it('moves a Board Session card: it moves above the other card above the line, trades with a Benched card and goes to the Bench from the Bench row', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     await server.push(boardFixtureItem([benched('Fix')]));
@@ -454,6 +454,11 @@ describe('a live Host Screen', () => {
       { kind: 'drop', drop: { kind: 'trade', with: { kind: 'topic', id: 'tFix' } } },
       expect.any(Function),
     );
+
+    await act(async () => { labelled('Move…')[3]!.props.onPress(); });
+    await act(async () => { button('Bench notes').props.onPress(); });
+    expect(mockSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function));
   });
 
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {

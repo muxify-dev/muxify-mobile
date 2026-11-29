@@ -409,7 +409,12 @@ export default function HostScreen() {
     const target = targets.rows.get(row);
     return target === undefined
       ? { kind: 'none' }
-      : { kind: 'target', label: moveTargetLabel(target), onPress: () => sendMove(cardOf(picked), target) };
+      : {
+          kind: 'target',
+          label: moveTargetLabel(target),
+          card: target.kind === 'order' ? cardTitle(picked) : undefined,
+          onPress: () => sendMove(cardOf(picked), target),
+        };
   };
 
   const renderRow = (row: HostScreenRow, index: number) => {

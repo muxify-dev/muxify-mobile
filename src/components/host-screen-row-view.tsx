@@ -76,7 +76,16 @@ export interface RowActions {
  */
 export type MoveRole =
   | { kind: 'picked' }
-  | { kind: 'target'; label: string; onPress: () => void }
+  | {
+      kind: 'target';
+      label: string;
+      /**
+       * The card the label acts on, when it is not the row's own: the picked
+       * card, which the Bench row's Bench or Unbench takes across the line.
+       */
+      card?: string;
+      onPress: () => void;
+    }
   | { kind: 'none' };
 
 /** A key for a row among its siblings, unique within one section. */
@@ -513,7 +522,7 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
       onPress={move.onPress}
       modifiers={[
         buttonStyle('plain'),
-        accessibilityLabel(move.label === face.title ? move.label : `${move.label} ${face.title}`),
+        accessibilityLabel(`${move.label} ${move.card ?? face.title}`),
       ]}>
       {line}
     </Button>
