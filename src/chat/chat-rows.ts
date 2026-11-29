@@ -7,7 +7,7 @@ export type ChatRow =
   | { kind: 'assistant'; key: string; entry: Entry }
   /** A tool call with its result once it came. `call` is null for a result whose call the phone does not hold. */
   | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null }
-  /** A tool call that started a sub-agent. It opens nothing until a thread screen exists. */
+  /** A tool call that started a sub-agent. A tap opens the sub-agent's own chat. */
   | { kind: 'thread'; key: string; call: Entry; result: Entry | null }
   | { kind: 'marker'; key: string; marker: MarkerKind };
 
@@ -86,6 +86,70 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What a thread row says, as "Agent · Explore", the sub-agent's description, and "38 tool calls". */
+export interface ThreadLine {
+  /** The tool and the sub-agent's type, or its name when the call names no type. */
+  name: string;
+  /** The description the sub-agent was started with, when `name` does not already say it. */
+  title: string;
+  /** How many tools the sub-agent used, when its result says it. */
+  toolUses: number | null;
+}
+
+/**
+ * The thread row's words. The type is the call input's `subagent_type`
+ * (Claude Code); the tool count is the `tool_uses` of the `<usage>` block
+ * that Claude Code puts at the end of a sub-agent's result. A clipped result
+ * lost its end, so it has no count.
+ */
+export function threadLine(call: Entry, result: Entry | null): ThreadLine {
+  const thread = call.thread;
+  const type = inputField(call.text, 'subagent_type');
+  const named = type ?? (thread?.title || thread?.kind || '');
+  const name = [call.tool ?? 'Agent', named].filter((part) => part !== '').join(' · ');
+  const title = type === null ? '' : (thread?.title ?? '');
+  const uses = result === null ? undefined : /<usage>[\s\S]*?\btool_uses:\s*(\d+)/.exec(result.text)?.[1];
+  return { name, title, toolUses: uses === undefined ? null : Number(uses) };
+}
+
+export function toolUsesText(count: number): string {
+  return count === 1 ? '1 tool call' : `${count} tool calls`;
+}
+
+/** One string field of a tool call's JSON input, or null. */
+function inputField(input: string, field: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(input);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    const value: unknown = (parsed as Record<string, unknown>)[field];
+    return typeof value === 'string' && value !== '' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A long text cut into pieces of about `size` UTF-16 units, each ending at a
+ * line end when one is near, so that a list can mount only the pieces on
+ * screen. The pieces joined are the text.
+ */
+export function textPieces(text: string, size = 4096): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  while (text.length - start > size) {
+    let end = text.lastIndexOf('\n', start + size - 1);
+    if (end < start + size / 2) end = start + size;
+    else end += 1;
+    // Never between the two halves of a surrogate pair.
+    const code = text.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+    pieces.push(text.slice(start, end));
+    start = end;
+  }
+  if (start < text.length) pieces.push(text.slice(start));
+  return pieces;
 }
 
 /** The input fields that say most about a tool call, in the order a summary looks for them. */

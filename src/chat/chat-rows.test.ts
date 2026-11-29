@@ -1,5 +1,5 @@
 import type { Entry, MarkerKind } from './conversation';
-import { chatRows, formatBytes, formatSince, statusBeganAt, statusLine, textBytes, toolSummary } from './chat-rows';
+import { chatRows, formatBytes, formatSince, statusBeganAt, statusLine, textBytes, textPieces, threadLine, toolSummary, toolUsesText } from './chat-rows';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
   index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, ...over,
@@ -103,5 +103,49 @@ describe('the Status row', () => {
     expect(statusBeganAt({ status: 'working', entries }, NOW)).toBe(Date.parse('2026-11-28T09:50:00Z'));
     expect(statusBeganAt({ status: 'done', entries }, NOW)).toBe(Date.parse('2026-11-28T09:55:00Z'));
     expect(statusBeganAt({ status: 'done', entries: [] }, NOW)).toBe(NOW);
+  });
+});
+
+describe("what a sub-agent's row says", () => {
+  const thread = { id: 'a1', kind: 'claude', title: 'Find the flaky test' };
+  const call = entry(4, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","description":"Find the flaky test"}', thread });
+
+  it('names the tool and the type, with the description dim, and counts the tool calls from the result', () => {
+    const result = entry(9, { role: 'tool_result', call: 't1', text: 'Found it.\n<usage>subagent_tokens: 1200\ntool_uses: 38\nduration_ms: 9000</usage>' });
+    expect(threadLine(call, result)).toEqual({ name: 'Agent · Explore', title: 'Find the flaky test', toolUses: 38 });
+  });
+
+  it('names the description in place of the type when the call names none, and counts nothing while it runs', () => {
+    expect(threadLine({ ...call, text: '{"prompt":"look"}' }, null)).toEqual({ name: 'Agent · Find the flaky test', title: '', toolUses: null });
+  });
+
+  it('says one tool call, or many', () => {
+    expect([toolUsesText(1), toolUsesText(38)]).toEqual(['1 tool call', '38 tool calls']);
+  });
+});
+
+describe('the pieces of a long text', () => {
+  it('gives pieces that join to the text, each at most the size, cut at a newline when one is near', () => {
+    const text = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join('\n');
+    const pieces = textPieces(text, 4096);
+    expect(pieces.join('')).toBe(text);
+    expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(4096);
+    expect(pieces.slice(0, -1).every((piece) => piece.endsWith('\n'))).toBe(true);
+  });
+
+  it('never cuts between the two halves of a surrogate pair', () => {
+    const text = '😀'.repeat(5000);
+    const pieces = textPieces(text, 4095);
+    expect(pieces.join('')).toBe(text);
+    expect(pieces.every((piece) => !/[\uD800-\uDBFF]$/.test(piece))).toBe(true);
+  });
+
+  it('keeps a piece within the size when a newline sits right at it', () => {
+    const text = `${'a'.repeat(4096)}\n${'b'.repeat(10)}`;
+    expect(textPieces(text, 4096).map((piece) => piece.length)).toEqual([4096, 11]);
+  });
+
+  it('gives no pieces for no text', () => {
+    expect(textPieces('')).toEqual([]);
   });
 });
