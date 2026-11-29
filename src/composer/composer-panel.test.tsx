@@ -11,23 +11,30 @@ import type { ComposerInputRef } from './native-input';
 
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
-jest.mock('expo-image-picker', () => ({}));
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@expo/ui/swift-ui', () => ({ Host: 'Host', Menu: 'Menu', Button: 'Button' }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({ assets: [{ uri: 'file:///photo.jpg', fileName: 'photo.jpg' }] })),
+}));
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-file-system', () => ({ File: class {} }));
 jest.mock('./staging', () => ({ stageFile: jest.fn() }));
 jest.mock('./native-input', () => {
   const { createElement, forwardRef, useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   const mockFocus = jest.fn(async () => true);
+  const mockPaste = jest.fn(async () => {});
   return {
     mockFocus,
+    mockPaste,
     nativePaste: {},
     ComposerInput: forwardRef(function ComposerInput(props: object, ref) {
-      useImperativeHandle(ref, () => ({ focus: mockFocus, blur: async () => true, paste: async () => {} }));
+      useImperativeHandle(ref, () => ({ focus: mockFocus, blur: async () => true, paste: mockPaste }));
       return createElement('ComposerInput', props);
     }),
   };
 });
-const { mockFocus } = jest.requireMock<{ mockFocus: jest.Mock }>('./native-input');
+const { mockFocus, mockPaste } = jest.requireMock<{ mockFocus: jest.Mock; mockPaste: jest.Mock }>('./native-input');
 
 const deliver = jest.fn((_text: string, _id: MessageId) => {});
 let composer: ReturnType<typeof createComposer>;
@@ -48,7 +55,11 @@ const panel = (over: Partial<React.ComponentProps<typeof ComposerPanel>> = {}) =
   />
 );
 const mount = (element: React.ReactElement) => act(async () => { renderer = create(element); });
-const send = () => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Send' && typeof node.props.onPress === 'function')[0]!;
+const sends = () => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Send' && typeof node.props.onPress === 'function');
+const send = () => sends()[0]!;
+const field = () => renderer.root.findByType('ComposerInput' as never);
+const addItem = (label: string) => renderer.root.findAll((node) => (node.type as unknown) === 'Button' && node.props.label === label)[0]!;
+const type = (text: string) => act(async () => { field().props.onTextChange({ nativeEvent: { text, eventCount: 1 } }); });
 const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
 const typed = () => renderer.root.findByType('ComposerInput' as never).props.value.text as string;
 
@@ -96,4 +107,31 @@ it('takes the keyboard back after a Send from the docked Composer', async () => 
   await act(async () => { composer.settle('%1', deliver.mock.calls[0]![1], { kind: 'delivered' }); });
   expect(mockFocus).toHaveBeenCalledTimes(1);
   expect(typed()).toBe('');
+});
+
+it('draws the docked Composer as a message bar, with Send only when there is something to send', async () => {
+  await mount(panel({ docked: true }));
+
+  expect(texts().join('\n')).not.toContain('%1');
+  expect(field().props.placeholder).toBe('Message');
+  expect(sends()).toHaveLength(0);
+
+  await type('hello');
+  expect(send().props.disabled).toBe(false);
+
+  await type('  ');
+  expect(sends()).toHaveLength(0);
+});
+
+it('adds from the ＋ menu of the docked Composer: Paste into the field, and Photos as Attachments', async () => {
+  const { stageFile } = jest.requireMock<{ stageFile: jest.Mock }>('./staging');
+  stageFile.mockResolvedValue({ id: 'f1', uri: 'file:///staged/photo.jpg', name: 'photo.jpg', size: 1, image: true, dispose() {} });
+  await mount(panel({ docked: true }));
+
+  await act(async () => { addItem('Paste').props.onPress(); });
+  expect(mockPaste).toHaveBeenCalledTimes(1);
+
+  await act(async () => { addItem('Photos').props.onPress(); });
+  expect(renderer.root.findAll((node) => node.props.accessibilityLabel === 'Preview photo.jpg')).not.toHaveLength(0);
+  expect(sends()).toHaveLength(1);
 });
