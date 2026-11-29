@@ -195,34 +195,52 @@ open_host_screen() {
   sleep 1
 }
 
-# The menu items of the open long-press menu, joined by |.
-menu_items() {
+# The labels of the open long-press menu's buttons that are in the words $1, joined by |.
+menu_buttons() {
   snap
-  python3 - "$SNAPSHOT" <<'PY'
+  python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
-words = {"Mark as Read", "Mark as Unread", "Pin", "Unpin", "Move Up", "Move Down", "Bench", "Unbench",
-         "Reopen", "Start Fresh", "Move…", "Settle…", "Forget…", "Note", "Tags", "Edit",
-         "Rename Session…", "Move to Topic…", "Kill Session…"}
+words = set(sys.argv[2].split("|"))
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 print("|".join(n["label"] for n in nodes if n.get("label") in words and "Button" in n.get("type", "") + n.get("role", "")))
 PY
 }
 
+FIRST_WORDS="Mark as Read|Mark as Unread|Pin|Unpin|Bench|Unbench|Reopen|Start Fresh|Move|Settle…|Forget…|Edit Topic…|Add a Session…|Rename Session…|Move to Topic…|Kill Session…"
+SUB_WORDS="Move Up|Move Down|Move…"
+
+# The menu items of the open long-press menu, joined by |. Move is the submenu.
+menu_items() { menu_buttons "$FIRST_WORDS"; }
+
 # Whether the open menu's items, as `snapshot -i` reads them, include $1. While
 # the menu opens, `-i` leaves its items out although `wait` already finds them.
 menu_lists() { case "|$(menu_items)|" in *"|$1|"*) return 0 ;; esac; return 1; }
 
-# Long-presses card $1, checks that its menu is exactly $2 (labels joined by |), and presses $3.
+# Presses Move in the open menu, then item $1 of the submenu, which must hold exactly $2.
+press_in_move() {
+  local sub
+  agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the open menu"
+  agent-device wait "role=button label=\"$1\"" 5000 >/dev/null || fail "no $1 in the Move menu"
+  sub=$(menu_buttons "$SUB_WORDS")
+  [ -z "${2:-}" ] || [ "$sub" = "$2" ] || fail "the Move menu is '$sub', not '$2'"
+  agent-device press "role=button label=\"$1\"" --settle >/dev/null
+}
+
+# Long-presses card $1, checks that its menu is exactly $2 (labels joined by |, Move is the submenu), and presses $3.
+# An item of the Move submenu is $3 as "Move>Item", and $4 is what the submenu must hold.
 menu() {
-  local items
+  local items press=$3
   reveal "$1" || fail "no card $1"
   agent-device longpress "label=\"$1\"" 1000 --settle >/dev/null
-  agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
-  wait_until 5 "the menu of $1 reads with $3" menu_lists "$3" || fail "the menu of $1 never read with $3"
+  agent-device wait "role=button label=\"${press%%>*}\"" 5000 >/dev/null || fail "no ${press%%>*} in the menu of $1"
+  wait_until 5 "the menu of $1 reads with ${press%%>*}" menu_lists "${press%%>*}" || fail "the menu of $1 never read with ${press%%>*}"
   items=$(menu_items)
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
   echo "ok: the menu of $1 is $items"
-  agent-device press "role=button label=\"$3\"" --settle >/dev/null
+  case "$press" in
+    Move\>*) press_in_move "${press#Move>}" "${4:-}" ;;
+    *) agent-device press "role=button label=\"$press\"" --settle >/dev/null ;;
+  esac
 }
 
 # The labels of the move targets in $SNAPSHOT, one a line.
@@ -334,16 +352,16 @@ expect "TopA bspin | bsplace bsguest bsextra | TopB"
 scroll_to top
 
 echo "== Live Board Sessions: menus and moves"
-menu "Session bspin" "Mark as Unread|Unpin|Move Up|Move Down|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move Up"
+menu "Session bspin" "Mark as Unread|Rename Session…|Move to Topic…|Unpin|Move|Kill Session…" "Move>Move Up" "Move Up|Move Down|Move…"
 expect "bspin TopA | bsplace bsguest bsextra | TopB"
-menu "Session bsguest" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+menu "Session bsguest" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsguest did not start"
 targets=$(move_targets)
 [ "$targets" = "Bench|Move above bsplace|Move below bsextra|Trade TopB" ] || fail "the targets of bsguest are '$targets'"
 echo "ok: the targets of bsguest are $targets, none on a Pinned card"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
-menu "Session bsextra" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+menu "Session bsextra" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsextra did not start"
 reveal "Move above bsplace" || fail "no Move above bsplace target"
 agent-device press 'label="Move above bsplace"' --settle >/dev/null || fail "no Move above bsplace"
@@ -371,7 +389,7 @@ scroll_to top
 scroll_to bottom
 
 echo "== Dormant Board Sessions: menus and moves"
-menu "Session bspin" "Reopen|Start Fresh|Unpin|Move Up|Move Down|Move…" "Move…"
+menu "Session bspin" "Reopen|Start Fresh|Unpin|Move" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bspin did not start"
 targets=$(move_targets)
 [ "$targets" = "Move below TopA" ] || fail "the targets of Pinned bspin are '$targets', not only Move below TopA"
@@ -380,25 +398,25 @@ agent-device press 'label="Move below TopA"' --settle >/dev/null || fail "no Mov
 expect "TopA~ bspin~ | bsextra~ bsplace~ bsguest~ | TopB~"
 reveal "Topic TopA" || fail "no card TopA"
 agent-device longpress 'label="Topic TopA"' 1000 --settle >/dev/null
-agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of TopA"
-wait_until 5 "the menu of TopA reads with Move…" menu_lists "Move…" || fail "the menu of TopA never read with Move…"
+agent-device wait 'role=button label="Move"' 5000 >/dev/null || fail "no Move in the menu of TopA"
+wait_until 5 "the menu of TopA reads with Move" menu_lists "Move" || fail "the menu of TopA never read with Move"
 items=$(menu_items)
-case "|$items|" in *"|Bench|"*) fail "the Pinned Topic TopA offers Bench: $items" ;; esac
-echo "ok: the menu of Pinned Dormant TopA is $items, with no Bench"
-agent-device press 'role=button label="Move…"' --settle >/dev/null
+[ "$items" = "Reopen|Start Fresh|Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" ] || fail "the menu of Pinned Dormant TopA is '$items'"
+echo "ok: the menu of Pinned Dormant TopA is $items: Edit Topic… and Add a Session… on a Dormant Topic, and no Bench"
+press_in_move "Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of TopA did not start"
 reveal "Move below bspin" || fail "no Move below bspin target"
 agent-device press 'label="Move below bspin"' --settle >/dev/null || fail "no Move below bspin"
 expect "bspin~ TopA~ | bsextra~ bsplace~ bsguest~ | TopB~"
 
 echo "== Bench a Dormant Board Session above the Bench line: it leaves the Board"
-menu "Session bsguest" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Bench"
+menu "Session bsguest" "Reopen|Start Fresh|Pin|Bench|Move" "Bench"
 expect "bspin~ TopA~ | bsextra~ bsplace~ | TopB~"
 tmux has-session -t '=bsguest' 2>/dev/null && fail "Bench of a Dormant Board Session made a Session"
 echo "ok: bsguest is gone from the Board, and tmux has no Session bsguest"
 
 echo "== Tap a Dormant card above the Bench line: Cancel, then Reopen"
-menu "Session bsextra" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Move…"
+menu "Session bsextra" "Reopen|Start Fresh|Pin|Bench|Move" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 wake_by_tap bsextra Cancel
@@ -421,20 +439,20 @@ expect "bspin TopA~ | bsextra bsplace~ | TopB~"
 echo "ok: Start Fresh made bspin again with one Window"
 
 echo "== Reopen a Dormant Board Session above the Bench line from its menu: a live one shows there"
-menu "Session bsplace" "Reopen|Start Fresh|Pin|Move Up|Move Down|Bench|Move…" "Reopen"
+menu "Session bsplace" "Reopen|Start Fresh|Pin|Bench|Move" "Reopen"
 expect "bspin TopA~ | bsextra bsplace | TopB~"
 tmux has-session -t '=bsplace' || fail "tmux has no Session bsplace"
-menu "Session bsplace" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+menu "Session bsplace" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 echo "ok: live bsplace shows above the Bench line, with the menu of a live card"
 
 echo "== Unpin puts the card last above the Bench line"
-menu "Session bspin" "Mark as Unread|Unpin|Move Up|Move Down|Move…|Rename Session…|Move to Topic…|Kill Session…" "Unpin"
+menu "Session bspin" "Mark as Unread|Rename Session…|Move to Topic…|Unpin|Move|Kill Session…" "Unpin"
 expect "TopA~ | bsextra bsplace bspin | TopB~"
 
 echo "== Bench a live Board Session: it leaves the Board and stays a Session"
-menu "Session bspin" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Bench"
+menu "Session bspin" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Bench"
 expect_mac "TopA~ | bsextra bsplace | TopB~"
 # The app is still attached to bspin, which is now in No Topic: the Bench
 # shows it as the Attach's peek, above the Benched cards.
@@ -453,7 +471,7 @@ echo "== A Trade that sends a live Board Session below the Bench line takes it o
 new_board_session bstrade
 expect_mac "TopA~ | bsextra bsplace bstrade | TopB~"
 scroll_to top
-menu "Session bstrade" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Move…"
+menu "Session bstrade" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bstrade did not start"
 reveal "Trade TopB" || fail "no Trade TopB target"
 agent-device press 'label="Trade TopB"' --settle >/dev/null || fail "no Trade TopB"
@@ -463,7 +481,7 @@ echo "ok: the Trade put TopB above the Bench line, and bstrade left the Board bu
 
 echo "== Rename Session… and Kill Session… on a live Board Session's card"
 scroll_to top
-menu "Session bsextra" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
+menu "Session bsextra" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Rename Session…"
 agent-device wait 'label="Session name"' 8000 >/dev/null || fail "the name sheet did not open"
 agent-device fill 'label="Session name"' "bsrenamed" >/dev/null || fail "could not type the name"
 agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the name sheet"
@@ -471,7 +489,7 @@ for _ in $(seq 40); do tmux has-session -t '=bsrenamed' 2>/dev/null && break; sl
 tmux has-session -t '=bsrenamed' 2>/dev/null || fail "tmux has no Session bsrenamed"
 reveal "Session bsrenamed" || fail "the card does not show the new name"
 echo "ok: Rename Session renamed bsextra's Session, and its card shows bsrenamed"
-menu "Session bsrenamed" "Mark as Unread|Pin|Move Up|Move Down|Bench|Move…|Rename Session…|Move to Topic…|Kill Session…" "Kill Session…"
+menu "Session bsrenamed" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Kill Session…"
 agent-device wait 'role=button label="Kill Session"' 5000 >/dev/null || fail "Kill Session… did not ask first"
 tmux has-session -t '=bsrenamed' 2>/dev/null || fail "tmux killed the Session before the confirm"
 agent-device press 'role=button label="Kill Session"' --settle >/dev/null
