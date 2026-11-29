@@ -413,9 +413,9 @@ _Avoid_: Dormant (when it remembers no Session), blank, cleared
 **Bench line**:
 The one line in the Board's list of the cards that are not Pinned. The cards
 above it show, and the cards below it are the Bench. The Host keeps it, so the
-Mac and the phone show the same split, and the Mac moves it: the phone draws it
-and never moves it. The Host Screen draws it as the Bench row, between the two
-lists. It has no count and no marks. A Host CLI that still sends In Play, with
+Mac and the phone show the same split. The Mac moves it any way it likes: the
+phone moves it only with the card actions Move Bench Line Above and Move Bench
+Line Below, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
 places and Guests, or the flat Topics list of a Mac from before that, is too
 old: the phone offers the update.
 _Avoid_: In Play, Guests, Open Place, fold
