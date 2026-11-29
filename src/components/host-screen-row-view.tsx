@@ -26,7 +26,6 @@ import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
-export type OpenPlaceRow = Extract<HostScreenRow, { kind: 'open-place' }>;
 
 /** What a tap on a row does is the screen's to say; the row only draws. */
 export interface RowActions {
@@ -54,8 +53,6 @@ export interface RowActions {
    * Server has not described, has no Session Actions.
    */
   onSessionAction?: (session: NamedSession, action: SessionAction) => void;
-  /** Offers the Topics that can fill an Open Place. A screen that does not pass it leaves the Open Place untappable. */
-  onFillPlace?: (row: OpenPlaceRow) => void;
   onToggle: (row: OpenableRow) => void;
   onRetry: () => void;
   /** True from the tap on Try again or Retry until its result: the row says so, and the button is off. */
@@ -78,7 +75,6 @@ export function rowKey(row: HostScreenRow, index: number): string {
     case 'session':
       return row.name;
     case 'topic':
-    case 'open-place':
       return row.id;
     case 'board-session':
       return cardKey(row.card);
@@ -292,31 +288,6 @@ export function HostScreenRowView({
         </CardMenu>
       );
     }
-    case 'open-place': {
-      const { onFillPlace } = actions;
-      const line = (
-        <HStack
-          spacing={12}
-          modifiers={[frame({ maxWidth: 3000 }), ...(onFillPlace === undefined ? [accessibilityLabel('Open Place')] : [TAPPABLE_ROW])]}>
-          <Image systemName="circle.dashed" size={20} color={palette.secondaryLabel} />
-          <Text modifiers={[font({ size: 17 }), foregroundColor(palette.secondaryLabel)]}>
-            Open Place
-          </Text>
-          <Spacer />
-          {onFillPlace === undefined ? null : (
-            <Image systemName="plus" size={15} color={palette.controlAccent} />
-          )}
-        </HStack>
-      );
-      if (onFillPlace === undefined) return line;
-      return (
-        <Button
-          onPress={() => onFillPlace(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('Open Place')]}>
-          {line}
-        </Button>
-      );
-    }
     case 'bench':
       return (
         <Button
@@ -458,14 +429,6 @@ function moveFace(row: HostScreenRow, palette: Appearance): MoveFace | null {
         iconColor: row.pinned ? palette.controlAccent : palette.rowIcon,
         title: row.name,
         name: `Session ${row.name}`,
-      };
-    case 'open-place':
-      return {
-        icon: 'circle.dashed',
-        iconColor: palette.secondaryLabel,
-        title: 'Open Place',
-        titleColor: palette.secondaryLabel,
-        name: 'Open Place',
       };
     case 'bench':
       return { icon: 'tray.2', iconColor: palette.rowIcon, title: 'Bench', name: 'Bench' };

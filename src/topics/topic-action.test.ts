@@ -15,15 +15,14 @@ const offered = (section: CardSection, mark: Mark | null = null) => menuActions(
 describe('what the menu of a Topic card offers', () => {
   it.each<[CardSection, TopicAction[]]>([
     ['pinned', ['mark-unread', 'unpin', 'move-up', 'move-down']],
-    ['in-play', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
-    ['guests', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
-    ['bench', ['mark-unread', 'pin', 'move-up', 'move-down', 'make-guest']],
+    ['unbenched', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
+    ['bench', ['mark-unread', 'pin', 'move-up', 'move-down', 'unbench']],
   ])('in %s', (section, expected) => {
     expect(offered(section)).toEqual(expected);
   });
 
   it('offers Mark as Read, not Mark as Unread, on an Unread card', () => {
-    expect(offered('in-play', 'unread')).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
+    expect(offered('unbenched', 'unread')).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
   });
 
   it('offers Mark as Read on an Unread Pinned card', () => {
@@ -31,14 +30,14 @@ describe('what the menu of a Topic card offers', () => {
   });
 
   it.each<Mark>(['done', 'failed'])('offers Mark as Read on a card with a %s Agent, which shows only while Unread', (mark) => {
-    expect(offered('in-play', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
+    expect(offered('unbenched', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
   });
 
   it.each<Mark>(['working', 'blocked'])('offers neither on a card with a %s Agent', (mark) => {
-    expect(offered('in-play', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
+    expect(offered('unbenched', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
   });
 
-  it.each<CardSection>(['in-play', 'guests', 'bench'])('offers Pin, not Unpin, in %s', (section) => {
+  it.each<CardSection>(['unbenched', 'bench'])('offers Pin, not Unpin, in %s', (section) => {
     expect(offered(section)).toContain('pin');
     expect(offered(section)).not.toContain('unpin');
   });
@@ -54,22 +53,21 @@ describe('what the menu of a Board Session card offers', () => {
 
   it.each<[CardSection, TopicAction[]]>([
     ['pinned', ['mark-unread', 'unpin', 'move-up', 'move-down']],
-    ['in-play', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
-    ['guests', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
+    ['unbenched', ['mark-unread', 'pin', 'move-up', 'move-down', 'bench']],
   ])('on a live one in %s, with no Bench on a Pinned card', (section, expected) => {
     expect(live(section)).toEqual(expected);
   });
 
   it.each<Mark>(['done', 'failed'])('offers Mark as Read on a live one with a %s Agent', (mark) => {
-    expect(live('guests', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
+    expect(live('unbenched', mark)).toEqual(['mark-read', 'pin', 'move-up', 'move-down', 'bench']);
   });
 
   it.each<Mark>(['working', 'blocked'])('offers neither on a live one with a %s Agent', (mark) => {
-    expect(live('guests', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
+    expect(live('unbenched', mark)).toEqual(['pin', 'move-up', 'move-down', 'bench']);
   });
 
   it('offers neither on a Dormant one, which has no Agents', () => {
-    expect(menuActions({ kind: 'dormant-session', section: 'guests', mark: null })).toEqual(['pin', 'move-up', 'move-down', 'bench']);
+    expect(menuActions({ kind: 'dormant-session', section: 'unbenched', mark: null })).toEqual(['pin', 'move-up', 'move-down', 'bench']);
   });
 });
 

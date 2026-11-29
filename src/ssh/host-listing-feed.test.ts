@@ -54,15 +54,15 @@ const snapshot = (...labels: string[]) => ({
   sidebar: { sessions: true, topics: false },
   tags: [],
   unpinned: {
-    bench: [], guests: [], kind: 'in_play', limit: 3,
-    places: labels.map((label, index) => ({
+    below: [], kind: 'bench_line',
+    above: labels.map((label, index) => ({
       kind: 'topic', mark: null, sessions: [],
       topic: { id: `t${index}`, label, note: null, state: 'empty', tags: [] },
     })),
   },
 });
 const labelsOf = (feed: ReturnType<typeof followListing>) =>
-  feed.current().received?.snapshot.unpinned.places.map((card) => (card.kind === 'topic' ? card.topic.label : card.kind));
+  feed.current().received?.snapshot.unpinned.above.map((card) => (card.kind === 'topic' ? card.topic.label : card.kind));
 
 describe('the Listing of a Host Server', () => {
   it('subscribes once the server is live, and keeps the newest push, with its sidebar', () => {

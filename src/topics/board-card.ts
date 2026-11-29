@@ -35,8 +35,6 @@ export function cardRef(anchor: DropAnchor): object {
       return { lock: { session: anchor.session } };
     case 'dormant-session':
       return { board_session: { id: anchor.id } };
-    case 'open-place':
-      return { openPlace: { id: anchor.id } };
   }
 }
 

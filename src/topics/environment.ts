@@ -35,22 +35,23 @@ export type Card =
   | { kind: 'session'; mark: Mark | null; sessions: [SessionId] }
   /** A Dormant Board Session: its card stays after a tmux restart, named only by its Board Session id. */
   | { kind: 'dormant_session'; id: BoardSessionId; name: string }
-  | { kind: 'open_place'; id: string }
   /** A kind this phone does not know. Drawn as a plain row, never a failure. */
   | { kind: 'unknown'; sourceKind: string; mark: Mark | null; sessions: SessionId[] };
 
-/** The cards that are not Pinned: the In Play places, the Guests and the Bench. */
+/**
+ * The cards that are not Pinned, in the Board's order, cut by the Bench line:
+ * the cards above it show, and the cards below it are the Bench.
+ */
 export interface Unpinned {
-  limit: number;
-  places: Card[];
-  guests: Card[];
-  bench: Card[];
+  above: Card[];
+  below: Card[];
 }
 
 /**
  * A Host CLI that answers with a layout this phone no longer reads: the flat
- * `list` of a desktop Muxify from before In Play was the only Topics mode.
- * The Host needs the Host CLI update, so it is not a malformed answer.
+ * `list` of a desktop Muxify from before In Play, or the `in_play` form from
+ * before the Bench line. The Host needs the Host CLI update, so it is not a
+ * malformed answer.
  */
 export class HostCliTooOld extends Error {
   constructor() {
@@ -100,7 +101,7 @@ export interface EnvironmentSnapshot {
 
 /** Every card on the Board, in the Mac's order. */
 export function boardCards({ pinned, unpinned }: EnvironmentSnapshot): Card[] {
-  return [...pinned, ...unpinned.places, ...unpinned.guests, ...unpinned.bench];
+  return [...pinned, ...unpinned.above, ...unpinned.below];
 }
 
 /** The open Topics, in Board order. */
@@ -175,13 +176,12 @@ function parseSidebar(value: unknown): Sidebar | null {
 
 function parseUnpinned(unpinned: Record<string, unknown>): Unpinned {
   switch (unpinned.kind) {
-    case 'in_play':
+    case 'bench_line':
       return {
-        limit: number(unpinned.limit, 'unpinned.limit'),
-        places: cards(unpinned.places, 'unpinned.places'),
-        guests: cards(unpinned.guests, 'unpinned.guests'),
-        bench: cards(unpinned.bench, 'unpinned.bench'),
+        above: cards(unpinned.above, 'unpinned.above'),
+        below: cards(unpinned.below, 'unpinned.below'),
       };
+    case 'in_play':
     case 'list':
       throw new HostCliTooOld();
     default:
@@ -230,8 +230,6 @@ function parseCard(value: unknown, at: string): Card {
         id: string(card.id, `${at}.id`) as BoardSessionId,
         name: string(card.name, `${at}.name`),
       };
-    case 'open_place':
-      return { kind: 'open_place', id: string(card.id, `${at}.id`) };
     default:
       return {
         kind: 'unknown',

@@ -9,10 +9,8 @@ import {
   Button,
   Form,
   Host,
-  HStack,
   Picker,
   Section,
-  Spacer,
   SwipeActions,
   Text,
   VStack,
@@ -22,7 +20,6 @@ import {
   animation,
   Animation,
   background,
-  buttonStyle,
   environment,
   ignoreSafeArea,
   listRowBackground,
@@ -38,7 +35,6 @@ import { cardKey } from '@/topics/board-card';
 import { HostGoToList } from '@/components/host-go-to-list';
 import { HostReadRow } from '@/components/host-read-row';
 import { MoreRows } from '@/components/more-rows';
-import { FillPlaceSheet } from '@/components/fill-place-sheet';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
 import {
   HostScreenRowView,
@@ -51,7 +47,6 @@ import { HeaderBand } from '@/components/header-band';
 import { HostWriteRow } from '@/components/host-write-row';
 import { TabSwipe } from '@/components/tab-swipe';
 import { SectionHeader } from '@/components/section-header';
-import type { Appearance } from '@/constants/app-theme';
 import { hostProblemWords } from '@/domain/cover';
 import { goToRows, pathOpening, folderOpening, typedFolderRows, type PathOpening, type GoToMode, type GoToRow, type RankedPaths } from '@/domain/go-to';
 import {
@@ -70,7 +65,7 @@ import {
   type HostScreenTab,
   type OpenableRow,
 } from '@/domain/host-screen';
-import { fillChoices, findCardRow, moveTargetLabel, moveTargets, type MoveTarget } from '@/domain/host-screen-move';
+import { findCardRow, moveTargetLabel, moveTargets, type MoveTarget } from '@/domain/host-screen-move';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { rankedPaths, useGoToPaths, useHostGoTo } from '@/hooks/use-go-to-paths';
 import { limitRows, useRowBudget } from '@/hooks/use-row-budget';
@@ -121,8 +116,6 @@ export default function HostScreen() {
   const { listing, topics, freshness, sessionsOnly, hostRanksGoTo, problem, retry: retryHost, retrying } = useHostListing(id);
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
-  /** The Open Place the user fills: tapped, until a card is picked or the sheet is closed. */
-  const [filling, setFilling] = useState<string | null>(null);
 
   /**
    * Which Session, if any, this phone is attached to right now.
@@ -314,12 +307,10 @@ export default function HostScreen() {
   // The tab's rows wait for the push to end, then mount a few a frame.
   const tabRows = sections.reduce((count, section) => count + section.rows.length, 0);
   const tabBudget = useRowBudget(tabRows, usePushEnded());
-  // The Benched cards are choices even while the Bench row is closed. A Listing pushed while the sheet is open can fill the place, and the sheet closes with it.
-  const choices = filling === null ? null : fillChoices(hostScreen({ ...input, opened: new Set([...opened, 'bench']) }), filling);
   // The bar mounts again each time this screen comes back. The Go to field
   // that expo-router puts back in the toolbar after a push and a pop no longer
   // takes a tap, and a new field does.
-  const barShown = useIsFocused() && hasGoTo && targets === null && filling === null;
+  const barShown = useIsFocused() && hasGoTo && targets === null;
   // ⌘P or the Go to Grip action on another screen asks for Go to here, and
   // the field takes it once the bar is back. During the pop back here the new
   // field is not in the window yet and ignores a focus, so it is asked again
@@ -364,12 +355,6 @@ export default function HostScreen() {
     void (target.kind === 'drop' ? dropOnHost(card, target.drop) : actFromMenu(card, target.action));
   };
 
-  const fillPlace = (row: CardRow) => {
-    if (choices === null) return;
-    setFilling(null);
-    void dropOnHost(cardOf(row), { kind: 'fill', place: choices.place });
-  };
-
   const askClose = (close: 'settle' | 'forget') => (row: TopicRow) => {
     const alert = closeAlert(close, row.label);
     Alert.alert(alert.title, alert.message, [
@@ -393,8 +378,6 @@ export default function HostScreen() {
     onMove: startMove,
     onSettle: askClose('settle'),
     onForget: askClose('forget'),
-    // The choices and the place's number come from the newest Listing the Host Server pushed.
-    onFillPlace: (row) => setFilling(row.id),
     onToggle: toggleOpened,
     onRetry: retryHost,
     retrying,
@@ -482,14 +465,7 @@ export default function HostScreen() {
     <Section
       key={section.id}
       header={
-        section.title === null ? undefined : (
-          <SectionTitle
-            title={section.title}
-            palette={palette}
-            target={targets?.headers.get(section.id)}
-            onPress={(target) => picked !== undefined && sendMove(cardOf(picked), target)}
-          />
-        )
+        section.title === null ? undefined : <SectionHeader palette={palette}>{section.title}</SectionHeader>
       }
       modifiers={[listRowBackground(palette.rowSurface)]}>
       {section.rows.map(renderRow)}
@@ -632,7 +608,7 @@ export default function HostScreen() {
           <TabSwipe
             tabs={tabs}
             tab={tab}
-            enabled={pickerShown && goTo === null && filling === null}
+            enabled={pickerShown && goTo === null}
             onSwitch={(next) => rememberHostScreenTab(id, next)}
             header={(shown) =>
               pickerShown ? (
@@ -671,35 +647,7 @@ export default function HostScreen() {
           </View>
         )}
       </View>
-      <FillPlaceSheet choices={choices} onPick={fillPlace} onDismiss={() => setFilling(null)} />
     </HeaderBand>
-  );
-}
-
-/** A section's title, with the move target that sits on it, such as Make a Guest on the Guests header. */
-function SectionTitle({
-  title,
-  palette,
-  target,
-  onPress,
-}: {
-  title: string;
-  palette: Appearance;
-  target: MoveTarget | undefined;
-  onPress: (target: MoveTarget) => void;
-}) {
-  if (target === undefined) return <SectionHeader palette={palette}>{title}</SectionHeader>;
-  const label = moveTargetLabel(target);
-  return (
-    <HStack>
-      <SectionHeader palette={palette}>{title}</SectionHeader>
-      <Spacer />
-      <Button
-        label={label}
-        onPress={() => onPress(target)}
-        modifiers={[buttonStyle('bordered'), accessibilityLabel(label)]}
-      />
-    </HStack>
   );
 }
 

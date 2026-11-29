@@ -24,7 +24,7 @@ import type {
   TopicState,
   Unpinned,
 } from '@/topics/environment';
-import inPlayFixture from '@/topics/__fixtures__/environment-in-play.json';
+import benchLineFixture from '@/topics/__fixtures__/environment-bench-line.json';
 import { parseEnvironment } from '@/topics/environment';
 import type { HostCliOutcome, HostCliState } from '@/topics/host-cli-install';
 import {
@@ -111,7 +111,7 @@ const topicRow = (
   tags: [],
   mark: null,
   pinned: false,
-  section: 'in-play',
+  section: 'unbenched',
   dimmed: false,
   // The seed's content is checked once, below, and in topic-detail.test.ts.
   seed: expect.objectContaining({ id: tid(id) }) as Extract<HostScreenRow, { kind: 'topic' }>['seed'],
@@ -133,7 +133,7 @@ function snapshot(over: Partial<EnvironmentSnapshot> = {}): EnvironmentSnapshot 
     tags: [],
     sessions: [],
     pinned: [],
-    unpinned: inPlay({ places: [] }),
+    unpinned: benchLine({ above: [] }),
     no_topic: [],
     ...over,
   };
@@ -152,19 +152,10 @@ const section = (
   ...rows: HostScreenRow[]
 ): HostScreenSection => ({ id, title, rows });
 
-const inPlaySection = (...rows: HostScreenRow[]): HostScreenSection => section('in-play', 'In Play', ...rows);
+const unbenchedSection = (...rows: HostScreenRow[]): HostScreenSection => section('unbenched', 'Unbenched', ...rows);
 
-const OPEN_PLACE: Card = { kind: 'open_place', id: 'open1' };
-const OPEN_PLACE_ROW: HostScreenRow = { kind: 'open-place', id: 'open1' };
-
-/** An In Play answer with one Open Place and nothing else, unless told. */
-const inPlay = (over: Partial<Unpinned> = {}): Unpinned => ({
-  limit: 3,
-  places: [OPEN_PLACE],
-  guests: [],
-  bench: [],
-  ...over,
-});
+/** A Bench line answer with no card on either side, unless told. */
+const benchLine = (over: Partial<Unpinned> = {}): Unpinned => ({ above: [], below: [], ...over });
 
 // `odd` has a colour the phone cannot read. `gone` is a Tag the Config no
 // longer defines, which a Topic record can still hold.
@@ -182,75 +173,71 @@ describe('the Board tab of the Host Screen', () => {
       name: 'puts the Pinned cards in their own section, and the places in the order they came',
       topics: listed({
         pinned: [topicCard('p')],
-        unpinned: inPlay({ places: [topicCard('z'), topicCard('a')] }),
+        unpinned: benchLine({ above: [topicCard('z'), topicCard('a')] }),
       }),
       sections: [
         section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })),
-        inPlaySection(topicRow('z'), topicRow('a')),
+        unbenchedSection(topicRow('z'), topicRow('a')),
       ],
     },
     {
-      name: 'with In Play, draws Pinned, the places, the Guests, then a closed Bench row',
+      name: 'draws Pinned, the cards above the Bench line, then a closed Bench row',
       topics: listed({
         pinned: [topicCard('p')],
-        unpinned: inPlay({
-          places: [topicCard('place'), OPEN_PLACE],
-          guests: [topicCard('guest')],
-          bench: [topicCard('b1'), topicCard('b2')],
+        unpinned: benchLine({
+          above: [topicCard('shown'), topicCard('also')],
+          below: [topicCard('b1'), topicCard('b2')],
         }),
       }),
       sections: [
         section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })),
-        section('in-play', 'In Play', topicRow('place', { section: 'in-play' }), { kind: 'open-place', id: 'open1' }),
-        section('guests', 'Guests', topicRow('guest', { section: 'guests' })),
+        unbenchedSection(topicRow('shown'), topicRow('also')),
         section('bench', null, { kind: 'bench', opened: false }),
       ],
     },
     {
       name: 'opens the Bench row into its cards, in the order they came',
-      topics: listed({ unpinned: inPlay({ bench: [topicCard('b2'), topicCard('b1')] }) }),
+      topics: listed({ unpinned: benchLine({ below: [topicCard('b2'), topicCard('b1')] }) }),
       opened: new Set<OpenableRow>(['bench']),
       sections: [
-        section('in-play', 'In Play', OPEN_PLACE_ROW),
         section('bench', null, { kind: 'bench', opened: true }, topicRow('b2', { section: 'bench' }), topicRow('b1', { section: 'bench' })),
       ],
     },
     {
-      name: 'with In Play, leaves out an empty Pinned, Guests and Bench, and keeps the Open Places',
-      topics: listed({ unpinned: inPlay({ places: [OPEN_PLACE, OPEN_PLACE] }) }),
-      sections: [section('in-play', 'In Play', OPEN_PLACE_ROW, OPEN_PLACE_ROW)],
+      name: 'leaves out an empty Pinned and an empty Bench, and draws no Bench row with no card below the line',
+      topics: listed({ unpinned: benchLine({ above: [topicCard('a')] }) }),
+      sections: [unbenchedSection(topicRow('a'))],
     },
     {
       name: 'gives No Topic its own section after the Bench',
       topics: listed({
         sessions: [snapshotSession('$1', 'cook', null)],
-        unpinned: inPlay({ bench: [topicCard('b1')] }),
+        unpinned: benchLine({ below: [topicCard('b1')] }),
         no_topic: [sid('$1')],
       }),
       sections: [
-        section('in-play', 'In Play', OPEN_PLACE_ROW),
         section('bench', null, { kind: 'bench', opened: false }),
         section('no-topic', null, { kind: 'no-topic', count: 1, opened: false }),
       ],
     },
     {
-      name: 'with In Play, shows the error of a failed read in the status section, above Pinned',
+      name: 'shows the error of a failed read in the status section, above Pinned',
       topics: {
         kind: 'failed',
         error: 'muxify exited with status 1',
-        last: got(snapshot({ pinned: [topicCard('p')], unpinned: inPlay() })),
+        last: got(snapshot({ pinned: [topicCard('p')], unpinned: benchLine({ above: [topicCard('t1')] }) })),
       },
       sections: [
         statusSection({ kind: 'refused', message: 'muxify exited with status 1' }),
         section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })),
-        section('in-play', 'In Play', OPEN_PLACE_ROW),
+        unbenchedSection(topicRow('t1')),
       ],
     },
     {
       name: 'draws the Tags in Config order, in their light colours, and an undefined one last',
-      topics: listed({ tags: TAGS, unpinned: inPlay({ places: [topicCard('t1', { tags: TAG_NAMES })] }) }),
+      topics: listed({ tags: TAGS, unpinned: benchLine({ above: [topicCard('t1', { tags: TAG_NAMES })] }) }),
       sections: [
-        inPlaySection(
+        unbenchedSection(
           topicRow('t1', {
             tags: [
               { name: 'work', color: '#ff9500' },
@@ -265,9 +252,9 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'draws each Tag in the dark colour of its Config entry in dark appearance',
       appearance: 'dark',
-      topics: listed({ tags: TAGS, unpinned: inPlay({ places: [topicCard('t1', { tags: TAG_NAMES })] }) }),
+      topics: listed({ tags: TAGS, unpinned: benchLine({ above: [topicCard('t1', { tags: TAG_NAMES })] }) }),
       sections: [
-        inPlaySection(
+        unbenchedSection(
           topicRow('t1', {
             tags: [
               { name: 'work', color: '#ff9f0a' },
@@ -282,8 +269,8 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'shows the label, the Note and the mark of a Topic, and dims a Dormant and an Empty one',
       topics: listed({
-        unpinned: inPlay({
-          places: [
+        unpinned: benchLine({
+          above: [
             topicCard('live', { note: 'Repro with seed 4411', mark: 'blocked' }),
             topicCard('sleeping', { state: 'dormant' }),
             topicCard('blank', { state: 'empty' }),
@@ -291,7 +278,7 @@ describe('the Board tab of the Host Screen', () => {
         }),
       }),
       sections: [
-        inPlaySection(
+        unbenchedSection(
           topicRow('live', { note: 'Repro with seed 4411', mark: 'blocked' }),
           topicRow('sleeping', { dimmed: true }),
           topicRow('blank', { dimmed: true }),
@@ -303,57 +290,56 @@ describe('the Board tab of the Host Screen', () => {
       topics: listed({
         sessions: [snapshotSession('$1', 'scratch', null), snapshotSession('$2', 'notes', null), snapshotSession('$3', 'logs', null)],
         pinned: [{ kind: 'session', mark: 'unread', sessions: [sid('$2')] }],
-        unpinned: inPlay({
-          places: [{ kind: 'session', mark: null, sessions: [sid('$1')] }],
-          guests: [{ kind: 'session', mark: null, sessions: [sid('$3')] }],
+        unpinned: benchLine({
+          above: [{ kind: 'session', mark: null, sessions: [sid('$1')] }, { kind: 'session', mark: null, sessions: [sid('$3')] }],
         }),
       }),
       sections: [
         section('pinned', 'Pinned', liveBoardSession('$2', 'notes', 'pinned', 'unread')),
-        inPlaySection(liveBoardSession('$1', 'scratch', 'in-play')),
-        section('guests', 'Guests', liveBoardSession('$3', 'logs', 'guests')),
+        unbenchedSection(liveBoardSession('$1', 'scratch', 'unbenched'), liveBoardSession('$3', 'logs', 'unbenched')),
       ],
     },
     {
       name: 'draws a Dormant Board Session at its place by its name, with no live Session behind it',
       topics: listed({
         pinned: [{ kind: 'dormant_session', id: 's4' as BoardSessionId, name: 'logs' }],
-        unpinned: inPlay({
-          places: [{ kind: 'dormant_session', id: 's2' as BoardSessionId, name: 'scratch' }],
-          guests: [{ kind: 'dormant_session', id: 's1' as BoardSessionId, name: 'notes' }],
+        unpinned: benchLine({
+          above: [
+            { kind: 'dormant_session', id: 's2' as BoardSessionId, name: 'scratch' },
+            { kind: 'dormant_session', id: 's1' as BoardSessionId, name: 'notes' },
+          ],
         }),
       }),
       sections: [
         section('pinned', 'Pinned', dormantBoardSession('s4', 'logs', 'pinned')),
-        inPlaySection(dormantBoardSession('s2', 'scratch', 'in-play')),
-        section('guests', 'Guests', dormantBoardSession('s1', 'notes', 'guests')),
+        unbenchedSection(dormantBoardSession('s2', 'scratch', 'unbenched'), dormantBoardSession('s1', 'notes', 'unbenched')),
       ],
     },
     {
       name: 'draws a card it does not know as a plain row: its Session names, else its kind',
       topics: listed({
         sessions: [snapshotSession('$1', 'one', null), snapshotSession('$2', 'two', null)],
-        unpinned: inPlay({
-          places: [
+        unpinned: benchLine({
+          above: [
             { kind: 'unknown', sourceKind: 'folder', mark: null, sessions: [sid('$1'), sid('$2')] },
             { kind: 'unknown', sourceKind: 'banner', mark: null, sessions: [] },
           ],
         }),
       }),
       sections: [
-        inPlaySection({ kind: 'unknown-card', text: 'one, two' }, { kind: 'unknown-card', text: 'banner' }),
+        unbenchedSection({ kind: 'unknown-card', text: 'one, two' }, { kind: 'unknown-card', text: 'banner' }),
       ],
     },
     {
       name: 'gives a Topic row the card and its Sessions before the Attach reads the Topic',
       topics: listed({
         sessions: [snapshotSession('$1', 'cook', 't1'), snapshotSession('$2', 'work', 't1')],
-        unpinned: inPlay({
-          places: [topicCard('t1', { note: 'Repro', tags: ['work'], sessions: [sid('$2'), sid('$1')] })],
+        unpinned: benchLine({
+          above: [topicCard('t1', { note: 'Repro', tags: ['work'], sessions: [sid('$2'), sid('$1')] })],
         }),
       }),
       sections: [
-        inPlaySection(
+        unbenchedSection(
           topicRow('t1', {
             note: 'Repro',
             tags: [{ name: 'work', color: null }],
@@ -376,11 +362,11 @@ describe('the Board tab of the Host Screen', () => {
       name: 'ends the list with one closed No Topic row',
       topics: listed({
         sessions: [snapshotSession('$1', 'cook', null), snapshotSession('$2', 'work', 't1')],
-        unpinned: inPlay({ places: [topicCard('t1')] }),
+        unpinned: benchLine({ above: [topicCard('t1')] }),
         no_topic: [sid('$1')],
       }),
       sections: [
-        inPlaySection(topicRow('t1')),
+        unbenchedSection(topicRow('t1')),
         section('no-topic', null, { kind: 'no-topic', count: 1, opened: false }),
       ],
     },
@@ -388,12 +374,12 @@ describe('the Board tab of the Host Screen', () => {
       name: 'opens the No Topic row into plain Session rows, in the order they came',
       topics: listed({
         sessions: [snapshotSession('$1', 'zeta', null), snapshotSession('$2', 'alpha', null)],
-        unpinned: inPlay({ places: [topicCard('t1')] }),
+        unpinned: benchLine({ above: [topicCard('t1')] }),
         no_topic: [sid('$1'), sid('$2')],
       }),
       opened: new Set<OpenableRow>(['no-topic']),
       sections: [
-        inPlaySection(topicRow('t1')),
+        unbenchedSection(topicRow('t1')),
         section(
           'no-topic',
           null,
@@ -407,9 +393,9 @@ describe('the Board tab of the Host Screen', () => {
       name: 'has no No Topic row when every Session is in a Topic',
       topics: listed({
         sessions: [snapshotSession('$1', 'work', 't1')],
-        unpinned: inPlay({ places: [topicCard('t1')] }),
+        unpinned: benchLine({ above: [topicCard('t1')] }),
       }),
-      sections: [inPlaySection(topicRow('t1'))],
+      sections: [unbenchedSection(topicRow('t1'))],
     },
     {
       name: 'shows only the No Topic section when the list has no Topic cards',
@@ -423,12 +409,11 @@ describe('the Board tab of the Host Screen', () => {
       name: 'opens No Topic separately while the Bench stays closed',
       topics: listed({
         sessions: [snapshotSession('$1', 'cook', null)],
-        unpinned: inPlay({ bench: [topicCard('b1')] }),
+        unpinned: benchLine({ below: [topicCard('b1')] }),
         no_topic: [sid('$1')],
       }),
       opened: new Set<OpenableRow>(['no-topic']),
       sections: [
-        section('in-play', 'In Play', OPEN_PLACE_ROW),
         section('bench', null, { kind: 'bench', opened: false }),
         section('no-topic', null, { kind: 'no-topic', count: 1, opened: true }, sessionRow('cook')),
       ],
@@ -436,7 +421,7 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'says so when the Host has no Topics at all',
       topics: listed({}),
-      sections: [inPlaySection(note('No Topics yet.'))],
+      sections: [unbenchedSection(note('No Topics yet.'))],
     },
     {
       name: 'shows a check while the first read of Topics is in flight',
@@ -445,8 +430,8 @@ describe('the Board tab of the Host Screen', () => {
     },
     {
       name: 'draws the last snapshot while it reads again',
-      topics: { kind: 'loading', last: got(snapshot({ unpinned: inPlay({ places: [topicCard('t1')] }) })) },
-      sections: [inPlaySection(topicRow('t1'))],
+      topics: { kind: 'loading', last: got(snapshot({ unpinned: benchLine({ above: [topicCard('t1')] }) })) },
+      sections: [unbenchedSection(topicRow('t1'))],
     },
     {
       name: 'says there are no Topics on a Host with no Host CLI',
@@ -476,10 +461,10 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'shows the Topics pushed after the install put a Host CLI there',
       topics: withHostCli(
-        { kind: 'listed', ...got(snapshot({ unpinned: inPlay({ places: [topicCard('t1')] }) })) },
+        { kind: 'listed', ...got(snapshot({ unpinned: benchLine({ above: [topicCard('t1')] }) })) },
         installDone('installed', 'abc1234 1760000000'),
       ),
-      sections: [inPlaySection(topicRow('t1'))],
+      sections: [unbenchedSection(topicRow('t1'))],
     },
     ...(['current', 'kept', 'skipped'] as const).flatMap((outcome) => [
       {
@@ -498,11 +483,11 @@ describe('the Board tab of the Host Screen', () => {
       topics: {
         kind: 'failed',
         error: 'muxify exited with status 1',
-        last: got(snapshot({ unpinned: inPlay({ places: [topicCard('t1')] }) })),
+        last: got(snapshot({ unpinned: benchLine({ above: [topicCard('t1')] }) })),
       },
       sections: [
         statusSection({ kind: 'refused', message: 'muxify exited with status 1' }),
-        inPlaySection(topicRow('t1')),
+        unbenchedSection(topicRow('t1')),
       ],
     },
   ])('$name', ({ topics, attach = null, opened = CLOSED, appearance = 'light', sections }) => {
@@ -511,7 +496,7 @@ describe('the Board tab of the Host Screen', () => {
 });
 
 describe('the Host Screen, against the snapshot `environment show` gave on the Mac', () => {
-  const mac = parseEnvironment(inPlayFixture);
+  const mac = parseEnvironment(benchLineFixture);
 
   it('draws the sections and cards in the order the Mac sent them', () => {
     const sections = hostScreen({
@@ -526,15 +511,14 @@ describe('the Host Screen, against the snapshot `environment show` gave on the M
     });
     const ids = (cards: Card[]) => cards.map((card) => (card.kind === 'topic' ? card.topic.id : card.kind));
     const rowIds = (rows: HostScreenRow[]) =>
-      rows.flatMap((row) => (row.kind === 'topic' ? [row.id] : row.kind === 'open-place' ? ['open_place'] : []));
+      rows.flatMap((row) => (row.kind === 'topic' ? [row.id] : []));
 
-    expect(sections.map((shown) => shown.id)).toEqual(['pinned', 'in-play', 'guests', 'bench', 'no-topic']);
-    expect(sections.map((shown) => shown.title)).toEqual(['Pinned', 'In Play', 'Guests', null, null]);
+    expect(sections.map((shown) => shown.id)).toEqual(['pinned', 'unbenched', 'bench', 'no-topic']);
+    expect(sections.map((shown) => shown.title)).toEqual(['Pinned', 'Unbenched', null, null]);
     expect(rowIds(sections[0]?.rows ?? [])).toEqual(ids(mac.pinned));
-    expect(rowIds(sections[1]?.rows ?? [])).toEqual(ids(mac.unpinned.places));
-    expect(rowIds(sections[2]?.rows ?? [])).toEqual(ids(mac.unpinned.guests));
-    expect(rowIds(sections[3]?.rows ?? [])).toEqual(ids(mac.unpinned.bench));
-    expect(sections[1]?.rows[2]).toMatchObject({ tags: [{ name: 'personal', color: '#7fa88a' }] });
+    expect(rowIds(sections[1]?.rows ?? [])).toEqual(ids(mac.unpinned.above));
+    expect(rowIds(sections[2]?.rows ?? [])).toEqual(ids(mac.unpinned.below));
+    expect(sections[1]?.rows[0]).toMatchObject({ tags: [{ name: 'personal', color: '#7fa88a' }] });
   });
 
   it('lists every Session on the Sessions tab, in the order `environment show` gave', () => {
@@ -554,7 +538,7 @@ describe('the Host Screen, against the snapshot `environment show` gave on the M
 });
 
 describe('topicSections, the Topics a list of Sessions shows under itself', () => {
-  const mac = parseEnvironment(inPlayFixture);
+  const mac = parseEnvironment(benchLineFixture);
 
   it('lists every Topic of the Host, the Bench too, and no Session or place', () => {
     const topicIds = (cards: Card[]) => cards.flatMap((card) => (card.kind === 'topic' ? [card.topic.id] : []));
@@ -563,7 +547,7 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
 
     expect(rows.every((row) => row.kind === 'topic')).toBe(true);
     expect(rows.flatMap((row) => (row.kind === 'topic' ? [row.id] : []))).toEqual(
-      topicIds([...mac.pinned, ...mac.unpinned.places, ...mac.unpinned.guests, ...mac.unpinned.bench]),
+      topicIds([...mac.pinned, ...mac.unpinned.above, ...mac.unpinned.below]),
     );
     expect(sections.every((section) => section.title !== null)).toBe(true);
   });
@@ -577,14 +561,14 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
 });
 
 describe('firstReadAnswered, which the Host Screen waits for before it draws the Host', () => {
-  const listed: HostTopics = { kind: 'listed', ...got(parseEnvironment(inPlayFixture)) };
+  const listed: HostTopics = { kind: 'listed', ...got(parseEnvironment(benchLineFixture)) };
 
   it.each<{ name: string; listing: Listing; topics: HostTopics; answered: boolean }>([
     { name: 'waits while the first read is in flight', listing: UNASKED, topics: TOPICS_UNASKED, answered: false },
     { name: 'waits for the Topics, which say the tabs', listing: answered([running('main')]), topics: TOPICS_UNASKED, answered: false },
     { name: 'draws once both have answered', listing: answered([running('main')]), topics: listed, answered: true },
     { name: 'draws a Host with no Host CLI', listing: answered([running('main')]), topics: { kind: 'absent' }, answered: true },
-    { name: 'does not wait again on a later read', listing: asking(answered([running('main')])), topics: { kind: 'loading', last: got(parseEnvironment(inPlayFixture)) }, answered: true },
+    { name: 'does not wait again on a later read', listing: asking(answered([running('main')])), topics: { kind: 'loading', last: got(parseEnvironment(benchLineFixture)) }, answered: true },
     { name: 'takes a refusal as the answer', listing: refused('This Host is no longer saved.'), topics: TOPICS_UNASKED, answered: true },
   ])('$name', ({ listing, topics, answered: expected }) => {
     expect(firstReadAnswered({ listing, topics })).toBe(expected);
@@ -626,7 +610,7 @@ describe('the Sessions tab of the Host Screen', () => {
       snapshotSession('$2', 'alpha', null),
       snapshotSession('$3', 'benched', 'b1'),
     ],
-    unpinned: inPlay({ places: [topicCard('t1')], bench: [topicCard('b1')] }),
+    unpinned: benchLine({ above: [topicCard('t1')], below: [topicCard('b1')] }),
     no_topic: [sid('$2')],
   });
 
@@ -698,9 +682,9 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
       snapshotSession('$3', 'placed/t1', 't1'),
       snapshotSession('$4', 'locked', null),
     ],
-    unpinned: inPlay({
-      places: [topicCard('t1')],
-      bench: [topicCard('b1'), topicCard('b2'), { kind: 'session', mark: null, sessions: [sid('$4')] }],
+    unpinned: benchLine({
+      above: [topicCard('t1')],
+      below: [topicCard('b1'), topicCard('b2'), { kind: 'session', mark: null, sessions: [sid('$4')] }],
     }),
     no_topic: [sid('$2')],
   });
@@ -764,11 +748,11 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
 });
 
 describe('the freshness row of the Host Screen', () => {
-  const kept = got(snapshot({ sessions: [snapshotSession('$1', 'work', 't1')], unpinned: inPlay({ places: [topicCard('t1')] }) }));
+  const kept = got(snapshot({ sessions: [snapshotSession('$1', 'work', 't1')], unpinned: benchLine({ above: [topicCard('t1')] }) }));
   const keptWithPinned = got(snapshot({
     sessions: [snapshotSession('$1', 'work', 't1')],
     pinned: [topicCard('p')],
-    unpinned: inPlay({ places: [topicCard('t1')] }),
+    unpinned: benchLine({ above: [topicCard('t1')] }),
   }));
   const screen = (tab: 'board' | 'sessions', topics: HostTopics, freshness: Freshness, listing: Listing = answered([running('work')])) =>
     hostScreen({ tab, listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness });
@@ -784,7 +768,7 @@ describe('the freshness row of the Host Screen', () => {
   it('keeps "Updating…" out of Pinned, which holds the pinned cards only', () => {
     const shown = screen('board', { kind: 'loading', last: keptWithPinned }, { kind: 'updating' });
 
-    expect(ids(shown)).toEqual(['status', 'pinned', 'in-play']);
+    expect(ids(shown)).toEqual(['status', 'pinned', 'unbenched']);
     expect(shown[1]).toEqual(section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })));
   });
 
@@ -792,12 +776,12 @@ describe('the freshness row of the Host Screen', () => {
     const quiet = screen('board', { kind: 'listed', ...kept, doubt: { since: 0, asked: 0 } }, { kind: 'quiet', until: 30_000 });
 
     expect(quiet).toEqual(screen('board', { kind: 'listed', ...kept }, CURRENT));
-    expect(ids(quiet)).toEqual(['in-play']);
+    expect(ids(quiet)).toEqual(['unbenched']);
   });
 
   it.each([
-    { name: 'with no pinned Topics', last: kept, lists: ['in-play'] },
-    { name: 'with pinned Topics', last: keptWithPinned, lists: ['pinned', 'in-play'] },
+    { name: 'with no pinned Topics', last: kept, lists: ['unbenched'] },
+    { name: 'with pinned Topics', last: keptWithPinned, lists: ['pinned', 'unbenched'] },
   ])('says how old a list it could not update is in the status section, in place of the refusal row, $name', ({ last, lists }) => {
     const failed: HostTopics = { kind: 'failed', error: 'no route', last };
     const shown = screen('board', failed, { kind: 'not-updated', at: 5, error: 'no route' }, refused('no route'));
@@ -822,7 +806,7 @@ describe('the Host Problem on the Host Screen', () => {
   // spinner, but the screen draws none of it.
   const cached: HostTopics = {
     kind: 'host-problem',
-    last: got(snapshot({ pinned: [topicCard('pinned')], unpinned: inPlay({ places: [topicCard('playing')] }) })),
+    last: got(snapshot({ pinned: [topicCard('pinned')], unpinned: benchLine({ above: [topicCard('playing')] }) })),
   };
 
   it.each(['sessions', 'board'] as const)('drops the cached Topics on the %s tab, and stands alone in the status section', (tab) => {
@@ -832,10 +816,10 @@ describe('the Host Problem on the Host Screen', () => {
   });
 
   it.each([
-    { name: 'with no pinned Topics', pinned: [], lists: ['in-play'] },
-    { name: 'with pinned Topics', pinned: [topicCard('p')], lists: ['pinned', 'in-play'] },
+    { name: 'with no pinned Topics', pinned: [], lists: ['unbenched'] },
+    { name: 'with pinned Topics', pinned: [topicCard('p')], lists: ['pinned', 'unbenched'] },
   ])('puts the Host Problem in the status section above a list still on show, $name', ({ pinned, lists }) => {
-    const topics = listed({ pinned, unpinned: inPlay({ places: [topicCard('t1')] }) });
+    const topics = listed({ pinned, unpinned: benchLine({ above: [topicCard('t1')] }) });
     const sections = hostScreen({ tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: { kind: 'updating' } });
 
     expect(sections.map((shown) => shown.id)).toEqual(['status', ...lists]);

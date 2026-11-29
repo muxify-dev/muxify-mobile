@@ -65,8 +65,8 @@ export function actionCommand(action: CardAction, card: BoardCard['kind']): Envi
       return { move_card: { move: { down: {} } } };
     case 'bench':
       return { bench_topic: {} };
-    case 'make-guest':
-      return { make_guest: {} };
+    case 'unbench':
+      return { unbench_topic: {} };
     case 'pin':
       return { pin: {} };
     case 'unpin':
@@ -108,15 +108,13 @@ export async function closingCommand(
   return close === 'settle' ? settleCommand(choices, stopSessions) : forgetCommand(choices, stopSessions);
 }
 
-/** `move_card` next to or in trade with a card, or `fill_open_place`. */
+/** `move_card` next to or in trade with a card. */
 export function dropCommand(drop: Drop): EnvironmentCommand {
   switch (drop.kind) {
     case 'place':
       return { move_card: { move: { [drop.side]: { card: cardRef(drop.anchor) } } } };
     case 'trade':
       return { move_card: { move: { trade: { card: cardRef(drop.with) } } } };
-    case 'fill':
-      return { fill_open_place: { place: drop.place } };
   }
 }
 

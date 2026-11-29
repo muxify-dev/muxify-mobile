@@ -18,7 +18,7 @@ import {
 export { HostServerError, type HostServerCall, type OldSide, type OpenServerChannel } from './host-server-channel';
 
 /** What the phone uses of the Host Server. A server whose `hello` lacks one is too old. */
-const REQUIRED_CAPABILITIES = ['request', 'snapshot', 'topic-detail', 'ranked-session-paths', 'browser-tabs', 'board'] as const;
+const REQUIRED_CAPABILITIES = ['request', 'snapshot', 'topic-detail', 'ranked-session-paths', 'browser-tabs', 'board', 'bench-line'] as const;
 
 export const PHONE_CAPABILITIES = [...REQUIRED_CAPABILITIES, 'go-to'] as const;
 

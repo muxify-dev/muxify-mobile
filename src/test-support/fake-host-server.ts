@@ -104,8 +104,9 @@ export function snapshotPush(options: {
     sidebar: { sessions: true, topics: true },
     tags: [],
     unpinned: {
-      kind: 'in_play', limit: 3, places: [], guests: [],
-      bench: (options.topics ?? []).map((topic) => ({
+      kind: 'bench_line',
+      above: [],
+      below: (options.topics ?? []).map((topic) => ({
         kind: 'topic', mark: null,
         sessions: sessions.filter((session) => session.topic === topic.id).map((session) => session.id),
         topic: { id: topic.id, label: topic.label, note: null, state: topic.state ?? 'empty', tags: [] },

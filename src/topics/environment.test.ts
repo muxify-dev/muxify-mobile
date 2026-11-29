@@ -1,4 +1,4 @@
-import inPlay from './__fixtures__/environment-in-play.json';
+import benchLine from './__fixtures__/environment-bench-line.json';
 import list from './__fixtures__/environment-flat-list.json';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
@@ -10,8 +10,8 @@ function topicLabels(cards: Card[]): string[] {
 }
 
 describe('parsing what `environment show --json` said on the Mac', () => {
-  it('keeps the in_play form: places with Open Places, Guests, the Bench, the Tags', () => {
-    const snapshot = parseEnvironment(inPlay);
+  it('keeps the bench_line form: the cards above the line, the cards below it, the Tags', () => {
+    const snapshot = parseEnvironment(benchLine);
 
     expect(snapshot.tags.map((tag) => tag.name)).toEqual(['personal', 'work']);
     expect(snapshot.tags[0]?.color).toEqual({
@@ -22,17 +22,20 @@ describe('parsing what `environment show --json` said on the Mac', () => {
     expect(snapshot.no_topic).toHaveLength(9);
     expect(topicLabels(snapshot.pinned)).toEqual(['Chief of Staff']);
 
-    const { limit, places, guests, bench } = snapshot.unpinned;
-    expect(limit).toBe(3);
-    expect(places.map((card) => card.kind)).toEqual(['open_place', 'open_place', 'topic']);
-    expect(places[0]).toEqual({ kind: 'open_place', id: 'cd69b134-6bd5-4290-a1c9-d1f1e95c8aa6' });
-    expect(topicLabels(guests)).toEqual([
+    const { above, below } = snapshot.unpinned;
+    expect(topicLabels(above)).toEqual([
+      'Muxify Mobile: How do we make it work with topics also?',
       'GS: Try a verification skill in poteto-mode',
       'Software Zavod: proposal overview',
     ]);
-    expect(bench).toHaveLength(18);
-    expect(bench.filter((card) => card.kind === 'topic' && card.topic.state === 'dormant')).toHaveLength(12);
-    expect(topicLabels(bench)[0]).toBe('Membr: Chat statuses');
+    expect(below).toHaveLength(18);
+    expect(below.filter((card) => card.kind === 'topic' && card.topic.state === 'dormant')).toHaveLength(12);
+    expect(topicLabels(below)[0]).toBe('Membr: Chat statuses');
+  });
+
+  it('takes the in_play form of a Host CLI from before the Bench line as one that needs the update', () => {
+    const inPlay = { ...benchLine, unpinned: { kind: 'in_play', limit: 3, places: [], guests: [], bench: [] } };
+    expect(() => parseEnvironment(inPlay)).toThrow(HostCliTooOld);
   });
 
   it('takes the flat list of an older desktop Muxify as a Host CLI that needs the update', () => {
@@ -40,9 +43,9 @@ describe('parsing what `environment show --json` said on the Mac', () => {
   });
 
   it('reads a Topic card with its Note, Tags, Sessions and mark', () => {
-    const snapshot = parseEnvironment(inPlay);
+    const snapshot = parseEnvironment(benchLine);
 
-    expect(snapshot.unpinned.places[2]).toEqual({
+    expect(snapshot.unpinned.above[0]).toEqual({
       kind: 'topic',
       mark: 'done',
       sessions: ['$45'],
@@ -63,13 +66,13 @@ function snapshotWith(overrides: Record<string, unknown>): unknown {
     tags: [],
     sessions: [],
     pinned: [],
-    unpinned: { kind: 'in_play', limit: 3, places: [], guests: [], bench: [] },
+    unpinned: { kind: 'bench_line', above: [], below: [] },
     no_topic: [],
     ...overrides,
   };
 }
 
-const inPlayOf = (places: unknown[]) => ({ kind: 'in_play', limit: 3, places, guests: [], bench: [] });
+const aboveOf = (above: unknown[]) => ({ kind: 'bench_line', above, below: [] });
 
 const topicCard = (topic: Record<string, unknown>, mark: unknown = null) => ({
   kind: 'topic',
@@ -79,32 +82,32 @@ const topicCard = (topic: Record<string, unknown>, mark: unknown = null) => ({
 });
 
 function onlyCard(snapshot: EnvironmentSnapshot): Card {
-  const [card] = snapshot.unpinned.places;
+  const [card] = snapshot.unpinned.above;
   if (!card) throw new Error('expected a card');
   return card;
 }
 
 describe('what a newer desktop Muxify may send', () => {
-  it('turns a card kind it does not know into a plain card, and keeps the place', () => {
+  it('turns a card kind it does not know into a plain card, and keeps its position', () => {
     const snapshot = parseEnvironment(
       snapshotWith({
-        unpinned: inPlayOf([{ kind: 'folder', mark: 'blocked', sessions: ['$1', '$2'] }, topicCard({})]),
+        unpinned: aboveOf([{ kind: 'folder', mark: 'blocked', sessions: ['$1', '$2'] }, topicCard({})]),
       }),
     );
 
-    expect(snapshot.unpinned.places).toHaveLength(2);
-    expect(snapshot.unpinned.places[0]).toEqual({
+    expect(snapshot.unpinned.above).toHaveLength(2);
+    expect(snapshot.unpinned.above[0]).toEqual({
       kind: 'unknown',
       sourceKind: 'folder',
       mark: 'blocked',
       sessions: ['$1', '$2'],
     });
-    expect(snapshot.unpinned.places[1]?.kind).toBe('topic');
+    expect(snapshot.unpinned.above[1]?.kind).toBe('topic');
   });
 
   it('turns a mark it does not know into no mark', () => {
     const snapshot = parseEnvironment(
-      snapshotWith({ unpinned: inPlayOf([topicCard({}, 'sparkling')]) }),
+      snapshotWith({ unpinned: aboveOf([topicCard({}, 'sparkling')]) }),
     );
 
     expect(onlyCard(snapshot)).toMatchObject({ kind: 'topic', mark: null });
@@ -112,7 +115,7 @@ describe('what a newer desktop Muxify may send', () => {
 
   it('turns a Topic state it does not know into live, so no card claims "No live Sessions"', () => {
     const snapshot = parseEnvironment(
-      snapshotWith({ unpinned: inPlayOf([topicCard({ state: 'settled' })]) }),
+      snapshotWith({ unpinned: aboveOf([topicCard({ state: 'settled' })]) }),
     );
 
     expect(onlyCard(snapshot)).toMatchObject({ topic: { state: 'live' } });
@@ -121,32 +124,43 @@ describe('what a newer desktop Muxify may send', () => {
   it('keeps an Empty Topic and a live Board Session', () => {
     const snapshot = parseEnvironment(
       snapshotWith({
-        unpinned: inPlayOf([topicCard({ state: 'empty' }), { kind: 'session', mark: 'unread', sessions: ['$3'] }]),
+        unpinned: aboveOf([topicCard({ state: 'empty' }), { kind: 'session', mark: 'unread', sessions: ['$3'] }]),
       }),
     );
 
-    expect(snapshot.unpinned.places[0]).toMatchObject({ topic: { state: 'empty' } });
-    expect(snapshot.unpinned.places[1]).toEqual({ kind: 'session', mark: 'unread', sessions: ['$3'] });
+    expect(snapshot.unpinned.above[0]).toMatchObject({ topic: { state: 'empty' } });
+    expect(snapshot.unpinned.above[1]).toEqual({ kind: 'session', mark: 'unread', sessions: ['$3'] });
   });
 });
 
 describe('parsing the snapshot of the board fixture, which MuxifyCore pins', () => {
-  const item = protocolFrames('5-board').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item;
+  const item = protocolFrames('7-bench-line').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item;
 
-  it('keeps a live and a Dormant Board Session among the Pinned cards, and Dormant ones In Play and among the Guests', () => {
-    const snapshot = parseEnvironment(item);
+  it('keeps a Topic above the Bench line and a Topic below it', () => {
+    const { above, below } = parseEnvironment(item).unpinned;
+
+    expect(topicLabels(above)).toEqual(['Ship']);
+    expect(topicLabels(below)).toEqual(['Fix']);
+  });
+
+  it('fails with the path of a Dormant card with no name', () => {
+    const broken = { ...item, unpinned: { ...item.unpinned, below: [{ id: 's1', kind: 'dormant_session', sessions: [] }] } };
+    expect(() => parseEnvironment(broken)).toThrow('unpinned.below[0].name');
+  });
+
+  it('keeps a live and a Dormant Board Session among the Pinned cards and above the Bench line', () => {
+    const board = protocolFrames('5-board').find((frame) => frame.kind === 'item' && 'pinned' in frame.item)!.item;
+    const withLine = { ...board, unpinned: { kind: 'bench_line', above: [...board.unpinned.places, ...board.unpinned.guests], below: board.unpinned.bench } };
+    const snapshot = parseEnvironment(withLine);
 
     expect(snapshot.pinned).toEqual([
       { kind: 'session', mark: null, sessions: ['$6'] },
       { kind: 'dormant_session', id: 's4', name: 'logs' },
     ]);
-    expect(snapshot.unpinned.places).toEqual([{ kind: 'dormant_session', id: 's2', name: 'scratch' }]);
-    expect(snapshot.unpinned.guests).toEqual([{ kind: 'dormant_session', id: 's1', name: 'notes' }]);
-  });
-
-  it('fails with the path of a Dormant card with no name', () => {
-    const broken = { ...item, unpinned: { ...item.unpinned, guests: [{ id: 's1', kind: 'dormant_session', sessions: [] }] } };
-    expect(() => parseEnvironment(broken)).toThrow('unpinned.guests[0].name');
+    expect(snapshot.unpinned.above).toEqual([
+      { kind: 'dormant_session', id: 's2', name: 'scratch' },
+      { kind: 'dormant_session', id: 's1', name: 'notes' },
+    ]);
   });
 });
 
@@ -191,9 +205,9 @@ describe('a shape it cannot use', () => {
 });
 
 it('keeps optional Window seeds and tolerates new marks', () => {
-  const original = parseEnvironment(inPlay);
+  const original = parseEnvironment(benchLine);
   expect(original.sessions[0].windows).toBeNull();
-  const input = JSON.parse(JSON.stringify(inPlay));
+  const input = JSON.parse(JSON.stringify(benchLine));
   input.sessions[0].windows = [
     { id: '@8', index: 2, name: 'editor', active: true, mark: 'working' },
     { id: '@9', index: 4, name: 'logs', active: false, mark: 'future-mark' },

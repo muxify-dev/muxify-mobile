@@ -1,8 +1,8 @@
 import { parseEnvironment } from './environment';
 import { freshness, lastSnapshot, QUIET_ASK_MS, QUIET_WAIT_MS, TOPICS_UNASKED, withHostCli, type Freshness, type HostTopics } from './host-topics';
-import inPlay from './__fixtures__/environment-in-play.json';
+import benchLine from './__fixtures__/environment-bench-line.json';
 
-const snapshot = parseEnvironment(inPlay);
+const snapshot = parseEnvironment(benchLine);
 
 describe('what the Host last said about its Topics', () => {
   it('has nothing before the first push', () => {
