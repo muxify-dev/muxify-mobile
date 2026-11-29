@@ -138,7 +138,7 @@ Thinking stays out. Image placeholders are not in the first version.
 | | Claude Code | Codex |
 |---|---|---|
 | tool | options allow-once / always… (`confirm`) / deny… (`takes_text`); `terminal: live` | allow / deny; `terminal: blocked` while a watcher holds it |
-| question | `AskUserQuestion`: `questions` from its 1–4 questions, `multi` from `multiSelect`; answered via `updatedInput.answers`. Desktop 08 confirms the `multiSelect` answer form in a live run; until then a `multi` question offers only "Answer in Terminal" | read-only: one option "Answer in Terminal" (`to_terminal`) |
+| question | `AskUserQuestion`: `questions` from its 1–4 questions, `multi` from `multiSelect`; answered with `allow` and `updatedInput`: the tool input as it came, plus `answers` that maps each question's text to its label, and for a `multi` question to its labels joined with ", " in the order of its options (`{"Which colours?": "Red, Blue"}`). Confirmed by desktop 08 with Claude Code 2.1.332 (2026-11-29). A `Question.id` is its place in the list ("0"…"3"), and an `Option.id` its place in the question, so `answer.answers` names no label. `other: false`: free text ("Other") goes through the terminal | read-only: one option "Answer in Terminal" (`to_terminal`) |
 | plan | "Change the plan…" (deny, `takes_text`) and "Approve in Terminal" (`to_terminal`, no decision) | — |
 | closed by terminal | the Adapter sees the tool result → `approval_closed by: terminal` | cannot happen while held |
 | sub-agent | the Approval comes on the Pane's feed with `thread` set; desktop 07 confirms it in a live run | not studied |
@@ -168,7 +168,7 @@ Both planning passes found gaps in version 1. Version 2 above settles them. Issu
 | 4 no Agent, no id yet, Agent ended | `head.agent: null`, `head.id: null` |
 | 5 resubscribe after a conversation change | `subscribe … have` |
 | 6 options carry no behaviour | `Option {style, takes_text, confirm, to_terminal}` |
-| 7 several questions, `multiSelect` | `Question`, `answer.answers`; `multi` stays "Answer in Terminal" until desktop 08 confirms its form |
+| 7 several questions, `multiSelect` | `Question`, `answer.answers`; desktop 08 confirmed the `multi` form (labels joined with ", ") |
 | 8 `conversation_entries` shape | `{conversation, from, to}` at most 200; `{…, index, whole: true}` up to 8 MiB |
 | 9 `answer` request and refusal | `answer.request`; `{error: stale|unknown|answered}` |
 | 10 Status values | `head.status` lists them |
