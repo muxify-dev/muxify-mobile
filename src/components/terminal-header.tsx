@@ -106,27 +106,29 @@ export interface TitleColors {
 export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
   title: HeaderTitle | null;
   colors: TitleColors;
-  onTitle: () => void;
+  /** With none, the title only names the place, as on a sub-agent's chat: no chevron, no tap. */
+  onTitle?: () => void;
   testID?: string;
   detailTestID?: string;
 }) {
   const { width: windowWidth } = useWindowDimensions();
+  const opens = onTitle !== undefined;
   return (
     <Stack.Title asChild>
       <Pressable
         onPress={onTitle}
-        accessibilityRole="button"
-        accessibilityLabel="Open Terminal chooser"
+        accessibilityRole={opens ? 'button' : 'header'}
+        accessibilityLabel={opens ? 'Open Terminal chooser' : undefined}
         testID={testID}
-        disabled={title === null}
+        disabled={title === null || !opens}
         style={[styles.title, { maxWidth: windowWidth / 2 }]}>
-        {title === null ? null : <TitleLines title={title} terminal={colors} detailTestID={detailTestID} />}
+        {title === null ? null : <TitleLines title={title} terminal={colors} detailTestID={detailTestID} chevron={opens} />}
       </Pressable>
     </Stack.Title>
   );
 }
 
-function TitleLines({ title, terminal, detailTestID }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string }) {
+function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
   const name = title.kind === 'topic' ? title.topic : title.session;
   return (
     <>
@@ -135,11 +137,11 @@ function TitleLines({ title, terminal, detailTestID }: { title: HeaderTitle; ter
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
         style={[styles.name, { color: terminal.foreground }]}
-        accessibilityHint="Opens the Terminal chooser"
+        accessibilityHint={chevron ? 'Opens the Terminal chooser' : undefined}
         testID={title.kind === 'topic' ? 'topic-title' : 'attached-session'}>
         {name}
       </Text>
-      <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} />
+      {chevron ? <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} /> : null}
       </View>
       <View style={styles.detail}>
         {title.doing === undefined ? null : (

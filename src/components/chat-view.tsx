@@ -7,7 +7,9 @@ import {
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { chatRows, type ChatRow } from '@/chat/chat-rows';
+import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
+import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { SCREENFUL, useRowBudget } from '@/hooks/use-row-budget';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
@@ -15,7 +17,8 @@ import { createVelocityTracker } from '@/lib/inertia';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import { startsAtBackEdge } from '@/navigation/back-swipe';
 
-import { ChatRowView, StatusRow } from './chat-rows';
+import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
+import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
 
 interface Point { x: number; y: number }
 
@@ -31,34 +34,48 @@ const DRAG_SLOP = 10;
 const PILL_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
 
 export interface ChatViewProps {
-  /** Names the Pane's chat, for its scroll place. */
+  /** Names the Pane's or thread's chat, for its scroll place. */
   scrollKey: string;
   conversation: ConversationState;
-  /** When the Status began: the Status row counts from it. */
-  statusSince: number;
+  /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
+  statusSince: number | null;
   palette: TerminalPalette;
   appearance: 'light' | 'dark';
-  swipe: PaneSwipe;
+  /** The Pane Swipe, on a Pane's chat. A thread screen has none. */
+  swipe: PaneSwipe | null;
   /** The width a Pane Swipe crosses. */
   width: number;
   /** False while the Terminal View shows: the chat stays mounted, unseen and untouched, so the switch back is at once. */
   shown: boolean;
+  /** Reads older pages and whole Entries from the Host; null while no Host Server runs. */
+  read: EntryRead | null;
+  /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
+  onOlder: (id: string, entries: readonly Entry[]) => void;
+  /** Opens a sub-agent's own chat. */
+  onOpenThread: (thread: EntryThread) => void;
+  /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
+  running?: boolean;
 }
 
 /**
- * The Chat View: a Pane's Agent conversation, read only, in the Surface's
- * place. Rows that do not fill the view start at the top, as on the Mac. A
- * longer chat opens at its newest row, and the view stays there while the
- * user is. Scrolled up, a "↓ N new" pill says what came and takes the user
- * back. A horizontal drag is the Pane Swipe, with the Surface's thresholds.
- * It mounts one screenful of rows and the rest a few at a time (ADR 0041).
+ * The Chat View: a Pane's Agent conversation, or a sub-agent's, read only.
+ * Rows that do not fill the view start at the top, as on the Mac. A longer
+ * chat opens at its newest row, and the view stays there while the user is.
+ * Scrolled up, a "↓ N new" pill says what came and takes the user back. At
+ * the oldest row held, it reads the page of Entries before it, and the rows
+ * on screen do not move. "Show all" on a clipped Entry opens it whole in a
+ * sheet, and a thread row opens the sub-agent's chat. A horizontal drag is
+ * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
+ * rows and the rest a few at a time (ADR 0041).
  */
-export function ChatView({ scrollKey, conversation, statusSince, palette, appearance, swipe, width, shown }: ChatViewProps) {
+export function ChatView({
+  scrollKey, conversation, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+}: ChatViewProps) {
   const { entries, markers } = conversation;
   const rows = useMemo(() => chatRows({ entries, markers }), [entries, markers]);
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => rows.slice().reverse(), [rows]);
-  const { budget, more } = useRowBudget(newestFirst.length);
+  const { budget, more } = useRowBudget(newestFirst.length, running);
   const data = useMemo(() => newestFirst.slice(0, budget), [newestFirst, budget]);
 
   const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
@@ -84,6 +101,16 @@ export function ChatView({ scrollKey, conversation, statusSince, palette, appear
     return next;
   }), []);
 
+  const older = useOlderEntries(conversation, read, onOlder);
+  const whole = useWholeEntry(conversation.id, read);
+  const showAll = whole.open;
+  const actions = useMemo<RowActions>(() => ({ onToggle: toggle, onShowAll: showAll, onOpenThread }), [toggle, showAll, onOpenThread]);
+  // The top of the list: mount the next rows held, or, with all of them mounted, read the page before them.
+  const onTop = useCallback(() => {
+    if (budget < newestFirst.length) more();
+    else older.more();
+  }, [budget, newestFirst.length, more, older]);
+
   // The drag is the Pane Swipe's, taken before the list scrolls it; a vertical drag stays the list's.
   const from = useRef<Point | null>(null);
   const sideways = useRef(createVelocityTracker());
@@ -91,7 +118,7 @@ export function ChatView({ scrollKey, conversation, statusSince, palette, appear
     const start = from.current ?? { x: nativeEvent.pageX, y: nativeEvent.pageY };
     return { dx: nativeEvent.pageX - start.x, dy: nativeEvent.pageY - start.y };
   };
-  const panHandlers = {
+  const panHandlers = swipe === null ? {} : {
     onStartShouldSetResponderCapture: ({ nativeEvent }: GestureResponderEvent) => {
       from.current = { x: nativeEvent.pageX, y: nativeEvent.pageY };
       sideways.current.clear();
@@ -116,8 +143,12 @@ export function ChatView({ scrollKey, conversation, statusSince, palette, appear
     onResponderTerminate: () => swipe.cancel(),
   };
 
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: swipe.offset.get() }] }));
+  const offsetX = swipe?.offset;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
   const loading = rows.length === 0 && conversation.count > 0;
+  const top = loading ? <Loading palette={palette} /> : (
+    <ChatReadLine read={older} doing="Loading earlier messages" palette={palette} testID="chat-older" />
+  );
 
   return (
     <Animated.View
@@ -134,12 +165,12 @@ export function ChatView({ scrollKey, conversation, statusSince, palette, appear
         inverted
         data={data}
         keyExtractor={(row) => row.key}
-        renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} onToggle={toggle} palette={palette} />}
-        ListHeaderComponent={<StatusRow status={conversation.status} since={statusSince} palette={palette} />}
-        ListFooterComponent={loading ? <Loading palette={palette} /> : null}
+        renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
+        ListHeaderComponent={statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
+        ListFooterComponent={top}
         ListEmptyComponent={loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
         initialNumToRender={SCREENFUL}
-        onEndReached={more}
+        onEndReached={onTop}
         onEndReachedThreshold={1}
         onScroll={onScroll}
         scrollEventThrottle={32}
@@ -151,6 +182,7 @@ export function ChatView({ scrollKey, conversation, statusSince, palette, appear
         removeClippedSubviews={false}
       />
       {unseen > 0 ? <NewPill count={unseen} palette={palette} appearance={appearance} onPress={toBottom} /> : null}
+      <WholeEntrySheet whole={whole} palette={palette} />
     </Animated.View>
   );
 }

@@ -22,6 +22,9 @@ import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
 import { ChatView } from '@/components/chat-view';
+import type { EntryThread } from '@/chat/conversation';
+import { entryReader } from '@/chat/older-entries';
+import { threadRoute } from '@/navigation/chat-thread-route';
 import { EdgeGrip } from '@/components/edge-grip';
 import { LayoutMap } from '@/components/layout-map';
 import { OptionsSheet } from '@/components/options-sheet';
@@ -1288,6 +1291,13 @@ export default function TerminalScreen() {
   const [lastLiveChat, setLastLiveChat] = useState(liveChat);
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
+  const readEntries = useMemo(() => (paneView.server === null ? null : entryReader(paneView.server)), [paneView.server]);
+  const parentConversation = feed?.conversation.id ?? null;
+  const openThread = useCallback((thread: EntryThread) => {
+    if (hostId === undefined || parentConversation === null) return;
+    say(`opens a sub-agent's chat (${thread.kind})`);
+    router.push(threadRoute({ hostId, thread, parent: parentConversation, title: headerTitle }));
+  }, [hostId, parentConversation, router, headerTitle]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1456,6 +1466,9 @@ export default function TerminalScreen() {
               swipe={swipe}
               width={containerSize.width}
               shown={chatLayer.shown}
+              read={readEntries}
+              onOlder={paneView.addOlder}
+              onOpenThread={openThread}
             />
           ) : null}
 
