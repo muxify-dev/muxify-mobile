@@ -383,7 +383,8 @@ _Avoid_: last place (for one Topic), position, bookmark
 **Topic Note**:
 An optional line of text on a Topic that says what the user was doing there,
 such as "Repro with seed 4411, then bisect". The user sets, changes or clears it
-on the Mac. A Topic card shows all of it on its own line.
+on the Mac, or in Edit Topic on the phone, which a Topic card's long-press menu
+opens. A Topic card shows all of it on its own line.
 _Avoid_: next step, comment, description, memo
 
 **Tag**:
@@ -495,7 +496,8 @@ the Topic was created and offers Add later.
 _Avoid_: Create Topic, Add Topic
 
 **Edit Topic**:
-The sheet that Options > Topic > Edit Topic opens. It changes the title, the Topic
+The sheet that Options > Topic > Edit Topic opens, and so does Edit Topic… in the
+long-press menu of a Topic card on the Host Screen. It changes the title, the Topic
 Note and the Tags. Save sends only the fields that differ from what the Host
 last had, so a phone edit does not undo a different edit made on the Mac. A
 field the Host refuses shows its error under it, the sheet stays open, and the
@@ -556,19 +558,40 @@ shows them: Pinned, the cards above the Bench line and the Bench. The Host
 Screen shows it in its Board tab.
 _Avoid_: Topics list, Topics view, Topics tab
 
+**Card menu**:
+The long-press menu of a card on the Board tab. It has sections in the Mac's
+groups, with a divider between them and no empty section: wake (Reopen and Start
+Fresh, on a Dormant card), Mark, edit, place on the Board, and the items that
+end something, last. A Topic card's edit section has Edit Topic… and Add a
+Session…, on every Topic card, live, Empty or Dormant. Edit Topic… opens the Edit
+Topic sheet with the title, the Topic Note and the Tags, and Add a Session… opens
+the Add a Session sheet, which a tap on an Empty card opens too. Clearing a Note
+is Edit Topic with an empty Note field: the menu has no item of its own. The
+Mark item is Mark as Read on a card that shows unread, done or failed, and Mark
+as Unread on every other card with something to read, a card with a working or
+blocked Agent too: it sets the Topic's own Unread, which shows when the Agent
+stops. The trailing swipe keeps the narrower rule and gives no button to a
+working or blocked card. The place section has Pin or Unpin, Bench or Unbench,
+and the Move submenu: Move Up, Move Down, the moves of the Bench line that
+change something, and Move…. A Topic card ends with Settle… and Forget…, and
+Forget… has the destructive role. A screen that does not pass a handler leaves
+its item out.
+_Avoid_: context menu, action sheet, Topic menu
+
 **Board Session**:
 A Session in no Topic that has a card on the Board, live or Dormant. Its card
 can be Pinned or sit above the Bench line, but it is never on the Bench. The Host keeps it in its state database, so a tmux restart leaves its
-card at its place as a Dormant card. Its long-press menu has Pin or Unpin,
-Move Up, Move Down and, when it is not Pinned, Bench, which takes the card off
-the Board. A Dormant one also has Reopen and Start Fresh. A live one also has
-Rename Session…, Move to Topic… and Kill Session…, which asks first, as the
-Mac's card does, and Mark as Read when its card shows a done or failed mark, and Mark as Unread
-when it shows no mark, in the menu and in a trailing swipe as on a Topic card.
-It has no mark of its own, so both act on the Agents of its Session: Read
-clears their Unread, and Unread makes each Agent that is not working Unread.
-The Host Screen cannot see whether the Session has such an Agent, so Mark as
-Unread can change nothing.
+card at its place as a Dormant card. Its long-press menu has the sections of the
+card menu, with no Edit Topic…, Add a Session…, Settle… or Forget…: a Board
+Session cannot be Settled, Forgotten, Noted or Tagged. A Dormant one has Reopen
+and Start Fresh, Pin or Unpin, Bench when it is not Pinned, which takes the card
+off the Board, and the Move submenu. A live one also has Rename Session…, Move to
+Topic… and, last, Kill Session…, which asks first, as the Mac's card does. Its
+Mark item follows the card menu's rule, in the menu and in a trailing swipe as
+on a Topic card. It has no mark of its own, so both act on the Agents of its
+Session: Read clears their Unread, and Unread makes each Agent that is not
+working Unread. The Host Screen cannot see whether the Session has such an
+Agent, so Mark as Unread can change nothing.
 _Avoid_: Locked Session, Lock, Guest Session
 
 **Session Actions**:
