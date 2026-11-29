@@ -1,6 +1,6 @@
 # 03 Threads, older Entries and the whole Entry
 
-Status: built, waiting for Gleb's review
+Status: accepted (Gleb, 2026-11-29) with one change: the Thread Screen's title is the sub-agent's name, and the dim line is the Pane
 Blocked by: 02
 Review: **Gleb reviews before merge.** It adds a pushed thread screen and two taps (spec, interaction choice 6).
 

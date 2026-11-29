@@ -85,6 +85,7 @@ ADR 0043 does not settle these. The plan picks one answer for each. Gleb reviews
 - On iPad, the Chat View beside the Terminal View.
 - Membr and Lavish Chat Adapters, and Pi and OpenCode.
 - A Setting per Agent kind for the first view (ADR 0043, rejected for now).
+- VoiceOver on a long chat: the accessibility tree of a long Chat View is large (the test tool reads it about ten times slower than the Terminal View's). Gleb chose to check it later (mobile 03 review, 2026-11-29).
 
 ## Conversation Feed contract (shared by both specs — change it only together)
 
