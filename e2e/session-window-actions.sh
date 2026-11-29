@@ -71,8 +71,8 @@ unread_topics() {
   muxify environment show --json | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
-u = e["unpinned"]
-print(sum(1 for c in e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", []) if c.get("mark") == "unread"))'
+u = e["bench_line_board"]
+print(sum(1 for c in e["pinned"] + u["above"] + u["below"] if c.get("mark") == "unread"))'
 }
 
 # A Topic with one Session, which is Unread; a Session in no Topic; and a second Window in Session 0.

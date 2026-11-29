@@ -50,7 +50,6 @@ printf 'topics:\n  tags:\n    personal: {}\n    work: {}\nsessions:\n  paths:\n 
 muxify session-paths refresh >/dev/null || exit 1
 id=$(muxify topic new One --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
 muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || exit 1
-muxify topic choose-in-play --topic "$id" --json >/dev/null || exit 1
 
 # Whether the screen has a node labelled $1.
 on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
@@ -108,16 +107,16 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
-LAYOUT=(Back "Host Screen view" "In Play" "Topic One")
+LAYOUT=(Back "Host Screen view" "Unbenched" "Topic One")
 first=$(rects "${LAYOUT[@]}")
 bar=$(edge "$first" bottom Back)
 control=$(edge "$first" top "Host Screen view")
 under_control=$(edge "$first" bottom "Host Screen view")
-first_row=$(edge "$first" top "In Play")
-[ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, tab control or In Play on the Host Screen: $first"
+first_row=$(edge "$first" top "Unbenched")
+[ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, tab control or Unbenched on the Host Screen: $first"
 [ "$control" -ge "$bar" ] || fail "the tab control (top $control) is under the navigation bar (bottom $bar)"
 [ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 16 ] \
-  || fail "In Play (top $first_row) is not right under the tab control (bottom $under_control)"
+  || fail "Unbenched (top $first_row) is not right under the tab control (bottom $under_control)"
 for k in 1 2 3; do
   open_go_to "time $k"
   on_screen "Back" && fail "the navigation bar shows while Go to has the keys (time $k)"
