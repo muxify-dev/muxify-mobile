@@ -1,6 +1,6 @@
 # 02 Read-only Chat View in the Surface's place
 
-Status: accepted with one style change (Gleb, 2026-11-29): the docked Composer shows no Pane number and looks like a usual iOS input. In work.
+Status: done (Gleb accepted the Chat View with the docked Composer and its iOS message bar look on 2026-11-29)
 Blocked by: 01, desktop 01 Entry fields in decoders, desktop 02 Extensions record the Transcript path, desktop 03 Conversation Feed capability
 Review: **Gleb reviews before merge.** It changes the Terminal Screen's interaction (spec, interaction choices 1 to 5).
 
