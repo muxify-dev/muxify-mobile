@@ -1315,6 +1315,14 @@ with the tool name, a one-line summary and the result size, and a Marker is a
 thin line ("context compacted", "resumed", "aborted", "API error"). The last row
 is the Status.
 
+The Host sends the last 200 Entries when the Chat View opens. A scroll to the
+oldest row asks the Host for the 200 before it, with a progress line at the top,
+and the rows on screen do not move when they come. An Entry that the Host cut
+ends with "Show all · <size>": a tap opens a sheet that reads the whole text,
+with Copy. A text over 8 MiB stays cut there, and the sheet says to open the
+Terminal View for the rest. A tool call that started a sub-agent is a thread
+row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
+
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
 (ADR 0043). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
@@ -1328,6 +1336,15 @@ Pane Swipe, with the Surface's thresholds. The Surfaces and the attach stay
 mounted under it, so the switch back is at once. The Cover draws over it as over
 the Surfaces.
 _Avoid_: Read Mode, conversation mode, chat mode
+
+**Thread Screen**:
+A pushed screen with a sub-agent's own conversation in a Chat View, opened from
+its thread row. It follows the sub-agent's conversation by its id, not a Pane,
+and only reads: it has no Composer, no Status row and no view icon, and its
+Header has the Pane's title with the sub-agent's name as the dim line. The
+sub-agent's Approvals show on its Pane. The left edge goes back to the Chat View
+at the place it had.
+_Avoid_: sub-agent view, thread view
 
 ### Diagnosing
 
