@@ -80,6 +80,7 @@ ADR 0043 does not settle these. The plan picks one answer for each. Gleb reviews
 ## Later (no issues now)
 
 - Typing from the Chat View (the Composer through the Outbox, or an Adapter's `say`).
+- Fewer Markers: Gleb does not need most Markers (compaction, interrupt, API error) soon after he sees them. Think about how to drop them, after the core is built (his note on desktop 05, 2026-11-29).
 - Image bytes (the Chat View shows only an "Image" placeholder chip in the first version).
 - On iPad, the Chat View beside the Terminal View.
 - Membr and Lavish Chat Adapters, and Pi and OpenCode.
@@ -129,7 +130,7 @@ Thinking stays out. Image placeholders are not in the first version.
 
 - `conversation_entries {conversation, from, to}`: Entries `from`…`to` inclusive, at most 200, in index order, clipped as in the push. A Host Read (mobile ADR 0040).
 - `conversation_entries {conversation, index, whole: true}`: one Entry with its text up to 8 MiB, which keeps a frame under the 16 MiB limit of desktop ADR 0085; `clipped` stays set when the Entry is longer.
-- `answer {request, approval, option|null, answers: {<question id>: [<option id>]}|null, text|null}`: first answer wins. A refusal is `{error: stale|unknown|answered}`. `request` follows desktop ADR 0093: a resend applies once. The ledger lives where the first-answer decision lives (desktop 06).
+- `answer {request, approval, option|null, answers: {<question id>: [<option id>]}|null, text|null}`: first answer wins. A refusal is `{error: stale|unknown|answered}`. `request` follows desktop ADR 0093: a resend applies once. The ledger is the Request ledger of desktop ADR 0083 (see below).
 
 ### Approval values per Agent (from the spike)
 
@@ -143,9 +144,16 @@ Thinking stays out. Image placeholders are not in the first version.
 
 An option with `to_terminal` makes the hook return no decision, and the app switches the Pane to the Terminal View.
 
-### Open design point (first issue of the Approval phase, desktop)
+### How an Approval reaches the watchers (desktop ADR 0109, accepted 2026-11-29)
 
-How a waiting Extension hook reaches the watchers — the Mac app (Local Environment, Adapters in process) and each phone's `muxify server` process — and learns "watched / not watched" and the answer. Not decided by the proposal. Settle with an architect pass and an ADR before any Approval code. It also decides where the `answer` Request ledger lives.
+The waiting hook owns the Approval. It runs `muxify agent approval`, which listens on its own socket under `$HOME/.local/state/muxify/approvals/`. Each watcher (the Mac app for its Local Environment, each Host Server) finds the socket through a folder event and connects. The socket protocol is local to one machine and is not part of this contract. What the contract gets from it:
+
+- **"Watched" is the subscription's `watch`.** A watcher holds a presence file, with a `flock`, for each conversation it has a `watch: true` subscription for, and connects to that conversation's Approvals with `watch`. Only `watch` holds the hook.
+- **A Terminal View learns of a held Approval from its `watch: false` subscription.** The watcher connects with `list`, and puts the Approval in `head.approvals` and in an `approval` item, so the Terminal View can show "Approval open in the Chat View · Answer here".
+- **Nobody watches.** When no watcher connects within 1 s, the hook gives the Approval back to the terminal. When the last `watch` connection ends or changes to `list`, or a client picks an option with `to_terminal` ("Answer here", "… in Terminal"), the hook returns no decision and each watcher sends `approval_closed {by: terminal}`. No new `by` value.
+- **The `answer` Request ledger is the Request ledger of desktop ADR 0083.** The hook writes the row of the first answer; each Host Server reads it, so a resend after a reconnect gets the first result.
+- **Refusals:** `answered` (another answer won), `stale` (the Approval closed another way), `unknown` (no such Approval).
+- **Limits:** a `$HOME` longer than 55 bytes, or a home that cannot hold a socket or a lock, gives no Approvals in the Chat View (the terminal works as today). A silent drop of a phone's Connection holds a Codex Approval up to the Host Server's 45 s silence timeout. On a Mac without the Command Line Tool, the hook runs the `muxify` binary inside `Muxify.app`.
 
 ## Contract problems found while planning (settled in contract version 2)
 
