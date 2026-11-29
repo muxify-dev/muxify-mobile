@@ -49,6 +49,8 @@ export type KeyboardTarget =
   | { readonly kind: 'pane'; readonly paneId: string }
   /** No Surface of the Terminal Screen holds it. */
   | { readonly kind: 'none' }
+  /** The Composer docked in the Chat View holds it: the Chat View's way into the active Pane. */
+  | { readonly kind: 'composer' }
   /** The Composer, a Selection, a sheet, the Edge Drawer or another screen has input: nothing here touches the keyboard. */
   | { readonly kind: 'elsewhere' };
 
@@ -66,6 +68,8 @@ export interface KeyboardScreen {
   readonly safeBottom: number;
   /** How tall the Key Row is when it shows. */
   readonly keyRowHeight: number;
+  /** The Chat View shows the active Pane, with the Composer docked under it. */
+  readonly chatShown: boolean;
 }
 
 /** Every keyboard decision of the Terminal Screen. It makes none of its own. */
@@ -93,7 +97,10 @@ export interface KeyboardPlan {
  * Only the active Pane's Surface holds the keyboard, and only while the user
  * wants it up and keys reach that Pane. A physical keyboard in use always
  * wants the active Pane: its Surface takes first responder without raising
- * anything. `unknown` is not "in use". A Pane's first paint is not a fact
+ * anything. In the Chat View the Pane takes input through the docked
+ * Composer, so the physical keyboard goes there, and the software keyboard
+ * comes up there only when the user taps the Composer. `unknown` is not
+ * "in use". A Pane's first paint is not a fact
  * here, because before it tmux already takes keys (see Typing), and the new
  * Pane of a split must take the keyboard from the old one at once.
  *
@@ -124,6 +131,7 @@ export function keyboardPlan(snapshot: KeyboardSnapshot, intent: KeyboardIntent,
 
 function targetFor(snapshot: KeyboardSnapshot, intent: KeyboardIntent, screen: KeyboardScreen): KeyboardTarget {
   if (screen.inputElsewhere) return { kind: 'elsewhere' };
+  if (screen.chatShown) return snapshot.physical === 'inUse' ? { kind: 'composer' } : { kind: 'elsewhere' };
   if (!screen.typingOpen || screen.activePaneId === null) return { kind: 'none' };
   const wanted = snapshot.physical === 'inUse' || intent === 'up';
   return wanted ? { kind: 'pane', paneId: screen.activePaneId } : { kind: 'none' };

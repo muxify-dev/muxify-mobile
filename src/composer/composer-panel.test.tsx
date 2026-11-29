@@ -1,0 +1,99 @@
+import React, { createRef } from 'react';
+import { Text } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { AppPalettes } from '@/constants/app-theme';
+import type { MessageId } from '@/tmux/input-lane';
+
+import { createComposer } from './composer';
+import { ComposerPanel } from './composer-panel';
+import type { ComposerInputRef } from './native-input';
+
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('expo-image', () => ({ Image: 'Image' }));
+jest.mock('expo-image-picker', () => ({}));
+jest.mock('expo-document-picker', () => ({}));
+jest.mock('expo-file-system', () => ({ File: class {} }));
+jest.mock('./staging', () => ({ stageFile: jest.fn() }));
+jest.mock('./native-input', () => {
+  const { createElement, forwardRef, useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
+  const mockFocus = jest.fn(async () => true);
+  return {
+    mockFocus,
+    nativePaste: {},
+    ComposerInput: forwardRef(function ComposerInput(props: object, ref) {
+      useImperativeHandle(ref, () => ({ focus: mockFocus, blur: async () => true, paste: async () => {} }));
+      return createElement('ComposerInput', props);
+    }),
+  };
+});
+const { mockFocus } = jest.requireMock<{ mockFocus: jest.Mock }>('./native-input');
+
+const deliver = jest.fn((_text: string, _id: MessageId) => {});
+let composer: ReturnType<typeof createComposer>;
+let renderer: ReactTestRenderer;
+
+beforeEach(() => {
+  deliver.mockClear();
+  mockFocus.mockClear();
+  composer = createComposer(() => ({ deliver, upload: async () => '/unused' }));
+});
+
+/** The Terminal View's Composer, opened from Options, and the Chat View's docked one, for Pane %1. */
+const panel = (over: Partial<React.ComponentProps<typeof ComposerPanel>> = {}) => (
+  <ComposerPanel
+    composer={composer} paneId="%1" connected held={null} onHeld={() => {}}
+    palette={AppPalettes.dark} appearance="dark" inputRef={createRef<ComposerInputRef>()}
+    {...over}
+  />
+);
+const mount = (element: React.ReactElement) => act(async () => { renderer = create(element); });
+const send = () => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Send' && typeof node.props.onPress === 'function')[0]!;
+const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+const typed = () => renderer.root.findByType('ComposerInput' as never).props.value.text as string;
+
+it('turns Send off with the reason and keeps the Draft, while the Chat View says an Approval is open', async () => {
+  composer.edit('%1', 'run the tests');
+  await mount(panel({ docked: true, sendOff: 'Answer the Approval first' }));
+
+  expect(send().props.disabled).toBe(true);
+  expect(texts()).toContain('Answer the Approval first');
+  expect(typed()).toBe('run the tests');
+
+  await act(async () => { renderer.update(panel({ docked: true, sendOff: null })); });
+  expect(send().props.disabled).toBe(false);
+  await act(async () => { send().props.onPress(); });
+  expect(deliver.mock.calls[0]?.[0]).toBe('run the tests');
+});
+
+it('shows the same Draft in the Chat View and in the Terminal View', async () => {
+  await mount(panel({ docked: true }));
+  await act(async () => {
+    renderer.root.findByType('ComposerInput' as never).props.onTextChange({ nativeEvent: { text: 'from the chat', eventCount: 1 } });
+  });
+  await act(async () => { renderer.unmount(); });
+
+  await mount(panel());
+  expect(typed()).toBe('from the chat');
+});
+
+it('takes the keyboard when Options opens it, and not when the Chat View docks it', async () => {
+  await mount(panel());
+  expect(mockFocus).toHaveBeenCalledTimes(1);
+  await act(async () => { renderer.unmount(); });
+
+  mockFocus.mockClear();
+  await mount(panel({ docked: true }));
+  expect(mockFocus).not.toHaveBeenCalled();
+});
+
+it('takes the keyboard back after a Send from the docked Composer', async () => {
+  composer.edit('%1', 'hello');
+  await mount(panel({ docked: true }));
+  await act(async () => { send().props.onPress(); });
+  expect(mockFocus).not.toHaveBeenCalled();
+
+  await act(async () => { composer.settle('%1', deliver.mock.calls[0]![1], { kind: 'delivered' }); });
+  expect(mockFocus).toHaveBeenCalledTimes(1);
+  expect(typed()).toBe('');
+});

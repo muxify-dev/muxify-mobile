@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
@@ -20,8 +20,11 @@ import { stageFile } from './staging';
  * since left alone it follows the phone's setting and a light phone would put
  * a white card over a Dracula terminal — and its text in the Theme's chrome
  * colours. See appearanceFor.
+ *
+ * The Chat View docks it under the chat, always there, as the chat's input:
+ * the same Draft, so text started in one view is there in the other.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -32,6 +35,14 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   /** The Theme's appearance, not the phone's: the glass and keyboard match it. */
   appearance: 'light' | 'dark';
   inputRef: RefObject<ComposerInputRef | null>;
+  /**
+   * Under the Chat View rather than opened from Options. It takes the keyboard
+   * only when the user taps it, or back after a Send, where the open Composer
+   * takes it at once.
+   */
+  docked?: boolean;
+  /** Why Send is off now, or null. The Draft stays as it is. */
+  sendOff?: string | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -43,13 +54,18 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   const locked = busy(draft);
   // An upload keeps its Cancel; its message goes behind the held keys when it ends.
   const held = uploading ? null : heldKeys;
-  const ready = connected && !locked && !picking &&
+  const ready = connected && !locked && !picking && sendOff === null &&
     (draft.text.trim().length > 0 || draft.attachments.length > 0) &&
     draft.attachments.every((item) => item.phase === 'ready');
 
+  // The text field gives up the keyboard while it takes no edit, so it takes it back after.
+  const wasLocked = useRef(locked);
   useEffect(() => {
+    const unlocked = wasLocked.current && !locked;
+    wasLocked.current = locked;
+    if (docked && !unlocked) return;
     if (!locked && !picking && !preview) void inputRef.current?.focus();
-  }, [inputRef, locked, picking, preview]);
+  }, [docked, inputRef, locked, picking, preview]);
 
   async function pick(kind: 'photos' | 'files') {
     if (picking || locked) return;
@@ -86,7 +102,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         ? `Uploading ${Math.round(100 * phase.progress.sent / phase.progress.total)}%` : 'Preparing upload…'
       : phase.kind === 'sending'
         ? connected ? 'Sending…' : 'The message waits for the Connection.'
-        : null;
+        : sendOff;
 
   const glass = isGlassEffectAPIAvailable();
   const Card = glass ? GlassView : View;
@@ -131,7 +147,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       ) : null}
       <ComposerInput
         ref={inputRef}
-        style={styles.input}
+        style={docked ? styles.dockedInput : styles.input}
         value={{ text: draft.text, eventCount }}
         editable={!locked}
         dark={appearance === 'dark'}
@@ -157,7 +173,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
             <Action label="Discard" palette={palette} onPress={() => onHeld('discard')} />
             {held.compose ? <Action label={held.compose} palette={palette} onPress={() => onHeld('compose')} /> : null}
             <View style={{ flex: 1 }} />
-            <Action label="Send" palette={palette} disabled={!connected} onPress={() => onHeld('send')} />
+            <Action label="Send" palette={palette} disabled={!connected || sendOff !== null} onPress={() => onHeld('send')} />
           </>
         ) : (
           <>
@@ -198,6 +214,8 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
   title: { fontSize: 12 },
   input: { height: 92 },
+  // Smaller, so the chat keeps more rows over the keyboard.
+  dockedInput: { height: 60 },
   attachments: { marginTop: 6, maxHeight: 88 },
   attachment: { width: 84, height: 80, marginRight: 8, borderRadius: 12, overflow: 'hidden' },
   thumbnail: { width: 84, height: 80, justifyContent: 'center' },

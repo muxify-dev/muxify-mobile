@@ -78,6 +78,7 @@ import {
 } from '@/lib/modifier-keys';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
 import { chatViewOption } from '@/lib/chat-view-option';
+import { sendOffReason } from '@/chat/send-off';
 import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
@@ -296,12 +297,13 @@ export default function TerminalScreen() {
    */
   const paneView = usePaneView(hostId, activePaneId || null, screenFocused);
   const { chatShown } = paneView;
+  /** The Composer shows: opened from Options, or docked under the Chat View, where it is always there. */
+  const composerShown = composerOpen || chatShown;
   const sheetOpen = picker.open || chooser.sheet.isPresented || optionsOpen;
-  /**
-   * The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches.
-   * The Chat View holds input as a sheet does (ADR 0039).
-   */
-  const inputElsewhere = composerOpen || selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused || chatShown;
+  /** The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches. */
+  const otherInput = selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused;
+  /** Input is not the active Pane's: the Composer, the Chat View or any other input has it. */
+  const inputElsewhere = composerOpen || otherInput || chatShown;
   /**
    * Every keyboard decision of this screen, made once from what iOS says, what
    * the user wants and what is open here. Nothing below decides one itself.
@@ -309,7 +311,9 @@ export default function TerminalScreen() {
   const plan = keyboardPlan(keyboard, state?.keyboard ?? 'down', {
     activePaneId: activePaneId === '' ? null : activePaneId,
     typingOpen: open,
-    inputElsewhere,
+    // The Composer that Options opens; the docked one is the Chat View's own.
+    inputElsewhere: (composerOpen && !chatShown) || otherInput,
+    chatShown,
     rootBounds,
     safeBottom: insets.bottom,
     keyRowHeight: KEY_ROW_HEIGHT,
@@ -326,11 +330,11 @@ export default function TerminalScreen() {
   const windowArea = useMemo(
     (): Extent => selectionArea ?? {
       width: containerSize.width,
-      height: plan.keyboardShown && state?.alternate && !composerOpen
+      height: plan.keyboardShown && state?.alternate && !composerShown
         ? containerSize.height
         : plan.windowHeight || containerSize.height,
     },
-    [containerSize, plan.windowHeight, plan.keyboardShown, state?.alternate, composerOpen, selectionArea],
+    [containerSize, plan.windowHeight, plan.keyboardShown, state?.alternate, composerShown, selectionArea],
   );
 
   /**
@@ -623,7 +627,7 @@ export default function TerminalScreen() {
    * a first responder gives way to the next. See keyboardPlan.
    */
   useEffect(() => {
-    if (targetKind === 'elsewhere') return;
+    if (targetKind === 'elsewhere' || targetKind === 'composer') return;
     if (targetPaneId !== null) {
       // Its Surface is not on screen yet: this runs again when it is.
       if (!hasActiveSlot) return;
@@ -634,7 +638,13 @@ export default function TerminalScreen() {
     say('keyboard: blur');
     for (const surface of surfaces.current.values()) surface.blur();
   }, [targetKind, targetPaneId, hasActiveSlot]);
-  // The Chat View holds input as a sheet does (ADR 0039), and the keyboard goes down: no Surface keeps it.
+  // A physical keyboard types into the docked Composer, also into the new one that a Pane Swipe brings.
+  useEffect(() => {
+    if (targetKind !== 'composer') return;
+    say('keyboard: docked Composer');
+    void composerInput.current?.focus();
+  }, [targetKind, activePaneId]);
+  // The Chat View takes input through its docked Composer, so no Surface keeps the keyboard.
   // The Keyboard Intent stays, so the Terminal View brings the keyboard back if it was up.
   useEffect(() => {
     if (!chatShown) return;
@@ -845,7 +855,7 @@ export default function TerminalScreen() {
    * keyboard plan only decides which way the Key Row's button points.
    */
   const toggleKeyboard = useCallback(() => {
-    if (composerOpen) {
+    if (composerShown) {
       if (plan.keyboardShown) void composerInput.current?.blur();
       else void composerInput.current?.focus();
       return;
@@ -856,13 +866,18 @@ export default function TerminalScreen() {
     void view?.toggleKeyboard().then((intent) => {
       if (intent !== null) attach?.setKeyboard(intent);
     });
-  }, [activeView, activePaneId, attach, composerOpen, plan.keyboardShown]);
+  }, [activeView, activePaneId, attach, composerShown, plan.keyboardShown]);
 
+  /** In the Chat View the Composer is always there, so Compose puts the cursor in it. */
   const toggleComposer = useCallback(() => {
+    if (chatShown) {
+      void composerInput.current?.focus();
+      return;
+    }
     if (composerOpen) void composerInput.current?.blur();
     else setArmed(NO_MODIFIERS);
     setComposerOpen((open) => !open);
-  }, [composerOpen]);
+  }, [chatShown, composerOpen]);
 
   /** Puts the active Pane back at the live bottom, and the indicator with it. */
   const jumpToLatest = useCallback(() => {
@@ -934,13 +949,13 @@ export default function TerminalScreen() {
    * decide about or to read. The Composer covers the place of the card, so
    * the card waits until the Composer closes.
    */
-  const inputNotice = state && attach && !composerOpen ? shownInputNotice(state.input, activePaneId) : null;
+  const inputNotice = state && attach && !composerShown ? shownInputNotice(state.input, activePaneId) : null;
   /** The open Composer shows the held keys of its own Pane, which can hold its message. */
   const composerHeld = useMemo(() => {
-    if (!composerOpen) return null;
+    if (!composerShown) return null;
     const held = state?.input.find((notice) => notice.paneId === activePaneId && notice.kind === 'held');
     return held?.kind === 'held' ? inputNoticeCopy(held, activePaneId) : null;
-  }, [composerOpen, state?.input, activePaneId]);
+  }, [composerShown, state?.input, activePaneId]);
   const inputCard = useMemo(() => {
     if (!inputNotice || !attach) return null;
     const { paneId } = inputNotice;
@@ -1072,7 +1087,7 @@ export default function TerminalScreen() {
   }, [settings.quickActions, settings.keyboardShortcuts]);
 
   const pickQuickAction = (action: QuickAction) => {
-    if (!attach || !paneActions || composerOpen || sheetOpen || !navigation.isFocused()) return;
+    if (!attach || !paneActions || composerShown || sheetOpen || !navigation.isFocused()) return;
     const hasTarget = () => {
       const live = attach.state();
       return holder.current() === attach && live.typing.kind === 'open' &&
@@ -1119,7 +1134,7 @@ export default function TerminalScreen() {
     return [
       action(
         'compose',
-        composerOpen ? 'Close composer' : 'Compose',
+        composerOpen && !chatShown ? 'Close composer' : 'Compose',
         'square.and.pencil',
         toggleComposer,
         { disabled: !activePaneId },
@@ -1214,6 +1229,7 @@ export default function TerminalScreen() {
     hostId,
     router,
     composerOpen,
+    chatShown,
     toggleComposer,
     openPanes,
     hidePanesPicker,
@@ -1250,7 +1266,7 @@ export default function TerminalScreen() {
     'new-window': optionRun(options, 'new-window'),
     'zoom-pane': optionRun(options, 'zoom'),
     'chat-view': optionRun(options, 'chat-view'),
-    paste: open && !composerOpen ? () => pickQuickAction('paste') : undefined,
+    paste: open && !composerShown ? () => pickQuickAction('paste') : undefined,
     'copy-pane': optionRun(options, 'copy-pane'),
   };
 
@@ -1482,7 +1498,7 @@ export default function TerminalScreen() {
           <EdgeGrip
             enabled={open && !selecting && !sheetOpen}
             actions={gripActions}
-            titles={{ ...(composerOpen ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
+            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
             onFanChange={setFanOpen}
             {...switcher.grip}
             swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
@@ -1527,9 +1543,11 @@ export default function TerminalScreen() {
 
         <OptionsSheet isPresented={optionsOpen} items={options} onClose={() => setOptionsOpen(false)} />
 
-        {composerOpen && attach && activePaneId ? (
+        {composerShown && attach && activePaneId ? (
           <ComposerPanel
             key={`${attach.hostId}:${activePaneId}`}
+            docked={chatShown}
+            sendOff={chatShown && feed ? sendOffReason(feed.conversation) : null}
             composer={attach.composer}
             paneId={activePaneId}
             connected={open}
