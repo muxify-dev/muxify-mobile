@@ -23,7 +23,7 @@ Spec: `../spec.md`. Decisions: desktop ADR 0107, proposal D5, D10 and section 7b
 - [ ] `src/app/terminal.tsx`: the switch to the Terminal View after an answer `terminal`; VoiceOver announces a new Approval once.
 - [ ] New `e2e/chat-approvals.sh`.
 - [ ] `CONTEXT.md`: the Approval card, its answers, "Always" and the text sheet.
-- [ ] New `docs/adr/0044-*.md`: the second tap on "Always", the text sheet in place of the Composer, and the switch after "… in Terminal".
+- [ ] New `docs/adr/0045-*.md`: the second tap on "Always", the text sheet in place of the Composer, and the switch after "… in Terminal".
 - [ ] Unit tests next to each file.
 
 ## The one change it builds

@@ -1117,10 +1117,14 @@ _Avoid_: hotkey, key binding, Shortcut (on its own)
 
 **Composer**:
 The place to prepare a message for a Pane before sending it: multiline text,
-images pasted or chosen from Photos, and files chosen from Files. Opened from
-Compose at the top of the Options menu, which reads Close composer while it is
-up. Send submits the message and leaves the Composer open for the next one;
-closing it keeps the Draft.
+images pasted or chosen from Photos, and files chosen from Files. In the
+Terminal View it is opened from Compose at the top of the Options menu, which
+reads Close composer while it is up. In the Chat View it is docked at the
+bottom, always there, and takes the keyboard when the user taps it (ADR 0044).
+It is one Composer: text started in one view is there in the other. Send
+submits the message and leaves the Composer open for the next one; closing it
+keeps the Draft. In the Chat View, Send is off while an Approval is open, with
+"Answer the Approval first", and the Draft stays.
 _Avoid_: terminal input (which sends keystrokes immediately)
 
 **Draft**:
@@ -1171,8 +1175,10 @@ phone), which sets it `up` when tmux has made the Pane. A new Attach starts
 into the keyboard: only the active Pane's Surface holds it, and only while
 Typing is open. A physical keyboard in use always wants the active Pane. The Composer,
 a Selection, a sheet, the Edge Drawer, and another screen hold input
-themselves, and the rule touches nothing while they do. A key from any other
-Surface goes to the active Pane. See ADR 0039.
+themselves, and the rule touches nothing while they do. In the Chat View the
+docked Composer is the active Pane's input, so a physical keyboard types into
+it, and the software keyboard comes up only from a tap on it. A key from any other
+Surface goes to the active Pane. See ADR 0039 and ADR 0044.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 
 **Keyboard Snapshot**:
@@ -1297,8 +1303,8 @@ Terminal View; a Pane where an Agent runs also has a Chat View.
 _Avoid_: raw view, terminal mode
 
 **Chat View**:
-A Pane where an Agent runs, shown as a read-only native chat of the Agent's
-conversation, in the place of the Surfaces. It shows the active Pane alone and
+A Pane where an Agent runs, shown as a native chat of the Agent's
+conversation, in the place of the Surfaces, with the Composer docked under it. It shows the active Pane alone and
 fills the area as Zoom does. The newest row is at the bottom, and the view stays
 there while the user is. Scrolled up, a "↓ N new" pill in the place and look of
 Jump to latest says what came and takes the user back. User text is a bubble,
@@ -1310,8 +1316,11 @@ is the Status.
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
 (ADR 0043). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
-the view. The Chat View holds input as a sheet does: the keyboard goes down and
-the Key Row hides, hardware keys without ⌘ go nowhere, and the Keyboard Intent
+the view. The user types to the Agent in the docked Composer, which sends
+through the Outbox as every Composer Send does (ADR 0044). The text shows as a
+user bubble when the Agent writes it to its Transcript. No Surface holds the
+keyboard and the Key Row hides; the keyboard comes up from a tap on the
+Composer, and a hardware key without ⌘ types into it. The Keyboard Intent
 stays, so the Terminal View brings the keyboard back. A horizontal drag is the
 Pane Swipe, with the Surface's thresholds. The Surfaces and the attach stay
 mounted under it, so the switch back is at once. The Cover draws over it as over

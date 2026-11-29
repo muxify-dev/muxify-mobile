@@ -12,6 +12,7 @@ Decisions: mobile ADR 0043 (and 0010, 0022, 0031, 0040, 0041, 0042); desktop ADR
 - On the Terminal Screen, a Pane where an Agent runs opens in the Chat View. The Chat View takes the place of the Surfaces in `surfaceArea`. The tmux attach and the Surfaces stay mounted under it, so the switch back is at once.
 - A Header icon left of Options switches the view (`>_` in the Chat View, a speech bubble in the Terminal View). A Grip action, a toggle in Options and a Keyboard Shortcut do the same.
 - The Chat View draws user bubbles, assistant markdown, one collapsed row per tool call and result, markers, sub-agent thread rows and a Status row. It follows the bottom, and shows "↓ N new" when the user scrolled up.
+- The Composer is docked at the bottom of the Chat View (mobile ADR 0044). The user types to the Agent there, in a native text field with the keyboard's autocomplete. It is the same Composer as in the Terminal View: one Draft per Pane, the same Attachments, held keys and Send through the Outbox. The sent text shows as a user bubble when the Agent writes it to its Transcript. Send is off while an Approval is open, with "Answer the Approval first".
 - Claude Code Approvals show as cards that the user answers. Codex tool Approvals too. A Codex question is read-only. While another app's Chat View holds a Codex Approval, the phone's Terminal View of that Pane shows "Approval open in the Chat View · Answer here".
 
 ## PRs in landing order
@@ -46,9 +47,9 @@ desktop 09 ───────────────────────
 | PR | Files |
 |---|---|
 | 01 | `src/ssh/host-server.ts`, new `src/ssh/conversation-feed.ts`, new `src/chat/conversation.ts`, new `src/chat/conversation-store.ts`, `src/ssh/host-connections.ts` (lifecycle only), `src/test-support/fake-host-server.ts`, `src/test-support/protocol-frames.ts`, new `src/ssh/__fixtures__/host-server/<NN>-conversation/frames.jsonl`, new `e2e/conversation-feed.test.ts`, `package.json` (one script), tests next to each file |
-| 02 | `src/app/terminal.tsx`, `src/components/terminal-header.tsx`, new `src/components/chat-view.tsx`, new `src/components/chat-rows.tsx`, new `src/components/chat-markdown.tsx`, new `src/chat/chat-view-choice.ts`, new `src/hooks/use-conversation.ts`, `src/lib/grip-actions.ts`, `src/keyboard/keyboard-shortcuts.ts`, `src/tmux/attach.ts` (shown Panes only), `package.json` and `pnpm-lock.yaml` (the markdown library), new `e2e/chat-view.sh`, `e2e/lib/transcript.sh` (new helper), `CONTEXT.md`, `docs/adr/0043-*.md` (Consequences), tests |
+| 02 | `src/app/terminal.tsx`, `src/components/terminal-header.tsx`, new `src/components/chat-view.tsx`, new `src/components/chat-rows.tsx`, new `src/components/chat-markdown.tsx`, new `src/chat/chat-view-choice.ts`, new `src/hooks/use-conversation.ts`, `src/lib/grip-actions.ts`, `src/keyboard/keyboard-shortcuts.ts`, `src/tmux/attach.ts` (shown Panes only), `package.json` and `pnpm-lock.yaml` (the markdown library), new `e2e/chat-view.sh`, `e2e/lib/transcript.sh` (new helper), `CONTEXT.md`, `docs/adr/0043-*.md` (Consequences), the docked Composer: `src/composer/composer-panel.tsx`, `src/domain/keyboard.ts`, new `src/chat/send-off.ts`, new `docs/adr/0044-*.md`, tests |
 | 03 | `src/components/chat-view.tsx`, `src/components/chat-rows.tsx`, new `src/app/chat-thread.tsx`, `src/app/_layout.tsx` (one `Stack.Screen`), new `src/components/whole-entry-sheet.tsx`, `src/chat/conversation-store.ts`, new `src/chat/older-entries.ts`, `src/ssh/conversation-feed.ts` (thread subscribe), `e2e/chat-view.sh` (new steps), `CONTEXT.md`, tests |
-| 04 | `src/chat/conversation.ts` (Approval parse), `src/chat/conversation-store.ts`, new `src/chat/answer.ts`, new `src/components/approval-card.tsx`, new `src/components/answer-text-sheet.tsx`, `src/components/chat-view.tsx`, `src/app/terminal.tsx` (switch to Terminal View after "… in Terminal"), new `e2e/chat-approvals.sh`, `CONTEXT.md`, new `docs/adr/0044-*.md` (second tap and the text sheet), tests |
+| 04 | `src/chat/conversation.ts` (Approval parse), `src/chat/conversation-store.ts`, new `src/chat/answer.ts`, new `src/components/approval-card.tsx`, new `src/components/answer-text-sheet.tsx`, `src/components/chat-view.tsx`, `src/app/terminal.tsx` (switch to Terminal View after "… in Terminal"), new `e2e/chat-approvals.sh`, `CONTEXT.md`, new `docs/adr/0045-*.md` (second tap and the text sheet), tests |
 | 05 | `src/components/approval-card.tsx`, new `src/components/approval-bar.tsx`, `src/app/terminal.tsx` (the bar over the Surface), `src/hooks/use-conversation.ts` (watching or not), `src/ssh/conversation-feed.ts`, `e2e/chat-approvals.sh` (Codex steps), `CONTEXT.md`, tests |
 
 Two PRs that run at the same time (03 and 04) both touch `chat-view.tsx`, `chat-rows.tsx`, `conversation-store.ts` and `CONTEXT.md`. The second one to merge rebases. Neither changes the other's part of those files.
@@ -68,7 +69,7 @@ Two PRs that run at the same time (03 and 04) both touch `chat-view.tsx`, `chat-
 ADR 0043 does not settle these. The plan picks one answer for each. Gleb reviews them with the PR that brings them, and can change any of them.
 
 1. **One Pane at a time.** The Chat View shows the active Pane only and fills `surfaceArea`, as Zoom does. In a Window that is not zoomed, the other Panes are not on screen while the Chat View shows. So Unread on visit reads only the active Pane while the Chat View shows (02).
-2. **No keyboard in the Chat View.** The Chat View holds input as a sheet does (ADR 0039): the keyboard goes down, and the Key Row hides. A hardware key without ⌘ goes nowhere. Keyboard Shortcuts still work. Typing from the Chat View comes later (02).
+2. **The Composer is docked in the Chat View.** Changed in Gleb's review of 02 (ADR 0044). No Surface holds the keyboard and the Key Row hides. The keyboard comes up from a tap on the docked Composer, and a hardware key without ⌘ types into it. Keyboard Shortcuts still work. Send is off while an Approval is open; until 04 brings the Approvals, a `head` Status `blocked` counts as one (02).
 3. **Pane Swipe on the Chat View.** A horizontal drag on the Chat View is the Pane Swipe, with the same thresholds. A vertical drag scrolls the chat (02).
 4. **Keyboard Shortcut ⇧⌘C**, "Switch Chat View and Terminal View". No other Keyboard Shortcut uses it (02).
 5. **Status row.** The last row says the Status with its mark and the time since the Status changed, for example "working · 2 min". With no Status yet it says "No turn yet" (02).
@@ -79,7 +80,6 @@ ADR 0043 does not settle these. The plan picks one answer for each. Gleb reviews
 
 ## Later (no issues now)
 
-- Typing from the Chat View (the Composer through the Outbox, or an Adapter's `say`).
 - Fewer Markers: Gleb does not need most Markers (compaction, interrupt, API error) soon after he sees them. Think about how to drop them, after the core is built (his note on desktop 05, 2026-11-29).
 - Image bytes (the Chat View shows only an "Image" placeholder chip in the first version).
 - On iPad, the Chat View beside the Terminal View.

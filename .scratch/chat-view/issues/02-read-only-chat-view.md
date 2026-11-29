@@ -42,6 +42,22 @@ The app has no markdown library. Do not pick one blind.
 - [ ] `docs/adr/0043-*.md`: Consequences for the library pick and for interaction choices 1 to 5.
 - [ ] Unit tests next to each file.
 
+## The docked Composer (Gleb's review: "changes needed")
+
+Gleb: "i should just have an input and chat in the chat mode all the way". The Composer is docked at the bottom of the Chat View (ADR 0044). It changes interaction choice 2.
+
+- [x] `src/composer/composer-panel.tsx`: a `docked` mode (a lower text field, no keyboard when it mounts, the keyboard back after a Send) and a `sendOff` reason that turns Send off and shows the reason. The same component and the same Draft store as the Composer of the Terminal View.
+- [x] `src/app/terminal.tsx`: the Composer shows while the Chat View shows, in its place between the content area and the Key Row, so the keyboard clearance keeps it and the chat's last row above the keyboard. Compose and the Keyboard item act on the docked Composer. Its Send goes through the Outbox, as every Composer Send does.
+- [x] New `src/chat/send-off.ts`: `sendOffReason`, the one rule for "Answer the Approval first": an open Approval in the feed, or the `head` Status `blocked`. Issues 04 and 05 extend it there.
+- [x] `src/domain/keyboard.ts`: a `composer` target. In the Chat View a hardware keyboard types into the docked Composer; the software keyboard comes only from a tap on it.
+- [x] `docs/adr/0044-the-chat-view-docks-the-composer.md`, `CONTEXT.md` (Composer, Keyboard Intent, Chat View), the spec.
+
+### Verification
+
+- [x] Unit: `keyboardTarget` gives the docked Composer the hardware keyboard and nothing else (`src/domain/keyboard.test.ts`). `sendOffReason` is off for `blocked` and for an open Approval (`src/chat/send-off.test.ts`). The docked panel shows "Answer the Approval first" with Send off and the Draft kept, shares the Draft with the Terminal View's Composer, takes no keyboard on mount, and takes it back after a Send (`src/composer/composer-panel.test.tsx`).
+- [x] Live, `e2e/chat-view.sh` step 7: the docked Composer sends "SUITE-TYPED one", and Pane A's tty gets exactly that text and one Enter; the Draft empties, and the user bubble shows when the Transcript has the text. A Draft typed in the Chat View is in the Terminal View's Composer, and back. With `@muxify_agent_status blocked`, "Answer the Approval first" shows, Send is off, a tap sends nothing and the Draft stays; with `working` again it sends. With the keyboard up, the Composer and the Status row are above the keyboard.
+- [ ] Live on the iPad: a hardware key in the Chat View types into the docked Composer (`e2e/chat-view-keys.sh`). The iPad simulator is missing.
+
 ## The one change it builds
 
 A Pane where an Agent runs opens in a read-only Chat View in the Surface's place, and the user can switch it to the Terminal View and back in four ways.
