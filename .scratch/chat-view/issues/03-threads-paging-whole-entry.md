@@ -93,11 +93,10 @@ Every hang in the paging trace is XCTest reading the accessibility tree on the m
 
 - The seed comes from `e2e/lib/long-transcript.py`, in the shape of Claude Code 2.1.296, and not from the fixture's lines. It has an `Agent` call (the tool name today), and not a `Task` call.
 - The sandbox's Host Server now has its own `CLAUDE_CONFIG_DIR`, and Long's Transcript is in it. The Host CLI under test is from before desktop 2fe7e57a, and that CLI finds a sub-agent's file only beside a parent in its Claude Code folder.
-- The thread screen's Header has the Pane's title, with "Sub-agent · <name>" as the dim line.
+- The thread screen's Header has the sub-agent's name as the title, and the Pane (the Topic with its Session, or the Session) as the dim line. A long name cuts at its end. Gleb changed this in the review: before, the title was the Pane's and the dim line was "Sub-agent · <name>".
 - The thread screen has no Composer, because a sub-agent does not read the Pane's input. Its rows start at the top, as desktop 05 has it, and older pages have no Markers.
 
 **Open for Gleb.**
 
 - The Pane's feed stops while the thread screen covers the Terminal Screen. So an Approval that comes then shows only after the user goes back.
-- The dim line of the thread Header cuts "Sub-agent · Find the flaky test" to "Sub-agen…" on an iPhone 17.
 - While older rows remain, the top of the chat keeps 44 points for the progress line. That keeps the row in view in place.
