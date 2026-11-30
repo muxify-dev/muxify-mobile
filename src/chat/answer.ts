@@ -9,7 +9,7 @@ import { sendWithResend, type ServerConnections } from '@/topics/host-write-requ
 import { intentAfter, intentFor, type Intent, type RequestId } from '@/topics/request';
 import { appConnections } from '@/tmux/ssh-connection';
 
-import type { Approval, ApprovalClosedBy } from './conversation';
+import type { Approval } from './conversation';
 import type { QuestionAnswers } from './question-picks';
 
 const say = speakingAs(deviceLog(), 'chat');
@@ -52,11 +52,6 @@ export function answerOutcome(ok: unknown): AnswerOutcome {
 /** What a card says when its Approval closed before the answer reached it: the answer that won came from there. */
 export function closedLine(refusal: AnswerRefusal): string {
   return refusal === 'answered' ? 'Answered in the Chat View' : 'Answered in the terminal';
-}
-
-/** What the card of an Approval that closed shows in the moment before it goes, by who closed it. */
-export function closedByLine(by: ApprovalClosedBy | null): string {
-  return by === 'chat' ? 'Answered in the Chat View' : 'Answered in the terminal';
 }
 
 /**
