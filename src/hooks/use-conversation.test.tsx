@@ -69,6 +69,22 @@ it('watches only while the Chat View shows the Pane, and asks again for only wha
   expect(mockHost.subscriptions[0]!.cancelled).toBe(true);
 });
 
+it('stops watching at the switch to the Terminal View: it asks again with the cursor, and keeps the Entries it holds', async () => {
+  await act(async () => { renderer = create(<Probe pane="%7" active watch />); });
+  await settle();
+  // The Host sends only what came after the cursor: here, nothing.
+  mockHost.streams.conversation = [head];
+  await show({ pane: '%7', active: true, watch: false });
+  await settle();
+  expect(mockHost.subscriptions.map((each) => each.payload)).toEqual([
+    { pane: '%7', after: null, have: null, watch: false },
+    { pane: '%7', after: 1, have: 'c1', watch: true },
+    { pane: '%7', after: 1, have: 'c1', watch: false },
+  ]);
+  expect(mockHost.subscriptions[1]!.cancelled).toBe(true);
+  expect(feed).toMatchObject({ kind: 'following', conversation: { entries: [{ index: 0 }, { index: 1 }] } });
+});
+
 it('watches only once the head says an Agent runs, as the Chat View shows a new Pane', async () => {
   await act(async () => { renderer = create(<Probe pane="%5" active watch />); });
   await settle();
