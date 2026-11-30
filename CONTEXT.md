@@ -1346,11 +1346,16 @@ the Agent waits on: a tool to run, a question, or a plan. It shows the kind,
 the title the Host gives, the body (the command, or the plan as markdown in a
 box of at most 40% of the screen that scrolls inside), and one button per
 option the Host sends, in its order, with no code per Agent. The phone shows
-Approvals only while the Chat View shows the Pane: in the Terminal View, the
-Agent's own dialog asks. When one comes, the Chat View scrolls to it if the
+cards only while the Chat View shows the Pane: in the Terminal View, the
+Agent's own dialog asks, or the Approval bar shows. When one comes, the Chat View scrolls to it if the
 user is at the bottom; scrolled up, a pill "Approval waiting ↓" shows, and
 VoiceOver says "Approval waiting" and its title once. An Approval of a kind the phone does
 not know is read-only, with "Answer in Terminal".
+
+While the Chat View watches, a Codex Approval holds the Codex terminal: it shows
+"Running hooks" and no dialog. Its card says "The terminal waits for this
+answer". A Codex question has no answer through a hook, so its card is
+read-only: the question and its choices as text, and "Answer in Terminal" only.
 
 An answer goes to the Host as a Host Write with a Request id, so the
 Connections send it again with the same id after a break. The tapped option
@@ -1367,12 +1372,28 @@ spins, and the others are off until the answer ends. Its answers:
   the question takes a typed answer, and opens the Answer sheet. A question
   that takes several can have picks and a typed answer together.
 - **… in Terminal**: sends the answer and then shows the Terminal View, where
-  the Agent's dialog is.
+  the Agent's dialog is. A card that stays open after it, as a Codex question
+  does until the terminal answers, says "The terminal has this Approval now.
+  Answer it there.", and its "Answer in Terminal" only shows the Terminal View
+  again.
 
 When the user answers in the terminal first, the card goes. A refusal of an
 Approval that already closed is not a failure: the card says "Answered in the
-terminal" or "Answered in the Chat View" and goes. See ADR 0045.
+terminal" or "Answered in the Chat View" and goes. When Esc in the terminal
+ends the turn, the Host closes the Approval `by: interrupt`: the card goes, and
+the chat shows the "aborted" marker. See ADR 0045.
 _Avoid_: permission prompt, dialog (the Agent's own, in the terminal), modal
+
+**Approval bar**:
+One line over the top of the Terminal View, "Approval open in the Chat View ·
+Answer here", in the Banner's look. It shows while the Terminal View shows a
+Pane whose open Approval a Chat View holds (`terminal: blocked`), on this phone
+or on another client such as the Mac, so the Agent's terminal shows no dialog.
+"Answer here" gives the Approval back to the terminal, which then shows the
+dialog; the bar spins until the Host closes the Approval. The Terminal View
+does not watch the conversation, so a switch to it from the Chat View gives
+the Approval back by itself, and no bar shows for it.
+_Avoid_: approval banner, held banner
 
 **Answer sheet**:
 The sheet of an answer that takes text: one field and the option's word as
