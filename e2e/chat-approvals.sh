@@ -24,8 +24,9 @@
 #      picks and "Other…" texts, and "Send answers" prints them in Claude
 #      Code's form
 #   5  Plan: "Change the plan…" prints deny with the text; a long plan stays in
-#      a box of at most 40% of the screen; "Approve in Terminal" ends the hook
-#      with no decision and shows the Terminal View
+#      a box of at most 40% of the screen, and flings in the box scroll it to
+#      its last step while the chat list stays in place; "Approve in Terminal"
+#      ends the hook with no decision and shows the Terminal View
 #   6  Terminal first: the tool's result in the Transcript closes the card within
 #      2 s, and the hook ends with no decision
 #   7  Not watched: in the Terminal View, the hook ends at once with no decision
@@ -42,10 +43,12 @@
 #
 # MUXIFY_E2E_SHOTS=<folder> saves approval-tool.png (the tool card with
 # "Always allow…" and its effects), approval-question.png (descriptions and
-# "Other…"), approval-plan-long.png and approval-text-sheet.png.
+# "Other…"), approval-plan-long.png, approval-plan-long-end.png (the long
+# plan scrolled to its last step) and approval-text-sheet.png.
 #
-# MUXIFY_E2E_TRACE=<folder> records three card mounts with Instruments (Time
-# Profiler and Hangs) as card-<n>.trace and prints e2e/lib/trace-summary.py's
+# MUXIFY_E2E_TRACE=<folder> records the mount of the long plan's card and
+# three tool card mounts with Instruments (Time Profiler and Hangs), as
+# plan-long.trace and card-<n>.trace, and prints e2e/lib/trace-summary.py's
 # line for each.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
@@ -123,6 +126,27 @@ import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 node = next(n["rect"]["height"] for n in nodes if n.get("identifier") == sys.argv[2])
 print(int(node), int(max(n["rect"]["y"] + n["rect"]["height"] for n in nodes if n.get("rect"))))
+PY
+}
+# The rect of the first node whose identifier is $1, on the last snapshot, as `x y width height`.
+rect_of() {
+  python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+r = next(n["rect"] for n in json.load(open(sys.argv[1]))["data"]["nodes"] if n.get("identifier") == sys.argv[2])
+print(*(int(r[k]) for k in ("x", "y", "width", "height")))
+PY
+}
+# Whether the last snapshot shows a text that holds $1 inside the rect of the node whose identifier is $2.
+shows_inside() {
+  python3 - "$SNAPSHOT" "$1" "$2" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+box = next(n["rect"] for n in nodes if n.get("identifier") == sys.argv[3])
+def inside(r):
+    middle = r["y"] + r["height"] / 2
+    return box["y"] <= middle <= box["y"] + box["height"]
+words = lambda n: " ".join(str(n.get(k) or "") for k in ("label", "text", "value"))
+sys.exit(0 if any(sys.argv[2] in words(n) and n.get("rect") and inside(n["rect"]) for n in nodes) else 1)
 PY
 }
 # Snapshots every 100 ms until the shell test $1 holds, for up to $2 seconds. Prints the ms from $3 (now by default).
@@ -370,12 +394,29 @@ hook_ends plan 5 || fail "the hook did not end after Send"
 decided plan '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"add tests"}}}' \
   || fail "the hook printed '$(hook_out plan)'"
 python3 -c 'print("# A long plan\n\n" + "".join("- Step %04d: change the parser and test it.\n" % n for n in range(1, 2000)))' >"$MUXIFY_E2E_ROOT/long-plan.md"
+trace_start plan-long 8
 hook long "$(payload plan "$MUXIFY_E2E_ROOT/long-plan.md")"
 poll 'has approval-plan-box' 5 >/dev/null || fail "the long plan did not show as a card"
+trace_stop
 read -r box screen <<<"$(heights approval-plan-box)"
 [ $(( box * 10 )) -le $(( screen * 4 + 10 )) ] || fail "the plan box is $box pt of a $screen pt screen"
 has chat-status || fail "the long plan pushed the Status row off the screen"
 shot approval-plan-long
+# Flings inside the box move the plan, not the chat: the card's title keeps its place while the last step comes into the box.
+read -r bx by bw bh <<<"$(rect_of approval-plan-box)"
+title_y=$(rect_of approval-title | cut -d' ' -f2)
+flings=0
+until shows_inside 'Step 1999:' approval-plan-box; do
+  [ "$flings" -lt 150 ] || fail "150 flings in the plan box did not show its last step"
+  agent-device swipe $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) $(( bx + bw / 2 )) $(( by + bh / 10 )) --count 5 --pause-ms 50 \
+    "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not swipe in the plan box"
+  flings=$(( flings + 5 ))
+  snap || fail "no snapshot after a fling"
+  [ "$(rect_of approval-title | cut -d' ' -f2)" = "$title_y" ] || fail "a fling in the plan box moved the chat list"
+done
+has chat-status || fail "the flings pushed the Status row off the screen"
+shot approval-plan-long-end
+echo "ok: $flings flings in the box showed the plan's last step, and the chat list stayed in place"
 press approval-option-terminal
 hook_ends long 5 || fail "the hook did not end after Approve in Terminal"
 [ -z "$(hook_out long)" ] || fail "Approve in Terminal made the decision '$(hook_out long)'"
