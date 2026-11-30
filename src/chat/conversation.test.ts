@@ -81,7 +81,7 @@ describe('the pinned Approval frames', () => {
   it('parses every item of the Approval subscription', () => {
     const items = approvalFrames.filter((frame) => frame.kind === 'item');
     expect(items.map((frame) => parseConversationItem(frame.item)?.kind)).toEqual(items.map((frame) => Object.keys(frame.item)[0]));
-    expect(approvals.map((item) => item?.kind === 'approval' && item.approval.kind)).toEqual(['tool', 'question', 'plan', 'question']);
+    expect(approvals.map((item) => item?.kind === 'approval' && item.approval.kind)).toEqual(['tool', 'question', 'plan', 'question', 'tool', 'question']);
   });
 
   it('reads a tool Approval with its options in order, the effects of "Always allow…" and no description', () => {
@@ -118,6 +118,21 @@ describe('the pinned Approval frames', () => {
   it('reads a plan with its text and its two options', () => {
     expect(approvals[2]).toMatchObject({
       approval: { kind: 'plan', body: '# Plan\n\n1. Make the file x', options: [{ id: 'change', takesText: true }, { id: 'terminal', toTerminal: true }] },
+    });
+  });
+
+  it('reads a Codex tool Approval that the terminal waits for, and a read-only Codex question', () => {
+    expect(approvals[4]).toMatchObject({
+      approval: {
+        kind: 'tool', title: 'Run `touch x`?', terminal: 'blocked', questions: [],
+        options: [{ id: 'allow', style: 'primary' }, { id: 'deny', takesText: true }, { id: 'terminal', toTerminal: true }],
+      },
+    });
+    expect(approvals[5]).toMatchObject({
+      approval: {
+        kind: 'question', title: 'Codex asks', body: 'Which colour?\n• Red: Choose red.\n• Blue: Choose blue.', terminal: 'live',
+        questions: [], options: [{ id: 'terminal', label: 'Answer in Terminal', toTerminal: true }],
+      },
     });
   });
 
