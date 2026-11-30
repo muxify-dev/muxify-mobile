@@ -1386,7 +1386,10 @@ _Avoid_: permission prompt, dialog (the Agent's own, in the terminal), modal
 
 **Approval bar**:
 One line over the top of the Terminal View, "Approval open in the Chat View ·
-Answer here", in the Banner's look. It shows while the Terminal View shows a
+Answer here". It is solid, in the app's row colour, not the Banner's glass, so
+no terminal text shows through it; the label ends in "…" before it wraps, and
+"Answer here" always shows in full. It lies over the terminal's top rows and
+does not change the Pane's size. It shows while the Terminal View shows a
 Pane whose open Approval a Chat View holds (`terminal: blocked`), on this phone
 or on another client such as the Mac, so the Agent's terminal shows no dialog.
 "Answer here" gives the Approval back to the terminal, which then shows the

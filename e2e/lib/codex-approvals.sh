@@ -30,9 +30,9 @@
 #       rollout: the card goes within 2 s, the chat shows "aborted", and Send
 #       is on again
 #   C5  Bar: another client watches, and the phone shows the Terminal View.
-#       Ten runs: the bar shows within 2 s; "Answer here" makes the hook exit
-#       with no decision within 1 s, the other client gets approval_closed by
-#       terminal, and the bar goes
+#       Ten runs: the bar shows within 2 s and leaves the Pane's size as it
+#       was; "Answer here" makes the hook exit with no decision within 1 s,
+#       the other client gets approval_closed by terminal, and the bar goes
 #   C6  Switch: no other client. Ten runs: a tap on the Header's Terminal View
 #       icon makes the hook exit with no decision within 1 s
 #   C7  Log: the answers' lines, and no title, body or typed text
@@ -46,7 +46,8 @@
 #
 # MUXIFY_E2E_SHOTS=<folder> saves codex-tool-card.png, codex-question-card.png,
 # codex-question-handed.png, codex-question-terminal.png, codex-aborted.png
-# and answer-here-bar.png.
+# answer-here-bar.png and answer-here-bar-wide.png (lines as wide as the Pane
+# under the bar).
 
 DESKTOP=$(cd "$(dirname "${MUXIFY_E2E_MUXIFY:-/}")" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)
 CODEX_HOOKS=${MUXIFY_E2E_CODEX_HOOKS:-$DESKTOP/extensions/codex}
@@ -216,15 +217,27 @@ pings=$(HOME=$SANDBOX_HOME python3 -I "$HERE/lib/watcher.py" ping 10) || fail "n
 echo "ping ms: $pings; worst $(echo $pings | worst)"
 PING_WORST=$(echo $pings | worst | cut -d. -f1)
 bars= heres=
+pane_size() { tmux display -p -t "$PANE_KITE" '#{pane_width}x#{pane_height}'; }
 for run in $(seq 10); do
   [ "$run" -le 3 ] && trace_start "bar-$run" 8
+  [ "$run" = 1 ] && SIZE_BEFORE=$(pane_size)
   codex_hook "bar-$run"
   ms=$(poll bar_up 2 "$HOOK_START") || fail "run $run: no bar within 2 s of the hook's start"
   trace_stop
   bars="$bars $ms"
   words_of approval-bar | grep -qF "Approval open in the Chat View · Answer here" || fail "the bar says '$(words_of approval-bar)'"
   [ -f "$HOOKS/bar-$run.exit" ] && fail "run $run: the hook did not wait while the other client held it"
-  [ "$run" = 1 ] && shot answer-here-bar
+  if [ "$run" = 1 ]; then
+    # The bar lies over the terminal's top rows: it must not take rows, which would resize the Pane for every client.
+    [ "$(pane_size)" = "$SIZE_BEFORE" ] || fail "the bar changed the Pane's size from $SIZE_BEFORE to $(pane_size)"
+    shot answer-here-bar
+    # Lines as wide as the Pane in the top rows, under the bar: its solid background hides them, and its title
+    # stays one line.
+    cols=${SIZE_BEFORE%x*}
+    { printf '\033[H'; for line in 1 2 3; do printf '%*s\r\n' "$cols" '' | tr ' ' "$line"; done; } >"$(tmux display -p -t "$PANE_KITE" '#{pane_tty}')"
+    sleep 1
+    shot answer-here-bar-wide
+  fi
   from=$(now_ms)
   press approval-bar-answer-here
   hook_ends "bar-$run" 5 || fail "run $run: the hook did not end after Answer here"

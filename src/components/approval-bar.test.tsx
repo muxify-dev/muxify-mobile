@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { useApprovalAnswers } from '@/chat/answer';
@@ -21,7 +21,8 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 // The theme module loads the app's CSS, which Jest cannot read; the Banner needs only its fonts.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
-jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+// A phone with Liquid Glass: the bar must stay solid on it all the same.
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => true }));
 
 /** The pinned Approvals: Claude Code's tool, question, plan and questions, then Codex's tool and question. */
 const pinned = protocolFrames('8-approvals')
@@ -91,6 +92,16 @@ describe('the Approval bar', () => {
     expect(busy()).toBe(true);
     expect(answers()).toEqual([{ approval: '4e5f6a7b', option: 'terminal', answers: null, text: null, request: expect.any(String) }]);
     expect(recorded).toContain('answers Approval 4e5f6a7b (tool) with option terminal');
+  });
+
+  it('is one solid line over the terminal: no glass, the row colour behind it, and a title that ends in "…" before it wraps', async () => {
+    await act(async () => { renderer = create(<Bar />); });
+    expect(renderer.root.findAll((node) => (node.type as unknown) === 'GlassView')).toHaveLength(0);
+    const bar = renderer.root.find((node) => node.props.testID === 'approval-bar' && typeof node.type === 'string');
+    expect(StyleSheet.flatten(bar.props.style).backgroundColor).toBe(palette.rowSurface);
+    expect(bar.props.accessibilityLabel).toBe('Approval open in the Chat View · Answer here');
+    const title = renderer.root.findAllByType(Text).find((node) => node.props.children === 'Approval open in the Chat View')!;
+    expect(title.props.numberOfLines).toBe(1);
   });
 
   it('says why when the answer fails, and lets the user tap again', async () => {

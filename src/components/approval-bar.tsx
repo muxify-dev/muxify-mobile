@@ -32,7 +32,7 @@ export function heldApproval(view: PaneView | null, conversation: ConversationSt
 const TITLE = 'Approval open in the Chat View';
 
 /**
- * One line over the Terminal View of a Pane whose Approval a Chat View holds,
+ * One solid line over the Terminal View of a Pane whose Approval a Chat View holds,
  * on this phone or on another client: the Agent's dialog does not show in the
  * terminal while it is held. "Answer here" sends the option `to_terminal`, and
  * the Agent shows its dialog. The bar spins from the tap until
@@ -65,6 +65,7 @@ export function ApprovalBar({ held, answers, appearance, palette }: {
       tone={state.kind === 'open' && state.failure !== null ? 'warning' : 'neutral'}
       actions={[state.kind === 'unsure' ? check : answerHere]}
       appearance={appearance}
+      shape="bar"
       palette={palette}
       accessibilityLabel={`${TITLE} · Answer here`}
       testID="approval-bar"
