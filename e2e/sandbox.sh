@@ -53,6 +53,9 @@
 #
 # The sshd sets CLAUDE_CONFIG_DIR to a folder of the sandbox, so that the Host
 # Server looks for Claude Code Transcripts there and never in your ~/.claude.
+# It sets CODEX_HOME to the .codex folder of the sandbox's HOME for the same
+# reason: the Host Server takes its home from the account, not from HOME, so
+# without it the Host reads your ~/.codex/sessions.
 # The sshd also sets XDG_CONFIG_HOME to an empty folder, so that your login
 # shell's own config does not put another `muxify` ahead of the stub on the
 # app's PATH. Its PATH has tmux's folder after the stub's, and LC_CTYPE is
@@ -161,7 +164,7 @@ KbdInteractiveAuthentication no
 AuthorizedKeysFile .ssh/authorized_keys $ROOT/authorized_keys
 # The sandbox's own key file is under /tmp, which StrictModes refuses.
 StrictModes no
-SetEnv MUXIFY_CONFIG=$ROOT/config.yaml MUXIFY_RUNTIME_DIR=$ROOT/run HOME=$ROOT/home XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config CLAUDE_CONFIG_DIR=$ROOT/claude-config LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
+SetEnv MUXIFY_CONFIG=$ROOT/config.yaml MUXIFY_RUNTIME_DIR=$ROOT/run HOME=$ROOT/home XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config CLAUDE_CONFIG_DIR=$ROOT/claude-config CODEX_HOME=$ROOT/home/.codex LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
 EOF
 
 HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
@@ -254,7 +257,7 @@ PY
 
 sandboxed() {
   MUXIFY_E2E_ROOT="$ROOT" MUXIFY_CONFIG="$ROOT/config.yaml" MUXIFY_RUNTIME_DIR="$ROOT/run" XDG_STATE_HOME="$ROOT/state" TMUX_TMPDIR="$ROOT" \
-    PATH="$ROOT/bin:$PATH" env -u TMUX -u TMUX_PANE "$@"
+    CLAUDE_CONFIG_DIR="$ROOT/claude-config" CODEX_HOME="$ROOT/home/.codex" PATH="$ROOT/bin:$PATH" env -u TMUX -u TMUX_PANE "$@"
 }
 
 printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$ROOT/config.yaml"
