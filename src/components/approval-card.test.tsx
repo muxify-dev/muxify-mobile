@@ -15,6 +15,8 @@ import { CONFIRM_MS } from './approval-card';
 import { ChatView } from './chat-view';
 
 const SENTINEL = 'SENTINEL-ANSWER';
+/** What a card says when the Host has no such Approval: the card stays, and the user may answer again. */
+const UNKNOWN_LINE = 'Not answered: the Host does not have this Approval now. Try again, or answer in the terminal.';
 const SINCE = Date.now();
 const recorded: string[] = [];
 
@@ -69,6 +71,8 @@ const byTestID = (id: string) => renderer.root.findAll((node) => node.props.test
 const has = (id: string) => renderer.root.findAll((node) => node.props.testID === id).length > 0;
 const press = (id: string) => act(async () => { byTestID(id)[0]!.props.onPress(); });
 const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+/** Whether the control with the test id shows the pending spinner. */
+const spins = (id: string) => byTestID(id)[0]!.findAll((node) => node.props.testID === 'approval-pending').length > 0;
 const sheet = () => renderer.root.findByType(AnswerTextSheet);
 const type = (text: string) => act(async () => { renderer.root.find((node) => node.props.testID === 'approval-text' && node.props.onChangeText).props.onChangeText(text); });
 /** Lets the answer's promises run. */
@@ -109,6 +113,20 @@ describe('an Approval card', () => {
     expect(answers()).toEqual([{ approval: '0a1b2c3d', option: 'allow', answers: null, text: null, request: expect.any(String) }]);
     // Won: the card waits for its approval_closed, with every option off.
     expect(byTestID('approval-option-allow')[0]!.props.disabled).toBe(true);
+  });
+
+  it('sends only the first of two taps in one render, with its own end', async () => {
+    let finish!: (ok: unknown) => void;
+    fake.answer = () => new Promise((resolve) => { finish = resolve; });
+    await mount([TOOL]);
+    const allow = byTestID('approval-option-allow')[0]!.props.onPress;
+    const terminal = byTestID('approval-option-terminal')[0]!.props.onPress;
+    await act(async () => { allow(); terminal(); });
+    await act(async () => finish({}));
+    await settle();
+    expect(answers()).toEqual([expect.objectContaining({ option: 'allow' })]);
+    expect(toTerminal).not.toHaveBeenCalled();
+    expect(recorded.filter((line) => line.startsWith('answers Approval'))).toEqual(['answers Approval 0a1b2c3d (tool) with option allow']);
   });
 
   describe('"Always allow…"', () => {
@@ -177,6 +195,31 @@ describe('an Approval card', () => {
     expect(toTerminal).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the Pane in the Chat View when "Approve in Terminal" fails, and says why', async () => {
+    fake.answer = () => { throw new HostServerError('invalid', 'bad answer'); };
+    await mount([PLAN]);
+    await press('approval-option-terminal');
+    await settle();
+    expect(texts()).toContain('Not answered: bad answer');
+    expect(toTerminal).not.toHaveBeenCalled();
+  });
+
+  it('shows the Terminal View when Check finds that an unsure "Approve in Terminal" won', async () => {
+    let calls = 0;
+    fake.answer = () => {
+      calls += 1;
+      if (calls <= 2) throw lost();
+      return {};
+    };
+    await mount([PLAN]);
+    await press('approval-option-terminal');
+    await settle();
+    expect(toTerminal).not.toHaveBeenCalled();
+    await press('approval-check');
+    await settle();
+    expect(toTerminal).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the answer again once, with the same Request id, when the Host Server stops before its end', async () => {
     let calls = 0;
     fake.answer = () => {
@@ -229,6 +272,20 @@ describe('an Approval card', () => {
     expect(texts()).toContain('Answered in the Chat View');
   });
 
+  it('lets the user answer again when the Host does not know the Approval, and says so', async () => {
+    fake.answer = () => ({ error: 'unknown' });
+    await mount([TOOL]);
+    await press('approval-option-allow');
+    await settle();
+    expect(has('approval-closed')).toBe(false);
+    expect(texts()).toContain(UNKNOWN_LINE);
+    fake.answer = () => ({});
+    await press('approval-option-allow');
+    await settle();
+    expect(answers()).toHaveLength(2);
+    expect(texts()).not.toContain(UNKNOWN_LINE);
+  });
+
   it('says why when the Host fails the answer, and lets the user answer again', async () => {
     fake.answer = () => { throw new HostServerError('invalid', 'bad answer'); };
     await mount([TOOL]);
@@ -264,6 +321,18 @@ describe('an Approval card', () => {
     expect(answers()).toEqual([{ approval: '1b2c3d4e', option: null, answers: { 0: ['1'] }, text: null, request: expect.any(String) }]);
   });
 
+  it('spins the tapped label of a question until the answer ends', async () => {
+    let finish!: (ok: unknown) => void;
+    fake.answer = () => new Promise((resolve) => { finish = resolve; });
+    await mount([QUESTION]);
+    await press('approval-pick-0-1');
+    expect(spins('approval-pick-0-1')).toBe(true);
+    expect(spins('approval-pick-0-0')).toBe(false);
+    await act(async () => finish({}));
+    await settle();
+    expect(spins('approval-pick-0-1')).toBe(false);
+  });
+
   it('answers "Other…" of a question that takes one answer with its typed text, in `other`', async () => {
     await mount([QUESTION]);
     await press('approval-other-0');
@@ -288,6 +357,20 @@ describe('an Approval card', () => {
     await press('approval-send-answers');
     await settle();
     expect(answers()).toEqual([expect.objectContaining({ answers: { 0: ['2'], 1: ['0', '2'] }, other: { 1: 'Kiwi, gold' } })]);
+  });
+
+  it('spins "Send answers" from its tap until the answer ends', async () => {
+    let finish!: (ok: unknown) => void;
+    fake.answer = () => new Promise((resolve) => { finish = resolve; });
+    await mount([QUESTIONS]);
+    await press('approval-pick-0-2');
+    await press('approval-pick-1-0');
+    await press('approval-send-answers');
+    expect(spins('approval-send-answers')).toBe(true);
+    expect(spins('approval-pick-1-0')).toBe(false);
+    await act(async () => finish({}));
+    await settle();
+    expect(spins('approval-send-answers')).toBe(false);
   });
 
   it('shows an Approval of a kind it does not know read-only, with "Answer in Terminal"', async () => {
