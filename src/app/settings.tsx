@@ -37,6 +37,7 @@ import {
 
 import { HostsSection } from '@/components/hosts-section';
 import { SectionHeader } from '@/components/section-header';
+import { TailscaleSection } from '@/components/tailscale-section';
 import { DARK_THEME_IDS, LIGHT_THEME_IDS, Themes, type Appearance, type ThemeId } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
 import {
@@ -93,6 +94,7 @@ export default function SettingsScreen() {
             environment('editMode', 'active'),
           ]}>
           <HostsSection palette={palette} />
+          <TailscaleSection palette={palette} />
           <Section header={<SectionHeader palette={palette}>Diagnostics</SectionHeader>} modifiers={[listRowBackground(palette.rowSurface)]}>
             <Button label="Logs" systemImage="doc.text" onPress={() => router.push('/logs')} modifiers={[accessibilityLabel('Logs')]} />
           </Section>

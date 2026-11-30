@@ -55,6 +55,13 @@ The host key hash recorded the first time a Host is reached, compared on every
 later Connection to detect a changed key.
 _Avoid_: Host key (which is the key itself, not its hash)
 
+**In-app Tailscale**:
+Muxify's own Tailscale node, signed in under Settings › Tailscale. A Host with
+"Connect over Tailscale" on is reached through it, at its tailnet address or
+MagicDNS name, with no Tailscale VPN on the phone. Nothing else on the phone,
+the Browser Tabs included, goes through it. See ADR 0045.
+_Avoid_: VPN, Tailscale app (for the node in Muxify)
+
 ### Multiplexing
 
 **Session**:
