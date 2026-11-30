@@ -40,8 +40,8 @@
 #      the terminal · Answer in Terminal", and Send stays off; a tap on the line
 #      shows the Terminal View
 #
-# Every check of the card is a snapshot of the screen, polled every 100 ms:
-# the same poll as the baseline's.
+# Every check of the card is a snapshot of the screen, polled with wait_until
+# (e2e/wait.sh): the same poll as the baseline's.
 #
 # MUXIFY_E2E_BASELINE=1 runs the baseline instead, on an app from before the
 # Chat View: ten times, the time from `@muxify_agent_status blocked` to the
@@ -65,6 +65,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
+. "$HERE/wait.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -105,13 +106,25 @@ shot() {
 }
 
 # Writes the whole screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
-snap() {
-  for _ in $(seq 10); do
-    agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null \
-      && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
-    sleep 0.1
-  done
-  return 1
+snap_once() {
+  agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null \
+    && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
+}
+snap() { wait_until 10 "a snapshot of the screen" snap_once; }
+# Where each node of the last snapshot is, one a line.
+layout() {
+  python3 - "$SNAPSHOT" <<'PY' 2>/dev/null
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    print(n.get("label") or n.get("identifier") or "", *(int(r.get(k, 0)) for k in ("x", "y", "width", "height")))
+PY
+}
+# Holds when a new snapshot has every node where the last one had it: the screen stopped moving.
+settled() {
+  local before
+  before=$(layout)
+  snap && [ "$(layout)" = "$before" ]
 }
 # Whether the last snapshot has a node whose identifier (a testID, or an SF Symbol's name) is $1.
 has() {
@@ -165,15 +178,13 @@ import json, sys
 sys.exit(0 if any(sys.argv[2] in str(n.get("label") or "") for n in json.load(open(sys.argv[1]))["data"]["nodes"]) else 1)
 PY
 }
-# Snapshots every 100 ms until the shell test $1 holds, for up to $2 seconds. Prints the ms from $3 (now by default).
+# Snapshots until the shell test $1 holds, for up to $2 seconds. Prints the ms from $3 (now by default).
 poll() {
-  local from=${3:-$(now_ms)} until=$(( $(now_ms) + ${2:-10} * 1000 ))
-  while [ "$(now_ms)" -lt "$until" ]; do
-    if snap && eval "$1"; then echo $(( $(now_ms) - from )); return 0; fi
-    sleep 0.1
-  done
-  return 1
+  local from=${3:-$(now_ms)}
+  wait_until "${2:-10}" "$1" snap_holds "$1" || return 1
+  echo $(( $(now_ms) - from ))
 }
+snap_holds() { snap && eval "$1"; }
 press() { agent-device press "id=\"$1\"" "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/press.log" 2>&1 || { echo "press $1:"; cat "$MUXIFY_E2E_ROOT/press.log"; return 1; }; }
 # Types into the sheet's field. The runner cannot always confirm the text in a field of a sheet, so the step that
 # follows reads the field's value itself.
@@ -191,12 +202,8 @@ hook() {
 }
 # Waits up to $2 seconds for hook $1 to end; then its end time is in $HOOKS/$1.end.
 hook_ends() {
-  local until=$(( $(now_ms) + $2 * 1000 ))
-  while [ "$(now_ms)" -lt "$until" ]; do
-    [ -f "$HOOKS/$1.exit" ] && { echo "$1 end $(cat "$HOOKS/$1.end") exit $(cat "$HOOKS/$1.exit")" >>"$HOOKS/times"; return 0; }
-    sleep 0.02
-  done
-  return 1
+  wait_until "$2" "hook $1 to end" [ -f "$HOOKS/$1.exit" ] || return 1
+  echo "$1 end $(cat "$HOOKS/$1.end") exit $(cat "$HOOKS/$1.exit")" >>"$HOOKS/times"
 }
 hook_out() { cat "$HOOKS/$1.out"; }
 # Whether hook $1 printed the decision $2, as JSON.
@@ -218,10 +225,11 @@ PY
 }
 payload() { python3 -I "$HERE/lib/approval-payload.py" "$1" "$TRANSCRIPT" "$MUXIFY_E2E_ROOT/Ship" "${@:2}"; }
 watched() { ls "$MUXIFY_E2E_ROOT/run/watching" 2>/dev/null | grep -q "^$CONVERSATION_ID\."; }
-until_true() {
-  local n=$(( ${2:-10} * 10 ))
-  for _ in $(seq "$n"); do eval "$1" && return 0; sleep 0.1; done
-  return 1
+# Waits up to $2 seconds (10 by default) for the shell test $1 to hold.
+until_true() { wait_until "${2:-10}" "$1" eval "$1"; }
+# Whether a Host Server of the sandbox runs from the Host CLI that the app installed in the sandbox's ~/.local/bin.
+installed_server() {
+  pgrep -f "($MUXIFY_E2E_ROOT|$(cd "$MUXIFY_E2E_ROOT" && pwd -P))/home/\\.local/bin/muxify'? server" >/dev/null
 }
 
 TRACE_PID=
@@ -235,7 +243,11 @@ trace_start() {
   xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$pid" \
     --time-limit "${2:-10}s" --output "$MUXIFY_E2E_TRACE/$1.trace" >"$MUXIFY_E2E_TRACE/$1.log" 2>&1 &
   TRACE_PID=$!
-  sleep 3
+  wait_until 15 "xctrace to start recording $1" recording || echo "note: xctrace did not start recording $1"
+}
+# Whether xctrace records: its bundle gets a run when the recording starts. An xctrace that ended records nothing more.
+recording() {
+  compgen -G "$MUXIFY_E2E_TRACE/$TRACE_NAME.trace/*.run" >/dev/null || ! kill -0 "$TRACE_PID" 2>/dev/null
 }
 trace_stop() {
   [ -n "$TRACE_PID" ] || return 0
@@ -244,7 +256,7 @@ trace_stop() {
   echo "trace $TRACE_NAME: $(python3 -I "$HERE/lib/trace-summary.py" "$MUXIFY_E2E_TRACE/$TRACE_NAME.trace")"
 }
 
-# The app's Settings for this run: the Board tab, and the Title Sheet's Topics list for the baseline.
+# The app's Settings for this run: the Chat View on (it is off by default), the Board tab, and the Title Sheet's Topics list for the baseline.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -252,6 +264,7 @@ settings = json.load(open(path))
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings.pop("hostScreenTabs", None)
 settings["chooserListPreferences"] = {host["id"]: ["sessions", "windows", "topics"] for host in records["hosts"]}
+settings["chatView"] = True
 json.dump(settings, open(path, "w"))
 PY
 
@@ -269,7 +282,7 @@ agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 if [ "$BASELINE" = 1 ]; then
   echo "== baseline: Status blocked to the mark on Ship's card in the Title Sheet"
   agent-device wait 'id="header-title"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "Ship did not open"
-  sleep 2
+  wait_until 10 "Ship's screen to stop moving" settled || fail "Ship's screen did not stop moving"
   press header-title
   agent-device wait 'label="Close Choose"' 8000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Title Sheet did not open"
   agent-device press 'label="Topics"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -288,7 +301,6 @@ PY
   for run in $(seq 10); do
     tmux set -p -t "$PANE_A" @muxify_agent_status working
     poll '[ "$(ship_mark)" = other ]' 10 >/dev/null || fail "run $run: Ship's card kept the blocked mark"
-    sleep 1
     from=$(now_ms)
     tmux set -p -t "$PANE_A" @muxify_agent_status blocked
     ms=$(poll '[ "$(ship_mark)" = blocked ]' 10 "$from") || fail "run $run: no blocked mark on Ship's card"
@@ -302,8 +314,11 @@ fi
 agent-device wait 'id="chat-view"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "Ship did not open in the Chat View"
 # The app installs the published Host CLI in the sandbox's ~/.local/bin once it connects, and then starts its Host
 # Server again: a hook that waits across that restart loses its watcher, so the steps start after it.
-until_true '[ -x "$MUXIFY_E2E_ROOT/home/.local/bin/muxify" ]' 60 || echo "note: no Host CLI install seen in 60 s"
-sleep 2
+if until_true '[ -x "$MUXIFY_E2E_ROOT/home/.local/bin/muxify" ]' 60; then
+  until_true installed_server 10 || echo "note: no Host Server from the installed Host CLI in 10 s"
+else
+  echo "note: no Host CLI install seen in 60 s"
+fi
 until_true watched 10 || fail "the Chat View holds no presence file of the conversation"
 
 card_up() { has approval-card; }
@@ -351,6 +366,7 @@ done
 shot approval-tool
 press approval-option-always
 poll 'has approval-confirm-always' 3 >/dev/null || fail "Always did not ask for a second tap"
+# absence: one tap on Always does not end the hook in 5 s.
 sleep 5
 [ -f "$HOOKS/always.exit" ] && fail "one tap on Always answered the hook"
 # The arm lasts 4 s: after the wait, a tap arms it again.

@@ -72,6 +72,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
+. "$HERE/wait.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -90,14 +91,11 @@ case "$(tmux display-message -p '#{socket_path}')" in
 esac
 
 # Writes the whole screen's tree to $SNAPSHOT. A snapshot taken while the screen moves can fail, so it tries again.
-snap() {
-  for _ in $(seq 10); do
-    agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null \
-      && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
-    sleep 0.5
-  done
-  return 1
+snap_once() {
+  agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null \
+    && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
 }
+snap() { wait_until 15 "a snapshot of the screen" snap_once; }
 
 # Every text and label on the last snapshot, one a line.
 texts() {
@@ -113,13 +111,23 @@ shows() { snap && texts | grep -qF -- "$1"; }
 exists() { agent-device is exists "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 
 # Waits up to $2 seconds (10 by default) for the shell test $1 to hold.
-until_true() {
-  local n=$(( ${2:-10} * 4 ))
-  for _ in $(seq "$n"); do
-    eval "$1" && return 0
-    sleep 0.25
-  done
-  return 1
+until_true() { wait_until "${2:-10}" "$1" eval "$1"; }
+
+# Where each node of the last snapshot is, one a line.
+layout() {
+  python3 - "$SNAPSHOT" <<'PY' 2>/dev/null
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    print(n.get("label") or n.get("identifier") or "", *(int(r.get(k, 0)) for k in ("x", "y", "width", "height")))
+PY
+}
+# Holds when a new snapshot has every node where the last one had it: a scroll's momentum or an animation ended.
+# It leaves the new snapshot in $SNAPSHOT.
+settled() {
+  local before
+  before=$(layout)
+  snap && [ "$(layout)" = "$before" ]
 }
 
 mac_mark() {
@@ -166,7 +174,11 @@ trace_start() {
   xcrun xctrace record --template 'Time Profiler' --instrument Hangs --device "$DEVICE" --attach "$pid" \
     --time-limit "${2:-12}s" --output "$MUXIFY_E2E_TRACE/$1.trace" >"$MUXIFY_E2E_TRACE/$1.log" 2>&1 &
   TRACE_PID=$!
-  sleep 3
+  wait_until 15 "xctrace to start recording $1" recording || echo "note: xctrace did not start recording $1"
+}
+# Whether xctrace records: its bundle gets a run when the recording starts. An xctrace that ended records nothing more.
+recording() {
+  compgen -G "$MUXIFY_E2E_TRACE/$TRACE_NAME.trace/*.run" >/dev/null || ! kill -0 "$TRACE_PID" 2>/dev/null
 }
 # Waits for the recording to end, and says what the main thread did in it.
 trace_stop() {
@@ -176,8 +188,11 @@ trace_stop() {
   echo "trace $TRACE_NAME: $(python3 -I "$HERE/lib/trace-summary.py" "$MUXIFY_E2E_TRACE/$TRACE_NAME.trace")"
 }
 
-# A one-finger drag: where it starts, how far it goes, how long.
-drag() { agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; sleep 1.5; }
+# A one-finger drag: where it starts, how far it goes, how long. It returns when the screen stops moving.
+drag() {
+  agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  wait_until 10 "the screen to stop moving after a drag" settled
+}
 
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
@@ -203,16 +218,16 @@ import math
 a = math.radians($1)
 print(int($gx + 120 * math.cos(a)), int($gy - 120 * math.sin(a)))")"
   agent-device gesture pan "$gx" "$gy" "$((x - gx))" "$((y - gy))" 2400 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-  sleep 1.5
 }
 
-# The app's Settings for this run: the Board tab, and Chat View in the first slot of the Grip.
+# The app's Settings for this run: the Chat View on (it is off by default), the Board tab, and Chat View in the first slot of the Grip.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
 settings["gripActions"] = ["chat-view", "compose", "options"]
+settings["chatView"] = True
 json.dump(settings, open(path, "w"))
 PY
 
@@ -258,7 +273,7 @@ long_steps() {
     echo "== 9  baseline: a scroll up Long's Scrollback in the Terminal View"
     open_ship Long
     agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Terminal View"
-    sleep 3
+    wait_until 10 "Long's Terminal View to stop moving" settled || fail "Long's Terminal View did not stop moving"
     trace_start page 60
     local pass
     for pass in $(seq 40); do agent-device scroll up 0.7 "${DEVICE_ARGS[@]}" >/dev/null 2>&1; done
@@ -290,8 +305,8 @@ long_steps() {
   trace_start page 60
   kill -CONT $server
   until_true '! exists "id=\"chat-older\""' 15 || fail "the page before Entry 800 did not come"
-  sleep 2
-  snap
+  # The page mounts above the row in view and the list keeps the row's place: measure when nothing moves.
+  wait_until 10 "the list to stop moving after the page" settled || fail "the list did not stop moving after the page came"
   read -r y1 _ <<<"$(row_top "Bash echo LONG-800, 13 B")"
   [ -n "${y0:-}" ] && [ -n "${y1:-}" ] || fail "the row of Entry 800 left the screen when the page came"
   moved=$(( y1 > y0 ? y1 - y0 : y0 - y1 ))
@@ -386,11 +401,12 @@ if [ "$NO_CONVERSATION" = 1 ]; then
   echo "== a Host CLI without conversation"
   open_ship
   agent-device wait 'id="topic-title"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Ship did not attach"
+  agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Terminal View is not there"
+  # absence: no Chat View and no view icon come in the 4 s after the Terminal View shows.
   sleep 4
   exists 'id="chat-view"' && fail "the Chat View shows with no conversation feed"
   exists 'label="Terminal View"' && fail "a Header icon shows with no conversation feed"
   exists 'label="Chat View"' && fail "a Header icon shows with no conversation feed"
-  exists 'role="text-view" editable=true' || fail "the Terminal View is not there"
   echo "ok: Pane A opens in the Terminal View with no icon"
   agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   echo "PASS"
@@ -487,7 +503,7 @@ echo "ok: the Options toggle went to the Terminal View, and the Grip action came
 echo "== 6  Pane Swipe"
 drag 320 400 -220 0
 until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
-sleep 1
+until_true '! exists "id=\"chat-view\"" && exists "role=\"text-view\" editable=true"' 5 || fail "Pane B shows a Chat View"
 exists 'id="chat-view"' && fail "Pane B shows a Chat View"
 exists 'label="Terminal View"' && fail "Pane B has a view icon"
 exists 'label="Chat View"' && fail "Pane B has a view icon"
@@ -515,6 +531,7 @@ exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 agent-device fill 'id="composer-input"' "SUITE-TYPED one" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'pane_got "SUITE-TYPED one"' 5 || fail "Pane A did not get the text with one Enter: $(pane_text)"
+# absence: no second Enter and no second copy of the text reach Pane A in the 1.5 s after the Send.
 sleep 1.5
 pane_got "SUITE-TYPED one" || fail "Pane A got more after the Send: $(pane_text)"
 until_true '! shows "SUITE-TYPED one"' 5 || fail "the Draft keeps the text that tmux confirmed"
@@ -543,6 +560,7 @@ tmux set -p -t "$PANE_A" @muxify_agent_status blocked
 until_true 'shows "Answer the Approval first"' 5 || fail "no 'Answer the Approval first' while the Status is blocked"
 exists 'label="Send" enabled=false' || fail "Send is on while the Status is blocked"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+# absence: the Draft does not reach Pane A in the 2 s after a tap on the Send that is off.
 sleep 2
 pane_got "SUITE-TYPED one" || fail "a Send reached Pane A while the Status is blocked: $(pane_text)"
 shows "SUITE-DRAFT two" || fail "the Draft went while Send was off"
@@ -553,8 +571,11 @@ until_true 'pane_got "SUITE-TYPED one" "SUITE-DRAFT two"' 5 || fail "the kept Dr
 echo "ok: Send is off with 'Answer the Approval first' while blocked, the Draft stays, and it sends after"
 
 agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-sleep 1.5
-snap
+# The keyboard is up, and it and the Composer on it stopped moving.
+keyboard_still() {
+  settled && python3 -c 'import json, sys; sys.exit(not any(n.get("type") == "Keyboard" for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT"
+}
+wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up"
 python3 - "$SNAPSHOT" <<'PY' || fail "the keyboard covers the docked Composer or the last row"
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
