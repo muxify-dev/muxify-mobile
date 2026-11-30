@@ -2,7 +2,7 @@
  * What the Host Server says about one Agent conversation, in the keyed items
  * of a `conversation` subscription, as the phone holds it. The contract is
  * the "Conversation Feed contract" of `.scratch/chat-view/spec.md`; the wire
- * frames are pinned in `src/ssh/__fixtures__/host-server/7-conversation`.
+ * frames are pinned in `src/ssh/__fixtures__/host-server/8-conversation`.
  */
 
 import { array, number, object, string } from '@/topics/json-shape';

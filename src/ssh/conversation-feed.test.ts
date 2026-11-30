@@ -12,7 +12,7 @@ const WITH: Parameters<ReturnType<typeof fakeHostServer>['become']>[0] = { kind:
 const WITHOUT: typeof WITH = { kind: 'live', build: 'muxify 1', protocol: 2 };
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
 
-const frames = protocolFrames('7-conversation');
+const frames = protocolFrames('8-conversation');
 /** The items of the Pane subscription in the pinned frames, up to its Marker. */
 const paneItems = frames.filter((frame) => frame.kind === 'item' && frame.id === 1).slice(0, 7).map((frame) => frame.item);
 

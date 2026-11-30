@@ -2,8 +2,8 @@ import { protocolFrames } from '@/test-support/protocol-frames';
 
 import { parseConversationItem, parseEntries, parseEntry } from './conversation';
 
-const frames = protocolFrames('7-conversation');
-const approvalFrames = protocolFrames('8-approvals');
+const frames = protocolFrames('8-conversation');
+const approvalFrames = protocolFrames('9-approvals');
 
 describe('the pinned conversation frames', () => {
   it('parses every item of every conversation subscription', () => {

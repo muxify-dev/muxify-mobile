@@ -1120,7 +1120,7 @@ The place to prepare a message for a Pane before sending it: multiline text,
 images pasted or chosen from Photos, and files chosen from Files. In the
 Terminal View it is opened from Compose at the top of the Options menu, which
 reads Close composer while it is up. In the Chat View it is docked at the
-bottom, always there, and takes the keyboard when the user taps it (ADR 0044).
+bottom, always there, and takes the keyboard when the user taps it (ADR 0046).
 Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
 Paste, a field that grows to five lines, and a round Send that shows when there
 is something to send. It is one Composer: text started in one view is there in the other. Send
@@ -1129,7 +1129,7 @@ keeps the Draft. In the Chat View, Send is off while an Approval is open, with
 "Answer the Approval first", and the Draft stays. When the Status says
 `blocked` and no Approval card came in 2 s, the line is "The Approval is in the
 terminal · Answer in Terminal", and a tap on it shows the Terminal View. Send
-stays off: the Agent's dialog waits in the terminal (ADR 0045).
+stays off: the Agent's dialog waits in the terminal (ADR 0047).
 _Avoid_: terminal input (which sends keystrokes immediately)
 
 **Draft**:
@@ -1183,7 +1183,7 @@ a Selection, a sheet, the Edge Drawer, and another screen hold input
 themselves, and the rule touches nothing while they do. In the Chat View the
 docked Composer is the active Pane's input, so a physical keyboard types into
 it, and the software keyboard comes up only from a tap on it. A key from any other
-Surface goes to the active Pane. See ADR 0039 and ADR 0044.
+Surface goes to the active Pane. See ADR 0039 and ADR 0046.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 
 **Keyboard Snapshot**:
@@ -1328,9 +1328,9 @@ row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
 
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
-(ADR 0043). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
+(ADR 0045). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
 the view. The user types to the Agent in the docked Composer, which sends
-through the Outbox as every Composer Send does (ADR 0044). The text shows as a
+through the Outbox as every Composer Send does (ADR 0046). The text shows as a
 user bubble when the Agent writes it to its Transcript. No Surface holds the
 keyboard and the Key Row hides; the keyboard comes up from a tap on the
 Composer, and a hardware key without ⌘ types into it. The Keyboard Intent
@@ -1381,7 +1381,7 @@ When the user answers in the terminal first, the card goes. A refusal of an
 Approval that already closed is not a failure: the card says "Answered in the
 terminal" or "Answered in the Chat View" and goes. When Esc in the terminal
 ends the turn, the Host closes the Approval `by: interrupt`: the card goes, and
-the chat shows the "aborted" marker. See ADR 0045.
+the chat shows the "aborted" marker. See ADR 0047.
 _Avoid_: permission prompt, dialog (the Agent's own, in the terminal), modal
 
 **Approval bar**:

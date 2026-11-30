@@ -237,7 +237,7 @@ describe('the Host Server link', () => {
 
     it('is live with conversation on the pinned conversation hello, and the phone declares it', async () => {
       const { server, channel, logged, answer } = setup();
-      await answer(`${readFileSync(join(__dirname, '__fixtures__', 'host-server', '7-conversation', 'frames.jsonl'), 'utf8').split('\n')[0]}\n`);
+      await answer(`${readFileSync(join(__dirname, '__fixtures__', 'host-server', '8-conversation', 'frames.jsonl'), 'utf8').split('\n')[0]}\n`);
 
       expect(channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['conversation']) } });
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 2, goTo: true, conversation: true });
@@ -246,7 +246,7 @@ describe('the Host Server link', () => {
 
     it('declares approvals, which the pinned Approval hello of the phone carries, so the Host sends Approvals and takes answers', async () => {
       const { channel, answer } = setup();
-      const frames = readFileSync(join(__dirname, '__fixtures__', 'host-server', '8-approvals', 'frames.jsonl'), 'utf8').split('\n');
+      const frames = readFileSync(join(__dirname, '__fixtures__', 'host-server', '9-approvals', 'frames.jsonl'), 'utf8').split('\n');
       await answer(`${frames[0]}\n`);
 
       const pinned = JSON.parse(frames[1]!) as { hello: { capabilities: string[] } };

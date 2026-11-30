@@ -4,7 +4,7 @@ Status: done (Gleb accepted the Chat View with the docked Composer and its iOS m
 Blocked by: 01, desktop 01 Entry fields in decoders, desktop 02 Extensions record the Transcript path, desktop 03 Conversation Feed capability
 Review: **Gleb reviews before merge.** It changes the Terminal Screen's interaction (spec, interaction choices 1 to 5).
 
-Spec: `../spec.md`. Decisions: mobile ADR 0043, 0039, 0041, 0042, 0010; proposal section 8.
+Spec: `../spec.md`. Decisions: mobile ADR 0045, 0039, 0041, 0042, 0010; proposal section 8.
 
 ## Depends on
 
@@ -22,12 +22,12 @@ The app has no markdown library. Do not pick one blind.
   - B: a JavaScript parser that draws React Native `Text` and `View`, for example `marked`'s lexer with our own small renderer, or `react-native-marked`.
   If the v57 docs or the Expo directory show a better fit, swap one of these and say why.
 - [ ] Compare them on: builds and runs on React Native 0.86 in a Release build; main-thread hang and JS time to mount 200 rows (the perf probe below); text selection and link taps; dark and light Themes; Dynamic Type; size added to the app; how active the project is.
-- [ ] Write the result as a short table in this file's `## Comments`, pick one, and record the pick in ADR 0043's Consequences. Delete the prototype branch.
+- [ ] Write the result as a short table in this file's `## Comments`, pick one, and record the pick in ADR 0045's Consequences. Delete the prototype branch.
 
 ## Files it edits
 
 - [ ] `package.json`, `pnpm-lock.yaml`: the library from step 0.
-- [ ] New `src/chat/chat-view-choice.ts`: the per-Pane choice in memory, keyed by Host id and Pane id. A Pane with no choice opens in the Chat View when its feed's `head` shows an Agent, and in the Terminal View when it does not. The choice lives for the process only (ADR 0043).
+- [ ] New `src/chat/chat-view-choice.ts`: the per-Pane choice in memory, keyed by Host id and Pane id. A Pane with no choice opens in the Chat View when its feed's `head` shows an Agent, and in the Terminal View when it does not. The choice lives for the process only (ADR 0045).
 - [ ] New `src/hooks/use-conversation.ts`: runs `followConversation` from 01 for the active Pane while the Terminal Screen has focus and the Chat View shows it. It gives the store's state to the screen.
 - [ ] New `src/components/chat-view.tsx`: the view in `surfaceArea`. The Screen Frame first (ADR 0041): the Header is already there, and the content area shows a progress line until the first `head`. An inverted `FlatList`, so the newest row is at the bottom. Its first render mounts one screenful (`SCREENFUL` from `src/hooks/use-row-budget.ts`) and each later batch `ROWS_PER_FRAME`. It follows the bottom while the user is at the bottom. Scrolled up, a "↓ N new" pill in the place and look of the Scrollback's Jump to latest (`ScrollBackIndicator` in `src/app/terminal.tsx`). The scroll place is kept per Pane in memory. A horizontal drag is the Pane Swipe, through `src/hooks/use-pane-swipe.ts` with the same thresholds. On iPad the rows sit in a centred reading column, and the Edge Drawer works as today.
 - [ ] New `src/components/chat-rows.tsx`: user text as a bubble; assistant text as markdown (`src/components/chat-markdown.tsx`); one row per tool call with its result, closed by default, with the tool name, a one-line summary of the input, and the result size; a tap opens the row. A marker as a thin line ("context compacted", "resumed", "aborted", "API error"). An "Image" chip per placeholder. A sub-agent call as a thread row (it opens nothing until 03). The Status row last (interaction choice 5).
@@ -39,18 +39,18 @@ The app has no markdown library. Do not pick one blind.
 - [ ] `src/tmux/attach.ts`: `visitShownPanes` reads only the active Pane while the Chat View shows it (interaction choice 1). It needs the screen to tell the Attach which view shows. A Pane shown in the Chat View is a visit, so `mark_read {panes}` goes out as today.
 - [ ] New `e2e/chat-view.sh` and new `e2e/lib/transcript.sh`.
 - [ ] `CONTEXT.md`: Chat View, Terminal View, the Header icon in Header and Options, the Grip action, the Keyboard Shortcut, Unread on visit in the Chat View. Merge the glossary fragment's terms (Agent, Status, Transcript, Entry, Chat View, Terminal View, Conversation Feed) into `CONTEXT.md`.
-- [ ] `docs/adr/0043-*.md`: Consequences for the library pick and for interaction choices 1 to 5.
+- [ ] `docs/adr/0045-*.md`: Consequences for the library pick and for interaction choices 1 to 5.
 - [ ] Unit tests next to each file.
 
 ## The docked Composer (Gleb's review: "changes needed")
 
-Gleb: "i should just have an input and chat in the chat mode all the way". The Composer is docked at the bottom of the Chat View (ADR 0044). It changes interaction choice 2.
+Gleb: "i should just have an input and chat in the chat mode all the way". The Composer is docked at the bottom of the Chat View (ADR 0046). It changes interaction choice 2.
 
 - [x] `src/composer/composer-panel.tsx`: a `docked` mode (a lower text field, no keyboard when it mounts, the keyboard back after a Send) and a `sendOff` reason that turns Send off and shows the reason. The same component and the same Draft store as the Composer of the Terminal View.
 - [x] `src/app/terminal.tsx`: the Composer shows while the Chat View shows, in its place between the content area and the Key Row, so the keyboard clearance keeps it and the chat's last row above the keyboard. Compose and the Keyboard item act on the docked Composer. Its Send goes through the Outbox, as every Composer Send does.
 - [x] New `src/chat/send-off.ts`: `sendOffReason`, the one rule for "Answer the Approval first": an open Approval in the feed, or the `head` Status `blocked`. Issues 04 and 05 extend it there.
 - [x] `src/domain/keyboard.ts`: a `composer` target. In the Chat View a hardware keyboard types into the docked Composer; the software keyboard comes only from a tap on it.
-- [x] `docs/adr/0044-the-chat-view-docks-the-composer.md`, `CONTEXT.md` (Composer, Keyboard Intent, Chat View), the spec.
+- [x] `docs/adr/0046-the-chat-view-docks-the-composer.md`, `CONTEXT.md` (Composer, Keyboard Intent, Chat View), the spec.
 
 ### Verification
 

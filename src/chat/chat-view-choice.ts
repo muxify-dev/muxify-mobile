@@ -10,7 +10,7 @@ export interface ChatViewChoices {
   /**
    * The view the Pane shows. Its own choice when the user made one. With none,
    * the Chat View for a Pane where an Agent runs, and the Terminal View for
-   * any other (ADR 0043).
+   * any other (ADR 0045).
    */
   viewOf(hostId: string, paneId: string, hasAgent: boolean): PaneView;
   choose(hostId: string, paneId: string, view: PaneView): void;
@@ -20,7 +20,7 @@ export interface ChatViewChoices {
 
 /**
  * The user's choice of view for each Pane, kept in memory for the process and
- * never saved (ADR 0043). A choice belongs to one Host and one Pane: tmux
+ * never saved (ADR 0045). A choice belongs to one Host and one Pane: tmux
  * numbers Panes per server, so the Host id is part of the key.
  */
 export function createChatViewChoices(): ChatViewChoices {

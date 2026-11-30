@@ -34,7 +34,7 @@ jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View:
 const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444', blue: '#0af' } as TerminalPalette;
 
 /** The Approvals of the pinned frames, in their order: a tool, a question, a plan, and two questions. */
-const pinned = protocolFrames('8-approvals')
+const pinned = protocolFrames('9-approvals')
   .filter((frame) => frame.kind === 'item' && 'approval' in frame.item)
   .map((frame) => (parseConversationItem(frame.item) as { approval: Approval }).approval);
 const [TOOL, QUESTION, PLAN, QUESTIONS, CODEX_TOOL, CODEX_QUESTION] = pinned as [Approval, Approval, Approval, Approval, Approval, Approval];

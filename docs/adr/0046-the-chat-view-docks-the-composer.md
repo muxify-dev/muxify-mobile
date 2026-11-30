@@ -1,6 +1,6 @@
 # The Chat View docks the Composer
 
-Decided on 2026-11-29, in Gleb's review of mobile issue 02. It changes interaction choice 2 of [ADR 0043](0043-the-chat-view-takes-the-surfaces-place-and-a-header-icon-switches-it.md), "No keyboard in the Chat View".
+Decided on 2026-11-29, in Gleb's review of mobile issue 02. It changes interaction choice 2 of [ADR 0045](0045-the-chat-view-takes-the-surfaces-place-and-a-header-icon-switches-it.md), "No keyboard in the Chat View".
 
 The first build of the Chat View was read only. To answer the Agent, the user switched to the Terminal View. Gleb said that a chat is where he types: "I should just have an input and chat in the chat mode all the way". A native text field gives what the terminal cannot, such as autocomplete and dictation. He called it "a compose mode on steroids".
 

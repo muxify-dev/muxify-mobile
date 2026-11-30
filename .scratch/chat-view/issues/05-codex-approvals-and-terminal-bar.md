@@ -4,7 +4,7 @@ Status: built; the real Codex check waits for Gleb (see Outcome)
 Blocked by: 04, desktop 09 Codex Approvals
 Review: **Gleb reviews before merge.** It adds a bar over the Terminal View and answers that hold a Codex terminal (proposal D11).
 
-Spec: `../spec.md`. Decisions: desktop ADR 0107 (Codex), proposal D11 and section 7b; mobile ADR 0043 (the bar's words). Contract: the Codex column of the Approval table, `terminal: blocked`, `approval_closed by: interrupt`. Contract problem 3 touches this PR.
+Spec: `../spec.md`. Decisions: desktop ADR 0107 (Codex), proposal D11 and section 7b; mobile ADR 0045 (the bar's words). Contract: the Codex column of the Approval table, `terminal: blocked`, `approval_closed by: interrupt`. Contract problem 3 touches this PR.
 
 ## Depends on
 

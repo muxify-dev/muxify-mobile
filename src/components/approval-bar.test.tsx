@@ -25,7 +25,7 @@ jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => true }));
 
 /** The pinned Approvals: Claude Code's tool, question, plan and questions, then Codex's tool and question. */
-const pinned = protocolFrames('8-approvals')
+const pinned = protocolFrames('9-approvals')
   .filter((frame) => frame.kind === 'item' && 'approval' in frame.item)
   .map((frame) => (parseConversationItem(frame.item) as { approval: Approval }).approval);
 const CLAUDE_TOOL = pinned[0]!;
