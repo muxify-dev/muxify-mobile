@@ -1,6 +1,6 @@
 # 04 Claude Code Approval cards and `answer`
 
-Status: ready
+Status: done (Gleb accepted on 2026-11-30, with the card at the bottom of the chat, a tap that acts at once while the keyboard is up, and the Composer's link to the terminal when no card comes)
 Blocked by: 02, desktop 06 Approval rendezvous design, desktop 07 Claude Code tool Approvals, desktop 08 Claude Code question and plan Approvals
 Review: **Gleb reviews before merge.** It adds answers from the phone that change what the Agent does (spec, interaction choices 7, 8 and 9).
 
@@ -15,7 +15,7 @@ Spec: `../spec.md`. Decisions: desktop ADR 0107, proposal D5, D10 and section 7b
 ## Files it edits
 
 - [x] `src/chat/conversation.ts`: parse `approval {id, kind, title, body, call, options, terminal}` and `approval_closed {id, by}`. An unknown `kind` shows the card read-only with "Answer in Terminal". (Also `effects`, `description`, `questions` and `Question.other` of contract v2; 3fc3737.)
-- [ ] `src/chat/conversation-store.ts`: open Approvals by id; `approval_closed` removes one; the list in `head` (problem 2) drops the ones not in it. The store links an Approval to its tool row by `call`. (Done except the last sentence: the card is at the bottom over the Status row, not under its tool row. See the Outcome.)
+- [x] `src/chat/conversation-store.ts`: open Approvals by id; `approval_closed` removes one; the list in `head` (problem 2) drops the ones not in it. The store links an Approval to its tool row by `call`. (Done except the last sentence: the card is at the bottom over the Status row, not under its tool row. See the Outcome.) Gleb chose the bottom place on 2026-11-30, so the card does not link to its tool row.
 - [x] New `src/chat/answer.ts`: `answer {approval, option, text, request}` as a Host Write with a Request id, through `src/domain/host-write.ts` and `src/hooks/use-host-write.ts`, as `src/topics/host-write-request.ts` sends `environment` writes. A write that the Connections send again uses the same Request id (ADR 0021). A refusal for a closed Approval is not a failure: the card says "Answered in the terminal" (or "in the Chat View" for `by: chat`) and goes when `approval_closed` comes.
 - [x] New `src/components/approval-card.tsx`: the card at the bottom of the chat, under the tool row it belongs to, and pinned above the Status row while it is open. It shows the kind (tool, question, plan), the title, the body (for a plan, the plan as markdown; for a tool, the command or the path), and one button per option. A tapped option shows its own `isPending` from the tap's render (ADR 0040). The other options are off until the answer ends. "Always…" needs a second tap within 4 s (interaction choice 7). An option that takes text opens the answer sheet (choice 8). The option `terminal` ("Approve in Terminal", "Answer in Terminal") sends the answer, then shows the Terminal View, where the dialog is (choice 9). With `terminal: live`, the card says "You can also answer in the terminal".
 - [x] New `src/components/answer-text-sheet.tsx`: one text field and Send. The text never goes to the Log or the Draft store.
