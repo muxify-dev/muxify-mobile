@@ -1337,6 +1337,47 @@ mounted under it, so the switch back is at once. The Cover draws over it as over
 the Surfaces.
 _Avoid_: Read Mode, conversation mode, chat mode
 
+**Approval card**:
+A card at the bottom of the Chat View, over the Status row, for each Approval
+the Agent waits on: a tool to run, a question, or a plan. It shows the kind,
+the title the Host gives, the body (the command, or the plan as markdown in a
+box of at most 40% of the screen that scrolls inside), and one button per
+option the Host sends, in its order, with no code per Agent. The phone shows
+Approvals only while the Chat View shows the Pane: in the Terminal View, the
+Agent's own dialog asks. When one comes, the Chat View scrolls to it if the
+user is at the bottom; scrolled up, a pill "Approval waiting ↓" shows, and
+VoiceOver says "Approval waiting" and its title once. An Approval of a kind the phone does
+not know is read-only, with "Answer in Terminal".
+
+An answer goes to the Host as a Host Write with a Request id, so the
+Connections send it again with the same id after a break. The tapped option
+spins, and the others are off until the answer ends. Its answers:
+
+- **Allow once**, **Deny…** and the plan's **Change the plan…**: one tap. An
+  option that takes text opens the Answer sheet first.
+- **Always allow…**: a second tap within 4 s, as "Tap again: Always allow".
+  Under the options, the card lists what it changes, such as "Allow edits
+  without asking for this session".
+- **Questions**: each option shows its description under its label. One
+  question that takes one answer is answered by the tap. Several questions, or
+  one that takes several, wait for "Send answers". "Other…" shows only when
+  the question takes a typed answer, and opens the Answer sheet. A question
+  that takes several can have picks and a typed answer together.
+- **… in Terminal**: sends the answer and then shows the Terminal View, where
+  the Agent's dialog is.
+
+When the user answers in the terminal first, the card goes. A refusal of an
+Approval that already closed is not a failure: the card says "Answered in the
+terminal" or "Answered in the Chat View" and goes. See ADR 0045.
+_Avoid_: permission prompt, dialog (the Agent's own, in the terminal), modal
+
+**Answer sheet**:
+The sheet of an answer that takes text: one field and the option's word as
+Send, such as "Deny". It is not the Composer: its text goes to the Approval's
+hook, never into the Pane, the Draft or the Log. While it is open, a hardware
+keyboard types into it. Send is off while a required text is empty.
+_Avoid_: reply box, text prompt
+
 **Thread Screen**:
 A pushed screen with a sub-agent's own conversation in a Chat View, opened from
 its thread row. It follows the sub-agent's conversation by its id, not a Pane,
