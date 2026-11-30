@@ -70,6 +70,10 @@ export interface ApprovalOption {
   confirm: boolean;
   /** Hands the Approval to the terminal. */
   toTerminal: boolean;
+  /** What the option changes past this Approval, one plain line for each change. A line can hold markdown code spans. */
+  effects: string[];
+  /** What the option means, in the Agent's words, or null for none. */
+  description: string | null;
 }
 
 export interface ApprovalQuestion {
@@ -82,7 +86,8 @@ export interface ApprovalQuestion {
 
 export interface Approval {
   id: string;
-  kind: ApprovalKind;
+  /** Null for a kind this phone does not know: its card is read-only and sends the user to the terminal. */
+  kind: ApprovalKind | null;
   title: string;
   body: string;
   call: string | null;
@@ -194,6 +199,8 @@ function parseOption(value: unknown, at: string): ApprovalOption {
     takesText: bool(option.takes_text, `${at}.takes_text`),
     confirm: bool(option.confirm, `${at}.confirm`),
     toTerminal: bool(option.to_terminal, `${at}.to_terminal`),
+    effects: option.effects === undefined ? [] : array(option.effects, `${at}.effects`).map((line, i) => string(line, `${at}.effects[${i}]`)),
+    description: optionalString(option.description, `${at}.description`) || null,
   };
 }
 
@@ -201,13 +208,9 @@ function parseOptions(value: unknown, at: string): ApprovalOption[] {
   return array(value, at).map((option, i) => parseOption(option, `${at}[${i}]`));
 }
 
-function parseApproval(value: unknown): Approval | null {
+function parseApproval(value: unknown): Approval {
   const approval = object(value, 'approval');
-  const kind = oneOf(APPROVAL_KINDS, approval.kind);
-  if (kind === null) {
-    string(approval.kind, 'approval.kind');
-    return null;
-  }
+  const kind = oneOf(APPROVAL_KINDS, string(approval.kind, 'approval.kind'));
   const terminal = string(approval.terminal, 'approval.terminal');
   return {
     id: string(approval.id, 'approval.id'),
@@ -234,9 +237,10 @@ function parseApproval(value: unknown): Approval | null {
 
 /**
  * Parses one `item` once, at the boundary. Throws with the path of the first
- * wrong field of a known item. An item, role, marker kind or Approval kind
- * that this phone does not know gives null and never throws, because a newer
- * Host may send one.
+ * wrong field of a known item. An item, role or marker kind that this phone
+ * does not know gives null and never throws, because a newer Host may send
+ * one. An Approval of a kind it does not know still comes, with `kind` null:
+ * the Agent waits for it, so its card says to answer in the terminal.
  */
 export function parseConversationItem(json: unknown): ConversationItem | null {
   const item = object(json, 'item');
@@ -249,10 +253,7 @@ export function parseConversationItem(json: unknown): ConversationItem | null {
     const marker = parseMarker(item.marker);
     return marker && { kind: 'marker', marker };
   }
-  if ('approval' in item) {
-    const approval = parseApproval(item.approval);
-    return approval && { kind: 'approval', approval };
-  }
+  if ('approval' in item) return { kind: 'approval', approval: parseApproval(item.approval) };
   if ('approval_closed' in item) {
     const closed = object(item.approval_closed, 'approval_closed');
     return { kind: 'approval_closed', id: string(closed.id, 'approval_closed.id'), by: oneOf(CLOSED_BY, closed.by) };
