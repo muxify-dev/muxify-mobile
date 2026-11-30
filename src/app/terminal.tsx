@@ -305,8 +305,11 @@ export default function TerminalScreen() {
   /** The Composer shows: opened from Options, or docked under the Chat View, where it is always there. */
   const composerShown = composerOpen || chatShown;
   const sheetOpen = picker.open || chooser.sheet.isPresented || optionsOpen;
+  // An Approval card's answer sheet is input too: a physical key types the answer there, never into the Composer.
+  const [answerSheets, setAnswerSheets] = useState(0);
+  const onAnswerSheet = useCallback((open: boolean) => setAnswerSheets((count) => count + (open ? 1 : -1)), []);
   /** The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches. */
-  const otherInput = selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused;
+  const otherInput = selecting || sheetOpen || answerSheets > 0 || chooser.drawer.open || fanOpen || !screenFocused;
   /** Input is not the active Pane's: the Composer, the Chat View or any other input has it. */
   const inputElsewhere = composerOpen || otherInput || chatShown;
   /**
@@ -1303,7 +1306,8 @@ export default function TerminalScreen() {
       const [host, pane] = (chatLayerKey ?? '').split('\u0000');
       if (host && pane) chatViewChoices.choose(host, pane, 'terminal');
     },
-  }), [answers, chatLayerKey]);
+    onSheet: onAnswerSheet,
+  }), [answers, chatLayerKey, onAnswerSheet]);
   // VoiceOver says each new Approval of the Pane once, in whichever view shows.
   const announced = useRef(new Set<string>());
   const openApprovals = feed?.conversation.approvals;

@@ -46,13 +46,14 @@ const state = (approvals: Approval[]): ConversationState => ({
 let renderer: ReactTestRenderer;
 let fake: ReturnType<typeof fakeHostServer>;
 let toTerminal: jest.Mock;
+let onSheet: jest.Mock;
 /** Each `answer` request as the Host Server got it. */
 const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
 
 /** The Chat View with the answers of the Terminal Screen, on a fake Host Server. */
 function Screen({ approvals }: { approvals: Approval[] }) {
   const answers = useApprovalAnswers('host', fake);
-  const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal }), [answers]);
+  const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
   return (
     <ChatView
       scrollKey="k" conversation={state(approvals)} statusSince={SINCE} palette={palette} appearance="dark"
@@ -79,6 +80,7 @@ beforeEach(() => {
   fake = fakeHostServer();
   fake.answer = () => ({});
   toTerminal = jest.fn();
+  onSheet = jest.fn();
 });
 afterEach(() => act(async () => renderer?.unmount()));
 
@@ -140,11 +142,14 @@ describe('an Approval card', () => {
     await mount([SECRET_TOOL]);
     await press('approval-option-deny');
     expect(sheet().props.ask).toMatchObject({ send: 'Deny', required: false });
+    // The Terminal Screen hears the sheet, so a hardware keyboard types into it and not into the docked Composer.
+    expect(onSheet.mock.calls).toEqual([[true]]);
     await type(SENTINEL);
     await press('approval-text-send');
     await settle();
     expect(answers()).toEqual([expect.objectContaining({ option: 'deny', text: SENTINEL })]);
     expect(renderer.root.findAllByType(AnswerTextSheet)).toHaveLength(0);
+    expect(onSheet.mock.calls).toEqual([[true], [false]]);
   });
 
   it('keeps Send of "Change the plan…" off while the text is empty or only spaces', async () => {

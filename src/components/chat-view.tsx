@@ -58,7 +58,7 @@ export interface ChatViewProps {
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
   running?: boolean;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View. Null on a thread screen, which shows no cards. */
-  approvals?: { answers: ApprovalAnswers; onToTerminal: () => void } | null;
+  approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
 }
 
 /**
@@ -184,7 +184,7 @@ export function ChatView({
         ListHeaderComponent={
           <>
             {approvals === null ? null : conversation.approvals.map((approval) => (
-              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} palette={palette} />
+              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
             ))}
             {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
           </>

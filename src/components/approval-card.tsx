@@ -39,17 +39,25 @@ const bare = (label: string) => label.replace(/…$/, '');
  * option spins from the tap's render, and the others are off until the answer
  * ends. A card of a kind this phone does not know is read-only.
  */
-export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, palette }: {
+export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, palette }: {
   approval: Approval;
   answers: ApprovalAnswers;
   /** Shows the Pane's Terminal View. */
   onToTerminal: () => void;
+  /** Hears the answer sheet open and close: while it is open, a hardware keyboard types into it, not the Composer. */
+  onSheet: (open: boolean) => void;
   palette: TerminalPalette;
 }) {
   const state = answers.of(approval.id);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [picks, setPicks] = useState<QuestionPicks>(NO_PICKS);
+  const sheetOpen = writing !== null;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    onSheet(true);
+    return () => onSheet(false);
+  }, [sheetOpen, onSheet]);
   useEffect(() => {
     if (confirming === null) return;
     const timer = setTimeout(() => setConfirming(null), CONFIRM_MS);
