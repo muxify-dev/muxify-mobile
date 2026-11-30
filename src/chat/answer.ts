@@ -64,14 +64,15 @@ const UNKNOWN_LINE = 'Not answered: the Host does not have this Approval now. Tr
  * Where the answer of one card stands. `open`: nothing sent, or the last send
  * failed and the user may answer again. `sending`: an answer runs, and every
  * control is off. `won`: the Host took it, and the card waits for its
- * `approval_closed`. `closed`: the Host refused it because the Approval had
+ * `approval_closed`; `option` is the option it picked, or null for answers to
+ * questions. `closed`: the Host refused it because the Approval had
  * closed, and the card says where. `unsure`: the phone cannot know whether it
  * reached the Host, and the card offers Check (ADR 0020).
  */
 export type CardAnswer =
   | { kind: 'open'; failure: string | null }
   | { kind: 'sending'; write: HostWrite }
-  | { kind: 'won' }
+  | { kind: 'won'; option: string | null }
   | { kind: 'closed'; line: string }
   | { kind: 'unsure'; write: HostWrite };
 
@@ -166,7 +167,7 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
     const held = sent.current.get(id);
     if (write.kind === 'running') return { kind: 'sending', write };
     if (write.kind === 'unsure') return { kind: 'unsure', write };
-    if (held?.outcome?.kind === 'won') return { kind: 'won' };
+    if (held?.outcome?.kind === 'won') return { kind: 'won', option: held.pick.kind === 'option' ? held.pick.option : null };
     if (held?.outcome?.kind === 'closed') return { kind: 'closed', line: closedLine(held.outcome.refusal) };
     return { kind: 'open', failure: write.kind === 'failed' ? write.reason : null };
     // `version` counts the ends kept in `sent`, so a new end makes a new reader.

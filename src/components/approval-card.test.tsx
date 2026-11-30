@@ -4,7 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { useApprovalAnswers } from '@/chat/answer';
 import { parseConversationItem, type Approval } from '@/chat/conversation';
-import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
+import { emptyConversation, reduceConversation, type ConversationState } from '@/chat/conversation-store';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { HostServerError } from '@/ssh/host-server-channel';
 import { fakeHostServer, lost } from '@/test-support/fake-host-server';
@@ -37,7 +37,7 @@ const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#4
 const pinned = protocolFrames('8-approvals')
   .filter((frame) => frame.kind === 'item' && 'approval' in frame.item)
   .map((frame) => (parseConversationItem(frame.item) as { approval: Approval }).approval);
-const [TOOL, QUESTION, PLAN, QUESTIONS] = pinned as [Approval, Approval, Approval, Approval];
+const [TOOL, QUESTION, PLAN, QUESTIONS, CODEX_TOOL, CODEX_QUESTION] = pinned as [Approval, Approval, Approval, Approval, Approval, Approval];
 /** The tool Approval with the sentinel in each text that must stay out of the Log. */
 const SECRET_TOOL: Approval = { ...TOOL, title: `Allow Bash: ${SENTINEL}?`, body: `rm ${SENTINEL}` };
 
@@ -53,12 +53,12 @@ let onSheet: jest.Mock;
 const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
 
 /** The Chat View with the answers of the Terminal Screen, on a fake Host Server. */
-function Screen({ approvals }: { approvals: Approval[] }) {
+function Screen({ approvals, conversation = state(approvals) }: { approvals: Approval[]; conversation?: ConversationState }) {
   const answers = useApprovalAnswers('host', fake);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
   return (
     <ChatView
-      scrollKey="k" conversation={state(approvals)} statusSince={SINCE} palette={palette} appearance="dark"
+      scrollKey="k" conversation={conversation} statusSince={SINCE} palette={palette} appearance="dark"
       swipe={null} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}} approvals={props}
     />
   );
@@ -401,5 +401,59 @@ describe('an Approval card', () => {
     expect(recorded.join('\n')).not.toContain(SENTINEL);
     expect(recorded).toContain('answers Approval 0a1b2c3d (tool) with option deny');
     expect(recorded).toContain('answer to Approval 0a1b2c3d: taken');
+  });
+});
+
+describe('a Codex Approval card', () => {
+  const optionLabels = () => renderer.root.findAll((node) => /^approval-(option|pick|other|send)/.test(String(node.props.testID)) && typeof node.type !== 'string' && node.props.onPress && node.props.accessibilityLabel)
+    .map((node) => node.props.accessibilityLabel);
+
+  it('draws "Allow" and "Deny…" from its options, and says the terminal waits for the answer', async () => {
+    await mount([CODEX_TOOL]);
+    expect(optionLabels()).toEqual(['Allow', 'Deny…', 'Answer in Terminal']);
+    expect(texts()).toEqual(expect.arrayContaining(['Run `touch x`?', 'Make the file x', 'The terminal waits for this answer']));
+    expect(texts()).not.toContain('You can also answer in the terminal');
+    await press('approval-option-allow');
+    await settle();
+    expect(answers()).toEqual([{ approval: '4e5f6a7b', option: 'allow', answers: null, text: null, request: expect.any(String) }]);
+  });
+
+  it('shows a Codex question read-only: its question and choices as words, and no answer but "Answer in Terminal"', async () => {
+    await mount([CODEX_QUESTION]);
+    expect(optionLabels()).toEqual(['Answer in Terminal']);
+    expect(texts()).toEqual(expect.arrayContaining(['Codex asks', 'Which colour?\n• Red: Choose red.\n• Blue: Choose blue.']));
+    expect(texts()).not.toContain('You can also answer in the terminal');
+    expect(texts()).not.toContain('The terminal waits for this answer');
+  });
+
+  it('gives a Codex question to the terminal once, and while it stays open a second tap only shows the Terminal View', async () => {
+    await mount([CODEX_QUESTION]);
+    await press('approval-option-terminal');
+    await settle();
+    expect(answers()).toEqual([expect.objectContaining({ approval: 'question-call_9Kd4Rp2S', option: 'terminal' })]);
+    expect(toTerminal).toHaveBeenCalledTimes(1);
+    expect(texts()).toContain('The terminal has this Approval now. Answer it there.');
+    expect(byTestID('approval-option-terminal')[0]!.props.disabled).toBe(false);
+    await press('approval-option-terminal');
+    await settle();
+    expect(answers()).toHaveLength(1);
+    expect(toTerminal).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes at approval_closed by interrupt, and the chat shows the aborted marker that the feed sends', async () => {
+    const prompt = { index: 0, at: null, role: 'user', tool: null, text: 'Make the file x', call: null, thread: null, clipped: null, meta: null, turn: 1 } as const;
+    const open = [
+      { kind: 'entry', entry: prompt } as const,
+      { kind: 'approval', approval: CODEX_TOOL } as const,
+    ].reduce(reduceConversation, state([]));
+    await act(async () => { renderer = create(<Screen approvals={[]} conversation={open} />); });
+    expect(has('approval-card')).toBe(true);
+    const closed = [
+      { kind: 'approval_closed', id: CODEX_TOOL.id, by: 'interrupt' } as const,
+      { kind: 'marker', marker: { before: 1, kind: 'aborted' } } as const,
+    ].reduce(reduceConversation, open);
+    await act(async () => { renderer.update(<Screen approvals={[]} conversation={closed} />); });
+    expect(has('approval-card')).toBe(false);
+    expect(texts()).toContain('aborted');
   });
 });

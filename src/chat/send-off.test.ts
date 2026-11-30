@@ -25,6 +25,14 @@ describe('approvalPlace', () => {
     expect(approvalPlace(state({ status: 'blocked', approvals: [card] }), true)).toBe('card');
     expect(approvalPlace(state({ status: 'working', approvals: [card] }), false)).toBe('card');
   });
+
+  it('puts a Codex Approval on its card, also a read-only question, and has none once an interrupt closed it', () => {
+    const codex = (over: Partial<ConversationState>) => state({ agent: 'codex', status: 'blocked', ...over });
+    expect(approvalPlace(codex({ approvals: [{ ...card, terminal: 'blocked' }] }), true)).toBe('card');
+    expect(approvalPlace(codex({ approvals: [{ ...card, kind: 'question', terminal: 'live' }] }), true)).toBe('card');
+    // Esc in the Codex terminal ends the turn: the feed closes the card by interrupt, and the Status is no longer blocked.
+    expect(approvalPlace(codex({ status: 'done', approvals: [] }), true)).toBe('none');
+  });
 });
 
 describe('sendOffFor', () => {

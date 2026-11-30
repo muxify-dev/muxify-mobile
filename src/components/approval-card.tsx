@@ -68,11 +68,18 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   }, [confirming]);
 
   const off = state.kind !== 'open';
+  // A won "… in Terminal" can leave the Approval open, as a Codex question stays open until the terminal answers it.
+  // Its option then shows the Terminal View again, with no second answer.
+  const handed = state.kind === 'won' && approval.options.some((option) => option.id === state.option && option.toTerminal);
   const send = (control: string, pick: AnswerPick, toTerminal = false) => {
     if (answers.answer(approval, pick, toTerminal ? onToTerminal : undefined)) setSentBy(control);
   };
   const spins = (control: string) => state.kind === 'sending' && sentBy === control;
   const pick = (option: ApprovalOption) => {
+    if (handed && option.toTerminal) {
+      onToTerminal();
+      return;
+    }
     if (off) return;
     if (option.takesText) {
       setConfirming(null);
@@ -111,6 +118,8 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
 
   const known = approval.kind !== null;
   const toTerminal = approval.options.find((option) => option.toTerminal);
+  // Every option gives the Approval to the terminal: the card can only show it, so it does not say "also".
+  const readOnly = approval.questions.length === 0 && approval.options.every((option) => option.toTerminal);
   return (
     <View style={[styles.card, { borderColor: palette.blue + 'aa', backgroundColor: palette.grey + '22' }]} testID="approval-card">
       {approval.thread ? (
@@ -127,20 +136,18 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
         <View style={styles.options}>
           {approval.options.map((option) => (
             <OptionButton key={option.id} option={option} confirming={confirming === option.id}
-              pending={spins(option.id)} off={off} onPress={() => pick(option)} palette={palette} />
+              pending={spins(option.id)} off={off && !(handed && option.toTerminal)} onPress={() => pick(option)} palette={palette} />
           ))}
         </View>
       ) : (
         <View style={styles.options}>
-          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off} pending={spins('terminal')} palette={palette}
-            onPress={() => (toTerminal ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
+          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off && !handed} pending={spins('terminal')} palette={palette}
+            onPress={() => (toTerminal && !handed ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
         </View>
       )}
       {known ? <Effects options={approval.options} palette={palette} /> : null}
-      {known && approval.terminal === 'live' ? (
-        <Text style={[styles.dim, { color: palette.dim }]}>You can also answer in the terminal</Text>
-      ) : null}
-      <AnswerLine state={state} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} palette={palette} />
+      {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} palette={palette} /> : null}
+      <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} palette={palette} />
       {writing ? (
         <AnswerTextSheet ask={askOf(approval, writing)} palette={palette} onSend={written} onCancel={() => setWriting(null)} />
       ) : null}
@@ -160,15 +167,29 @@ function askOf(approval: Approval, writing: Writing): TextAsk {
   };
 }
 
+/**
+ * What the terminal does while the card is open. `live`: its own dialog shows
+ * too, and the first answer wins. `blocked`: the Agent shows no dialog while
+ * a Chat View holds the Approval, so the Agent stops until the card or "…
+ * in Terminal" answers.
+ */
+function TerminalLine({ terminal, readOnly, palette }: { terminal: Approval['terminal']; readOnly: boolean; palette: TerminalPalette }) {
+  if (terminal === 'blocked') {
+    return <Text style={[styles.dim, { color: palette.dim }]} testID="approval-terminal-waits">The terminal waits for this answer</Text>;
+  }
+  return readOnly ? null : <Text style={[styles.dim, { color: palette.dim }]}>You can also answer in the terminal</Text>;
+}
+
 function ApprovalBody({ approval, palette }: { approval: Approval; palette: TerminalPalette }) {
   const { height } = useWindowDimensions();
   const box = Math.round(height * PLAN_SHARE);
   const pieces = useMemo(() => (approval.kind === 'plan' && approval.body.length > LONG_PLAN ? textPieces(approval.body) : null), [approval]);
   if (approval.body === '') return null;
   if (approval.kind !== 'plan') {
+    // A tool's command or path is code; a read-only question is words.
     return (
       <ScrollView style={styles.toolBody} nestedScrollEnabled testID="approval-body">
-        <Text selectable style={[styles.mono, { color: palette.foreground }]}>{approval.body}</Text>
+        <Text selectable style={[approval.kind === 'tool' ? styles.mono : styles.words, { color: palette.foreground }]}>{approval.body}</Text>
       </ScrollView>
     );
   }
@@ -324,8 +345,10 @@ function Effects({ options, palette }: { options: readonly ApprovalOption[]; pal
 }
 
 /** Where the answer stands, under the buttons: its progress, why it failed, Check when the Host did not answer, or who answered first. */
-function AnswerLine({ state, hostName, onCheck, palette }: {
+function AnswerLine({ state, handed, hostName, onCheck, palette }: {
   state: CardAnswer;
+  /** A won answer gave the Approval to the terminal, and it is still open there. */
+  handed: boolean;
   hostName: string | null;
   onCheck: () => void;
   palette: TerminalPalette;
@@ -338,7 +361,7 @@ function AnswerLine({ state, hostName, onCheck, palette }: {
     case 'sending':
       return <Text style={[styles.line, { color: palette.dim }]}>{hostWriteLine(state.write, words, now)}</Text>;
     case 'won':
-      return null;
+      return handed ? <Text style={[styles.line, { color: palette.dim }]} testID="approval-handed">The terminal has this Approval now. Answer it there.</Text> : null;
     case 'closed':
       return <Text style={[styles.line, { color: palette.dim }]} testID="approval-closed">{state.line}</Text>;
     case 'unsure':
@@ -369,6 +392,7 @@ const styles = StyleSheet.create({
   dim: { fontSize: 12 },
   toolBody: { maxHeight: 120 },
   mono: { fontFamily: 'Menlo', fontSize: 12, lineHeight: 17 },
+  words: { fontSize: 14, lineHeight: 19 },
   code: { fontFamily: 'Menlo', fontSize: 11 },
   questions: { gap: 12 },
   question: { gap: 6 },
