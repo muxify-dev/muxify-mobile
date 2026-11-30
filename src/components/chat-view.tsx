@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
+import type { ApprovalAnswers } from '@/chat/answer';
 import { chatRows, type ChatRow } from '@/chat/chat-rows';
 import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
@@ -17,6 +18,7 @@ import { createVelocityTracker } from '@/lib/inertia';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import { startsAtBackEdge } from '@/navigation/back-swipe';
 
+import { ApprovalCard } from './approval-card';
 import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
 import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
 
@@ -55,6 +57,8 @@ export interface ChatViewProps {
   onOpenThread: (thread: EntryThread) => void;
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
   running?: boolean;
+  /** How the Pane's Approval cards answer, and the switch to its Terminal View. Null on a thread screen, which shows no cards. */
+  approvals?: { answers: ApprovalAnswers; onToTerminal: () => void } | null;
 }
 
 /**
@@ -67,9 +71,14 @@ export interface ChatViewProps {
  * sheet, and a thread row opens the sub-agent's chat. A horizontal drag is
  * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
  * rows and the rest a few at a time (ADR 0041).
+ *
+ * The open Approvals show as cards at the bottom, under the rows and above
+ * the Status row, so at the bottom the user sees a card as it comes. Scrolled
+ * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
   scrollKey, conversation, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+  approvals = null,
 }: ChatViewProps) {
   const { entries, markers } = conversation;
   const rows = useMemo(() => chatRows({ entries, markers }), [entries, markers]);
@@ -172,7 +181,14 @@ export function ChatView({
         data={data}
         keyExtractor={(row) => row.key}
         renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
-        ListHeaderComponent={statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
+        ListHeaderComponent={
+          <>
+            {approvals === null ? null : conversation.approvals.map((approval) => (
+              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} palette={palette} />
+            ))}
+            {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
+          </>
+        }
         ListFooterComponent={top}
         ListEmptyComponent={loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
         initialNumToRender={SCREENFUL}
@@ -187,7 +203,11 @@ export function ChatView({
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
       />
-      {unseen > 0 ? <NewPill count={unseen} palette={palette} appearance={appearance} onPress={toBottom} /> : null}
+      {!atBottom && approvals !== null && conversation.approvals.length > 0 ? (
+        <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={toBottom} testID="chat-approval-waiting" />
+      ) : unseen > 0 ? (
+        <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={toBottom} testID="chat-new" />
+      ) : null}
       <WholeEntrySheet whole={whole} palette={palette} />
     </Animated.View>
   );
@@ -203,26 +223,28 @@ function Loading({ palette }: { palette: TerminalPalette }) {
 }
 
 /** In the place and look of the Scrollback's Jump to latest. */
-function NewPill({ count, palette, appearance, onPress }: {
-  count: number;
+function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
+  text: string;
+  label?: string;
   palette: TerminalPalette;
   appearance: 'light' | 'dark';
   onPress: () => void;
+  testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${count} new`}
+      accessibilityLabel={label}
       hitSlop={PILL_SLOP}
       style={styles.pill}
-      testID="chat-new">
+      testID={testID}>
       {isGlassEffectAPIAvailable() ? (
         <GlassView pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} glassEffectStyle="regular" colorScheme={appearance} isInteractive />
       ) : (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, borderRadius: 999 }]} />
       )}
-      <Text style={[styles.pillText, { color: palette.foreground }]}>{`↓ ${count} new`}</Text>
+      <Text style={[styles.pillText, { color: palette.foreground }]}>{text}</Text>
     </Pressable>
   );
 }

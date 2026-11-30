@@ -4,7 +4,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -82,6 +82,8 @@ import {
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
 import { chatViewOption } from '@/lib/chat-view-option';
 import { sendOffReason } from '@/chat/send-off';
+import { useApprovalAnswers } from '@/chat/answer';
+import { chatViewChoices } from '@/chat/chat-view-choice';
 import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
@@ -1292,6 +1294,26 @@ export default function TerminalScreen() {
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
   const readEntries = useMemo(() => (paneView.server === null ? null : entryReader(paneView.server)), [paneView.server]);
+  // An answer "… in Terminal" shows the Terminal View of the Pane whose card it was, where the dialog is (interaction choice 9).
+  const answers = useApprovalAnswers(hostId ?? '');
+  const chatLayerKey = chatLayer?.key ?? null;
+  const approvals = useMemo(() => ({
+    answers,
+    onToTerminal: () => {
+      const [host, pane] = (chatLayerKey ?? '').split('\u0000');
+      if (host && pane) chatViewChoices.choose(host, pane, 'terminal');
+    },
+  }), [answers, chatLayerKey]);
+  // VoiceOver says each new Approval of the Pane once, in whichever view shows.
+  const announced = useRef(new Set<string>());
+  const openApprovals = feed?.conversation.approvals;
+  useEffect(() => {
+    for (const approval of openApprovals ?? []) {
+      if (announced.current.has(approval.id)) continue;
+      announced.current.add(approval.id);
+      AccessibilityInfo.announceForAccessibility(`Approval waiting: ${approval.title}`);
+    }
+  }, [openApprovals]);
   const parentConversation = feed?.conversation.id ?? null;
   const openThread = useCallback((thread: EntryThread) => {
     if (hostId === undefined || parentConversation === null) return;
@@ -1469,6 +1491,7 @@ export default function TerminalScreen() {
               read={readEntries}
               onOlder={paneView.addOlder}
               onOpenThread={openThread}
+              approvals={approvals}
             />
           ) : null}
 
