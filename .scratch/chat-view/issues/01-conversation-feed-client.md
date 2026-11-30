@@ -1,6 +1,6 @@
 # 01 Conversation Feed client and Entry store
 
-Status: ready
+Status: done
 Blocked by: desktop 03 Conversation Feed capability (its fixture folder; work can start before it)
 Review: no Gleb review needed before merge. Nothing on screen changes.
 
