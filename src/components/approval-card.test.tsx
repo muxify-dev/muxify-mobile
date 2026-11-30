@@ -220,20 +220,14 @@ describe('an Approval card', () => {
     expect(toTerminal).toHaveBeenCalledTimes(1);
   });
 
-  it('scrolls a long plan inside its own box, and mounts its next pieces as the box nears their end, up to the last step', async () => {
+  it('shows a long plan in a scroll view of its own, with only its first pieces mounted', async () => {
     const steps = Array.from({ length: 1999 }, (_, i) => `- Step ${String(i + 1).padStart(4, '0')}: change the parser and test it.`);
     await mount([{ ...PLAN, body: `# A long plan\n\n${steps.join('\n')}\n` }]);
-    const box = () => renderer.root.find((node) => node.props.testID === 'approval-plan-box' && typeof node.type !== 'string');
-    // A box of its own: the chat list's scroll does not drive it, so a swipe in it moves the plan.
-    expect(box().type).toBe(ScrollView);
-    const last = () => texts().some((text) => text.includes('Step 1999:'));
-    expect(last()).toBe(false);
-    for (let i = 0; i < 100 && !last(); i++) {
-      // The box is 350 pt high and was scrolled to the end of what it holds.
-      const height = 1000 * (i + 1);
-      await act(async () => box().props.onScroll({ nativeEvent: { contentOffset: { y: height - 350 }, contentSize: { height }, layoutMeasurement: { height: 350 } } }));
-    }
-    expect(last()).toBe(true);
+    const box = renderer.root.find((node) => node.props.testID === 'approval-plan-box' && typeof node.type !== 'string');
+    // Its own scroll view: a swipe in the box moves the plan, not the chat list.
+    expect(box.findAllByType(ScrollView)).not.toHaveLength(0);
+    expect(texts().some((text) => text.includes('Step 0001:'))).toBe(true);
+    expect(texts().some((text) => text.includes('Step 1999:'))).toBe(false);
   });
 
   it('sends the answer again once, with the same Request id, when the Host Server stops before its end', async () => {

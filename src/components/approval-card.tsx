@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from 'react';
+import { VirtualizedListContextResetter } from '@react-native/virtualized-lists/Lists/VirtualizedListContext';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { AnswerPick, ApprovalAnswers, CardAnswer } from '@/chat/answer';
@@ -173,24 +174,26 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
   }
   if (pieces === null) {
     return (
-      <ScrollView style={[styles.planBox, { maxHeight: box }]} nestedScrollEnabled testID="approval-plan-box">
+      <ScrollView style={{ maxHeight: box }} nestedScrollEnabled testID="approval-plan-box">
         <ChatMarkdown text={approval.body} palette={palette} />
       </ScrollView>
     );
   }
-  // A long plan mounts only the pieces in its box: the whole of it at once would hold the main thread.
+  // Inside the chat list, a list of the same direction is nested: it draws a plain View, which cannot scroll on iOS.
+  // The Resetter makes it a top-level list with its own scroll view. It mounts only the pieces near its box.
   return (
-    <FlatList
-      style={[styles.planBox, { height: box }]}
-      nestedScrollEnabled
-      data={pieces}
-      keyExtractor={(_, i) => String(i)}
-      renderItem={({ item }) => <ChatMarkdown text={item} palette={palette} />}
-      initialNumToRender={2}
-      maxToRenderPerBatch={2}
-      windowSize={3}
-      testID="approval-plan-box"
-    />
+    <VirtualizedListContextResetter>
+      <FlatList
+        style={{ height: box }}
+        data={pieces}
+        keyExtractor={(_, i) => String(i)}
+        renderItem={({ item }) => <ChatMarkdown text={item} palette={palette} />}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        testID="approval-plan-box"
+      />
+    </VirtualizedListContextResetter>
   );
 }
 
@@ -360,8 +363,6 @@ function useSecondTick(ticking: boolean): number {
 }
 
 const styles = StyleSheet.create({
-  // The plan box clips its rows itself: without it, the rows of a long plan drew over the card's buttons.
-  planBox: { overflow: 'hidden' },
   card: { marginHorizontal: 12, marginVertical: 6, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1 },
   kind: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   title: { fontSize: 15, fontWeight: '600' },
