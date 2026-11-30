@@ -200,6 +200,9 @@ export function ChatView({
         // Scrolled up, a new row must not move what the user reads.
         maintainVisibleContentPosition={atBottom ? undefined : { minIndexForVisible: 0 }}
         keyboardDismissMode="none"
+        // While an input has the focus, a list takes a button's first tap only to close the keyboard. A card's
+        // buttons and its answer sheet (a Modal, still inside the list for touches) must act on the first tap.
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
       />

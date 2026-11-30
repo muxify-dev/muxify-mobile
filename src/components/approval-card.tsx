@@ -168,7 +168,7 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
   }
   if (pieces === null) {
     return (
-      <ScrollView style={{ maxHeight: box }} nestedScrollEnabled testID="approval-plan-box">
+      <ScrollView style={[styles.planBox, { maxHeight: box }]} nestedScrollEnabled testID="approval-plan-box">
         <ChatMarkdown text={approval.body} palette={palette} />
       </ScrollView>
     );
@@ -176,7 +176,7 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
   // A long plan mounts only the pieces in its box: the whole of it at once would hold the main thread.
   return (
     <FlatList
-      style={{ height: box }}
+      style={[styles.planBox, { height: box }]}
       nestedScrollEnabled
       data={pieces}
       keyExtractor={(_, i) => String(i)}
@@ -212,7 +212,8 @@ function Questions({ approval, picks, off, onTap, onOther, onSend, palette }: {
               const picked = picks.picked[question.id]?.includes(option.id) ?? false;
               return (
                 <Pressable key={option.id} onPress={() => onTap(question, option.id)} disabled={off}
-                  accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: picked, disabled: off }}
+                  accessibilityRole="button" accessibilityLabel={option.description ? `${option.label}, ${option.description}` : option.label}
+                  accessibilityState={{ selected: picked, disabled: off }}
                   style={[styles.pick, { borderColor: picked ? palette.blue : palette.grey, opacity: off ? 0.5 : 1 }]}
                   testID={`approval-pick-${question.id}-${option.id}`}>
                   <Text style={[styles.pickLabel, { color: picked ? palette.blue : palette.foreground }]}>{picked ? `✓ ${option.label}` : option.label}</Text>
@@ -345,6 +346,8 @@ function useSecondTick(ticking: boolean): number {
 }
 
 const styles = StyleSheet.create({
+  // The plan box clips its rows itself: without it, the rows of a long plan drew over the card's buttons.
+  planBox: { overflow: 'hidden' },
   card: { marginHorizontal: 12, marginVertical: 6, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1 },
   kind: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   title: { fontSize: 15, fontWeight: '600' },
