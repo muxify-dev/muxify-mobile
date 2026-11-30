@@ -40,7 +40,7 @@ public class ComposerInputModule: Module {
     }.runOnQueue(.main)
 
     View(ComposerInputView.self) {
-      Events("onTextChange", "onImagePaste", "onContentHeight")
+      Events("onTextChange", "onImagePaste", "onContentHeight", "onSubmit")
       Prop("value") { (view: ComposerInputView, value: ComposerText) in
         if value.eventCount >= view.eventCount && view.input.text != value.text && view.input.markedTextRange == nil {
           view.input.text = value.text
@@ -55,7 +55,7 @@ public class ComposerInputModule: Module {
         view.maxLines = lines
         view.setNeedsLayout()
       }
-      Prop("editable") { (view: ComposerInputView, editable: Bool) in view.input.isEditable = editable }
+      Prop("editable") { (view: ComposerInputView, editable: Bool) in view.setEditable(editable) }
       Prop("dark") { (view: ComposerInputView, dark: Bool) in
         view.overrideUserInterfaceStyle = dark ? .dark : .light
         view.input.keyboardAppearance = dark ? .dark : .light
@@ -76,6 +76,17 @@ internal struct ComposerText: Record {
 
 internal final class PasteTextView: UITextView {
   var imagePaste: ((NSItemProvider, String) -> Void)?
+  var submit: (() -> Void)?
+
+  /// ⌘↩ sends the Draft. The Keyboard Shortcut registry lets this command
+  /// come before its own ⌘↩, New Session here, while this field has the keys.
+  override var keyCommands: [UIKeyCommand]? {
+    let send = UIKeyCommand(title: "Send", action: #selector(sendDraft), input: "\r", modifierFlags: .command)
+    send.wantsPriorityOverSystemBehavior = true
+    return (super.keyCommands ?? []) + [send]
+  }
+
+  @objc private func sendDraft() { submit?() }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
     if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
@@ -103,12 +114,15 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   let onTextChange = EventDispatcher()
   let onImagePaste = EventDispatcher()
   let onContentHeight = EventDispatcher()
+  let onSubmit = EventDispatcher()
   /// Shown in the empty field. UITextView has no placeholder of its own.
   let placeholder = UILabel()
   /// When above 0, the field reports the height its text needs, up to this many lines; the text scrolls past them.
   var maxLines = 0
   var eventCount = 0
   private var reportedHeight: CGFloat = 0
+  /// The field had the keys when a send locked it, so it takes them back when the send ends.
+  private var keysBeforeLock = false
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -124,12 +138,23 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
       PastedImages.providers[id] = (provider, type)
       self?.onImagePaste(["id": id])
     }
+    input.submit = { [weak self] in self?.onSubmit([:]) }
     placeholder.font = input.font
     placeholder.adjustsFontForContentSizeCategory = true
     placeholder.textColor = .placeholderText
     placeholder.isAccessibilityElement = false
     input.addSubview(placeholder)
     addSubview(input)
+  }
+
+  /// A send locks the field. The user stays in the field, so the next message is typed at once.
+  func setEditable(_ editable: Bool) {
+    if !editable && input.isFirstResponder { keysBeforeLock = true }
+    input.isEditable = editable
+    if editable && keysBeforeLock {
+      keysBeforeLock = false
+      input.becomeFirstResponder()
+    }
   }
 
   override func layoutSubviews() {

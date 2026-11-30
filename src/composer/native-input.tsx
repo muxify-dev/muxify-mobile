@@ -22,6 +22,8 @@ export interface ComposerInputProps extends ViewProps {
   onContentHeight?(event: NativeSyntheticEvent<{ height: number }>): void;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
   onImagePaste(event: NativeSyntheticEvent<{ id: string }>): void;
+  /** ⌘↩ on a hardware keyboard while the field has the keys. */
+  onSubmit?(): void;
 }
 
 export const ComposerInput = requireNativeView('ComposerInput') as ComponentType<ComposerInputProps>;

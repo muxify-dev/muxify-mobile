@@ -173,6 +173,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         setEventCount(nativeEvent.eventCount);
         composer.edit(paneId, nativeEvent.text);
       }}
+      onSubmit={() => { if (ready) void composer.send(paneId); }}
       onImagePaste={({ nativeEvent: { id } }) => {
         composer.add(paneId, 'Pasted image', async () => {
           const pasted = await nativePaste.preparePaste(id);
