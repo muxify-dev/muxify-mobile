@@ -51,6 +51,7 @@ import { keyboardPlan } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
+import { useSendOff } from '@/hooks/use-send-off';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -81,7 +82,6 @@ import {
 } from '@/lib/modifier-keys';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
 import { chatViewOption } from '@/lib/chat-view-option';
-import { sendOffReason } from '@/chat/send-off';
 import { useApprovalAnswers } from '@/chat/answer';
 import { chatViewChoices } from '@/chat/chat-view-choice';
 import { optionRun } from '@/lib/options-table';
@@ -1300,14 +1300,13 @@ export default function TerminalScreen() {
   // An answer "… in Terminal" shows the Terminal View of the Pane whose card it was, where the dialog is (interaction choice 9).
   const answers = useApprovalAnswers(hostId ?? '');
   const chatLayerKey = chatLayer?.key ?? null;
-  const approvals = useMemo(() => ({
-    answers,
-    onToTerminal: () => {
-      const [host, pane] = (chatLayerKey ?? '').split('\u0000');
-      if (host && pane) chatViewChoices.choose(host, pane, 'terminal');
-    },
-    onSheet: onAnswerSheet,
-  }), [answers, chatLayerKey, onAnswerSheet]);
+  const toTerminal = useCallback(() => {
+    const [host, pane] = (chatLayerKey ?? '').split('\u0000');
+    if (host && pane) chatViewChoices.choose(host, pane, 'terminal');
+  }, [chatLayerKey]);
+  const approvals = useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet: onAnswerSheet }), [answers, toTerminal, onAnswerSheet]);
+  // With no card, the Composer's line is the way to the Approval in the terminal, by the same switch.
+  const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, toTerminal);
   // VoiceOver says each new Approval of the Pane once, in whichever view shows.
   const announced = useRef(new Set<string>());
   const openApprovals = feed?.conversation.approvals;
@@ -1587,7 +1586,7 @@ export default function TerminalScreen() {
           <ComposerPanel
             key={`${attach.hostId}:${activePaneId}`}
             docked={chatShown}
-            sendOff={chatShown && feed ? sendOffReason(feed.conversation) : null}
+            sendOff={sendOff}
             composer={attach.composer}
             paneId={activePaneId}
             connected={open}

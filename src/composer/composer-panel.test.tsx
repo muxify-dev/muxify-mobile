@@ -65,16 +65,30 @@ const typed = () => renderer.root.findByType('ComposerInput' as never).props.val
 
 it('turns Send off with the reason and keeps the Draft, while the Chat View says an Approval is open', async () => {
   composer.edit('%1', 'run the tests');
-  await mount(panel({ docked: true, sendOff: 'Answer the Approval first' }));
+  await mount(panel({ docked: true, sendOff: { line: 'Answer the Approval first', toTerminal: null } }));
 
   expect(send().props.disabled).toBe(true);
   expect(texts()).toContain('Answer the Approval first');
+  expect(renderer.root.findAll((node) => node.props.testID === 'composer-to-terminal')).toHaveLength(0);
   expect(typed()).toBe('run the tests');
 
   await act(async () => { renderer.update(panel({ docked: true, sendOff: null })); });
   expect(send().props.disabled).toBe(false);
   await act(async () => { send().props.onPress(); });
   expect(deliver.mock.calls[0]?.[0]).toBe('run the tests');
+});
+
+it('keeps Send off and takes the user to the terminal from the line, when the Approval has no card', async () => {
+  composer.edit('%1', 'run the tests');
+  const toTerminal = jest.fn();
+  await mount(panel({ docked: true, sendOff: { line: 'The Approval is in the terminal · Answer in Terminal', toTerminal } }));
+
+  expect(send().props.disabled).toBe(true);
+  expect(texts()).toContain('The Approval is in the terminal · Answer in Terminal');
+  await act(async () => { renderer.root.find((node) => node.props.testID === 'composer-to-terminal' && typeof node.props.onPress === 'function').props.onPress(); });
+  expect(toTerminal).toHaveBeenCalledTimes(1);
+  expect(deliver).not.toHaveBeenCalled();
+  expect(typed()).toBe('run the tests');
 });
 
 it('shows the same Draft in the Chat View and in the Terminal View', async () => {

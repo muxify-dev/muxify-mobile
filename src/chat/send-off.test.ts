@@ -1,20 +1,45 @@
 import type { Approval } from './conversation';
 import { emptyConversation, type ConversationState } from './conversation-store';
-import { sendOffReason } from './send-off';
+import { approvalPlace, sendOffFor } from './send-off';
 
 const state = (over: Partial<ConversationState>): ConversationState => ({ ...emptyConversation, id: 'c1', agent: 'claude', ...over });
+const card = { id: 'a1' } as Approval;
 
-describe('sendOffReason', () => {
-  it('lets the Composer send while the Agent works, ended its turn, or has no turn yet', () => {
-    for (const status of ['working', 'done', 'failed', null] as const) expect(sendOffReason(state({ status }))).toBeNull();
+describe('approvalPlace', () => {
+  it('has no Approval while the Agent works, ended its turn, or has no turn yet', () => {
+    for (const status of ['working', 'done', 'failed', null] as const) {
+      expect(approvalPlace(state({ status }), false)).toBe('none');
+      expect(approvalPlace(state({ status }), true)).toBe('none');
+    }
   });
 
-  it('turns Send off while the Status is blocked', () => {
-    expect(sendOffReason(state({ status: 'blocked' }))).toBe('Answer the Approval first');
+  it('waits for the card while the Status is blocked and the grace time runs', () => {
+    expect(approvalPlace(state({ status: 'blocked' }), false)).toBe('coming');
   });
 
-  it('turns Send off while the feed holds an open Approval', () => {
-    const approval = { id: 'a1' } as Approval;
-    expect(sendOffReason(state({ status: 'working', approvals: [approval] }))).toBe('Answer the Approval first');
+  it('puts the Approval in the terminal when the grace time ends with no card', () => {
+    expect(approvalPlace(state({ status: 'blocked' }), true)).toBe('terminal');
+  });
+
+  it('puts the Approval on its card while the feed holds one, whatever the Status says', () => {
+    expect(approvalPlace(state({ status: 'blocked', approvals: [card] }), true)).toBe('card');
+    expect(approvalPlace(state({ status: 'working', approvals: [card] }), false)).toBe('card');
+  });
+});
+
+describe('sendOffFor', () => {
+  const toTerminal = () => {};
+
+  it('lets the Composer send when no Approval is open', () => {
+    expect(sendOffFor('none', toTerminal)).toBeNull();
+  });
+
+  it('turns Send off with no way out while the card comes or is open: the card is the way', () => {
+    expect(sendOffFor('coming', toTerminal)).toEqual({ line: 'Answer the Approval first', toTerminal: null });
+    expect(sendOffFor('card', toTerminal)).toEqual({ line: 'Answer the Approval first', toTerminal: null });
+  });
+
+  it('keeps Send off and points to the terminal when no card came', () => {
+    expect(sendOffFor('terminal', toTerminal)).toEqual({ line: 'The Approval is in the terminal · Answer in Terminal', toTerminal });
   });
 });

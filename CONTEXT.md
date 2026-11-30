@@ -1126,7 +1126,10 @@ Paste, a field that grows to five lines, and a round Send that shows when there
 is something to send. It is one Composer: text started in one view is there in the other. Send
 submits the message and leaves the Composer open for the next one; closing it
 keeps the Draft. In the Chat View, Send is off while an Approval is open, with
-"Answer the Approval first", and the Draft stays.
+"Answer the Approval first", and the Draft stays. When the Status says
+`blocked` and no Approval card came in 2 s, the line is "The Approval is in the
+terminal · Answer in Terminal", and a tap on it shows the Terminal View. Send
+stays off: the Agent's dialog waits in the terminal (ADR 0045).
 _Avoid_: terminal input (which sends keystrokes immediately)
 
 **Draft**:

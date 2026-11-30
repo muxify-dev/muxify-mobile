@@ -11,6 +11,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type { SendOff } from '@/chat/send-off';
 import type { Appearance } from '@/constants/app-theme';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
 import { busy, type Composer } from './composer';
@@ -53,8 +54,8 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
    * takes it at once.
    */
   docked?: boolean;
-  /** Why Send is off now, or null. The Draft stays as it is. */
-  sendOff?: string | null;
+  /** Why Send is off now, or null. The Draft stays as it is. A tap on its line can take the user to the answer. */
+  sendOff?: SendOff | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -115,7 +116,9 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         ? `Uploading ${Math.round(100 * phase.progress.sent / phase.progress.total)}%` : 'Preparing upload…'
       : phase.kind === 'sending'
         ? connected ? 'Sending…' : 'The message waits for the Connection.'
-        : sendOff;
+        : sendOff?.line;
+  // Only the send-off line can take a tap: the other lines say what the Draft does.
+  const statusTap = status === sendOff?.line ? sendOff?.toTerminal ?? null : null;
 
   const glass = isGlassEffectAPIAvailable();
   const Card = glass ? GlassView : View;
@@ -182,7 +185,11 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   const lines = (
     <>
       {draft.message || notice ? <Text accessibilityRole="alert" style={[styles.message, { color: palette.destructive }]}>{draft.message ?? notice}</Text> : null}
-      {status ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{status}</Text> : null}
+      {status && statusTap ? (
+        <Pressable accessibilityRole="button" testID="composer-to-terminal" onPress={statusTap} style={styles.statusTap}>
+          <Text style={[styles.message, { color: palette.controlAccent }]}>{status}</Text>
+        </Pressable>
+      ) : status ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{status}</Text> : null}
     </>
   );
   const heldActions = held ? (
@@ -312,6 +319,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center' },
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 9 },
   message: { fontSize: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  statusTap: { minHeight: 44, justifyContent: 'center' },
   preview: { flex: 1, backgroundColor: '#000e', paddingTop: 60, paddingBottom: 40 },
   closePreview: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

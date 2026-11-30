@@ -32,6 +32,10 @@
 #   7  Not watched: in the Terminal View, the hook ends at once with no decision
 #   8  Perf: ten runs of hook start to card, and of tap to decision
 #   9  Log: the Log holds the answers' lines, and no title, body or typed text
+#  10  No card: with the Status blocked and no hook, the Composer says "Answer
+#      the Approval first", then after the 2 s grace time "The Approval is in
+#      the terminal · Answer in Terminal", and Send stays off; a tap on the line
+#      shows the Terminal View
 #
 # Every check of the card is a snapshot of the screen, polled every 100 ms:
 # the same poll as the baseline's.
@@ -44,7 +48,8 @@
 # MUXIFY_E2E_SHOTS=<folder> saves approval-tool.png (the tool card with
 # "Always allow…" and its effects), approval-question.png (descriptions and
 # "Other…"), approval-plan-long.png, approval-plan-long-end.png (the long
-# plan scrolled to its last step) and approval-text-sheet.png.
+# plan scrolled to its last step), approval-text-sheet.png and
+# composer-in-terminal.png (the Composer's line with no card).
 #
 # MUXIFY_E2E_TRACE=<folder> records the mount of the long plan's card and
 # three tool card mounts with Instruments (Time Profiler and Hangs), as
@@ -147,6 +152,13 @@ def inside(r):
     return box["y"] <= middle <= box["y"] + box["height"]
 words = lambda n: " ".join(str(n.get(k) or "") for k in ("label", "text", "value"))
 sys.exit(0 if any(sys.argv[2] in words(n) and n.get("rect") and inside(n["rect"]) for n in nodes) else 1)
+PY
+}
+# Whether the last snapshot has a node whose label holds $1.
+says() {
+  python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+sys.exit(0 if any(sys.argv[2] in str(n.get("label") or "") for n in json.load(open(sys.argv[1]))["data"]["nodes"]) else 1)
 PY
 }
 # Snapshots every 100 ms until the shell test $1 holds, for up to $2 seconds. Prints the ms from $3 (now by default).
@@ -514,5 +526,20 @@ for secret in SENTINEL-ANSWER "Purple, dark" "Kiwi, gold" "add tests" "Which col
 done
 echo "ok: the Log names the Approvals and options, and holds no title, body or typed text"
 
+echo "== 10  No card: the Composer points to the terminal"
+# The Status says blocked and no hook runs, as when the hook fails: no card comes.
+from=$(now_ms)
+tmux set -p -t "$PANE_A" @muxify_agent_status blocked
+poll 'says "Answer the Approval first"' 5 >/dev/null || fail "the Composer did not say \"Answer the Approval first\" for the blocked Status"
+has composer-to-terminal && fail "the Composer pointed to the terminal before the grace time ended"
+ms=$(poll 'has composer-to-terminal' 5 "$from") || fail "the Composer did not point to the terminal 5 s after the blocked Status"
+words_of composer-to-terminal | grep -qF "The Approval is in the terminal · Answer in Terminal" || fail "the line is '$(words_of composer-to-terminal)'"
+has approval-card && fail "a card showed with no hook"
+shot composer-in-terminal
+press composer-to-terminal
+poll '! has chat-view' 3 >/dev/null || fail "a tap on the line did not show the Terminal View"
+tmux set -p -t "$PANE_A" @muxify_agent_status working
+echo "ok: the line pointed to the terminal $ms ms after the blocked Status, and its tap showed the Terminal View"
+
 echo
-echo "PASS: tool, deny, always, questions, plans, terminal first and not watched answered the hook from the phone"
+echo "PASS: tool, deny, always, questions, plans, terminal first, not watched and no card answered the hook from the phone"
