@@ -2,7 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import { chatViewChoices, otherView, type PaneView } from '@/chat/chat-view-choice';
 
-import { agentKnownIn, paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
+import { paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
 
 export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addOlder'> {
   feed: PaneConversation;
@@ -29,7 +29,7 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     chatViewChoices.subscribe,
     () => (hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, true) : null),
   );
-  const watch = active && hostId !== undefined && paneId !== null && agentKnownIn(hostId, paneId) && choice === 'chat';
+  const watch = active && choice === 'chat';
   const target = useMemo(() => (paneId === null ? null : { pane: paneId }), [paneId]);
   const { feed, server, addOlder } = useConversation(hostId, target, { active, watch });
   const hasAgent = paneHasAgent(feed);

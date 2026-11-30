@@ -101,7 +101,7 @@ export function followConversation(
 
   function subscribe(): void {
     const after = conversationCursor(conversation);
-    say(`following a conversation after ${after ?? 'its start'}`);
+    say(`following a conversation after ${after ?? 'its start'}${options.watch ? ', watching' : ''}`);
     let delivered = false;
     let headSeen = false;
     const mine: HostServerCall<unknown> = server.subscribe(

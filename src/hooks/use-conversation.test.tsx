@@ -69,6 +69,22 @@ it('watches only while the Chat View shows the Pane, and asks again for only wha
   expect(mockHost.subscriptions[0]!.cancelled).toBe(true);
 });
 
+it('watches only once the head says an Agent runs, as the Chat View shows a new Pane', async () => {
+  await act(async () => { renderer = create(<Probe pane="%5" active watch />); });
+  await settle();
+  expect(mockHost.subscriptions.map((each) => each.payload)).toEqual([
+    { pane: '%5', after: null, have: null, watch: false },
+    { pane: '%5', after: 1, have: 'c1', watch: true },
+  ]);
+});
+
+it('never watches a Pane whose head has no Agent', async () => {
+  mockHost.streams.conversation = [{ head: { agent: null, approvals: [], count: 0, id: null, status: null } }];
+  await act(async () => { renderer = create(<Probe pane="%6" active watch />); });
+  await settle();
+  expect(mockHost.subscriptions.map((each) => each.payload)).toEqual([{ pane: '%6', after: null, have: null, watch: false }]);
+});
+
 it('says no Agent for a head with none', async () => {
   mockHost.streams.conversation = [{ head: { agent: null, approvals: [], count: 0, id: null, status: null } }];
   await act(async () => { renderer = create(<Probe pane="%3" active watch={false} />); });

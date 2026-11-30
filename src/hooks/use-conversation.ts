@@ -55,11 +55,6 @@ function holdOf(previous: Held | undefined, conversation: ConversationState): He
   return { conversation, statusSince: sameConversation ? now : statusBeganAt(conversation, now) };
 }
 
-/** Whether the phone already knows an Agent runs in the Pane, from the head it held. */
-export function agentKnownIn(hostId: string | undefined, paneId: string | null): boolean {
-  if (hostId === undefined || paneId === null) return false;
-  return (held.get(paneKey(hostId, paneId))?.conversation.agent ?? null) !== null;
-}
 
 /** The Host Server of the Host's open Connection. It changes when a Connection ends and a new one starts. */
 function useHostServer(hostId: string | undefined): HostServer | null {
@@ -75,8 +70,9 @@ function useHostServer(hostId: string | undefined): HostServer | null {
  * its Pane too, with `watch` false, because the Host's `head` is how the
  * screen learns that an Agent runs in the Pane at all. `watch` is true only
  * while the Chat View shows the Pane (the Host holds a waiting hook for no one
- * else). A thread screen never watches: a sub-agent's Approval comes on its
- * Pane's feed.
+ * else), and the feed watches only once its head has said that an Agent runs:
+ * the first subscription of a new Pane is a plain `head`. A thread screen never
+ * watches: a sub-agent's Approval comes on its Pane's feed.
  *
  * The Log gets decisions only (the feed's own lines), never an Entry's text.
  */
@@ -88,13 +84,22 @@ export function useConversation(
   const server = useHostServer(hostId);
   const key = hostId !== undefined && target !== null ? targetKey(hostId, target) : null;
   const [reported, setReported] = useState<{ key: string; feed: PaneConversation } | null>(null);
-  const { active, watch } = options;
+  const { active } = options;
   const follow = useRef<ConversationFollow | null>(null);
   // The key names the target, so a new object for the same target follows nothing new.
   const latestTarget = useRef(target);
   useLayoutEffect(() => {
     latestTarget.current = target;
   });
+
+  let feed: PaneConversation;
+  if (key !== null && reported?.key === key) feed = reported.feed;
+  else {
+    const kept = key === null ? undefined : held.get(key);
+    feed = kept ? { kind: 'following', ...kept } : { kind: 'waiting' };
+  }
+  // Derived from the feed in this render, so the switch to watching follows the head that says an Agent runs.
+  const watch = options.watch && paneHasAgent(feed);
 
   useEffect(() => {
     const followed = latestTarget.current;
@@ -128,12 +133,6 @@ export function useConversation(
 
   const addOlder = useCallback((id: string, entries: readonly Entry[]) => follow.current?.addOlder(id, entries), []);
 
-  let feed: PaneConversation;
-  if (key !== null && reported?.key === key) feed = reported.feed;
-  else {
-    const kept = key === null ? undefined : held.get(key);
-    feed = kept ? { kind: 'following', ...kept } : { kind: 'waiting' };
-  }
   return { feed, server, addOlder };
 }
 
