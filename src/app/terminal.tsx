@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ApprovalBar, heldApproval } from '@/components/approval-bar';
 import { Banner, Presence, type BannerAction } from '@/components/banner';
 import { TrackpadScroll } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
@@ -1317,6 +1318,8 @@ export default function TerminalScreen() {
       AccessibilityInfo.announceForAccessibility(`Approval waiting: ${approval.title}`);
     }
   }, [openApprovals]);
+  // A Chat View, of this phone or another client, holds an Approval of the Pane, so its terminal shows no dialog.
+  const held = heldApproval(paneView.view, feed?.conversation ?? null);
   const parentConversation = feed?.conversation.id ?? null;
   const openThread = useCallback((thread: EntryThread) => {
     if (hostId === undefined || parentConversation === null) return;
@@ -1530,6 +1533,13 @@ export default function TerminalScreen() {
               onPress={openPanes}
             />
           ) : null}
+
+          {/* Over the Surfaces and under the Cover, which dims it with the rest. */}
+          <View style={[styles.top, styles.barArea]} pointerEvents="box-none">
+            <Presence shown={held !== null}>
+              {held ? <ApprovalBar held={held} answers={answers} appearance={appearance} palette={chrome} /> : null}
+            </Presence>
+          </View>
 
           {/* Under the cover's dim, which takes its touches with the rest. Off
               while a Selection is open, as the back swipe is: a handle can be
@@ -2535,6 +2545,9 @@ const styles = StyleSheet.create({
     left: 8,
     right: 8,
     gap: 8,
+  },
+  barArea: {
+    top: 8,
   },
   overlay: {
     alignItems: 'flex-end',
