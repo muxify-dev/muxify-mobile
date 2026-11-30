@@ -112,3 +112,57 @@ seed_long() {
   tmux set -p -t "$PANE_LONG" @muxify_agent_conversation "$LONG_CONVERSATION_ID"
   tmux set -p -t "$PANE_LONG" @muxify_agent_transcript "$transcript"
 }
+
+CODEX_FIXTURE=codex-0.170.0.jsonl
+CODEX_CONVERSATION_ID=01a21254-f04b-76e3-9ccf-4dce1499c4e0
+
+# The HOME of the sandbox's sshd, so of the app's Host Server. The Host reads Codex reports from
+# $HOME/.local/state/muxify/codex, and so every Codex hook of a suite runs with this HOME, never yours.
+SANDBOX_HOME="$MUXIFY_E2E_ROOT/home"
+
+# Runs the Codex status hook of the desktop worktree as Codex does, with the event $1 and more JSON fields in $2
+# (an object, or {}), so the report names the conversation, its Status and its rollout.
+codex_status() {
+  local body more=${2:-}
+  [ -n "$more" ] || more='{}'
+  body=$(python3 -c 'import json, sys; print(json.dumps(dict(session_id=sys.argv[1], transcript_path=sys.argv[2], hook_event_name=sys.argv[3], **json.loads(sys.argv[4]))))' \
+    "$CODEX_CONVERSATION_ID" "$CODEX_ROLLOUT" "$1" "$more")
+  printf '%s' "$body" | HOME=$SANDBOX_HOME sh "$CODEX_STATUS_HOOK"
+}
+
+# Makes Topic Kite with one Session whose Pane $PANE_KITE runs a fake `codex` with a copy of MuxifyCore's Codex
+# 0.170.0 rollout. Codex finds no Pane of its own: its TUI puts the conversation id in the Pane's title, and its
+# status hook writes a report by conversation (desktop 02 and 09), so the suite does both. Sets $KITE, $PANE_KITE and
+# $CODEX_ROLLOUT. Needs $CODEX_STATUS_HOOK, the desktop worktree's extensions/codex/muxify-status.sh.
+seed_kite() {
+  local fixtures
+  fixtures=$(fixture_dir)
+  [ -f "$fixtures/$CODEX_FIXTURE" ] || { echo "no Codex rollout fixture at $fixtures/$CODEX_FIXTURE"; return 1; }
+  # tmux names a Pane's command after its process, so the fake TUI is a program built with that name. A link to
+  # /bin/sleep runs as sleep, and macOS kills a copy of a system binary.
+  [ -x "$MUXIFY_E2E_ROOT/codex" ] || printf '#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(c > 1 ? atoi(v[1]) : 600); return 0; }\n' \
+    | cc -x c -o "$MUXIFY_E2E_ROOT/codex" - || return 1
+  KITE=$(muxify topic new Kite --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || return 1
+  mkdir -p "$MUXIFY_E2E_ROOT/Kite"
+  muxify topic add-session "$MUXIFY_E2E_ROOT/Kite" --topic "$KITE" --json >/dev/null || return 1
+  PANE_KITE=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Kk]ite\// { print $2; exit }')
+  [ -n "$PANE_KITE" ] || { echo "no Pane in the Session of Kite"; return 1; }
+  CODEX_ROLLOUT="$SANDBOX_HOME/.codex/sessions/2026/11/30/rollout-2026-11-30T08-00-00-$CODEX_CONVERSATION_ID.jsonl"
+  mkdir -p "$(dirname "$CODEX_ROLLOUT")"
+  cp "$fixtures/$CODEX_FIXTURE" "$CODEX_ROLLOUT"
+  tmux send-keys -t "$PANE_KITE" "exec $MUXIFY_E2E_ROOT/codex 100000" Enter
+  sleep 1
+  tmux select-pane -t "$PANE_KITE" -T "$CODEX_CONVERSATION_ID | codex"
+  codex_status UserPromptSubmit
+}
+
+# Appends Codex records to the rollout, each a JSON object in an argument, with a timestamp of now.
+append_codex() {
+  python3 - "$CODEX_ROLLOUT" "$@" <<'PY'
+import datetime, json, sys
+stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+with open(sys.argv[1], "a") as out:
+    for record in sys.argv[2:]:
+        out.write(json.dumps(dict(timestamp=stamp, **json.loads(record))) + "\n")
+PY
+}

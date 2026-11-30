@@ -8,6 +8,9 @@
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
 #     ios-sim run iphone -- bash e2e/chat-approvals.sh
 #
+# With the argument `codex` it runs the Codex steps of e2e/lib/codex-approvals.sh
+# instead, which say what they need.
+#
 # The hook is <desktop worktree>/extensions/claude/muxify-approval.sh, or
 # MUXIFY_E2E_HOOK. No Claude Code runs: the suite runs the hook as Claude Code
 # does, in the background, with TMUX_PANE of Pane A and a `PermissionRequest`
@@ -78,7 +81,7 @@ case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
   *) echo "tmux is not the sandbox's server"; exit 1 ;;
 esac
-[ "$BASELINE" = 1 ] || [ -f "$HOOK" ] || { echo "no Claude Code hook at $HOOK: set MUXIFY_E2E_HOOK"; exit 1; }
+[ "$BASELINE" = 1 ] || [ "${1:-}" = codex ] || [ -f "$HOOK" ] || { echo "no Claude Code hook at $HOOK: set MUXIFY_E2E_HOOK"; exit 1; }
 mkdir -p "$HOOKS"
 
 HOOK_PIDS=()
@@ -92,6 +95,7 @@ cleanup() { local pid; for pid in "${HOOK_PIDS[@]}"; do stop_tree "$pid"; done; 
 trap cleanup EXIT
 fail() { echo "FAIL: $*"; shot "fail-$(date +%H%M%S)"; exit 1; }
 
+worst() { tr ' ' '\n' | sort -n | tail -1; }
 now_ms() { local t=${EPOCHREALTIME//[.,]/}; echo $(( t / 1000 )); }
 
 shot() {
@@ -251,6 +255,8 @@ settings["chooserListPreferences"] = {host["id"]: ["sessions", "windows", "topic
 json.dump(settings, open(path, "w"))
 PY
 
+[ "${1:-}" = codex ] && . "$HERE/lib/codex-approvals.sh"
+
 seed_ship || fail "could not seed Ship"
 
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
@@ -259,7 +265,6 @@ agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Ship on the Host Screen"
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
-worst() { tr ' ' '\n' | sort -n | tail -1; }
 
 if [ "$BASELINE" = 1 ]; then
   echo "== baseline: Status blocked to the mark on Ship's card in the Title Sheet"
