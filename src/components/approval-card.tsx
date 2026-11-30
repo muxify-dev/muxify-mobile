@@ -35,9 +35,9 @@ const bare = (label: string) => label.replace(/…$/, '');
  * takes a second tap within `CONFIRM_MS`; one that `takes_text` opens the
  * answer sheet; one that goes `to_terminal` sends its answer and then shows
  * the Terminal View, where the dialog is. A question shows its labels, each
- * with its description, and "Other…" when it takes a typed answer. The tapped
- * option spins from the tap's render, and the others are off until the answer
- * ends. A card of a kind this phone does not know is read-only.
+ * with its description, and "Other…" when it takes a typed answer. The control
+ * that sent the answer (an option, a label, "Other…" or "Send answers") spins
+ * from the tap's render, and the others are off until the answer ends. A card of a kind this phone does not know is read-only.
  */
 export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, palette }: {
   approval: Approval;
@@ -52,6 +52,8 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   const [confirming, setConfirming] = useState<string | null>(null);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [picks, setPicks] = useState<QuestionPicks>(NO_PICKS);
+  /** The control whose tap sent the answer, so that control spins from the tap's render (ADR 0040). */
+  const [sentBy, setSentBy] = useState<string | null>(null);
   const sheetOpen = writing !== null;
   useEffect(() => {
     if (!sheetOpen) return;
@@ -65,7 +67,10 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   }, [confirming]);
 
   const off = state.kind !== 'open';
-  const send = (pick: AnswerPick, toTerminal = false) => answers.answer(approval, pick, toTerminal ? onToTerminal : undefined);
+  const send = (control: string, pick: AnswerPick, toTerminal = false) => {
+    if (answers.answer(approval, pick, toTerminal ? onToTerminal : undefined)) setSentBy(control);
+  };
+  const spins = (control: string) => state.kind === 'sending' && sentBy === control;
   const pick = (option: ApprovalOption) => {
     if (off) return;
     if (option.takesText) {
@@ -75,13 +80,13 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
       setConfirming(option.id);
     } else {
       setConfirming(null);
-      send({ kind: 'option', option: option.id, text: null }, option.toTerminal);
+      send(option.id, { kind: 'option', option: option.id, text: null }, option.toTerminal);
     }
   };
   const tap = (question: ApprovalQuestion, option: string) => {
     if (off) return;
     const next = tapLabel(approval.questions, picks, question, option);
-    if ('send' in next) send({ kind: 'answers', ...next.send });
+    if ('send' in next) send(`${question.id}-${option}`, { kind: 'answers', ...next.send });
     else setPicks(next.picks);
   };
   const other = (question: ApprovalQuestion) => {
@@ -94,12 +99,12 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
     setWriting(null);
     if (done === null || off) return;
     if (done.kind === 'option') {
-      send({ kind: 'option', option: done.option.id, text: text.trim() === '' ? null : text }, done.option.toTerminal);
+      send(done.option.id, { kind: 'option', option: done.option.id, text: text.trim() === '' ? null : text }, done.option.toTerminal);
       return;
     }
     const next = typeOther(picks, done.question, text);
     // One question that takes one answer is answered by its typed text, as by a tap on a label.
-    if (!waitsForSend(approval.questions, NO_PICKS)) send({ kind: 'answers', ...answersOf(next) });
+    if (!waitsForSend(approval.questions, NO_PICKS)) send(`other-${done.question.id}`, { kind: 'answers', ...answersOf(next) });
     else setPicks(next);
   };
 
@@ -114,20 +119,20 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
       <Text selectable style={[styles.title, { color: palette.foreground }]} testID="approval-title">{approval.title}</Text>
       <ApprovalBody approval={approval} palette={palette} />
       {known && approval.questions.length > 0 ? (
-        <Questions approval={approval} picks={picks} off={off} onTap={tap} onOther={other} palette={palette}
-          onSend={() => send({ kind: 'answers', ...answersOf(picks) })} />
+        <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other} palette={palette}
+          onSend={() => send('send-answers', { kind: 'answers', ...answersOf(picks) })} />
       ) : null}
       {known ? (
         <View style={styles.options}>
           {approval.options.map((option) => (
             <OptionButton key={option.id} option={option} confirming={confirming === option.id}
-              pending={state.kind === 'sending' && state.option === option.id} off={off} onPress={() => pick(option)} palette={palette} />
+              pending={spins(option.id)} off={off} onPress={() => pick(option)} palette={palette} />
           ))}
         </View>
       ) : (
         <View style={styles.options}>
-          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off} pending={state.kind === 'sending'} palette={palette}
-            onPress={() => (toTerminal ? send({ kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
+          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off} pending={spins('terminal')} palette={palette}
+            onPress={() => (toTerminal ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
         </View>
       )}
       {known ? <Effects options={approval.options} palette={palette} /> : null}
@@ -189,10 +194,12 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
   );
 }
 
-function Questions({ approval, picks, off, onTap, onOther, onSend, palette }: {
+function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palette }: {
   approval: Approval;
   picks: QuestionPicks;
   off: boolean;
+  /** Whether the control that sent the answer is this one: a label as `<question>-<option>`, `other-<question>` or `send-answers`. */
+  spins: (control: string) => boolean;
   onTap: (question: ApprovalQuestion, option: string) => void;
   onOther: (question: ApprovalQuestion) => void;
   onSend: () => void;
@@ -210,13 +217,17 @@ function Questions({ approval, picks, off, onTap, onOther, onSend, palette }: {
             </Text>
             {question.options.map((option) => {
               const picked = picks.picked[question.id]?.includes(option.id) ?? false;
+              const pending = spins(`${question.id}-${option.id}`);
               return (
                 <Pressable key={option.id} onPress={() => onTap(question, option.id)} disabled={off}
                   accessibilityRole="button" accessibilityLabel={option.description ? `${option.label}, ${option.description}` : option.label}
-                  accessibilityState={{ selected: picked, disabled: off }}
-                  style={[styles.pick, { borderColor: picked ? palette.blue : palette.grey, opacity: off ? 0.5 : 1 }]}
+                  accessibilityState={{ selected: picked, disabled: off, busy: pending }}
+                  style={[styles.pick, { borderColor: picked ? palette.blue : palette.grey, opacity: off && !pending ? 0.5 : 1 }]}
                   testID={`approval-pick-${question.id}-${option.id}`}>
-                  <Text style={[styles.pickLabel, { color: picked ? palette.blue : palette.foreground }]}>{picked ? `✓ ${option.label}` : option.label}</Text>
+                  <View style={styles.pickRow}>
+                    {pending ? <ActivityIndicator size="small" color={palette.blue} testID="approval-pending" /> : null}
+                    <Text style={[styles.pickLabel, { color: picked ? palette.blue : palette.foreground }]}>{picked ? `✓ ${option.label}` : option.label}</Text>
+                  </View>
                   {option.description ? <Text style={[styles.dim, { color: palette.dim }]}>{option.description}</Text> : null}
                 </Pressable>
               );
@@ -226,16 +237,19 @@ function Questions({ approval, picks, off, onTap, onOther, onSend, palette }: {
                 accessibilityRole="button" accessibilityLabel="Other…" accessibilityState={{ selected: typed !== undefined, disabled: off }}
                 style={[styles.pick, { borderColor: typed !== undefined ? palette.blue : palette.grey, opacity: off ? 0.5 : 1 }]}
                 testID={`approval-other-${question.id}`}>
-                <Text style={[styles.pickLabel, { color: typed !== undefined ? palette.blue : palette.foreground }]}>
-                  {typed !== undefined ? `✓ Other: ${typed.trim()}` : 'Other…'}
-                </Text>
+                <View style={styles.pickRow}>
+                  {spins(`other-${question.id}`) ? <ActivityIndicator size="small" color={palette.blue} testID="approval-pending" /> : null}
+                  <Text style={[styles.pickLabel, { color: typed !== undefined ? palette.blue : palette.foreground }]}>
+                    {typed !== undefined ? `✓ Other: ${typed.trim()}` : 'Other…'}
+                  </Text>
+                </View>
               </Pressable>
             ) : null}
           </View>
         );
       })}
       {waitsForSend(approval.questions, picks) ? (
-        <CardButton label="Send answers" testID="approval-send-answers" off={off || !sends} pending={false} primary onPress={onSend} palette={palette} />
+        <CardButton label="Send answers" testID="approval-send-answers" off={off || !sends} pending={spins('send-answers')} primary onPress={onSend} palette={palette} />
       ) : null}
     </View>
   );
@@ -359,6 +373,7 @@ const styles = StyleSheet.create({
   question: { gap: 6 },
   questionText: { fontSize: 14, fontWeight: '500' },
   pick: { borderWidth: 1, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, gap: 2 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pickLabel: { fontSize: 15 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, minHeight: 36 },

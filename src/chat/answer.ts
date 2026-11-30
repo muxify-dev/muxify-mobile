@@ -19,11 +19,15 @@ export type AnswerPick =
   | { kind: 'option'; option: string; text: string | null }
   | ({ kind: 'answers' } & QuestionAnswers);
 
-/** Why the Host did not take an answer: another answer won, the Approval closed another way, or it never was. */
-export type AnswerRefusal = 'answered' | 'stale' | 'unknown';
+/** Why the Host refused an answer because the Approval had closed: another answer won, or it closed another way. */
+export type ClosedRefusal = 'answered' | 'stale';
 
-/** What the Host did with an answer. */
-export type AnswerOutcome = { kind: 'won' } | { kind: 'refused'; refusal: AnswerRefusal };
+/**
+ * What the Host did with an answer: it won; the Approval had closed; or the
+ * Host has no such Approval, which a watcher that has not found the hook yet
+ * also says while the Approval is open.
+ */
+export type AnswerOutcome = { kind: 'won' } | { kind: 'closed'; refusal: ClosedRefusal } | { kind: 'unknown' };
 
 /** The `answer` request of one pick, as the contract words it. */
 export function answerRequest(approval: string, pick: AnswerPick, request: RequestId): object {
@@ -40,32 +44,33 @@ export function answerRequest(approval: string, pick: AnswerPick, request: Reque
   };
 }
 
-const REFUSALS: readonly AnswerRefusal[] = ['answered', 'stale', 'unknown'];
-
 /** The `ok` of an `answer`: `{}` when it won, `{error}` when the Host refused it. A refusal this phone does not know counts as stale. */
 export function answerOutcome(ok: unknown): AnswerOutcome {
   const error = typeof ok === 'object' && ok !== null ? (ok as { error?: unknown }).error : undefined;
   if (error === undefined || error === null) return { kind: 'won' };
-  return { kind: 'refused', refusal: REFUSALS.find((each) => each === error) ?? 'stale' };
+  if (error === 'unknown') return { kind: 'unknown' };
+  return { kind: 'closed', refusal: error === 'answered' ? 'answered' : 'stale' };
 }
 
 /** What a card says when its Approval closed before the answer reached it: the answer that won came from there. */
-export function closedLine(refusal: AnswerRefusal): string {
+export function closedLine(refusal: ClosedRefusal): string {
   return refusal === 'answered' ? 'Answered in the Chat View' : 'Answered in the terminal';
 }
 
+/** What a card says when the Host has no such Approval. The card stays: when the Approval closed, its `approval_closed` removes it. */
+const UNKNOWN_LINE = 'Not answered: the Host does not have this Approval now. Try again, or answer in the terminal.';
+
 /**
  * Where the answer of one card stands. `open`: nothing sent, or the last send
- * failed and the user may answer again. `sending`: the tapped option, or
- * null for "Send answers", spins and every other option is off. `won`: the
- * Host took it, and the card waits for its `approval_closed`. `closed`: the
- * Host refused it because the Approval had closed, and the card says where.
- * `unsure`: the phone cannot know whether it reached the Host, and the card
- * offers Check (ADR 0020).
+ * failed and the user may answer again. `sending`: an answer runs, and every
+ * control is off. `won`: the Host took it, and the card waits for its
+ * `approval_closed`. `closed`: the Host refused it because the Approval had
+ * closed, and the card says where. `unsure`: the phone cannot know whether it
+ * reached the Host, and the card offers Check (ADR 0020).
  */
 export type CardAnswer =
   | { kind: 'open'; failure: string | null }
-  | { kind: 'sending'; option: string | null; write: HostWrite }
+  | { kind: 'sending'; write: HostWrite }
   | { kind: 'won' }
   | { kind: 'closed'; line: string }
   | { kind: 'unsure'; write: HostWrite };
@@ -73,11 +78,14 @@ export type CardAnswer =
 export interface ApprovalAnswers {
   of(approval: string): CardAnswer;
   /**
-   * Sends one answer to the Approval's hook, ignored while one runs for it or
-   * is unsure. `then` runs when the Host's end came, as an option with
-   * `to_terminal` switches the Pane to its Terminal View.
+   * Sends one answer to the Approval's hook. The first answer wins: a second
+   * one, also from the same render, is ignored while the first runs or is
+   * unsure, and after the Host took it or said the Approval closed. Returns
+   * whether it went. `then` runs once, when the Host took the answer or said
+   * the Approval closed, as an option with `to_terminal` switches the Pane to
+   * its Terminal View; not when the answer failed or is unsure.
    */
-  answer(approval: Approval, pick: AnswerPick, then?: () => void): void;
+  answer(approval: Approval, pick: AnswerPick, then?: () => void): boolean;
   /** Sends the unsure answer again, with its Request id: the Host answers with the end of the first send. */
   check(approval: string): void;
   /** The Host Write's words, for the card's progress and Check lines. */
@@ -87,9 +95,12 @@ export interface ApprovalAnswers {
 interface Sent {
   pick: AnswerPick;
   intent: Intent;
-  /** False after the Host refused the pick as wrong: it keeps that end for the id, so a new send needs a new one. */
+  /** Runs when the Host took the answer or said the Approval closed. */
+  then: () => void;
+  /** False after the Host refused the pick: it keeps that end for the id, so a new send needs a new one. */
   reusable: boolean;
-  outcome: AnswerOutcome | null;
+  /** The end that closes the card; an unknown Approval leaves the card open. */
+  outcome: Exclude<AnswerOutcome, { kind: 'unknown' }> | null;
 }
 
 /** The option id that a log line names for a pick: never a label, a body or a typed text. */
@@ -108,8 +119,8 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((version) => version + 1), []);
 
-  const attempt = useCallback((id: string, then: () => void) => async (run: HostWriteRun) => {
-    const held = sent.current.get(id)!;
+  // `held` is the answer as it was sent, so a late end never reads a pick that came after it.
+  const deliver = useCallback(async (id: string, held: Sent, run: HostWriteRun) => {
     let ok: unknown;
     try {
       ok = await sendWithResend(run.host, answerRequest(id, held.pick, held.intent.request), () => run.step('sending'), connections);
@@ -118,40 +129,45 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
       sent.current.set(id, { ...held, reusable: intentAfter(held.intent, { kind: 'failed' }) !== null });
       say(`answer to Approval ${id} failed: ${error.code}`);
       return run.refuse(`Not answered: ${error.message}`);
-    } finally {
-      then();
     }
     const outcome = answerOutcome(ok);
-    say(`answer to Approval ${id}: ${outcome.kind === 'won' ? 'taken' : `refused, ${outcome.refusal}`}`);
+    say(`answer to Approval ${id}: ${outcome.kind === 'won' ? 'taken' : `refused, ${outcome.kind === 'closed' ? outcome.refusal : 'unknown'}`}`);
+    if (outcome.kind === 'unknown') {
+      sent.current.set(id, { ...held, reusable: false });
+      return run.refuse(UNKNOWN_LINE);
+    }
     sent.current.set(id, { ...held, outcome });
     changed();
+    held.then();
   }, [connections, changed]);
 
   const answer = useCallback((approval: Approval, pick: AnswerPick, then: () => void = () => {}) => {
-    const write = writes.state(approval.id);
     const held = sent.current.get(approval.id);
-    if (write.kind === 'running' || write.kind === 'unsure' || held?.outcome) return;
+    // `busy` reads the write as the last tap left it, not as this render saw it.
+    if (writes.busy(approval.id) || held?.outcome) return false;
     // The same pick sent again after a break keeps its Request id, so a send that reached the Host finds its first end.
-    const key = JSON.stringify(pick);
-    const intent = intentFor(held?.reusable ? held.intent : null, key);
-    sent.current.set(approval.id, { pick, intent, reusable: true, outcome: null });
+    const intent = intentFor(held?.reusable ? held.intent : null, JSON.stringify(pick));
+    const next: Sent = { pick, intent, then, reusable: true, outcome: null };
+    sent.current.set(approval.id, next);
     say(`answers Approval ${approval.id} (${approval.kind ?? 'unknown kind'}) with ${pickName(pick)}`);
-    void writes.send(approval.id, attempt(approval.id, then));
-  }, [writes, attempt]);
+    void writes.send(approval.id, (run) => deliver(approval.id, next, run));
+    return true;
+  }, [writes, deliver]);
 
   const check = useCallback((id: string) => {
-    if (!sent.current.has(id)) return;
+    const held = sent.current.get(id);
+    if (!held) return;
     say(`checks the answer to Approval ${id}`);
-    void writes.check(id, attempt(id, () => {}));
-  }, [writes, attempt]);
+    void writes.check(id, (run) => deliver(id, held, run));
+  }, [writes, deliver]);
 
   const of = useCallback((id: string): CardAnswer => {
     const write = writes.state(id);
     const held = sent.current.get(id);
-    if (write.kind === 'running') return { kind: 'sending', option: held?.pick.kind === 'option' ? held.pick.option : null, write };
+    if (write.kind === 'running') return { kind: 'sending', write };
     if (write.kind === 'unsure') return { kind: 'unsure', write };
     if (held?.outcome?.kind === 'won') return { kind: 'won' };
-    if (held?.outcome?.kind === 'refused') return { kind: 'closed', line: closedLine(held.outcome.refusal) };
+    if (held?.outcome?.kind === 'closed') return { kind: 'closed', line: closedLine(held.outcome.refusal) };
     return { kind: 'open', failure: write.kind === 'failed' ? write.reason : null };
     // `version` counts the ends kept in `sent`, so a new end makes a new reader.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,6 +19,12 @@ export interface HostWriteRun {
 
 export interface HostWrites {
   state(target: string): HostWrite;
+  /**
+   * Whether a write for `target` runs or is unsure now. It reads the state
+   * that the last send left, not the render's, so a second tap in the same
+   * render sees the first one's write.
+   */
+  busy(target: string): boolean;
   /** The saved Host's name, once it is read. */
   hostName: string | null;
   /**
@@ -120,6 +126,7 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
 
     return {
       state: (target) => states.get(target) ?? IDLE,
+      busy: (target) => send(current.current.get(target) ?? IDLE, 0) === null,
       hostName,
       send: async (target, attempt) => valueOf(await run(target, send(current.current.get(target) ?? IDLE, now()), attempt)),
       check: async (target, probe) => valueOf(await run(target, check(current.current.get(target) ?? IDLE, now()), probe)),
