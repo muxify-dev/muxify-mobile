@@ -407,10 +407,11 @@ read -r bx by bw bh <<<"$(rect_of approval-plan-box)"
 title_y=$(rect_of approval-title | cut -d' ' -f2)
 flings=0
 until shows_inside 'Step 1999:' approval-plan-box; do
-  [ "$flings" -lt 150 ] || fail "150 flings in the plan box did not show its last step"
-  agent-device swipe $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) $(( bx + bw / 2 )) $(( by + bh / 10 )) --count 5 --pause-ms 50 \
-    "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not swipe in the plan box"
-  flings=$(( flings + 5 ))
+  [ "$flings" -lt 40 ] || fail "40 flings in the plan box did not show its last step"
+  # A pan of 40 ms is fast enough to leave momentum: about 190 steps a fling.
+  agent-device gesture pan $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) 0 -$(( bh * 8 / 10 )) 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/fling.log" 2>&1 \
+    || { cat "$MUXIFY_E2E_ROOT/fling.log"; fail "could not fling in the plan box"; }
+  flings=$(( flings + 1 ))
   snap || fail "no snapshot after a fling"
   [ "$(rect_of approval-title | cut -d' ' -f2)" = "$title_y" ] || fail "a fling in the plan box moved the chat list"
 done
