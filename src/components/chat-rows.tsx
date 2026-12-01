@@ -3,7 +3,8 @@ import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  formatBytes, MARKER_TEXT, statusLine, textBytes, threadLine, toolSummary, toolUsesText, type ChatRow,
+  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, selectableEntry, statusLine, textBytes, threadLine, toolGroupLine, toolSummary, toolUsesText,
+  type ChatRow, type ToolRow,
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
@@ -32,14 +33,28 @@ export interface RowActions {
   onShowAll: (entry: Entry) => void;
   /** Opens a sub-agent's own chat. */
   onOpenThread: (thread: EntryThread) => void;
+  /** A long press on a row: offers Copy and Select Text for the row's Entry. */
+  onSelect: (entry: Entry) => void;
 }
 
-/** A row, closed or open. `open` is the user's tap on a tool row. */
+/** How long a press holds before it is a long press: shorter than the system's, longer than a tap that rests. */
+const HOLD_MS = 400;
+
+/** A row, closed or open. `open` is the user's tap on a tool row. A long press on a row with text offers Copy and Select Text. */
 export const ChatRowView = memo(function ChatRowView({ row, open, actions, palette }: RowStyle & {
   row: ChatRow;
   open: boolean;
   actions: RowActions;
 }) {
+  const entry = selectableEntry(row);
+  const hold = entry === null ? undefined : () => actions.onSelect(entry);
+  const content = rowContent(row, open, actions, palette, hold);
+  // Not accessible itself: the row's own buttons keep their labels.
+  return hold === undefined ? content : <Pressable accessible={false} onLongPress={hold} delayLongPress={HOLD_MS}>{content}</Pressable>;
+}, (was, now) => was.open === now.open && was.palette === now.palette && was.actions === now.actions && sameRow(was.row, now.row));
+
+/** The row's own view. `hold` is its long press, for the buttons that take the touch before the row does. */
+function rowContent(row: ChatRow, open: boolean, actions: RowActions, palette: TerminalPalette, hold: (() => void) | undefined) {
   switch (row.kind) {
     case 'user':
       return <UserBubble entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />;
@@ -51,22 +66,32 @@ export const ChatRowView = memo(function ChatRowView({ row, open, actions, palet
         </View>
       );
     case 'tool':
-      return <ToolRow row={row} open={open} actions={actions} palette={palette} />;
+      return <ToolRowView row={row} open={open} actions={actions} hold={hold} palette={palette} />;
     case 'thread':
-      return <ThreadRow call={row.call} result={row.result} onOpenThread={actions.onOpenThread} palette={palette} />;
+      return <ThreadRow call={row.call} result={row.result} onOpenThread={actions.onOpenThread} hold={hold} palette={palette} />;
+    case 'toolGroup':
+      return <ToolGroupRow row={row} open={open} onToggle={actions.onToggle} palette={palette} />;
+    case 'command':
+      return <CommandBubble entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />;
+    case 'commandOutput':
+      return <CommandOutput row={row} open={open} actions={actions} hold={hold} palette={palette} />;
+    case 'notice':
+      return <NoticeRow row={row} open={open} actions={actions} hold={hold} palette={palette} />;
     case 'marker':
       return <MarkerLine text={MARKER_TEXT[row.marker]} palette={palette} />;
     case 'pending':
       return <PendingBubble text={row.text} line={row.line} palette={palette} />;
   }
-}, (was, now) => was.open === now.open && was.palette === now.palette && was.actions === now.actions && sameRow(was.row, now.row));
+}
 
 /** A row that draws the same as before: the same Entries, since an Entry never changes under its index. */
 function sameRow(a: ChatRow, b: ChatRow): boolean {
   if (a.kind !== b.kind || a.key !== b.key) return false;
-  if ((a.kind === 'tool' || a.kind === 'thread') && (b.kind === 'tool' || b.kind === 'thread')) {
-    return a.call === b.call && a.result === b.result;
+  if (a.kind === 'toolGroup' && b.kind === 'toolGroup') {
+    return a.members.length === b.members.length && a.members.every((member, i) => sameRow(member, b.members[i]));
   }
+  if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
+  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result;
   if ('entry' in a && 'entry' in b) return a.entry === b.entry;
   if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
   return true;
@@ -76,7 +101,7 @@ function UserBubble({ entry, onShowAll, palette }: { entry: Entry; onShowAll: Ro
   return (
     <View style={styles.userLane}>
       <View style={[styles.bubble, { backgroundColor: palette.grey + '40' }]}>
-        <Text selectable style={[styles.text, { color: palette.foreground }]}>{entry.text}</Text>
+        <Text style={[styles.text, { color: palette.foreground }]}>{entry.text}</Text>
         <ShowAll entry={entry} onShowAll={onShowAll} palette={palette} />
       </View>
     </View>
@@ -88,7 +113,7 @@ function PendingBubble({ text, line, palette }: { text: string; line: string; pa
   return (
     <View style={styles.userLane} testID="chat-pending">
       <View style={[styles.bubble, styles.pending, { backgroundColor: palette.grey + '40' }]}>
-        <Text selectable style={[styles.text, { color: palette.foreground }]}>{text}</Text>
+        <Text style={[styles.text, { color: palette.foreground }]}>{text}</Text>
       </View>
       <Text style={[styles.pendingLine, { color: palette.dim }]} testID="chat-pending-line">{line}</Text>
     </View>
@@ -106,18 +131,21 @@ function ShowAll({ entry, onShowAll, palette }: { entry: Entry; onShowAll: RowAc
   );
 }
 
-function ToolRow({ row, open, actions, palette }: RowStyle & {
-  row: Extract<ChatRow, { kind: 'tool' }>;
+function ToolRowView({ row, open, actions, hold, palette }: RowStyle & {
+  row: ToolRow;
   open: boolean;
   actions: RowActions;
+  hold: (() => void) | undefined;
 }) {
   const name = row.call?.tool ?? 'Tool';
   const summary = row.call === null ? '' : toolSummary(row.call.text);
   const size = row.result === null ? null : formatBytes(textBytes(row.result));
   return (
-    <View style={[styles.tool, { borderColor: palette.grey + '55' }]}>
+    <View style={[styles.tool, row.nested ? styles.nested : null, { borderColor: palette.grey + '55' }]}>
       <Pressable
         onPress={() => actions.onToggle(row.key)}
+        onLongPress={hold}
+        delayLongPress={HOLD_MS}
         accessibilityRole="button"
         accessibilityLabel={`${name} ${summary}${size === null ? ', running' : `, ${size}`}`}
         accessibilityState={{ expanded: open }}
@@ -131,13 +159,13 @@ function ToolRow({ row, open, actions, palette }: RowStyle & {
         <View style={styles.toolBody}>
           {row.call === null ? null : (
             <>
-              <Text selectable style={[styles.mono, { color: palette.dim }]}>{row.call.text}</Text>
+              <Text style={[styles.mono, { color: palette.dim }]}>{row.call.text}</Text>
               <ShowAll entry={row.call} onShowAll={actions.onShowAll} palette={palette} />
             </>
           )}
           {row.result === null ? null : (
             <>
-              <Text selectable style={[styles.mono, { color: palette.foreground }]}>{row.result.text}</Text>
+              <Text style={[styles.mono, { color: palette.foreground }]}>{row.result.text}</Text>
               <ShowAll entry={row.result} onShowAll={actions.onShowAll} palette={palette} />
             </>
           )}
@@ -147,10 +175,105 @@ function ToolRow({ row, open, actions, palette }: RowStyle & {
   );
 }
 
+/** A run of tool rows as one line: "Used 5 tools, now using Bash" and what they were. A tap shows or hides the rows. */
+function ToolGroupRow({ row, open, onToggle, palette }: RowStyle & { row: Extract<ChatRow, { kind: 'toolGroup' }>; open: boolean; onToggle: RowActions['onToggle'] }) {
+  const { title, detail } = toolGroupLine(row.members);
+  return (
+    <View style={[styles.tool, { borderColor: palette.grey + '55' }]}>
+      <Pressable
+        onPress={() => onToggle(row.key)}
+        accessibilityRole="button"
+        accessibilityLabel={detail === '' ? title : `${title}, ${detail}`}
+        accessibilityState={{ expanded: open }}
+        style={styles.toolHead}
+        testID="chat-tool-group">
+        <SymbolView name={open ? 'chevron.down' : 'chevron.right'} tintColor={palette.dim} size={11} style={styles.chevron} />
+        <Text numberOfLines={1} style={[styles.toolName, styles.groupTitle, { color: palette.foreground }]}>{title}</Text>
+        {detail === '' ? <View style={styles.fill} /> : <Text numberOfLines={1} style={[styles.toolSummary, { color: palette.dim }]}>{detail}</Text>}
+      </Pressable>
+    </View>
+  );
+}
+
+/** A slash command or `!` shell command the user ran: a user bubble in monospace. */
+function CommandBubble({ entry, onShowAll, palette }: { entry: Entry; onShowAll: RowActions['onShowAll']; palette: TerminalPalette }) {
+  return (
+    <View style={styles.userLane} testID="chat-command">
+      <View style={[styles.bubble, { backgroundColor: palette.grey + '40' }]}>
+        <Text style={[styles.text, styles.commandText, { color: palette.foreground }]}>{entry.text}</Text>
+        <ShowAll entry={entry} onShowAll={onShowAll} palette={palette} />
+      </View>
+    </View>
+  );
+}
+
+/** What a command printed, dim, under the command's side. Closed after a few lines; a tap opens all of it. */
+function CommandOutput({ row, open, actions, hold, palette }: RowStyle & { row: Extract<ChatRow, { kind: 'commandOutput' }>; open: boolean; actions: RowActions; hold: (() => void) | undefined }) {
+  const long = row.entry.text.split('\n').length > OUTPUT_LINES;
+  const text = (
+    <Text numberOfLines={open ? undefined : OUTPUT_LINES} style={[styles.mono, styles.outputText, { color: palette.dim }]}>
+      {row.entry.text}
+    </Text>
+  );
+  return (
+    <View style={styles.outputLane} testID="chat-command-output">
+      {long ? (
+        <Pressable onPress={() => actions.onToggle(row.key)} onLongPress={hold} delayLongPress={HOLD_MS} accessibilityRole="button" accessibilityLabel="Command output" accessibilityState={{ expanded: open }}>
+          {text}
+        </Pressable>
+      ) : text}
+      <ShowAll entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />
+    </View>
+  );
+}
+
+const NOTICE_SYMBOL = { completed: 'checkmark.circle', failed: 'xmark.circle' } as const satisfies Record<string, SFSymbol>;
+
+/** A finished background task as one line: status mark, summary, "33 tools · 9 min". A tap opens its result. */
+function NoticeRow({ row, open, actions, hold, palette }: RowStyle & { row: Extract<ChatRow, { kind: 'notice' }>; open: boolean; actions: RowActions; hold: (() => void) | undefined }) {
+  const { notice, entry } = row;
+  const usage = noticeUsage(notice);
+  const symbol: SFSymbol = notice.status === 'completed' || notice.status === 'failed' ? NOTICE_SYMBOL[notice.status] : 'circle.fill';
+  const canOpen = entry.text !== '';
+  const line = (
+    <>
+      <SymbolView name={symbol} tintColor={palette.dim} size={symbol === 'circle.fill' ? 6 : 12} style={styles.noticeMark} />
+      <Text numberOfLines={1} style={[styles.toolSummary, { color: palette.dim }]}>{notice.summary}</Text>
+      {usage === '' ? null : <Text style={[styles.toolSize, { color: palette.dim }]}>{usage}</Text>}
+      {canOpen ? <SymbolView name={open ? 'chevron.down' : 'chevron.right'} tintColor={palette.dim} size={11} style={styles.chevron} /> : null}
+    </>
+  );
+  return (
+    <View style={[styles.tool, { borderColor: palette.grey + '55' }]} testID="chat-notice">
+      {canOpen ? (
+        <Pressable
+          onPress={() => actions.onToggle(row.key)}
+          onLongPress={hold}
+          delayLongPress={HOLD_MS}
+          accessibilityRole="button"
+          accessibilityLabel={usage === '' ? notice.summary : `${notice.summary}, ${usage}`}
+          accessibilityState={{ expanded: open }}
+          style={styles.toolHead}>
+          {line}
+        </Pressable>
+      ) : (
+        <View style={styles.toolHead} accessible accessibilityLabel={notice.summary}>{line}</View>
+      )}
+      {open ? (
+        <View style={styles.toolBody}>
+          <Text style={[styles.mono, { color: palette.foreground }]}>{entry.text}</Text>
+          <ShowAll entry={entry} onShowAll={actions.onShowAll} palette={palette} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** A sub-agent's row, as "Agent · Explore · 38 tool calls ›": a tap opens its own chat. */
-function ThreadRow({ call, result, onOpenThread, palette }: RowStyle & {
+function ThreadRow({ call, result, onOpenThread, hold, palette }: RowStyle & {
   call: Entry;
   result: Entry | null;
+  hold: (() => void) | undefined;
   onOpenThread: RowActions['onOpenThread'];
 }) {
   const { name, title, toolUses } = threadLine(call, result);
@@ -160,6 +283,8 @@ function ThreadRow({ call, result, onOpenThread, palette }: RowStyle & {
     <Pressable
       style={[styles.tool, styles.toolHead, { borderColor: palette.grey + '55' }]}
       onPress={thread === null ? undefined : () => onOpenThread(thread)}
+      onLongPress={hold}
+      delayLongPress={HOLD_MS}
       accessibilityRole="button"
       accessibilityLabel={[name, title, trail].filter((part) => part !== '').join(', ')}
       testID="chat-thread-row">
@@ -248,6 +373,13 @@ const styles = StyleSheet.create({
   toolName: { fontSize: 14, fontWeight: '600', flexShrink: 0 },
   toolSummary: { fontSize: 13, flex: 1 },
   toolSize: { fontSize: 12, marginLeft: 'auto' },
+  nested: { marginLeft: 28 },
+  groupTitle: { flexShrink: 1 },
+  fill: { flex: 1 },
+  commandText: { fontFamily: 'Menlo', fontSize: 14, lineHeight: 20 },
+  outputLane: { alignItems: 'flex-end', paddingHorizontal: 16, paddingVertical: 2 },
+  outputText: { maxWidth: '85%', textAlign: 'right' },
+  noticeMark: { width: 14, height: 12 },
   toolBody: { marginTop: 8, gap: 8 },
   threadMark: { width: 14, height: 12 },
   threadName: { flexShrink: 1 },

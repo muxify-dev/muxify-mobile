@@ -2,7 +2,7 @@ import type { Approval, ConversationItem, Entry, Head } from './conversation';
 import { conversationCursor, emptyConversation, reduceConversation, withOlderEntries, type ConversationState } from './conversation-store';
 
 const entry = (index: number, text = `entry ${index}`): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text, call: null, thread: null, clipped: null, meta: null, turn: 1,
+  index, at: null, role: 'assistant', tool: null, text, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null,
 });
 const head = (over: Partial<Head> = {}): ConversationItem => ({
   kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [], ...over },

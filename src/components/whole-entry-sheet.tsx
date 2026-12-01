@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useMemo, useState, type ComponentProps } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatBytes, textPieces } from '@/chat/chat-rows';
 import type { Entry } from '@/chat/conversation';
@@ -39,29 +39,40 @@ export function useWholeEntry(conversation: string | null, read: EntryRead | nul
   const { ask, forget } = whole;
   const open = useCallback((entry: Entry) => {
     setTapped(entry);
-    ask(entry.index);
+    // An Entry the Host did not cut is whole already: there is nothing to read.
+    if (entry.clipped !== null) ask(entry.index);
   }, [ask]);
   const close = useCallback(() => {
     forget();
     setTapped(null);
   }, [forget]);
-  const answer = tapped !== null && whole.dataKey === tapped.index ? (whole.data ?? null) : null;
+  const answer = tapped === null ? null : tapped.clipped === null ? tapped : whole.dataKey === tapped.index ? (whole.data ?? null) : null;
   return useMemo(
     () => ({ tapped, answer, read: { isPending: whole.isPending, error: whole.error, retry: whole.retry }, open, close }),
     [tapped, answer, whole.isPending, whole.error, whole.retry, open, close],
   );
 }
 
+/** A piece of text that a selection can span: the size of a long tool result, as the Host clips it. */
+const SELECT_PIECE = 64 * 1024;
+
+const SHEET_TITLES: Record<Entry['role'], string> = {
+  user: 'Your message', assistant: 'Answer', tool_call: 'Tool', tool_result: 'Tool',
+  command: 'Command', command_output: 'Output', notice: 'Task result',
+};
+
 /**
  * A sheet with one whole Entry: the clipped text until the Host's answer
- * comes, then the whole text, with Copy. The text is drawn in pieces that a
- * list mounts as they come on screen, so that 1 MB of text never mounts as
- * one `Text`. A text over the Host's 8 MiB stays cut, and says so.
+ * comes, then the whole text, with Copy. The text is a read-only text input,
+ * which iOS lets the user select a range of, with handles. It is drawn in
+ * pieces that a list mounts as they come on screen, so that 1 MB of text
+ * never mounts as one view, and a selection spans one piece. A text over the
+ * Host's 8 MiB stays cut, and says so.
  */
 export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette: TerminalPalette }) {
   const { tapped, answer } = whole;
   const shown = answer ?? tapped;
-  const pieces = useMemo(() => (shown === null ? [] : textPieces(shown.text)), [shown]);
+  const pieces = useMemo(() => (shown === null ? [] : textPieces(shown.text, SELECT_PIECE)), [shown]);
   const [copied, setCopied] = useState(false);
   const copy = useCallback(() => {
     if (answer === null) return;
@@ -73,7 +84,7 @@ export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette
   }, [whole]);
   if (tapped === null) return null;
   const cut = answer?.clipped ?? null;
-  const title = tapped.tool ?? (tapped.role === 'user' ? 'Your message' : tapped.role === 'assistant' ? 'Answer' : 'Tool');
+  const title = tapped.tool ?? SHEET_TITLES[tapped.role];
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <View style={[styles.sheet, { backgroundColor: palette.background }]} testID="whole-entry-sheet">
@@ -97,7 +108,9 @@ export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette
           contentContainerStyle={styles.content}
           data={pieces}
           keyExtractor={(_, i) => String(i)}
-          renderItem={({ item }) => <Text selectable style={[styles.mono, { color: palette.foreground }]}>{item}</Text>}
+          renderItem={({ item }) => (
+            <TextInput multiline editable={false} scrollEnabled={false} value={item} style={[styles.mono, { color: palette.foreground }]} testID="whole-entry-piece" />
+          )}
           initialNumToRender={4}
           maxToRenderPerBatch={4}
           windowSize={5}
@@ -123,6 +136,6 @@ const styles = StyleSheet.create({
   done: { fontWeight: '600' },
   list: { flex: 1 },
   content: { paddingHorizontal: 14, paddingBottom: 32 },
-  mono: { fontFamily: 'Menlo', fontSize: 12, lineHeight: 17 },
+  mono: { fontFamily: 'Menlo', fontSize: 12, lineHeight: 17, padding: 0 },
   cut: { fontSize: 13, paddingVertical: 12 },
 });

@@ -1,4 +1,4 @@
-import type { AgentStatus, Entry, MarkerKind } from './conversation';
+import type { AgentStatus, Entry, EntryNotice, MarkerKind } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -7,12 +7,22 @@ export type ChatRow =
   | { kind: 'user'; key: string; entry: Entry }
   | { kind: 'assistant'; key: string; entry: Entry }
   /** A tool call with its result once it came. `call` is null for a result whose call the phone does not hold. */
-  | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null }
+  | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null; nested?: true }
   /** A tool call that started a sub-agent. A tap opens the sub-agent's own chat. */
   | { kind: 'thread'; key: string; call: Entry; result: Entry | null }
   | { kind: 'marker'; key: string; marker: MarkerKind }
+  /** A slash command or a `!` shell command that the user ran: a monospace user bubble. */
+  | { kind: 'command'; key: string; entry: Entry }
+  /** What a command printed, closed after a few lines. Never made for an empty output. */
+  | { kind: 'commandOutput'; key: string; entry: Entry }
+  /** A finished background task, as one line. A tap opens its result. */
+  | { kind: 'notice'; key: string; entry: Entry; notice: EntryNotice }
+  /** A run of two or more tool rows, closed or open. The members draw as they do alone. */
+  | { kind: 'toolGroup'; key: string; members: ToolRow[] }
   /** A Pending Message: a dimmed user bubble with its line under it, such as "Sending…". */
   | { kind: 'pending'; key: string; text: string; line: string };
+
+export type ToolRow = Extract<ChatRow, { kind: 'tool' }>;
 
 /** What an Entry that the Host marked `meta` stands for. */
 const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as const satisfies Record<NonNullable<Entry['meta']>, MarkerKind>;
@@ -56,6 +66,15 @@ export function chatRows(
           : { kind: 'thread', key: `entry ${entry.index}`, call: entry, result });
         break;
       }
+      case 'command':
+        rows.push({ kind: 'command', key: `entry ${entry.index}`, entry });
+        break;
+      case 'command_output':
+        if (entry.text.trim() !== '') rows.push({ kind: 'commandOutput', key: `entry ${entry.index}`, entry });
+        break;
+      case 'notice':
+        rows.push({ kind: 'notice', key: `entry ${entry.index}`, entry, notice: entry.notice ?? PLAIN_NOTICE });
+        break;
       case 'tool_result':
         // Drawn with its call. Alone only when its call is not held (before the first Entry the phone has).
         if (entry.call === null || !calls.has(entry.call)) rows.push({ kind: 'tool', key: `entry ${entry.index}`, call: null, result: entry });
@@ -70,6 +89,113 @@ export function chatRows(
   }
   return rows;
 }
+
+/** The line of a `notice` Entry that came without its `notice` object. */
+const PLAIN_NOTICE: EntryNotice = { status: null, summary: 'Background task finished', toolUses: null, durationMs: null };
+
+/** The Entry index that a tool row starts at: its call's, or its result's when the call is not held. */
+function firstIndex(row: ToolRow): number {
+  return (row.call ?? row.result)!.index;
+}
+
+/**
+ * Every run of two or more tool rows, with no other row between them, as one
+ * Tool group. A thread row ends a run, as does any other row. The key is
+ * that of the run's first Entry, so it holds while the run grows. A lone tool
+ * row stays a tool row.
+ */
+export function groupToolRows(rows: readonly ChatRow[]): ChatRow[] {
+  const grouped: ChatRow[] = [];
+  let run: ToolRow[] = [];
+  const endRun = () => {
+    if (run.length === 1) grouped.push(run[0]);
+    else if (run.length > 1) grouped.push({ kind: 'toolGroup', key: `group ${firstIndex(run[0])}`, members: run });
+    run = [];
+  };
+  for (const row of rows) {
+    if (row.kind === 'tool') run.push(row);
+    else {
+      endRun();
+      grouped.push(row);
+    }
+  }
+  endRun();
+  return grouped;
+}
+
+/** The rows to draw: each Tool group is its header row, then its members, marked `nested`, while its key is in `open`. */
+export function flattenGroups(rows: readonly ChatRow[], open: ReadonlySet<string>): ChatRow[] {
+  return rows.flatMap((row): ChatRow[] => {
+    if (row.kind !== 'toolGroup' || !open.has(row.key)) return [row];
+    return [row, ...row.members.map((member): ToolRow => ({ ...member, nested: true }))];
+  });
+}
+
+export interface ToolGroupLine {
+  /** "Used 5 tools, now using Bash", or "Used 5 tools" when none runs. */
+  title: string;
+  /** The running call's summary, or the tools used as "Read ×3 · Grep · Edit". */
+  detail: string;
+}
+
+/**
+ * The words of a Tool group's header. The running tool is the last member
+ * with no result; the tools done are the others. The names of the tools
+ * used come in the order first seen, with "×k" for a tool used k > 1 times.
+ */
+export function toolGroupLine(members: readonly ToolRow[]): ToolGroupLine {
+  const last = members[members.length - 1];
+  const running = last.result === null ? last : null;
+  const done = members.length - (running === null ? 0 : 1);
+  const used = `Used ${done === 1 ? '1 tool' : `${done} tools`}`;
+  if (running !== null) {
+    return {
+      title: `${used}, now using ${running.call?.tool ?? 'Tool'}`,
+      detail: running.call === null ? '' : toolSummary(running.call.text),
+    };
+  }
+  const counts = new Map<string, number>();
+  for (const member of members) {
+    const name = member.call?.tool ?? 'Tool';
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return { title: used, detail: [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(' · ') };
+}
+
+/**
+ * The Entry that a long press on a row copies or opens for text selection:
+ * the row's text for a bubble, a command, an output or a notice; the result
+ * of a tool row, or its call while it runs. None for a Tool group, a Marker
+ * and a Pending Message, which hold no text of their own.
+ */
+export function selectableEntry(row: ChatRow): Entry | null {
+  switch (row.kind) {
+    case 'user':
+    case 'assistant':
+    case 'command':
+    case 'commandOutput':
+    case 'notice':
+      return row.entry;
+    case 'tool':
+    case 'thread':
+      return row.result ?? row.call;
+    case 'toolGroup':
+    case 'marker':
+    case 'pending':
+      return null;
+  }
+}
+
+/** The notice row's trailing words: "33 tools · 9 min", whatever the usage says. */
+export function noticeUsage(notice: EntryNotice): string {
+  const parts: string[] = [];
+  if (notice.toolUses !== null) parts.push(notice.toolUses === 1 ? '1 tool' : `${notice.toolUses} tools`);
+  if (notice.durationMs !== null) parts.push(`${Math.max(1, Math.round(notice.durationMs / 60_000))} min`);
+  return parts.join(' · ');
+}
+
+/** A command's output closes after this many lines. */
+export const OUTPUT_LINES = 3;
 
 export const MARKER_TEXT: Record<MarkerKind, string> = {
   compacted: 'context compacted',

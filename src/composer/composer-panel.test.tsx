@@ -13,7 +13,10 @@ jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPI
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@expo/ui/swift-ui', () => ({ Host: 'Host', Menu: 'Menu', Button: 'Button' }));
-jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => {
+  const modifier = (name: string | symbol) => (value: unknown) => ({ name, value });
+  return new Proxy({}, { get: (_, name) => name === 'shapes' ? new Proxy({}, { get: (__, shape) => modifier(shape) }) : modifier(name) });
+});
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(async () => ({ assets: [{ uri: 'file:///photo.jpg', fileName: 'photo.jpg' }] })),
 }));

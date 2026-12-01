@@ -2,7 +2,7 @@ import type { Entry } from './conversation';
 import { pendingLine, stillPending, type PendingMessage } from './pending';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const user = (index: number, over: Partial<Entry> = {}) => entry(index, { role: 'user', ...over });
 const message = (id: string, from: number, over: Partial<PendingMessage> = {}): PendingMessage => ({
@@ -24,6 +24,15 @@ describe('which Pending Messages still wait', () => {
     const turn1 = [user(0), entry(1)];
     expect(ids(stillPending(pending, conversation([...turn1, user(2, { text: '<task-notification>' })])))).toEqual(['a']);
     expect(ids(stillPending(pending, conversation([...turn1, user(2, { text: '<task-notification>' }), user(3, { turn: 2 })])))).toEqual([]);
+  });
+
+  it('lets a command open a turn, and takes no command output or notice', () => {
+    const pending = [message('a', 2)];
+    const turn1 = [user(0), entry(1)];
+    const output = entry(3, { role: 'command_output', turn: 2 });
+    const notice = entry(4, { role: 'notice', turn: 2 });
+    expect(ids(stillPending(pending, conversation([...turn1, output, notice])))).toEqual(['a']);
+    expect(ids(stillPending(pending, conversation([...turn1, entry(2, { role: 'command', turn: 2 }), output, notice])))).toEqual([]);
   });
 
   it('takes no Marker Entry for the message', () => {

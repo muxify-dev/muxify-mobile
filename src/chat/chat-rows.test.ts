@@ -1,8 +1,11 @@
 import type { Entry, MarkerKind } from './conversation';
-import { chatRows, formatBytes, formatSince, statusBeganAt, statusLine, textBytes, textPieces, threadLine, toolSummary, toolUsesText } from './chat-rows';
+import {
+  chatRows, flattenGroups, selectableEntry, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
+  toolGroupLine, toolSummary, toolUsesText, type ChatRow,
+} from './chat-rows';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const marker = (before: number, kind: MarkerKind) => ({ before, kind });
 const shape = (rows: ReturnType<typeof chatRows>) => rows.map((row) => (row.kind === 'marker' ? `marker:${row.marker}` : row.kind));
@@ -160,5 +163,107 @@ describe('the pieces of a long text', () => {
 
   it('gives no pieces for no text', () => {
     expect(textPieces('')).toEqual([]);
+  });
+});
+
+describe('the rows of harness Entries', () => {
+  const notice = { status: 'completed', summary: 'Agent "Explore" completed', toolUses: 33, durationMs: 555_586 };
+
+  it('draws a command, its output and a notice, and nothing for an empty output', () => {
+    const rows = chatRows({
+      entries: [
+        entry(0, { role: 'command', text: '/compact' }),
+        entry(1, { role: 'command_output', text: 'Compacted' }),
+        entry(2, { role: 'command', text: '! make' }),
+        entry(3, { role: 'command_output', text: '' }),
+        entry(4, { role: 'notice', text: 'result', notice }),
+      ],
+      markers: [],
+    });
+    expect(shape(rows)).toEqual(['command', 'commandOutput', 'command', 'notice']);
+    expect(rows[3]).toMatchObject({ kind: 'notice', notice });
+  });
+
+  it('draws a notice that came without its object as a plain line', () => {
+    const rows = chatRows({ entries: [entry(0, { role: 'notice', text: 'r' })], markers: [] });
+    expect(rows).toMatchObject([{ kind: 'notice', notice: { summary: 'Background task finished', status: null } }]);
+  });
+
+  it('says the usage of a notice as tools and minutes, whatever the Host knows', () => {
+    expect(noticeUsage(notice)).toBe('33 tools · 9 min');
+    expect(noticeUsage({ ...notice, toolUses: 1, durationMs: 4_000 })).toBe('1 tool · 1 min');
+    expect(noticeUsage({ ...notice, toolUses: null, durationMs: null })).toBe('');
+    expect(noticeUsage({ ...notice, toolUses: 2, durationMs: null })).toBe('2 tools');
+  });
+});
+
+describe('the Tool group', () => {
+  const tool = (index: number, name: string, done = true) => [
+    entry(index * 2, { role: 'tool_call', tool: name, call: `c${index}`, text: JSON.stringify({ command: `${name} ${index}` }) }),
+    ...(done ? [entry(index * 2 + 1, { role: 'tool_result', call: `c${index}`, text: 'ok' })] : []),
+  ];
+  const rowsOf = (entries: Entry[], open: string[] = []) => {
+    const grouped = groupToolRows(chatRows({ entries, markers: [] }));
+    return { grouped, shown: flattenGroups(grouped, new Set(open)) };
+  };
+  const names = (rows: ReturnType<typeof chatRows>) =>
+    rows.map((row) => (row.kind === 'toolGroup' ? `${row.key}[${row.members.length}]` : row.kind === 'tool' ? `${row.key}${row.nested ? ' nested' : ''}` : row.kind));
+
+  it('turns a run of two or more tool rows into one group, and leaves a lone tool row', () => {
+    const { grouped } = rowsOf([
+      entry(100, { role: 'user' }), ...tool(1, 'Read'), ...tool(2, 'Grep'), entry(101),
+      ...tool(3, 'Edit'), entry(102), ...tool(4, 'Bash'), ...tool(5, 'Bash'), ...tool(6, 'Bash'),
+    ]);
+    expect(names(grouped)).toEqual(['user', 'group 2[2]', 'assistant', 'entry 6', 'assistant', 'group 8[3]']);
+  });
+
+  it('ends a run at a thread row or a Marker', () => {
+    const thread = entry(50, { role: 'tool_call', tool: 'Agent', call: 'cx', thread: { id: 't', kind: 'claude', title: 'x' } });
+    const { grouped } = rowsOf([...tool(1, 'Read'), ...tool(2, 'Read'), thread, ...tool(3, 'Read'), ...tool(4, 'Read')]);
+    expect(names(grouped)).toEqual(['group 2[2]', 'thread', 'group 6[2]']);
+    const marked = groupToolRows(chatRows({ entries: [...tool(1, 'Read'), ...tool(2, 'Read')], markers: [marker(6, 'aborted')] }));
+    expect(names(marked)).toEqual(['group 2[2]', 'marker']);
+  });
+
+  it('keeps the key of a group while its run grows, and when it turns from a lone row into a group', () => {
+    const lone = rowsOf([...tool(1, 'Read')]).grouped;
+    const two = rowsOf([...tool(1, 'Read'), ...tool(2, 'Read')]).grouped;
+    const three = rowsOf([...tool(1, 'Read'), ...tool(2, 'Read'), ...tool(3, 'Read')]).grouped;
+    expect([lone[0].key, two[0].key, three[0].key]).toEqual(['entry 2', 'group 2', 'group 2']);
+  });
+
+  it('shows the members, nested, only while the group is open', () => {
+    const entries = [...tool(1, 'Read'), ...tool(2, 'Grep'), entry(100, { role: 'user' })];
+    expect(names(rowsOf(entries).shown)).toEqual(['group 2[2]', 'user']);
+    expect(names(rowsOf(entries, ['group 2']).shown)).toEqual(['group 2[2]', 'entry 2 nested', 'entry 4 nested', 'user']);
+    expect(names(rowsOf(entries, ['entry 2']).shown)).toEqual(['group 2[2]', 'user']);
+  });
+
+  it('says what a finished group used, names in the order first seen', () => {
+    const { grouped } = rowsOf([...tool(1, 'Read'), ...tool(2, 'Grep'), ...tool(3, 'Read'), ...tool(4, 'Edit'), ...tool(5, 'Read')]);
+    expect(toolGroupLine((grouped[0] as Extract<ChatRow, { kind: 'toolGroup' }>).members))
+      .toEqual({ title: 'Used 5 tools', detail: 'Read ×3 · Grep · Edit' });
+  });
+
+  it('says what a group with a running tool has used and what runs', () => {
+    const { grouped } = rowsOf([...tool(1, 'Read'), ...tool(2, 'Grep'), ...tool(3, 'Bash', false)]);
+    expect(toolGroupLine((grouped[0] as Extract<ChatRow, { kind: 'toolGroup' }>).members))
+      .toEqual({ title: 'Used 2 tools, now using Bash', detail: 'Bash 3' });
+    const one = rowsOf([...tool(1, 'Read'), ...tool(3, 'Bash', false)]).grouped[0] as Extract<ChatRow, { kind: 'toolGroup' }>;
+    expect(toolGroupLine(one.members).title).toBe('Used 1 tool, now using Bash');
+  });
+});
+
+describe('what a long press on a row selects', () => {
+  it('is the row text, the result of a tool row or its call while it runs, and nothing for a group, Marker or Pending Message', () => {
+    const rows = chatRows({
+      entries: [
+        entry(0, { role: 'user' }), entry(1, { role: 'tool_call', call: 'a' }), entry(2, { role: 'tool_result', call: 'a' }),
+        entry(3, { role: 'tool_call', call: 'b' }), entry(4, { role: 'command', text: '/x' }),
+      ],
+      markers: [marker(1, 'resumed')],
+    }, [{ id: 'p', text: 'hi', conversation: 'c', from: 5, sent: false }]);
+    expect(rows.map((row) => selectableEntry(row)?.index ?? null)).toEqual([0, null, 2, 3, 4, null]);
+    expect(selectableEntry(groupToolRows(rows)[2])).toBeNull();
   });
 });

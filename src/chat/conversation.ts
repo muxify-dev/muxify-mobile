@@ -7,7 +7,7 @@
 
 import { array, number, object, string } from '@/topics/json-shape';
 
-export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result';
+export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result' | 'command' | 'command_output' | 'notice';
 /** A user Entry that the app draws as a Marker. */
 export type EntryMeta = 'compact_summary' | 'interrupt';
 export type MarkerKind = 'compacted' | 'resumed' | 'aborted' | 'api_error';
@@ -18,6 +18,14 @@ export interface EntryThread {
   id: string;
   kind: string;
   title: string;
+}
+
+/** What a `notice` Entry says about a background task that ended. Its `Entry.text` is the task's result. */
+export interface EntryNotice {
+  status: string | null;
+  summary: string;
+  toolUses: number | null;
+  durationMs: number | null;
 }
 
 /** One row of the Transcript. Its `index` never changes. Thinking never arrives. */
@@ -35,6 +43,8 @@ export interface Entry {
   meta: EntryMeta | null;
   /** Which user turn the Entry belongs to. */
   turn: number;
+  /** Only on a `notice` Entry. */
+  notice: EntryNotice | null;
 }
 
 /** A line between Entries, with no index of its own. */
@@ -107,7 +117,7 @@ export type ConversationItem =
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
 
-const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_result'];
+const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_result', 'command', 'command_output', 'notice'];
 const METAS: readonly EntryMeta[] = ['compact_summary', 'interrupt'];
 const MARKER_KINDS: readonly MarkerKind[] = ['compacted', 'resumed', 'aborted', 'api_error'];
 const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'failed'];
@@ -135,6 +145,21 @@ function parseThread(value: unknown, at: string): EntryThread | null {
   return { id: string(thread.id, `${at}.id`), kind: string(thread.kind, `${at}.kind`), title: string(thread.title, `${at}.title`) };
 }
 
+function optionalNumber(value: unknown, at: string): number | null {
+  return value === undefined || value === null ? null : number(value, at);
+}
+
+function parseNotice(value: unknown, at: string): EntryNotice | null {
+  if (value === undefined || value === null) return null;
+  const notice = object(value, at);
+  return {
+    status: optionalString(notice.status, `${at}.status`),
+    summary: string(notice.summary, `${at}.summary`),
+    toolUses: optionalNumber(notice.tool_uses, `${at}.tool_uses`),
+    durationMs: optionalNumber(notice.duration_ms, `${at}.duration_ms`),
+  };
+}
+
 /**
  * One Entry. Throws with the path of the first wrong field. An unknown `role`
  * gives null, so that a newer Host's new kind of row shows as no row.
@@ -155,9 +180,10 @@ export function parseEntry(value: unknown, at = 'entry'): Entry | null {
     text: string(entry.text, `${at}.text`),
     call: optionalString(entry.call, `${at}.call`),
     thread: parseThread(entry.thread, `${at}.thread`),
-    clipped: entry.clipped === undefined || entry.clipped === null ? null : number(entry.clipped, `${at}.clipped`),
+    clipped: optionalNumber(entry.clipped, `${at}.clipped`),
     meta: oneOf(METAS, entry.meta),
     turn: number(entry.turn, `${at}.turn`),
+    notice: parseNotice(entry.notice, `${at}.notice`),
   };
 }
 
