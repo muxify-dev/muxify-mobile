@@ -302,8 +302,8 @@ export default function TerminalScreen() {
    * The active Pane's view: the Chat View where an Agent runs in it (and the
    * user has not chosen the Terminal View), else the Terminal View.
    */
-  // The Chat View is in development: without its setting, no Pane offers it, as no Pane where no Agent runs does.
-  const paneView = usePaneView(hostId, settings.chatView ? activePaneId || null : null, screenFocused);
+  // Every Agent's Pane offers the Chat View. The setting says only which view it opens in.
+  const paneView = usePaneView(hostId, activePaneId || null, screenFocused, settings.openInChatView ? 'chat' : 'terminal');
   const { chatShown } = paneView;
   /** The Composer shows: opened from Options, or docked under the Chat View, where it is always there. */
   const composerShown = composerOpen || chatShown;

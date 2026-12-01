@@ -17,17 +17,17 @@ export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addO
 
 /**
  * The view of the active Pane: the Conversation Feed says whether an Agent
- * runs there, and the user's choice (or, with none, the Agent) says which view
- * shows. The feed runs while the screen is `active`. It watches only once the
+ * runs there, and the user's choice (or, with none, `fallback`, the view the
+ * setting opens Agents in) says which view shows. The feed runs while the screen is `active`. It watches only once the
  * Chat View shows the Pane, so the first subscription of a Pane is a plain
  * `head`, and the subscription that watches follows when the head has said
  * that an Agent runs.
  */
-export function usePaneView(hostId: string | undefined, paneId: string | null, active: boolean): PaneViewState {
+export function usePaneView(hostId: string | undefined, paneId: string | null, active: boolean, fallback: PaneView): PaneViewState {
   // The choice is read through the store's snapshot, so that a switch re-renders this and nothing caches the old view.
   const choice = useSyncExternalStore(
     chatViewChoices.subscribe,
-    () => (hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, true) : null),
+    () => (hostId !== undefined && paneId !== null ? chatViewChoices.viewOf(hostId, paneId, fallback) : null),
   );
   const watch = active && choice === 'chat';
   const target = useMemo(() => (paneId === null ? null : { pane: paneId }), [paneId]);

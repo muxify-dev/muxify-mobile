@@ -231,15 +231,16 @@ export default function SettingsScreen() {
             header={<SectionHeader palette={palette}>Chat View</SectionHeader>}
             footer={
               <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
-                Shows a Pane where an Agent runs as its conversation, with its Approvals as cards
-                and a Composer under it. The Chat View is in development.
+                Opens a Pane where an Agent runs in the Chat View: its conversation, with its Approvals
+                as cards and a Composer under it. Off, the Pane opens in the Terminal View, and the
+                icon at the top right still shows the Chat View. The Chat View is in development.
               </Text>
             }
             modifiers={[listRowBackground(palette.rowSurface)]}>
             <Toggle
-              label="Chat View"
-              isOn={value.chatView}
-              onIsOnChange={(on) => update({ chatView: on })}
+              label="Open Agents in the Chat View"
+              isOn={value.openInChatView}
+              onIsOnChange={(on) => update({ openInChatView: on })}
               modifiers={[tint(palette.controlAccent)]}
             />
           </Section>

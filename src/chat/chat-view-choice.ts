@@ -8,11 +8,10 @@ export function otherView(view: PaneView): PaneView {
 
 export interface ChatViewChoices {
   /**
-   * The view the Pane shows. Its own choice when the user made one. With none,
-   * the Chat View for a Pane where an Agent runs, and the Terminal View for
-   * any other (ADR 0045).
+   * The view an Agent's Pane shows: its own choice when the user made one,
+   * else `fallback`, the view the setting opens Agents in.
    */
-  viewOf(hostId: string, paneId: string, hasAgent: boolean): PaneView;
+  viewOf(hostId: string, paneId: string, fallback: PaneView): PaneView;
   choose(hostId: string, paneId: string, view: PaneView): void;
   /** Hears each choice. Answers the way to stop hearing. */
   subscribe(listener: () => void): () => void;
@@ -28,7 +27,7 @@ export function createChatViewChoices(): ChatViewChoices {
   const listeners = new Set<() => void>();
   const key = (hostId: string, paneId: string) => `${hostId}\u0000${paneId}`;
   return {
-    viewOf: (hostId, paneId, hasAgent) => chosen.get(key(hostId, paneId)) ?? (hasAgent ? 'chat' : 'terminal'),
+    viewOf: (hostId, paneId, fallback) => chosen.get(key(hostId, paneId)) ?? fallback,
     choose(hostId, paneId, view) {
       if (chosen.get(key(hostId, paneId)) === view) return;
       chosen.set(key(hostId, paneId), view);

@@ -228,7 +228,7 @@ path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
 settings["gripActions"] = ["chat-view", "compose", "options"]
-settings["chatView"] = True
+settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY
 
