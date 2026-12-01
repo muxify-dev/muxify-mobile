@@ -243,7 +243,7 @@ describe('a Pending Message', () => {
   const lines = (composer: ReturnType<typeof setup>['composer']) =>
     composer.pending('%1').map((held) => `${held.text}${held.sent ? '' : ' (sending)'}`);
   const userEntry = (index: number) => ({
-    index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, thread: null, clipped: null, meta: null, turn: index,
+    index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, thread: null, clipped: null, meta: null, turn: index, notice: null,
   });
 
   it('shows a Send from the Chat View at once, as sent when the Lane delivers it, until the Transcript has it', async () => {

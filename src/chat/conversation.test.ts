@@ -29,6 +29,20 @@ describe('the pinned conversation frames', () => {
     expect(items.find((item) => item.kind === 'marker')).toEqual({ kind: 'marker', marker: { before: 5, kind: 'aborted' } });
   });
 
+  it('reads a command, its output and a notice with its usage', () => {
+    const items = frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
+    const entryAt = (index: number) => items.find((item) => item.kind === 'entry' && item.entry.index === index && item.entry.turn === 2);
+    expect(entryAt(1)).toMatchObject({ entry: { role: 'command', text: '/compact keep the parser notes', notice: null } });
+    expect(entryAt(2)).toMatchObject({ entry: { role: 'command_output', text: 'Compacted' } });
+    expect(entryAt(3)).toMatchObject({
+      entry: {
+        role: 'notice',
+        text: 'Parse is called from 3 files.',
+        notice: { status: 'completed', summary: 'Agent "Find callers of Parse" completed', toolUses: 33, durationMs: 555586 },
+      },
+    });
+  });
+
   it('reads the entries of a conversation_entries answer', () => {
     const end = frames.find((frame) => frame.kind === 'end' && frame.end.ok?.entries?.length === 2)!;
     expect(parseEntries(end.end.ok).map((entry) => entry.index)).toEqual([0, 1]);
@@ -43,6 +57,13 @@ describe('parseConversationItem', () => {
     expect(parseConversationItem({ marker: { before: 2, kind: 'rewound' } })).toBeNull();
     expect(parseConversationItem({ typing: {} })).toBeNull();
     expect(parseEntries({ entries: [{ ...entry, role: 'thinking' }, entry] })).toHaveLength(1);
+  });
+
+  it('reads a notice with only its summary, and refuses one without', () => {
+    expect(parseEntry({ ...entry, role: 'notice', notice: { summary: 'done' } }))
+      .toMatchObject({ role: 'notice', notice: { status: null, summary: 'done', toolUses: null, durationMs: null } });
+    expect(() => parseEntry({ ...entry, role: 'notice', notice: { status: 'completed' } })).toThrow('entry.notice.summary: expected a string');
+    expect(parseEntry(entry)).toMatchObject({ notice: null });
   });
 
   it('keeps a status or meta this phone does not know as none', () => {

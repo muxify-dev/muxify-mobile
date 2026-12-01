@@ -3,9 +3,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { Button, Host, Menu } from '@expo/ui/swift-ui';
+import { Button, Host, Image as SwiftImage, Menu } from '@expo/ui/swift-ui';
 import {
-  accessibilityLabel, buttonBorderShape, buttonStyle, controlSize, disabled as offWhen, labelStyle,
+  accessibilityLabel, buttonStyle, contentShape, disabled as offWhen, frame, glassEffect, shapes,
 } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
@@ -23,6 +23,8 @@ import { stageFile } from './staging';
 const DOCKED_MAX_LINES = 5;
 /** One body line and the field's insets, until the field reports what its text needs. */
 const ONE_LINE = 38;
+/** The docked field with one line: the line and the field's hairline edge. ＋ is a circle of this size, level with it. */
+const ONE_LINE_FIELD = ONE_LINE + 2 * StyleSheet.hairlineWidth;
 
 /**
  * The Composer: where a message for a Pane is prepared before it is sent.
@@ -232,10 +234,12 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         <View style={styles.bar}>
           <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
             <Menu
-              label="Add"
-              systemImage="plus"
-              modifiers={[labelStyle('iconOnly'), buttonStyle('glass'), buttonBorderShape('circle'), controlSize('large'),
-                accessibilityLabel('Add'), offWhen(locked || picking)]}>
+              label={
+                <SwiftImage systemName="plus" size={19} color={palette.controlAccent}
+                  modifiers={[frame({ width: ONE_LINE_FIELD, height: ONE_LINE_FIELD }), contentShape(shapes.circle()),
+                    glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' })]} />
+              }
+              modifiers={[buttonStyle('plain'), accessibilityLabel('Add'), offWhen(locked || picking)]}>
               <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
               <Button label="Files" systemImage="folder" onPress={add.files} />
               <Button label="Paste" systemImage="doc.on.clipboard" onPress={add.paste} />

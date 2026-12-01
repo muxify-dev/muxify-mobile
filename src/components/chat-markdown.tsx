@@ -52,14 +52,14 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
       case 'heading': {
         const h = t as Tokens.Heading;
         const size = [0, 24, 21, 18, 16, 15, 15][h.depth];
-        return <Text key={k} selectable style={{ color: c.fg, fontSize: size, fontWeight: '700', marginTop: 8 }}>{inline(h.tokens, ctx, k)}</Text>;
+        return <Text key={k} style={{ color: c.fg, fontSize: size, fontWeight: '700', marginTop: 8 }}>{inline(h.tokens, ctx, k)}</Text>;
       }
       case 'paragraph':
-        return <Text key={k} selectable style={{ color: c.fg, fontSize: 16, lineHeight: 23, marginTop: 6 }}>{inline((t as Tokens.Paragraph).tokens, ctx, k)}</Text>;
+        return <Text key={k} style={{ color: c.fg, fontSize: 16, lineHeight: 23, marginTop: 6 }}>{inline((t as Tokens.Paragraph).tokens, ctx, k)}</Text>;
       case 'code':
         return (
           <View key={k} style={{ backgroundColor: c.codeBg, borderRadius: 6, padding: 8, marginTop: 6 }}>
-            <Text selectable style={{ color: c.fg, fontFamily: 'Menlo', fontSize: 13 }}>{(t as Tokens.Code).text}</Text>
+            <Text style={{ color: c.fg, fontFamily: 'Menlo', fontSize: 13 }}>{(t as Tokens.Code).text}</Text>
           </View>
         );
       case 'blockquote':
@@ -86,7 +86,7 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
         const row = (cells: Tokens.TableCell[], bold: boolean, rk: string) => (
           <View key={rk} style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: c.border }}>
             {cells.map((cell, j) => (
-              <Text key={j} selectable style={{ flex: 1, color: c.fg, fontSize: 13, padding: 4, textAlign: tb.align[j] ?? 'left', fontWeight: bold ? '700' : '400' }}>
+              <Text key={j} style={{ flex: 1, color: c.fg, fontSize: 13, padding: 4, textAlign: tb.align[j] ?? 'left', fontWeight: bold ? '700' : '400' }}>
                 {inline(cell.tokens, ctx, `${rk}-${j}`)}
               </Text>
             ))}
@@ -105,7 +105,7 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
         return null;
       case 'text': {
         const tt = t as Tokens.Text;
-        return <Text key={k} selectable style={{ color: c.fg, fontSize: 15 }}>{tt.tokens ? inline(tt.tokens, ctx, k) : tt.text}</Text>;
+        return <Text key={k} style={{ color: c.fg, fontSize: 15 }}>{tt.tokens ? inline(tt.tokens, ctx, k) : tt.text}</Text>;
       }
       default:
         return <Text key={k} style={{ color: c.fg }}>{(t as { raw: string }).raw}</Text>;

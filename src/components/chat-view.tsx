@@ -1,13 +1,14 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import {
-  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
+  ActionSheetIOS, ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
   type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { ApprovalAnswers } from '@/chat/answer';
-import { chatRows, type ChatRow } from '@/chat/chat-rows';
+import { chatRows, flattenGroups, groupToolRows, type ChatRow } from '@/chat/chat-rows';
 import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
@@ -86,9 +87,13 @@ export function ChatView({
   approvals = null,
 }: ChatViewProps) {
   const { entries, markers, agent } = conversation;
-  const rows = useMemo(() => chatRows({ entries, markers, agent }, pending), [entries, markers, agent, pending]);
+  // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
+  const rows = useMemo(() => groupToolRows(chatRows({ entries, markers, agent }, pending)), [entries, markers, agent, pending]);
+  // What opens and closes, by row key: a tool row, a Tool group, a notice, a command's output.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
   // The list is inverted: its first item is the newest row, drawn at the bottom.
-  const newestFirst = useMemo(() => rows.slice().reverse(), [rows]);
+  const newestFirst = useMemo(() => listed.slice().reverse(), [listed]);
   const { budget, more } = useRowBudget(newestFirst.length, running);
   const data = useMemo(() => newestFirst.slice(0, budget), [newestFirst, budget]);
 
@@ -116,7 +121,6 @@ export function ChatView({
     lastPending.current = newestPending;
   }, [newestPending, toBottom]);
 
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const toggle = useCallback((key: string) => setOpened((now) => {
     const next = new Set(now);
     if (!next.delete(key)) next.add(key);
@@ -126,7 +130,20 @@ export function ChatView({
   const older = useOlderEntries(conversation, read, onOlder);
   const whole = useWholeEntry(conversation.id, read);
   const showAll = whole.open;
-  const actions = useMemo<RowActions>(() => ({ onToggle: toggle, onShowAll: showAll, onOpenThread }), [toggle, showAll, onOpenThread]);
+  // A long press offers Copy and Select Text. Select Text opens the sheet, whose text takes a range selection.
+  // A cut Entry offers only Select Text, because the sheet reads the whole text and Copy there copies all of it.
+  const select = useCallback((entry: Entry) => {
+    const options = entry.clipped === null ? ['Copy', 'Select Text', 'Cancel'] : ['Select Text', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, (picked) => {
+      const chosen = options[picked];
+      if (chosen === 'Copy') void Clipboard.setStringAsync(entry.text);
+      else if (chosen === 'Select Text') showAll(entry);
+    });
+  }, [showAll]);
+  const actions = useMemo<RowActions>(
+    () => ({ onToggle: toggle, onShowAll: showAll, onOpenThread, onSelect: select }),
+    [toggle, showAll, onOpenThread, select],
+  );
   // The top of the list: mount the next rows held, or, with all of them mounted, read the page before them.
   const onTop = useCallback(() => {
     if (budget < newestFirst.length) more();

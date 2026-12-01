@@ -1311,7 +1311,33 @@ One message, tool call or tool result in an Agent's conversation, with an index
 that never changes. A turn holds many Entries. A tool call and its result, which
 share a call id, are one row in the Chat View. An Entry that the Host marks
 `compact_summary` or `interrupt` draws as a Marker line and not as a bubble.
+The roles are `user`, `assistant`, `tool_call`, `tool_result`, and the Harness
+Entry roles `command`, `command_output` and `notice`.
 _Avoid_: line, record, event, turn, message (when you mean the Entry)
+
+**Harness Entry**:
+An Entry that Claude Code writes and no person typed: a slash command or a `!`
+shell command (`command`, which opens a turn), what it printed
+(`command_output`, which does not), or a finished background task (`notice`,
+which does not, with a `notice` object of `status`, `summary`, `tool_uses` and
+`duration_ms`). The Host decides the role from the record's leading tag, and the
+apps only draw it. A command is a monospace user bubble; its output is dim
+text under it, closed after three lines, and no row when it is empty.
+_Avoid_: system message, XML bubble
+
+**Notice**:
+The Chat View's one line for a finished background task: a mark for its status,
+its summary, and "33 tools · 9 min" when the usage is known. A tap opens the
+task's result.
+_Avoid_: notification (that is the Host's word for the record)
+
+**Tool group**:
+One row of the Chat View for a run of two or more tool rows with no other row
+between them. It reads "Used 5 tools, now using Bash" while the last tool has no
+result, and "Used 5 tools" with the tools' names ("Read ×3 · Grep · Edit") when
+all are done. A tap opens the member tool rows, indented, each of which opens on
+its own. A thread row ends a run. The open state is kept for each group.
+_Avoid_: batch, tool stack
 
 **Conversation Feed**:
 The Host Server's live stream of one Agent conversation: its Entries after an
@@ -1334,7 +1360,9 @@ fills the area as Zoom does. The newest row is at the bottom, and the view stays
 there while the user is. Scrolled up, a "↓ N new" pill in the place and look of
 Jump to latest says what came and takes the user back. User text is a bubble,
 assistant text is markdown, each tool call with its result is one closed row
-with the tool name, a one-line summary and the result size, and a Marker is a
+with the tool name, a one-line summary and the result size (a run of two or
+more such rows folds into one Tool group row), a command is a monospace user
+bubble with its output under it, a Notice is one line, and a Marker is a
 thin line ("context compacted", "resumed", "aborted", "API error"). The last row
 is the Status.
 

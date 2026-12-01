@@ -244,7 +244,7 @@ describe('followConversation, older Entries', () => {
     host.become(WITH);
     await settle();
     const before = states.length;
-    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, thread: null, clipped: null, meta: null, turn: 1 }]);
+    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null }]);
     expect(states).toHaveLength(before);
     expect(held()!.entries.map((each) => each.text)).toEqual(['entry 0']);
   });

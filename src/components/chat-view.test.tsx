@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlatList, Text } from 'react-native';
+import { ActionSheetIOS, FlatList, Text, TextInput } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import type { Entry } from '@/chat/conversation';
@@ -34,7 +34,7 @@ const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#4
 const swipe = { offset: { get: () => 0 }, swipes: false, isTransitioning: () => false, drag() {}, swipe() {}, cancel() {} } as unknown as PaneSwipe;
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): ConversationState => ({
   ...emptyConversation, id: 'c1', agent: 'claude', status: 'working', count: entries.length, entries, ...over,
@@ -52,6 +52,8 @@ const mount = (state: ConversationState, shown = true) => act(async () => {
 /** Mounts the rows: the budget grows a frame at a time. */
 const mountAll = async (state: ConversationState) => { await mount(state); await frames(12); };
 const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+/** The sheet's text: its read-only text inputs, which hold it for a selection. */
+const sheetText = () => renderer.root.findAllByType(TextInput).map((node) => node.props.value as string).join('');
 const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type === 'string');
 const press = (label: string) => act(async () => {
   renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
@@ -61,6 +63,7 @@ const frames = async (count: number) => { for (let i = 0; i < count; i++) await 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   recorded.length = 0;
+  copied.length = 0;
 });
 afterEach(() => act(async () => renderer?.unmount()));
 
@@ -111,6 +114,65 @@ describe('the Chat View', () => {
     const view = renderer.root.find((node) => node.props.testID === 'chat-view');
     expect(view.props.pointerEvents).toBe('none');
     expect(view.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('draws harness Entries: a command bubble, its output closed after three lines, and a notice that opens to its result', async () => {
+    await mountAll(conversation([
+      entry(0, { role: 'command', text: '! make test' }),
+      entry(1, { role: 'command_output', text: 'one\ntwo\nthree\nfour' }),
+      entry(2, { role: 'command_output', text: '' }),
+      entry(3, { role: 'notice', text: 'The result body', notice: { status: 'completed', summary: 'Agent done', toolUses: 33, durationMs: 555_586 } }),
+    ]));
+    expect(texts()).toEqual(expect.arrayContaining(['! make test', 'one\ntwo\nthree\nfour', 'Agent done', '33 tools · 9 min']));
+    expect(byTestID('chat-command-output')).toHaveLength(1);
+    const output = renderer.root.findAllByType(Text).find((node) => String(node.props.children).startsWith('one'))!;
+    expect(output.props.numberOfLines).toBe(3);
+    await press('Command output');
+    expect(renderer.root.findAllByType(Text).find((node) => String(node.props.children).startsWith('one'))!.props.numberOfLines).toBeUndefined();
+    expect(texts()).not.toContain('The result body');
+    await press('Agent done, 33 tools · 9 min');
+    expect(texts()).toContain('The result body');
+  });
+
+  describe('with a run of tool calls', () => {
+    const run = conversation([
+      entry(0, { role: 'user', text: 'Go' }),
+      entry(1, { role: 'tool_call', tool: 'Read', call: 'a', text: '{"file_path":"/x/one.ts"}' }),
+      entry(2, { role: 'tool_result', call: 'a', text: 'ONE' }),
+      entry(3, { role: 'tool_call', tool: 'Read', call: 'b', text: '{"file_path":"/x/two.ts"}' }),
+      entry(4, { role: 'tool_result', call: 'b', text: 'TWO' }),
+      entry(5, { role: 'tool_call', tool: 'Bash', call: 'c', text: '{"command":"make"}' }),
+    ]);
+
+    it('folds the run into one closed row, and a tap lists its tool rows, each of which still opens on its own', async () => {
+      await mountAll(run);
+      expect(texts()).toEqual(expect.arrayContaining(['Used 2 tools, now using Bash', 'make']));
+      expect(texts()).not.toContain('one.ts');
+      await press('Used 2 tools, now using Bash, make');
+      await frames(12);
+      expect(texts()).toEqual(expect.arrayContaining(['Read', '/x/one.ts', '/x/two.ts']));
+      expect(texts()).not.toContain('ONE');
+      await press('Read /x/one.ts, 3 B');
+      expect(texts()).toContain('ONE');
+    });
+
+    it('keeps a group open while its run grows', async () => {
+      await mountAll(run);
+      await press('Used 2 tools, now using Bash, make');
+      const more = conversation([
+        ...run.entries,
+        entry(6, { role: 'tool_result', call: 'c', text: 'DONE' }),
+        entry(7, { role: 'tool_call', tool: 'Edit', call: 'd', text: '{"file_path":"/x/three.ts"}' }),
+      ]);
+      await act(async () => renderer.update(
+        <ChatView
+          scrollKey="k" conversation={more} statusSince={Date.now()} palette={palette} appearance="dark"
+          swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+        />,
+      ));
+      await frames(12);
+      expect(texts()).toEqual(expect.arrayContaining(['Used 3 tools, now using Edit', '/x/one.ts', '/x/three.ts']));
+    });
   });
 
   it('writes no Entry text to the Log', async () => {
@@ -224,6 +286,49 @@ describe('the Chat View reads from the Host', () => {
     expect(byTestID('chat-older')).toHaveLength(0);
   });
 
+  describe('a long press on a row', () => {
+    const said = conversation([
+      entry(0, { role: 'user', text: 'Read the log' }),
+      entry(1, { text: 'The answer' }),
+      entry(2, { text: `${SENTINEL} cut`, clipped: 400_000 }),
+    ]);
+    /** Holds the row with `label`'s first text, and answers the action sheet with `pick`. */
+    const hold = async (text: string, pick: string) => {
+      let offered: string[] = [];
+      jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((config, done) => {
+        offered = config.options;
+        done(config.options.indexOf(pick));
+      });
+      const row = renderer.root.findAll((node) => typeof node.props.onLongPress === 'function' && node.findAllByType(Text).some((t) => [t.props.children].flat().join('') === text))[0]!;
+      await act(async () => row.props.onLongPress());
+      return offered;
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    it('offers Copy and Select Text, and Copy puts the row text on the clipboard', async () => {
+      const fake = await mountScreen(said);
+      expect(await hold('Read the log', 'Copy')).toEqual(['Copy', 'Select Text', 'Cancel']);
+      expect(copied).toEqual(['Read the log']);
+      expect(fake.requests).toEqual([]);
+    });
+
+    it('opens the sheet for the Entry on Select Text, with its text and no read of the Host', async () => {
+      const fake = await mountScreen(said);
+      await hold('The answer', 'Select Text');
+      expect(byTestID('whole-entry-sheet')).toHaveLength(1);
+      expect(sheetText()).toBe('The answer');
+      expect(byTestID('whole-entry-read')).toHaveLength(0);
+      expect(fake.requests).toEqual([]);
+    });
+
+    it('offers only Select Text for a cut Entry, which reads the whole text', async () => {
+      const fake = await mountScreen(said);
+      fake.on.conversation_entries = () => ({ entries: [{ ...entry(2), text: 'all of it' }] });
+      expect(await hold(`${SENTINEL} cut`, 'Select Text')).toEqual(['Select Text', 'Cancel']);
+      expect(sheetText()).toBe('all of it');
+    });
+  });
+
   it('asks for nothing when the first Entry held is Entry 0', async () => {
     const fake = await mountScreen(conversation([entry(0), entry(1)]));
     await reachTop();
@@ -245,7 +350,7 @@ describe('the Chat View reads from the Host', () => {
     expect(byTestID('whole-entry-read')).toHaveLength(1);
     await act(async () => whole.resolve({ entries: [{ ...entry(1), text: `${SENTINEL} whole text` }] }));
     expect(byTestID('whole-entry-read')).toHaveLength(0);
-    expect(texts()).toContain(`${SENTINEL} whole text`);
+    expect(sheetText()).toBe(`${SENTINEL} whole text`);
     await press('Copy');
     expect(copied).toEqual([`${SENTINEL} whole text`]);
     expect(recorded.join('\n')).not.toContain(SENTINEL);
@@ -259,7 +364,7 @@ describe('the Chat View reads from the Host', () => {
     fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: 'the whole text' }] });
     await press('Try again');
     expect(fake.requests).toHaveLength(2);
-    expect(texts()).toContain('the whole text');
+    expect(sheetText()).toBe('the whole text');
     await press('Done');
     expect(byTestID('whole-entry-sheet')).toHaveLength(0);
   });
