@@ -260,9 +260,6 @@ export default function TerminalScreen() {
   const activePaneId = topology?.activePane?.id ?? '';
   /** Whether keys reach the active Pane. Every control that sends keys reads this. */
   const open = state?.typing.kind === 'open';
-  const painted = state?.painted ?? NOTHING_PAINTED;
-  /** Whether the active Pane's Surface may hold the keyboard: keys reach it and it shows something. */
-  const canType = open && painted.has(activePaneId);
   /** The same, where the Surface's input callback can read it without rebuilding. */
   const typingOpen = useRef(false);
   typingOpen.current = open;
@@ -305,6 +302,14 @@ export default function TerminalScreen() {
   // Every Agent's Pane offers the Chat View. The setting says only which view it opens in.
   const paneView = usePaneView(hostId, activePaneId || null, screenFocused, settings.openInChatView ? 'chat' : 'terminal');
   const { chatShown } = paneView;
+  // While the view is undecided no Surface shows, so a Pane that opens in the Chat View never flashes its terminal first.
+  const painted = paneView.undecided ? NOTHING_PAINTED : state?.painted ?? NOTHING_PAINTED;
+  /** Whether the active Pane's Surface may hold the keyboard: keys reach it and it shows something. */
+  const canType = open && painted.has(activePaneId);
+  useEffect(() => {
+    if (activePaneId === '') return;
+    say(paneView.undecided ? `pane ${activePaneId}: the view waits for the feed` : `pane ${activePaneId}: the view is ${paneView.view ?? 'terminal, no Agent'}`);
+  }, [activePaneId, paneView.undecided, paneView.view]);
   /** The Composer shows: opened from Options, or docked under the Chat View, where it is always there. */
   const composerShown = composerOpen || chatShown;
   const sheetOpen = picker.open || chooser.sheet.isPresented || optionsOpen;

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { chatViewChoices, otherView, type PaneView } from '@/chat/chat-view-choice';
 
@@ -10,10 +10,23 @@ export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addO
   view: PaneView | null;
   /** Whether the Chat View shows the Pane. */
   chatShown: boolean;
+  /**
+   * Whether the screen waits to learn which view the Pane shows: it would open
+   * in the Chat View if an Agent runs, and the feed has not said yet. The screen
+   * shows neither view until it knows, for at most `UNDECIDED_LIMIT_MS`.
+   */
+  undecided: boolean;
   /** Shows the other view, as the Header icon, the Options toggle, the Grip action and ⇧⌘C do. */
   switchView(): void;
   choose(view: PaneView): void;
 }
+
+/**
+ * How long a Pane waits for its feed's first answer while the screen is active.
+ * After it, the Terminal View shows, so a slow or absent Host Server never
+ * leaves the Pane blank.
+ */
+export const UNDECIDED_LIMIT_MS = 1000;
 
 /**
  * The view of the active Pane: the Conversation Feed says whether an Agent
@@ -36,6 +49,16 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
   const view = hasAgent ? choice : null;
   const chatShown = view === 'chat';
 
+  const waiting = feed.kind === 'waiting' && choice === 'chat';
+  const paneKey = `${hostId}\u0000${paneId}`;
+  const [lateFor, setLateFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!waiting || !active) return;
+    const timer = setTimeout(() => setLateFor(paneKey), UNDECIDED_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, active, paneKey]);
+  const undecided = waiting && lateFor !== paneKey;
+
   const choose = useCallback((next: PaneView) => {
     if (hostId !== undefined && paneId !== null) chatViewChoices.choose(hostId, paneId, next);
   }, [hostId, paneId]);
@@ -43,5 +66,5 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     if (view !== null) choose(otherView(view));
   }, [view, choose]);
 
-  return { feed, server, addOlder, view, chatShown, switchView, choose };
+  return { feed, server, addOlder, view, chatShown, undecided, switchView, choose };
 }
