@@ -10,6 +10,7 @@ import {
   Section,
   Text,
   TextField,
+  Toggle,
   useNativeState,
   VStack,
 } from '@expo/ui/swift-ui';
@@ -34,6 +35,7 @@ import {
 import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
+import { tailnetAvailable } from '@/tailnet/tailnet';
 import {
   emptyHostDraft,
   validateHostDraft,
@@ -79,6 +81,7 @@ export default function HostFormScreen() {
           port: String(host.port),
           username: identity?.username ?? '',
           tmuxExecutablePath: host.tmuxExecutablePath ?? '',
+          overTailscale: host.overTailscale ?? false,
           identityKind: identity?.kind ?? 'password',
         },
       });
@@ -105,6 +108,7 @@ function HostForm({
   const { appearance, palette } = useSettings();
   const [errors, setErrors] = useState<Partial<Record<HostDraftField, string>>>({});
   const [identityKind, setIdentityKind] = useState<IdentityKind>(initial.identityKind);
+  const [overTailscale, setOverTailscale] = useState(initial.overTailscale);
 
   const displayName = useNativeState(initial.displayName);
   const address = useNativeState(initial.address);
@@ -123,6 +127,7 @@ function HostForm({
       password: password.value,
       privateKeyPem: privateKeyPem.value,
       tmuxExecutablePath: tmuxExecutablePath.value,
+      overTailscale,
       identityKind,
     };
     const validation = validateHostDraft(draft, { requireCredential: hostId === undefined });
@@ -137,6 +142,7 @@ function HostForm({
           address: draft.address.trim(),
           port: Number(draft.port),
           tmuxExecutablePath: draft.tmuxExecutablePath.trim() || undefined,
+          overTailscale: draft.overTailscale || undefined,
         },
         identity: { id: identityId, username: draft.username.trim(), kind: identityKind },
         // Empty on an edit means "keep what the keychain already holds", so a
@@ -153,6 +159,7 @@ function HostForm({
     password,
     privateKeyPem,
     tmuxExecutablePath,
+    overTailscale,
     identityKind,
     hostId,
     identityId,
@@ -272,6 +279,26 @@ function HostForm({
               </Field>
             )}
           </Section>
+
+          {tailnetAvailable ? (
+            <Section
+              header={<SectionHeader palette={palette}>Network</SectionHeader>}
+              footer={
+                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                  Reach this Host through Muxify&apos;s own Tailscale, signed in under Settings ›
+                  Tailscale. The Tailscale app and its VPN are not needed. Use the Host&apos;s
+                  tailnet address or MagicDNS name.
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <Toggle
+                label="Connect over Tailscale"
+                isOn={overTailscale}
+                onIsOnChange={setOverTailscale}
+                modifiers={[tint(palette.controlAccent), accessibilityLabel('Connect over Tailscale')]}
+              />
+            </Section>
+          ) : null}
 
           <Section
             header={<SectionHeader palette={palette}>tmux</SectionHeader>}

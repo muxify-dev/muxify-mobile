@@ -1,0 +1,2 @@
+# Built from go/ by build.sh (the podspec runs it at pod install).
+ios/TailnetKit.xcframework/

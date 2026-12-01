@@ -25,6 +25,8 @@ export interface HostDraft {
   username: string;
   /** Optional. Absolute path to tmux for Hosts where it is not on `PATH`. */
   tmuxExecutablePath: string;
+  /** Reach the Host through Muxify's own Tailscale node. */
+  overTailscale: boolean;
   identityKind: IdentityKind;
   password: string;
   privateKeyPem: string;
@@ -52,6 +54,7 @@ export function emptyHostDraft(): HostDraft {
     port: '22',
     username: '',
     tmuxExecutablePath: '',
+    overTailscale: false,
     identityKind: 'password',
     password: '',
     privateKeyPem: '',

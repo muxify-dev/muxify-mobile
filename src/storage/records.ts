@@ -10,6 +10,8 @@ export interface Host {
   tmuxExecutablePath?: string;
   /** The Identity used to authenticate. Several Hosts may share one. */
   identityId: string;
+  /** Reach the Host through Muxify's own Tailscale node, not the phone's network. */
+  overTailscale?: boolean;
 }
 
 /**

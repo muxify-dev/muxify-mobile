@@ -17,7 +17,8 @@
           "NSAllowsArbitraryLoads": false,
           "NSAllowsLocalNetworking": true,
           "NSAllowsArbitraryLoadsInWebContent": true
-        }
+        },
+        "NSLocalNetworkUsageDescription": "Muxify connects to SSH Hosts on your local network, directly or through its own Tailscale."
       }
     },
     "android": {
