@@ -271,12 +271,12 @@ describe('the bar at the bottom', () => {
     expect(mockSearch.focus).toHaveBeenCalled();
   });
 
-  it('is gone while another screen has the focus, and takes ⌘P from the Terminal when it comes back', async () => {
+  it('stays while another screen covers it, so a pop shows it at once, and takes ⌘P from the Terminal when it comes back', async () => {
     await mount();
     mockFocused = false;
     await act(async () => { renderer.update(<HostScreen />); });
 
-    expect(searchBar(renderer)).toBeUndefined();
+    expect(searchBar(renderer)).toBeDefined();
 
     requestGoTo('host', { kind: 'terminal' });
     mockFocused = true;
