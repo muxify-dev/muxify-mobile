@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -313,23 +313,22 @@ export default function HostScreen() {
   // The tab's rows wait for the push to end, then mount a few a frame.
   const tabRows = sections.reduce((count, section) => count + section.rows.length, 0);
   const tabBudget = useRowBudget(tabRows, usePushEnded());
-  // The bar mounts again each time this screen comes back. The Go to field
-  // that expo-router puts back in the toolbar after a push and a pop no longer
-  // takes a tap, and a new field does.
-  const barShown = useIsFocused() && !sessionsOnly && targets === null;
+  // The bar stays while another screen covers this one, so it is there in the
+  // first frame of a pop or a back swipe, and the page does not move when it comes.
+  const barShown = !sessionsOnly && targets === null;
   // ⌘P or the Go to Grip action on another screen asks for Go to here, and
-  // the field takes it once the bar is back. During the pop back here the new
-  // field is not in the window yet and ignores a focus, so it is asked again
-  // when the pop ends.
+  // the field takes it when this screen has the focus again. During the pop
+  // back here the field is not in the window yet and ignores a focus, so it is
+  // asked again when the pop ends.
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!barShown) return;
     const from = takeGoToRequest(id);
     if (!from) return;
     goToFrom.current = from;
     search.current?.focus();
     return navigation.addListener('transitionEnd', () => search.current?.focus());
-  }, [barShown, id, navigation]);
+  }, [barShown, id, navigation]));
   // Cancel or Escape of a Go to that another screen asked for goes back to that screen, as it was.
   const cancelGoTo = useCallback((close: () => void) => {
     const from = goToFrom.current;
