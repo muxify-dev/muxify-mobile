@@ -310,7 +310,7 @@ describe("the Chat View's Pending Messages", () => {
     await act(async () => composer.settle('%1', delivered[0]!, { kind: 'delivered' }));
     expect(texts()).toContain('Sent · waiting for Claude Code');
 
-    const answered = conversation([...before.entries, entry(2, { role: 'user', text: 'Now run it again, please' })]);
+    const answered = conversation([...before.entries, entry(2, { role: 'user', text: 'Now run it again, please', turn: 2 })]);
     await act(async () => renderer.update(<Screen composer={composer} state={answered} />));
     expect(byTestID('chat-pending')).toHaveLength(0);
     expect(texts()).toContain('Now run it again, please');

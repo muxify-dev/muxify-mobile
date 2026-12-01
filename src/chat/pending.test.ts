@@ -16,7 +16,14 @@ describe('which Pending Messages still wait', () => {
     const pending = [message('a', 2)];
     expect(stillPending(pending, conversation([user(0), entry(1)]))).toBe(pending);
     expect(ids(stillPending(pending, conversation([user(0), entry(1), entry(2)])))).toEqual(['a']);
-    expect(ids(stillPending(pending, conversation([user(0), entry(1), entry(2), user(3, { text: 'other words' })])))).toEqual([]);
+    expect(ids(stillPending(pending, conversation([user(0), entry(1), entry(2), user(3, { text: 'other words', turn: 2 })])))).toEqual([]);
+  });
+
+  it('takes no user Entry that opens no turn, such as a task notification', () => {
+    const pending = [message('a', 2)];
+    const turn1 = [user(0), entry(1)];
+    expect(ids(stillPending(pending, conversation([...turn1, user(2, { text: '<task-notification>' })])))).toEqual(['a']);
+    expect(ids(stillPending(pending, conversation([...turn1, user(2, { text: '<task-notification>' }), user(3, { turn: 2 })])))).toEqual([]);
   });
 
   it('takes no Marker Entry for the message', () => {
@@ -27,8 +34,8 @@ describe('which Pending Messages still wait', () => {
   it('replaces the oldest message first, one Entry for each message', () => {
     const pending = [message('a', 2), message('b', 2), message('c', 4, { sent: false })];
     expect(ids(stillPending(pending, conversation([user(3)])))).toEqual(['b', 'c']);
-    expect(ids(stillPending(pending, conversation([user(3), entry(4), user(5)])))).toEqual(['c']);
-    expect(ids(stillPending(pending, conversation([user(3), user(5), user(6)])))).toEqual([]);
+    expect(ids(stillPending(pending, conversation([user(3), entry(4), user(5, { turn: 2 })])))).toEqual(['c']);
+    expect(ids(stillPending(pending, conversation([user(3), user(5, { turn: 2 }), user(6, { turn: 3 })])))).toEqual([]);
   });
 
   it('drops the messages of another conversation, and all of them when no Agent runs', () => {

@@ -42,7 +42,10 @@ export function stillPending(
     if (message.conversation === id) return [message];
     return message.conversation === null && id !== null ? [{ ...message, conversation: id }] : [];
   });
-  const openers = conversation.entries.filter((entry) => entry.role === 'user' && entry.meta === null);
+  // A user Entry opens a turn when its turn is past the one of the Entry before it. Text that no person sent, such as a
+  // task notification, is a user Entry in the turn that runs, and takes no message.
+  const openers = conversation.entries.filter((entry, at, all) =>
+    entry.role === 'user' && entry.meta === null && (at === 0 || entry.turn > all[at - 1].turn));
   let answered = 0;
   let last = -1;
   for (const message of mine) {
