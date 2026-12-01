@@ -153,6 +153,9 @@ export default function HostScreen() {
   // A Host Server serves Go to. Without it, New Session is in the Options
   // menu, and in Sessions only there is no New Topic.
   const hasGoTo = !sessionsOnly && lastSnapshot(topics) !== null;
+  // Every Host Server serves Go to, so its field is there from the first frame and the page does not move when the
+  // Topics come. A Go to opened before then reads once the Host is ready.
+  const goToWaits = !hasGoTo && problem === null;
 
   // Null while the Go to field does not have the keys.
   const [goTo, setGoTo] = useState<GoToMode | null>(null);
@@ -286,7 +289,7 @@ export default function HostScreen() {
     void holder.disconnect();
   }, [holder]);
 
-  const newTopic = () => router.push({ pathname: hasGoTo ? '/new-topic' : '/topic-form', params: { hostId: id } });
+  const newTopic = () => router.push({ pathname: sessionsOnly ? '/topic-form' : '/new-topic', params: { hostId: id } });
   const newSessionAtFolder = () => {
     openGoTo('paths');
     search.current?.focus();
@@ -313,7 +316,7 @@ export default function HostScreen() {
   // The bar mounts again each time this screen comes back. The Go to field
   // that expo-router puts back in the toolbar after a push and a pop no longer
   // takes a tap, and a new field does.
-  const barShown = useIsFocused() && hasGoTo && targets === null;
+  const barShown = useIsFocused() && !sessionsOnly && targets === null;
   // ⌘P or the Go to Grip action on another screen asks for Go to here, and
   // the field takes it once the bar is back. During the pop back here the new
   // field is not in the window yet and ignores a focus, so it is asked again
@@ -490,8 +493,9 @@ export default function HostScreen() {
   );
 
   // While the Go to field has the keys, the Go to list stands over the tab.
+  // A Go to opened before the Host turned out to have no Host Server goes with its field.
   const goToContent =
-    goTo === null ? null : (
+    goTo === null || sessionsOnly ? null : (
       <>
         <HostWriteRow
           write={pick.write}
@@ -505,7 +509,7 @@ export default function HostScreen() {
           onRetry={pick.retry}
           onCheck={pick.check}
         />
-        <HostReadRow read={goToRead} doing={ranked ? 'Reading Go to' : 'Reading folders'} palette={palette} hostProblemShown />
+        <HostReadRow read={goToWaits ? { ...goToRead, isPending: true } : goToRead} doing={ranked ? 'Reading Go to' : 'Reading folders'} palette={palette} hostProblemShown />
         <HostGoToList sections={limitRows(rankedSections, goToBudget.budget)} tags={lastSnapshot(topics)?.tags ?? []}
           appearance={appearance} palette={palette} locked={pickLocked} onPick={pickRow} highlighted={onShow}
           opening={(row) => {

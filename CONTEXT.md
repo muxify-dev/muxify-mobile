@@ -210,7 +210,10 @@ _Avoid_: Sessions screen, Host page, Configure panels (the old choice of lists),
 
 **Go to**:
 The field in the bar of the Host Screen, and the one list it shows in place of
-the tab while it has the keys. A Host Server with `go-to` ranks the Topics
+the tab while it has the keys. The field is there from the screen's first
+frame, before the Host is ready, so the page does not move when the Topics
+come. A Go to opened before then says it reads, and reads when the Host is
+ready. A Host Server with `go-to` ranks the Topics
 and Sessions Sources of the Mac's Go to… palette. The phone sends the query,
 the current Session on that Host and any selected Tag. It shows the sections,
 rows and matches in the Host's order. A Topic opens its card. A Settled Topic

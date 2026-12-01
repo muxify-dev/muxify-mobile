@@ -18,6 +18,10 @@
 #
 # Go to opens at the top, also after a scroll down on the Board.
 #
+# The Go to field is on the Host Screen from its first frame, before the Topics
+# come, so the page does not move when they come. A Go to typed into then reads
+# when the Host is ready.
+#
 # Go to needs a muxify with the go-to capability. Put one first on
 # the PATH:
 #
@@ -295,6 +299,27 @@ top=$(edge "$shown" top Topics)
   || fail "the Go to list is cut at the top after a scroll down on the Board: '$shown'"
 agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: Go to opens at the top after a scroll down on the Board"
+
+echo "== The Go to field before the Host is ready"
+# Every chunk on the link waits, so the Host Screen shows long before its
+# Topics. The field is there from its first frame, and a Go to typed into then
+# reads once the Host is ready.
+agent-device close >/dev/null 2>&1
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+slow_each
+agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
+agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host after the relaunch"
+agent-device press 'label="Host Dev Host"' >/dev/null
+agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen over the slow link"
+snapshot=$(agent-device snapshot -i 2>/dev/null)
+grep -qF '"Topic One"' <<<"$snapshot" && fail "the Topics came with the Host Screen: the link is too fast for this step"
+grep -qF '"Go to"' <<<"$snapshot" || fail "the Go to field is not there before the Topics: $snapshot"
+open_go_to "before the Host is ready"
+agent-device type alp >/dev/null 2>&1
+fast_each
+agent-device wait "label=\"Folder $PROJECTS/alpha\"" 30000 >/dev/null || fail "the Go to typed before the Host was ready never read"
+agent-device press 'role=button label="close"' --settle >/dev/null
+echo "ok: the Go to field is there before the Topics, and a Go to typed then reads when the Host is ready"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"
