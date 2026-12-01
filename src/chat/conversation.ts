@@ -24,8 +24,19 @@ export interface EntryThread {
 export interface EntryNotice {
   status: string | null;
   summary: string;
+  /** The id of the thread whose task ended. Null from a Host that does not send it. */
+  taskId: string | null;
   toolUses: number | null;
   durationMs: number | null;
+}
+
+/** What a running sub-agent does now, as its Transcript grows. */
+export interface ThreadActivity {
+  thread: string;
+  /** The tools the sub-agent has used so far. */
+  tools: number;
+  /** The tool in use and its call's summary; null while the sub-agent is idle between tools. */
+  now: { tool: string; summary: string } | null;
 }
 
 /** One row of the Transcript. Its `index` never changes. Thinking never arrives. */
@@ -114,6 +125,7 @@ export type ConversationItem =
   | { kind: 'head'; head: Head }
   | { kind: 'entry'; entry: Entry }
   | { kind: 'marker'; marker: Marker }
+  | { kind: 'thread_activity'; activity: ThreadActivity }
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
 
@@ -155,6 +167,7 @@ function parseNotice(value: unknown, at: string): EntryNotice | null {
   return {
     status: optionalString(notice.status, `${at}.status`),
     summary: string(notice.summary, `${at}.summary`),
+    taskId: optionalString(notice.task_id, `${at}.task_id`),
     toolUses: optionalNumber(notice.tool_uses, `${at}.tool_uses`),
     durationMs: optionalNumber(notice.duration_ms, `${at}.duration_ms`),
   };
@@ -202,6 +215,16 @@ function parseMarker(value: unknown): Marker | null {
     return null;
   }
   return { before, kind };
+}
+
+function parseActivity(value: unknown): ThreadActivity {
+  const activity = object(value, 'thread_activity');
+  const now = activity.now === undefined || activity.now === null ? null : object(activity.now, 'thread_activity.now');
+  return {
+    thread: string(activity.thread, 'thread_activity.thread'),
+    tools: number(activity.tools, 'thread_activity.tools'),
+    now: now === null ? null : { tool: string(now.tool, 'thread_activity.now.tool'), summary: optionalString(now.summary, 'thread_activity.now.summary') ?? '' },
+  };
 }
 
 function parseHead(value: unknown): Head {
@@ -279,6 +302,7 @@ export function parseConversationItem(json: unknown): ConversationItem | null {
     const marker = parseMarker(item.marker);
     return marker && { kind: 'marker', marker };
   }
+  if ('thread_activity' in item) return { kind: 'thread_activity', activity: parseActivity(item.thread_activity) };
   if ('approval' in item) return { kind: 'approval', approval: parseApproval(item.approval) };
   if ('approval_closed' in item) {
     const closed = object(item.approval_closed, 'approval_closed');

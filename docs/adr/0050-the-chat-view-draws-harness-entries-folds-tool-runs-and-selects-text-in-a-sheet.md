@@ -15,6 +15,16 @@ Before this, the Chat View drew Claude Code's own records as user bubbles with r
 - **The sheet's text is a read-only `TextInput`.** On the iPhone 17 simulator, `Text selectable` gives a "Copy" bubble for the whole block and no range handles. A multiline `TextInput` with `editable={false}` gives a word selection with two handles and the system menu. So no native module is needed. The sheet draws the text in pieces of 64 KB, so that a selection can span a long paragraph, and a 1 MB result still mounts a few views at a time. A selection does not cross pieces.
 - **The rows are no longer `selectable`.** A selectable `Text` takes the long press before the row does. The approval card keeps its own.
 
+## Phase 2: the sub-agents that work
+
+Decided on 2026-12-01, in Gleb's ask for "a status in the bottom line that 3 are still active, and to see which on the tap".
+
+- **A background launch looks finished at once.** Its call gets a result ("Async agent launched…") when it starts, and the real end is the later `notice`, whose `task_id` is the thread's id. So the `notice` object gains `task_id`, and a new Conversation Feed item `thread_activity` (`{"thread", "tools", "now": {"tool", "summary"}}`, `now` absent while the sub-agent is idle) says what a running sub-agent does. The latest item for a thread wins. The protocol stays at version 2.
+- **One pure function says what runs.** `runningThreads(rows)` is the thread rows with no notice of their id, and with either no result or a background launch (a result that starts "Async agent launched"). The Status row's count and the sheet's list both come from it, over every Entry held, so a row scrolled away still counts.
+- **A Host that sends no `task_id` never ends a background launch.** Its notice names no thread, so the row stays running. Desktop and phone ship the wire together, so this is accepted; `thread_activity` is not needed to count, only to say what a sub-agent does.
+- **A thread row says what it does** in a Tool group's words: "Used 12 tools, now using Bash" and the call's summary under the row's line. When a notice ends it, the row ends with "33 tools · 9 min" from the notice.
+- **The Status row adds "· 3 sub-agents active"** ("1 sub-agent active"; nothing at 0). With any, it is a button, and VoiceOver reads the whole line. A tap opens a page sheet with one row for each: name, title, and the "now using" line. A tap on one closes the sheet and, when it is gone, opens that sub-agent's Thread Screen. The sheet closes by itself when the last one ends. A Thread Screen has no Status row, so it has no count.
+
 ## Considered Options
 
 - **Roles on `meta`, with `role` still `user`.** Rejected: an old phone would keep showing the raw XML, and a command's output would still open a turn.

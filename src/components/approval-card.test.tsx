@@ -441,7 +441,7 @@ describe('a Codex Approval card', () => {
   });
 
   it('goes at approval_closed by interrupt, and the chat shows the aborted marker that the feed sends', async () => {
-    const prompt = { index: 0, at: null, role: 'user', tool: null, text: 'Make the file x', call: null, thread: null, clipped: null, meta: null, turn: 1 } as const;
+    const prompt = { index: 0, at: null, role: 'user', tool: null, text: 'Make the file x', call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null } as const;
     const open = [
       { kind: 'entry', entry: prompt } as const,
       { kind: 'approval', approval: CODEX_TOOL } as const,
@@ -453,6 +453,8 @@ describe('a Codex Approval card', () => {
       { kind: 'marker', marker: { before: 1, kind: 'aborted' } } as const,
     ].reduce(reduceConversation, open);
     await act(async () => { renderer.update(<Screen approvals={[]} conversation={closed} />); });
+    // The list mounts the marker row a frame later.
+    for (let i = 0; i < 4; i++) await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
     expect(has('approval-card')).toBe(false);
     expect(texts()).toContain('aborted');
   });

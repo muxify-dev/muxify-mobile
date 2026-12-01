@@ -8,7 +8,7 @@ import {
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { ApprovalAnswers } from '@/chat/answer';
-import { chatRows, flattenGroups, groupToolRows, type ChatRow } from '@/chat/chat-rows';
+import { chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
 import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
@@ -22,6 +22,7 @@ import { startsAtBackEdge } from '@/navigation/back-swipe';
 
 import { ApprovalCard } from './approval-card';
 import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
+import { SubAgentsSheet } from './sub-agents-sheet';
 import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
 
 interface Point { x: number; y: number }
@@ -86,9 +87,22 @@ export function ChatView({
   scrollKey, conversation, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
   approvals = null,
 }: ChatViewProps) {
-  const { entries, markers, agent } = conversation;
+  const { entries, markers, agent, activity } = conversation;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
-  const rows = useMemo(() => groupToolRows(chatRows({ entries, markers, agent }, pending)), [entries, markers, agent, pending]);
+  const logical = useMemo(() => chatRows({ entries, markers, agent, activity }, pending), [entries, markers, agent, activity, pending]);
+  const rows = useMemo(() => groupToolRows(logical), [logical]);
+  // The sub-agents that work, over every Entry held, so the Status row counts also those whose row is scrolled away.
+  const subAgents = useMemo(() => runningThreads(logical), [logical]);
+  const [listing, setListing] = useState(false);
+  // The last sub-agent ended: the sheet has nothing to list and must not come back with the next one.
+  if (listing && subAgents.length === 0) setListing(false);
+  // A tap on a sub-agent closes the sheet first: the Thread Screen opens when the sheet is gone.
+  const toOpen = useRef<EntryThread | null>(null);
+  const openedFromSheet = useCallback(() => {
+    const thread = toOpen.current;
+    toOpen.current = null;
+    if (thread !== null) onOpenThread(thread);
+  }, [onOpenThread]);
   // What opens and closes, by row key: a tool row, a Tool group, a notice, a command's output.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
@@ -215,7 +229,7 @@ export function ChatView({
             {approvals === null ? null : conversation.approvals.map((approval) => (
               <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
             ))}
-            {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
+            {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
           </>
         }
         ListFooterComponent={top}
@@ -241,6 +255,14 @@ export function ChatView({
         <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={toBottom} testID="chat-new" />
       ) : null}
       <WholeEntrySheet whole={whole} palette={palette} />
+      <SubAgentsSheet
+        threads={subAgents}
+        visible={listing}
+        onOpen={(thread) => { toOpen.current = thread; setListing(false); }}
+        onClose={() => setListing(false)}
+        onDismissed={openedFromSheet}
+        palette={palette}
+      />
     </Animated.View>
   );
 }

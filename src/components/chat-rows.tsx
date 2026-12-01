@@ -3,8 +3,8 @@ import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, selectableEntry, statusLine, textBytes, threadLine, toolGroupLine, toolSummary, toolUsesText,
-  type ChatRow, type ToolRow,
+  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, selectableEntry, statusLine, textBytes, threadActivityLine, threadLine, threadTrail, toolGroupLine, toolSummary,
+  type ChatRow, type ThreadRow, type ToolRow,
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
@@ -68,7 +68,7 @@ function rowContent(row: ChatRow, open: boolean, actions: RowActions, palette: T
     case 'tool':
       return <ToolRowView row={row} open={open} actions={actions} hold={hold} palette={palette} />;
     case 'thread':
-      return <ThreadRow call={row.call} result={row.result} onOpenThread={actions.onOpenThread} hold={hold} palette={palette} />;
+      return <ThreadRowView row={row} onOpenThread={actions.onOpenThread} hold={hold} palette={palette} />;
     case 'toolGroup':
       return <ToolGroupRow row={row} open={open} onToggle={actions.onToggle} palette={palette} />;
     case 'command':
@@ -91,7 +91,7 @@ function sameRow(a: ChatRow, b: ChatRow): boolean {
     return a.members.length === b.members.length && a.members.every((member, i) => sameRow(member, b.members[i]));
   }
   if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
-  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result;
+  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.activity === b.activity;
   if ('entry' in a && 'entry' in b) return a.entry === b.entry;
   if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
   return true;
@@ -269,30 +269,37 @@ function NoticeRow({ row, open, actions, hold, palette }: RowStyle & { row: Extr
   );
 }
 
-/** A sub-agent's row, as "Agent · Explore · 38 tool calls ›": a tap opens its own chat. */
-function ThreadRow({ call, result, onOpenThread, hold, palette }: RowStyle & {
-  call: Entry;
-  result: Entry | null;
+/**
+ * A sub-agent's row, as "Agent · Explore · 38 tool calls ›": a tap opens its own chat. While the
+ * sub-agent works and the Host reports it, a second line says what it does, in a Tool group's words.
+ */
+function ThreadRowView({ row, onOpenThread, hold, palette }: RowStyle & {
+  row: ThreadRow;
   hold: (() => void) | undefined;
   onOpenThread: RowActions['onOpenThread'];
 }) {
-  const { name, title, toolUses } = threadLine(call, result);
-  const trail = toolUses !== null ? toolUsesText(toolUses) : result === null ? 'working' : '';
-  const thread = call.thread;
+  const { name, title } = threadLine(row.call, row.result);
+  const trail = threadTrail(row);
+  const live = threadActivityLine(row);
+  const liveText = live === null ? '' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
+  const thread = row.call.thread;
   return (
     <Pressable
-      style={[styles.tool, styles.toolHead, { borderColor: palette.grey + '55' }]}
+      style={[styles.tool, { borderColor: palette.grey + '55' }]}
       onPress={thread === null ? undefined : () => onOpenThread(thread)}
       onLongPress={hold}
       delayLongPress={HOLD_MS}
       accessibilityRole="button"
-      accessibilityLabel={[name, title, trail].filter((part) => part !== '').join(', ')}
+      accessibilityLabel={[name, title, trail, liveText].filter((part) => part !== '').join(', ')}
       testID="chat-thread-row">
-      <SymbolView name="person.2" tintColor={palette.dim} size={11} style={styles.threadMark} />
-      <Text numberOfLines={1} style={[styles.toolName, styles.threadName, { color: palette.foreground }]}>{name}</Text>
-      {title === '' ? null : <Text numberOfLines={1} style={[styles.toolSummary, { color: palette.dim }]}>{title}</Text>}
-      {trail === '' ? null : <Text style={[styles.toolSize, { color: palette.dim }]}>{trail}</Text>}
-      <SymbolView name="chevron.right" tintColor={palette.dim} size={11} style={styles.chevron} />
+      <View style={styles.toolHead}>
+        <SymbolView name="person.2" tintColor={palette.dim} size={11} style={styles.threadMark} />
+        <Text numberOfLines={1} style={[styles.toolName, styles.threadName, { color: palette.foreground }]}>{name}</Text>
+        {title === '' ? null : <Text numberOfLines={1} style={[styles.toolSummary, { color: palette.dim }]}>{title}</Text>}
+        {trail === '' ? null : <Text style={[styles.toolSize, { color: palette.dim }]}>{trail}</Text>}
+        <SymbolView name="chevron.right" tintColor={palette.dim} size={11} style={styles.chevron} />
+      </View>
+      {liveText === '' ? null : <Text numberOfLines={1} style={[styles.threadLive, { color: palette.dim }]} testID="chat-thread-live">{liveText}</Text>}
     </Pressable>
   );
 }
@@ -344,18 +351,42 @@ function MarkerLine({ text, palette }: { text: string; palette: TerminalPalette 
   );
 }
 
-/** The last row: the Status with its mark, and the time since it changed, that ticks while it shows. */
-export function StatusRow({ status, since, palette }: { status: AgentStatus | null; since: number; palette: TerminalPalette }) {
+/**
+ * The last row: the Status with its mark, the time since it changed (it ticks while it shows) and the
+ * sub-agents that work. With any, it is a button that opens their list; with none, it is plain text.
+ */
+export function StatusRow({ status, since, subAgents, onSubAgents, palette }: {
+  status: AgentStatus | null;
+  since: number;
+  subAgents: number;
+  onSubAgents: () => void;
+  palette: TerminalPalette;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(tick);
   }, []);
-  return (
-    <View style={styles.status} testID="chat-status">
+  const line = statusLine(status, since, Math.max(now, since), subAgents);
+  const content = (
+    <>
       {status === null ? null : <SymbolView name={STATUS_SYMBOL[status]} tintColor={palette.dim} size={13} style={styles.statusMark} />}
-      <Text style={[styles.statusText, { color: palette.dim }]}>{statusLine(status, since, Math.max(now, since))}</Text>
-    </View>
+      <Text style={[styles.statusText, { color: palette.dim }]}>{line}</Text>
+      {subAgents === 0 ? null : <SymbolView name="chevron.up" tintColor={palette.dim} size={10} style={styles.chevron} />}
+    </>
+  );
+  return subAgents === 0 ? (
+    <View style={styles.status} testID="chat-status">{content}</View>
+  ) : (
+    <Pressable
+      onPress={onSubAgents}
+      accessibilityRole="button"
+      accessibilityLabel={line}
+      accessibilityHint="Lists the sub-agents"
+      style={styles.status}
+      testID="chat-status">
+      {content}
+    </Pressable>
   );
 }
 
@@ -383,6 +414,7 @@ const styles = StyleSheet.create({
   toolBody: { marginTop: 8, gap: 8 },
   threadMark: { width: 14, height: 12 },
   threadName: { flexShrink: 1 },
+  threadLive: { fontSize: 12, marginTop: 4, marginLeft: 20 },
   showAll: { alignSelf: 'flex-start', paddingVertical: 2 },
   showAllText: { fontSize: 13, fontWeight: '600' },
   read: { alignItems: 'center', gap: 6, padding: 12 },

@@ -23,6 +23,13 @@ describe('the conversation store', () => {
     expect(resumed.count).toBe(842);
   });
 
+  it('keeps the latest activity of each thread, and drops it with a new conversation', () => {
+    const activity = (thread: string, tools: number) => ({ kind: 'thread_activity' as const, activity: { thread, tools, now: null } });
+    const held = play([head(), activity('a', 1), activity('b', 4), activity('a', 2)]);
+    expect(held.activity).toEqual({ a: { thread: 'a', tools: 2, now: null }, b: { thread: 'b', tools: 4, now: null } });
+    expect(play([head({ id: 'c2' })], held).activity).toEqual({});
+  });
+
   it('has no cursor before an Entry', () => {
     expect(conversationCursor(emptyConversation)).toBeNull();
     expect(conversationCursor(play([head({ count: 4 })]))).toBeNull();
