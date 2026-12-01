@@ -1,0 +1,90 @@
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useMemo, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+
+import type { EntryThread } from '@/chat/conversation';
+import { entryReader } from '@/chat/older-entries';
+import { ChatView } from '@/components/chat-view';
+import { HeaderBand } from '@/components/header-band';
+import { HeaderTitleButton } from '@/components/terminal-header';
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
+import { useConversation } from '@/hooks/use-conversation';
+import { readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
+import { usePushEnded } from '@/navigation/use-push-ended';
+import { useSettings } from '@/settings/settings-context';
+
+const say = speakingAs(deviceLog(), 'chat');
+
+/**
+ * A sub-agent's own chat, pushed from its thread row. It follows the thread's
+ * conversation by its id, in place of a Pane, and only reads: the user cannot
+ * type to a sub-agent, so it has no Composer, and a thread has no Status, so
+ * it has no Status row. Its Approvals come on the Pane's feed (contract
+ * problem 11). Back returns to the Pane's Chat View, which kept its place.
+ */
+export default function ChatThreadScreen() {
+  const raw = useLocalSearchParams<Partial<Record<keyof ChatThreadParams, string>>>();
+  // The route's params stay one object while the route stays, so the target and title keep their identity.
+  const params = useMemo(() => readThreadParams(raw), [raw]);
+  const { terminal, appearance } = useSettings();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { width } = useWindowDimensions();
+  const [focused, setFocused] = useState(navigation.isFocused());
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  const pushEnded = usePushEnded();
+
+  const hostId = params?.hostId;
+  const { feed, server, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });
+  const read = useMemo(() => (server === null ? null : entryReader(server)), [server]);
+  const conversation = feed.kind === 'following' ? feed.conversation : null;
+  const parent = conversation?.id ?? null;
+  const title = params?.title ?? null;
+  const openThread = useCallback((next: EntryThread) => {
+    if (hostId === undefined || parent === null) return;
+    say(`opens a sub-agent's chat (${next.kind}) from a sub-agent's chat`);
+    router.push(threadRoute({ hostId, thread: next, parent, title }));
+  }, [hostId, parent, router, title]);
+
+  return (
+    <HeaderBand color={terminal.background}>
+      <Stack.Screen options={{ headerTintColor: terminal.foreground }} />
+      <HeaderTitleButton title={title} colors={terminal} testID="thread-title" detailTestID="thread-topic" />
+      <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
+      <View style={[styles.fill, { backgroundColor: terminal.background }]} testID="chat-thread">
+        {params === null ? (
+          <Text style={[styles.note, { color: terminal.dim }]}>This sub-agent is not known.</Text>
+        ) : conversation === null ? (
+          <Text style={[styles.note, { color: terminal.dim }]} testID="chat-thread-waiting">
+            {feed.kind === 'waiting' ? 'Loading…' : 'The Host cannot show this sub-agent.'}
+          </Text>
+        ) : (
+          <ChatView
+            scrollKey={`${params.hostId}\u0000thread\u0000${params.target.thread.id}`}
+            conversation={conversation}
+            statusSince={null}
+            palette={terminal}
+            appearance={appearance}
+            swipe={null}
+            width={width}
+            shown
+            read={read}
+            onOlder={addOlder}
+            onOpenThread={openThread}
+            running={pushEnded}
+          />
+        )}
+      </View>
+    </HeaderBand>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  note: { padding: 24, textAlign: 'center', fontSize: 15 },
+});

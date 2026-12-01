@@ -6,12 +6,15 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
 import type { Appearance, TerminalPalette } from '@/constants/app-theme';
+import type { PaneView } from '@/chat/chat-view-choice';
 import { optionGroups } from '@/lib/options-table';
 
 /** What the header says the screen is showing. */
 export type HeaderTitle = (
   | { kind: 'session'; session: string; program: string | null }
   | { kind: 'topic'; topic: string; program: string | null; session: string }
+  /** A sub-agent's chat: its name as the title, and the Pane it runs in, a Topic with its Session or a Session, as the dim line. */
+  | { kind: 'thread'; name: string; topic: string | null; session: string }
 ) & {
   /** A tmux verb that runs from a tap, such as "Splitting the Pane". The dim line says it, with a spinner, in place of the program. */
   doing?: string;
@@ -47,6 +50,12 @@ export interface TerminalHeaderProps {
   chrome: Appearance | null;
   onTitle: () => void;
   options: OptionsItem[];
+  /**
+   * The view the active Pane shows, or null when no Agent runs in it: with no
+   * Agent there is nothing to switch to, so the Header has no icon.
+   */
+  view?: PaneView | null;
+  onSwitchView?: () => void;
   /** The content area: it starts below the Header. */
   children: ReactNode;
 }
@@ -58,6 +67,8 @@ export function TerminalHeader({
   chrome,
   onTitle,
   options,
+  view = null,
+  onSwitchView,
   children,
 }: TerminalHeaderProps) {
   return (
@@ -65,6 +76,14 @@ export function TerminalHeader({
       <Stack.Screen options={{ headerTintColor: chrome ? chrome.toolbarTint : terminal.foreground }} />
       <HeaderTitleButton title={title} colors={terminal} onTitle={onTitle} />
       <Stack.Toolbar placement="right">
+        {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
+        {view === null ? null : (
+          <Stack.Toolbar.Button
+            icon={view === 'chat' ? 'apple.terminal' : 'bubble.left'}
+            accessibilityLabel={view === 'chat' ? 'Terminal View' : 'Chat View'}
+            onPress={onSwitchView}
+          />
+        )}
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Options">
           <Stack.Toolbar.Label>Options</Stack.Toolbar.Label>
           {renderOptions(options)}
@@ -84,33 +103,35 @@ export interface TitleColors {
 /**
  * The Header's title, which opens the Title Sheet. The Terminal Screen's and
  * the Web View's, so that the way to the Title Sheet is the same on both.
- * `detailTestID` names the dim line: the Pane's program, or the Web View's page.
+ * `detailTestID` names the dim line's first part: the Pane's program, the Web View's page, or a sub-agent's Topic.
  */
 export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
   title: HeaderTitle | null;
   colors: TitleColors;
-  onTitle: () => void;
+  /** With none, the title only names the place, as on a sub-agent's chat: no chevron, no tap. */
+  onTitle?: () => void;
   testID?: string;
   detailTestID?: string;
 }) {
   const { width: windowWidth } = useWindowDimensions();
+  const opens = onTitle !== undefined;
   return (
     <Stack.Title asChild>
       <Pressable
         onPress={onTitle}
-        accessibilityRole="button"
-        accessibilityLabel="Open Terminal chooser"
+        accessibilityRole={opens ? 'button' : 'header'}
+        accessibilityLabel={opens ? 'Open Terminal chooser' : undefined}
         testID={testID}
-        disabled={title === null}
+        disabled={title === null || !opens}
         style={[styles.title, { maxWidth: windowWidth / 2 }]}>
-        {title === null ? null : <TitleLines title={title} terminal={colors} detailTestID={detailTestID} />}
+        {title === null ? null : <TitleLines title={title} terminal={colors} detailTestID={detailTestID} chevron={opens} />}
       </Pressable>
     </Stack.Title>
   );
 }
 
-function TitleLines({ title, terminal, detailTestID }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string }) {
-  const name = title.kind === 'topic' ? title.topic : title.session;
+function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
+  const { name, nameTestID, detail, session } = titleParts(title);
   return (
     <>
       <View style={styles.nameRow}>
@@ -118,11 +139,11 @@ function TitleLines({ title, terminal, detailTestID }: { title: HeaderTitle; ter
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
         style={[styles.name, { color: terminal.foreground }]}
-        accessibilityHint="Opens the Terminal chooser"
-        testID={title.kind === 'topic' ? 'topic-title' : 'attached-session'}>
+        accessibilityHint={chevron ? 'Opens the Terminal chooser' : undefined}
+        testID={nameTestID}>
         {name}
       </Text>
-      <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} />
+      {chevron ? <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} /> : null}
       </View>
       <View style={styles.detail}>
         {title.doing === undefined ? null : (
@@ -133,30 +154,41 @@ function TitleLines({ title, terminal, detailTestID }: { title: HeaderTitle; ter
             </Text>
           </>
         )}
-        {title.doing !== undefined || title.program === null ? null : (
+        {title.doing !== undefined || detail === null ? null : (
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            style={[styles.program, title.kind === 'topic' && styles.topicProgram, { color: terminal.dim }]}
+            style={[styles.program, session !== null && styles.topicProgram, { color: terminal.dim }]}
             testID={detailTestID}>
-            {title.program}
+            {detail}
           </Text>
         )}
-        {title.kind === 'topic' ? (
+        {session === null ? null : (
           <>
-            {title.doing === undefined && title.program === null ? null : <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>}
+            {title.doing === undefined && detail === null ? null : <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
               style={[styles.session, { color: terminal.dim }]}
               testID="attached-session">
-              {title.session}
+              {session}
             </Text>
           </>
-        ) : null}
+        )}
       </View>
     </>
   );
+}
+
+function titleParts(title: HeaderTitle): { name: string; nameTestID: string; detail: string | null; session: string | null } {
+  switch (title.kind) {
+    case 'session':
+      return { name: title.session, nameTestID: 'attached-session', detail: title.program, session: null };
+    case 'topic':
+      return { name: title.topic, nameTestID: 'topic-title', detail: title.program, session: title.session };
+    case 'thread':
+      return { name: title.name, nameTestID: 'thread-name', detail: title.topic, session: title.session };
+  }
 }
 
 function renderOptions(items: OptionsItem[]): ReactNode[] {

@@ -4,13 +4,14 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ApprovalBar, heldApproval } from '@/components/approval-bar';
 import { Banner, Presence, type BannerAction } from '@/components/banner';
 import { TrackpadScroll } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
@@ -21,6 +22,10 @@ import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
+import { ChatView } from '@/components/chat-view';
+import type { EntryThread } from '@/chat/conversation';
+import { entryReader } from '@/chat/older-entries';
+import { threadRoute } from '@/navigation/chat-thread-route';
 import { EdgeGrip } from '@/components/edge-grip';
 import { LayoutMap } from '@/components/layout-map';
 import { OptionsSheet } from '@/components/options-sheet';
@@ -46,6 +51,8 @@ import { actionLabel, coverOf, type Cover, type CoverAction } from '@/domain/cov
 import { keyboardPlan } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
+import { usePaneView } from '@/hooks/use-pane-view';
+import { useSendOff } from '@/hooks/use-send-off';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -75,6 +82,9 @@ import {
   type Modifiers,
 } from '@/lib/modifier-keys';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
+import { chatViewOption } from '@/lib/chat-view-option';
+import { useApprovalAnswers } from '@/chat/answer';
+import { chatViewChoices } from '@/chat/chat-view-choice';
 import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
@@ -287,9 +297,23 @@ export default function TerminalScreen() {
     setScreenFocused(true);
     return () => setScreenFocused(false);
   }, []));
+  /**
+   * The active Pane's view: the Chat View where an Agent runs in it (and the
+   * user has not chosen the Terminal View), else the Terminal View.
+   */
+  // The Chat View is in development: without its setting, no Pane offers it, as no Pane where no Agent runs does.
+  const paneView = usePaneView(hostId, settings.chatView ? activePaneId || null : null, screenFocused);
+  const { chatShown } = paneView;
+  /** The Composer shows: opened from Options, or docked under the Chat View, where it is always there. */
+  const composerShown = composerOpen || chatShown;
   const sheetOpen = picker.open || chooser.sheet.isPresented || optionsOpen;
+  // An Approval card's answer sheet is input too: a physical key types the answer there, never into the Composer.
+  const [answerSheets, setAnswerSheets] = useState(0);
+  const onAnswerSheet = useCallback((open: boolean) => setAnswerSheets((count) => count + (open ? 1 : -1)), []);
   /** The Edge Drawer and the Grip's Fan are input too: their open, and the finger that holds the Grip, own the touches. */
-  const inputElsewhere = composerOpen || selecting || sheetOpen || chooser.drawer.open || fanOpen || !screenFocused;
+  const otherInput = selecting || sheetOpen || answerSheets > 0 || chooser.drawer.open || fanOpen || !screenFocused;
+  /** Input is not the active Pane's: the Composer, the Chat View or any other input has it. */
+  const inputElsewhere = composerOpen || otherInput || chatShown;
   /**
    * Every keyboard decision of this screen, made once from what iOS says, what
    * the user wants and what is open here. Nothing below decides one itself.
@@ -297,7 +321,9 @@ export default function TerminalScreen() {
   const plan = keyboardPlan(keyboard, state?.keyboard ?? 'down', {
     activePaneId: activePaneId === '' ? null : activePaneId,
     typingOpen: open,
-    inputElsewhere,
+    // The Composer that Options opens; the docked one is the Chat View's own.
+    inputElsewhere: (composerOpen && !chatShown) || otherInput,
+    chatShown,
     rootBounds,
     safeBottom: insets.bottom,
     keyRowHeight: KEY_ROW_HEIGHT,
@@ -314,11 +340,11 @@ export default function TerminalScreen() {
   const windowArea = useMemo(
     (): Extent => selectionArea ?? {
       width: containerSize.width,
-      height: plan.keyboardShown && state?.alternate && !composerOpen
+      height: plan.keyboardShown && state?.alternate && !composerShown
         ? containerSize.height
         : plan.windowHeight || containerSize.height,
     },
-    [containerSize, plan.windowHeight, plan.keyboardShown, state?.alternate, composerOpen, selectionArea],
+    [containerSize, plan.windowHeight, plan.keyboardShown, state?.alternate, composerShown, selectionArea],
   );
 
   /**
@@ -356,6 +382,15 @@ export default function TerminalScreen() {
     if (windowArea.width > 0 && windowArea.height > 0) attach?.containerLaidOut(windowArea);
   }, [attach, windowArea]);
 
+  const switchView = useCallback(() => {
+    say(`view: ${paneView.view === 'chat' ? 'Terminal View' : 'Chat View'}`);
+    paneView.switchView();
+  }, [paneView]);
+  const chooseView = useCallback((next: 'chat' | 'terminal') => {
+    say(`view: ${next === 'chat' ? 'Chat View' : 'Terminal View'}`);
+    paneView.choose(next);
+  }, [paneView]);
+
   /**
    * The Pane follows the finger only where it is the one Pane on screen and
    * there is another to go to. See usePaneSwipe.
@@ -364,7 +399,8 @@ export default function TerminalScreen() {
     attach,
     panes: topology?.panes ?? [],
     activePaneId,
-    follows: spansWindow && (topology?.panes.length ?? 0) > 1,
+    // The Chat View fills the area as a zoomed Pane does, so it follows the finger in a split Window too.
+    follows: (spansWindow || chatShown) && (topology?.panes.length ?? 0) > 1,
     width: windowArea.width,
     // The Surface refuses the pan itself. This is for the other Panes of a
     // split, which are not under the Selection Layer.
@@ -601,7 +637,7 @@ export default function TerminalScreen() {
    * a first responder gives way to the next. See keyboardPlan.
    */
   useEffect(() => {
-    if (targetKind === 'elsewhere') return;
+    if (targetKind === 'elsewhere' || targetKind === 'composer') return;
     if (targetPaneId !== null) {
       // Its Surface is not on screen yet: this runs again when it is.
       if (!hasActiveSlot) return;
@@ -612,6 +648,23 @@ export default function TerminalScreen() {
     say('keyboard: blur');
     for (const surface of surfaces.current.values()) surface.blur();
   }, [targetKind, targetPaneId, hasActiveSlot]);
+  // A physical keyboard types into the docked Composer, also into the new one that a Pane Swipe brings.
+  useEffect(() => {
+    if (targetKind !== 'composer') return;
+    say('keyboard: docked Composer');
+    void composerInput.current?.focus();
+  }, [targetKind, activePaneId]);
+  // The Chat View takes input through its docked Composer, so no Surface keeps the keyboard.
+  // The Keyboard Intent stays, so the Terminal View brings the keyboard back if it was up.
+  useEffect(() => {
+    if (!chatShown) return;
+    for (const surface of surfaces.current.values()) surface.blur();
+  }, [chatShown]);
+  // Unread on visit: the Chat View shows the active Pane alone.
+  useEffect(() => {
+    attach?.chatViewShown(chatShown);
+    return () => attach?.chatViewShown(false);
+  }, [attach, chatShown]);
   const mouseGrid = activeSlot
     ? activeSlot.fillsWindow
       ? visibleGrid
@@ -812,7 +865,7 @@ export default function TerminalScreen() {
    * keyboard plan only decides which way the Key Row's button points.
    */
   const toggleKeyboard = useCallback(() => {
-    if (composerOpen) {
+    if (composerShown) {
       if (plan.keyboardShown) void composerInput.current?.blur();
       else void composerInput.current?.focus();
       return;
@@ -823,13 +876,18 @@ export default function TerminalScreen() {
     void view?.toggleKeyboard().then((intent) => {
       if (intent !== null) attach?.setKeyboard(intent);
     });
-  }, [activeView, activePaneId, attach, composerOpen, plan.keyboardShown]);
+  }, [activeView, activePaneId, attach, composerShown, plan.keyboardShown]);
 
+  /** In the Chat View the Composer is always there, so Compose puts the cursor in it. */
   const toggleComposer = useCallback(() => {
+    if (chatShown) {
+      void composerInput.current?.focus();
+      return;
+    }
     if (composerOpen) void composerInput.current?.blur();
     else setArmed(NO_MODIFIERS);
     setComposerOpen((open) => !open);
-  }, [composerOpen]);
+  }, [chatShown, composerOpen]);
 
   /** Puts the active Pane back at the live bottom, and the indicator with it. */
   const jumpToLatest = useCallback(() => {
@@ -901,13 +959,13 @@ export default function TerminalScreen() {
    * decide about or to read. The Composer covers the place of the card, so
    * the card waits until the Composer closes.
    */
-  const inputNotice = state && attach && !composerOpen ? shownInputNotice(state.input, activePaneId) : null;
+  const inputNotice = state && attach && !composerShown ? shownInputNotice(state.input, activePaneId) : null;
   /** The open Composer shows the held keys of its own Pane, which can hold its message. */
   const composerHeld = useMemo(() => {
-    if (!composerOpen) return null;
+    if (!composerShown) return null;
     const held = state?.input.find((notice) => notice.paneId === activePaneId && notice.kind === 'held');
     return held?.kind === 'held' ? inputNoticeCopy(held, activePaneId) : null;
-  }, [composerOpen, state?.input, activePaneId]);
+  }, [composerShown, state?.input, activePaneId]);
   const inputCard = useMemo(() => {
     if (!inputNotice || !attach) return null;
     const { paneId } = inputNotice;
@@ -1022,9 +1080,10 @@ export default function TerminalScreen() {
     'pane-down': () => attach.selectPaneToward('down'),
     'pane-up': () => attach.selectPaneToward('up'),
     'pane-right': () => attach.selectPaneToward('right'),
+    'switch-view': paneView.view === null ? undefined : switchView,
     // ⌘C is the system's Copy wherever a text has the keys.
     'copy-pane': inputElsewhere ? undefined : paneActions['copy-pane'],
-  } : {}, [attach, openGoTo, paneActions, inputElsewhere]);
+  } : {}, [attach, openGoTo, paneActions, inputElsewhere, paneView.view, switchView]);
   useScreenKeyboardShortcuts(shortcutHandlers);
 
   const quickActions = useMemo(() => {
@@ -1038,7 +1097,7 @@ export default function TerminalScreen() {
   }, [settings.quickActions, settings.keyboardShortcuts]);
 
   const pickQuickAction = (action: QuickAction) => {
-    if (!attach || !paneActions || composerOpen || sheetOpen || !navigation.isFocused()) return;
+    if (!attach || !paneActions || composerShown || sheetOpen || !navigation.isFocused()) return;
     const hasTarget = () => {
       const live = attach.state();
       return holder.current() === attach && live.typing.kind === 'open' &&
@@ -1085,7 +1144,7 @@ export default function TerminalScreen() {
     return [
       action(
         'compose',
-        composerOpen ? 'Close composer' : 'Compose',
+        composerOpen && !chatShown ? 'Close composer' : 'Compose',
         'square.and.pencil',
         toggleComposer,
         { disabled: !activePaneId },
@@ -1129,6 +1188,7 @@ export default function TerminalScreen() {
           attach?.setZoom(on);
         },
       },
+      ...chatViewOption(paneView.view, chooseView),
       action(
         'new-window',
         'New Window',
@@ -1179,12 +1239,15 @@ export default function TerminalScreen() {
     hostId,
     router,
     composerOpen,
+    chatShown,
     toggleComposer,
     openPanes,
     hidePanesPicker,
     toggleKeyboard,
     activePaneId,
     state?.zoomed,
+    paneView.view,
+    chooseView,
     attach,
     open,
     runVerb,
@@ -1212,9 +1275,58 @@ export default function TerminalScreen() {
     'split-down': optionRun(options, 'split-down'),
     'new-window': optionRun(options, 'new-window'),
     'zoom-pane': optionRun(options, 'zoom'),
-    paste: open && !composerOpen ? () => pickQuickAction('paste') : undefined,
+    'chat-view': optionRun(options, 'chat-view'),
+    paste: open && !composerShown ? () => pickQuickAction('paste') : undefined,
     'copy-pane': optionRun(options, 'copy-pane'),
   };
+
+  /**
+   * The Chat View that the layer over the Surfaces draws, if any. It stays
+   * mounted, unseen, once shown, so that the switch back to it is at once and
+   * keeps its place. A Pane Swipe keeps the Pane it leaves in its Chat View
+   * until it is off the screen, because the Chat View is what slides out.
+   */
+  const chatKey = `${hostId}\u0000${activePaneId}`;
+  const feed = paneView.feed.kind === 'following' ? paneView.feed : null;
+  const [chatMountedFor, setChatMountedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (chatShown) setChatMountedFor(chatKey);
+  }, [chatShown, chatKey]);
+  const liveChat = feed && (chatShown || chatMountedFor === chatKey)
+    ? { key: chatKey, conversation: feed.conversation, statusSince: feed.statusSince, shown: chatShown }
+    : null;
+  const [lastLiveChat, setLastLiveChat] = useState(liveChat);
+  if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
+  const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
+  const readEntries = useMemo(() => (paneView.server === null ? null : entryReader(paneView.server)), [paneView.server]);
+  // An answer "… in Terminal" shows the Terminal View of the Pane whose card it was, where the dialog is (interaction choice 9).
+  const answers = useApprovalAnswers(hostId ?? '');
+  const chatLayerKey = chatLayer?.key ?? null;
+  const toTerminal = useCallback(() => {
+    const [host, pane] = (chatLayerKey ?? '').split('\u0000');
+    if (host && pane) chatViewChoices.choose(host, pane, 'terminal');
+  }, [chatLayerKey]);
+  const approvals = useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet: onAnswerSheet }), [answers, toTerminal, onAnswerSheet]);
+  // With no card, the Composer's line is the way to the Approval in the terminal, by the same switch.
+  const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, toTerminal);
+  // VoiceOver says each new Approval of the Pane once, in whichever view shows.
+  const announced = useRef(new Set<string>());
+  const openApprovals = feed?.conversation.approvals;
+  useEffect(() => {
+    for (const approval of openApprovals ?? []) {
+      if (announced.current.has(approval.id)) continue;
+      announced.current.add(approval.id);
+      AccessibilityInfo.announceForAccessibility(`Approval waiting: ${approval.title}`);
+    }
+  }, [openApprovals]);
+  // A Chat View, of this phone or another client, holds an Approval of the Pane, so its terminal shows no dialog.
+  const held = heldApproval(paneView.view, feed?.conversation ?? null);
+  const parentConversation = feed?.conversation.id ?? null;
+  const openThread = useCallback((thread: EntryThread) => {
+    if (hostId === undefined || parentConversation === null) return;
+    say(`opens a sub-agent's chat (${thread.kind})`);
+    router.push(threadRoute({ hostId, thread, parent: parentConversation, title: headerTitle }));
+  }, [hostId, parentConversation, router, headerTitle]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1235,7 +1347,9 @@ export default function TerminalScreen() {
       terminal={terminal}
       chrome={cover.kind === 'connection-screen' ? chrome : null}
       onTitle={openTitleSheet}
-      options={options}>
+      options={options}
+      view={paneView.view}
+      onSwitchView={switchView}>
       <View
         ref={rootView}
         onLayout={() => rootView.current?.measureInWindow((x, y, width, height) => {
@@ -1297,7 +1411,9 @@ export default function TerminalScreen() {
 
           <TrackpadScroll
             style={StyleSheet.absoluteFill}
-            enabled={canType && screenFocused && !composerOpen && !sheetOpen}
+            enabled={canType && screenFocused && !composerOpen && !sheetOpen && !chatShown}
+            accessibilityElementsHidden={chatShown}
+            importantForAccessibility={chatShown ? 'no-hide-descendants' : 'auto'}
             context={trackpadContext}
             targets={trackpadTargets}
             scrollSpeed={SCROLL_SPEED}
@@ -1343,7 +1459,7 @@ export default function TerminalScreen() {
                 Layer's then, which is under this one. Not before the press
                 that began it lifts: its finger is this layer's touch, and the
                 selection follows it. */}
-            {state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
+            {!chatShown && state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
               <MouseLayer
                 box={activeSlot.box}
                 grid={mouseGrid}
@@ -1368,7 +1484,25 @@ export default function TerminalScreen() {
 
           </TrackpadScroll>
 
-          {state?.scrolled ? (
+          {chatLayer ? (
+            <ChatView
+              key={chatLayer.key}
+              scrollKey={chatLayer.key}
+              conversation={chatLayer.conversation}
+              statusSince={chatLayer.statusSince}
+              palette={terminal}
+              appearance={appearance}
+              swipe={swipe}
+              width={containerSize.width}
+              shown={chatLayer.shown}
+              read={readEntries}
+              onOlder={paneView.addOlder}
+              onOpenThread={openThread}
+              approvals={approvals}
+            />
+          ) : null}
+
+          {state?.scrolled && !chatShown ? (
             <>
               <ScrollRail
                 position={state.scrolled}
@@ -1392,7 +1526,7 @@ export default function TerminalScreen() {
           ) : null}
 
           {/* Last, so it is over the mouse layer and a tap on it is the map's. */}
-          {!hidePanesPicker && (state?.topology.panes.length ?? 0) > 1 ? (
+          {!hidePanesPicker && !chatShown && (state?.topology.panes.length ?? 0) > 1 ? (
             <LayoutMap
               panes={state?.topology.panes ?? []}
               appearance={appearance}
@@ -1401,13 +1535,20 @@ export default function TerminalScreen() {
             />
           ) : null}
 
+          {/* Over the Surfaces and under the Cover, which dims it with the rest. */}
+          <View style={[styles.top, styles.barArea]} pointerEvents="box-none">
+            <Presence shown={held !== null}>
+              {held ? <ApprovalBar held={held} answers={answers} appearance={appearance} palette={chrome} /> : null}
+            </Presence>
+          </View>
+
           {/* Under the cover's dim, which takes its touches with the rest. Off
               while a Selection is open, as the back swipe is: a handle can be
               at the edge. */}
           <EdgeGrip
             enabled={open && !selecting && !sheetOpen}
             actions={gripActions}
-            titles={composerOpen ? { compose: 'Close composer' } : undefined}
+            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
             onFanChange={setFanOpen}
             {...switcher.grip}
             swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
@@ -1452,9 +1593,11 @@ export default function TerminalScreen() {
 
         <OptionsSheet isPresented={optionsOpen} items={options} onClose={() => setOptionsOpen(false)} />
 
-        {composerOpen && attach && activePaneId ? (
+        {composerShown && attach && activePaneId ? (
           <ComposerPanel
             key={`${attach.hostId}:${activePaneId}`}
+            docked={chatShown}
+            sendOff={sendOff}
             composer={attach.composer}
             paneId={activePaneId}
             connected={open}
@@ -1467,7 +1610,7 @@ export default function TerminalScreen() {
             }}
           />
         ) : null}
-        {plan.keyRow ? <KeyRow
+        {plan.keyRow && !chatShown ? <KeyRow
           key={JSON.stringify([hostId, sessionName, activePaneId])}
           quickActions={quickActions}
           onQuickAction={pickQuickAction}
@@ -2301,6 +2444,13 @@ function confirmRunLines(): Promise<boolean> {
   });
 }
 
+interface ChatLayer { key: string; conversation: unknown; statusSince: number; shown: boolean }
+
+function sameChat(a: ChatLayer | null, b: ChatLayer | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.key === b.key && a.conversation === b.conversation && a.statusSince === b.statusSince && a.shown === b.shown;
+}
+
 function plural(count: number, word: string): string {
   return count === 1 ? word : `${word}s`;
 }
@@ -2396,6 +2546,9 @@ const styles = StyleSheet.create({
     left: 8,
     right: 8,
     gap: 8,
+  },
+  barArea: {
+    top: 8,
   },
   overlay: {
     alignItems: 'flex-end',

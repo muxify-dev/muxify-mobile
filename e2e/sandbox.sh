@@ -13,8 +13,10 @@
 # Two paths reach the dev Host, and both land in the same sandbox:
 #
 # - The command itself, for seeding and checking: it gets MUXIFY_CONFIG,
-#   XDG_STATE_HOME and TMUX_TMPDIR pointing into the sandbox, without TMUX and
-#   TMUX_PANE, which would send tmux to your server.
+#   XDG_STATE_HOME, TMUX_TMPDIR and MUXIFY_RUNTIME_DIR pointing into the
+#   sandbox, without TMUX and TMUX_PANE, which would send tmux to your server.
+#   MUXIFY_RUNTIME_DIR holds the sockets of the Approvals that hooks wait on,
+#   so the Muxify app you work in never sees a suite's Approval.
 # - The app, over SSH: a private sshd on a free port sets the same variables
 #   with SetEnv. The app's saved Dev Host is pointed at that port for the run,
 #   with no Fingerprint, no Recent Sessions, no Last Place and no Places,
@@ -49,13 +51,24 @@
 # elsewhere. With no build, it is the `muxify` on your PATH, and the app may
 # find its Host Server too old and show Sessions only.
 #
+# The sshd sets CLAUDE_CONFIG_DIR to a folder of the sandbox, so that the Host
+# Server looks for Claude Code Transcripts there and never in your ~/.claude.
+# It sets CODEX_HOME to the .codex folder of the sandbox's HOME for the same
+# reason: the Host Server takes its home from the account, not from HOME, so
+# without it the Host reads your ~/.codex/sessions.
 # The sshd also sets XDG_CONFIG_HOME to an empty folder, so that your login
 # shell's own config does not put another `muxify` ahead of the stub on the
 # app's PATH. Its PATH has tmux's folder after the stub's, and LC_CTYPE is
 # UTF-8, which a tmux client needs.
 #
 # MUXIFY_CONFIG, not XDG_CONFIG_HOME: ~/.zshenv sets XDG_CONFIG_HOME, and the
-# app's commands run through `$SHELL -c`, which reads it.
+# app's commands run through `$SHELL -c`, which reads it. The sshd's HOME is an
+# empty folder of the sandbox, so that the app's commands read no ~/.zshenv,
+# which can put ~/.local/bin and your `muxify` ahead of the stub, and so that
+# the app's Host CLI install writes the sandbox's ~/.local/bin, not yours.
+#
+# MUXIFY_RUNTIME_DIR is made by the CLI itself: the Approvals stay off in a
+# folder that other users can open, so the sandbox does not make it.
 #
 # The sandbox starts as a fresh Host: a Config with the Tags personal and work,
 # and a tmux server with no tmux.conf and one Session, 0, running a bash whose
@@ -133,7 +146,7 @@ cleanup() {
 trap cleanup EXIT
 
 PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-mkdir -p "$ROOT/state" "$ROOT/saved"
+mkdir -p "$ROOT/state" "$ROOT/saved" "$ROOT/home"
 ssh-keygen -q -t ed25519 -N '' -f "$ROOT/host_key" || exit 1
 if [ -n "${MUXIFY_E2E_AUTHORIZED_KEY:-}" ]; then
   cp "$MUXIFY_E2E_AUTHORIZED_KEY" "$ROOT/authorized_keys" || exit 1
@@ -151,7 +164,7 @@ KbdInteractiveAuthentication no
 AuthorizedKeysFile .ssh/authorized_keys $ROOT/authorized_keys
 # The sandbox's own key file is under /tmp, which StrictModes refuses.
 StrictModes no
-SetEnv MUXIFY_CONFIG=$ROOT/config.yaml XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
+SetEnv MUXIFY_CONFIG=$ROOT/config.yaml MUXIFY_RUNTIME_DIR=$ROOT/run HOME=$ROOT/home XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config CLAUDE_CONFIG_DIR=$ROOT/claude-config CODEX_HOME=$ROOT/home/.codex LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
 EOF
 
 HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
@@ -243,8 +256,8 @@ json.dump(settings, open(settings_path, "w"))
 PY
 
 sandboxed() {
-  MUXIFY_E2E_ROOT="$ROOT" MUXIFY_CONFIG="$ROOT/config.yaml" XDG_STATE_HOME="$ROOT/state" TMUX_TMPDIR="$ROOT" \
-    PATH="$ROOT/bin:$PATH" env -u TMUX -u TMUX_PANE "$@"
+  MUXIFY_E2E_ROOT="$ROOT" MUXIFY_CONFIG="$ROOT/config.yaml" MUXIFY_RUNTIME_DIR="$ROOT/run" XDG_STATE_HOME="$ROOT/state" TMUX_TMPDIR="$ROOT" \
+    CLAUDE_CONFIG_DIR="$ROOT/claude-config" CODEX_HOME="$ROOT/home/.codex" PATH="$ROOT/bin:$PATH" env -u TMUX -u TMUX_PANE "$@"
 }
 
 printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$ROOT/config.yaml"

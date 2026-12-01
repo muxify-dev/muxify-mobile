@@ -254,6 +254,12 @@ export interface Attach {
    */
   terminalFocused(): () => void;
   /**
+   * Whether the Terminal Screen shows the active Pane in its Chat View. The
+   * Chat View takes the Surfaces' place and shows that Pane alone, so Unread
+   * on visit reads only it, and reads the others when the Terminal View is back.
+   */
+  chatViewShown(shown: boolean): void;
+  /**
    * The Host moved a Session, which had the name `from`, into a Topic. When
    * it is the Session the Attach is on, the Attach holds that Topic from now
    * on, as if the Topic had been opened on it. The Session is known by tmux's
@@ -1018,8 +1024,9 @@ export function openAttach(options: AttachOptions): Attach {
   }
 
   /** Unread on visit for the Panes the Terminal Screen shows, once they settle. See `PaneVisit`. */
+  let chatViewUp = false;
   function visitShownPanes(): void {
-    paneVisit.observe(shownPanes(state.topology), stopped() && !reZoomDue(), (panes) =>
+    paneVisit.observe(shownPanes(state.topology, chatViewUp), stopped() && !reZoomDue(), (panes) =>
       options.markPanesRead?.(host.id, panes) ?? false);
   }
   const stopHearingHostServer = options.onHostServerChange?.(host.id, visitShownPanes);
@@ -1793,6 +1800,12 @@ export function openAttach(options: AttachOptions): Attach {
       const blur = paneVisit.focus();
       visitShownPanes();
       return blur;
+    },
+
+    chatViewShown(shown: boolean): void {
+      if (closed || chatViewUp === shown) return;
+      chatViewUp = shown;
+      visitShownPanes();
     },
 
     showTopic(): () => void {

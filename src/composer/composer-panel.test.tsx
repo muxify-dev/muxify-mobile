@@ -1,0 +1,151 @@
+import React, { createRef } from 'react';
+import { Text } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { AppPalettes } from '@/constants/app-theme';
+import type { MessageId } from '@/tmux/input-lane';
+
+import { createComposer } from './composer';
+import { ComposerPanel } from './composer-panel';
+import type { ComposerInputRef } from './native-input';
+
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('expo-image', () => ({ Image: 'Image' }));
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@expo/ui/swift-ui', () => ({ Host: 'Host', Menu: 'Menu', Button: 'Button' }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({ assets: [{ uri: 'file:///photo.jpg', fileName: 'photo.jpg' }] })),
+}));
+jest.mock('expo-document-picker', () => ({}));
+jest.mock('expo-file-system', () => ({ File: class {} }));
+jest.mock('./staging', () => ({ stageFile: jest.fn() }));
+jest.mock('./native-input', () => {
+  const { createElement, forwardRef, useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
+  const mockFocus = jest.fn(async () => true);
+  const mockPaste = jest.fn(async () => {});
+  return {
+    mockFocus,
+    mockPaste,
+    nativePaste: {},
+    ComposerInput: forwardRef(function ComposerInput(props: object, ref) {
+      useImperativeHandle(ref, () => ({ focus: mockFocus, blur: async () => true, paste: mockPaste }));
+      return createElement('ComposerInput', props);
+    }),
+  };
+});
+const { mockFocus, mockPaste } = jest.requireMock<{ mockFocus: jest.Mock; mockPaste: jest.Mock }>('./native-input');
+
+const deliver = jest.fn((_text: string, _id: MessageId) => {});
+let composer: ReturnType<typeof createComposer>;
+let renderer: ReactTestRenderer;
+
+beforeEach(() => {
+  deliver.mockClear();
+  mockFocus.mockClear();
+  composer = createComposer(() => ({ deliver, upload: async () => '/unused' }));
+});
+
+/** The Terminal View's Composer, opened from Options, and the Chat View's docked one, for Pane %1. */
+const panel = (over: Partial<React.ComponentProps<typeof ComposerPanel>> = {}) => (
+  <ComposerPanel
+    composer={composer} paneId="%1" connected held={null} onHeld={() => {}}
+    palette={AppPalettes.dark} appearance="dark" inputRef={createRef<ComposerInputRef>()}
+    {...over}
+  />
+);
+const mount = (element: React.ReactElement) => act(async () => { renderer = create(element); });
+const sends = () => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Send' && typeof node.props.onPress === 'function');
+const send = () => sends()[0]!;
+const field = () => renderer.root.findByType('ComposerInput' as never);
+const addItem = (label: string) => renderer.root.findAll((node) => (node.type as unknown) === 'Button' && node.props.label === label)[0]!;
+const type = (text: string) => act(async () => { field().props.onTextChange({ nativeEvent: { text, eventCount: 1 } }); });
+const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+const typed = () => renderer.root.findByType('ComposerInput' as never).props.value.text as string;
+
+it('turns Send off with the reason and keeps the Draft, while the Chat View says an Approval is open', async () => {
+  composer.edit('%1', 'run the tests');
+  await mount(panel({ docked: true, sendOff: { line: 'Answer the Approval first', toTerminal: null } }));
+
+  expect(send().props.disabled).toBe(true);
+  expect(texts()).toContain('Answer the Approval first');
+  expect(renderer.root.findAll((node) => node.props.testID === 'composer-to-terminal')).toHaveLength(0);
+  expect(typed()).toBe('run the tests');
+
+  await act(async () => { renderer.update(panel({ docked: true, sendOff: null })); });
+  expect(send().props.disabled).toBe(false);
+  await act(async () => { send().props.onPress(); });
+  expect(deliver.mock.calls[0]?.[0]).toBe('run the tests');
+});
+
+it('keeps Send off and takes the user to the terminal from the line, when the Approval has no card', async () => {
+  composer.edit('%1', 'run the tests');
+  const toTerminal = jest.fn();
+  await mount(panel({ docked: true, sendOff: { line: 'The Approval is in the terminal · Answer in Terminal', toTerminal } }));
+
+  expect(send().props.disabled).toBe(true);
+  expect(texts()).toContain('The Approval is in the terminal · Answer in Terminal');
+  await act(async () => { renderer.root.find((node) => node.props.testID === 'composer-to-terminal' && typeof node.props.onPress === 'function').props.onPress(); });
+  expect(toTerminal).toHaveBeenCalledTimes(1);
+  expect(deliver).not.toHaveBeenCalled();
+  expect(typed()).toBe('run the tests');
+});
+
+it('shows the same Draft in the Chat View and in the Terminal View', async () => {
+  await mount(panel({ docked: true }));
+  await act(async () => {
+    renderer.root.findByType('ComposerInput' as never).props.onTextChange({ nativeEvent: { text: 'from the chat', eventCount: 1 } });
+  });
+  await act(async () => { renderer.unmount(); });
+
+  await mount(panel());
+  expect(typed()).toBe('from the chat');
+});
+
+it('takes the keyboard when Options opens it, and not when the Chat View docks it', async () => {
+  await mount(panel());
+  expect(mockFocus).toHaveBeenCalledTimes(1);
+  await act(async () => { renderer.unmount(); });
+
+  mockFocus.mockClear();
+  await mount(panel({ docked: true }));
+  expect(mockFocus).not.toHaveBeenCalled();
+});
+
+it('takes the keyboard back after a Send from the docked Composer', async () => {
+  composer.edit('%1', 'hello');
+  await mount(panel({ docked: true }));
+  await act(async () => { send().props.onPress(); });
+  expect(mockFocus).not.toHaveBeenCalled();
+
+  await act(async () => { composer.settle('%1', deliver.mock.calls[0]![1], { kind: 'delivered' }); });
+  expect(mockFocus).toHaveBeenCalledTimes(1);
+  expect(typed()).toBe('');
+});
+
+it('draws the docked Composer as a message bar, with Send only when there is something to send', async () => {
+  await mount(panel({ docked: true }));
+
+  expect(texts().join('\n')).not.toContain('%1');
+  expect(field().props.placeholder).toBe('Message');
+  expect(sends()).toHaveLength(0);
+
+  await type('hello');
+  expect(send().props.disabled).toBe(false);
+
+  await type('  ');
+  expect(sends()).toHaveLength(0);
+});
+
+it('adds from the ＋ menu of the docked Composer: Paste into the field, and Photos as Attachments', async () => {
+  const { stageFile } = jest.requireMock<{ stageFile: jest.Mock }>('./staging');
+  stageFile.mockResolvedValue({ id: 'f1', uri: 'file:///staged/photo.jpg', name: 'photo.jpg', size: 1, image: true, dispose() {} });
+  await mount(panel({ docked: true }));
+
+  await act(async () => { addItem('Paste').props.onPress(); });
+  expect(mockPaste).toHaveBeenCalledTimes(1);
+
+  await act(async () => { addItem('Photos').props.onPress(); });
+  expect(renderer.root.findAll((node) => node.props.accessibilityLabel === 'Preview photo.jpg')).not.toHaveLength(0);
+  expect(sends()).toHaveLength(1);
+});

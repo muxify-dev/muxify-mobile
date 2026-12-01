@@ -1,0 +1,99 @@
+import type { Approval, ConversationItem, Entry, Head } from './conversation';
+import { conversationCursor, emptyConversation, reduceConversation, withOlderEntries, type ConversationState } from './conversation-store';
+
+const entry = (index: number, text = `entry ${index}`): Entry => ({
+  index, at: null, role: 'assistant', tool: null, text, call: null, thread: null, clipped: null, meta: null, turn: 1,
+});
+const head = (over: Partial<Head> = {}): ConversationItem => ({
+  kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [], ...over },
+});
+const approval = (id: string): Approval => ({
+  id, kind: 'tool', title: 't', body: '', call: null, thread: null, terminal: 'live', options: [], questions: [],
+});
+const play = (items: ConversationItem[], from: ConversationState = emptyConversation) => items.reduce(reduceConversation, from);
+const indexes = (state: ConversationState) => state.entries.map((each) => each.index);
+
+describe('the conversation store', () => {
+  it('resumes: Entries up to 811 give after 811, and 812 to 841 land with no gap and no copy', () => {
+    const held = play([head({ count: 812 }), ...Array.from({ length: 812 }, (_, i) => ({ kind: 'entry' as const, entry: entry(i) }))]);
+    expect(conversationCursor(held)).toBe(811);
+
+    const resumed = play(Array.from({ length: 30 }, (_, i) => ({ kind: 'entry' as const, entry: entry(812 + i) })), held);
+    expect(indexes(resumed)).toEqual(Array.from({ length: 842 }, (_, i) => i));
+    expect(resumed.count).toBe(842);
+  });
+
+  it('has no cursor before an Entry', () => {
+    expect(conversationCursor(emptyConversation)).toBeNull();
+    expect(conversationCursor(play([head({ count: 4 })]))).toBeNull();
+  });
+
+  it('drops Entries, Markers and Approvals at a head with a new id, before the next Entry lands', () => {
+    const held = play([
+      head({ approvals: ['a1'] }),
+      { kind: 'entry', entry: entry(0) }, { kind: 'marker', marker: { before: 1, kind: 'aborted' } },
+      { kind: 'approval', approval: approval('a1') },
+    ]);
+    expect(held).toMatchObject({ entries: [{ index: 0 }], markers: [{ before: 1 }], approvals: [{ id: 'a1' }] });
+
+    const reset = play([head({ id: 'c2', agent: 'codex', count: 0, status: null })], held);
+    expect(reset).toMatchObject({ id: 'c2', agent: 'codex', status: null, entries: [], markers: [], approvals: [] });
+    expect(conversationCursor(reset)).toBeNull();
+    expect(indexes(play([{ kind: 'entry', entry: entry(0, 'new') }], reset))).toEqual([0]);
+  });
+
+  it('keeps what it holds at a head with the same id and the same count', () => {
+    const held = play([head({ count: 2 }), { kind: 'entry', entry: entry(0) }, { kind: 'entry', entry: entry(1) }]);
+    expect(indexes(play([head({ count: 2, status: 'done' })], held))).toEqual([0, 1]);
+  });
+
+  it('drops the Entries at count and above when the Transcript got shorter', () => {
+    const held = play([head({ count: 4 }), ...[0, 1, 2, 3].map((i) => ({ kind: 'entry' as const, entry: entry(i) })),
+      { kind: 'marker' as const, marker: { before: 3, kind: 'compacted' as const } }]);
+    const shorter = play([head({ count: 2 })], held);
+    expect(indexes(shorter)).toEqual([0, 1]);
+    expect(shorter.markers).toEqual([]);
+    expect(conversationCursor(shorter)).toBe(1);
+  });
+
+  it('replaces an Entry that comes again with the same index, and keeps the Entries sorted', () => {
+    const state = play([{ kind: 'entry', entry: entry(812, 'first') }, { kind: 'entry', entry: entry(810) }, { kind: 'entry', entry: entry(812, 'later') }]);
+    expect(state.entries.map((each) => [each.index, each.text])).toEqual([[810, 'entry 810'], [812, 'later']]);
+  });
+
+  it('keeps clipped as the full byte length', () => {
+    expect(play([{ kind: 'entry', entry: { ...entry(3), clipped: 8144 } }]).entries[0]!.clipped).toBe(8144);
+  });
+
+  it('keeps one Marker of a kind before an index, however often it comes', () => {
+    const marker = { kind: 'marker' as const, marker: { before: 5, kind: 'aborted' as const } };
+    expect(play([marker, marker, { kind: 'marker', marker: { before: 5, kind: 'resumed' } }]).markers).toHaveLength(2);
+  });
+
+  it('keeps open Approvals by id, closes one, and drops those that a head does not list', () => {
+    const open = play([
+      { kind: 'approval', approval: approval('a1') }, { kind: 'approval', approval: approval('a2') },
+      { kind: 'approval', approval: { ...approval('a1'), title: 'again' } },
+    ]);
+    expect(open.approvals.map((each) => [each.id, each.title])).toEqual([['a2', 't'], ['a1', 'again']]);
+    expect(play([{ kind: 'approval_closed', id: 'a2', by: 'chat' }], open).approvals.map((each) => each.id)).toEqual(['a1']);
+    expect(play([head({ approvals: ['a2'] })], { ...open, id: 'c1' }).approvals.map((each) => each.id)).toEqual(['a2']);
+  });
+});
+
+describe('older Entries in the conversation store', () => {
+  const held = play([head({ count: 800 }), ...Array.from({ length: 200 }, (_, i) => ({ kind: 'entry' as const, entry: entry(600 + i) }))]);
+
+  it('puts the Entries before the first one held in front, in order, with no copy', () => {
+    const page = Array.from({ length: 200 }, (_, i) => entry(599 - i));
+    const next = withOlderEntries(held, 'c1', [...page, entry(600, 'a copy'), entry(450)]);
+    expect(indexes(next)).toEqual(Array.from({ length: 400 }, (_, i) => 400 + i));
+    expect(next.entries.find((each) => each.index === 600)!.text).toBe('entry 600');
+  });
+
+  it('keeps the state for another conversation id, or for no Entries before the first', () => {
+    expect(withOlderEntries(held, 'c2', [entry(10)])).toBe(held);
+    expect(withOlderEntries(held, 'c1', [entry(700)])).toBe(held);
+    expect(withOlderEntries(emptyConversation, 'c1', [entry(1)])).toBe(emptyConversation);
+  });
+});

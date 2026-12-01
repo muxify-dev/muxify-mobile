@@ -3,14 +3,25 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { Button, Host, Menu } from '@expo/ui/swift-ui';
+import {
+  accessibilityLabel, buttonBorderShape, buttonStyle, controlSize, disabled as offWhen, labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type { SendOff } from '@/chat/send-off';
 import type { Appearance } from '@/constants/app-theme';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
 import { busy, type Composer } from './composer';
 import { ComposerInput, nativePaste, type ComposerInputRef } from './native-input';
 import { stageFile } from './staging';
+
+/** The docked field grows with its text up to this many lines, then scrolls, as Messages does. */
+const DOCKED_MAX_LINES = 5;
+/** One body line and the field's insets, until the field reports what its text needs. */
+const ONE_LINE = 38;
 
 /**
  * The Composer: where a message for a Pane is prepared before it is sent.
@@ -20,8 +31,13 @@ import { stageFile } from './staging';
  * since left alone it follows the phone's setting and a light phone would put
  * a white card over a Dracula terminal — and its text in the Theme's chrome
  * colours. See appearanceFor.
+ *
+ * The Chat View docks it under the chat, always there, as the chat's input:
+ * the same Draft, so text started in one view is there in the other. Docked,
+ * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
+ * the Attachments, a growing field, and a round Send.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -32,24 +48,38 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   /** The Theme's appearance, not the phone's: the glass and keyboard match it. */
   appearance: 'light' | 'dark';
   inputRef: RefObject<ComposerInputRef | null>;
+  /**
+   * Under the Chat View rather than opened from Options. It takes the keyboard
+   * only when the user taps it, or back after a Send, where the open Composer
+   * takes it at once.
+   */
+  docked?: boolean;
+  /** Why Send is off now, or null. The Draft stays as it is. A tap on its line can take the user to the answer. */
+  sendOff?: SendOff | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
   const [picking, setPicking] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [preview, setPreview] = useState<string>();
+  const [inputHeight, setInputHeight] = useState(ONE_LINE);
   const { phase } = draft;
   const uploading = phase.kind === 'uploading';
   const locked = busy(draft);
   // An upload keeps its Cancel; its message goes behind the held keys when it ends.
   const held = uploading ? null : heldKeys;
-  const ready = connected && !locked && !picking &&
+  const ready = connected && !locked && !picking && sendOff === null &&
     (draft.text.trim().length > 0 || draft.attachments.length > 0) &&
     draft.attachments.every((item) => item.phase === 'ready');
 
+  // The text field gives up the keyboard while it takes no edit, so it takes it back after.
+  const wasLocked = useRef(locked);
   useEffect(() => {
+    const unlocked = wasLocked.current && !locked;
+    wasLocked.current = locked;
+    if (docked && !unlocked) return;
     if (!locked && !picking && !preview) void inputRef.current?.focus();
-  }, [inputRef, locked, picking, preview]);
+  }, [docked, inputRef, locked, picking, preview]);
 
   async function pick(kind: 'photos' | 'files') {
     if (picking || locked) return;
@@ -86,101 +116,179 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         ? `Uploading ${Math.round(100 * phase.progress.sent / phase.progress.total)}%` : 'Preparing upload…'
       : phase.kind === 'sending'
         ? connected ? 'Sending…' : 'The message waits for the Connection.'
-        : null;
+        : sendOff?.line;
+  // Only the send-off line can take a tap: the other lines say what the Draft does.
+  const statusTap = status === sendOff?.line ? sendOff?.toTerminal ?? null : null;
 
   const glass = isGlassEffectAPIAvailable();
   const Card = glass ? GlassView : View;
+  const glassProps = glass ? { glassEffectStyle: 'regular' as const, colorScheme: appearance } : {};
   // A tile sitting on the glass, with an edge: over a light terminal the
   // frosted glass and a white tile come out the same near-white, as they do
   // for the Banner.
   const tile = { backgroundColor: palette.rowSurface, borderColor: palette.separator };
+
+  const attachments = draft.attachments.length > 0 ? (
+    <ScrollView horizontal style={styles.attachments} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+      {draft.attachments.map((item) => (
+        <View key={item.id} style={[styles.attachment, styles.plain, tile]}>
+          <Pressable
+            accessibilityLabel={`Preview ${item.name}`}
+            disabled={!item.file?.image}
+            onPress={() => setPreview(item.file?.uri)}
+            style={styles.thumbnail}>
+            {item.file?.image
+              ? <Image source={{ uri: item.file.uri }} contentFit="cover" style={styles.thumbnail} />
+              : <Text numberOfLines={2} style={{ color: palette.toolbarTint, padding: 6 }}>{item.name}</Text>}
+            {item.phase === 'preparing' ? <ActivityIndicator style={StyleSheet.absoluteFill} color={palette.secondaryLabel} /> : null}
+          </Pressable>
+          {item.phase === 'failed' ? (
+            <Pressable accessibilityRole="button" onPress={() => composer.retry(paneId, item.id)} style={styles.retry}>
+              <Text style={{ color: palette.controlAccent }}>Retry</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} disabled={locked}
+            onPress={() => composer.remove(paneId, item.id)} style={[styles.remove, { backgroundColor: palette.rowSurface }]}>
+            <Text style={{ color: palette.toolbarTint, fontSize: 20 }}>×</Text>
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
+  ) : null;
+  const input = (
+    <ComposerInput
+      ref={inputRef}
+      style={docked ? [styles.dockedInput, { height: inputHeight }] : styles.input}
+      value={{ text: draft.text, eventCount }}
+      editable={!locked}
+      dark={appearance === 'dark'}
+      textColor={palette.toolbarTint}
+      tintColor={palette.controlAccent}
+      {...(docked ? {
+        placeholder: 'Message',
+        maxLines: DOCKED_MAX_LINES,
+        onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => setInputHeight(nativeEvent.height),
+      } : {})}
+      onTextChange={({ nativeEvent }) => {
+        setEventCount(nativeEvent.eventCount);
+        composer.edit(paneId, nativeEvent.text);
+      }}
+      onSubmit={() => { if (ready) void composer.send(paneId); }}
+      onImagePaste={({ nativeEvent: { id } }) => {
+        composer.add(paneId, 'Pasted image', async () => {
+          const pasted = await nativePaste.preparePaste(id);
+          try { return await stageFile(pasted.uri, pasted.name, true); }
+          finally { const file = new File(pasted.uri); if (file.exists) file.parentDirectory.delete(); }
+        }, () => { void nativePaste.releasePaste(id).catch(() => {}); });
+      }}
+    />
+  );
+  const lines = (
+    <>
+      {draft.message || notice ? <Text accessibilityRole="alert" style={[styles.message, { color: palette.destructive }]}>{draft.message ?? notice}</Text> : null}
+      {status && statusTap ? (
+        <Pressable accessibilityRole="button" testID="composer-to-terminal" onPress={statusTap} style={styles.statusTap}>
+          <Text style={[styles.message, { color: palette.controlAccent }]}>{status}</Text>
+        </Pressable>
+      ) : status ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{status}</Text> : null}
+    </>
+  );
+  const heldActions = held ? (
+    <View style={styles.actions}>
+      <Action label="Discard" palette={palette} onPress={() => onHeld('discard')} />
+      {held.compose ? <Action label={held.compose} palette={palette} onPress={() => onHeld('compose')} /> : null}
+      <View style={{ flex: 1 }} />
+      <Action label="Send" palette={palette} disabled={!connected || sendOff !== null} onPress={() => onHeld('send')} />
+    </View>
+  ) : null;
+  const add = {
+    paste: () => { void inputRef.current?.paste(); },
+    photos: () => { void pick('photos'); },
+    files: () => { void pick('files'); },
+  };
+  const previewModal = (
+    <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(undefined)}>
+      <View style={styles.preview}>
+        <Image source={{ uri: preview }} style={{ flex: 1 }} contentFit="contain" />
+        <Pressable accessibilityRole="button" onPress={() => setPreview(undefined)} style={styles.closePreview}>
+          <Text style={{ color: '#fff', fontSize: 18 }}>Close preview</Text>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+
+  if (docked) {
+    // A message bar as iOS draws one: ＋ for Attachments, and a field that grows
+    // with its text and holds the Attachments and the round Send. Send shows
+    // only when there is something to send, and an upload turns it into Cancel.
+    const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
+    return (
+      <View style={styles.dock}>
+        {lines}
+        {heldActions}
+        <View style={styles.bar}>
+          <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
+            <Menu
+              label="Add"
+              systemImage="plus"
+              modifiers={[labelStyle('iconOnly'), buttonStyle('glass'), buttonBorderShape('circle'), controlSize('large'),
+                accessibilityLabel('Add'), offWhen(locked || picking)]}>
+              <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
+              <Button label="Files" systemImage="folder" onPress={add.files} />
+              <Button label="Paste" systemImage="doc.on.clipboard" onPress={add.paste} />
+            </Menu>
+          </Host>
+          {/* The edge keeps the field visible where the glass and the screen come out the same colour. */}
+          <Card style={[styles.field, styles.plain, glass ? { borderColor: palette.separator } : tile]} {...glassProps}>
+            {attachments}
+            <View style={styles.fieldRow}>
+              <View style={{ flex: 1 }}>{input}</View>
+              {uploading ? (
+                <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
+              ) : hasContent && !held ? (
+                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId); }} />
+              ) : null}
+            </View>
+          </Card>
+        </View>
+        {previewModal}
+      </View>
+    );
+  }
+
   return (
-    <Card
-      style={[styles.panel, glass ? null : [styles.plain, tile]]}
-      {...(glass ? { glassEffectStyle: 'regular' as const, colorScheme: appearance } : {})}>
+    <Card style={[styles.panel, glass ? null : [styles.plain, tile]]} {...glassProps}>
       <View style={styles.heading}>
         <Text style={[styles.title, { color: palette.secondaryLabel }]}>Message · Pane {paneId}</Text>
         {picking ? <ActivityIndicator size="small" color={palette.secondaryLabel} /> : null}
       </View>
-      {draft.attachments.length > 0 ? (
-        <ScrollView horizontal style={styles.attachments} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
-          {draft.attachments.map((item) => (
-            <View key={item.id} style={[styles.attachment, styles.plain, tile]}>
-              <Pressable
-                accessibilityLabel={`Preview ${item.name}`}
-                disabled={!item.file?.image}
-                onPress={() => setPreview(item.file?.uri)}
-                style={styles.thumbnail}>
-                {item.file?.image
-                  ? <Image source={{ uri: item.file.uri }} contentFit="cover" style={styles.thumbnail} />
-                  : <Text numberOfLines={2} style={{ color: palette.toolbarTint, padding: 6 }}>{item.name}</Text>}
-                {item.phase === 'preparing' ? <ActivityIndicator style={StyleSheet.absoluteFill} color={palette.secondaryLabel} /> : null}
-              </Pressable>
-              {item.phase === 'failed' ? (
-                <Pressable accessibilityRole="button" onPress={() => composer.retry(paneId, item.id)} style={styles.retry}>
-                  <Text style={{ color: palette.controlAccent }}>Retry</Text>
-                </Pressable>
-              ) : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} disabled={locked}
-                onPress={() => composer.remove(paneId, item.id)} style={[styles.remove, { backgroundColor: palette.rowSurface }]}>
-                <Text style={{ color: palette.toolbarTint, fontSize: 20 }}>×</Text>
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
-      ) : null}
-      <ComposerInput
-        ref={inputRef}
-        style={styles.input}
-        value={{ text: draft.text, eventCount }}
-        editable={!locked}
-        dark={appearance === 'dark'}
-        textColor={palette.toolbarTint}
-        tintColor={palette.controlAccent}
-        onTextChange={({ nativeEvent }) => {
-          setEventCount(nativeEvent.eventCount);
-          composer.edit(paneId, nativeEvent.text);
-        }}
-        onImagePaste={({ nativeEvent: { id } }) => {
-          composer.add(paneId, 'Pasted image', async () => {
-            const pasted = await nativePaste.preparePaste(id);
-            try { return await stageFile(pasted.uri, pasted.name, true); }
-            finally { const file = new File(pasted.uri); if (file.exists) file.parentDirectory.delete(); }
-          }, () => { void nativePaste.releasePaste(id).catch(() => {}); });
-        }}
-      />
-      {draft.message || notice ? <Text accessibilityRole="alert" style={[styles.message, { color: palette.destructive }]}>{draft.message ?? notice}</Text> : null}
-      {status ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{status}</Text> : null}
-      <View style={styles.actions}>
-        {held ? (
-          <>
-            <Action label="Discard" palette={palette} onPress={() => onHeld('discard')} />
-            {held.compose ? <Action label={held.compose} palette={palette} onPress={() => onHeld('compose')} /> : null}
-            <View style={{ flex: 1 }} />
-            <Action label="Send" palette={palette} disabled={!connected} onPress={() => onHeld('send')} />
-          </>
-        ) : (
-          <>
-            <Action label="Paste" palette={palette} disabled={locked || picking} onPress={() => { void inputRef.current?.paste(); }} />
-            <Action label="Photos" palette={palette} disabled={locked || picking} onPress={() => { void pick('photos'); }} />
-            <Action label="Files" palette={palette} disabled={locked || picking} onPress={() => { void pick('files'); }} />
-            <View style={{ flex: 1 }} />
-            {uploading ? (
-              <Action label="Cancel" palette={palette} onPress={() => composer.cancel(paneId)} />
-            ) : <Action label="Send" palette={palette} disabled={!ready} onPress={() => { void composer.send(paneId); }} />}
-          </>
-        )}
-      </View>
-      <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(undefined)}>
-        <View style={styles.preview}>
-          <Image source={{ uri: preview }} style={{ flex: 1 }} contentFit="contain" />
-          <Pressable accessibilityRole="button" onPress={() => setPreview(undefined)} style={styles.closePreview}>
-            <Text style={{ color: '#fff', fontSize: 18 }}>Close preview</Text>
-          </Pressable>
+      {attachments}
+      {input}
+      {lines}
+      {heldActions ?? (
+        <View style={styles.actions}>
+          <Action label="Paste" palette={palette} disabled={locked || picking} onPress={add.paste} />
+          <Action label="Photos" palette={palette} disabled={locked || picking} onPress={add.photos} />
+          <Action label="Files" palette={palette} disabled={locked || picking} onPress={add.files} />
+          <View style={{ flex: 1 }} />
+          {uploading ? (
+            <Action label="Cancel" palette={palette} onPress={() => composer.cancel(paneId)} />
+          ) : <Action label="Send" palette={palette} disabled={!ready} onPress={() => { void composer.send(paneId); }} />}
         </View>
-      </Modal>
+      )}
+      {previewModal}
     </Card>
   );
+}
+
+/** The docked bar's round button: a white symbol on a filled circle, dimmed while off. */
+function Round({ label, symbol, color, onPress, disabled = false }: {
+  label: string; symbol: SFSymbol; color: string; onPress(): void; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+    onPress={onPress} disabled={disabled} hitSlop={6} style={[styles.round, { backgroundColor: color }, disabled && { opacity: 0.35 }]}>
+    <SymbolView name={symbol} size={15} weight="bold" tintColor="#fff" />
+  </Pressable>;
 }
 
 function Action({ label, palette, onPress, disabled = false }: {
@@ -198,7 +306,13 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
   title: { fontSize: 12 },
   input: { height: 92 },
-  attachments: { marginTop: 6, maxHeight: 88 },
+  dockedInput: { minHeight: ONE_LINE },
+  dock: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  field: { flex: 1, borderRadius: 20, overflow: 'hidden', paddingHorizontal: 4 },
+  fieldRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  round: { width: 30, height: 30, borderRadius: 15, margin: 4, alignItems: 'center', justifyContent: 'center' },
+  attachments: { marginTop: 6, marginHorizontal: 4, maxHeight: 88 },
   attachment: { width: 84, height: 80, marginRight: 8, borderRadius: 12, overflow: 'hidden' },
   thumbnail: { width: 84, height: 80, justifyContent: 'center' },
   remove: { position: 'absolute', right: 0, top: 0, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
@@ -206,6 +320,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center' },
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 9 },
   message: { fontSize: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  statusTap: { minHeight: 44, justifyContent: 'center' },
   preview: { flex: 1, backgroundColor: '#000e', paddingTop: 60, paddingBottom: 40 },
   closePreview: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -168,7 +168,7 @@ final class KeyCommandRegistry {
       guard let key = press.key else { continue }
       switch press.phase {
       case .began:
-        if let chord = Chord(key), perform(chord) {
+        if let chord = Chord(key), !FirstResponder.answers(chord), perform(chord) {
           taken.insert(key.keyCode)
           return true
         }
@@ -244,7 +244,29 @@ extension UIApplication {
   }
 }
 
+/// The responder that has the keys now. A first responder's own key command,
+/// such as ⌘↩ to send in the Composer, outranks a Keyboard Shortcut on the
+/// same chord: the user aims a chord at the field they type in.
+enum FirstResponder {
+  fileprivate static weak var found: UIResponder?
+
+  static func answers(_ chord: Chord) -> Bool {
+    found = nil
+    UIApplication.shared.sendAction(#selector(UIResponder.muxifyReportFirstResponder), to: nil, from: nil, for: nil)
+    guard let commands = found?.keyCommands else { return false }
+    return commands.contains { command in
+      let flags = command.modifierFlags
+      return command.input == chord.key
+        && flags.contains(.command) == chord.command && flags.contains(.shift) == chord.shift
+        && flags.contains(.alternate) == chord.option && flags.contains(.control) == chord.control
+    }
+  }
+}
+
 extension UIResponder {
+  /// A nil-targeted action goes to the first responder, which so reports itself.
+  @objc fileprivate func muxifyReportFirstResponder() { FirstResponder.found = self }
+
   /// The action of every Keyboard Shortcut chosen from the iPadOS list or
   /// menu bar. On UIResponder so the first responder, whatever it is,
   /// answers, and the command needs no target.

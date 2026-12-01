@@ -21,6 +21,7 @@ const screen = (over: Partial<KeyboardScreen> = {}): KeyboardScreen => ({
   rootBounds: bounds,
   safeBottom: 20,
   keyRowHeight: ROW,
+  chatShown: false,
   ...over,
 });
 const plan = (snap: Partial<KeyboardSnapshot> = {}, intent: KeyboardIntent = 'up', over: Partial<KeyboardScreen> = {}): KeyboardPlan =>
@@ -40,6 +41,10 @@ describe('keyboardPlan: the focus target', () => {
     ['the Composer, a Selection, a sheet or the Edge Drawer touches nothing here', {}, 'up', { inputElsewhere: true }, { kind: 'elsewhere' }],
     ['input elsewhere wins over a stopped Typing', {}, 'up', { inputElsewhere: true, typingOpen: false }, { kind: 'elsewhere' }],
     ['input elsewhere wins over a physical keyboard', { physical: 'inUse' }, 'up', { inputElsewhere: true }, { kind: 'elsewhere' }],
+    ['in the Chat View a physical keyboard in use types into the docked Composer', { physical: 'inUse' }, 'down', { chatShown: true }, { kind: 'composer' }],
+    ['the docked Composer takes the physical keyboard while Typing waits', { physical: 'inUse' }, 'up', { chatShown: true, typingOpen: false }, { kind: 'composer' }],
+    ['in the Chat View the software keyboard comes only from a tap on the Composer', {}, 'up', { chatShown: true }, { kind: 'elsewhere' }],
+    ['a sheet over the Chat View keeps the physical keyboard', { physical: 'inUse' }, 'up', { chatShown: true, inputElsewhere: true }, { kind: 'elsewhere' }],
   ])('%s', (_, snap, intent, over, target) => {
     expect(plan(snap, intent, over).target).toEqual(target);
   });

@@ -91,7 +91,14 @@ export async function sendEnvironment(
   }
 }
 
-async function sendWithResend(host: Host, payload: object, sending: () => void, connections: ServerConnections): Promise<unknown> {
+/**
+ * Sends one request with a Request id on the Host's Host Server, and its `ok`.
+ * When the channel ends before the `end`, the same request goes one more time
+ * to the next Host Server of the Host, which answers it with the end of the
+ * first. With no answer to that either, it throws `WriteOutcomeUnknown`.
+ * Any other end is thrown as it is (ADR 0021).
+ */
+export async function sendWithResend(host: Host, payload: object, sending: () => void, connections: ServerConnections): Promise<unknown> {
   const first = await connections.onServer(host, (server) => {
     sending();
     return answerOf(server.request(payload));

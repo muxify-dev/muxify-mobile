@@ -1,0 +1,281 @@
+import React, { useState } from 'react';
+import { FlatList, Text } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import type { Entry } from '@/chat/conversation';
+import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
+import { entryReader } from '@/chat/older-entries';
+import type { TerminalPalette } from '@/constants/app-theme';
+import type { PaneSwipe } from '@/hooks/use-pane-swipe';
+
+import { ROWS_PER_FRAME, SCREENFUL } from '@/hooks/use-row-budget';
+import { HostServerError } from '@/ssh/host-server-channel';
+import { fakeHostServer } from '@/test-support/fake-host-server';
+
+import { ChatView } from './chat-view';
+
+const SENTINEL = 'SENTINEL-ENTRY-TEXT';
+const recorded: string[] = [];
+
+jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockRecord(text) }) }));
+const mockRecord = (text: string) => recorded.push(text);
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(text) }));
+const copied: string[] = [];
+const mockCopy = (text: string) => { copied.push(text); return Promise.resolve(true); };
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
+
+const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444' } as TerminalPalette;
+const swipe = { offset: { get: () => 0 }, swipes: false, isTransitioning: () => false, drag() {}, swipe() {}, cancel() {} } as unknown as PaneSwipe;
+
+const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, ...over,
+});
+const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): ConversationState => ({
+  ...emptyConversation, id: 'c1', agent: 'claude', status: 'working', count: entries.length, entries, ...over,
+});
+
+let renderer: ReactTestRenderer;
+const mount = (state: ConversationState, shown = true) => act(async () => {
+  renderer = create(
+    <ChatView
+      scrollKey="k" conversation={state} statusSince={Date.now() - 2 * 60_000} palette={palette} appearance="dark"
+      swipe={swipe} width={400} shown={shown} read={null} onOlder={() => {}} onOpenThread={() => {}}
+    />,
+  );
+});
+/** Mounts the rows: the budget grows a frame at a time. */
+const mountAll = async (state: ConversationState) => { await mount(state); await frames(12); };
+const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type === 'string');
+const press = (label: string) => act(async () => {
+  renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
+});
+const frames = async (count: number) => { for (let i = 0; i < count; i++) await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); }); };
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  recorded.length = 0;
+});
+afterEach(() => act(async () => renderer?.unmount()));
+
+describe('the Chat View', () => {
+  const tools = conversation([
+    entry(0, { role: 'user', text: 'Fix the test' }),
+    entry(1, { text: 'I will run it.' }),
+    entry(2, { role: 'tool_call', tool: 'Bash', call: 'c1', text: '{"command":"go test ./..."}' }),
+    entry(3, { role: 'tool_result', call: 'c1', text: 'FAIL parser', clipped: 8144 }),
+  ], { markers: [{ before: 1, kind: 'resumed' }] });
+
+  it('draws the rows, a marker line, a closed tool row with its summary and size, and the Status row last', async () => {
+    await mountAll(tools);
+    const said = texts();
+    expect(said).toEqual(expect.arrayContaining(['Fix the test', 'I will run it.', 'resumed', 'Bash', 'go test ./...', '8.0 KB', 'working · 2 min']));
+    expect(said).not.toContain('FAIL parser');
+  });
+
+  it('opens a tool row on a tap and shows its input and result', async () => {
+    await mountAll(tools);
+    const row = renderer.root.findAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).startsWith('Bash'))[0]!;
+    await act(async () => row.props.onPress());
+    expect(texts()).toEqual(expect.arrayContaining(['{"command":"go test ./..."}', 'FAIL parser']));
+  });
+
+  it('says that no turn came yet when the Agent has no Status, and that nothing was said for no Entries', async () => {
+    await mount(conversation([], { status: null }));
+    expect(texts()).toEqual(expect.arrayContaining(['No turn yet', 'Nothing said yet']));
+  });
+
+  it('shows a progress line while the head says there are Entries and none came', async () => {
+    await mount(conversation([], { count: 40 }));
+    expect(renderer.root.findAll((node) => node.props.testID === 'chat-loading').length).toBeGreaterThan(0);
+  });
+
+  it('mounts one screenful of rows, then the rest a few at a time', async () => {
+    await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
+    const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
+    expect(mounted()).toBe(0);
+    await frames(3);
+    expect(mounted()).toBe(ROWS_PER_FRAME * 3);
+    await frames(20);
+    expect(mounted()).toBe(SCREENFUL);
+  });
+
+  it('stays mounted and unseen while the Terminal View shows', async () => {
+    await mount(tools, false);
+    const view = renderer.root.find((node) => node.props.testID === 'chat-view');
+    expect(view.props.pointerEvents).toBe('none');
+    expect(view.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('writes no Entry text to the Log', async () => {
+    await mountAll(conversation([entry(0, { text: SENTINEL }), entry(1, { role: 'tool_call', tool: 'Bash', call: 'x', text: SENTINEL })]));
+    expect(texts().join('\n')).toContain(SENTINEL);
+    expect(recorded.join('\n')).not.toContain(SENTINEL);
+  });
+});
+
+/** A promise the test settles. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+/** The wire shape of Entries `from`…`to`, as the Host sends them. */
+const wire = (from: number, to: number, text = (i: number) => `entry ${i}`) => ({
+  entries: Array.from({ length: to - from + 1 }, (_, i) => ({ ...entry(from + i), text: text(from + i) })),
+});
+
+describe('the Chat View reads from the Host', () => {
+  /**
+   * The Chat View as the Terminal Screen draws it: its `onOlder` goes to the
+   * held state, as the feed's `addOlder` does, and a `head` reset gives it a
+   * new conversation.
+   */
+  let reset: React.Dispatch<React.SetStateAction<ConversationState>>;
+  let opened: unknown[];
+  function Screen({ start, fake }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer> }) {
+    const [state, setState] = useState(start);
+    reset = setState;
+    return (
+      <ChatView
+        scrollKey="k" conversation={state} statusSince={Date.now()} palette={palette} appearance="dark"
+        swipe={null} width={400} shown read={entryReader(fake.server)}
+        onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
+        onOpenThread={(thread) => opened.push(thread)}
+      />
+    );
+  }
+  const mountScreen = async (start: ConversationState) => {
+    const fake = fakeHostServer();
+    opened = [];
+    await act(async () => { renderer = create(<Screen start={start} fake={fake} />); });
+    await frames(12);
+    return fake;
+  };
+  /** The top of the inverted list: what a scroll to the oldest row reaches. */
+  const reachTop = () => act(async () => { renderer.root.findByType(FlatList).props.onEndReached(); });
+  const newest = (from: number) => conversation(Array.from({ length: 10 }, (_, i) => entry(from + i)), { count: from + 10 });
+
+  it('asks for the page before the first Entry by the head id, shows a progress line at the top, and puts the page before the rows', async () => {
+    const fake = await mountScreen(newest(790));
+    const page = deferred<unknown>();
+    fake.on.conversation_entries = () => page.promise;
+    await reachTop();
+    expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
+    expect(byTestID('chat-older')).toHaveLength(1);
+    expect(texts()).toContain('Loading earlier messages…');
+    await act(async () => page.resolve(wire(590, 789)));
+    expect(byTestID('chat-older')).toHaveLength(0);
+    await reachTop();
+    await frames(12);
+    expect(texts()).toContain('entry 789');
+  });
+
+  it('counts the rows that came at the bottom as new, and no row of an older page', async () => {
+    const fake = await mountScreen(newest(790));
+    fake.on.conversation_entries = () => wire(590, 789);
+    const scrollTo = (y: number) => act(async () => {
+      renderer.root.findByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    });
+    await scrollTo(600);
+    await reachTop();
+    expect(byTestID('chat-new')).toHaveLength(0);
+    await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
+    expect(texts()).toContain('↓ 1 new');
+  });
+
+  it('asks once while a page read runs', async () => {
+    const fake = await mountScreen(newest(790));
+    fake.on.conversation_entries = () => new Promise(() => {});
+    await reachTop();
+    await reachTop();
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it('stops the page read when a head reset gives a new conversation, and drops its answer', async () => {
+    const fake = await mountScreen(newest(790));
+    const page = deferred<unknown>();
+    fake.on.conversation_entries = () => page.promise;
+    await reachTop();
+    await act(async () => reset(conversation([entry(0, { text: 'after clear' })], { id: 'c2', count: 1 })));
+    expect(fake.cancelled).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
+    await act(async () => page.resolve(wire(590, 789, () => SENTINEL)));
+    await frames(12);
+    expect(texts()).not.toContain(SENTINEL);
+    expect(byTestID('chat-older')).toHaveLength(0);
+  });
+
+  it('says why a page failed and asks again from Try again', async () => {
+    const fake = await mountScreen(newest(790));
+    fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such conversation'); };
+    await reachTop();
+    expect(byTestID('chat-older')).toHaveLength(1);
+    fake.on.conversation_entries = () => wire(590, 789);
+    await press('Try again');
+    expect(fake.requests).toHaveLength(2);
+    expect(byTestID('chat-older')).toHaveLength(0);
+  });
+
+  it('asks for nothing when the first Entry held is Entry 0', async () => {
+    const fake = await mountScreen(conversation([entry(0), entry(1)]));
+    await reachTop();
+    expect(fake.requests).toEqual([]);
+  });
+
+  const long = conversation([
+    entry(0, { role: 'user', text: 'Read the log' }),
+    entry(1, { text: `${SENTINEL} cut`, clipped: 400_000 }),
+  ]);
+
+  it('opens the sheet from Show all with its progress line in the render of the tap, then the whole text', async () => {
+    const fake = await mountScreen(long);
+    const whole = deferred<unknown>();
+    fake.on.conversation_entries = () => whole.promise;
+    await press('Show all · 391 KB');
+    expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', index: 1, whole: true } }]);
+    expect(byTestID('whole-entry-sheet')).toHaveLength(1);
+    expect(byTestID('whole-entry-read')).toHaveLength(1);
+    await act(async () => whole.resolve({ entries: [{ ...entry(1), text: `${SENTINEL} whole text` }] }));
+    expect(byTestID('whole-entry-read')).toHaveLength(0);
+    expect(texts()).toContain(`${SENTINEL} whole text`);
+    await press('Copy');
+    expect(copied).toEqual([`${SENTINEL} whole text`]);
+    expect(recorded.join('\n')).not.toContain(SENTINEL);
+  });
+
+  it('says why the whole text failed, asks again from Try again, and closes from Done', async () => {
+    const fake = await mountScreen(long);
+    fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such Entry'); };
+    await press('Show all · 391 KB');
+    expect(texts()).toContain('Try again');
+    fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: 'the whole text' }] });
+    await press('Try again');
+    expect(fake.requests).toHaveLength(2);
+    expect(texts()).toContain('the whole text');
+    await press('Done');
+    expect(byTestID('whole-entry-sheet')).toHaveLength(0);
+  });
+
+  it('says so when the whole text is over what the Host sends', async () => {
+    const fake = await mountScreen(long);
+    fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: 'the first 8 MiB', clipped: 9 * 1024 * 1024 }] });
+    await press('Show all · 391 KB');
+    expect(texts()).toContain('Too long to show on the phone · 9.0 MB in all. Open the Terminal View for the rest.');
+  });
+
+  it("opens a sub-agent's chat from its row", async () => {
+    const thread = { id: 'sub-1', kind: 'claude', title: 'Find the flaky test' };
+    await mountScreen(conversation([
+      entry(0, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","prompt":"look"}', thread }),
+      entry(1, { role: 'tool_result', call: 't1', text: 'done\n<usage>subagent_tokens: 10\ntool_uses: 38\nduration_ms: 5</usage>' }),
+    ]));
+    const row = byTestID('chat-thread-row')[0]!;
+    expect(row.props.accessibilityLabel).toBe('Agent · Explore, Find the flaky test, 38 tool calls');
+    await press('Agent · Explore, Find the flaky test, 38 tool calls');
+    expect(opened).toEqual([thread]);
+  });
+});

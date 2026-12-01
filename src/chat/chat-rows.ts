@@ -1,0 +1,208 @@
+import type { AgentStatus, Entry, MarkerKind } from './conversation';
+import type { ConversationState } from './conversation-store';
+
+/** A row of the Chat View, oldest first. `key` is stable while the conversation grows. */
+export type ChatRow =
+  | { kind: 'user'; key: string; entry: Entry }
+  | { kind: 'assistant'; key: string; entry: Entry }
+  /** A tool call with its result once it came. `call` is null for a result whose call the phone does not hold. */
+  | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null }
+  /** A tool call that started a sub-agent. A tap opens the sub-agent's own chat. */
+  | { kind: 'thread'; key: string; call: Entry; result: Entry | null }
+  | { kind: 'marker'; key: string; marker: MarkerKind };
+
+/** What an Entry that the Host marked `meta` stands for. */
+const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as const satisfies Record<NonNullable<Entry['meta']>, MarkerKind>;
+
+/**
+ * The rows of a conversation. A tool call and its result, linked by `call`,
+ * are one row at the call's place. A Marker sits before the Entry it names. A
+ * user Entry with a `meta` is part of its Marker line and no bubble: it draws
+ * as the Marker, and a Marker of the same kind just before it is that line.
+ */
+export function chatRows(conversation: Pick<ConversationState, 'entries' | 'markers'>): ChatRow[] {
+  const rows: ChatRow[] = [];
+  const results = new Map<string, Entry>();
+  for (const entry of conversation.entries) {
+    if (entry.role === 'tool_result' && entry.call !== null) results.set(entry.call, entry);
+  }
+  const calls = new Set(conversation.entries.flatMap((entry) => (entry.role === 'tool_call' && entry.call !== null ? [entry.call] : [])));
+  const markersBefore = new Map<number, MarkerKind[]>();
+  for (const { before, kind } of conversation.markers) markersBefore.set(before, [...(markersBefore.get(before) ?? []), kind]);
+
+  for (const entry of conversation.entries) {
+    const markers = markersBefore.get(entry.index) ?? [];
+    const metaMarker = entry.meta === null ? null : META_MARKER[entry.meta];
+    for (const kind of markers) if (kind !== metaMarker) rows.push({ kind: 'marker', key: `marker ${entry.index} ${kind}`, marker: kind });
+    switch (entry.role) {
+      case 'user':
+        if (metaMarker !== null) rows.push({ kind: 'marker', key: `marker ${entry.index} ${metaMarker}`, marker: metaMarker });
+        else rows.push({ kind: 'user', key: `entry ${entry.index}`, entry });
+        break;
+      case 'assistant':
+        rows.push({ kind: 'assistant', key: `entry ${entry.index}`, entry });
+        break;
+      case 'tool_call': {
+        const result = entry.call === null ? null : (results.get(entry.call) ?? null);
+        rows.push(entry.thread === null
+          ? { kind: 'tool', key: `entry ${entry.index}`, call: entry, result }
+          : { kind: 'thread', key: `entry ${entry.index}`, call: entry, result });
+        break;
+      }
+      case 'tool_result':
+        // Drawn with its call. Alone only when its call is not held (before the first Entry the phone has).
+        if (entry.call === null || !calls.has(entry.call)) rows.push({ kind: 'tool', key: `entry ${entry.index}`, call: null, result: entry });
+        break;
+    }
+  }
+  // A Marker after the last Entry: the Transcript ends on it.
+  const end = (conversation.entries[conversation.entries.length - 1]?.index ?? -1) + 1;
+  for (const kind of markersBefore.get(end) ?? []) rows.push({ kind: 'marker', key: `marker ${end} ${kind}`, marker: kind });
+  return rows;
+}
+
+export const MARKER_TEXT: Record<MarkerKind, string> = {
+  compacted: 'context compacted',
+  resumed: 'resumed',
+  aborted: 'aborted',
+  api_error: 'API error',
+};
+
+/** The size of a text as the Host counted it: its UTF-8 bytes, the full length when it was clipped. */
+export function textBytes(entry: Entry): number {
+  return entry.clipped ?? utf8Length(entry.text);
+}
+
+function utf8Length(text: string): number {
+  let bytes = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What a thread row says, as "Agent · Explore", the sub-agent's description, and "38 tool calls". */
+export interface ThreadLine {
+  /** The tool and the sub-agent's type, or its name when the call names no type. */
+  name: string;
+  /** The description the sub-agent was started with, when `name` does not already say it. */
+  title: string;
+  /** How many tools the sub-agent used, when its result says it. */
+  toolUses: number | null;
+}
+
+/**
+ * The thread row's words. The type is the call input's `subagent_type`
+ * (Claude Code); the tool count is the `tool_uses` of the `<usage>` block
+ * that Claude Code puts at the end of a sub-agent's result. A clipped result
+ * lost its end, so it has no count.
+ */
+export function threadLine(call: Entry, result: Entry | null): ThreadLine {
+  const thread = call.thread;
+  const type = inputField(call.text, 'subagent_type');
+  const named = type ?? (thread?.title || thread?.kind || '');
+  const name = [call.tool ?? 'Agent', named].filter((part) => part !== '').join(' · ');
+  const title = type === null ? '' : (thread?.title ?? '');
+  const uses = result === null ? undefined : /<usage>[\s\S]*?\btool_uses:\s*(\d+)/.exec(result.text)?.[1];
+  return { name, title, toolUses: uses === undefined ? null : Number(uses) };
+}
+
+export function toolUsesText(count: number): string {
+  return count === 1 ? '1 tool call' : `${count} tool calls`;
+}
+
+/** One string field of a tool call's JSON input, or null. */
+function inputField(input: string, field: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(input);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    const value: unknown = (parsed as Record<string, unknown>)[field];
+    return typeof value === 'string' && value !== '' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A long text cut into pieces of about `size` UTF-16 units, each ending at a
+ * line end when one is near, so that a list can mount only the pieces on
+ * screen. The pieces joined are the text.
+ */
+export function textPieces(text: string, size = 4096): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  while (text.length - start > size) {
+    let end = text.lastIndexOf('\n', start + size - 1);
+    if (end < start + size / 2) end = start + size;
+    else end += 1;
+    // Never between the two halves of a surrogate pair.
+    const code = text.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+    pieces.push(text.slice(start, end));
+    start = end;
+  }
+  if (start < text.length) pieces.push(text.slice(start));
+  return pieces;
+}
+
+/** The input fields that say most about a tool call, in the order a summary looks for them. */
+const SUMMARY_FIELDS = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description', 'prompt', 'cmd'] as const;
+
+/** One line for a tool call's input, which is a JSON object as text: its most telling field, or the text as is. */
+export function toolSummary(input: string, limit = 120): string {
+  let line = input;
+  try {
+    const parsed: unknown = JSON.parse(input);
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      const fields = parsed as Record<string, unknown>;
+      const field = SUMMARY_FIELDS.find((name) => typeof fields[name] === 'string')
+        ?? Object.keys(fields).find((name) => typeof fields[name] === 'string');
+      if (field !== undefined) line = fields[field] as string;
+    }
+  } catch {
+    // Not JSON: the text is the summary.
+  }
+  const flat = line.replace(/\s+/g, ' ').trim();
+  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
+}
+
+export const STATUS_WORD: Record<AgentStatus, string> = { working: 'working', blocked: 'blocked', done: 'done', failed: 'failed' };
+
+/** How long ago, as the Status row says it. */
+export function formatSince(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+}
+
+/**
+ * The Status row's text: the Status and the time since it changed ("working ·
+ * 2 min"), or "No turn yet" while the Agent has said no Status.
+ */
+export function statusLine(status: AgentStatus | null, since: number, now: number): string {
+  return status === null ? 'No turn yet' : `${STATUS_WORD[status]} · ${formatSince(now - since)}`;
+}
+
+/**
+ * When the Status the phone sees began, as far as it can tell on first sight:
+ * a Status that is working began with the last user turn, and any other with
+ * the last Entry. With no time on that Entry, now.
+ */
+export function statusBeganAt(conversation: Pick<ConversationState, 'status' | 'entries'>, now: number): number {
+  const entries = conversation.entries;
+  const marker = conversation.status === 'working'
+    ? entries.findLast((entry) => entry.role === 'user' && entry.meta === null)
+    : entries[entries.length - 1];
+  const at = marker?.at == null ? Number.NaN : Date.parse(marker.at);
+  return Number.isNaN(at) ? now : Math.min(at, now);
+}

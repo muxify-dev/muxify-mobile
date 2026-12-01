@@ -39,6 +39,7 @@ describe('parseSettings', () => {
         hostScreenTabs: { host1: 'sessions' },
         reconnectOnStart: true,
         hidePanesPicker: true,
+        chatView: true,
       }),
     ).toEqual({
       fontSize: 14,
@@ -50,6 +51,7 @@ describe('parseSettings', () => {
       hostScreenTabs: { host1: 'sessions' },
       reconnectOnStart: true,
       hidePanesPicker: true,
+      chatView: true,
     });
   });
 
@@ -128,6 +130,7 @@ describe('parseSettings', () => {
         hostScreenTabs: 7,
         reconnectOnStart: 'yes',
         hidePanesPicker: 'yes',
+        chatView: 'yes',
       }),
     ).toEqual({
       fontSize: 13,
@@ -138,7 +141,13 @@ describe('parseSettings', () => {
       zoomMultipaneWindows: true,
       reconnectOnStart: false,
       hidePanesPicker: false,
+      chatView: false,
     });
+  });
+
+  it('keeps the Chat View off until the user turns it on, also in a file from before the setting', () => {
+    expect(parseSettings({}).chatView).toBe(false);
+    expect(parseSettings({ chatView: true }).chatView).toBe(true);
   });
 
   it.each<[string, unknown, boolean]>([

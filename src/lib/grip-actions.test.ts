@@ -24,7 +24,7 @@ describe('gripActionSlots', () => {
   it('offers each action once with a title and a symbol', () => {
     expect(Object.keys(GRIP_ACTIONS)).toEqual([
       'go-to', 'compose', 'options', 'keyboard', 'title-sheet', 'host-screen',
-      'split-right', 'split-down', 'new-window', 'zoom-pane', 'paste', 'copy-pane',
+      'split-right', 'split-down', 'new-window', 'zoom-pane', 'paste', 'copy-pane', 'chat-view',
     ]);
   });
 });
@@ -52,6 +52,13 @@ describe('fanItems', () => {
   it('never dims Destinations, and dims an action that the screen cannot run', () => {
     const items = fanItems(['compose', 'go-to', null], { ...none, 'go-to': run });
     expect(items.map((item) => item?.dimmed ?? null)).toEqual([false, true, false, null]);
+  });
+
+  it('dims Chat View where the screen cannot run it, and says Terminal View where the screen names it so', () => {
+    const slots = ['chat-view', null, null] as const;
+    expect(fanItems(slots, none)[1]).toMatchObject({ title: 'Chat View', symbol: 'bubble.left', dimmed: true });
+    expect(fanItems(slots, { ...none, 'chat-view': run }, { 'chat-view': 'Terminal View' })[1])
+      .toMatchObject({ title: 'Terminal View', dimmed: false });
   });
 
   it('gives an action the title a screen chose, and the catalog title otherwise', () => {

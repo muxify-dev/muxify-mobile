@@ -6,6 +6,7 @@
   "dependencies": {
     "@expo/ui": "57.0.18",
     "@osuki-dev/react-native-ssh": "0.3.0",
+    "@react-native/virtualized-lists": "0.86.3",
     "expo": "57.0.23",
     "expo-build-properties": "~57.0.22",
     "expo-clipboard": "57.0.2",
@@ -27,6 +28,7 @@
     "expo-symbols": "57.0.3",
     "expo-system-ui": "57.0.4",
     "expo-web-browser": "57.0.3",
+    "marked": "18.3.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
@@ -83,6 +85,7 @@
     "e2e:go-to-screen": "bash e2e/go-to.sh",
     "e2e:host-cli": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/host-cli.test.ts",
     "e2e:host-server": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/host-server.test.ts",
+    "e2e:conversation-feed": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/conversation-feed.test.ts",
     "e2e:tmux-keys": "jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/tmux-keys.test.ts",
     "e2e:topic-screen": "bash e2e/topic-screen.sh",
     "e2e:live-host-screen": "bash e2e/live-host-screen.sh",
@@ -101,7 +104,7 @@
       "<rootDir>/.claude/"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg)"
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|marked)"
     ]
   }
 }

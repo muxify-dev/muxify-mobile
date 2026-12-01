@@ -449,7 +449,9 @@ while the Window is zoomed. While the Zoom preference is about to zoom a
 Window again, the phone reads nothing, and reads the one Pane it then shows.
 An entry reads every shown Pane: the Terminal Screen comes into focus, or the
 Attach moves to another Session. After that, only a Pane that newly shows is
-read, such as after an unzoom, a split or a move to another Window. A visit
+read, such as after an unzoom, a split or a move to another Window. The Chat View
+shows the active Pane alone, so it reads only that Pane, and reads the others
+when the Terminal View comes back. A Pane shown in the Chat View is a visit. A visit
 does not clear a Topic's own Unread. Only a visit to an Empty Topic's page
 does, which on the phone is the tap on its card that opens Add a Session. The
 phone cannot read the Mac's Config, so it sends these reads also when
@@ -821,13 +823,14 @@ One slot of the Fan. The slot at 12 o'clock is always Destinations, which
 opens the Edge Drawer. Settings chooses the other three, as it chooses the
 Key Row quick actions. The catalog is Go to, Compose, Options, Keyboard,
 Title Sheet, Host Screen, Split right, Split down, New Window, Zoom Pane,
-Paste and Copy Pane text. An empty slot stays empty, an action cannot be in
+Paste, Copy Pane text and Chat View. An empty slot stays empty, an action cannot be in
 two slots, and the defaults are Go to, Compose and Options.
 
 A screen that cannot run an action draws its slot dimmed, and the slots do
 not move between screens. On the Terminal Screen most of them do what the
 same item of Options does. Compose says "Close composer" while the Composer
-is open. Options opens the Options table in a sheet, because iOS cannot open
+is open. Chat View switches the active Pane to its Chat View, says "Terminal
+View" while the Chat View shows, and is dimmed for a Pane with no Agent. Options opens the Options table in a sheet, because iOS cannot open
 the Header's ⋯ menu from code. The Web View runs Go to, Title Sheet and Host
 Screen, and dims the rest.
 _Avoid_: shortcut, gesture action
@@ -903,7 +906,10 @@ _Avoid_: dead zone, gutter, safe area
 **Header**:
 The native bar at the top of the Terminal Screen, and of the Web View with
 the same title (see Web View). It owns the top safe area,
-with Back on the left, the title in the middle and Options on the right. The
+with Back on the left, the title in the middle and Options on the right. Left
+of Options, a Pane where an Agent runs has the view icon: `>_` named "Terminal
+View" while the Chat View shows, and a speech bubble named "Chat View" while the
+Terminal View shows. A tap switches the view. A Pane with no Agent has no icon. The
 bar has no colour of its own. The screen paints the band under it: on the
 Terminal Screen the Theme's terminal background, or the chrome while the
 Connection Screen covers the Surface, and on the Web View the chrome. So
@@ -999,7 +1005,8 @@ _Avoid_: tab (that is the Host's), cached page, kept page
 **Options**:
 The Header's ⋯ menu starts with Compose. For an Attach with a Topic, Topic
 follows with Edit Topic and Add a Session. Session follows, with the Session
-Actions of the Session the Attach is on. Then come Zoom Pane, New Window, Split
+Actions of the Session the Attach is on. Then come Zoom Pane, Chat View (a toggle, only for
+a Pane where an Agent runs), New Window, Split
 Pane (Split → and Split ↓), Font size − and +, Copy Pane text, then Copy log
 and Disconnect. Font size changes the setting live, and the Surfaces reflow to
 it. Copy Pane text puts the active Pane's text on the clipboard, plain and
@@ -1067,7 +1074,8 @@ Shortcut shows its current binding.
 **Keyboard Shortcut**:
 A ⌘ chord that does something in Muxify: ⌘, opens Settings, ⌘D and ⇧⌘D split
 the active Pane right and down, ⇧⌘H, ⇧⌘J, ⇧⌘K and ⇧⌘L go to the Pane on that
-side, ⌘C copies the active Pane's text as Copy Pane text does, and ⌘K clears
+side, ⌘C copies the active Pane's text as Copy Pane text does, ⇧⌘C switches the
+active Pane between its Chat View and its Terminal View, and ⌘K clears
 the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.
 On the Host Screen, ⌘P puts the keys in the Go to field, ⌘N opens New Topic
@@ -1109,10 +1117,19 @@ _Avoid_: hotkey, key binding, Shortcut (on its own)
 
 **Composer**:
 The place to prepare a message for a Pane before sending it: multiline text,
-images pasted or chosen from Photos, and files chosen from Files. Opened from
-Compose at the top of the Options menu, which reads Close composer while it is
-up. Send submits the message and leaves the Composer open for the next one;
-closing it keeps the Draft.
+images pasted or chosen from Photos, and files chosen from Files. In the
+Terminal View it is opened from Compose at the top of the Options menu, which
+reads Close composer while it is up. In the Chat View it is docked at the
+bottom, always there, and takes the keyboard when the user taps it (ADR 0046).
+Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
+Paste, a field that grows to five lines, and a round Send that shows when there
+is something to send. It is one Composer: text started in one view is there in the other. Send
+submits the message and leaves the Composer open for the next one; closing it
+keeps the Draft. In the Chat View, Send is off while an Approval is open, with
+"Answer the Approval first", and the Draft stays. When the Status says
+`blocked` and no Approval card came in 2 s, the line is "The Approval is in the
+terminal · Answer in Terminal", and a tap on it shows the Terminal View. Send
+stays off: the Agent's dialog waits in the terminal (ADR 0047).
 _Avoid_: terminal input (which sends keystrokes immediately)
 
 **Draft**:
@@ -1163,8 +1180,10 @@ phone), which sets it `up` when tmux has made the Pane. A new Attach starts
 into the keyboard: only the active Pane's Surface holds it, and only while
 Typing is open. A physical keyboard in use always wants the active Pane. The Composer,
 a Selection, a sheet, the Edge Drawer, and another screen hold input
-themselves, and the rule touches nothing while they do. A key from any other
-Surface goes to the active Pane. See ADR 0039.
+themselves, and the rule touches nothing while they do. In the Chat View the
+docked Composer is the active Pane's input, so a physical keyboard types into
+it, and the software keyboard comes up only from a tap on it. A key from any other
+Surface goes to the active Pane. See ADR 0039 and ADR 0046.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 
 **Keyboard Snapshot**:
@@ -1241,6 +1260,159 @@ in a make hold, one for each tap in the order tapped. They go to the new Pane
 when the verb is made, and are held on the old Pane when it is not. See ADR 0023
 and ADR 0039.
 _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
+
+**Agent**:
+A coding-agent CLI (Claude Code, Codex, OpenCode or Pi) running in a Pane,
+which reports its Status to Muxify through its Extension. The Host Server's
+`head` says whether one runs in a Pane. Its own conversation is a
+"conversation", never a Session.
+_Avoid_: bot, assistant, agent session
+
+**Status**:
+What an Agent is doing: working (a turn is running), blocked (waiting for the
+user to answer an Approval), done (the last turn ended) or failed (the last turn
+ended with an error). An Agent that has not run a turn yet has no Status. The
+Chat View's last row says it with its mark and the time since it changed, for
+example "working · 2 min", and says "No turn yet" for no Status.
+_Avoid_: state, idle
+
+**Extension**:
+The file or plugin folder installed into an Agent's own plugin or hook system
+that reports the Agent and its Status to Muxify.
+_Avoid_: integration, hook (when you mean the whole file), plugin (when you mean ours)
+
+**Transcript**:
+The file in which an Agent's own CLI stores one conversation. Muxify reads it
+and never writes it.
+_Avoid_: log, history, session file
+
+**Entry**:
+One message, tool call or tool result in an Agent's conversation, with an index
+that never changes. A turn holds many Entries. A tool call and its result, which
+share a call id, are one row in the Chat View. An Entry that the Host marks
+`compact_summary` or `interrupt` draws as a Marker line and not as a bubble.
+_Avoid_: line, record, event, turn, message (when you mean the Entry)
+
+**Conversation Feed**:
+The Host Server's live stream of one Agent conversation: its Entries after an
+index the app names, its Markers, its Status, and its open Approvals. The phone
+follows one for the active Pane while the Terminal Screen has focus, and holds
+what it received in memory only, never in the Log or on disk. It asks for what
+comes after the last Entry it holds. A Host Server with no `conversation`
+capability has no feed, and every Pane shows its Terminal View.
+_Avoid_: transcript stream, chat subscription
+
+**Terminal View**:
+A Pane shown as its terminal, as Muxify has always shown it. Every Pane has a
+Terminal View; a Pane where an Agent runs also has a Chat View.
+_Avoid_: raw view, terminal mode
+
+**Chat View**:
+A Pane where an Agent runs, shown as a native chat of the Agent's
+conversation, in the place of the Surfaces, with the Composer docked under it. It shows the active Pane alone and
+fills the area as Zoom does. The newest row is at the bottom, and the view stays
+there while the user is. Scrolled up, a "↓ N new" pill in the place and look of
+Jump to latest says what came and takes the user back. User text is a bubble,
+assistant text is markdown, each tool call with its result is one closed row
+with the tool name, a one-line summary and the result size, and a Marker is a
+thin line ("context compacted", "resumed", "aborted", "API error"). The last row
+is the Status.
+
+The Host sends the last 200 Entries when the Chat View opens. A scroll to the
+oldest row asks the Host for the 200 before it, with a progress line at the top,
+and the rows on screen do not move when they come. An Entry that the Host cut
+ends with "Show all · <size>": a tap opens a sheet that reads the whole text,
+with Copy. A text over 8 MiB stays cut there, and the sheet says to open the
+Terminal View for the rest. A tool call that started a sub-agent is a thread
+row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
+
+A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
+when none does. The user's switch is kept per Pane in memory for the process
+(ADR 0045). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
+the view. The user types to the Agent in the docked Composer, which sends
+through the Outbox as every Composer Send does (ADR 0046). The text shows as a
+user bubble when the Agent writes it to its Transcript. No Surface holds the
+keyboard and the Key Row hides; the keyboard comes up from a tap on the
+Composer, and a hardware key without ⌘ types into it. The Keyboard Intent
+stays, so the Terminal View brings the keyboard back. A horizontal drag is the
+Pane Swipe, with the Surface's thresholds. The Surfaces and the attach stay
+mounted under it, so the switch back is at once. The Cover draws over it as over
+the Surfaces.
+_Avoid_: Read Mode, conversation mode, chat mode
+
+**Approval card**:
+A card at the bottom of the Chat View, over the Status row, for each Approval
+the Agent waits on: a tool to run, a question, or a plan. It shows the kind,
+the title the Host gives, the body (the command, or the plan as markdown in a
+box of at most 40% of the screen that scrolls inside), and one button per
+option the Host sends, in its order, with no code per Agent. The phone shows
+cards only while the Chat View shows the Pane: in the Terminal View, the
+Agent's own dialog asks, or the Approval bar shows. When one comes, the Chat View scrolls to it if the
+user is at the bottom; scrolled up, a pill "Approval waiting ↓" shows, and
+VoiceOver says "Approval waiting" and its title once. An Approval of a kind the phone does
+not know is read-only, with "Answer in Terminal".
+
+While the Chat View watches, a Codex Approval holds the Codex terminal: it shows
+"Running hooks" and no dialog. Its card says "The terminal waits for this
+answer". A Codex question has no answer through a hook, so its card is
+read-only: the question and its choices as text, and "Answer in Terminal" only.
+
+An answer goes to the Host as a Host Write with a Request id, so the
+Connections send it again with the same id after a break. The tapped option
+spins, and the others are off until the answer ends. Its answers:
+
+- **Allow once**, **Deny…** and the plan's **Change the plan…**: one tap. An
+  option that takes text opens the Answer sheet first.
+- **Always allow…**: a second tap within 4 s, as "Tap again: Always allow".
+  Under the options, the card lists what it changes, such as "Allow edits
+  without asking for this session".
+- **Questions**: each option shows its description under its label. One
+  question that takes one answer is answered by the tap. Several questions, or
+  one that takes several, wait for "Send answers". "Other…" shows only when
+  the question takes a typed answer, and opens the Answer sheet. A question
+  that takes several can have picks and a typed answer together.
+- **… in Terminal**: sends the answer and then shows the Terminal View, where
+  the Agent's dialog is. A card that stays open after it, as a Codex question
+  does until the terminal answers, says "The terminal has this Approval now.
+  Answer it there.", and its "Answer in Terminal" only shows the Terminal View
+  again.
+
+When the user answers in the terminal first, the card goes. A refusal of an
+Approval that already closed is not a failure: the card says "Answered in the
+terminal" or "Answered in the Chat View" and goes. When Esc in the terminal
+ends the turn, the Host closes the Approval `by: interrupt`: the card goes, and
+the chat shows the "aborted" marker. See ADR 0047.
+_Avoid_: permission prompt, dialog (the Agent's own, in the terminal), modal
+
+**Approval bar**:
+One line over the top of the Terminal View, "Approval open in the Chat View ·
+Answer here". It is solid, in the app's row colour, not the Banner's glass, so
+no terminal text shows through it; the label ends in "…" before it wraps, and
+"Answer here" always shows in full. It lies over the terminal's top rows and
+does not change the Pane's size. It shows while the Terminal View shows a
+Pane whose open Approval a Chat View holds (`terminal: blocked`), on this phone
+or on another client such as the Mac, so the Agent's terminal shows no dialog.
+"Answer here" gives the Approval back to the terminal, which then shows the
+dialog; the bar spins until the Host closes the Approval. The Terminal View
+does not watch the conversation, so a switch to it from the Chat View gives
+the Approval back by itself, and no bar shows for it.
+_Avoid_: approval banner, held banner
+
+**Answer sheet**:
+The sheet of an answer that takes text: one field and the option's word as
+Send, such as "Deny". It is not the Composer: its text goes to the Approval's
+hook, never into the Pane, the Draft or the Log. While it is open, a hardware
+keyboard types into it. Send is off while a required text is empty.
+_Avoid_: reply box, text prompt
+
+**Thread Screen**:
+A pushed screen with a sub-agent's own conversation in a Chat View, opened from
+its thread row. It follows the sub-agent's conversation by its id, not a Pane,
+and only reads: it has no Composer, no Status row and no view icon. Its Header
+has the sub-agent's name, as its thread row names it, and the Pane in the dim
+line. The sub-agent's Approvals show on its Pane. The left edge goes back to the
+Chat View at the place it had.
+_Avoid_: sub-agent view, thread view
 
 ### Diagnosing
 

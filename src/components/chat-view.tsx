@@ -1,0 +1,276 @@
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
+  type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+
+import type { ApprovalAnswers } from '@/chat/answer';
+import { chatRows, type ChatRow } from '@/chat/chat-rows';
+import type { Entry, EntryThread } from '@/chat/conversation';
+import type { ConversationState } from '@/chat/conversation-store';
+import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
+import type { TerminalPalette } from '@/constants/app-theme';
+import { SCREENFUL, useRowBudget } from '@/hooks/use-row-budget';
+import type { PaneSwipe } from '@/hooks/use-pane-swipe';
+import { createVelocityTracker } from '@/lib/inertia';
+import { panAxis, swipeOf } from '@/lib/pan-axis';
+import { startsAtBackEdge } from '@/navigation/back-swipe';
+
+import { ApprovalCard } from './approval-card';
+import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
+import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
+
+interface Point { x: number; y: number }
+
+/** The scroll place of each Pane's chat, in points from the newest row, kept for the process. */
+const scrollPlaces = new Map<string, number>();
+
+/** A chat counts as at the bottom within this many points of the newest row. */
+const AT_BOTTOM = 48;
+/** The widest the rows run: on an iPad they sit in a centred column. */
+const READING_COLUMN = 720;
+/** A horizontal drag is a Pane Swipe after this many points. */
+const DRAG_SLOP = 10;
+const PILL_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
+
+export interface ChatViewProps {
+  /** Names the Pane's or thread's chat, for its scroll place. */
+  scrollKey: string;
+  conversation: ConversationState;
+  /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
+  statusSince: number | null;
+  palette: TerminalPalette;
+  appearance: 'light' | 'dark';
+  /** The Pane Swipe, on a Pane's chat. A thread screen has none. */
+  swipe: PaneSwipe | null;
+  /** The width a Pane Swipe crosses. */
+  width: number;
+  /** False while the Terminal View shows: the chat stays mounted, unseen and untouched, so the switch back is at once. */
+  shown: boolean;
+  /** Reads older pages and whole Entries from the Host; null while no Host Server runs. */
+  read: EntryRead | null;
+  /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
+  onOlder: (id: string, entries: readonly Entry[]) => void;
+  /** Opens a sub-agent's own chat. */
+  onOpenThread: (thread: EntryThread) => void;
+  /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
+  running?: boolean;
+  /** How the Pane's Approval cards answer, and the switch to its Terminal View. Null on a thread screen, which shows no cards. */
+  approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
+}
+
+/**
+ * The Chat View: a Pane's Agent conversation, or a sub-agent's, read only.
+ * Rows that do not fill the view start at the top, as on the Mac. A longer
+ * chat opens at its newest row, and the view stays there while the user is.
+ * Scrolled up, a "↓ N new" pill says what came and takes the user back. At
+ * the oldest row held, it reads the page of Entries before it, and the rows
+ * on screen do not move. "Show all" on a clipped Entry opens it whole in a
+ * sheet, and a thread row opens the sub-agent's chat. A horizontal drag is
+ * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
+ * rows and the rest a few at a time (ADR 0041).
+ *
+ * The open Approvals show as cards at the bottom, under the rows and above
+ * the Status row, so at the bottom the user sees a card as it comes. Scrolled
+ * up, the pill says "Approval waiting ↓" instead of the count of new rows.
+ */
+export function ChatView({
+  scrollKey, conversation, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+  approvals = null,
+}: ChatViewProps) {
+  const { entries, markers } = conversation;
+  const rows = useMemo(() => chatRows({ entries, markers }), [entries, markers]);
+  // The list is inverted: its first item is the newest row, drawn at the bottom.
+  const newestFirst = useMemo(() => rows.slice().reverse(), [rows]);
+  const { budget, more } = useRowBudget(newestFirst.length, running);
+  const data = useMemo(() => newestFirst.slice(0, budget), [newestFirst, budget]);
+
+  const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
+  const [atBottom, setAtBottom] = useState(place < AT_BOTTOM);
+  const offset = useRef(place);
+  // The newest row the user saw at the bottom: the rows after it are "new", and an older page before it is not.
+  const newestKey = rows.at(-1)?.key ?? null;
+  const [seenKey, setSeenKey] = useState(newestKey);
+  if (atBottom && seenKey !== newestKey) setSeenKey(newestKey);
+  const unseen = atBottom ? 0 : rowsAfter(rows, seenKey);
+  const list = useRef<FlatList<ChatRow>>(null);
+  useEffect(() => () => void scrollPlaces.set(scrollKey, offset.current), [scrollKey]);
+
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y;
+    setAtBottom(offset.current < AT_BOTTOM);
+  }, []);
+  const toBottom = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []);
+
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = useCallback((key: string) => setOpened((now) => {
+    const next = new Set(now);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  }), []);
+
+  const older = useOlderEntries(conversation, read, onOlder);
+  const whole = useWholeEntry(conversation.id, read);
+  const showAll = whole.open;
+  const actions = useMemo<RowActions>(() => ({ onToggle: toggle, onShowAll: showAll, onOpenThread }), [toggle, showAll, onOpenThread]);
+  // The top of the list: mount the next rows held, or, with all of them mounted, read the page before them.
+  const onTop = useCallback(() => {
+    if (budget < newestFirst.length) more();
+    else older.more();
+  }, [budget, newestFirst.length, more, older]);
+
+  // The drag is the Pane Swipe's, taken before the list scrolls it; a vertical drag stays the list's.
+  const from = useRef<Point | null>(null);
+  const sideways = useRef(createVelocityTracker());
+  const dragOf = ({ nativeEvent }: GestureResponderEvent) => {
+    const start = from.current ?? { x: nativeEvent.pageX, y: nativeEvent.pageY };
+    return { dx: nativeEvent.pageX - start.x, dy: nativeEvent.pageY - start.y };
+  };
+  const panHandlers = swipe === null ? {} : {
+    onStartShouldSetResponderCapture: ({ nativeEvent }: GestureResponderEvent) => {
+      from.current = { x: nativeEvent.pageX, y: nativeEvent.pageY };
+      sideways.current.clear();
+      sideways.current.add(nativeEvent.pageX, Date.now());
+      return false;
+    },
+    onMoveShouldSetResponderCapture: (event: GestureResponderEvent) => {
+      const { dx, dy } = dragOf(event);
+      return swipe.swipes && !swipe.isTransitioning() && Math.abs(dx) > DRAG_SLOP && panAxis(dx, dy) === 'horizontal' &&
+        !startsAtBackEdge(from.current?.x ?? Infinity, dx);
+    },
+    onResponderTerminationRequest: () => false,
+    onResponderMove: (event: GestureResponderEvent) => {
+      sideways.current.add(event.nativeEvent.pageX, Date.now());
+      swipe.drag(dragOf(event).dx, width, true);
+    },
+    onResponderRelease: (event: GestureResponderEvent) => {
+      const direction = swipeOf(dragOf(event).dx, width, sideways.current.velocity(Date.now()));
+      if (direction) swipe.swipe(direction);
+      else swipe.cancel();
+    },
+    onResponderTerminate: () => swipe.cancel(),
+  };
+
+  const offsetX = swipe?.offset;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
+  const loading = rows.length === 0 && conversation.count > 0;
+  // While rows above are still to come, the top keeps the progress line's height when it hides: at the
+  // top of the list, a shorter content would pull the rows down by that much as a page comes.
+  const moreAbove = older.hasOlder || budget < newestFirst.length;
+  const top = loading ? <Loading palette={palette} /> : (
+    <View style={moreAbove ? styles.readSpace : null}>
+      <ChatReadLine read={older} doing="Loading earlier messages" palette={palette} testID="chat-older" />
+    </View>
+  );
+
+  return (
+    <Animated.View
+      style={[styles.fill, { backgroundColor: palette.background }, slide, shown ? null : styles.unseen]}
+      pointerEvents={shown ? 'auto' : 'none'}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+      testID="chat-view"
+      {...(shown ? panHandlers : {})}>
+      <FlatList
+        ref={list}
+        style={styles.column}
+        contentContainerStyle={styles.content}
+        inverted
+        data={data}
+        keyExtractor={(row) => row.key}
+        renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
+        ListHeaderComponent={
+          <>
+            {approvals === null ? null : conversation.approvals.map((approval) => (
+              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
+            ))}
+            {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} palette={palette} />}
+          </>
+        }
+        ListFooterComponent={top}
+        ListEmptyComponent={loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
+        initialNumToRender={SCREENFUL}
+        onEndReached={onTop}
+        onEndReachedThreshold={1}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        contentOffset={{ x: 0, y: place }}
+        // Scrolled up, a new row must not move what the user reads.
+        maintainVisibleContentPosition={atBottom ? undefined : { minIndexForVisible: 0 }}
+        keyboardDismissMode="none"
+        // While an input has the focus, a list takes a button's first tap only to close the keyboard. A card's
+        // buttons and its answer sheet (a Modal, still inside the list for touches) must act on the first tap.
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        removeClippedSubviews={false}
+      />
+      {!atBottom && approvals !== null && conversation.approvals.length > 0 ? (
+        <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={toBottom} testID="chat-approval-waiting" />
+      ) : unseen > 0 ? (
+        <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={toBottom} testID="chat-new" />
+      ) : null}
+      <WholeEntrySheet whole={whole} palette={palette} />
+    </Animated.View>
+  );
+}
+
+function Loading({ palette }: { palette: TerminalPalette }) {
+  return (
+    <View style={styles.loading} testID="chat-loading">
+      <ActivityIndicator size="small" color={palette.dim} />
+      <Text style={[styles.empty, { color: palette.dim }]}>Loading the conversation</Text>
+    </View>
+  );
+}
+
+/** In the place and look of the Scrollback's Jump to latest. */
+function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
+  text: string;
+  label?: string;
+  palette: TerminalPalette;
+  appearance: 'light' | 'dark';
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={PILL_SLOP}
+      style={styles.pill}
+      testID={testID}>
+      {isGlassEffectAPIAvailable() ? (
+        <GlassView pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} glassEffectStyle="regular" colorScheme={appearance} isInteractive />
+      ) : (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, borderRadius: 999 }]} />
+      )}
+      <Text style={[styles.pillText, { color: palette.foreground }]}>{text}</Text>
+    </Pressable>
+  );
+}
+
+/** How many of `rows` come after the row `key`: all of them when it is not there, as after a `/clear`. */
+function rowsAfter(rows: readonly ChatRow[], key: string | null): number {
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.key === key) return rows.length - 1 - i;
+  return rows.length;
+}
+
+const styles = StyleSheet.create({
+  /** The height of the progress line at the top: a spinner and 12 points above and below it. */
+  readSpace: { minHeight: 44 },
+  fill: StyleSheet.absoluteFill,
+  unseen: { opacity: 0 },
+  column: { width: '100%', maxWidth: READING_COLUMN, alignSelf: 'center' },
+  // The list is inverted, so its end is the top of the screen: rows that do not fill the view start at the top.
+  content: { paddingVertical: 8, flexGrow: 1, justifyContent: 'flex-end' },
+  empty: { fontSize: 13, textAlign: 'center', padding: 16 },
+  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
+  pill: {
+    position: 'absolute', alignSelf: 'center', bottom: 12,
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999,
+  },
+  pillText: { fontSize: 13, fontWeight: '600' },
+});

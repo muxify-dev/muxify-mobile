@@ -2,9 +2,14 @@ import React from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { HeaderTitleButton, type HeaderTitle } from './terminal-header';
+import { mockStack, toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
-jest.mock('expo-router', () => ({ Stack: { Title: ({ children }: { children: React.ReactNode }) => children } }));
+import { HeaderTitleButton, TerminalHeader, type HeaderTitle } from './terminal-header';
+
+jest.mock('expo-router', () => {
+  return { Stack: { ...mockStack.Stack, Title: ({ children }: { children: React.ReactNode }) => children } };
+});
+jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 
 let renderer: ReactTestRenderer;
@@ -27,4 +32,41 @@ it("shows the Pane's program when no verb runs", async () => {
   await mount({ kind: 'session', session: 'work', program: 'vim' });
   expect(lines()).toEqual(['work', 'vim']);
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
+});
+
+describe('the view icon', () => {
+  async function mountHeader(view: 'chat' | 'terminal' | null, onSwitchView = () => {}) {
+    const terminal = { foreground: '#fff', background: '#000', dim: '#888' } as never;
+    await act(async () => {
+      renderer = create(
+        <TerminalHeader title={null} terminal={terminal} chrome={null} onTitle={() => {}} options={[]}
+          view={view} onSwitchView={onSwitchView}>{null}</TerminalHeader>,
+      );
+    });
+  }
+
+  it('is left of Options, `>_` named Terminal View in the Chat View, and a speech bubble named Chat View in the Terminal View', async () => {
+    await mountHeader('chat');
+    const right = renderer.root.find((node) => node.props.placement === 'right' && Array.isArray(node.props.children));
+    expect(right.props.children.map((child: React.ReactElement | null) => child && (child.props as { accessibilityLabel?: string }).accessibilityLabel))
+      .toEqual(['Terminal View', 'Options']);
+    expect(toolbarButton(renderer, 'Terminal View').props.icon).toBe('apple.terminal');
+
+    await act(async () => renderer.unmount());
+    await mountHeader('terminal');
+    expect(toolbarButton(renderer, 'Chat View').props.icon).toBe('bubble.left');
+  });
+
+  it('switches the view when pressed', async () => {
+    const pressed = jest.fn();
+    await mountHeader('terminal', pressed);
+    toolbarButton(renderer, 'Chat View').props.onPress();
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not there for a Pane with no Agent', async () => {
+    await mountHeader(null);
+    expect(() => toolbarSide(renderer, 'right')).toThrow();
+    expect(renderer.root.findAll((node) => node.props.accessibilityLabel === 'Options').length).toBeGreaterThan(0);
+  });
 });

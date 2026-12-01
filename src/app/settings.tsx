@@ -228,6 +228,23 @@ export default function SettingsScreen() {
           </Section>
 
           <Section
+            header={<SectionHeader palette={palette}>Chat View</SectionHeader>}
+            footer={
+              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                Shows a Pane where an Agent runs as its conversation, with its Approvals as cards
+                and a Composer under it. The Chat View is in development.
+              </Text>
+            }
+            modifiers={[listRowBackground(palette.rowSurface)]}>
+            <Toggle
+              label="Chat View"
+              isOn={value.chatView}
+              onIsOnChange={(on) => update({ chatView: on })}
+              modifiers={[tint(palette.controlAccent)]}
+            />
+          </Section>
+
+          <Section
             header={<SectionHeader palette={palette}>Keyboard</SectionHeader>}
             modifiers={[listRowBackground(palette.rowSurface)]}>
             <Button

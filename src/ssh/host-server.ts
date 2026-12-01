@@ -20,7 +20,7 @@ export { HostServerError, type HostServerCall, type OldSide, type OpenServerChan
 /** What the phone uses of the Host Server. A server whose `hello` lacks one is too old. */
 const REQUIRED_CAPABILITIES = ['request', 'snapshot', 'topic-detail', 'ranked-session-paths', 'browser-tabs', 'board', 'bench-line'] as const;
 
-export const PHONE_CAPABILITIES = [...REQUIRED_CAPABILITIES, 'go-to'] as const;
+export const PHONE_CAPABILITIES = [...REQUIRED_CAPABILITIES, 'go-to', 'conversation', 'approvals'] as const;
 
 /** A server that stops this many times… */
 export const MAX_STOPS = 3;
@@ -39,7 +39,7 @@ export type HostServerState =
   /** No `muxify` on the Host yet: it waits for the Host CLI install. */
   | { kind: 'installing' }
   /** The server answered with every capability the phone uses, on `protocol`, the one both sides speak. */
-  | { kind: 'live'; build: string; protocol: number; goTo?: true }
+  | { kind: 'live'; build: string; protocol: number; goTo?: true; conversation?: true }
   /** No Host Server for the rest of this Connection. */
   | ({ kind: 'sessions-only' } & Unavailable)
   /** Its Connection closed. */
@@ -224,9 +224,16 @@ export function createHostServer(options: HostServerOptions): HostServer {
           sessionsOnly(unavailable.tooOld('host', hello.build));
           return;
         }
-        if (hello.build !== lastBuild) say(`${hello.build}, protocol ${hello.protocol}`);
+        const conversation = hello.capabilities.includes('conversation');
+        if (hello.build !== lastBuild) say(`${hello.build}, protocol ${hello.protocol}${conversation ? ', conversation' : ''}`);
         lastBuild = hello.build;
-        become({ kind: 'live', build: hello.build, protocol: hello.protocol, ...(hello.capabilities.includes('go-to') ? { goTo: true as const } : {}) });
+        become({
+          kind: 'live',
+          build: hello.build,
+          protocol: hello.protocol,
+          ...(hello.capabilities.includes('go-to') ? { goTo: true as const } : {}),
+          ...(conversation ? { conversation: true as const } : {}),
+        });
         for (const entry of queue.splice(0)) forward(entry, opened);
       },
       () => {},

@@ -33,6 +33,13 @@ export interface BannerProps {
   actions?: BannerAction[];
   /** The Theme's appearance, not the phone's: the glass is drawn to match it. */
   appearance: 'light' | 'dark';
+  /**
+   * A card is glass, and its title takes two lines. A bar is solid, in the
+   * palette's row colour, and its title takes one line and ends in "…" before
+   * it pushes the action off: it sits on the terminal for as long as its state
+   * lasts, and terminal text through glass is hard to read.
+   */
+  shape?: 'card' | 'bar';
   palette: Appearance;
   accessibilityLabel: string;
   testID?: string;
@@ -61,6 +68,7 @@ export function Banner({
   tone,
   actions = [],
   appearance,
+  shape = 'card',
   palette,
   accessibilityLabel,
   testID,
@@ -80,7 +88,7 @@ export function Banner({
           )}
         </View>
         <View style={styles.text}>
-          <Text style={[styles.title, code && styles.code, { color: palette.toolbarTint }]} numberOfLines={2}>
+          <Text style={[styles.title, code && styles.code, { color: palette.toolbarTint }]} numberOfLines={shape === 'bar' ? 1 : 2}>
             {title}
           </Text>
           {body ? (
@@ -107,7 +115,7 @@ export function Banner({
   // background and frosted glass over it come out the same near-white.
   return (
     <View style={styles.shadow}>
-      {isGlassEffectAPIAvailable() ? (
+      {shape === 'card' && isGlassEffectAPIAvailable() ? (
         <GlassView
           style={styles.card}
           glassEffectStyle="regular"
@@ -272,6 +280,8 @@ const styles = StyleSheet.create({
   },
   action: {
     paddingVertical: 4,
+    // The title gives way, so the action always shows in full.
+    flexShrink: 0,
   },
   actionLabel: {
     fontSize: 15,
