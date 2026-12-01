@@ -1420,7 +1420,9 @@ row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
 
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
-(ADR 0045). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
+(ADR 0045). Until the Host's first answer for a Pane says whether an Agent
+runs there, the Pane shows neither view, so an Agent's Pane never shows its
+terminal first. After one second with no answer, the Terminal View shows. The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
 the view. The user types to the Agent in the docked Composer, which sends
 through the Outbox as every Composer Send does (ADR 0046). The sent text shows
 at once as a Pending Message, and as a user bubble when the Agent writes it to
