@@ -9,16 +9,17 @@ import { speakingAs } from '@/diagnostics/log';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { createVelocityTracker } from '@/lib/inertia';
 import {
-  DEFAULT_GRIP_ACTIONS, fanItems, type GripActionRuns, type GripActionTitles,
+  DEFAULT_GRIP_ACTIONS, DEFAULT_GRIP_QUICK_TILES, fanItems, quickTileItems, type GripActionRuns, type GripActionTitles,
 } from '@/lib/grip-actions';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import {
   endGrip, GRIP_BUTTON, GRIP_HOLD_MS, gripCentre, gripShown, holdGrip, lightsSlot, moveGrip, returnToFan, WIDE_DRAWER_SCREEN,
-  type ActionSlot, type GripTouch, type Point,
+  type ActionSlot, type Frame, type GridTile, type GripTouch, type Point, type QuickGrid,
 } from '@/navigation/grip';
 import { useSettings } from '@/settings/settings-context';
 
 import { GripFan } from './grip-fan';
+import { GripQuickGrid } from './grip-quick-grid';
 
 const say = speakingAs(deviceLog(), 'screen');
 
@@ -27,7 +28,8 @@ const say = speakingAs(deviceLog(), 'screen');
  * phone and three quarters down an iPad. A phone on its side has none. A
  * still hold opens the Fan, and a finger that lights a slot of it and lifts
  * runs that Grip action. The slot straight up hands the finger to the Edge
- * Drawer. See navigation/grip.ts.
+ * Drawer, and the Quick actions slot hands it to a grid of four tiles that
+ * the screen can run too. See navigation/grip.ts.
  *
  * At rest it is a two-tone hairline ring and no glass, so the content under it
  * shows as it is, on the terminal and on a white page. From the touch the glass
@@ -76,6 +78,8 @@ export function EdgeGrip({
   const sideways = useRef(createVelocityTracker());
   /** While the Fan is open: the slot the finger lights. */
   const [fan, setFan] = useState<{ lit: ActionSlot | null } | null>(null);
+  /** While the Quick actions grid is open: where it is, and the tile the finger is on. */
+  const [grid, setGrid] = useState<{ frame: Frame; tile: GridTile | null } | null>(null);
   /** While a finger is on the button, which brings the glass in. */
   const [touching, setTouching] = useState(false);
   /** How full of colour the button is: 0 at rest, 1 when the Fan opens. */
@@ -91,8 +95,10 @@ export function EdgeGrip({
     transform: [{ scale: 1 + glow.get() * 0.35 }],
   }));
 
-  const items = fanItems(settings.gripActions ?? DEFAULT_GRIP_ACTIONS, actions, titles);
-  const fanOpen = fan !== null;
+  const tiles = settings.gripQuickTiles ?? DEFAULT_GRIP_QUICK_TILES;
+  const items = fanItems(settings.gripActions ?? DEFAULT_GRIP_ACTIONS, actions, titles, tiles);
+  const tileItems = quickTileItems(tiles, actions, titles);
+  const fanOpen = fan !== null || grid !== null;
   useEffect(() => {
     onFanChange?.(fanOpen);
   }, [fanOpen, onFanChange]);
@@ -111,6 +117,7 @@ export function EdgeGrip({
     stopTimer();
     setTouching(false);
     setFan(null);
+    setGrid(null);
     clearTint();
   };
   useEffect(() => stopTimer, []);
@@ -131,6 +138,7 @@ export function EdgeGrip({
     if (!enabled) {
       setTouching(false);
       setFan(null);
+      setGrid(null);
     }
   }
   useEffect(() => {
@@ -153,12 +161,22 @@ export function EdgeGrip({
 
   const run = (slot: ActionSlot) => {
     const item = items[slot];
-    if (!item || item.id === 'destinations') return;
+    if (!item || item.id === 'destinations' || item.id === 'quick-actions') return;
     say(`the Fan ran ${item.id}`);
     actions[item.id]?.();
   };
   const runnable = (slot: ActionSlot) => {
     const item = items[slot];
+    return item !== null && !item.dimmed;
+  };
+  const runTile = (tile: GridTile) => {
+    const item = tileItems[tile];
+    if (!item) return;
+    say(`the Quick actions ran ${item.id}`);
+    actions[item.id]?.();
+  };
+  const tileRunnable = (tile: GridTile) => {
+    const item = tileItems[tile];
     return item !== null && !item.dimmed;
   };
 
@@ -167,8 +185,9 @@ export function EdgeGrip({
     const was = touch.current;
     touch.current = null;
     if (!was) return;
+    if (was.phase === 'fan' || was.phase === 'grid') say(`the Grip lifted in the ${was.phase}`);
     const to = pointOf(event);
-    const result = endGrip(was, lifted, runnable);
+    const result = endGrip(was, lifted, runnable, tileRunnable);
     switch (result.kind) {
       case 'run':
         run(result.slot);
@@ -186,6 +205,9 @@ export function EdgeGrip({
         else swipe.swipe.cancel();
         return;
       }
+      case 'tile':
+        runTile(result.tile);
+        return;
       case 'nothing':
         return;
     }
@@ -195,8 +217,18 @@ export function EdgeGrip({
   const centre = area ? gripCentre(area, screen, screenWidth >= WIDE_DRAWER_SCREEN) : null;
   const top = area && centre !== null ? centre - area.top - GRIP_BUTTON.target / 2 : null;
   const buttonCentre = centre === null ? null : { x: screenWidth - GRIP_BUTTON.inset, y: centre };
-  const voiceOverActions = items.flatMap((item) =>
-    item && item.id !== 'destinations' && !item.dimmed ? [{ name: item.id, label: item.title }] : []);
+  const quickSlot = items.findIndex((item) => item?.id === 'quick-actions' && !item.dimmed);
+  /** Where the Quick actions slot is, and the area its grid stays inside. Null when there is no slot, or the screen runs no tile. */
+  const quick: QuickGrid | null = quickSlot < 1 || !area ? null : {
+    slot: quickSlot as ActionSlot,
+    bounds: { left: 8, right: screenWidth - 8, top: area.top + 8, bottom: area.bottom - 8 },
+  };
+  // A tile is its own custom action, named apart from the Fan's own so one Grip action can be both.
+  const voiceOverActions = [
+    ...items.flatMap((item) =>
+      item && item.id !== 'destinations' && item.id !== 'quick-actions' && !item.dimmed ? [{ name: item.id, label: item.title }] : []),
+    ...(quick ? tileItems.flatMap((item) => item && !item.dimmed ? [{ name: `quick:${item.id}`, label: `Quick action, ${item.title}` }] : []) : []),
+  ];
   return (
     <View
       ref={areaView}
@@ -204,11 +236,12 @@ export function EdgeGrip({
       pointerEvents="box-none"
       onLayout={() => areaView.current?.measureInWindow((_, y, __, height) => setArea({ top: y, bottom: y + height }))}
     >
-      {fan && area && centre !== null ? (
+      {(fan || grid) && area && centre !== null ? (
         <>
-          {/* The finger that opened the Fan is the Grip's. A second touch is not for what is under the Fan. */}
+          {/* The finger that opened the Fan is the Grip's. A second touch is not for what is under the Fan or the grid. */}
           <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} />
-          <GripFan top={centre - area.top} items={items} lit={fan.lit} />
+          {fan ? <GripFan top={centre - area.top} items={items} lit={fan.lit} /> : null}
+          {grid ? <GripQuickGrid frame={grid.frame} top={area.top} items={tileItems} lit={grid.tile} /> : null}
         </>
       ) : null}
       {top === null || buttonCentre === null ? null : (
@@ -221,13 +254,19 @@ export function EdgeGrip({
           accessibilityState={{ disabled: !enabled }}
           accessibilityActions={enabled ? voiceOverActions : undefined}
           onAccessibilityAction={({ nativeEvent }) => {
-            const item = items.find((each) => each?.id === nativeEvent.actionName);
-            if (item && item.id !== 'destinations' && !item.dimmed) actions[item.id]?.();
+            const { actionName } = nativeEvent;
+            const tile = tileItems.find((each) => each && `quick:${each.id}` === actionName);
+            if (tile) {
+              if (!tile.dimmed) actions[tile.id]?.();
+              return;
+            }
+            const item = items.find((each) => each?.id === actionName);
+            if (item && item.id !== 'destinations' && item.id !== 'quick-actions' && !item.dimmed) actions[item.id]?.();
           }}
           onAccessibilityTap={enabled ? () => onOpen(buttonCentre) : undefined}
           onStartShouldSetResponder={() => enabled}
           // The finger is the Fan's, and then the drawer's: a scroll under it must not take it.
-          onResponderTerminationRequest={() => touch.current?.phase !== 'fan' && touch.current?.phase !== 'held'}
+          onResponderTerminationRequest={() => touch.current?.phase !== 'fan' && touch.current?.phase !== 'held' && touch.current?.phase !== 'grid'}
           onResponderGrant={(event) => {
             const from = pointOf(event);
             touch.current = { phase: 'waiting', from };
@@ -253,14 +292,23 @@ export function EdgeGrip({
               }
               return;
             }
-            if (was.phase === 'fan') {
-              const next = moveGrip(was, to);
+            if (was.phase === 'fan' || was.phase === 'grid') {
+              const next = moveGrip(was, to, quick);
               touch.current = next;
               if (lightsSlot(was, next)) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
               if (next.phase === 'held') {
                 // The finger leaves the Fan for the drawer: the button is at rest again.
                 rest();
                 onDestinations(next.at);
+              } else if (next.phase === 'grid') {
+                // The finger leaves the Fan for the grid: the button is at rest again.
+                if (was.phase === 'fan') rest();
+                if (next !== was) setGrid({ frame: next.frame, tile: next.tile });
+                if (was.phase === 'fan') say(`the Quick actions grid is at ${[next.frame.left, next.frame.top, next.frame.right, next.frame.bottom].map(Math.round)}`);
+              } else if (was.phase === 'grid') {
+                // Back at the dead centre: the Fan opens again with nothing lit.
+                openFan();
+                setGrid(null);
               } else if (next.phase === 'fan' && next.lit !== was.lit) {
                 setFan({ lit: next.lit });
               }

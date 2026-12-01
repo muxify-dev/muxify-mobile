@@ -71,6 +71,11 @@ describe('parseSettings', () => {
     expect(parseSettings({ gripActions: 'paste' }).gripActions).toBeUndefined();
   });
 
+  it('keeps the Quick actions tiles in place, and leaves a setting never saved to the defaults', () => {
+    expect(parseSettings({ gripQuickTiles: ['paste', null, 'paste', 'quick-actions'] }).gripQuickTiles).toEqual(['paste', null, null, null]);
+    expect(parseSettings({}).gripQuickTiles).toBeUndefined();
+  });
+
   it('defaults a file that is not there', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
   });

@@ -8,7 +8,9 @@
  * actions round the button, which the finger lights by direction and a lift
  * runs. The Destinations action, straight up, hands the finger to the Edge
  * Drawer, so a slide onto a row and a lift there picks that row. A slide down
- * past the drawer gives the finger back to the Fan. One that
+ * past the drawer gives the finger back to the Fan. The Quick actions slot
+ * hands it to a grid of four tiles, where a lift on a tile runs it, and a
+ * slide back to the dead centre gives it back to the Fan. One that
  * moves `GRIP_SLOP` first is a drag, which the screen gives its own sideways
  * gesture: the Pane Swipe on the Terminal Screen. See ADR 0042.
  */
@@ -122,6 +124,50 @@ export function slotAt(centre: Point, finger: Point): FanSlot | null {
   return FAN_SLOTS[Math.round((clamped - FAN_START) / FAN_STEP)];
 }
 
+/** A tile of the Quick actions grid, row by row from the top left. */
+export type GridTile = 0 | 1 | 2 | 3;
+export const GRID_TILES: readonly GridTile[] = [0, 1, 2, 3];
+
+/** How wide and high a tile's cell is, and the space left between the grid and the finger that opened it. */
+export const QUICK_CELL = { width: 108, height: 80 };
+export const QUICK_GAP = 12;
+
+/** A rectangle on screen, in the same points as the finger. */
+export interface Frame {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where the grid of two by two cells is when the finger lit the Quick actions
+ * slot at `at`: its lower right corner just up and left of the finger, which
+ * is where a thumb at the right edge goes next, and kept inside `bounds`. The
+ * finger starts outside the grid, so a lift at once runs nothing.
+ */
+export function quickGridFrame(at: Point, bounds: Frame): Frame {
+  const width = QUICK_CELL.width * 2;
+  const height = QUICK_CELL.height * 2;
+  const left = Math.max(bounds.left, Math.min(at.x - QUICK_GAP - width, bounds.right - width));
+  const top = Math.max(bounds.top, Math.min(at.y - QUICK_GAP - height, bounds.bottom - height));
+  return { left, top, right: left + width, bottom: top + height };
+}
+
+/** The tile whose cell `point` is in, or null outside the grid. The cells fill the frame, so no gap between tiles is dead. */
+export function quickTileAt(frame: Frame, point: Point): GridTile | null {
+  if (point.x < frame.left || point.x > frame.right || point.y < frame.top || point.y > frame.bottom) return null;
+  const column = point.x < frame.left + QUICK_CELL.width ? 0 : 1;
+  const row = point.y < frame.top + QUICK_CELL.height ? 0 : 1;
+  return (row * 2 + column) as GridTile;
+}
+
+/** Where the Quick actions slot is in the Fan, and the area its grid stays inside. A screen with nothing to offer in the grid passes null. */
+export interface QuickGrid {
+  slot: ActionSlot;
+  bounds: Frame;
+}
+
 /**
  * One finger on the Grip.
  *
@@ -136,12 +182,16 @@ export function slotAt(centre: Point, finger: Point): FanSlot | null {
  *   finger that is still on its way down.
  * - `held`: the finger lit Destinations at `at`, and the Edge Drawer is open
  *   under it. A slide down past the drawer goes back to the Fan round `centre`.
+ * - `grid`: the finger lit Quick actions, and the grid of four tiles is open at
+ *   `frame`. `tile` is the one the finger is on. A slide back to the dead
+ *   centre of `centre` goes back to the Fan, with nothing lit.
  */
 export type GripTouch =
   | { phase: 'waiting'; from: Point }
   | { phase: 'dragging'; from: Point }
   | { phase: 'fan'; centre: Point; lit: ActionSlot | null; returned: boolean }
-  | { phase: 'held'; at: Point; centre: Point };
+  | { phase: 'held'; at: Point; centre: Point }
+  | { phase: 'grid'; centre: Point; frame: Frame; tile: GridTile | null };
 
 /** The hold ended with the finger still: the Fan opens round the button's `centre`. */
 export function holdGrip(touch: GripTouch, centre: Point): GripTouch {
@@ -156,18 +206,27 @@ export function returnToFan(touch: GripTouch): GripTouch {
 /**
  * The touch after the finger moved to `to`. A finger that went past the slop
  * before the hold is a drag. In the Fan it lights the slot it points at, and
- * one that points at Destinations is `held` from the point where it lit.
+ * one that points at Destinations is `held` from the point where it lit. One
+ * that points at the Quick actions slot, which `quick` says, opens the grid.
  */
-export function moveGrip(touch: GripTouch, to: Point): GripTouch {
+export function moveGrip(touch: GripTouch, to: Point, quick: QuickGrid | null = null): GripTouch {
   switch (touch.phase) {
     case 'waiting':
       return distance(touch.from, to) > GRIP_SLOP ? { phase: 'dragging', from: touch.from } : touch;
     case 'fan': {
       const slot = slotAt(touch.centre, to);
       if (slot === DESTINATIONS_SLOT && !touch.returned) return { phase: 'held', at: to, centre: touch.centre };
+      if (quick && slot === quick.slot) {
+        return { phase: 'grid', centre: touch.centre, frame: quickGridFrame(to, quick.bounds), tile: null };
+      }
       const lit = slot === DESTINATIONS_SLOT ? null : slot;
       const returned = touch.returned && slot === DESTINATIONS_SLOT;
       return lit === touch.lit && returned === touch.returned ? touch : { ...touch, lit, returned };
+    }
+    case 'grid': {
+      if (distance(touch.centre, to) <= FAN_DEAD_RADIUS) return { phase: 'fan', centre: touch.centre, lit: null, returned: false };
+      const tile = quickTileAt(touch.frame, to);
+      return tile === touch.tile ? touch : { ...touch, tile };
     }
     default:
       return touch;
@@ -176,8 +235,9 @@ export function moveGrip(touch: GripTouch, to: Point): GripTouch {
 
 /** Whether a move from `before` to `after` lit a slot the finger was not on, which gives the light tick. */
 export function lightsSlot(before: GripTouch, after: GripTouch): boolean {
+  if (before.phase === 'grid') return after.phase === 'grid' && after.tile !== null && after.tile !== before.tile;
   if (before.phase !== 'fan') return false;
-  return after.phase === 'held' || (after.phase === 'fan' && after.lit !== null && after.lit !== before.lit);
+  return after.phase === 'held' || after.phase === 'grid' || (after.phase === 'fan' && after.lit !== null && after.lit !== before.lit);
 }
 
 /**
@@ -186,17 +246,27 @@ export function lightsSlot(before: GripTouch, after: GripTouch): boolean {
  * - `nothing`: a tap, a lift in the Fan's dead centre or on no slot, a lift on
  *   a slot that cannot run, or a touch the system took.
  * - `run`: a lift on the lit Grip action.
+ * - `tile`: a lift on a tile of the Quick actions grid that can run.
  * - `drag`: the finger moved before the hold, so the screen's own gesture ends.
  * - `held`: the Edge Drawer is open under the finger, and `liftGrip` decides.
  */
 export type GripEnd =
   | { kind: 'nothing' }
   | { kind: 'run'; slot: ActionSlot }
+  | { kind: 'tile'; tile: GridTile }
   | { kind: 'drag'; from: Point }
   | { kind: 'held'; at: Point };
 
-/** `lifted` is false for a touch that the system took. `canRun` says which slots hold an action the screen can run. */
-export function endGrip(touch: GripTouch, lifted: boolean, canRun: (slot: ActionSlot) => boolean): GripEnd {
+/**
+ * `lifted` is false for a touch that the system took. `canRun` says which
+ * slots hold an action the screen can run, and `canRunTile` which tiles do.
+ */
+export function endGrip(
+  touch: GripTouch,
+  lifted: boolean,
+  canRun: (slot: ActionSlot) => boolean,
+  canRunTile: (tile: GridTile) => boolean,
+): GripEnd {
   switch (touch.phase) {
     case 'waiting':
       return { kind: 'nothing' };
@@ -206,6 +276,8 @@ export function endGrip(touch: GripTouch, lifted: boolean, canRun: (slot: Action
       return lifted && touch.lit !== null && canRun(touch.lit) ? { kind: 'run', slot: touch.lit } : { kind: 'nothing' };
     case 'held':
       return { kind: 'held', at: touch.at };
+    case 'grid':
+      return lifted && touch.tile !== null && canRunTile(touch.tile) ? { kind: 'tile', tile: touch.tile } : { kind: 'nothing' };
   }
 }
 

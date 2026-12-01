@@ -6,7 +6,7 @@ import {
   type ThemeId,
   type ThemeKind,
 } from '@/constants/app-theme';
-import { parseGripActions, type GripActionSlots } from '@/lib/grip-actions';
+import { parseGripActions, parseGripQuickTiles, type GripActionSlots, type GripQuickTiles } from '@/lib/grip-actions';
 import { parseQuickActions, type QuickActions } from '@/lib/quick-actions';
 import type { HostScreenTab } from '@/domain/host-screen';
 import { parseKeyboardShortcuts, type KeyboardShortcuts } from '@/keyboard/keyboard-shortcuts';
@@ -72,6 +72,8 @@ export interface Settings {
   quickActions?: QuickActions;
   /** The three Grip actions beside Destinations in the Fan. Absent means the defaults. */
   gripActions?: GripActionSlots;
+  /** The four tiles of the Quick actions grid. Absent means the defaults. */
+  gripQuickTiles?: GripQuickTiles;
 }
 
 export const APPEARANCE_SETTINGS = ['system', 'light', 'dark'] as const;
@@ -253,6 +255,7 @@ export function parseSettings(raw: unknown): Settings {
 
   const quickActions = parseQuickActions(record.quickActions);
   const gripActions = parseGripActions(record.gripActions);
+  const gripQuickTiles = parseGripQuickTiles(record.gripQuickTiles);
   const keyboardShortcuts = parseKeyboardShortcuts(record.keyboardShortcuts);
   const hostScreenTabs = parseHostScreenTabs(record.hostScreenTabs);
 
@@ -260,6 +263,7 @@ export function parseSettings(raw: unknown): Settings {
     ...(chooserListPreferences === undefined ? {} : { chooserListPreferences }),
     ...(quickActions === undefined ? {} : { quickActions }),
     ...(gripActions === undefined ? {} : { gripActions }),
+    ...(gripQuickTiles === undefined ? {} : { gripQuickTiles }),
     ...(keyboardShortcuts === undefined ? {} : { keyboardShortcuts }),
     ...(hostScreenTabs === undefined ? {} : { hostScreenTabs }),
     fontSize: typeof fontSize === 'number' ? clampFontSize(fontSize) : null,

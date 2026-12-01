@@ -1,6 +1,6 @@
 import {
   AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS,
-  backToFan, gripShown, GRIP_SLOP, holdGrip, inCancelZone, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
+  backToFan, GRID_TILES, gripShown, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, inCancelZone, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
 } from './grip';
 
 const from = { x: 380, y: 400 };
@@ -151,31 +151,32 @@ describe('lightsSlot', () => {
 
 describe('endGrip', () => {
   const canRun = (slot: ActionSlot) => slot !== 2;
+  const canRunTile = (tile: GridTile) => tile !== 3;
 
   it('runs the Grip action that the lift is on', () => {
-    expect(endGrip(fan(1), true, canRun)).toEqual({ kind: 'run', slot: 1 });
-    expect(endGrip(fan(3), true, canRun)).toEqual({ kind: 'run', slot: 3 });
+    expect(endGrip(fan(1), true, canRun, canRunTile)).toEqual({ kind: 'run', slot: 1 });
+    expect(endGrip(fan(3), true, canRun, canRunTile)).toEqual({ kind: 'run', slot: 3 });
   });
 
   it('runs nothing for a lift in the dead centre, where no slot is lit', () => {
-    expect(endGrip(fan(null), true, canRun)).toEqual({ kind: 'nothing' });
+    expect(endGrip(fan(null), true, canRun, canRunTile)).toEqual({ kind: 'nothing' });
   });
 
   it('runs nothing for a lift on a dimmed slot', () => {
-    expect(endGrip(fan(2), true, canRun)).toEqual({ kind: 'nothing' });
+    expect(endGrip(fan(2), true, canRun, canRunTile)).toEqual({ kind: 'nothing' });
   });
 
   it('runs nothing for a touch the system took', () => {
-    expect(endGrip(fan(1), false, canRun)).toEqual({ kind: 'nothing' });
+    expect(endGrip(fan(1), false, canRun, canRunTile)).toEqual({ kind: 'nothing' });
   });
 
   it('does nothing for a tap, which ends before the hold', () => {
-    expect(endGrip({ phase: 'waiting', from }, true, canRun)).toEqual({ kind: 'nothing' });
+    expect(endGrip({ phase: 'waiting', from }, true, canRun, canRunTile)).toEqual({ kind: 'nothing' });
   });
 
   it('gives a drag to the screen, and an open drawer to its own lift', () => {
-    expect(endGrip({ phase: 'dragging', from }, true, canRun)).toEqual({ kind: 'drag', from });
-    expect(endGrip(held(from), true, canRun)).toEqual({ kind: 'held', at: from });
+    expect(endGrip({ phase: 'dragging', from }, true, canRun, canRunTile)).toEqual({ kind: 'drag', from });
+    expect(endGrip(held(from), true, canRun, canRunTile)).toEqual({ kind: 'held', at: from });
   });
 });
 
@@ -298,5 +299,91 @@ describe('drawerBottom', () => {
 
   it('keeps the panel above the keyboard or the home indicator', () => {
     expect(drawerBottom(820, 832)).toBe(832);
+  });
+});
+
+describe('the Quick actions grid', () => {
+  const bounds: Frame = { left: 8, top: 100, right: 394, bottom: 800 };
+  /** The Fan's slot 2 (10 o'clock) holds Quick actions. */
+  const quick: QuickGrid = { slot: 2, bounds };
+  const lit = finger(150, 60);
+  const opened = moveGrip(fan(), lit, quick);
+  const grid = (tile: GridTile | null, frame = quickGridFrame(lit, bounds)): GripTouch => ({ phase: 'grid', centre, frame, tile });
+  const centreOf = (frame: Frame, tile: GridTile): Point => ({
+    x: frame.left + QUICK_CELL.width * (tile % 2) + QUICK_CELL.width / 2,
+    y: frame.top + QUICK_CELL.height * Math.floor(tile / 2) + QUICK_CELL.height / 2,
+  });
+
+  it('opens at once when the finger lights the Quick actions slot, under the finger and not on it', () => {
+    expect(opened).toEqual(grid(null));
+    if (opened.phase !== 'grid') throw new Error('the grid did not open');
+    expect(opened.frame.right).toBe(lit.x - QUICK_GAP);
+    expect(opened.frame.bottom).toBe(lit.y - QUICK_GAP);
+    expect(quickTileAt(opened.frame, lit)).toBeNull();
+  });
+
+  it('opens from the slot it is in, and lights any other slot as before', () => {
+    expect(moveGrip(fan(), finger(120, 60), quick)).toEqual(fan(1));
+    expect(moveGrip(fan(), lit)).toEqual(fan(2));
+    expect(moveGrip(fan(1), lit, quick).phase).toBe('grid');
+  });
+
+  it('has the four tiles as cells that fill the frame, row by row from the top left', () => {
+    const frame = quickGridFrame(lit, bounds);
+    expect(GRID_TILES.map((tile) => quickTileAt(frame, centreOf(frame, tile)))).toEqual([0, 1, 2, 3]);
+    expect(quickTileAt(frame, { x: frame.left + QUICK_CELL.width, y: frame.top + 1 })).toBe(1);
+    expect(quickTileAt(frame, { x: frame.left - 1, y: frame.top + 1 })).toBeNull();
+    expect(quickTileAt(frame, { x: frame.right + 1, y: frame.bottom })).toBeNull();
+  });
+
+  it('keeps the grid inside the area when the finger is near its top or its left edge', () => {
+    const high = quickGridFrame({ x: 100, y: 120 }, bounds);
+    expect(high.left).toBe(bounds.left);
+    expect(high.top).toBe(bounds.top);
+    expect(high.right - high.left).toBe(QUICK_CELL.width * 2);
+    expect(high.bottom - high.top).toBe(QUICK_CELL.height * 2);
+  });
+
+  it('lights the tile the finger slides onto, and none outside the grid', () => {
+    if (opened.phase !== 'grid') throw new Error('the grid did not open');
+    const on = moveGrip(opened, centreOf(opened.frame, 1), quick);
+    expect(on).toEqual(grid(1));
+    expect(moveGrip(on, centreOf(opened.frame, 1), quick)).toBe(on);
+    expect(moveGrip(on, { x: 4, y: 120 }, quick)).toEqual(grid(null));
+  });
+
+  it('opens the Fan again with nothing lit when the finger slides back to the dead centre', () => {
+    expect(moveGrip(grid(2), finger(150, FAN_DEAD_RADIUS - 2), quick)).toEqual(fan(null));
+    expect(moveGrip(grid(null), centre, quick)).toEqual(fan(null));
+  });
+
+  it('opens the grid again when the finger, back in the Fan, points at Quick actions again', () => {
+    expect(moveGrip(moveGrip(grid(2), centre, quick), lit, quick).phase).toBe('grid');
+  });
+
+  it('ticks for the grid opening and for each tile the finger moves onto, not for none or the same', () => {
+    expect(lightsSlot(fan(), opened)).toBe(true);
+    expect(lightsSlot(grid(null), grid(0))).toBe(true);
+    expect(lightsSlot(grid(0), grid(1))).toBe(true);
+    expect(lightsSlot(grid(1), grid(1))).toBe(false);
+    expect(lightsSlot(grid(1), grid(null))).toBe(false);
+    expect(lightsSlot(grid(1), fan())).toBe(false);
+  });
+
+  const canRun = () => true;
+  const canRunTile = (tile: GridTile) => tile !== 3;
+
+  it('runs the tile that the lift is on', () => {
+    expect(endGrip(grid(1), true, canRun, canRunTile)).toEqual({ kind: 'tile', tile: 1 });
+  });
+
+  it('runs nothing for a lift outside the grid, on a tile that cannot run, or for a touch the system took', () => {
+    expect(endGrip(grid(null), true, canRun, canRunTile)).toEqual({ kind: 'nothing' });
+    expect(endGrip(grid(3), true, canRun, canRunTile)).toEqual({ kind: 'nothing' });
+    expect(endGrip(grid(1), false, canRun, canRunTile)).toEqual({ kind: 'nothing' });
+  });
+
+  it('lights a tile that cannot run, as a dimmed slot lights', () => {
+    expect(lightsSlot(grid(2), grid(3))).toBe(true);
   });
 });

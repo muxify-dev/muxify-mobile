@@ -61,11 +61,46 @@ actions round the button. Gleb chose each part on the planning page of
   Copy Pane text. An empty slot stays empty, an action cannot sit in two
   slots, and the defaults are Go to, Compose and Options. A screen that cannot
   run an action draws its slot dimmed. The slots never move between screens.
+  (Amended 1 Dec 2026: Quick actions joins the catalog, see D10, and the
+  defaults are Go to, Compose and Quick actions. Options stays in the catalog
+  and in the Header's ⋯.)
 - **D6, a tap:** it does nothing. Each Grip action is a hold, a slide and a
   lift.
 - **D7, the Pane Swipe:** a move of 20 points before the hold ends is a drag,
   and on the Terminal Screen a sideways drag is the Pane Swipe, as before.
 - **D8, a phone on its side:** it has no Grip.
+- **D10, Quick actions (added 1 Dec 2026):** a Grip action whose slot, when it
+  lights, hands the finger to a grid of four tiles, as Destinations hands it
+  to the drawer. It exists so a Split is one gesture from the Grip, on the
+  Chat View as well as on the Terminal View. Gleb chose the design on the
+  planning page of 1 Dec 2026.
+  - **The handoff:** the moment the slot lights, the Fan closes and the grid
+    opens under the finger, with a light tick. The grid is two by two cells of
+    108 × 80 points, with its lower right corner 12 points up and to the left
+    of the point where the finger lit the slot, kept inside the screen's area.
+    The finger starts outside the grid, so a lift at once runs nothing.
+  - **The tiles:** each is a Grip action, drawn as the Fan's slots are, clear
+    glass with the action's symbol and its name. The tile under the finger
+    lights and ticks. A lift on a tile that can run runs it. A lift on a dimmed
+    tile, outside the grid, or on a touch the system took runs nothing. A tile
+    that is dimmed still lights, as a dimmed slot does.
+  - **The way back:** a slide back to the dead centre of the Fan (within 44
+    points of the button's centre) closes the grid and opens the Fan again,
+    with nothing lit. The grid is open only while the finger points at the
+    slot, so no flag is needed to keep it from opening again under a finger on
+    its way down, as Destinations needs.
+  - **The setting:** the four tiles are their own choice, Settings › Grip
+    Actions › Quick actions, in the order of the grid, row by row from the top
+    left. The catalog is the Grip actions but Quick actions, which would open a
+    grid from a grid. An empty tile stays empty, an action cannot be in two
+    tiles, and the defaults are Split right, Split down, New Window and Zoom
+    Pane. It is separate from the Fan's slots, so an action can be a slot and a
+    tile.
+  - **The slot is dimmed** when the screen can run none of the four tiles, as
+    on the Web View with the defaults, and then it opens no grid.
+  - **VoiceOver:** the slot is not a custom action. Each tile that the screen
+    can run is one, "Quick action, Split right" and so on, while Quick actions
+    is in a slot.
 
 The rest is the design of this change.
 
@@ -97,7 +132,7 @@ The rest is the design of this change.
   dimmed. A lift on it runs nothing.
 - **VoiceOver:** the label is "Grip actions". Activate opens the Edge Drawer at
   once, and the drawer stays open, as before. Each other Grip action that the
-  screen can run is a custom action.
+  screen can run is a custom action (for Quick actions, see D10).
 
 ## Consequences
 
@@ -116,9 +151,17 @@ The rest is the design of this change.
   be nearer the top of its area than that.
 - A trackpad click on the button does not open the Fan at once, as for the
   drawer. A pointer press is a touch to React Native, so it must be held.
+- The grid is the Grip's own view, as the Fan is. Each screen passes the same
+  `GripActionRuns` for the slots and the tiles, so the Terminal Screen and the
+  Web View need no code of their own for it.
 - agent-device draws straight lines only, and the slide to a row bends: up to
   Destinations, then left. `e2e/edge-drawer.sh` slides along one line from the
   button's lower right corner that crosses the dead centre just left of
   straight up, where Destinations lights, and goes on to the row. That line
   reaches only rows that are high enough above the finger, so the suite adds
   Windows below the rest. The bend itself is tried on a device.
+  A slide to a Quick actions tile is a line too. `e2e/quick-actions.sh` puts
+  Quick actions in the 11 o'clock slot, reads from the app's log where the grid
+  opened, and slides on along the same line to a tile of the bottom row or, from
+  the steeper start of that line, the top row. The slide back to the dead centre
+  bends, and the unit tests of `navigation/grip.ts` try it.
