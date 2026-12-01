@@ -30,6 +30,7 @@ const CHANGED: Settings = {
     cmd: ['paste', null, 'copy-pane', null],
   },
   gripActions: ['keyboard', null, 'split-right'],
+  gripQuickTiles: ['paste', null, 'keyboard', 'go-to'],
 };
 
 describe('settings store', () => {

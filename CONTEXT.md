@@ -815,8 +815,9 @@ horizontal line, or right of vertical by more than half a step (15 degrees),
 no slot lights. The lit slot shows its name, and the phone gives a light tick
 each time a slot lights. A lift on a lit Grip action runs it. A lift in the
 dead centre, on no slot, or on a dimmed slot runs nothing. Each lift closes
-the Fan. When Destinations lights, the Fan closes at once and the Edge Drawer
-opens under the finger. A slide down past the drawer's panel closes the
+the Fan. When Quick actions lights, the Fan closes at once and the Quick
+actions grid opens under the finger. When Destinations lights, the Fan closes
+at once and the Edge Drawer opens under the finger. A slide down past the drawer's panel closes the
 drawer and opens the Fan again, with nothing lit. Destinations does not
 light again until the finger points at another slot or goes back to the
 dead centre, so the drawer does not open again while the finger moves down.
@@ -828,10 +829,11 @@ _Avoid_: menu, radial menu, pie
 **Grip action**:
 One slot of the Fan. The slot at 12 o'clock is always Destinations, which
 opens the Edge Drawer. Settings chooses the other three, as it chooses the
-Key Row quick actions. The catalog is Go to, Compose, Options, Keyboard,
-Title Sheet, Host Screen, Split right, Split down, New Window, Zoom Pane,
-Paste, Copy Pane text and Chat View. An empty slot stays empty, an action cannot be in
-two slots, and the defaults are Go to, Compose and Options.
+Key Row quick actions. The catalog is Go to, Compose, Options, Quick actions,
+Keyboard, Title Sheet, Host Screen, Split right, Split down, New Window, Zoom
+Pane, Paste, Copy Pane text and Chat View. An empty slot stays empty, an
+action cannot be in two slots, and the defaults are Go to, Compose and Quick
+actions. Options stays in the catalog, and in the Header's ⋯.
 
 A screen that cannot run an action draws its slot dimmed, and the slots do
 not move between screens. On the Terminal Screen most of them do what the
@@ -841,6 +843,26 @@ View" while the Chat View shows, and is dimmed for a Pane with no Agent. Options
 the Header's ⋯ menu from code. The Web View runs Go to, Title Sheet and Host
 Screen, and dims the rest.
 _Avoid_: shortcut, gesture action
+
+**Quick actions**:
+The Grip action whose slot opens a grid of four tiles under the finger, as
+Destinations opens the Edge Drawer. Each tile is a Grip action, so a Split is
+one gesture from the Grip, on the Chat View as well as on the Terminal View.
+When the slot lights, the Fan closes at once and the grid opens: two by two
+tiles of clear glass, each with a symbol and a name, with its lower right
+corner just up and to the left of the finger. The tile under the finger
+lights and gives a light tick. A lift on a tile runs it. A lift outside the
+grid, on a tile the screen cannot run (it is drawn dimmed), or on a touch the
+system took runs nothing. A slide back to the dead centre of the Fan opens the
+Fan again, with nothing lit.
+
+Settings chooses the four tiles, row by row from the top left, apart from the
+Fan's slots. The catalog is the Grip actions but Quick actions. An empty tile
+stays empty, an action cannot be in two tiles, and the defaults are Split
+right, Split down, New Window and Zoom Pane. The slot is dimmed, and opens no
+grid, when the screen can run none of the tiles. VoiceOver reads each tile the
+screen can run as a custom action of the Grip. See ADR 0042.
+_Avoid_: Thumb grid (that is the Key Row's), menu, popover
 
 **Edge Drawer**:
 The chooser that the Grip's Destinations action opens: a floating Liquid Glass panel at the right
