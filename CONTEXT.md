@@ -1341,8 +1341,8 @@ _Avoid_: line, record, event, turn, message (when you mean the Entry)
 An Entry that Claude Code writes and no person typed: a slash command or a `!`
 shell command (`command`, which opens a turn), what it printed
 (`command_output`, which does not), or a finished background task (`notice`,
-which does not, with a `notice` object of `status`, `summary`, `tool_uses` and
-`duration_ms`). The Host decides the role from the record's leading tag, and the
+which does not, with a `notice` object of `status`, `summary`, `task_id`,
+`tool_uses` and `duration_ms`). The Host decides the role from the record's leading tag, and the
 apps only draw it. A command is a monospace user bubble; its output is dim
 text under it, closed after three lines, and no row when it is empty.
 _Avoid_: system message, XML bubble
@@ -1350,8 +1350,25 @@ _Avoid_: system message, XML bubble
 **Notice**:
 The Chat View's one line for a finished background task: a mark for its status,
 its summary, and "33 tools · 9 min" when the usage is known. A tap opens the
-task's result.
+task's result. Its `task_id` is the id of the thread whose task ended: that
+thread's row stops running and shows the usage.
 _Avoid_: notification (that is the Host's word for the record)
+
+**Sub-agent activity**:
+What the Host says a running sub-agent does: a `thread_activity` item of the
+Conversation Feed with the thread id, the tools used so far and, when one runs,
+the tool in use with its call's summary. The latest item for a thread wins. A
+thread row that runs says it as a Tool group does: "Used 12 tools, now using
+Bash · make test".
+
+**Active sub-agent**:
+A thread row whose sub-agent still works: its call has no result, or its result
+is a background launch ("Async agent launched…") that no Notice has ended. One pure function over the rows decides it, for every
+Entry held, also those scrolled away. The Status row counts them ("working · 2
+min · 3 sub-agents active", nothing at 0) and, with any, is a button that opens a
+sheet of them: name, title and what each does now. A tap on one opens its Thread
+Screen.
+_Avoid_: running agent, child
 
 **Tool group**:
 One row of the Chat View for a run of two or more tool rows with no other row

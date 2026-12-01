@@ -1,4 +1,4 @@
-import type { AgentStatus, Approval, ConversationItem, Entry, Head, Marker } from './conversation';
+import type { AgentStatus, Approval, ConversationItem, Entry, Head, Marker, ThreadActivity } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -14,10 +14,12 @@ export interface ConversationState {
   entries: readonly Entry[];
   markers: readonly Marker[];
   approvals: readonly Approval[];
+  /** The latest `thread_activity` of each sub-agent, by thread id. */
+  activity: Readonly<Record<string, ThreadActivity>>;
 }
 
 export const emptyConversation: ConversationState = {
-  id: null, agent: null, status: null, count: 0, entries: [], markers: [], approvals: [],
+  id: null, agent: null, status: null, count: 0, entries: [], markers: [], approvals: [], activity: {},
 };
 
 /**
@@ -39,6 +41,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         entries: held.entries.filter((entry) => entry.index < head.count),
         markers: held.markers.filter((marker) => marker.before <= head.count),
         approvals: held.approvals.filter((approval) => head.approvals.includes(approval.id)),
+        activity: held.activity,
       };
     }
     case 'entry': {
@@ -55,6 +58,8 @@ export function reduceConversation(state: ConversationState, item: ConversationI
       const same = (held: Marker) => held.before === marker.before && held.kind === marker.kind;
       return state.markers.some(same) ? state : { ...state, markers: [...state.markers, marker] };
     }
+    case 'thread_activity':
+      return { ...state, activity: { ...state.activity, [item.activity.thread]: item.activity } };
     case 'approval':
       return {
         ...state,

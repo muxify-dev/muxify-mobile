@@ -43,6 +43,20 @@ describe('the pinned conversation frames', () => {
     });
   });
 
+  it('reads a thread_activity with and without what it does now, and the task_id of a notice', () => {
+    const items = frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
+    const activity = items.filter((item) => item.kind === 'thread_activity');
+    expect(activity.map((item) => item.activity)).toEqual([
+      { thread: 'a1b2c3', tools: 12, now: { tool: 'Bash', summary: 'make test' } },
+      { thread: 'a1b2c3', tools: 13, now: null },
+    ]);
+    const notice = { notice: { summary: 'Agent done', task_id: 'a1b2c3', tool_uses: 1 } };
+    expect(parseEntry({ index: 0, role: 'notice', text: '', turn: 1, ...notice })?.notice)
+      .toEqual({ status: null, summary: 'Agent done', taskId: 'a1b2c3', toolUses: 1, durationMs: null });
+    expect(parseEntry({ index: 0, role: 'notice', text: '', turn: 1, notice: { summary: 's', extra: 1 } })?.notice?.taskId).toBeNull();
+    expect(() => parseConversationItem({ thread_activity: { thread: 'a', tools: 'x' } })).toThrow('thread_activity.tools');
+  });
+
   it('reads the entries of a conversation_entries answer', () => {
     const end = frames.find((frame) => frame.kind === 'end' && frame.end.ok?.entries?.length === 2)!;
     expect(parseEntries(end.end.ok).map((entry) => entry.index)).toEqual([0, 1]);

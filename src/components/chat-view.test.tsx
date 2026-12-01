@@ -121,7 +121,7 @@ describe('the Chat View', () => {
       entry(0, { role: 'command', text: '! make test' }),
       entry(1, { role: 'command_output', text: 'one\ntwo\nthree\nfour' }),
       entry(2, { role: 'command_output', text: '' }),
-      entry(3, { role: 'notice', text: 'The result body', notice: { status: 'completed', summary: 'Agent done', toolUses: 33, durationMs: 555_586 } }),
+      entry(3, { role: 'notice', text: 'The result body', notice: { status: 'completed', summary: 'Agent done', taskId: null, toolUses: 33, durationMs: 555_586 } }),
     ]));
     expect(texts()).toEqual(expect.arrayContaining(['! make test', 'one\ntwo\nthree\nfour', 'Agent done', '33 tools · 9 min']));
     expect(byTestID('chat-command-output')).toHaveLength(1);
@@ -386,6 +386,74 @@ describe('the Chat View reads from the Host', () => {
     expect(row.props.accessibilityLabel).toBe('Agent · Explore, Find the flaky test, 38 tool calls');
     await press('Agent · Explore, Find the flaky test, 38 tool calls');
     expect(opened).toEqual([thread]);
+  });
+});
+
+describe('the sub-agents that work', () => {
+  const thread = (id: string) => ({ id, kind: 'claude', title: `Task ${id}` });
+  const launch = (index: number, id: string) => [
+    entry(index, { role: 'tool_call', tool: 'Agent', call: `c-${id}`, text: '{"subagent_type":"Explore"}', thread: thread(id) }),
+    entry(index + 1, { role: 'tool_result', call: `c-${id}`, text: 'Async agent launched successfully.' }),
+  ];
+  const active = (id: string, tools: number, now: { tool: string; summary: string } | null) => ({ thread: id, tools, now });
+  let opened: unknown[];
+  const tap = (id: string, nth = 0) => act(async () => {
+    renderer.root.findAll((node) => node.props.testID === id && typeof node.props.onPress === 'function')[nth]!.props.onPress();
+  });
+  const mountWith = async (state: ConversationState) => {
+    opened = [];
+    await act(async () => {
+      renderer = create(
+        <ChatView
+          scrollKey="k" conversation={state} statusSince={Date.now()} palette={palette} appearance="dark"
+          swipe={null} width={400} shown read={null} onOlder={() => {}} onOpenThread={(t) => opened.push(t)}
+        />,
+      );
+    });
+    await frames(12);
+  };
+  const state = (finished: boolean) => conversation([
+    ...launch(0, 'a'), ...launch(2, 'b'), ...launch(4, 'c'),
+    ...(finished ? [entry(6, { role: 'notice', text: 'r', notice: { status: 'completed', summary: 'Agent done', taskId: 'c', toolUses: 33, durationMs: 555_586 } })] : []),
+  ], {
+    activity: {
+      a: active('a', 12, { tool: 'Bash', summary: 'make test' }), b: active('b', 3, null), c: active('c', 30, null),
+    },
+  });
+
+  it('says the count in the Status row, which opens the list, and the row of a thread says what it does', async () => {
+    await mountWith(state(false));
+    const status = byTestID('chat-status')[0]!;
+    expect(status.props.accessibilityRole).toBe('button');
+    expect(status.props.accessibilityLabel).toMatch(/working · .* · 3 sub-agents active$/);
+    expect(texts()).toContain('Used 12 tools, now using Bash · make test');
+    expect(byTestID('sub-agents-sheet')).toHaveLength(0);
+
+    await tap('chat-status');
+    expect(byTestID('sub-agent-row')).toHaveLength(3);
+    expect(texts()).toEqual(expect.arrayContaining(['Used 12 tools, now using Bash · make test', 'Used 3 tools']));
+  });
+
+  it('opens the sub-agent that is tapped, once the sheet is gone', async () => {
+    await mountWith(state(false));
+    await tap('chat-status');
+    await tap('sub-agent-row', 1);
+    expect(byTestID('sub-agents-sheet')).toHaveLength(0);
+    await act(async () => renderer.root.findByProps({ presentationStyle: 'pageSheet', animationType: 'slide' }).props.onDismiss?.());
+    expect(opened).toEqual([thread('b')]);
+  });
+
+  it('counts one less when a task notice ends a sub-agent, and shows the usage on its row', async () => {
+    await mountWith(state(true));
+    expect(byTestID('chat-status')[0]!.props.accessibilityLabel).toMatch(/2 sub-agents active$/);
+    expect(texts()).toContain('33 tools · 9 min');
+  });
+
+  it('is plain text with nothing to list', async () => {
+    await mountWith(conversation([entry(0)]));
+    const status = byTestID('chat-status')[0]!;
+    expect(status.props.accessibilityRole).toBeUndefined();
+    expect(texts().join(' ')).not.toContain('sub-agent');
   });
 });
 

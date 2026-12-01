@@ -1,4 +1,4 @@
-import type { AgentStatus, Entry, EntryNotice, MarkerKind } from './conversation';
+import type { AgentStatus, Entry, EntryNotice, MarkerKind, ThreadActivity } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -8,8 +8,11 @@ export type ChatRow =
   | { kind: 'assistant'; key: string; entry: Entry }
   /** A tool call with its result once it came. `call` is null for a result whose call the phone does not hold. */
   | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null; nested?: true }
-  /** A tool call that started a sub-agent. A tap opens the sub-agent's own chat. */
-  | { kind: 'thread'; key: string; call: Entry; result: Entry | null }
+  /**
+   * A tool call that started a sub-agent. A tap opens the sub-agent's own chat. `notice` is the task
+   * notification that ended it, and `activity` what the Host last said it does (see `threadRunning`).
+   */
+  | { kind: 'thread'; key: string; call: Entry; result: Entry | null; notice: EntryNotice | null; activity: ThreadActivity | null }
   | { kind: 'marker'; key: string; marker: MarkerKind }
   /** A slash command or a `!` shell command that the user ran: a monospace user bubble. */
   | { kind: 'command'; key: string; entry: Entry }
@@ -23,6 +26,7 @@ export type ChatRow =
   | { kind: 'pending'; key: string; text: string; line: string };
 
 export type ToolRow = Extract<ChatRow, { kind: 'tool' }>;
+export type ThreadRow = Extract<ChatRow, { kind: 'thread' }>;
 
 /** What an Entry that the Host marked `meta` stands for. */
 const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as const satisfies Record<NonNullable<Entry['meta']>, MarkerKind>;
@@ -35,7 +39,7 @@ const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as co
  * The Pending Messages come last, after the Entries.
  */
 export function chatRows(
-  conversation: Pick<ConversationState, 'entries' | 'markers'> & { agent?: string | null },
+  conversation: Pick<ConversationState, 'entries' | 'markers'> & { agent?: string | null; activity?: ConversationState['activity'] },
   pending: readonly PendingMessage[] = [],
 ): ChatRow[] {
   const rows: ChatRow[] = [];
@@ -44,6 +48,11 @@ export function chatRows(
     if (entry.role === 'tool_result' && entry.call !== null) results.set(entry.call, entry);
   }
   const calls = new Set(conversation.entries.flatMap((entry) => (entry.role === 'tool_call' && entry.call !== null ? [entry.call] : [])));
+  // A task notice names its thread by id: the thread's row says how its task ended.
+  const noticeOf = new Map<string, EntryNotice>();
+  for (const entry of conversation.entries) {
+    if (entry.role === 'notice' && entry.notice?.taskId != null) noticeOf.set(entry.notice.taskId, entry.notice);
+  }
   const markersBefore = new Map<number, MarkerKind[]>();
   for (const { before, kind } of conversation.markers) markersBefore.set(before, [...(markersBefore.get(before) ?? []), kind]);
 
@@ -63,7 +72,10 @@ export function chatRows(
         const result = entry.call === null ? null : (results.get(entry.call) ?? null);
         rows.push(entry.thread === null
           ? { kind: 'tool', key: `entry ${entry.index}`, call: entry, result }
-          : { kind: 'thread', key: `entry ${entry.index}`, call: entry, result });
+          : {
+            kind: 'thread', key: `entry ${entry.index}`, call: entry, result,
+            notice: noticeOf.get(entry.thread.id) ?? null, activity: conversation.activity?.[entry.thread.id] ?? null,
+          });
         break;
       }
       case 'command':
@@ -91,7 +103,7 @@ export function chatRows(
 }
 
 /** The line of a `notice` Entry that came without its `notice` object. */
-const PLAIN_NOTICE: EntryNotice = { status: null, summary: 'Background task finished', toolUses: null, durationMs: null };
+const PLAIN_NOTICE: EntryNotice = { status: null, summary: 'Background task finished', taskId: null, toolUses: null, durationMs: null };
 
 /** The Entry index that a tool row starts at: its call's, or its result's when the call is not held. */
 function firstIndex(row: ToolRow): number {
@@ -131,6 +143,10 @@ export function flattenGroups(rows: readonly ChatRow[], open: ReadonlySet<string
   });
 }
 
+function usedTools(count: number): string {
+  return `Used ${count === 1 ? '1 tool' : `${count} tools`}`;
+}
+
 export interface ToolGroupLine {
   /** "Used 5 tools, now using Bash", or "Used 5 tools" when none runs. */
   title: string;
@@ -147,7 +163,7 @@ export function toolGroupLine(members: readonly ToolRow[]): ToolGroupLine {
   const last = members[members.length - 1];
   const running = last.result === null ? last : null;
   const done = members.length - (running === null ? 0 : 1);
-  const used = `Used ${done === 1 ? '1 tool' : `${done} tools`}`;
+  const used = usedTools(done);
   if (running !== null) {
     return {
       title: `${used}, now using ${running.call?.tool ?? 'Tool'}`,
@@ -160,6 +176,32 @@ export function toolGroupLine(members: readonly ToolRow[]): ToolGroupLine {
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return { title: used, detail: [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(' · ') };
+}
+
+/** What a background launch's at-once result starts with: the call has a result, and the agent still runs. */
+const BACKGROUND_LAUNCH = 'Async agent launched';
+
+/**
+ * Whether the sub-agent of a thread row still works. It runs until its call has a result that is not
+ * a background launch, or until a task notice with its id arrives: a background launch has its result
+ * at once, and only the notice says when the task really ends.
+ */
+export function threadRunning(row: ThreadRow): boolean {
+  if (row.notice !== null) return false;
+  return row.result === null || row.result.text.trimStart().startsWith(BACKGROUND_LAUNCH);
+}
+
+/** The thread rows whose sub-agent still works, oldest first. The Status row's count and its list both come from here. */
+export function runningThreads(rows: readonly ChatRow[]): ThreadRow[] {
+  return rows.flatMap((row) => (row.kind === 'thread' && threadRunning(row) ? [row] : []));
+}
+
+/** What a running sub-agent does, in a Tool group's words: "Used 12 tools, now using Bash" and the call's summary. Null with no activity reported. */
+export function threadActivityLine(row: ThreadRow): ToolGroupLine | null {
+  const { activity } = row;
+  if (activity === null || !threadRunning(row)) return null;
+  const used = usedTools(activity.tools);
+  return activity.now === null ? { title: used, detail: '' } : { title: `${used}, now using ${activity.now.tool}`, detail: activity.now.summary };
 }
 
 /**
@@ -250,6 +292,15 @@ export function threadLine(call: Entry, result: Entry | null): ThreadLine {
   return { name, title, toolUses: uses === undefined ? null : Number(uses) };
 }
 
+/** What ends a thread row's line: the usage its task notice gave, "working" while it runs and says nothing more, the tool count of its result, or nothing. */
+export function threadTrail(row: ThreadRow): string {
+  const usage = row.notice === null ? '' : noticeUsage(row.notice);
+  if (usage !== '') return usage;
+  if (threadRunning(row)) return row.activity === null ? 'working' : '';
+  const { toolUses } = threadLine(row.call, row.result);
+  return toolUses !== null ? toolUsesText(toolUses) : '';
+}
+
 export function toolUsesText(count: number): string {
   return count === 1 ? '1 tool call' : `${count} tool calls`;
 }
@@ -323,10 +374,12 @@ export function formatSince(ms: number): string {
 
 /**
  * The Status row's text: the Status and the time since it changed ("working ·
- * 2 min"), or "No turn yet" while the Agent has said no Status.
+ * 2 min"), or "No turn yet" while the Agent has said no Status, then the
+ * sub-agents that work ("· 3 sub-agents active") when there are any.
  */
-export function statusLine(status: AgentStatus | null, since: number, now: number): string {
-  return status === null ? 'No turn yet' : `${STATUS_WORD[status]} · ${formatSince(now - since)}`;
+export function statusLine(status: AgentStatus | null, since: number, now: number, subAgents = 0): string {
+  const line = status === null ? 'No turn yet' : `${STATUS_WORD[status]} · ${formatSince(now - since)}`;
+  return subAgents === 0 ? line : `${line} · ${subAgents === 1 ? '1 sub-agent' : `${subAgents} sub-agents`} active`;
 }
 
 /**
