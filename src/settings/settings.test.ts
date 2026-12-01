@@ -39,7 +39,7 @@ describe('parseSettings', () => {
         hostScreenTabs: { host1: 'sessions' },
         reconnectOnStart: true,
         hidePanesPicker: true,
-        chatView: true,
+        openInChatView: true,
       }),
     ).toEqual({
       fontSize: 14,
@@ -51,7 +51,7 @@ describe('parseSettings', () => {
       hostScreenTabs: { host1: 'sessions' },
       reconnectOnStart: true,
       hidePanesPicker: true,
-      chatView: true,
+      openInChatView: true,
     });
   });
 
@@ -130,7 +130,7 @@ describe('parseSettings', () => {
         hostScreenTabs: 7,
         reconnectOnStart: 'yes',
         hidePanesPicker: 'yes',
-        chatView: 'yes',
+        openInChatView: 'yes',
       }),
     ).toEqual({
       fontSize: 13,
@@ -141,13 +141,15 @@ describe('parseSettings', () => {
       zoomMultipaneWindows: true,
       reconnectOnStart: false,
       hidePanesPicker: false,
-      chatView: false,
+      openInChatView: false,
     });
   });
 
-  it('keeps the Chat View off until the user turns it on, also in a file from before the setting', () => {
-    expect(parseSettings({}).chatView).toBe(false);
-    expect(parseSettings({ chatView: true }).chatView).toBe(true);
+  it('opens Agents in the Terminal View until the user turns the setting on, and keeps the choice of a file from before its name', () => {
+    expect(parseSettings({}).openInChatView).toBe(false);
+    expect(parseSettings({ openInChatView: true }).openInChatView).toBe(true);
+    expect(parseSettings({ chatView: true }).openInChatView).toBe(true);
+    expect(parseSettings({ chatView: true, openInChatView: false }).openInChatView).toBe(false);
   });
 
   it.each<[string, unknown, boolean]>([

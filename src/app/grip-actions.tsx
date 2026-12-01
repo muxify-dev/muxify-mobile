@@ -43,9 +43,7 @@ export default function GripActionsScreen() {
           </LabeledContent>
           <List.ForEach onMove={(sources, destination) => save(moved(slots, sources, destination))}>
             {slots.map((action, index) => {
-              // The Chat View is in development: without its setting, it is no choice.
-              const choices = GRIP_ACTION_IDS.filter((item) => item === action
-                || (!slots.includes(item) && (item !== 'chat-view' || settings.chatView)));
+              const choices = GRIP_ACTION_IDS.filter((item) => item === action || !slots.includes(item));
               return (
                 <Picker
                   key={action ?? `empty-${index}`}

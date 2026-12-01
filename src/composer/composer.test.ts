@@ -237,3 +237,63 @@ describe('moving a Draft to another Pane', () => {
     expect(composer.draft('%5').text).toBe('deploy');
   });
 });
+
+describe('a Pending Message', () => {
+  const agent = { id: 'c1', agent: 'claude', count: 4 };
+  const lines = (composer: ReturnType<typeof setup>['composer']) =>
+    composer.pending('%1').map((held) => `${held.text}${held.sent ? '' : ' (sending)'}`);
+  const userEntry = (index: number) => ({
+    index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, thread: null, clipped: null, meta: null, turn: index,
+  });
+
+  it('shows a Send from the Chat View at once, as sent when the Lane delivers it, until the Transcript has it', async () => {
+    const { composer, deliver } = setup();
+    composer.edit('%1', 'Run the tests');
+    composer.add('%1', 'a.png', async () => file('a.png'));
+    await tick();
+    const sending = composer.send('%1', agent);
+    expect(lines(composer)).toEqual(['Run the tests\na.png (sending)']);
+    await sending;
+    composer.settle('%1', deliver.mock.calls[0][1], { kind: 'delivered' });
+    expect(lines(composer)).toEqual(['Run the tests\na.png']);
+    composer.reconcile('%1', { id: 'c1', agent: 'claude', entries: [userEntry(3)] });
+    expect(lines(composer)).toEqual(['Run the tests\na.png']);
+    composer.reconcile('%1', { id: 'c1', agent: 'claude', entries: [userEntry(3), userEntry(4)] });
+    expect(composer.pending('%1')).toEqual([]);
+  });
+
+  it('goes when the Lane discards the message or the user takes it back, and the text stays in the Draft only', async () => {
+    for (const fate of [{ kind: 'discarded', reason: 'pane-gone' }, { kind: 'taken' }] as const) {
+      const { composer, deliver } = setup();
+      composer.edit('%1', 'ls');
+      await composer.send('%1', agent);
+      composer.settle('%1', deliver.mock.calls[0][1], fate);
+      expect(composer.pending('%1')).toEqual([]);
+      expect(composer.draft('%1').text).toBe('ls');
+    }
+  });
+
+  it('goes when the upload fails or the user cancels it', async () => {
+    const transfer = deferred<string>();
+    const { composer } = setup({ upload: () => transfer.promise });
+    composer.edit('%1', 'with a file');
+    composer.add('%1', 'a', async () => file());
+    await tick();
+    const sending = composer.send('%1', agent);
+    expect(composer.pending('%1')).toHaveLength(1);
+    composer.cancel('%1');
+    await sending;
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.draft('%1')).toMatchObject({ text: 'with a file', message: 'Send cancelled. Draft kept.' });
+  });
+
+  it('is not made for a Send from the Terminal View, or for a Pane with no Agent', async () => {
+    const { composer } = setup();
+    composer.edit('%1', 'echo hi');
+    await composer.send('%1');
+    composer.edit('%2', 'echo hi');
+    await composer.send('%2', { id: null, agent: null, count: 0 });
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.pending('%2')).toEqual([]);
+  });
+});

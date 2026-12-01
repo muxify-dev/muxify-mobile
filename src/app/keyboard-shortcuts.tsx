@@ -92,8 +92,7 @@ export default function KeyboardShortcutsScreen() {
               </Text>
             }
             modifiers={[listRowBackground(palette.rowSurface)]}>
-            {/* The Chat View is in development: without its setting, its shortcut is not listed. */}
-            {KEYBOARD_ACTIONS.filter((action) => action !== 'switch-view' || settings.chatView).map((action) => {
+            {KEYBOARD_ACTIONS.map((action) => {
               const listening = recording === action;
               const label = listening ? 'Press keys…' : chordLabel(chordFor(shortcuts, action));
               return (

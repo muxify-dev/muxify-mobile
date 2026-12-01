@@ -1139,6 +1139,19 @@ shown. A sent message stays in the Draft until tmux confirms it on the Pane;
 a held or discarded message stays, with the reason. A failed upload keeps it.
 Drafts do not survive an app restart.
 
+**Pending Message**:
+A message that the docked Composer sent to the Pane's Agent, which the
+Agent's Transcript does not have yet. The Chat View draws it after the Entries,
+as a dimmed user bubble with one line under it: "Sending…" while the Draft
+uploads or is in the Lane, then "Sent · waiting for <Agent>". The first user
+Entry that opens a turn after the send began takes the place of the oldest
+Pending Message of the Pane; the texts are not compared. A send that fails, or
+that the user takes back, has none: its text stays in the Draft. A Pending
+Message goes when the conversation changes or no Agent runs in the Pane. The
+Composer keeps them in memory for the life of the Attach, with no timeout
+(ADR 0048).
+_Avoid_: optimistic message, echo, unsent message
+
 **Attachment**:
 An image or file included in a Draft. Can be previewed when it is an image,
 removed, or retried when preparation fails. Send copies it to the Host and
@@ -1330,8 +1343,9 @@ A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
 (ADR 0045). The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
 the view. The user types to the Agent in the docked Composer, which sends
-through the Outbox as every Composer Send does (ADR 0046). The text shows as a
-user bubble when the Agent writes it to its Transcript. No Surface holds the
+through the Outbox as every Composer Send does (ADR 0046). The sent text shows
+at once as a Pending Message, and as a user bubble when the Agent writes it to
+its Transcript (ADR 0048). No Surface holds the
 keyboard and the Key Row hides; the keyboard comes up from a tap on the
 Composer, and a hardware key without ⌘ types into it. The Keyboard Intent
 stays, so the Terminal View brings the keyboard back. A horizontal drag is the

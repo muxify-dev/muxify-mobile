@@ -264,7 +264,7 @@ settings = json.load(open(path))
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings.pop("hostScreenTabs", None)
 settings["chooserListPreferences"] = {host["id"]: ["sessions", "windows", "topics"] for host in records["hosts"]}
-settings["chatView"] = True
+settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY
 

@@ -8,6 +8,19 @@ const marker = (before: number, kind: MarkerKind) => ({ before, kind });
 const shape = (rows: ReturnType<typeof chatRows>) => rows.map((row) => (row.kind === 'marker' ? `marker:${row.marker}` : row.kind));
 
 describe('the rows of a conversation', () => {
+  it('draws the Pending Messages last, after a Marker that ends the Transcript', () => {
+    const pending = [
+      { id: 'a', text: 'first', conversation: 'c1', from: 2, sent: true },
+      { id: 'b', text: 'second', conversation: 'c1', from: 2, sent: false },
+    ];
+    const rows = chatRows({ entries: [entry(0, { role: 'user' }), entry(1)], markers: [marker(2, 'aborted')], agent: 'claude' }, pending);
+    expect(shape(rows)).toEqual(['user', 'assistant', 'marker:aborted', 'pending', 'pending']);
+    expect(rows.slice(3)).toEqual([
+      { kind: 'pending', key: 'pending a', text: 'first', line: 'Sent · waiting for Claude Code' },
+      { kind: 'pending', key: 'pending b', text: 'second', line: 'Sending…' },
+    ]);
+  });
+
   it('draws a tool call and its result, linked by call, as one row at the call', () => {
     const rows = chatRows({
       entries: [

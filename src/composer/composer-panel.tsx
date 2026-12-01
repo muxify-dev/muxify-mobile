@@ -11,6 +11,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type { ConversationState } from '@/chat/conversation-store';
 import type { SendOff } from '@/chat/send-off';
 import type { Appearance } from '@/constants/app-theme';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
@@ -37,7 +38,7 @@ const ONE_LINE = 38;
  * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
  * the Attachments, a growing field, and a round Send.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -56,6 +57,8 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   docked?: boolean;
   /** Why Send is off now, or null. The Draft stays as it is. A tap on its line can take the user to the answer. */
   sendOff?: SendOff | null;
+  /** The Pane's Agent conversation, under the Chat View: a Send there is a Pending Message until the Agent's Transcript has it. */
+  conversation?: Pick<ConversationState, 'id' | 'agent' | 'count'> | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -173,7 +176,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         setEventCount(nativeEvent.eventCount);
         composer.edit(paneId, nativeEvent.text);
       }}
-      onSubmit={() => { if (ready) void composer.send(paneId); }}
+      onSubmit={() => { if (ready) void composer.send(paneId, conversation); }}
       onImagePaste={({ nativeEvent: { id } }) => {
         composer.add(paneId, 'Pasted image', async () => {
           const pasted = await nativePaste.preparePaste(id);
@@ -246,7 +249,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
               {uploading ? (
                 <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
               ) : hasContent && !held ? (
-                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId); }} />
+                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
               ) : null}
             </View>
           </Card>
@@ -273,7 +276,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
           <View style={{ flex: 1 }} />
           {uploading ? (
             <Action label="Cancel" palette={palette} onPress={() => composer.cancel(paneId)} />
-          ) : <Action label="Send" palette={palette} disabled={!ready} onPress={() => { void composer.send(paneId); }} />}
+          ) : <Action label="Send" palette={palette} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />}
         </View>
       )}
       {previewModal}

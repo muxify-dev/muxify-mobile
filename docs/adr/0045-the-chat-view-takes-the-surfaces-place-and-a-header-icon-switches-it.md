@@ -1,5 +1,7 @@
 # The Chat View takes the Surface's place, and a Header icon switches it
 
+> **Changed by [ADR 0049](0049-a-setting-says-which-view-an-agents-pane-opens-in.md):** the setting "Open Agents in the Chat View", off by default, says which view an Agent's Pane opens in. The Header icon switches it with the setting on or off.
+
 Decided on 2026-11-28, before the build, in the Chat View proposal. The Host Server side is in the desktop repository: its ADR 0106 (Chat Adapters and the Conversation Feed) and ADR 0107 (Approvals through the `PermissionRequest` hook).
 
 The phone shows an Agent's Pane as a Chat View: the Entries as a native chat, and its Approvals as cards that the user answers. The user said "chat by default, terminal when I need control". So the Chat View is a second way to show the same Pane, not a new screen.

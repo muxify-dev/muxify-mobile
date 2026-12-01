@@ -16,8 +16,8 @@ jest.mock('./use-conversation', () => ({
 
 let renderer: ReactTestRenderer;
 let state: PaneViewState;
-function Probe({ pane }: { pane: string }) {
-  const value = usePaneView('h1', pane, true);
+function Probe({ pane, fallback = 'chat' }: { pane: string; fallback?: 'chat' | 'terminal' }) {
+  const value = usePaneView('h1', pane, true, fallback);
   useEffect(() => { state = value; });
   return null;
 }
@@ -31,6 +31,13 @@ beforeEach(() => {
 afterEach(() => act(async () => renderer?.unmount()));
 
 describe('the view of the active Pane', () => {
+  it("opens an Agent's Pane in the Terminal View while the setting is off, and still switches it to the Chat View", async () => {
+    await act(async () => { renderer = create(<Probe pane="%40" fallback="terminal" />); });
+    expect(state).toMatchObject({ view: 'terminal', chatShown: false });
+    await act(async () => state.switchView());
+    expect(state).toMatchObject({ view: 'chat', chatShown: true });
+  });
+
   it('is the Chat View for a Pane with an Agent, and switches to the Terminal View and back', async () => {
     await show('%10');
     expect(state).toMatchObject({ view: 'chat', chatShown: true });

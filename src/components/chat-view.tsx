@@ -10,6 +10,7 @@ import type { ApprovalAnswers } from '@/chat/answer';
 import { chatRows, type ChatRow } from '@/chat/chat-rows';
 import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
+import type { PendingMessage } from '@/chat/pending';
 import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { SCREENFUL, useRowBudget } from '@/hooks/use-row-budget';
@@ -23,6 +24,8 @@ import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-ro
 import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
 
 interface Point { x: number; y: number }
+
+const NO_PENDING: readonly PendingMessage[] = [];
 
 /** The scroll place of each Pane's chat, in points from the newest row, kept for the process. */
 const scrollPlaces = new Map<string, number>();
@@ -39,6 +42,8 @@ export interface ChatViewProps {
   /** Names the Pane's or thread's chat, for its scroll place. */
   scrollKey: string;
   conversation: ConversationState;
+  /** The Pane's Pending Messages, drawn after the Entries. None on a thread screen. */
+  pending?: readonly PendingMessage[];
   /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
   statusSince: number | null;
   palette: TerminalPalette;
@@ -77,11 +82,11 @@ export interface ChatViewProps {
  * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
-  scrollKey, conversation, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+  scrollKey, conversation, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
   approvals = null,
 }: ChatViewProps) {
-  const { entries, markers } = conversation;
-  const rows = useMemo(() => chatRows({ entries, markers }), [entries, markers]);
+  const { entries, markers, agent } = conversation;
+  const rows = useMemo(() => chatRows({ entries, markers, agent }, pending), [entries, markers, agent, pending]);
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => rows.slice().reverse(), [rows]);
   const { budget, more } = useRowBudget(newestFirst.length, running);
@@ -103,6 +108,13 @@ export function ChatView({
     setAtBottom(offset.current < AT_BOTTOM);
   }, []);
   const toBottom = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []);
+  // The user sent a message: show it, also when they had scrolled up.
+  const newestPending = pending.at(-1)?.id ?? null;
+  const lastPending = useRef(newestPending);
+  useEffect(() => {
+    if (newestPending !== null && newestPending !== lastPending.current) toBottom();
+    lastPending.current = newestPending;
+  }, [newestPending, toBottom]);
 
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const toggle = useCallback((key: string) => setOpened((now) => {

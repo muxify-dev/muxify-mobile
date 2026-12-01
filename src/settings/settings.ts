@@ -61,11 +61,11 @@ export interface Settings {
    */
   hidePanesPicker: boolean;
   /**
-   * Whether a Pane where an Agent runs offers the Chat View, with its
-   * Approval cards and the Approval bar. The Chat View is in development, so
-   * it is off by default.
+   * Whether a Pane where an Agent runs opens in the Chat View. Off, it opens
+   * in the Terminal View, and the Header icon still switches it to the Chat
+   * View. The Chat View is in development, so it is off by default.
    */
-  chatView: boolean;
+  openInChatView: boolean;
   chooserListPreferences?: Readonly<Record<string, ChooserLists>>;
   /** The Keyboard Shortcuts the user changed. The rest keep their defaults. */
   keyboardShortcuts?: KeyboardShortcuts;
@@ -154,7 +154,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zoomMultipaneWindows: true,
   reconnectOnStart: false,
   hidePanesPicker: false,
-  chatView: false,
+  openInChatView: false,
 };
 
 /** Keeps a font size inside what the Surface will accept. */
@@ -243,7 +243,8 @@ export function parseSettings(raw: unknown): Settings {
   const zoom = record.zoomMultipaneWindows;
   const reconnect = record.reconnectOnStart;
   const hide = record.hidePanesPicker;
-  const chatView = record.chatView;
+  // A file from before the setting had this name keeps the user's choice: on, the Chat View was the Agent's view.
+  const openInChatView = record.openInChatView ?? record.chatView;
 
   const chooser = record.chooserListPreferences;
   const chooserListPreferences = typeof chooser === 'object' && chooser !== null && !Array.isArray(chooser)
@@ -269,6 +270,6 @@ export function parseSettings(raw: unknown): Settings {
     reconnectOnStart:
       typeof reconnect === 'boolean' ? reconnect : DEFAULT_SETTINGS.reconnectOnStart,
     hidePanesPicker: typeof hide === 'boolean' ? hide : DEFAULT_SETTINGS.hidePanesPicker,
-    chatView: typeof chatView === 'boolean' ? chatView : DEFAULT_SETTINGS.chatView,
+    openInChatView: typeof openInChatView === 'boolean' ? openInChatView : DEFAULT_SETTINGS.openInChatView,
   };
 }
