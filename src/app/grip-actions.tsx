@@ -110,7 +110,7 @@ export default function GripActionsScreen() {
           </List.ForEach>
         </Section>
         <Section modifiers={row}>
-          <Button label="Restore Quick actions" onPress={() => saveTiles(DEFAULT_GRIP_QUICK_TILES)} />
+          <Button label="Restore Quick actions" onPress={() => update({ gripQuickTiles: undefined })} />
         </Section>
       </Form>
     </Host>

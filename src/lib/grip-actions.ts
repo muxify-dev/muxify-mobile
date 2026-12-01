@@ -63,7 +63,7 @@ type TileSlot = RunnableGripAction | null;
 export type GripQuickTiles = readonly [TileSlot, TileSlot, TileSlot, TileSlot];
 
 export const DEFAULT_GRIP_ACTIONS: GripActionSlots = ['go-to', 'compose', 'quick-actions'];
-export const DEFAULT_GRIP_QUICK_TILES: GripQuickTiles = ['split-right', 'split-down', 'new-window', 'zoom-pane'];
+export const DEFAULT_GRIP_QUICK_TILES: GripQuickTiles = ['zoom-pane', 'new-window', 'split-down', 'split-right'];
 
 /** The action `raw[index]` names if `choices` has it and no earlier slot holds it, else null. */
 function chosen<T extends GripActionId>(raw: readonly unknown[], index: number, choices: readonly T[]): T | null {

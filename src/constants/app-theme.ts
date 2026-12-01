@@ -74,8 +74,6 @@ export interface SheetPalette {
   tile: string;
   /** A tile that is. */
   tileSelected: string;
-  /** The Edge Drawer's row that the screen shows: the accent, 28 % over a tile, so it is not the lit row's fill. */
-  tileHere: string;
   stroke: string;
   accent: string;
   primary: string;
@@ -90,7 +88,6 @@ export const SheetPalettes: Record<'light' | 'dark', SheetPalette> = {
     well: '#11131a',
     tile: '#33353c',
     tileSelected: '#232f4c',
-    tileHere: '#3e4e6e',
     stroke: '#3f424a',
     accent: '#5b8def',
     primary: '#eaeaea',
@@ -105,7 +102,6 @@ export const SheetPalettes: Record<'light' | 'dark', SheetPalette> = {
     well: '#e4e4ec',
     tile: '#ffffff',
     tileSelected: '#dce9ff',
-    tileHere: '#b8daff',
     stroke: '#cfcfd6',
     accent: '#007aff',
     primary: '#1c1c1e',
@@ -332,6 +328,12 @@ export function paletteFor(theme: ThemeId): Appearance {
 /** The picker colours a Theme is drawn with. */
 export function sheetPaletteFor(theme: ThemeId): SheetPalette {
   return SheetPalettes[appearanceFor(theme)];
+}
+
+/** A '#rrggbb' colour at `alpha` (0 to 1), as an rgba string. */
+export function withAlpha(hex: string, alpha: number): string {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /** The navigation Header's colours over the app's chrome, for every screen. */

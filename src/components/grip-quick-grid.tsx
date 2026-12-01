@@ -1,4 +1,3 @@
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -6,9 +5,11 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import type { QuickTileItem } from '@/lib/grip-actions';
 import { QUICK_CELL, type Frame, type GridTile } from '@/navigation/grip';
-import { useSettings } from '@/settings/settings-context';
+
+import { GripGlass } from './grip-glass';
 
 const INSET = 4;
+const TILE_RADIUS = 18;
 
 /**
  * The Quick actions grid: four tiles of clear glass in two rows, as the Fan's
@@ -40,7 +41,6 @@ export function GripQuickGrid({ frame, top, items, lit }: {
 }
 
 function TileView({ index, item, lit }: { index: GridTile; item: QuickTileItem; lit: boolean }) {
-  const { appearance, palette } = useSettings();
   const lights = lit && !item.dimmed;
   const column = index % 2;
   const row = Math.floor(index / 2);
@@ -51,15 +51,7 @@ function TileView({ index, item, lit }: { index: GridTile; item: QuickTileItem; 
         { left: column * QUICK_CELL.width + INSET, top: row * QUICK_CELL.height + INSET, opacity: item.dimmed ? 0.45 : 1 },
         lit && styles.lit,
       ]}>
-      {isGlassEffectAPIAvailable() ? (
-        <GlassView style={styles.fill} glassEffectStyle="clear" colorScheme={appearance} />
-      ) : (
-        <View style={styles.fill} />
-      )}
-      {/* A dark film under the symbol and the name, so they read on a white page as well as on the terminal. */}
-      <View style={[styles.fill, styles.film]} />
-      {lights ? <View style={[styles.fill, { backgroundColor: palette.controlAccent }]} /> : null}
-      <View style={[styles.fill, styles.rim]} />
+      <GripGlass radius={TILE_RADIUS} lit={lights} />
       <View style={styles.content}>
         <SymbolView name={item.symbol} size={22} tintColor="#ffffff" />
         <Text numberOfLines={1} adjustsFontSizeToFit style={styles.title}>{item.title}</Text>
@@ -74,13 +66,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: QUICK_CELL.width - INSET * 2,
     height: QUICK_CELL.height - INSET * 2,
-    borderRadius: 18,
+    borderRadius: TILE_RADIUS,
     overflow: 'hidden',
   },
   lit: { transform: [{ scale: 1.05 }] },
-  fill: { ...StyleSheet.absoluteFill },
-  film: { backgroundColor: 'rgba(0, 0, 0, 0.32)' },
-  rim: { borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.55)' },
   content: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   title: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });

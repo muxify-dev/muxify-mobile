@@ -1,4 +1,3 @@
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -6,6 +5,7 @@ import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tabAddress, tabLabel } from '@/browser/tabs';
+import { withAlpha } from '@/constants/app-theme';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
@@ -16,6 +16,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useSettings } from '@/settings/settings-context';
 
+import { GripGlass } from './grip-glass';
 import { markSymbol } from './topic-marks';
 
 /** What the chooser hook gives the drawer: see useTitleSheet. */
@@ -291,7 +292,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
 export function EdgeDrawer({
   open, rows, error, busy, onDismiss, width, anchorY, wide, held, lit, cancelling, onPickKey, measure, list,
 }: ReturnType<typeof useEdgeSwitcher>['drawer']) {
-  const { palette: chrome, sheetPalette: palette, appearance } = useSettings();
+  const { palette: chrome } = useSettings();
   const insets = useSafeAreaInsets();
   const overlay = useRef<View>(null);
   const layout = useMemo(() => drawerLayout(rows), [rows]);
@@ -330,8 +331,12 @@ export function EdgeDrawer({
           accessibilityRole="button">
           {held ? (
             <View style={[styles.cancel, { right: width, bottom }]} pointerEvents="none">
-              <SymbolView name="xmark.circle.fill" size={22} tintColor={cancelling ? '#ffffff' : 'rgba(255,255,255,0.7)'} />
-              <Text style={[styles.cancelText, { opacity: cancelling ? 1 : 0.7 }]}>Lift here to close</Text>
+              {/* On glass, so the white label reads on a white page. Only the content dims: glass under a dimmed parent is not drawn. */}
+              <View style={styles.cancelPill}>
+                <GripGlass radius={CANCEL_RADIUS} />
+                <SymbolView name="xmark.circle.fill" size={22} tintColor={cancelling ? WHITE : SECONDARY} />
+                <Text style={[styles.cancelText, { opacity: cancelling ? 1 : 0.7 }]}>Lift here to close</Text>
+              </View>
             </View>
           ) : null}
         </Pressable>
@@ -352,22 +357,18 @@ export function EdgeDrawer({
           pointerEvents="box-none"
           onLayout={({ nativeEvent: { layout: box } }) => setColumnHeight(box.height)}>
           <View
-            style={[styles.panel, { borderColor: palette.stroke, height: panelHeight }]}
+            style={[styles.panel, { height: panelHeight }]}
             onLayout={({ nativeEvent: { layout: box } }) => measure.panel(box.y, box.height)}
             accessibilityViewIsModal={!wide}
             onAccessibilityEscape={onDismiss}>
-            {isGlassEffectAPIAvailable() ? (
-              <GlassView pointerEvents="none" style={StyleSheet.absoluteFill} glassEffectStyle="regular" colorScheme={appearance} />
-            ) : (
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.sheet }]} />
-            )}
+            <GripGlass radius={PANEL_RADIUS} />
             <View style={styles.top} onLayout={({ nativeEvent: { layout: box } }) => setTitleHeight(box.height)}>
               <View style={styles.header}>
                 <View style={styles.headerText}>
-                  <Text style={[styles.kicker, { color: palette.secondary }]}>{layout.kicker}</Text>
-                  <Text style={[styles.title, { color: palette.primary }]} numberOfLines={1}>{layout.title}</Text>
+                  <Text style={[styles.kicker, { color: SECONDARY }]}>{layout.kicker}</Text>
+                  <Text style={[styles.title, { color: WHITE }]} numberOfLines={1}>{layout.title}</Text>
                 </View>
-                {busy ? <Text style={[styles.detail, { color: palette.secondary }]}>Going…</Text> : null}
+                {busy ? <Text style={[styles.detail, { color: SECONDARY }]}>Going…</Text> : null}
               </View>
               {error ? <Text style={[styles.error, { color: chrome.destructive }]}>{error}</Text> : null}
             </View>
@@ -444,23 +445,23 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
 }
 
 function SectionHeader({ item, lit, onPress }: { item: Extract<DrawerItem, { kind: 'header' }>; lit: boolean; onPress: () => void }) {
-  const { sheetPalette: palette } = useSettings();
+  const { palette: chrome } = useSettings();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Session ${item.name}`}
       accessibilityState={{ selected: item.current }}
-      style={[styles.sectionHeader, lit && { backgroundColor: palette.tileSelected }]}>
-      <SymbolView name="terminal" size={12} tintColor={palette.secondary} />
-      <Text numberOfLines={1} style={[styles.sectionTitle, { color: palette.secondary }]}>{item.name.toUpperCase()}</Text>
-      {item.current ? <Text style={[styles.sectionTitle, { color: palette.accent }]}>CURRENT</Text> : null}
+      style={[styles.sectionHeader, lit && { backgroundColor: chrome.controlAccent }]}>
+      <SymbolView name="terminal" size={12} tintColor={SECONDARY} />
+      <Text numberOfLines={1} style={[styles.sectionTitle, { color: SECONDARY }]}>{item.name.toUpperCase()}</Text>
+      {item.current ? <Text style={[styles.sectionTitle, styles.current]}>CURRENT</Text> : null}
     </Pressable>
   );
 }
 
 function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, { kind: 'row' }>; lit: boolean; onPress: () => void }) {
-  const { palette: chrome, sheetPalette: palette } = useSettings();
+  const { palette: chrome } = useSettings();
   const { row } = item;
   const parts = rowParts(row);
   const mark = (row.kind === 'window' && row.window.mark) || null;
@@ -473,19 +474,18 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: lit || pressed ? palette.tileSelected : row.here ? palette.tileHere : palette.tile,
+          // The lit fill wins over the row on screen's.
+          backgroundColor: lit || pressed ? chrome.controlAccent : row.here ? withAlpha(chrome.controlAccent, HERE_ALPHA) : undefined,
           paddingLeft: 12 + parts.indent * 18,
         },
-        item.first && styles.firstRow,
-        item.last && styles.lastRow,
       ]}>
-      <SymbolView name={parts.icon} size={parts.indent ? 14 : 17} tintColor={parts.indent ? palette.secondary : palette.accent} style={styles.icon} />
+      <SymbolView name={parts.icon} size={parts.indent ? 14 : 17} tintColor={parts.indent ? SECONDARY : WHITE} style={styles.icon} />
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.name, row.here && styles.nameHere, { color: palette.primary }]}>{parts.name}</Text>
-        {parts.detail ? <Text numberOfLines={1} style={[styles.detail, { color: palette.secondary }]}>{parts.detail}</Text> : null}
+        <Text numberOfLines={1} style={[styles.name, row.here && styles.nameHere, { color: WHITE }]}>{parts.name}</Text>
+        {parts.detail ? <Text numberOfLines={1} style={[styles.detail, { color: SECONDARY }]}>{parts.detail}</Text> : null}
       </View>
       {mark ? <MarkSymbol {...markSymbol(mark, chrome)} /> : null}
-      {item.last ? null : <View style={[styles.separator, { left: 46 + parts.indent * 18, backgroundColor: palette.stroke }]} />}
+      {item.last ? null : <View style={[styles.separator, { left: 46 + parts.indent * 18, backgroundColor: SEPARATOR }]} />}
     </Pressable>
   );
 }
@@ -532,14 +532,22 @@ const PANEL_MARGIN = 8;
 const LAID_OUT_MS = 300;
 
 const say = speakingAs(deviceLog(), 'screen');
-const SCRIM = 'rgba(0, 0, 0, 0.35)';
+/** Light, because the Cancel Zone's glass pill carries its own film. */
+const SCRIM = 'rgba(0, 0, 0, 0.15)';
+/** The text and symbols of the Quick actions tiles, in both Themes. */
+const WHITE = '#ffffff';
+const SECONDARY = 'rgba(255, 255, 255, 0.7)';
+const SEPARATOR = 'rgba(255, 255, 255, 0.22)';
+/** The accent behind the row the screen shows (ADR 0038). */
+const HERE_ALPHA = 0.28;
+const PANEL_RADIUS = 26;
+const CANCEL_RADIUS = 20;
 
 const styles = StyleSheet.create({
   column: { position: 'absolute', top: PANEL_MARGIN, right: PANEL_MARGIN, justifyContent: 'flex-end' },
   panel: {
-    borderRadius: 26,
+    borderRadius: PANEL_RADIUS,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8 },
@@ -554,15 +562,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 6, borderRadius: 10,
   },
   sectionTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
-  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12, paddingVertical: 6 },
-  firstRow: { borderTopLeftRadius: 14, borderTopRightRadius: 14 },
-  lastRow: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
+  current: { color: WHITE, fontWeight: '800' },
+  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12, paddingVertical: 6, borderRadius: 14 },
   separator: { position: 'absolute', right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   icon: { width: 22, height: 22 },
   rowText: { flex: 1 },
   name: { fontSize: 16 },
   nameHere: { fontWeight: '600' },
   detail: { fontSize: 12 },
-  cancel: { position: 'absolute', left: 0, top: 0, alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingHorizontal: 4, paddingBottom: 12 },
+  cancel: { position: 'absolute', left: 0, top: 0, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 12 },
+  cancelPill: { alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 10, borderRadius: CANCEL_RADIUS, overflow: 'hidden' },
   cancelText: { color: '#ffffff', fontSize: 11, fontWeight: '600', textAlign: 'center' },
 });
