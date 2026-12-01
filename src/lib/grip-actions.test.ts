@@ -31,8 +31,8 @@ describe('gripActionSlots', () => {
 });
 
 describe('gripQuickTiles', () => {
-  it('is two splits, New Window and Zoom Pane until the user chooses', () => {
-    expect(DEFAULT_GRIP_QUICK_TILES).toEqual(['split-right', 'split-down', 'new-window', 'zoom-pane']);
+  it('is Zoom Pane and New Window above the two splits, the last split nearest the finger, until the user chooses', () => {
+    expect(DEFAULT_GRIP_QUICK_TILES).toEqual(['zoom-pane', 'new-window', 'split-down', 'split-right']);
     expect(gripQuickTiles(undefined)).toBe(DEFAULT_GRIP_QUICK_TILES);
     expect(parseGripQuickTiles('paste')).toBeUndefined();
   });

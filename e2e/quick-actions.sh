@@ -3,14 +3,16 @@
 # The Quick actions grid of the Grip, on the Terminal Screen.
 #
 # What this proves, against the sandbox's Session 0, with Quick actions in the
-# Fan's 11 o'clock slot, and Split right in the top left tile and New Window
-# in the bottom right one, the two that a straight line reaches:
+# Fan's 11 o'clock slot and the default tiles (Zoom Pane and New Window on the
+# top row, Split down and Split right on the bottom one), Split right in the
+# bottom right tile and New Window in the top right one, the two that a
+# straight line reaches:
 #
 #   1  a slide to the Quick actions slot opens the grid under the finger, and a
 #      lift outside the tiles runs nothing
-#   2  a slide on to the top left tile and a lift there runs Split right: the
-#      Window has two Panes
-#   3  a slide on to the bottom right tile and a lift there runs New Window
+#   2  a slide on to the bottom right tile and a lift there runs Split right:
+#      the Window has two Panes
+#   3  a slide on to the top right tile and a lift there runs New Window
 #
 # agent-device draws straight lines only, and the Fan wants a bend. So the slide
 # starts at the button's lower right corner and crosses the 44 points round its
@@ -138,13 +140,13 @@ probe() {
   said_more "the Grip lifted" "$lifted" || fail "the slide did not end"
 }
 
-# Settings for this run: Quick actions in the 11 o'clock slot, and the tiles a straight line reaches.
+# Settings for this run: Quick actions in the 11 o'clock slot, and the default tiles.
 python3 - "$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, os, sys
 path = sys.argv[1]
 settings = json.load(open(path)) if os.path.exists(path) else {}
 settings["gripActions"] = ["quick-actions", "go-to", "compose"]
-settings["gripQuickTiles"] = ["split-right", None, None, "new-window"]
+settings.pop("gripQuickTiles", None)
 json.dump(settings, open(path, "w"))
 PY
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
@@ -165,22 +167,22 @@ read -r L T R B <<<"$GRID"
 [ "$(panes)" = 1 ] || fail "a lift outside the tiles split the Window"
 echo "      the grid opened at $GRID, and the lift ran nothing"
 
-echo "2/3  a slide to the top left tile and a lift there runs Split right"
-POINT=$(tile_point 0 $GRID)
-[ -n "$POINT" ] || fail "the line misses the top left tile of the grid at $GRID"
+echo "2/3  a slide to the bottom right tile and a lift there runs Split right"
+POINT=$(tile_point 3 $GRID)
+[ -n "$POINT" ] || fail "the line misses the bottom right tile of the grid at $GRID"
 RAN=$(said "the Quick actions ran split-right")
 slide "$((GX + 20))" "$((GY + 20))" $POINT
-said_more "the Quick actions ran split-right" "$RAN" || fail "the lift on the top left tile ran no Split right"
+said_more "the Quick actions ran split-right" "$RAN" || fail "the lift on the bottom right tile ran no Split right"
 wait_until 10 "two Panes" panes_are 2 || fail "Split right left $(panes) Panes in Window 0"
 echo "      the lift ran Split right: Window 0 has two Panes"
 
-echo "3/3  a slide to the bottom right tile runs New Window"
+echo "3/3  a slide to the top right tile runs New Window"
 agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 || fail "the Surface did not come back after the split"
 wait_until 10 "the Grip in the tree" grip_in_tree || fail "the Grip is not in the accessibility tree"
 read -r GX GY <<<"$(grip_centre)"
 probe
-POINT=$(tile_point 3 $GRID)
-[ -n "$POINT" ] || fail "the line misses the bottom right tile of the grid at $GRID"
+POINT=$(tile_point 1 $GRID)
+[ -n "$POINT" ] || fail "the line misses the top right tile of the grid at $GRID"
 RAN=$(said "the Quick actions ran new-window")
 OPENED=$(said "the Quick actions grid is at ")
 slide "$((GX + 20))" "$((GY + 20))" $POINT &
@@ -190,7 +192,7 @@ said_more "the Quick actions grid is at " "$OPENED" || fail "the slide to the ti
 # simctl, not agent-device: its screenshot takes longer than the slide.
 [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_SHOTS/quick-actions-grid.png" >/dev/null 2>&1; }
 wait "$SLIDE"
-said_more "the Quick actions ran new-window" "$RAN" || fail "the lift on the bottom right tile ran no New Window"
+said_more "the Quick actions ran new-window" "$RAN" || fail "the lift on the top right tile ran no New Window"
 wait_until 10 "a second Window" windows_are 2 || fail "New Window left $(windows) Windows in the Session"
 echo "      the lift ran New Window: the Session has two Windows"
 echo "PASS"

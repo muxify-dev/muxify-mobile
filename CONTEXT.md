@@ -858,24 +858,28 @@ Fan again, with nothing lit.
 
 Settings chooses the four tiles, row by row from the top left, apart from the
 Fan's slots. The catalog is the Grip actions but Quick actions. An empty tile
-stays empty, an action cannot be in two tiles, and the defaults are Split
-right, Split down, New Window and Zoom Pane. The slot is dimmed, and opens no
+stays empty, an action cannot be in two tiles, and the defaults are Zoom
+Pane and New Window on top, Split down and Split right below. The bottom
+right tile is the nearest to the finger. A saved choice stays as it is;
+Restore removes it, so the grid follows the defaults. The slot is dimmed, and opens no
 grid, when the screen can run none of the tiles. VoiceOver reads each tile the
 screen can run as a custom action of the Grip. See ADR 0042.
 _Avoid_: Thumb grid (that is the Key Row's), menu, popover
 
 **Edge Drawer**:
-The chooser that the Grip's Destinations action opens: a floating Liquid Glass panel at the right
-that lists the Destinations of the place on screen, and nothing of other
+The chooser that the Grip's Destinations action opens: a floating panel at the right
+in the clear glass of a Quick actions tile, with its dark film, white rim and
+white text in both appearances, that lists the Destinations of the place on screen, and nothing of other
 Topics or Sessions; the Host Screen reaches those. It is the Title Sheet's
 second presentation: a pick in it does what the same pick in the Title
 Sheet does. Its title is the Topic the Attach holds, or the attached Session
-when it holds none. Each Session of the Topic is a header and a rounded
-card, as an iOS grouped list has: its Windows in the Title Sheet's order and
+when it holds none. Each Session of the Topic is a header and its rows,
+which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
 and the Browser Tabs of each Window under that Window. The drawer reads the
 Tabs of every Window it lists each time it opens, and shows each Window's
-Tabs as they arrive. The row that the screen shows has a tint of the
+Tabs as they arrive. A lit row has the accent as its fill, as a lit tile
+has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
 Pane, or the Window when the Panes are not listed. One row at most has it,
 and a shown Tab that the drawer does not list leaves every row plain
@@ -899,7 +903,7 @@ finger lit Destinations, so the last row is level with it, and is as tall as
 its list, up to the top of the screen. It stays above the keyboard and the
 home indicator. It does not move with the finger. With VoiceOver it ends at
 the Grip's centre (ADR 0037, ADR 0042).
-On a phone it covers 85 % of the width over a scrim. On an iPad it is a
+On a phone it covers 85 % of the width, up to 420 points, over a light scrim. On an iPad it is a
 320-point column with no scrim, and the terminal beside it stays live. A Dormant or Empty
 Topic has no live Session, so it is not in the drawer: the Title Sheet or the
 Host Screen opens it.
@@ -919,7 +923,7 @@ _Avoid_: target, location
 **Cancel Zone**:
 While the finger that opened the Edge Drawer is down, the area outside the
 drawer's column, but not below the panel: there the finger goes back to the
-Fan. It says "Lift here to close", which gets brighter while the finger is in
+Fan. It says "Lift here to close" on a glass pill, which gets brighter while the finger is in
 it. A lift there closes the drawer and picks nothing.
 _Avoid_: dismiss area, close zone
 
@@ -1097,7 +1101,8 @@ A short tap still arms or releases the modifier. VoiceOver offers each
 configured action on its modifier key.
 
 Each grid has four positions. Settings lets the user choose and reorder the
-actions for each key. An empty position stays empty. A tile for a Keyboard
+actions for each key. The ⌘ grid's default has Split down at the bottom left
+and Split right at the bottom right, as the Grip's Quick actions grid has. An empty position stays empty. A tile for a Keyboard
 Shortcut shows its current binding.
 
 **Keyboard Shortcut**:

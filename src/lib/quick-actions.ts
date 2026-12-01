@@ -24,7 +24,7 @@ export const QUICK_ACTION_CATALOG: Readonly<Record<QuickActionKey, readonly Quic
 
 export const DEFAULT_QUICK_ACTIONS: QuickActions = {
   ctrl: ['clear-screen', 'interrupt-twice', 'end-of-input', 'interrupt'],
-  cmd: ['paste', 'go-to', 'split-right', 'split-down'],
+  cmd: ['paste', 'go-to', 'split-down', 'split-right'],
 };
 
 export function quickActionLabel(action: QuickAction, shortcuts?: KeyboardShortcuts) {
