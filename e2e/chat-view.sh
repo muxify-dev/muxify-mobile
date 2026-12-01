@@ -23,7 +23,8 @@
 #   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon,
 #      and one right shows Pane A in its Chat View
 #   7  the Composer docked under the Chat View sends its text into Pane A with
-#      one Enter, the Draft is the same one the Terminal View's Composer shows,
+#      one Enter, the text shows at once as a Pending Message until the
+#      Transcript has it, the Draft is the same one the Terminal View's Composer shows,
 #      Send is off while the Status is blocked, and the keyboard covers neither
 #      the Composer nor the last row
 #   8  with Pane A done and Unread on the Mac, opening Ship makes it read
@@ -527,6 +528,15 @@ sys.exit(0 if got == "".join(line + "\r\n" for line in sys.argv[2:]) else 1)
 PY
 }
 pane_text() { python3 -c 'import sys; print(repr(open(sys.argv[1], "rb").read()))' "$OUT"; }
+# Holds when the docked Composer's field holds $1, on a new snapshot.
+draft_has() {
+  snap && python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+field = [n for n in nodes if n.get("identifier") == "composer-input"]
+sys.exit(0 if any(sys.argv[2] in (n.get(key) or "") for n in field for key in ("label", "text", "value")) else 1)
+PY
+}
 exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 agent-device fill 'id="composer-input"' "SUITE-TYPED one" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -534,10 +544,12 @@ until_true 'pane_got "SUITE-TYPED one"' 5 || fail "Pane A did not get the text w
 # absence: no second Enter and no second copy of the text reach Pane A in the 1.5 s after the Send.
 sleep 1.5
 pane_got "SUITE-TYPED one" || fail "Pane A got more after the Send: $(pane_text)"
-until_true '! shows "SUITE-TYPED one"' 5 || fail "the Draft keeps the text that tmux confirmed"
+until_true '! draft_has "SUITE-TYPED one"' 5 || fail "the Draft keeps the text that tmux confirmed"
+until_true 'exists "id=\"chat-pending\"" && shows "SUITE-TYPED one" && shows "Sent · waiting for Claude Code"' 5 \
+  || fail "the sent text is not a Pending Message that waits for Claude Code"
 append_user "SUITE-TYPED one"
-until_true 'shows "SUITE-TYPED one"' 5 || fail "the user bubble did not show when the Transcript got the text"
-echo "ok: the text reached Pane A with one Enter, and shows as a bubble when the Transcript has it"
+until_true '! exists "id=\"chat-pending\"" && shows "SUITE-TYPED one"' 5 || fail "the user bubble did not take the Pending Message's place when the Transcript got the text"
+echo "ok: the text reached Pane A with one Enter, showed at once as a Pending Message, and is a bubble when the Transcript has it"
 
 agent-device fill 'id="composer-input"' "SUITE-DRAFT two" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
 agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -568,6 +580,9 @@ tmux set -p -t "$PANE_A" @muxify_agent_status working
 until_true '! shows "Answer the Approval first"' 5 || fail "Send stays off after the Status is working again"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'pane_got "SUITE-TYPED one" "SUITE-DRAFT two"' 5 || fail "the kept Draft did not reach Pane A after the Approval: $(pane_text)"
+until_true 'exists "id=\"chat-pending\""' 5 || fail "the second Send is not a Pending Message"
+append_user "SUITE-DRAFT two"
+until_true '! exists "id=\"chat-pending\""' 5 || fail "the second Pending Message stays after the Transcript got the text"
 echo "ok: Send is off with 'Answer the Approval first' while blocked, the Draft stays, and it sends after"
 
 agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1

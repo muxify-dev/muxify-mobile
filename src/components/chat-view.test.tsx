@@ -12,6 +12,10 @@ import { ROWS_PER_FRAME, SCREENFUL } from '@/hooks/use-row-budget';
 import { HostServerError } from '@/ssh/host-server-channel';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 
+import { createComposer, type Composer } from '@/composer/composer';
+import { usePendingMessages } from '@/hooks/use-pending-messages';
+import type { MessageId } from '@/tmux/input-lane';
+
 import { ChatView } from './chat-view';
 
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
@@ -277,5 +281,39 @@ describe('the Chat View reads from the Host', () => {
     expect(row.props.accessibilityLabel).toBe('Agent · Explore, Find the flaky test, 38 tool calls');
     await press('Agent · Explore, Find the flaky test, 38 tool calls');
     expect(opened).toEqual([thread]);
+  });
+});
+
+describe("the Chat View's Pending Messages", () => {
+  /** The Terminal Screen's path: the Composer keeps the Pane's Pending Messages, and the Chat View draws them after the Entries. */
+  function Screen({ composer, state }: { composer: Composer; state: ConversationState }) {
+    const pending = usePendingMessages(composer, '%1', state);
+    return (
+      <ChatView
+        scrollKey="pending" conversation={state} pending={pending} statusSince={null} palette={palette} appearance="dark"
+        swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+      />
+    );
+  }
+
+  it('shows the sent text at once, says when it is sent, and gives its place to the user Entry that the Agent writes', async () => {
+    const delivered: MessageId[] = [];
+    const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); } }));
+    const before = conversation([entry(0, { role: 'user', text: 'Fix the test' }), entry(1, { text: 'Done.' })]);
+    await act(async () => { renderer = create(<Screen composer={composer} state={before} />); });
+    await frames(12);
+    composer.edit('%1', 'Now run it again');
+    await act(async () => { await composer.send('%1', before); });
+    expect(texts()).toEqual(expect.arrayContaining(['Now run it again', 'Sending…']));
+    expect(byTestID('chat-pending')).toHaveLength(1);
+
+    await act(async () => composer.settle('%1', delivered[0]!, { kind: 'delivered' }));
+    expect(texts()).toContain('Sent · waiting for Claude Code');
+
+    const answered = conversation([...before.entries, entry(2, { role: 'user', text: 'Now run it again, please' })]);
+    await act(async () => renderer.update(<Screen composer={composer} state={answered} />));
+    expect(byTestID('chat-pending')).toHaveLength(0);
+    expect(texts()).toContain('Now run it again, please');
+    expect(composer.pending('%1')).toEqual([]);
   });
 });

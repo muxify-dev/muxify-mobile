@@ -52,6 +52,7 @@ import { keyboardPlan } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
+import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -1292,8 +1293,9 @@ export default function TerminalScreen() {
   useEffect(() => {
     if (chatShown) setChatMountedFor(chatKey);
   }, [chatShown, chatKey]);
+  const pending = usePendingMessages(attach?.composer ?? null, activePaneId, feed?.conversation ?? null);
   const liveChat = feed && (chatShown || chatMountedFor === chatKey)
-    ? { key: chatKey, conversation: feed.conversation, statusSince: feed.statusSince, shown: chatShown }
+    ? { key: chatKey, conversation: feed.conversation, pending, statusSince: feed.statusSince, shown: chatShown }
     : null;
   const [lastLiveChat, setLastLiveChat] = useState(liveChat);
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
@@ -1489,6 +1491,7 @@ export default function TerminalScreen() {
               key={chatLayer.key}
               scrollKey={chatLayer.key}
               conversation={chatLayer.conversation}
+              pending={chatLayer.pending}
               statusSince={chatLayer.statusSince}
               palette={terminal}
               appearance={appearance}
@@ -1598,6 +1601,7 @@ export default function TerminalScreen() {
             key={`${attach.hostId}:${activePaneId}`}
             docked={chatShown}
             sendOff={sendOff}
+            conversation={chatShown ? feed?.conversation ?? null : null}
             composer={attach.composer}
             paneId={activePaneId}
             connected={open}
@@ -2444,11 +2448,11 @@ function confirmRunLines(): Promise<boolean> {
   });
 }
 
-interface ChatLayer { key: string; conversation: unknown; statusSince: number; shown: boolean }
+interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number; shown: boolean }
 
 function sameChat(a: ChatLayer | null, b: ChatLayer | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.key === b.key && a.conversation === b.conversation && a.statusSince === b.statusSince && a.shown === b.shown;
+  return a.key === b.key && a.conversation === b.conversation && a.pending === b.pending && a.statusSince === b.statusSince && a.shown === b.shown;
 }
 
 function plural(count: number, word: string): string {

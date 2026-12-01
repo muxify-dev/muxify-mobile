@@ -1,5 +1,6 @@
 import type { AgentStatus, Entry, MarkerKind } from './conversation';
 import type { ConversationState } from './conversation-store';
+import { pendingLine, type PendingMessage } from './pending';
 
 /** A row of the Chat View, oldest first. `key` is stable while the conversation grows. */
 export type ChatRow =
@@ -9,7 +10,9 @@ export type ChatRow =
   | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null }
   /** A tool call that started a sub-agent. A tap opens the sub-agent's own chat. */
   | { kind: 'thread'; key: string; call: Entry; result: Entry | null }
-  | { kind: 'marker'; key: string; marker: MarkerKind };
+  | { kind: 'marker'; key: string; marker: MarkerKind }
+  /** A Pending Message: a dimmed user bubble with its line under it, such as "Sending…". */
+  | { kind: 'pending'; key: string; text: string; line: string };
 
 /** What an Entry that the Host marked `meta` stands for. */
 const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as const satisfies Record<NonNullable<Entry['meta']>, MarkerKind>;
@@ -19,8 +22,12 @@ const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as co
  * are one row at the call's place. A Marker sits before the Entry it names. A
  * user Entry with a `meta` is part of its Marker line and no bubble: it draws
  * as the Marker, and a Marker of the same kind just before it is that line.
+ * The Pending Messages come last, after the Entries.
  */
-export function chatRows(conversation: Pick<ConversationState, 'entries' | 'markers'>): ChatRow[] {
+export function chatRows(
+  conversation: Pick<ConversationState, 'entries' | 'markers'> & { agent?: string | null },
+  pending: readonly PendingMessage[] = [],
+): ChatRow[] {
   const rows: ChatRow[] = [];
   const results = new Map<string, Entry>();
   for (const entry of conversation.entries) {
@@ -58,6 +65,9 @@ export function chatRows(conversation: Pick<ConversationState, 'entries' | 'mark
   // A Marker after the last Entry: the Transcript ends on it.
   const end = (conversation.entries[conversation.entries.length - 1]?.index ?? -1) + 1;
   for (const kind of markersBefore.get(end) ?? []) rows.push({ kind: 'marker', key: `marker ${end} ${kind}`, marker: kind });
+  for (const message of pending) {
+    rows.push({ kind: 'pending', key: `pending ${message.id}`, text: message.text, line: pendingLine(message, conversation.agent ?? null) });
+  }
   return rows;
 }
 

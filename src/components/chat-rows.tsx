@@ -56,6 +56,8 @@ export const ChatRowView = memo(function ChatRowView({ row, open, actions, palet
       return <ThreadRow call={row.call} result={row.result} onOpenThread={actions.onOpenThread} palette={palette} />;
     case 'marker':
       return <MarkerLine text={MARKER_TEXT[row.marker]} palette={palette} />;
+    case 'pending':
+      return <PendingBubble text={row.text} line={row.line} palette={palette} />;
   }
 }, (was, now) => was.open === now.open && was.palette === now.palette && was.actions === now.actions && sameRow(was.row, now.row));
 
@@ -66,6 +68,7 @@ function sameRow(a: ChatRow, b: ChatRow): boolean {
     return a.call === b.call && a.result === b.result;
   }
   if ('entry' in a && 'entry' in b) return a.entry === b.entry;
+  if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
   return true;
 }
 
@@ -76,6 +79,18 @@ function UserBubble({ entry, onShowAll, palette }: { entry: Entry; onShowAll: Ro
         <Text selectable style={[styles.text, { color: palette.foreground }]}>{entry.text}</Text>
         <ShowAll entry={entry} onShowAll={onShowAll} palette={palette} />
       </View>
+    </View>
+  );
+}
+
+/** The user bubble, dimmed, of a message the Agent's Transcript does not have yet, with what became of it under it. */
+function PendingBubble({ text, line, palette }: { text: string; line: string; palette: TerminalPalette }) {
+  return (
+    <View style={styles.userLane} testID="chat-pending">
+      <View style={[styles.bubble, styles.pending, { backgroundColor: palette.grey + '40' }]}>
+        <Text selectable style={[styles.text, { color: palette.foreground }]}>{text}</Text>
+      </View>
+      <Text style={[styles.pendingLine, { color: palette.dim }]} testID="chat-pending-line">{line}</Text>
     </View>
   );
 }
@@ -222,6 +237,8 @@ export function StatusRow({ status, since, palette }: { status: AgentStatus | nu
 const styles = StyleSheet.create({
   userLane: { alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 6 },
   bubble: { maxWidth: '85%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, gap: 4 },
+  pending: { opacity: 0.55 },
+  pendingLine: { fontSize: 12, marginTop: 3, marginRight: 4 },
   text: { fontSize: 16, lineHeight: 22 },
   assistant: { paddingHorizontal: 14, paddingVertical: 6, gap: 4 },
   dim: { fontSize: 12 },
