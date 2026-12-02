@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { ConversationState } from '@/chat/conversation-store';
-import { approvalPlace, CARD_GRACE_MS, sendOffFor, type SendOff } from '@/chat/send-off';
+import { CARD_GRACE_MS, sendOffOf, type SendOff } from '@/chat/send-off';
 
 /**
  * Why the Chat View's Composer cannot send now, for the conversation of the
@@ -27,5 +27,5 @@ export function useSendOff(pane: string, conversation: ConversationState | null,
     return () => clearTimeout(timer);
   }, [wait]);
   if (conversation === null) return null;
-  return sendOffFor(approvalPlace(conversation, wait !== null && ended === wait), toTerminal);
+  return sendOffOf(conversation, wait !== null && ended === wait, toTerminal);
 }

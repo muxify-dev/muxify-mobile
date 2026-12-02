@@ -78,7 +78,7 @@ function hostServer() {
 /** The Composer of one Pane whose Connection uploads as `attachmentUpload` does. */
 async function composerSending(upload: Upload, file: AttachmentFile) {
   const deliver = jest.fn((_text: string, _id: MessageId) => {});
-  const composer = createComposer(() => ({ upload, deliver }));
+  const composer = createComposer(() => ({ upload, deliver, say: async () => null }));
   composer.edit('%1', 'look at this');
   composer.add('%1', file.name, async () => file);
   await tick();

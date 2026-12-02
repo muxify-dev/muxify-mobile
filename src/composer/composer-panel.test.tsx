@@ -46,7 +46,7 @@ let renderer: ReactTestRenderer;
 beforeEach(() => {
   deliver.mockClear();
   mockFocus.mockClear();
-  composer = createComposer(() => ({ deliver, upload: async () => '/unused' }));
+  composer = createComposer(() => ({ deliver, upload: async () => '/unused', say: async () => null }));
 });
 
 /** The Terminal View's Composer, opened from Options, and the Chat View's docked one, for Pane %1. */

@@ -278,15 +278,15 @@ function ThreadRowView({ row, onOpenThread, hold, palette }: RowStyle & {
   hold: (() => void) | undefined;
   onOpenThread: RowActions['onOpenThread'];
 }) {
-  const { name, title } = threadLine(row.call, row.result);
+  const { name, title } = threadLine(row);
   const trail = threadTrail(row);
   const live = threadActivityLine(row);
   const liveText = live === null ? '' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
-  const thread = row.call.thread;
+  const { thread } = row;
   return (
     <Pressable
       style={[styles.tool, { borderColor: palette.grey + '55' }]}
-      onPress={thread === null ? undefined : () => onOpenThread(thread)}
+      onPress={() => onOpenThread(thread)}
       onLongPress={hold}
       delayLongPress={HOLD_MS}
       accessibilityRole="button"

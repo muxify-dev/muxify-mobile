@@ -28,6 +28,18 @@ export interface ComposerDestination {
   upload: Upload;
   /** Hands the message to the Pane's Lane, which pastes it, presses Enter and later settles `id`. */
   deliver(text: string, id: MessageId): void;
+  /**
+   * Gives the message to the Agent of `say.conversation` as a Say, through
+   * its Chat Adapter on the Host. Resolves with the index of the user Entry
+   * that the message became, or null when the Agent does not know it yet.
+   */
+  say(say: Say, signal: AbortSignal): Promise<number | null>;
+}
+
+/** The Host request `say`: `text` as the user's turn, for the Agent of the conversation with this id. */
+export interface Say {
+  conversation: string;
+  text: string;
 }
 
 export function uniqueId(): string {

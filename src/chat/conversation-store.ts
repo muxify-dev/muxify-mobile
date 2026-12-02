@@ -1,4 +1,4 @@
-import type { AgentStatus, Approval, ConversationItem, Entry, Head, Marker, ThreadActivity } from './conversation';
+import type { AdapterFailure, AgentStatus, Approval, ConversationItem, Entry, Head, HeadVerb, Marker, ThreadActivity } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -16,10 +16,14 @@ export interface ConversationState {
   approvals: readonly Approval[];
   /** The latest `thread_activity` of each sub-agent, by thread id. */
   activity: Readonly<Record<string, ThreadActivity>>;
+  /** What the last `head` said the Agent's Chat Adapter takes. */
+  verbs: readonly HeadVerb[];
+  /** What the last `head` said: the Agent's Chat Adapter cannot run. */
+  adapterFailure: AdapterFailure | null;
 }
 
 export const emptyConversation: ConversationState = {
-  id: null, agent: null, status: null, count: 0, entries: [], markers: [], approvals: [], activity: {},
+  id: null, agent: null, status: null, count: 0, entries: [], markers: [], approvals: [], activity: {}, verbs: [], adapterFailure: null,
 };
 
 /**
@@ -42,6 +46,8 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         markers: held.markers.filter((marker) => marker.before <= head.count),
         approvals: held.approvals.filter((approval) => head.approvals.includes(approval.id)),
         activity: held.activity,
+        verbs: head.verbs,
+        adapterFailure: head.adapterFailure,
       };
     }
     case 'entry': {

@@ -39,6 +39,16 @@ export interface SendOff {
 }
 
 /**
+ * Why the Composer cannot send to `conversation` now, or null when it can.
+ * While the Agent's Chat Adapter cannot run, nothing reads a Say or answers
+ * an Approval, so its reason comes before any Approval's.
+ */
+export function sendOffOf(conversation: ConversationState, graceEnded: boolean, toTerminal: () => void): SendOff | null {
+  if (conversation.adapterFailure !== null) return { line: conversation.adapterFailure.reason, toTerminal: null };
+  return sendOffFor(approvalPlace(conversation, graceEnded), toTerminal);
+}
+
+/**
  * Send is off while an Approval is open, in each place: the Agent waits for its
  * answer, and a Send would paste the message and press Enter into the Agent's
  * own dialog. The Draft stays. With no card past the grace time, the line says

@@ -1161,7 +1161,9 @@ keeps the Draft. In the Chat View, Send is off while an Approval is open, with
 "Answer the Approval first", and the Draft stays. When the Status says
 `blocked` and no Approval card came in 2 s, the line is "The Approval is in the
 terminal · Answer in Terminal", and a tap on it shows the Terminal View. Send
-stays off: the Agent's dialog waits in the terminal (ADR 0047).
+stays off: the Agent's dialog waits in the terminal (ADR 0047). While the
+Agent's Chat Adapter cannot run, Send is off with the reason that the Host
+gives, and the Draft stays.
 _Avoid_: terminal input (which sends keystrokes immediately)
 
 **Draft**:
@@ -1171,13 +1173,25 @@ shown. A sent message stays in the Draft until tmux confirms it on the Pane;
 a held or discarded message stays, with the reason. A failed upload keeps it.
 Drafts do not survive an app restart.
 
+**Say**:
+A Host request that gives the text typed in the Chat View to an Agent through
+its Chat Adapter, as the user's turn, in place of a paste into its Pane. The
+Composer sends one when the conversation's `head` has `say` in its `verbs`;
+with no `verbs`, as from an old Host, it pastes. The Draft keeps the text until
+the Host answers, and keeps it with the reason when the Host refuses.
+_Avoid_: send (when you mean this route), paste
+
 **Pending Message**:
 A message that the docked Composer sent to the Pane's Agent, which the
 Agent's Transcript does not have yet. The Chat View draws it after the Entries,
 as a dimmed user bubble with one line under it: "Sending…" while the Draft
-uploads or is in the Lane, then "Sent · waiting for <Agent>". The first user
-Entry that opens a turn after the send began takes the place of the oldest
-Pending Message of the Pane; the texts are not compared. A send that fails, or
+uploads, is in the Lane or waits for the Host's answer to a Say, then
+"Sent · waiting for <Agent>", with the name that the Pane gave for an Agent
+that is not built in, such as "membr". When the Host answers a Say with the
+index of the user Entry that the text became, the Entry with that index takes
+its place. Else the first user Entry that opens a turn after the send began
+takes the place of the oldest such Pending Message of the Pane; the texts are
+not compared. A send that fails, or
 that the user takes back, has none: its text stays in the Draft. A Pending
 Message goes when the conversation changes or no Agent runs in the Pane. The
 Composer keeps them in memory for the life of the Attach, with no timeout
@@ -1307,8 +1321,9 @@ and ADR 0039.
 _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
 
 **Agent**:
-A coding-agent CLI (Claude Code, Codex, OpenCode or Pi) running in a Pane,
-which reports its Status to Muxify through its Extension. The Host Server's
+A coding-agent program running in a Pane that names itself to Muxify through
+its Extension: Claude Code, Codex, OpenCode, Pi, or any other, such as Membr,
+which brings its own Chat Adapter on the Host. The Host Server's
 `head` says whether one runs in a Pane. Its own conversation is a
 "conversation", never a Session.
 _Avoid_: bot, assistant, agent session
@@ -1415,6 +1430,11 @@ ends with "Show all · <size>": a tap opens a sheet that reads the whole text,
 with Copy. A text over 8 MiB stays cut there, and the sheet says to open the
 Terminal View for the rest. A tool call that started a sub-agent is a thread
 row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
+A call that started several sub-agents has one thread row for each.
+
+While the Agent's Chat Adapter cannot run, the Host's reason shows in place of
+the chat, with "Restarting…" under it while the Host waits to start the
+Adapter again, and Send is off with the reason.
 
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process
@@ -1422,7 +1442,8 @@ when none does. The user's switch is kept per Pane in memory for the process
 runs there, the Pane shows neither view, so an Agent's Pane never shows its
 terminal first. After one second with no answer, the Terminal View shows. The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
 the view. The user types to the Agent in the docked Composer, which sends
-through the Outbox as every Composer Send does (ADR 0046). The sent text shows
+through the Outbox as every Composer Send does (ADR 0046), or as a Say when
+the Agent's Chat Adapter takes it. The sent text shows
 at once as a Pending Message, and as a user bubble when the Agent writes it to
 its Transcript (ADR 0048). No Surface holds the
 keyboard and the Key Row hides; the keyboard comes up from a tap on the

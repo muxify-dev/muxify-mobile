@@ -1,7 +1,7 @@
 import type { MessageId } from '@/tmux/input-lane';
 
 import { createComposer } from './composer';
-import type { AttachmentFile, ComposerDestination } from './types';
+import type { AttachmentFile, ComposerDestination, Say } from './types';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -20,8 +20,9 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 function setup(over: Partial<ComposerDestination> = {}) {
   const deliver = jest.fn((_text: string, _id: MessageId) => {});
   const upload = jest.fn(async (attachment: AttachmentFile) => `/home/me/${attachment.name}`);
-  const destination = jest.fn(() => ({ deliver, upload, ...over }));
-  return { composer: createComposer(destination), deliver, upload, destination };
+  const say = jest.fn(async (_say: Say, _signal: AbortSignal): Promise<number | null> => null);
+  const destination = jest.fn((): ComposerDestination => ({ deliver, upload, say, ...over }));
+  return { composer: createComposer(destination), deliver, upload, say, destination };
 }
 
 it('keeps independent drafts and clears only the submitted Pane after all uploads', async () => {
@@ -239,11 +240,11 @@ describe('moving a Draft to another Pane', () => {
 });
 
 describe('a Pending Message', () => {
-  const agent = { id: 'c1', agent: 'claude', count: 4 };
+  const agent = { id: 'c1', agent: 'claude', count: 4, verbs: [] };
   const lines = (composer: ReturnType<typeof setup>['composer']) =>
     composer.pending('%1').map((held) => `${held.text}${held.sent ? '' : ' (sending)'}`);
   const userEntry = (index: number) => ({
-    index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, thread: null, clipped: null, meta: null, turn: index, notice: null,
+    index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, threads: [], clipped: null, meta: null, turn: index, notice: null,
   });
 
   it('shows a Send from the Chat View at once, as sent when the Lane delivers it, until the Transcript has it', async () => {
@@ -292,8 +293,54 @@ describe('a Pending Message', () => {
     composer.edit('%1', 'echo hi');
     await composer.send('%1');
     composer.edit('%2', 'echo hi');
-    await composer.send('%2', { id: null, agent: null, count: 0 });
+    await composer.send('%2', { id: null, agent: null, count: 0, verbs: [] });
     expect(composer.pending('%1')).toEqual([]);
     expect(composer.pending('%2')).toEqual([]);
+  });
+});
+
+describe('a Say', () => {
+  const membr = { id: 'm-1', agent: 'membr', count: 7, verbs: ['say'] as const };
+
+  it("goes to the Agent's Chat Adapter in place of a paste, and its Pending Message waits for the Entry with the index the Host gave", async () => {
+    const { composer, deliver, say } = setup();
+    say.mockResolvedValueOnce(7);
+    composer.edit('%1', 'go on');
+    await composer.send('%1', membr);
+    expect(say.mock.calls.map(([request]) => request)).toEqual([{ conversation: 'm-1', text: 'go on' }]);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(composer.draft('%1')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(composer.pending('%1')).toMatchObject([{ text: 'go on', sent: true, index: 7 }]);
+  });
+
+  it('keeps the Draft busy while the Host has not answered', async () => {
+    const answer = deferred<number | null>();
+    const { composer } = setup({ say: () => answer.promise });
+    composer.edit('%1', 'go on');
+    const sending = composer.send('%1', membr);
+    await tick();
+    expect(composer.draft('%1').phase).toEqual({ kind: 'saying' });
+    expect(composer.pending('%1')).toMatchObject([{ sent: false }]);
+    answer.resolve(null);
+    await sending;
+    expect(composer.pending('%1')).toMatchObject([{ sent: true, index: null }]);
+  });
+
+  it('keeps the Draft and drops the Pending Message when the Host refuses it', async () => {
+    const { composer } = setup({ say: async () => { throw new Error('The Adapter exited with status 1: boom'); } });
+    composer.edit('%1', 'and then');
+    await composer.send('%1', membr);
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.draft('%1')).toMatchObject({
+      text: 'and then', phase: { kind: 'idle' }, message: 'Not sent: The Adapter exited with status 1: boom. The Draft is kept.',
+    });
+  });
+
+  it('is not sent when the head names no `say`, as from an old Host: the text is pasted', async () => {
+    const { composer, deliver, say } = setup();
+    composer.edit('%1', 'hello');
+    await composer.send('%1', { ...membr, verbs: [] });
+    expect(say).not.toHaveBeenCalled();
+    expect(deliver.mock.calls.map(([text]) => text)).toEqual(['hello']);
   });
 });

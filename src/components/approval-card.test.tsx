@@ -441,7 +441,7 @@ describe('a Codex Approval card', () => {
   });
 
   it('goes at approval_closed by interrupt, and the chat shows the aborted marker that the feed sends', async () => {
-    const prompt = { index: 0, at: null, role: 'user', tool: null, text: 'Make the file x', call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null } as const;
+    const prompt = { index: 0, at: null, role: 'user', tool: null, text: 'Make the file x', call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null } as const;
     const open = [
       { kind: 'entry', entry: prompt } as const,
       { kind: 'approval', approval: CODEX_TOOL } as const,

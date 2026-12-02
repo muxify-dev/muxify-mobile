@@ -2,10 +2,10 @@ import type { Approval, ConversationItem, Entry, Head } from './conversation';
 import { conversationCursor, emptyConversation, reduceConversation, withOlderEntries, type ConversationState } from './conversation-store';
 
 const entry = (index: number, text = `entry ${index}`): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null,
+  index, at: null, role: 'assistant', tool: null, text, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null,
 });
 const head = (over: Partial<Head> = {}): ConversationItem => ({
-  kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [], ...over },
+  kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [], verbs: [], adapterFailure: null, ...over },
 });
 const approval = (id: string): Approval => ({
   id, kind: 'tool', title: 't', body: '', call: null, thread: null, terminal: 'live', options: [], questions: [],
@@ -102,5 +102,14 @@ describe('older Entries in the conversation store', () => {
     expect(withOlderEntries(held, 'c2', [entry(10)])).toBe(held);
     expect(withOlderEntries(held, 'c1', [entry(700)])).toBe(held);
     expect(withOlderEntries(emptyConversation, 'c1', [entry(1)])).toBe(emptyConversation);
+  });
+});
+
+describe('the head of an Agent with its own Chat Adapter', () => {
+  it('holds the verbs and the Adapter failure of the last head, and a head with no failure clears it', () => {
+    const failed = head({ agent: 'membr', id: 'm-1', verbs: ['say'], adapterFailure: { reason: 'boom', restarts: true } });
+    const held = [failed].reduce(reduceConversation, emptyConversation);
+    expect(held).toMatchObject({ verbs: ['say'], adapterFailure: { reason: 'boom', restarts: true } });
+    expect(reduceConversation(held, head({ agent: 'membr', id: 'm-1', verbs: ['say'] }))).toMatchObject({ verbs: ['say'], adapterFailure: null });
   });
 });

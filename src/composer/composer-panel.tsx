@@ -11,11 +11,10 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { ConversationState } from '@/chat/conversation-store';
 import type { SendOff } from '@/chat/send-off';
 import type { Appearance } from '@/constants/app-theme';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
-import { busy, type Composer } from './composer';
+import { busy, type ChatConversation, type Composer } from './composer';
 import { ComposerInput, nativePaste, type ComposerInputRef } from './native-input';
 import { stageFile } from './staging';
 
@@ -60,7 +59,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   /** Why Send is off now, or null. The Draft stays as it is. A tap on its line can take the user to the answer. */
   sendOff?: SendOff | null;
   /** The Pane's Agent conversation, under the Chat View: a Send there is a Pending Message until the Agent's Transcript has it. */
-  conversation?: Pick<ConversationState, 'id' | 'agent' | 'count'> | null;
+  conversation?: ChatConversation | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -119,6 +118,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
     : phase.kind === 'uploading'
       ? phase.progress && phase.progress.total > 0
         ? `Uploading ${Math.round(100 * phase.progress.sent / phase.progress.total)}%` : 'Preparing upload…'
+      : phase.kind === 'saying' ? 'Sending…'
       : phase.kind === 'sending'
         ? connected ? 'Sending…' : 'The message waits for the Connection.'
         : sendOff?.line;

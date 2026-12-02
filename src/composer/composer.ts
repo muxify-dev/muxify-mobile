@@ -21,7 +21,9 @@ export type DraftPhase =
    * Draft keeps the text until tmux confirms it, so a message that the Lane
    * throws away is still here.
    */
-  | { readonly kind: 'sending'; readonly id: MessageId };
+  | { readonly kind: 'sending'; readonly id: MessageId }
+  /** The message went to the Agent as a Say, and the Host has not answered. The Draft keeps the text until it does. */
+  | { readonly kind: 'saying' };
 
 export interface Draft {
   text: string;
@@ -40,9 +42,11 @@ export interface Composer {
   /**
    * Sends the Draft. With `conversation`, the Pane's Agent conversation as the
    * Chat View shows it, the message is also a Pending Message of the Pane
-   * until the Agent's Transcript has it, or until the send fails.
+   * until the Agent's Transcript has it, or until the send fails. When the
+   * conversation's Chat Adapter takes `say`, the message goes as a Say, not
+   * as a paste into the Pane.
    */
-  send(paneId: string, conversation?: Pick<ConversationState, 'id' | 'agent' | 'count'> | null): Promise<void>;
+  send(paneId: string, conversation?: ChatConversation | null): Promise<void>;
   /** What became of the message that a Send handed to the Pane's Lane. */
   settle(paneId: string, id: MessageId, fate: MessageFate): void;
   /** The Pane's Pending Messages, oldest first. */
@@ -61,6 +65,9 @@ export interface Composer {
   interrupt(): void;
   dispose(): void;
 }
+
+/** What a Send reads of the conversation that the Chat View shows. */
+export type ChatConversation = Pick<ConversationState, 'id' | 'agent' | 'count' | 'verbs'>;
 
 const IDLE = { kind: 'idle' } as const;
 const EMPTY: Draft = { text: '', attachments: [], phase: IDLE };
@@ -95,13 +102,14 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
   }
   /**
    * The send in flight is the Pane's one Pending Message not yet sent: the
-   * Draft takes no second Send until the Lane settles the first.
+   * Draft takes no second Send until the Lane or the Say settles the first.
+   * A Say that the Host indexed gives the message its Entry's index.
    */
-  function settlePending(paneId: string, sent: boolean) {
+  function settlePending(paneId: string, sent: boolean, index: number | null = null) {
     const held = pending(paneId);
     if (held.every((message) => message.sent)) return;
     setPending(paneId, sent
-      ? held.map((message) => (message.sent ? message : { ...message, sent: true }))
+      ? held.map((message) => (message.sent ? message : { ...message, sent: true, index }))
       : held.filter((message) => message.sent));
   }
   function cleanup(file?: AttachmentFile) { try { file?.dispose(); } catch { /* Best effort cache cleanup. */ } }
@@ -171,7 +179,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
       change(paneId, { phase: { kind: 'uploading' }, message: undefined });
       if (conversation && conversation.agent !== null) {
         const text = [snapshot.text, snapshot.attachments.map((item) => item.name).join(', ')].filter(Boolean).join('\n');
-        setPending(paneId, [...pending(paneId), { id: uniqueId(), text, conversation: conversation.id, from: conversation.count, sent: false }]);
+        setPending(paneId, [...pending(paneId), { id: uniqueId(), text, conversation: conversation.id, from: conversation.count, sent: false, index: null }]);
       }
       try {
         const target = destination(paneId);
@@ -188,16 +196,24 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
         }
         checkAborted(controller.signal);
         const message = [snapshot.text, paths.map(shellQuote).join(' ')].filter(Boolean).join('\n');
+        const sayTo = conversation?.verbs.includes('say') ? conversation.id : null;
+        if (sayTo !== null) {
+          change(paneId, { phase: { kind: 'saying' } });
+          const index = await abortable(target.say({ conversation: sayTo, text: message }, controller.signal), controller.signal);
+          settlePending(paneId, true, index);
+          empty(paneId);
+          return;
+        }
         const id = uniqueId() as MessageId;
         // Before `deliver`: a held Lane can settle the message inside that call.
         change(paneId, { phase: { kind: 'sending', id } });
         target.deliver(message, id);
       } catch (error) {
         settlePending(paneId, false);
-        change(paneId, {
-          phase: IDLE,
-          message: error instanceof Error ? error.message : 'Couldn’t send. Draft kept.',
-        });
+        const said = error instanceof Error ? error.message : 'Couldn’t send. Draft kept.';
+        // The Host's refusal of a Say does not say what became of the Draft.
+        const refused = draft(paneId).phase.kind === 'saying' && !controller.signal.aborted;
+        change(paneId, { phase: IDLE, message: refused ? `Not sent: ${said}. The Draft is kept.` : said });
       } finally {
         if (sends.get(paneId) === controller) sends.delete(paneId);
       }

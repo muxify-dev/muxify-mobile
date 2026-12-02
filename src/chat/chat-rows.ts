@@ -1,4 +1,4 @@
-import type { AgentStatus, Entry, EntryNotice, MarkerKind, ThreadActivity } from './conversation';
+import type { AdapterFailure, AgentStatus, Entry, EntryNotice, EntryThread, MarkerKind, ThreadActivity } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -9,10 +9,14 @@ export type ChatRow =
   /** A tool call with its result once it came. `call` is null for a result whose call the phone does not hold. */
   | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null; nested?: true }
   /**
-   * A tool call that started a sub-agent. A tap opens the sub-agent's own chat. `notice` is the task
-   * notification that ended it, and `activity` what the Host last said it does (see `threadRunning`).
+   * One sub-agent that a tool call started: a call that started several has a row for each, which share its
+   * result. A tap opens the sub-agent's own chat. `notice` is the task notification that ended it, and
+   * `activity` what the Host last said it does (see `threadRunning`).
    */
-  | { kind: 'thread'; key: string; call: Entry; result: Entry | null; notice: EntryNotice | null; activity: ThreadActivity | null }
+  | {
+    kind: 'thread'; key: string; call: Entry; thread: EntryThread; result: Entry | null; notice: EntryNotice | null;
+    activity: ThreadActivity | null;
+  }
   | { kind: 'marker'; key: string; marker: MarkerKind }
   /** A slash command or a `!` shell command that the user ran: a monospace user bubble. */
   | { kind: 'command'; key: string; entry: Entry }
@@ -70,12 +74,11 @@ export function chatRows(
         break;
       case 'tool_call': {
         const result = entry.call === null ? null : (results.get(entry.call) ?? null);
-        rows.push(entry.thread === null
-          ? { kind: 'tool', key: `entry ${entry.index}`, call: entry, result }
-          : {
-            kind: 'thread', key: `entry ${entry.index}`, call: entry, result,
-            notice: noticeOf.get(entry.thread.id) ?? null, activity: conversation.activity?.[entry.thread.id] ?? null,
-          });
+        if (entry.threads.length === 0) rows.push({ kind: 'tool', key: `entry ${entry.index}`, call: entry, result });
+        entry.threads.forEach((thread, at) => rows.push({
+          kind: 'thread', key: at === 0 ? `entry ${entry.index}` : `entry ${entry.index} thread ${at}`, call: entry, thread, result,
+          notice: noticeOf.get(thread.id) ?? null, activity: conversation.activity?.[thread.id] ?? null,
+        }));
         break;
       }
       case 'command':
@@ -282,12 +285,11 @@ export interface ThreadLine {
  * that Claude Code puts at the end of a sub-agent's result. A clipped result
  * lost its end, so it has no count.
  */
-export function threadLine(call: Entry, result: Entry | null): ThreadLine {
-  const thread = call.thread;
+export function threadLine({ call, thread, result }: Pick<ThreadRow, 'call' | 'thread' | 'result'>): ThreadLine {
   const type = inputField(call.text, 'subagent_type');
-  const named = type ?? (thread?.title || thread?.kind || '');
+  const named = type ?? (thread.title || thread.kind);
   const name = [call.tool ?? 'Agent', named].filter((part) => part !== '').join(' · ');
-  const title = type === null ? '' : (thread?.title ?? '');
+  const title = type === null ? '' : thread.title;
   const uses = result === null ? undefined : /<usage>[\s\S]*?\btool_uses:\s*(\d+)/.exec(result.text)?.[1];
   return { name, title, toolUses: uses === undefined ? null : Number(uses) };
 }
@@ -297,7 +299,7 @@ export function threadTrail(row: ThreadRow): string {
   const usage = row.notice === null ? '' : noticeUsage(row.notice);
   if (usage !== '') return usage;
   if (threadRunning(row)) return row.activity === null ? 'working' : '';
-  const { toolUses } = threadLine(row.call, row.result);
+  const { toolUses } = threadLine(row);
   return toolUses !== null ? toolUsesText(toolUses) : '';
 }
 
@@ -380,6 +382,11 @@ export function formatSince(ms: number): string {
 export function statusLine(status: AgentStatus | null, since: number, now: number, subAgents = 0): string {
   const line = status === null ? 'No turn yet' : `${STATUS_WORD[status]} · ${formatSince(now - since)}`;
   return subAgents === 0 ? line : `${line} · ${subAgents === 1 ? '1 sub-agent' : `${subAgents} sub-agents`} active`;
+}
+
+/** What the Chat View says in place of the chat while the Agent's Chat Adapter cannot run. */
+export function adapterFailureText(failure: AdapterFailure): string {
+  return failure.restarts ? `${failure.reason}\nRestarting…` : failure.reason;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { hostSay } from '@/composer/host-say';
 import { attachmentUpload } from '@/composer/host-upload';
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
@@ -554,6 +555,7 @@ export function createHostConnections(options: {
         transport: dialed.transport,
         // Through the Host Server, read when an upload starts; the script only in Sessions only.
         upload: attachmentUpload(() => entry.server, dialed.upload),
+        say: hostSay(() => entry.server),
         fingerprint: dialed.fingerprint,
         verdict: dialed.verdict,
         close: () => release(false),

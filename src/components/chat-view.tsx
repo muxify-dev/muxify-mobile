@@ -8,7 +8,7 @@ import {
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { ApprovalAnswers } from '@/chat/answer';
-import { chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
+import { adapterFailureText, chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
 import type { Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
@@ -78,6 +78,9 @@ export interface ChatViewProps {
  * sheet, and a thread row opens the sub-agent's chat. A horizontal drag is
  * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
  * rows and the rest a few at a time (ADR 0041).
+ *
+ * While the Agent's Chat Adapter cannot run, its reason shows in place of
+ * the chat, with "Restarting…" while the Host waits to start it again.
  *
  * The open Approvals show as cards at the bottom, under the rows and above
  * the Status row, so at the bottom the user sees a card as it comes. Scrolled
@@ -216,7 +219,11 @@ export function ChatView({
       importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
       testID="chat-view"
       {...(shown ? panHandlers : {})}>
-      <FlatList
+      {conversation.adapterFailure !== null ? (
+        <View style={styles.failure} testID="chat-adapter-failure">
+          <Text style={[styles.empty, { color: palette.dim }]}>{adapterFailureText(conversation.adapterFailure)}</Text>
+        </View>
+      ) : <FlatList
         ref={list}
         style={styles.column}
         contentContainerStyle={styles.content}
@@ -248,8 +255,8 @@ export function ChatView({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
-      />
-      {!atBottom && approvals !== null && conversation.approvals.length > 0 ? (
+      />}
+      {conversation.adapterFailure !== null ? null : !atBottom && approvals !== null && conversation.approvals.length > 0 ? (
         <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={toBottom} testID="chat-approval-waiting" />
       ) : unseen > 0 ? (
         <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={toBottom} testID="chat-new" />
@@ -318,6 +325,7 @@ const styles = StyleSheet.create({
   // The list is inverted, so its end is the top of the screen: rows that do not fill the view start at the top.
   content: { paddingVertical: 8, flexGrow: 1, justifyContent: 'flex-end' },
   empty: { fontSize: 13, textAlign: 'center', padding: 16 },
+  failure: { flex: 1, justifyContent: 'center' },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   pill: {
     position: 'absolute', alignSelf: 'center', bottom: 12,
