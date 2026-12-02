@@ -13,7 +13,7 @@ export type EntryMeta = 'compact_summary' | 'interrupt';
 export type MarkerKind = 'compacted' | 'resumed' | 'aborted' | 'api_error';
 export type AgentStatus = 'working' | 'blocked' | 'done' | 'failed';
 
-/** The sub-agent that a `tool_call` Entry started. */
+/** A sub-agent that a `tool_call` Entry started. `kind` is its Agent's name. */
 export interface EntryThread {
   id: string;
   kind: string;
@@ -48,7 +48,8 @@ export interface Entry {
   text: string;
   /** The vendor call id that links a `tool_result` to its `tool_call`. */
   call: string | null;
-  thread: EntryThread | null;
+  /** On a `tool_call`: the sub-agents it started, in the order it started them. One call can start several. */
+  threads: readonly EntryThread[];
   /** The full length of `text` in UTF-8 bytes when the Host clipped it. */
   clipped: number | null;
   meta: EntryMeta | null;
@@ -76,6 +77,19 @@ export interface Head {
   status: AgentStatus | null;
   /** The ids of the open Approvals. */
   approvals: string[];
+  /** The requests past the base that the Agent's Chat Adapter takes. Empty from a Host or an Adapter that names none. */
+  verbs: readonly HeadVerb[];
+  /** Set while the Agent's Chat Adapter cannot run. */
+  adapterFailure: AdapterFailure | null;
+}
+
+/** A request that an Agent's Chat Adapter takes. `say`: typed text goes to the Agent as a Say, not as a paste. */
+export type HeadVerb = 'say';
+
+/** Why the Agent's Chat Adapter cannot run, with the last line of its stderr, and whether the Host waits to start it again. */
+export interface AdapterFailure {
+  reason: string;
+  restarts: boolean;
 }
 
 export type ApprovalKind = 'tool' | 'question' | 'plan';
@@ -136,6 +150,7 @@ const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'failed'
 const APPROVAL_KINDS: readonly ApprovalKind[] = ['tool', 'question', 'plan'];
 const OPTION_STYLES: readonly OptionStyle[] = ['primary', 'normal', 'destructive'];
 const CLOSED_BY: readonly ApprovalClosedBy[] = ['chat', 'terminal', 'timeout', 'interrupt'];
+const VERBS: readonly HeadVerb[] = ['say'];
 
 /** The member of `known` that `value` is, or null for a value a newer Host may send. */
 function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
@@ -151,10 +166,22 @@ function bool(value: unknown, at: string): boolean {
   return value;
 }
 
-function parseThread(value: unknown, at: string): EntryThread | null {
-  if (value === undefined || value === null) return null;
+function threadOf(value: unknown, at: string): EntryThread {
   const thread = object(value, at);
   return { id: string(thread.id, `${at}.id`), kind: string(thread.kind, `${at}.kind`), title: string(thread.title, `${at}.title`) };
+}
+
+function parseThread(value: unknown, at: string): EntryThread | null {
+  return value === undefined || value === null ? null : threadOf(value, at);
+}
+
+/** An Entry's sub-agents: its `threads`, else the one `thread` that a Host from before `threads` sends. */
+function parseThreads(entry: Record<string, unknown>, at: string): EntryThread[] {
+  if (entry.threads !== undefined && entry.threads !== null) {
+    return array(entry.threads, `${at}.threads`).map((thread, i) => threadOf(thread, `${at}.threads[${i}]`));
+  }
+  const thread = parseThread(entry.thread, `${at}.thread`);
+  return thread === null ? [] : [thread];
 }
 
 function optionalNumber(value: unknown, at: string): number | null {
@@ -192,7 +219,7 @@ export function parseEntry(value: unknown, at = 'entry'): Entry | null {
     tool: optionalString(entry.tool, `${at}.tool`),
     text: string(entry.text, `${at}.text`),
     call: optionalString(entry.call, `${at}.call`),
-    thread: parseThread(entry.thread, `${at}.thread`),
+    threads: parseThreads(entry, at),
     clipped: optionalNumber(entry.clipped, `${at}.clipped`),
     meta: oneOf(METAS, entry.meta),
     turn: number(entry.turn, `${at}.turn`),
@@ -236,6 +263,12 @@ function parseHead(value: unknown): Head {
     count: number(head.count, 'head.count'),
     status: oneOf(STATUSES, status),
     approvals: array(head.approvals, 'head.approvals').map((id, i) => string(id, `head.approvals[${i}]`)),
+    // A verb that this phone does not know is not offered.
+    verbs: head.verbs === undefined ? [] : array(head.verbs, 'head.verbs').flatMap((verb) => oneOf(VERBS, verb) ?? []),
+    adapterFailure: head.adapter_failure === undefined || head.adapter_failure === null ? null : {
+      reason: string(head.adapter_failure, 'head.adapter_failure'),
+      restarts: head.adapter_restarts === undefined ? false : bool(head.adapter_restarts, 'head.adapter_restarts'),
+    },
   };
 }
 

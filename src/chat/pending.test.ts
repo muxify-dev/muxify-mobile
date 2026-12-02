@@ -2,11 +2,11 @@ import type { Entry } from './conversation';
 import { pendingLine, stillPending, type PendingMessage } from './pending';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const user = (index: number, over: Partial<Entry> = {}) => entry(index, { role: 'user', ...over });
 const message = (id: string, from: number, over: Partial<PendingMessage> = {}): PendingMessage => ({
-  id, text: `text ${id}`, conversation: 'c1', from, sent: true, ...over,
+  id, text: `text ${id}`, conversation: 'c1', from, sent: true, index: null, ...over,
 });
 const ids = (pending: readonly PendingMessage[]) => pending.map((held) => held.id);
 const conversation = (entries: Entry[], over: { id?: string | null; agent?: string | null } = {}) => ({ id: 'c1', agent: 'claude', entries, ...over });
@@ -67,7 +67,26 @@ describe('the line under a Pending Message', () => {
     expect(pendingLine(message('a', 0, { sent: false }), 'claude')).toBe('Sending…');
     expect(pendingLine(message('a', 0), 'claude')).toBe('Sent · waiting for Claude Code');
     expect(pendingLine(message('a', 0), 'codex')).toBe('Sent · waiting for Codex');
-    expect(pendingLine(message('a', 0), 'some-new-agent')).toBe('Sent · waiting for the Agent');
+    // An Agent that brings its own Chat Adapter goes by the name its Pane gave, as on the Mac.
+    expect(pendingLine(message('a', 0), 'membr')).toBe('Sent · waiting for membr');
     expect(pendingLine(message('a', 0), null)).toBe('Sent · waiting for the Agent');
+  });
+});
+
+describe('the Pending Message of a Say', () => {
+  it('waits for the Entry with its index, and an Entry of another index does not take it, whatever its turn', () => {
+    const pending = [message('a', 5, { index: 7 })];
+    expect(stillPending(pending, conversation([user(5, { turn: 5 }), entry(6, { turn: 5 })]))).toBe(pending);
+    expect(stillPending(pending, conversation([user(5, { turn: 5 }), entry(6, { turn: 5 }), user(7, { turn: 5, text: 'changed' })]))).toEqual([]);
+  });
+
+  it('keeps the Entry it names from a message of the turn rule, which waits for the next turn', () => {
+    const pending = [message('turn', 5), message('say', 5, { index: 5 })];
+    expect(ids(stillPending(pending, conversation([user(5, { turn: 5 })])))).toEqual(['turn']);
+    expect(ids(stillPending(pending, conversation([user(5, { turn: 5 }), user(6, { turn: 6 })])))).toEqual([]);
+  });
+
+  it('goes with its conversation, as a message of the turn rule does', () => {
+    expect(stillPending([message('a', 0, { index: 3 })], conversation([], { id: 'c2' }))).toEqual([]);
   });
 });

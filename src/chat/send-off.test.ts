@@ -1,6 +1,6 @@
 import type { Approval } from './conversation';
 import { emptyConversation, type ConversationState } from './conversation-store';
-import { approvalPlace, sendOffFor } from './send-off';
+import { approvalPlace, sendOffFor, sendOffOf } from './send-off';
 
 const state = (over: Partial<ConversationState>): ConversationState => ({ ...emptyConversation, id: 'c1', agent: 'claude', ...over });
 const card = { id: 'a1' } as Approval;
@@ -49,5 +49,20 @@ describe('sendOffFor', () => {
 
   it('keeps Send off and points to the terminal when no card came', () => {
     expect(sendOffFor('terminal', toTerminal)).toEqual({ line: 'The Approval is in the terminal · Answer in Terminal', toTerminal });
+  });
+});
+
+describe('sendOffOf', () => {
+  const toTerminal = () => {};
+
+  it('turns Send off with the reason while the Chat Adapter cannot run, before any Approval', () => {
+    const failure = { reason: 'The Adapter exited with status 1: boom', restarts: true };
+    expect(sendOffOf(state({ agent: 'membr', adapterFailure: failure, status: 'blocked', approvals: [card] }), true, toTerminal))
+      .toEqual({ line: 'The Adapter exited with status 1: boom', toTerminal: null });
+  });
+
+  it('lets the Composer send once the Adapter runs, and keeps the Approval rule', () => {
+    expect(sendOffOf(state({ agent: 'membr' }), false, toTerminal)).toBeNull();
+    expect(sendOffOf(state({ agent: 'membr', approvals: [card] }), false, toTerminal)?.line).toBe('Answer the Approval first');
   });
 });

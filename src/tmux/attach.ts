@@ -1,6 +1,6 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import { createComposer, type Composer } from '@/composer/composer';
-import { type AttachmentFile, type Upload } from '@/composer/types';
+import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
 import type { Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import type { KeyboardIntent } from '@/domain/keyboard';
@@ -71,6 +71,8 @@ import { sameGrid, TmuxClient, type Grid, type Session, type Window } from './tm
 export interface HostConnection {
   transport: TmuxTransport;
   upload?: Upload;
+  /** Gives text to an Agent as a Say, through the Connection's Host Server. */
+  say?: ComposerDestination['say'];
   fingerprint: string;
   verdict: KeyVerdict;
   /** Gives the Connection back. Others on the same Host may still use it. */
@@ -497,8 +499,14 @@ export function openAttach(options: AttachOptions): Attach {
       if (!link?.upload) throw new Error('This Connection cannot upload attachments.');
       return link.upload(file, signal, progress);
     };
+    const say: ComposerDestination['say'] = (request, signal) => {
+      check();
+      if (!link?.say) throw new Error('This Connection cannot send to the Agent');
+      return link.say(request, signal);
+    };
     return {
       upload,
+      say,
       paneState: (paneId: string) => current.paneState(paneId),
     };
   }
@@ -511,6 +519,10 @@ export function openAttach(options: AttachOptions): Attach {
     deliver: (text, id) => {
       say(`sending a message to ${paneId} (${text.length} characters)`);
       outbox.lane(paneId).paste(text, id);
+    },
+    say: (request, signal) => {
+      say(`saying a message to the Agent of ${paneId} (${request.text.length} characters)`);
+      return openDelivery('').say(request, signal);
     },
   }));
 
@@ -2035,7 +2047,7 @@ export function openAttach(options: AttachOptions): Attach {
       const { phase } = composer.draft(paneId);
       // A Draft that uploads takes no edit, and the keys must not go where
       // the user cannot see them.
-      if (action === 'compose' && phase.kind === 'uploading') return false;
+      if (action === 'compose' && (phase.kind === 'uploading' || phase.kind === 'saying')) return false;
       const sending = phase.kind === 'sending' ? phase.id : null;
       const keys = outbox.take(paneId);
       if (keys.length === 0) return false;

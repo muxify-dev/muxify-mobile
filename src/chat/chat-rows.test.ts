@@ -1,11 +1,11 @@
 import type { Entry, MarkerKind } from './conversation';
 import {
-  chatRows, flattenGroups, selectableEntry, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
+  adapterFailureText, chatRows, flattenGroups, selectableEntry, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
   runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, type ChatRow,
 } from './chat-rows';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const marker = (before: number, kind: MarkerKind) => ({ before, kind });
 const shape = (rows: ReturnType<typeof chatRows>) => rows.map((row) => (row.kind === 'marker' ? `marker:${row.marker}` : row.kind));
@@ -13,8 +13,8 @@ const shape = (rows: ReturnType<typeof chatRows>) => rows.map((row) => (row.kind
 describe('the rows of a conversation', () => {
   it('draws the Pending Messages last, after a Marker that ends the Transcript', () => {
     const pending = [
-      { id: 'a', text: 'first', conversation: 'c1', from: 2, sent: true },
-      { id: 'b', text: 'second', conversation: 'c1', from: 2, sent: false },
+      { id: 'a', text: 'first', conversation: 'c1', from: 2, sent: true, index: null },
+      { id: 'b', text: 'second', conversation: 'c1', from: 2, sent: false, index: null },
     ];
     const rows = chatRows({ entries: [entry(0, { role: 'user' }), entry(1)], markers: [marker(2, 'aborted')], agent: 'claude' }, pending);
     expect(shape(rows)).toEqual(['user', 'assistant', 'marker:aborted', 'pending', 'pending']);
@@ -72,7 +72,7 @@ describe('the rows of a conversation', () => {
 
   it('draws a call that started a sub-agent as a thread row', () => {
     const thread = { id: 't1', kind: 'claude', title: 'Find callers' };
-    expect(shape(chatRows({ entries: [entry(0, { role: 'tool_call', call: 'c', thread })], markers: [] }))).toEqual(['thread']);
+    expect(shape(chatRows({ entries: [entry(0, { role: 'tool_call', call: 'c', threads: [thread] })], markers: [] }))).toEqual(['thread']);
   });
 
   it('keeps a row key when the conversation grows', () => {
@@ -124,15 +124,15 @@ describe('the Status row', () => {
 
 describe("what a sub-agent's row says", () => {
   const thread = { id: 'a1', kind: 'claude', title: 'Find the flaky test' };
-  const call = entry(4, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","description":"Find the flaky test"}', thread });
+  const call = entry(4, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","description":"Find the flaky test"}', threads: [thread] });
 
   it('names the tool and the type, with the description dim, and counts the tool calls from the result', () => {
     const result = entry(9, { role: 'tool_result', call: 't1', text: 'Found it.\n<usage>subagent_tokens: 1200\ntool_uses: 38\nduration_ms: 9000</usage>' });
-    expect(threadLine(call, result)).toEqual({ name: 'Agent · Explore', title: 'Find the flaky test', toolUses: 38 });
+    expect(threadLine({ call, thread, result })).toEqual({ name: 'Agent · Explore', title: 'Find the flaky test', toolUses: 38 });
   });
 
   it('names the description in place of the type when the call names none, and counts nothing while it runs', () => {
-    expect(threadLine({ ...call, text: '{"prompt":"look"}' }, null)).toEqual({ name: 'Agent · Find the flaky test', title: '', toolUses: null });
+    expect(threadLine({ call: { ...call, text: '{"prompt":"look"}' }, thread, result: null })).toEqual({ name: 'Agent · Find the flaky test', title: '', toolUses: null });
   });
 
   it('says one tool call, or many', () => {
@@ -218,7 +218,7 @@ describe('the Tool group', () => {
   });
 
   it('ends a run at a thread row or a Marker', () => {
-    const thread = entry(50, { role: 'tool_call', tool: 'Agent', call: 'cx', thread: { id: 't', kind: 'claude', title: 'x' } });
+    const thread = entry(50, { role: 'tool_call', tool: 'Agent', call: 'cx', threads: [{ id: 't', kind: 'claude', title: 'x' }] });
     const { grouped } = rowsOf([...tool(1, 'Read'), ...tool(2, 'Read'), thread, ...tool(3, 'Read'), ...tool(4, 'Read')]);
     expect(names(grouped)).toEqual(['group 2[2]', 'thread', 'group 6[2]']);
     const marked = groupToolRows(chatRows({ entries: [...tool(1, 'Read'), ...tool(2, 'Read')], markers: [marker(6, 'aborted')] }));
@@ -262,7 +262,7 @@ describe('what a long press on a row selects', () => {
         entry(3, { role: 'tool_call', call: 'b' }), entry(4, { role: 'command', text: '/x' }),
       ],
       markers: [marker(1, 'resumed')],
-    }, [{ id: 'p', text: 'hi', conversation: 'c', from: 5, sent: false }]);
+    }, [{ id: 'p', text: 'hi', conversation: 'c', from: 5, sent: false, index: null }]);
     expect(rows.map((row) => selectableEntry(row)?.index ?? null)).toEqual([0, null, 2, 3, 4, null]);
     expect(selectableEntry(groupToolRows(rows)[2])).toBeNull();
   });
@@ -271,7 +271,7 @@ describe('what a long press on a row selects', () => {
 describe('the sub-agents that work', () => {
   const thread = (id: string) => ({ id, kind: 'claude', title: `task ${id}` });
   const call = (index: number, id: string) => entry(index, {
-    role: 'tool_call', tool: 'Agent', call: `call-${id}`, text: '{"subagent_type":"Explore"}', thread: thread(id),
+    role: 'tool_call', tool: 'Agent', call: `call-${id}`, text: '{"subagent_type":"Explore"}', threads: [thread(id)],
   });
   const result = (index: number, id: string, text: string) => entry(index, { role: 'tool_result', call: `call-${id}`, text });
   const launched = (index: number, id: string) => result(index, id, 'Async agent launched successfully.\nagentId: ' + id);
@@ -279,7 +279,7 @@ describe('the sub-agents that work', () => {
     role: 'notice', text: 'done', notice: { status: 'completed', summary: 'Agent done', taskId, toolUses: 33, durationMs: 555_586 },
   });
   const activity = (id: string, tools: number, now: { tool: string; summary: string } | null = null) => ({ [id]: { thread: id, tools, now } });
-  const running = (entries: Entry[], active = {}) => runningThreads(chatRows({ entries, markers: [], activity: active })).map((row) => row.call.thread!.id);
+  const running = (entries: Entry[], active = {}) => runningThreads(chatRows({ entries, markers: [], activity: active })).map((row) => row.thread.id);
 
   it('counts a thread whose call has no result', () => {
     expect(running([call(0, 'a')])).toEqual(['a']);
@@ -298,7 +298,7 @@ describe('the sub-agents that work', () => {
 
   it('counts every thread of the conversation, whatever rows the list mounts', () => {
     const entries = Array.from({ length: 5 }, (_, i) => [call(i * 2, `t${i}`), launched(i * 2 + 1, `t${i}`)]).flat();
-    const active = Object.assign({}, ...entries.flatMap((e) => (e.thread ? [activity(e.thread.id, 1)] : [])));
+    const active = Object.assign({}, ...entries.flatMap((e) => e.threads.map((thread) => activity(thread.id, 1))));
     expect(running(entries, active)).toHaveLength(5);
   });
 
@@ -335,5 +335,30 @@ describe('the sub-agents that work', () => {
     expect(statusLine('working', 0, now, 0)).toBe('working · 10 min');
     expect(statusLine('working', 0, now, 1)).toBe('working · 10 min · 1 sub-agent active');
     expect(statusLine('done', 0, now, 3)).toBe('done · 10 min · 3 sub-agents active');
+  });
+});
+
+describe('a call that started several sub-agents', () => {
+  const one = { id: 'store-reader', kind: 'membr', title: 'store-reader' };
+  const two = { id: 'log-reader', kind: 'membr', title: 'log-reader' };
+  const call = entry(10, { role: 'tool_call', tool: 'spawn', call: 'toolu_1', text: '{}', threads: [one, two] });
+  const result = entry(11, { role: 'tool_result', call: 'toolu_1', text: 'started 2' });
+
+  it('draws a thread row for each, in order, which share its result and open each its own Thread', () => {
+    const rows = chatRows({ entries: [call, result], markers: [], activity: { 'log-reader': { thread: 'log-reader', tools: 2, now: null } } });
+    expect(rows.map((row) => (row.kind === 'thread' ? [row.key, row.thread.id, row.result?.index, row.activity?.tools ?? null] : row.kind)))
+      .toEqual([['entry 10', 'store-reader', 11, null], ['entry 10 thread 1', 'log-reader', 11, 2]]);
+  });
+
+  it("names each row by its Thread's title, as a Membr call names no sub-agent type", () => {
+    const [first, second] = chatRows({ entries: [call], markers: [] }).filter((row) => row.kind === 'thread');
+    expect([first, second].map((row) => row!.kind === 'thread' && threadLine(row!).name)).toEqual(['spawn · store-reader', 'spawn · log-reader']);
+  });
+});
+
+describe('the failure of a Chat Adapter', () => {
+  it('says the reason, and "Restarting…" under it while the Host waits to start the Adapter again', () => {
+    expect(adapterFailureText({ reason: 'The Adapter exited with status 1: boom', restarts: true })).toBe('The Adapter exited with status 1: boom\nRestarting…');
+    expect(adapterFailureText({ reason: 'The Adapter cannot start', restarts: false })).toBe('The Adapter cannot start');
   });
 });

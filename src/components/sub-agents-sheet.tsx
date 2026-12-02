@@ -31,14 +31,13 @@ export function SubAgentsSheet({ threads, visible, onOpen, onClose, onDismissed,
         </View>
         <ScrollView contentContainerStyle={styles.list}>
           {threads.map((row) => {
-            const { name, title } = threadLine(row.call, row.result);
+            const { name, title } = threadLine(row);
             const live = threadActivityLine(row);
             const now = live === null ? 'working' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
-            const thread = row.call.thread;
             return (
               <Pressable
                 key={row.key}
-                onPress={thread === null ? undefined : () => onOpen(thread)}
+                onPress={() => onOpen(row.thread)}
                 accessibilityRole="button"
                 accessibilityLabel={[name, title, now].filter((part) => part !== '').join(', ')}
                 style={[styles.row, { borderColor: palette.grey + '55' }]}

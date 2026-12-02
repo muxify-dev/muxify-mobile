@@ -24,7 +24,7 @@ describe('the pinned conversation frames', () => {
     });
     expect(items.find((item) => item.kind === 'entry' && item.entry.index === 3)).toMatchObject({ entry: { clipped: 8144, role: 'tool_result' } });
     expect(items.find((item) => item.kind === 'entry' && item.entry.index === 4)).toMatchObject({
-      entry: { thread: { id: 'a7c3e9d2b14f', kind: 'claude', title: 'Find callers of Parse' }, tool: 'Agent' },
+      entry: { threads: [{ id: 'a7c3e9d2b14f', kind: 'claude', title: 'Find callers of Parse' }], tool: 'Agent' },
     });
     expect(items.find((item) => item.kind === 'marker')).toEqual({ kind: 'marker', marker: { before: 5, kind: 'aborted' } });
   });
@@ -184,5 +184,37 @@ describe('the pinned Approval frames', () => {
   it('reads who closed an Approval, and a closer it does not know as none', () => {
     expect(parseConversationItem({ approval_closed: { id: 'a', by: 'terminal' } })).toEqual({ kind: 'approval_closed', id: 'a', by: 'terminal' });
     expect(parseConversationItem({ approval_closed: { id: 'a', by: 'robot' } })).toEqual({ kind: 'approval_closed', id: 'a', by: null });
+  });
+});
+
+describe('an Agent with its own Chat Adapter', () => {
+  const items = () => frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
+
+  it('reads the pinned head of a named Agent: its verbs, and the failure of its Adapter that waits for a restart', () => {
+    expect(items().find((item) => item.kind === 'head' && item.head.id === 'm-1')).toEqual({
+      kind: 'head',
+      head: {
+        agent: 'membr', id: 'm-1', count: 4, status: 'working', approvals: [], verbs: ['say'],
+        adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true },
+      },
+    });
+  });
+
+  it('reads a head from an old Host as one with no verbs and no failure, and drops a verb this phone does not know', () => {
+    const head = { agent: 'claude', id: 'c1', count: 0, status: null, approvals: [] };
+    expect(parseConversationItem({ head })).toMatchObject({ head: { verbs: [], adapterFailure: null } });
+    expect(parseConversationItem({ head: { ...head, verbs: ['answer', 'say', 'dance'] } })).toMatchObject({ head: { verbs: ['say'] } });
+    expect(parseConversationItem({ head: { ...head, adapter_failure: 'The Adapter cannot start' } }))
+      .toMatchObject({ head: { adapterFailure: { reason: 'The Adapter cannot start', restarts: false } } });
+  });
+
+  it('reads every Thread of a call, and the one thread of a Host from before the list', () => {
+    const one = { id: 'store-reader', kind: 'membr', title: 'store-reader' };
+    const two = { id: 'log-reader', kind: 'membr', title: 'log-reader' };
+    const call = { index: 5320, role: 'tool_call', tool: 'spawn', call: 'toolu_1', text: '{}', turn: 5112 };
+    expect(parseEntry({ ...call, threads: [one, two], thread: one })?.threads).toEqual([one, two]);
+    expect(parseEntry({ ...call, thread: one })?.threads).toEqual([one]);
+    expect(parseEntry(call)?.threads).toEqual([]);
+    expect(() => parseEntry({ ...call, threads: [one, { id: 'x' }] })).toThrow('entry.threads[1].kind');
   });
 });

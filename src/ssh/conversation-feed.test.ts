@@ -53,7 +53,7 @@ describe('followConversation', () => {
     expect(payloads(host.subscriptions)).toEqual([{ pane: '%65', after: null, have: null, watch: false }]);
     expect(held()).toMatchObject({
       id: '3b6a1f52-0c1d-4e8a-9d7e-5a2f4c8b1e90', agent: 'claude', status: 'working', count: 5,
-      entries: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3, clipped: 8144 }, { index: 4, thread: { id: 'a7c3e9d2b14f' } }],
+      entries: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3, clipped: 8144 }, { index: 4, threads: [{ id: 'a7c3e9d2b14f' }] }],
       markers: [{ before: 5, kind: 'aborted' }],
     });
   });
@@ -244,7 +244,7 @@ describe('followConversation, older Entries', () => {
     host.become(WITH);
     await settle();
     const before = states.length;
-    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null }]);
+    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null }]);
     expect(states).toHaveLength(before);
     expect(held()!.entries.map((each) => each.text)).toEqual(['entry 0']);
   });

@@ -34,7 +34,7 @@ const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#4
 const swipe = { offset: { get: () => 0 }, swipes: false, isTransitioning: () => false, drag() {}, swipe() {}, cancel() {} } as unknown as PaneSwipe;
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
-  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, thread: null, clipped: null, meta: null, turn: 1, notice: null, ...over,
+  index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
 const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): ConversationState => ({
   ...emptyConversation, id: 'c1', agent: 'claude', status: 'working', count: entries.length, entries, ...over,
@@ -379,7 +379,7 @@ describe('the Chat View reads from the Host', () => {
   it("opens a sub-agent's chat from its row", async () => {
     const thread = { id: 'sub-1', kind: 'claude', title: 'Find the flaky test' };
     await mountScreen(conversation([
-      entry(0, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","prompt":"look"}', thread }),
+      entry(0, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","prompt":"look"}', threads: [thread] }),
       entry(1, { role: 'tool_result', call: 't1', text: 'done\n<usage>subagent_tokens: 10\ntool_uses: 38\nduration_ms: 5</usage>' }),
     ]));
     const row = byTestID('chat-thread-row')[0]!;
@@ -387,12 +387,35 @@ describe('the Chat View reads from the Host', () => {
     await press('Agent · Explore, Find the flaky test, 38 tool calls');
     expect(opened).toEqual([thread]);
   });
+
+  it('opens each sub-agent of a call that started several as its own Thread', async () => {
+    const one = { id: 'store-reader', kind: 'membr', title: 'store-reader' };
+    const two = { id: 'log-reader', kind: 'membr', title: 'log-reader' };
+    await mountScreen(conversation([entry(0, { role: 'tool_call', tool: 'spawn', call: 't1', text: '{}', threads: [one, two] })], { agent: 'membr' }));
+    // The list is inverted: the row at the bottom of the screen comes first.
+    expect(byTestID('chat-thread-row').map((row) => row.props.accessibilityLabel)).toEqual(['spawn · log-reader, working', 'spawn · store-reader, working']);
+    await press('spawn · log-reader, working');
+    await press('spawn · store-reader, working');
+    expect(opened).toEqual([two, one]);
+  });
+
+  it("shows the reason in place of the chat while the Agent's Chat Adapter cannot run, and the chat again once it runs", async () => {
+    const held = conversation([entry(0, { role: 'user', text: 'what is on today?' })], { agent: 'membr', id: 'm-1' });
+    await mountScreen({ ...held, adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true } });
+    expect(texts()).toContain('The Adapter exited with status 1: boom\nRestarting…');
+    expect(texts()).not.toContain('what is on today?');
+    expect(renderer.root.findAllByType(FlatList)).toHaveLength(0);
+    await act(async () => { reset(held); });
+    await frames(12);
+    expect(byTestID('chat-adapter-failure')).toHaveLength(0);
+    expect(texts()).toContain('what is on today?');
+  });
 });
 
 describe('the sub-agents that work', () => {
   const thread = (id: string) => ({ id, kind: 'claude', title: `Task ${id}` });
   const launch = (index: number, id: string) => [
-    entry(index, { role: 'tool_call', tool: 'Agent', call: `c-${id}`, text: '{"subagent_type":"Explore"}', thread: thread(id) }),
+    entry(index, { role: 'tool_call', tool: 'Agent', call: `c-${id}`, text: '{"subagent_type":"Explore"}', threads: [thread(id)] }),
     entry(index + 1, { role: 'tool_result', call: `c-${id}`, text: 'Async agent launched successfully.' }),
   ];
   const active = (id: string, tools: number, now: { tool: string; summary: string } | null) => ({ thread: id, tools, now });
@@ -471,7 +494,7 @@ describe("the Chat View's Pending Messages", () => {
 
   it('shows the sent text at once, says when it is sent, and gives its place to the user Entry that the Agent writes', async () => {
     const delivered: MessageId[] = [];
-    const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); } }));
+    const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); }, say: async () => null }));
     const before = conversation([entry(0, { role: 'user', text: 'Fix the test' }), entry(1, { text: 'Done.' })]);
     await act(async () => { renderer = create(<Screen composer={composer} state={before} />); });
     await frames(12);
