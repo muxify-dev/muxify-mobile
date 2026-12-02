@@ -1,6 +1,6 @@
 import {
   AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS,
-  backToFan, GRID_TILES, gripShown, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, inCancelZone, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
+  backToFan, GRID_TILES, gripShown, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
 } from './grip';
 
 const from = { x: 380, y: 400 };
@@ -196,9 +196,10 @@ describe('liftGrip', () => {
     expect(liftGrip({ x: 402 - 44 / 2, y: 220 }, drawer, () => 'window:gs-client:@7')).toEqual({ kind: 'close' });
   });
 
-  it('closes the drawer when the finger lifts in the Cancel Zone', () => {
-    expect(liftGrip({ x: 30, y: 220 }, drawer, rowAt)).toEqual({ kind: 'close' });
-    expect(liftGrip({ x: 200, y: 760 }, drawer, rowAt)).toEqual({ kind: 'close' });
+  it('closes the drawer with no pick when the finger lifts on the empty screen outside the panel', () => {
+    expect(liftGrip({ x: 30, y: 220 }, drawer, () => 'window:gs-client:@7')).toEqual({ kind: 'close' });
+    expect(liftGrip({ x: 200, y: 40 }, drawer, () => 'window:gs-client:@7')).toEqual({ kind: 'close' });
+    expect(liftGrip({ x: 200, y: 760 }, drawer, () => 'window:gs-client:@7')).toEqual({ kind: 'close' });
   });
 
   it('closes the drawer when the finger lifts in the panel on no row', () => {
@@ -224,11 +225,6 @@ describe('backToFan', () => {
     const raised = { ...drawer, bottom: 640 };
     expect(backToFan({ x: 380, y: 680 }, lit, raised)).toBe(false);
     expect(backToFan({ x: 380, y: lit.y + DRAWER_ROW_REACH + 1 }, lit, raised)).toBe(true);
-  });
-
-  it('leaves the area below the panel out of the Cancel Zone, as the finger goes back to the Fan there', () => {
-    expect(inCancelZone({ x: 30, y: 400 }, drawer)).toBe(true);
-    expect(inCancelZone({ x: 200, y: 760 }, drawer)).toBe(false);
   });
 });
 
@@ -257,7 +253,7 @@ describe('autoScrollSpeed', () => {
     expect(at(list.bottom + 10)).toBe(AUTOSCROLL_MAX);
   });
 
-  it('does not scroll in the Cancel zone, where a lift closes the drawer', () => {
+  it('does not scroll outside the panel, where a lift closes the drawer', () => {
     expect(autoScrollSpeed({ x: 30, y: list.bottom }, drawer, list)).toBe(0);
     expect(at(drawer.bottom + 10)).toBe(0);
     expect(at(drawer.top - 10)).toBe(0);

@@ -10,7 +10,7 @@ import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
 import {
-  autoScrollSpeed, backToFan, drawerBottom, GRIP_SLOP, inCancelZone, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
+  autoScrollSpeed, backToFan, drawerBottom, GRIP_SLOP, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
 } from '@/navigation/grip';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -68,8 +68,8 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
   const scrolling = useRef<{ frame: number; last: number } | null>(null);
   /** Where the finger lit Destinations, on screen, for the panel to end at: see drawerBottom. */
   const [anchorY, setAnchorY] = useState<number | null>(null);
-  /** While the finger that opened the drawer is down: the row it lights, and whether it is in the Cancel Zone or the Lift Lane. */
-  const [hold, setHold] = useState<{ lit: string | null; cancelling: boolean } | null>(null);
+  /** While the finger that opened the drawer is down: the row it lights. */
+  const [hold, setHold] = useState<{ lit: string | null } | null>(null);
   const { width } = useWindowDimensions();
   const panelWidth = drawerWidth(width);
 
@@ -142,19 +142,14 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
     if (row && row.kind !== 'topic') onPick(row);
   }, [rows, onPick]);
 
-  /** Lights the row under the held finger, or the Cancel Zone. */
+  /** Lights the row under the held finger. */
   const light = useCallback((to: Point) => {
     const at = heldAt.current;
-    const panel = frame();
     // Nothing is lit until the finger leaves the point where it lit Destinations, where a lift picks nothing.
     const away = at !== null && Math.hypot(to.x - at.x, to.y - at.y) > GRIP_SLOP;
     const lit = away ? rowAt(to) : null;
-    const next = {
-      lit,
-      cancelling: away && panel !== null && inCancelZone(to, panel),
-    };
-    setHold((now) => (now?.lit === next.lit && now.cancelling === next.cancelling ? now : next));
-  }, [frame, rowAt]);
+    setHold((now) => (now?.lit === lit ? now : { lit }));
+  }, [rowAt]);
 
   const stopScrolling = useCallback(() => {
     if (scrolling.current) cancelAnimationFrame(scrolling.current.frame);
@@ -230,7 +225,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
     onDestinations: (at: Point) => {
       heldAt.current = at;
       finger.current = at;
-      setHold({ lit: null, cancelling: false });
+      setHold({ lit: null });
       opening(at);
       setTimeout(() => { if (heldAt.current === at) sayWhereRowsAre(at); }, LAID_OUT_MS);
     },
@@ -268,7 +263,6 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
     wide: width >= WIDE_DRAWER_SCREEN,
     held: hold !== null,
     lit: hold?.lit ?? null,
-    cancelling: hold?.cancelling ?? false,
     onPickKey: pickKey,
     measure,
     list,
@@ -284,13 +278,13 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
  * the terminal beside it stays live.
  *
  * Its rows go in the order of `destinationRows` from the bottom up, with
- * the Title Sheet's marks, so the place on screen is by the Grip. While the finger that opened it is held, the area outside the
- * panel is the Cancel Zone and says so. The Lift Lane at the panel's right,
- * beside the rows, is where that finger can rest; a lift there closes the
- * drawer with no pick. It is not drawn.
+ * the Title Sheet's marks, so the place on screen is by the Grip. A lift of the
+ * finger that opened it outside the panel closes the drawer with no pick. The
+ * Lift Lane at the panel's right, beside the rows, is where that finger can
+ * rest; a lift there closes the drawer with no pick too. It is not drawn.
  */
 export function EdgeDrawer({
-  open, rows, error, busy, onDismiss, width, anchorY, wide, held, lit, cancelling, onPickKey, measure, list,
+  open, rows, error, busy, onDismiss, width, anchorY, wide, held, lit, onPickKey, measure, list,
 }: ReturnType<typeof useEdgeSwitcher>['drawer']) {
   const { palette: chrome } = useSettings();
   const insets = useSafeAreaInsets();
@@ -328,18 +322,8 @@ export function EdgeDrawer({
           style={[StyleSheet.absoluteFill, { backgroundColor: wide ? 'transparent' : SCRIM }]}
           onPress={onDismiss}
           accessibilityLabel="Close Destinations"
-          accessibilityRole="button">
-          {held ? (
-            <View style={[styles.cancel, { right: width, bottom }]} pointerEvents="none">
-              {/* On glass, so the white label reads on a white page. Only the content dims: glass under a dimmed parent is not drawn. */}
-              <View style={styles.cancelPill}>
-                <GripGlass radius={CANCEL_RADIUS} />
-                <SymbolView name="xmark.circle.fill" size={22} tintColor={cancelling ? WHITE : SECONDARY} />
-                <Text style={[styles.cancelText, { opacity: cancelling ? 1 : 0.7 }]}>Lift here to close</Text>
-              </View>
-            </View>
-          ) : null}
-        </Pressable>
+          accessibilityRole="button"
+        />
       ) : null}
       {/*
         * The slide is on a full-screen layer whose size never changes: an
@@ -521,7 +505,7 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
   }
 }
 
-/** On a phone most of the screen, which leaves a strip for the Cancel zone; on an iPad a column. */
+/** On a phone most of the screen, which leaves a strip beside it where a lift closes the drawer; on an iPad a column. */
 function drawerWidth(screen: number): number {
   return screen >= WIDE_DRAWER_SCREEN ? 320 : Math.min(Math.round(screen * 0.85), 420);
 }
@@ -532,7 +516,6 @@ const PANEL_MARGIN = 8;
 const LAID_OUT_MS = 300;
 
 const say = speakingAs(deviceLog(), 'screen');
-/** Light, because the Cancel Zone's glass pill carries its own film. */
 const SCRIM = 'rgba(0, 0, 0, 0.15)';
 /** The text and symbols of the Quick actions tiles, in both Themes. */
 const WHITE = '#ffffff';
@@ -541,7 +524,6 @@ const SEPARATOR = 'rgba(255, 255, 255, 0.22)';
 /** The accent behind the row the screen shows (ADR 0038). */
 const HERE_ALPHA = 0.28;
 const PANEL_RADIUS = 26;
-const CANCEL_RADIUS = 20;
 
 const styles = StyleSheet.create({
   column: { position: 'absolute', top: PANEL_MARGIN, right: PANEL_MARGIN, justifyContent: 'flex-end' },
@@ -570,7 +552,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 16 },
   nameHere: { fontWeight: '600' },
   detail: { fontSize: 12 },
-  cancel: { position: 'absolute', left: 0, top: 0, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 12 },
-  cancelPill: { alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 10, borderRadius: CANCEL_RADIUS, overflow: 'hidden' },
-  cancelText: { color: '#ffffff', fontSize: 11, fontWeight: '600', textAlign: 'center' },
 });

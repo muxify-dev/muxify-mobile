@@ -23,7 +23,8 @@ Gleb chose each part on the planning page of 1 Dec 2026:
   accent, as a lit tile has. The row on screen keeps its accent tint at 28 %
   (the tint of the row on screen).
 - **The scrim on a phone:** 15 % in place of 35 %. "Lift here to close" sits
-  on a glass pill, so it reads on a white page.
+  on a glass pill, so it reads on a white page. (Amended 2 Dec 2026: the pill
+  is gone, and the scrim stays at 15 %.)
 - **One glass layer:** the Fan's slots, the Quick actions tiles and the drawer
   draw the same layers from one component, `GripGlass`.
 - **The Quick actions default:** Zoom Pane and New Window on top, Split down

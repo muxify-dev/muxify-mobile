@@ -40,6 +40,8 @@ moves its bottom.
 
 - The Cancel Zone is now also above and below the panel, not only at its
   left. Its label is at the left, at the panel's bottom, by the finger.
+  (Amended 2 Dec 2026: the Cancel Zone and its label are gone. A lift
+  outside the panel closes the drawer with no label.)
 - A held finger is checked against the panel's measured frame, not the
   full-screen overlay: the row under it, the Cancel Zone and the automatic
   scroll all use it.

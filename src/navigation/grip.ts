@@ -336,7 +336,7 @@ export function backToFan(point: Point, at: Point, drawer: DrawerFrame): boolean
  *
  * - `pick`: it lifted on a row in the list, whose key `rowAt` gives.
  * - `close`: it lifted anywhere else: in the Lift Lane, on the header or on
- *   no row, or in the Cancel Zone. Nothing is picked.
+ *   no row, or outside the panel. Nothing is picked.
  */
 export type GripLift = { kind: 'close' } | { kind: 'pick'; key: string };
 
@@ -344,14 +344,6 @@ export function liftGrip(to: Point, drawer: DrawerFrame, rowAt: (point: Point) =
   if (outsidePanel(to, drawer) || inLiftLane(to, drawer)) return { kind: 'close' };
   const key = rowAt(to);
   return key === null ? { kind: 'close' } : { kind: 'pick', key };
-}
-
-/**
- * Whether a held finger at `point` is in the Cancel zone: outside the panel,
- * but not below it, where the finger goes back to the Fan.
- */
-export function inCancelZone(point: Point, drawer: DrawerFrame): boolean {
-  return outsidePanel(point, drawer) && point.y <= drawer.bottom;
 }
 
 function outsidePanel(point: Point, drawer: DrawerFrame): boolean {

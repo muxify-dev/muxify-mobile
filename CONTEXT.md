@@ -898,8 +898,9 @@ While the finger that lit Destinations is down, the row under the finger is
 lit, and the drawer is a quick switch: each lift closes it, and a pick goes
 on after it closes. A move that fails says so in the log only. A lift on a
 row picks the row. A lift anywhere else picks nothing: in the Lift Lane, on
-the header or on no row, or in the Cancel Zone. The drawer has no
-close button and no tap. Only VoiceOver, which has no held finger, opens
+the header or on no row, or outside the panel. Outside the panel nothing
+says so: a first-run lesson is to teach that a lift there closes the
+drawer. The drawer has no close button and no tap. Only VoiceOver, which has no held finger, opens
 it with no hold, and then it stays open for its rows to be activated. The finger cannot scroll the
 list, so near the list's top or bottom the list scrolls by itself, faster
 as the finger goes nearer the edge. The panel ends at the point where the
@@ -923,13 +924,6 @@ _Avoid_: switcher overlay, quick switcher, sidebar
 One place the Edge Drawer goes to: a Pane, a Window, a Session or a Browser
 Tab.
 _Avoid_: target, location
-
-**Cancel Zone**:
-While the finger that opened the Edge Drawer is down, the area outside the
-drawer's column, but not below the panel: there the finger goes back to the
-Fan. It says "Lift here to close" on a glass pill, which gets brighter while the finger is in
-it. A lift there closes the drawer and picks nothing.
-_Avoid_: dismiss area, close zone
 
 **Lift Lane**:
 The 44-point strip at the right of the Edge Drawer, beside its rows. The
