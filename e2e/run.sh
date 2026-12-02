@@ -5,7 +5,11 @@
 #   PASS   it passed
 #   FLAKY  it failed, then passed when it ran again: a timing or state bug to
 #          fix, not noise. The run does not fail on it, but it reports it.
-#   FAIL   it failed twice
+#   FAIL   it failed twice, or once in a run of named suites
+#
+# Only a run of every suite runs a failed suite again. A run of named suites is
+# the loop of an edit: a second try there doubles the wait for a failure, and
+# hides a flaky suite that the run is meant to catch.
 #
 # Between suites, it puts the simulator back to a known state: no agent-device
 # session, no system alert, the app not running. A suite that fails half way
@@ -24,6 +28,7 @@
 #
 #   ios-sim run iphone -- bash e2e/run.sh                 # every suite
 #   ios-sim run iphone -- bash e2e/run.sh header go-to    # these suites
+#   ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
 #   bash e2e/run.sh --list
 #
 # The simulator is SIMULATOR_UDID (which `ios-sim run` sets) or
@@ -50,6 +55,19 @@ suites() {
 
 if [ "${1:-}" = --list ]; then suites; exit 0; fi
 
+# The suites that did not PASS in the newest run that finished.
+last_failed() {
+  local results
+  results=$(ls -1d "$REPO"/build/e2e/runs/*/results.json 2>/dev/null | sort | tail -1)
+  [ -n "$results" ] || { echo "run.sh: no finished run in build/e2e/runs" >&2; exit 2; }
+  python3 -I -c 'import json, sys
+print("\n".join(r["suite"] for r in json.load(open(sys.argv[1])) if r["verdict"] != "PASS"))' "$results"
+}
+if [ "${1:-}" = --failed ]; then
+  set -- $(last_failed)
+  [ $# -gt 0 ] || { echo "run.sh: every suite of the last run passed"; exit 0; }
+fi
+
 DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
 [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
 export MUXIFY_E2E_DEVICE=$DEVICE
@@ -69,6 +87,7 @@ export TMUX_TMPDIR
 SUITE_TIMEOUT=$(( 1500 * MUXIFY_E2E_TIME_SCALE ))
 
 selected=("$@")
+retry=$([ $# -gt 0 ] && echo no || echo yes)
 [ $# -gt 0 ] || while read -r suite; do selected+=("$suite"); done < <(suites)
 
 # The simulator as a suite expects to find it.
@@ -127,15 +146,17 @@ for suite in "${selected[@]}"; do
     verdict=PASS
   else
     keep_evidence "$RUN_DIR/$name.failure"
-    reset_simulator
-    if attempt "$suite" "$RUN_DIR/$name.rerun.log"; then
-      verdict=FLAKY
-    else
-      verdict=FAIL
-      failed=1
-      keep_evidence "$RUN_DIR/$name.rerun.failure"
+    verdict=FAIL
+    if [ "$retry" = yes ]; then
+      reset_simulator
+      if attempt "$suite" "$RUN_DIR/$name.rerun.log"; then
+        verdict=FLAKY
+      else
+        keep_evidence "$RUN_DIR/$name.rerun.failure"
+      fi
     fi
   fi
+  [ "$verdict" = FAIL ] && failed=1
   seconds=$(( $(date +%s) - start ))
   printf '%-7s %-26s %5ss\n' "$verdict" "$suite" "$seconds" | tee -a "$RUN_DIR/summary.txt"
   results+=("$suite $verdict $seconds")
@@ -153,4 +174,5 @@ done
 rm -rf "$TMUX_TMPDIR"
 
 grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix (e2e/README.md)."
+[ "$failed" = 1 ] && echo "Run the failed suites again: ios-sim run iphone -- bash e2e/run.sh --failed"
 exit $failed

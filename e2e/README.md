@@ -10,6 +10,7 @@ rules as the desktop repo's tests (`docs/testing.md` and
 ```sh
 ios-sim run iphone -- bash e2e/run.sh              # every suite, about 40 minutes
 ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
+ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
 bash e2e/run.sh --list                             # the suite names
 ```
 
@@ -31,7 +32,12 @@ missing; they do not skip.
 |---|---|
 | PASS | It passed. |
 | FLAKY | It failed, then passed when it ran again. The run does not fail on it. |
-| FAIL | It failed two times. |
+| FAIL | It failed two times. In a run of named suites, it failed one time. |
+
+Only a run of every suite runs a failed suite again. A run of named suites is
+the loop of an edit: there, a second try doubles the wait for a failure and
+hides a flaky suite. To run the failed suites of the last run again, run
+`ios-sim run iphone -- bash e2e/run.sh --failed`.
 
 **A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
 that another suite left. Find the cause and fix it. A single pass proves
