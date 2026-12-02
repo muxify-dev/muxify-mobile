@@ -111,8 +111,14 @@ export function ChatView({
   const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => listed.slice().reverse(), [listed]);
-  const { budget, more } = useRowBudget(newestFirst.length, running);
+  // The budget counts from the newest row, so a row that comes or opens at the bottom would take the oldest
+  // mounted row off the top, under the user's eyes. The rows from the newest through the oldest one mounted stay.
+  const [oldestKey, setOldestKey] = useState<string | null>(null);
+  const kept = oldestKey === null ? 0 : newestFirst.findIndex((row) => row.key === oldestKey) + 1;
+  const { budget, more } = useRowBudget(newestFirst.length, running, kept);
   const data = useMemo(() => newestFirst.slice(0, budget), [newestFirst, budget]);
+  const oldestMounted = data.at(-1)?.key ?? null;
+  if (oldestMounted !== oldestKey) setOldestKey(oldestMounted);
 
   const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
   const [atBottom, setAtBottom] = useState(place < AT_BOTTOM);

@@ -109,6 +109,23 @@ describe('the Chat View', () => {
     expect(mounted()).toBe(SCREENFUL);
   });
 
+  it('keeps the oldest row it mounted when a new row comes, so the rows scrolled to stay where they are', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) => entry(i));
+    await mountAll(conversation(forty));
+    // The rows the list has to draw: in this renderer, with no layout, FlatList draws only its first screenful.
+    const mounted = () => (renderer.root.findByType(FlatList).props.data as { key: string }[]).map((row) => row.key);
+    expect(mounted()).toContain('entry 24');
+    await act(async () => renderer.update(
+      <ChatView
+        scrollKey="k" conversation={conversation([...forty, entry(40)])} statusSince={Date.now() - 2 * 60_000} palette={palette} appearance="dark"
+        swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+      />,
+    ));
+    await frames(2);
+    expect(mounted()).toEqual(expect.arrayContaining(['entry 24', 'entry 40']));
+    expect(mounted()).toHaveLength(SCREENFUL + 1);
+  });
+
   it('stays mounted and unseen while the Terminal View shows', async () => {
     await mount(tools, false);
     const view = renderer.root.find((node) => node.props.testID === 'chat-view');

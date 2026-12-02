@@ -22,8 +22,10 @@ export interface RowBudget {
  * animation frame up to one screenful, and by a screenful each time `more`
  * is called. While `running` is false, the budget is 0 and starts again from
  * 0: a pushed screen waits until its push ends, and Go to while it is closed.
+ * `floor` is the rows the list shows now and must keep: rows that come or
+ * open in front of them raise it, and the budget never mounts fewer.
  */
-export function useRowBudget(total: number, running = true): RowBudget {
+export function useRowBudget(total: number, running = true, floor = 0): RowBudget {
   const [target, setTarget] = useState(SCREENFUL);
   const [budget, setBudget] = useState(0);
   const goal = Math.min(target, total);
@@ -36,13 +38,16 @@ export function useRowBudget(total: number, running = true): RowBudget {
       setTarget(SCREENFUL);
     }
   }
+  // The frames and the next screenful go on from the rows the list keeps.
+  if (running && floor > budget) setBudget(floor);
+  if (running && floor > target) setTarget(floor);
   useEffect(() => {
     if (!running || budget >= goal) return;
     const frame = requestAnimationFrame(() => setBudget((now) => Math.min(now + ROWS_PER_FRAME, goal)));
     return () => cancelAnimationFrame(frame);
   }, [running, budget, goal]);
   const more = useCallback(() => setTarget((now) => now + SCREENFUL), []);
-  return { budget: running ? Math.min(budget, total) : 0, more };
+  return { budget: running ? Math.min(Math.max(budget, floor), total) : 0, more };
 }
 
 /** The sections cut to their first `limit` rows in all, in order. A section past the limit goes. */
