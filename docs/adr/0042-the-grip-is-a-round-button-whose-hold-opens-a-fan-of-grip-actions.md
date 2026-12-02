@@ -51,7 +51,10 @@ actions round the button. Gleb chose each part on the planning page of
   again until the finger points at another slot or comes back to the dead
   centre, so the drawer does not open again under a finger on its way down.
   The Cancel Zone is no longer tinted red, and the area below the panel is
-  not part of it. A lift on another lit slot
+  not part of it. (Amended 2 Dec 2026, after use: the Cancel Zone and its
+  "Lift here to close" pill are gone. A lift outside the panel still closes
+  the drawer and picks nothing, but nothing on screen says so. A first-run
+  lesson is to teach it.) A lift on another lit slot
   runs that Grip action. A lift in the dead centre, on a slot that is dimmed,
   or on no slot runs nothing. Each lift closes the Fan, and so does a touch
   that the system takes, with nothing run.

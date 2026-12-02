@@ -42,8 +42,8 @@
 # A slide is slow, 50 points a second, so the finger stays within the Grip's
 # 20 points for its 250 ms hold. It is no longer than 6 seconds, as a longer
 # slide lifts early in agent-device's runner. The place of each row is what
-# the drawer writes to the app's log: see slide_to. The Lift Lane, the Cancel
-# Zone and the automatic scroll are tried on a device. The drawer closes at
+# the drawer writes to the app's log: see slide_to. The Lift Lane, a lift
+# outside the panel and the automatic scroll are tried on a device. The drawer closes at
 # each lift, so its mark is read from the app's log, where it writes the row
 # it marks each time that changes while it is open.
 #
