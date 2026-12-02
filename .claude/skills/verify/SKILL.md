@@ -1,0 +1,64 @@
+---
+name: verify
+description: Prove a change in the Muxify Mobile app on the iPhone simulator with the e2e suites in e2e/, and pick the suites for the changed files. Use after you change app behaviour, when an e2e suite fails, or before merge to run every suite.
+---
+
+# Verify Muxify Mobile
+
+Muxify Mobile is an Expo app for iOS. The suites in `e2e/` drive its Debug build on one shared iOS simulator with `agent-device`. Each suite runs against a throwaway Host that `e2e/sandbox.sh` makes on this Mac: its own tmux server, Config, sshd and Host CLI stub. `e2e/run.sh` runs the suites one at a time and gives each a verdict. This skill tells you which suites to run, and when. `e2e/README.md` is the source of truth for the harness. Read it before you add or change a suite. Use the harness for every proof, and write no harness of your own.
+
+The terms in this skill are from `CONTEXT.md`: Host, Host Screen, Topic, Session, Window, Pane, Terminal Screen, Key Row, Chat View.
+
+## The loop
+
+A run of every suite takes about 40 minutes and holds the simulator that all agents share. Run the suites of your change while you edit, and run every suite once, at the end.
+
+1. Run every simulator command as `ios-sim run iphone -- <cmd>`. `ios-sim` waits until no other agent holds the simulator, then holds it for you. A command that takes more than 10 minutes goes to your agent tool's background task, never to `nohup` or `&`: the lease follows your agent process. When you finish with the simulator, run `ios-sim release iphone`.
+2. Test without the simulator first. Run `pnpm exec jest --findRelatedTests <changed src files>` and `pnpm exec tsc --noEmit`. When `pick-suites.py` names a `jest:` suite, run it directly with its `pnpm e2e:` script from `package.json`, for example `env -u TMUX -u TMUX_PANE pnpm e2e:control`. These need no simulator.
+3. Pick the suites. Run `.claude/skills/verify/scripts/pick-suites.py`. It reads the changed files against `master` and prints each matched feature with its suites. From these, choose the one or two suites whose subject your change touches. When it prints `no feature guards <path>`, grep `e2e/*.sh` for the feature's terms.
+4. While you edit, run only those suites: `ios-sim run iphone -- bash e2e/run.sh <suite>`. A run of named suites tries each suite one time.
+5. When a suite fails, read its evidence in `build/e2e/runs/<run>/` before you change code: `<suite>.log`, and in `<suite>.failure/` the `screen.png`, the accessibility tree `tree.txt` and `app-logs/`. Find the cause, change the code, then run `ios-sim run iphone -- bash e2e/run.sh --failed`. It runs only the suites that did not pass in the newest run. Do not run a suite again when it passed.
+6. Treat a FLAKY verdict as a bug. A FLAKY suite failed, then passed on a second try, so it depends on timing or on state that another suite left. Find the cause. A fix is proven when the suite passes 10 runs in a row, also with `MUXIFY_E2E_TIME_SCALE=2` (`e2e/README.md`, "Verdicts").
+7. At the end, before merge, run every suite once: `ios-sim run iphone -- bash e2e/run.sh`, as a background task. This run tries a failed suite two times.
+8. When that run fails, go back to step 5 with `--failed`. Then run every suite again. Between two runs of every suite, always change code.
+
+## Launch
+
+The harness launches nothing that you must keep alive. Before each suite, `e2e/run.sh` closes every agent-device session on the simulator, dismisses a system alert and stops the app. Each suite then opens the app with `agent-device open dev.muxify.app` and waits for a label that it asserts. `e2e/sandbox.sh` removes the sandbox when the suite ends, also when it fails.
+
+Three things must be ready before a run. `scripts/doctor.sh` checks each one:
+
+- **The Debug app is on the simulator.** A change in JavaScript needs no new build: the Debug app loads its JavaScript from Metro, and each suite starts the app again. A native change needs a new build: `modules/`, `patches/`, `ios/`, `app.json`, or a dependency in `package.json`. Build and install it with `ios-sim run iphone -- sh -c 'pnpm exec expo run:ios --device "$SIMULATOR_UDID" --no-bundler'`. Read the Expo docs for v57 first (AGENTS.md).
+- **Metro on port 8081 serves this checkout.** A Metro of another checkout or worktree gives the app other code, and the suites then test that code. When no Metro runs, start one from the repo root in its own tmux pane: `npx expo start --port 8081`. Do not stop a Metro that runs.
+- **The Host CLI is built.** The sandbox uses `../muxify-shell/build/host-cli/muxify-darwin-<arch>`, or `MUXIFY_HOST_CLI_DIR`. Build it with `(cd ../muxify-shell && make host-cli)`. Without it, the suites that need it fail.
+
+The app's saved Dev Host must point at this Mac. When the doctor says it does not, run `ios-sim run iphone -- bash e2e/seed-dev-host.sh`.
+
+## Doctor
+
+Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `ios-sim`, `agent-device` 0.21 or newer, the Host CLI, the Metro on 8081 and its folder, and that no other `e2e/run.sh` runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
+
+## Drive
+
+Each feature file in `features/` names its suites, the source files that they guard, and how a suite drives the feature. Start from `features/README.md`. In a new suite, follow "Rules for a suite" in `e2e/README.md`: run through `e2e/sandbox.sh`, wait with `agent-device wait` or `wait_until` from `e2e/wait.sh`, and press by role and label. `bash e2e/run.sh --list` gives the suite names.
+
+## Evidence
+
+- A run keeps its proof in `build/e2e/runs/<run>/`: `summary.txt`, `results.json`, `<suite>.log`, and for a failure `<suite>.failure/` with `screen.png`, `tree.txt` and `app-logs/`. A second try writes `<suite>.rerun.log` and `<suite>.rerun.failure/`. Nothing deletes these.
+- The first output line names the run: `run <run>: N suite(s), evidence in build/e2e/runs/<run>`. Each next line is `<verdict> <suite> <seconds>s`.
+- In your report, give the run id, the suites, the verdict of each, and the evidence path.
+- A suite proves what the user sees, through the accessibility tree, and what the Host has after it: the tmux state or the Topic records, asked through the sandbox's CLI.
+
+## Cleanup
+
+`e2e/sandbox.sh` stops the sandbox's tmux server and sshd, removes its folder, and puts back the app's records, settings and the simulator's keyboard setting. `e2e/run.sh` stops the tmux servers that a suite left in its own folder. Cleanup keeps `build/e2e/runs/`. When you finish with the simulator, run `ios-sim release iphone`.
+
+When you start a process outside the harness, stop it by its PID. Before any `kill-server` or other destructive tmux step, run `tmux display -p '#{socket_path}'` in the same environment, and continue only when the path is inside your run folder. The user's default tmux server and `/Applications/Muxify.app` are the user's live work: leave them as they are. Take the simulator only through `ios-sim`: never stop another agent's process and never change the `/tmp/ios-sim-*` files.
+
+## Helpers
+
+- `.claude/skills/verify/scripts/pick-suites.py [PATH ...]` prints the features and suites that guard the changed files, or the paths you give, and the Jest command for the changed `src/` files.
+- `.claude/skills/verify/scripts/pick-suites.py --check` fails when a suite of `bash e2e/run.sh --list` is in no feature file. Run it after you add or rename a suite, and add the suite to its feature file.
+- `.claude/skills/verify/scripts/doctor.sh` is the read-only readiness check.
+
+Keep the map true to the app with `/maintain-verification-skill`.
