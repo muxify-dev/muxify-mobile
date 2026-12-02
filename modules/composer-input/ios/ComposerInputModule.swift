@@ -55,6 +55,9 @@ public class ComposerInputModule: Module {
         view.maxLines = lines
         view.setNeedsLayout()
       }
+      Prop("cornerButton") { (view: ComposerInputView, side: Double) in
+        view.setCornerButton(CGFloat(side))
+      }
       Prop("editable") { (view: ComposerInputView, editable: Bool) in view.setEditable(editable) }
       Prop("dark") { (view: ComposerInputView, dark: Bool) in
         view.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -145,6 +148,14 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
     placeholder.isAccessibilityElement = false
     input.addSubview(placeholder)
     addSubview(input)
+  }
+
+  /// A button of this side sits over the bottom trailing corner. The text wraps before it, and the scroll
+  /// indicator, which stays at the trailing edge, stops above it.
+  func setCornerButton(_ side: CGFloat) {
+    input.textContainerInset.right = 6 + side
+    input.verticalScrollIndicatorInsets.bottom = side
+    setNeedsLayout()
   }
 
   /// A send locks the field. The user stays in the field, so the next message is typed at once.

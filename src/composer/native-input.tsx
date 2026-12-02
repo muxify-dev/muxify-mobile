@@ -20,6 +20,8 @@ export interface ComposerInputProps extends ViewProps {
   /** Above 0, onContentHeight reports the height the text needs, up to this many lines. */
   maxLines?: number;
   onContentHeight?(event: NativeSyntheticEvent<{ height: number }>): void;
+  /** The side of a button over the field's bottom trailing corner: the text and the scroll indicator keep clear of it. */
+  cornerButton?: number;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
   onImagePaste(event: NativeSyntheticEvent<{ id: string }>): void;
   /** ⌘↩ on a hardware keyboard while the field has the keys. */

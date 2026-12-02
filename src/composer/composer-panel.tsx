@@ -19,11 +19,14 @@ import { ComposerInput, nativePaste, type ComposerInputRef } from './native-inpu
 import { stageFile } from './staging';
 
 /** The docked field grows with its text up to this many lines, then scrolls, as Messages does. */
-const DOCKED_MAX_LINES = 5;
+const DOCKED_MAX_LINES = 10;
 /** One body line and the field's insets, until the field reports what its text needs. */
 const ONE_LINE = 38;
 /** The docked field with one line: the line and the field's hairline edge. ＋ is a circle of this size, level with it. */
 const ONE_LINE_FIELD = ONE_LINE + 2 * StyleSheet.hairlineWidth;
+/** The round button and the margin around it, in the docked field's bottom trailing corner. */
+const ROUND = 30;
+const ROUND_MARGIN = 4;
 
 /**
  * The Composer: where a message for a Pane is prepared before it is sent.
@@ -172,6 +175,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       {...(docked ? {
         placeholder: 'Message',
         maxLines: DOCKED_MAX_LINES,
+        cornerButton: ROUND + 2 * ROUND_MARGIN,
         onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => setInputHeight(nativeEvent.height),
       } : {})}
       onTextChange={({ nativeEvent }) => {
@@ -248,13 +252,16 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
           {/* The edge keeps the field visible where the glass and the screen come out the same colour. */}
           <Card style={[styles.field, styles.plain, glass ? { borderColor: palette.separator } : tile]} {...glassProps}>
             {attachments}
-            <View style={styles.fieldRow}>
-              <View style={{ flex: 1 }}>{input}</View>
-              {uploading ? (
-                <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
-              ) : hasContent && !held ? (
-                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
-              ) : null}
+            {/* The input spans the field, so its scroll indicator is at the field's edge; the round button sits over its corner. */}
+            <View>
+              {input}
+              <View style={styles.corner}>
+                {uploading ? (
+                  <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
+                ) : hasContent && !held ? (
+                  <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
+                ) : null}
+              </View>
             </View>
           </Card>
         </View>
@@ -317,8 +324,8 @@ const styles = StyleSheet.create({
   dock: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   field: { flex: 1, borderRadius: 20, overflow: 'hidden', paddingHorizontal: 4 },
-  fieldRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  round: { width: 30, height: 30, borderRadius: 15, margin: 4, alignItems: 'center', justifyContent: 'center' },
+  corner: { position: 'absolute', right: 0, bottom: 0 },
+  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, margin: ROUND_MARGIN, alignItems: 'center', justifyContent: 'center' },
   attachments: { marginTop: 6, marginHorizontal: 4, maxHeight: 88 },
   attachment: { width: 84, height: 80, marginRight: 8, borderRadius: 12, overflow: 'hidden' },
   thumbnail: { width: 84, height: 80, justifyContent: 'center' },
