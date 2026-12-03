@@ -85,6 +85,23 @@ it('stops watching at the switch to the Terminal View: it asks again with the cu
   expect(feed).toMatchObject({ kind: 'following', conversation: { entries: [{ index: 0 }, { index: 1 }] } });
 });
 
+it('dates the Status of a held Pane from the Entry that came while the phone was away', async () => {
+  await act(async () => { renderer = create(<Probe pane="%8" active watch={false} />); });
+  await settle();
+  expect(feed).toMatchObject({ kind: 'following', conversation: { status: 'working' } });
+  await show({ pane: '%8', active: false, watch: false });
+
+  const at = new Date(Date.now() - 40 * 60_000).toISOString();
+  mockHost.streams.conversation = [
+    { head: { ...head.head, count: 3, status: 'done' } },
+    { entry: { ...entry(2).entry, at } },
+  ];
+  await show({ pane: '%8', active: true, watch: false });
+  await settle();
+
+  expect(feed).toMatchObject({ kind: 'following', conversation: { status: 'done' }, statusSince: Date.parse(at) });
+});
+
 it('watches only once the head says an Agent runs, as the Chat View shows a new Pane', async () => {
   await act(async () => { renderer = create(<Probe pane="%5" active watch />); });
   await settle();

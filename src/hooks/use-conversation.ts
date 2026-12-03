@@ -13,9 +13,7 @@ const say = speakingAs(deviceLog(), 'chat');
 
 /**
  * What a screen knows of a Pane's conversation: `waiting` until the Host says
- * anything. `statusSince` is when the Status began, as far as the phone can
- * tell: the moment it saw the Status change, or on first sight what the
- * Entries say.
+ * anything. `statusSince` is when the Transcript says the Status began.
  */
 export type PaneConversation =
   | Exclude<ConversationFeedState, { kind: 'following' }>
@@ -46,13 +44,8 @@ const paneKey = (hostId: string, paneId: string) => `${hostId}\u0000${paneId}`;
 const targetKey = (hostId: string, target: ConversationTarget) =>
   'pane' in target ? paneKey(hostId, target.pane) : `${hostId}\u0000thread\u0000${target.thread.id}`;
 
-/** What `conversation` adds to what was held: the same Status of the same conversation keeps its time. */
-function holdOf(previous: Held | undefined, conversation: ConversationState): Held {
-  const now = Date.now();
-  const sameStatus = previous !== undefined && previous.conversation.id === conversation.id && previous.conversation.status === conversation.status;
-  if (sameStatus) return { conversation, statusSince: previous.statusSince };
-  const sameConversation = previous !== undefined && previous.conversation.id === conversation.id;
-  return { conversation, statusSince: sameConversation ? now : statusBeganAt(conversation, now) };
+function holdOf(conversation: ConversationState): Held {
+  return { conversation, statusSince: statusBeganAt(conversation, Date.now()) };
 }
 
 
@@ -118,7 +111,7 @@ export function useConversation(
           setReported({ key, feed });
           return;
         }
-        const next = holdOf(held.get(key), feed.conversation);
+        const next = holdOf(feed.conversation);
         held.set(key, next);
         setReported({ key, feed: { kind: 'following', ...next } });
       },

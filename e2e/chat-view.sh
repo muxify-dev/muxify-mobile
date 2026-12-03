@@ -20,8 +20,8 @@
 #   4  the Header icon shows the Terminal View at once, with no Connection
 #      Screen, and back shows the chat at the same place
 #   5  the Options toggle and the Grip action each switch the view
-#   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon,
-#      and one right shows Pane A in its Chat View
+#   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon.
+#      On return to Pane A, its Status counts from the Transcript.
 #   7  the Composer docked under the Chat View sends its text into Pane A with
 #      one Enter, the text shows at once as a Pending Message until the
 #      Transcript has it, the Draft is the same one the Terminal View's Composer shows,
@@ -501,18 +501,23 @@ until_true 'exists "id=\"chat-view\""' 5 || fail "the Grip action did not switch
 exists 'label="Terminal View"' || fail "the Header does not offer the Terminal View after the Grip action"
 echo "ok: the Options toggle went to the Terminal View, and the Grip action came back"
 
-echo "== 6  Pane Swipe"
+echo "== 6  Pane Swipe and the held Pane's Status"
+until_true 'snap && texts | grep -q "working · "' 5 || fail "Pane A does not show working before the swipe"
 drag 320 400 -220 0
 until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
 until_true '! exists "id=\"chat-view\"" && exists "role=\"text-view\" editable=true"' 5 || fail "Pane B shows a Chat View"
 exists 'id="chat-view"' && fail "Pane B shows a Chat View"
 exists 'label="Terminal View"' && fail "Pane B has a view icon"
 exists 'label="Chat View"' && fail "Pane B has a view icon"
+append_line assistant "SUITE-DONE-WHILE-AWAY" 2400
+tmux set -p -t "$PANE_A" @muxify_agent_status done
 drag 80 400 220 0
 until_true '[ "$(window_now)" = "0 1" ]' 5 || fail "a swipe right did not reach Pane A: $(window_now)"
 until_true 'exists "id=\"chat-view\""' 5 || fail "Pane A does not show its Chat View"
 exists 'label="Terminal View"' || fail "Pane A's Header has no Terminal View icon"
-echo "ok: Pane B in its Terminal View with no icon, and Pane A back in its Chat View"
+until_true 'snap && texts | grep -Eq "done · 4[0-9] min( ago)?$"' 10 || fail "Pane A does not date its done Status from the Transcript"
+tmux set -p -t "$PANE_A" @muxify_agent_status working
+echo "ok: Pane B has no view icon, and Pane A shows when the turn ended while the phone was away"
 
 echo "== 7  the docked Composer"
 OUT="$MUXIFY_E2E_ROOT/pane-a.out"

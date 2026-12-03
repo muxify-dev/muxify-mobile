@@ -66,13 +66,14 @@ print(entries[-1]["text"] if entries else "")'
 }
 
 # Appends one line to the Transcript, in the shape of Claude Code 2.1.296.
-# $1 is `user` or `assistant`, $2 the text.
+# $1 is `user` or `assistant`, $2 the text, and $3 the age in seconds.
 append_line() {
-  python3 - "$TRANSCRIPT" "$CONVERSATION_ID" "$1" "$2" <<'PY'
+  python3 - "$TRANSCRIPT" "$CONVERSATION_ID" "$1" "$2" "${3:-0}" <<'PY'
 import datetime, json, sys, uuid
-path, session, role, text = sys.argv[1:5]
+path, session, role, text, age = sys.argv[1:]
+timestamp = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=int(age))
 base = {"isSidechain": False, "userType": "external", "cwd": "/work", "sessionId": session, "version": "2.1.296",
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "timestamp": timestamp.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "uuid": str(uuid.uuid4()), "parentUuid": None}
 if role == "user":
     line = {**base, "type": "user", "message": {"role": "user", "content": text}}
