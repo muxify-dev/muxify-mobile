@@ -73,8 +73,9 @@ export interface ChatViewProps {
  * chat opens at its newest row, and the view stays there while the user is.
  * Scrolled up, a "↓ N new" pill says what came and takes the user back. At
  * the oldest row held, it reads the page of Entries before it, and the rows
- * on screen do not move. "Show all" on a clipped Entry opens it whole in a
- * sheet, and a thread row opens the sub-agent's chat. A horizontal drag is
+ * on screen do not move. "Show all" on a tool call or result that the Host
+ * cut, or a message too long to draw in its row, opens it whole in a sheet,
+ * and a thread row opens the sub-agent's chat. A horizontal drag is
  * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
  * rows and the rest a few at a time (ADR 0041).
  *

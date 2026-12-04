@@ -117,6 +117,36 @@ export function withOlderEntries(state: ConversationState, conversation: string,
   return { ...state, turns, entries: [...front, ...state.entries] };
 }
 
+/**
+ * The most UTF-8 bytes of a user or Agent message that the phone reads whole
+ * and draws in its row. The Host cuts every Entry it pushes at 4 KiB, which
+ * keeps the first 200 Entries small, but a message is what the user reads, so
+ * the feed reads each cut one whole. A longer message is a paste, not a reply:
+ * one text view of it would stall the Chat View, so it keeps "Show all".
+ */
+export const WHOLE_MESSAGE_BYTES = 256 * 1024;
+
+/** A user or Agent message that the Host cut, which the feed reads whole. A `meta` Entry is part of a Marker line, with no text drawn. */
+export function isCutMessage(entry: Entry): boolean {
+  return (entry.role === 'user' || entry.role === 'assistant') && entry.meta === null
+    && entry.clipped !== null && entry.clipped <= WHOLE_MESSAGE_BYTES;
+}
+
+/**
+ * The state with `whole`, the Host's whole read of the cut Entry `cut`, in
+ * its place. Only the same Entry object counts: a `head` reset, a shorter
+ * Transcript or a new copy of the Entry since the read changes nothing, and a
+ * new copy is read again. An answer that is still cut changes nothing.
+ */
+export function withWholeEntry(state: ConversationState, conversation: string, cut: Entry, whole: Entry): ConversationState {
+  if (conversation !== state.id || whole.index !== cut.index || whole.clipped !== null) return state;
+  const at = state.entries.indexOf(cut);
+  if (at === -1) return state;
+  const entries = state.entries.slice();
+  entries[at] = whole;
+  return { ...state, entries };
+}
+
 /** The most Entries the Host sends when a subscription opens, or when its `after` is further behind. */
 export const OPEN_COUNT = 200;
 
