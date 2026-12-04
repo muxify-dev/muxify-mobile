@@ -1,6 +1,6 @@
 import { protocolFrames } from '@/test-support/protocol-frames';
 
-import { parseConversationItem, parseEntries, parseEntry } from './conversation';
+import { parseConversationItem, parseConversationEntries, parseEntry } from './conversation';
 
 const frames = protocolFrames('8-conversation');
 const approvalFrames = protocolFrames('9-approvals');
@@ -26,7 +26,7 @@ describe('the pinned conversation frames', () => {
     expect(items.find((item) => item.kind === 'entry' && item.entry.index === 4)).toMatchObject({
       entry: { threads: [{ id: 'a7c3e9d2b14f', kind: 'claude', title: 'Find callers of Parse' }], tool: 'Agent' },
     });
-    expect(items.find((item) => item.kind === 'marker')).toEqual({ kind: 'marker', marker: { before: 5, kind: 'aborted' } });
+    expect(items.find((item) => item.kind === 'marker')).toEqual({ kind: 'marker', marker: { before: 5, kind: 'aborted', at: null } });
   });
 
   it('reads a command, its output and a notice with its usage', () => {
@@ -59,7 +59,17 @@ describe('the pinned conversation frames', () => {
 
   it('reads the entries of a conversation_entries answer', () => {
     const end = frames.find((frame) => frame.kind === 'end' && frame.end.ok?.entries?.length === 2)!;
-    expect(parseEntries(end.end.ok).map((entry) => entry.index)).toEqual([0, 1]);
+    const { entries, turns } = parseConversationEntries(end.end.ok);
+    expect(entries.map((entry) => entry.index)).toEqual([0, 1]);
+    expect(turns).toEqual([]);
+  });
+});
+
+it('reads the Turn Spans in the pinned range reply and its Entries', () => {
+  const end = protocolFrames('11-turn-spans').find((frame) => frame.kind === 'end');
+  expect(parseConversationEntries(end?.end.ok)).toMatchObject({
+    entries: [{ index: 0, turn: 1 }],
+    turns: [{ turn: 1, ended: Date.parse('2026-12-03T18:27:52.572Z'), durationMs: 32328, end: 'done' }],
   });
 });
 
@@ -70,7 +80,7 @@ describe('parseConversationItem', () => {
     expect(parseConversationItem({ entry: { ...entry, role: 'thinking' } })).toBeNull();
     expect(parseConversationItem({ marker: { before: 2, kind: 'rewound' } })).toBeNull();
     expect(parseConversationItem({ typing: {} })).toBeNull();
-    expect(parseEntries({ entries: [{ ...entry, role: 'thinking' }, entry] })).toHaveLength(1);
+    expect(parseConversationEntries({ entries: [{ ...entry, role: 'thinking' }, entry] }).entries).toHaveLength(1);
   });
 
   it('reads a notice with only its summary, and refuses one without', () => {
@@ -194,7 +204,7 @@ describe('an Agent with its own Chat Adapter', () => {
     expect(items().find((item) => item.kind === 'head' && item.head.id === 'm-1')).toEqual({
       kind: 'head',
       head: {
-        agent: 'membr', id: 'm-1', count: 4, status: 'working', approvals: [], verbs: ['say'],
+        agent: 'membr', id: 'm-1', count: 4, status: 'working', now: null, approvals: [], verbs: ['say'],
         adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true },
       },
     });

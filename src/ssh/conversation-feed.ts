@@ -1,7 +1,7 @@
 import {
   conversationCursor, emptyConversation, reduceConversation, resumedAt, withOlderEntries, type ConversationState,
 } from '@/chat/conversation-store';
-import { parseConversationItem, type Entry } from '@/chat/conversation';
+import { parseConversationItem, type ConversationEntries } from '@/chat/conversation';
 import { describeError } from '@/lib/describe-error';
 import type { LifecyclePhase } from '@/tmux/attach';
 
@@ -40,7 +40,7 @@ export interface ConversationFollow {
    * conversation `id`, in front of the held ones, and reports the state. A page
    * for a conversation that a `head` reset replaced changes nothing.
    */
-  addOlder(id: string, entries: readonly Entry[]): void;
+  addOlder(id: string, page: ConversationEntries): void;
 }
 
 /**
@@ -108,6 +108,7 @@ export function followConversation(
       { conversation: { ...options.target, after, have: conversation.id, watch: options.watch } },
       (json) => {
         if (ended || call !== mine) return;
+        const receivedAt = Date.now();
         try {
           const item = parseConversationItem(json);
           if (item === null) return;
@@ -119,6 +120,10 @@ export function followConversation(
             conversation = resumed;
           }
           conversation = reduceConversation(conversation, item);
+          if (item.kind === 'head') {
+            const clockOffset = item.head.now === null ? 0 : item.head.now - receivedAt;
+            conversation = { ...conversation, clockOffset };
+          }
         } catch (error) {
           say(`a conversation item this phone cannot read: ${describeError(error)}`);
           fail(`This phone cannot read the conversation: ${describeError(error)}`);
@@ -186,9 +191,9 @@ export function followConversation(
       call = null;
       mine?.cancel();
     },
-    addOlder: (id, entries) => {
+    addOlder: (id, page) => {
       if (ended) return;
-      const next = withOlderEntries(conversation, id, entries);
+      const next = withOlderEntries(conversation, id, page);
       if (next === conversation) return;
       say(`${next.entries.length - conversation.entries.length} older Entries from ${next.entries[0]!.index}`);
       conversation = next;

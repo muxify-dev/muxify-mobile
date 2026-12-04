@@ -5,7 +5,7 @@ const entry = (index: number, text = `entry ${index}`): Entry => ({
   index, at: null, role: 'assistant', tool: null, text, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null,
 });
 const head = (over: Partial<Head> = {}): ConversationItem => ({
-  kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [], verbs: [], adapterFailure: null, ...over },
+  kind: 'head', head: { agent: 'claude', id: 'c1', count: 0, status: 'working', now: null, approvals: [], verbs: [], adapterFailure: null, ...over },
 });
 const approval = (id: string): Approval => ({
   id, kind: 'tool', title: 't', body: '', call: null, thread: null, terminal: 'live', options: [], questions: [],
@@ -38,7 +38,7 @@ describe('the conversation store', () => {
   it('drops Entries, Markers and Approvals at a head with a new id, before the next Entry lands', () => {
     const held = play([
       head({ approvals: ['a1'] }),
-      { kind: 'entry', entry: entry(0) }, { kind: 'marker', marker: { before: 1, kind: 'aborted' } },
+      { kind: 'entry', entry: entry(0) }, { kind: 'marker', marker: { before: 1, kind: 'aborted', at: null } },
       { kind: 'approval', approval: approval('a1') },
     ]);
     expect(held).toMatchObject({ entries: [{ index: 0 }], markers: [{ before: 1 }], approvals: [{ id: 'a1' }] });
@@ -56,7 +56,7 @@ describe('the conversation store', () => {
 
   it('drops the Entries at count and above when the Transcript got shorter', () => {
     const held = play([head({ count: 4 }), ...[0, 1, 2, 3].map((i) => ({ kind: 'entry' as const, entry: entry(i) })),
-      { kind: 'marker' as const, marker: { before: 3, kind: 'compacted' as const } }]);
+      { kind: 'marker' as const, marker: { before: 3, kind: 'compacted' as const, at: null } }]);
     const shorter = play([head({ count: 2 })], held);
     expect(indexes(shorter)).toEqual([0, 1]);
     expect(shorter.markers).toEqual([]);
@@ -73,8 +73,16 @@ describe('the conversation store', () => {
   });
 
   it('keeps one Marker of a kind before an index, however often it comes', () => {
-    const marker = { kind: 'marker' as const, marker: { before: 5, kind: 'aborted' as const } };
-    expect(play([marker, marker, { kind: 'marker', marker: { before: 5, kind: 'resumed' } }]).markers).toHaveLength(2);
+    const marker = { kind: 'marker' as const, marker: { before: 5, kind: 'aborted' as const, at: null } };
+    expect(play([marker, marker, { kind: 'marker', marker: { before: 5, kind: 'resumed', at: null } }]).markers).toHaveLength(2);
+  });
+
+  it('keeps the time when the Host sends it for a Marker held without one', () => {
+    const marker = { before: 5, kind: 'aborted' as const, at: null };
+    const timed = { ...marker, at: '2026-12-03T18:27:52.634Z' };
+    expect(play([
+      { kind: 'marker', marker }, { kind: 'marker', marker: timed }, { kind: 'marker', marker },
+    ]).markers).toEqual([timed]);
   });
 
   it('keeps open Approvals by id, closes one, and drops those that a head does not list', () => {
@@ -93,15 +101,24 @@ describe('older Entries in the conversation store', () => {
 
   it('puts the Entries before the first one held in front, in order, with no copy', () => {
     const page = Array.from({ length: 200 }, (_, i) => entry(599 - i));
-    const next = withOlderEntries(held, 'c1', [...page, entry(600, 'a copy'), entry(450)]);
+    const next = withOlderEntries(held, 'c1', { entries: [...page, entry(600, 'a copy'), entry(450)], turns: [] });
     expect(indexes(next)).toEqual(Array.from({ length: 400 }, (_, i) => 400 + i));
     expect(next.entries.find((each) => each.index === 600)!.text).toBe('entry 600');
   });
 
   it('keeps the state for another conversation id, or for no Entries before the first', () => {
-    expect(withOlderEntries(held, 'c2', [entry(10)])).toBe(held);
-    expect(withOlderEntries(held, 'c1', [entry(700)])).toBe(held);
-    expect(withOlderEntries(emptyConversation, 'c1', [entry(1)])).toBe(emptyConversation);
+    expect(withOlderEntries(held, 'c2', { entries: [entry(10)], turns: [] })).toBe(held);
+    expect(withOlderEntries(held, 'c1', { entries: [entry(700)], turns: [] })).toBe(held);
+    expect(withOlderEntries(emptyConversation, 'c1', { entries: [entry(1)], turns: [] })).toBe(emptyConversation);
+  });
+
+  it('adds Turn Spans from an older page and keeps the end that came on the live feed', () => {
+    const first = { turn: 1, started: 0, ended: 30_000, end: 'done' as const, durationMs: 30_000 };
+    const second = { ...first, turn: 2, started: 60_000, ended: 90_000 };
+    const state = play([{ kind: 'turn', turn: second }], held);
+    const next = withOlderEntries(state, 'c1', { entries: [entry(598), { ...entry(599), turn: 2 }], turns: [first, { ...second, ended: null }] });
+    expect(next.turns).toEqual({ 1: first, 2: second });
+    expect(play([head({ id: 'c2' })], next).turns).toEqual({});
   });
 });
 

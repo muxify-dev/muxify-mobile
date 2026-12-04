@@ -3,7 +3,7 @@ import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, selectableEntry, statusLine, textBytes, threadActivityLine, threadLine, threadTrail, toolGroupLine, toolSummary,
+  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, selectableEntry, statusLine, textBytes, threadActivityLine, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
   type ChatRow, type ThreadRow, type ToolRow,
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
@@ -79,6 +79,8 @@ function rowContent(row: ChatRow, open: boolean, actions: RowActions, palette: T
       return <NoticeRow row={row} open={open} actions={actions} hold={hold} palette={palette} />;
     case 'marker':
       return <MarkerLine text={MARKER_TEXT[row.marker]} palette={palette} />;
+    case 'turn':
+      return <MarkerLine text={turnLine(row.span)} palette={palette} />;
     case 'pending':
       return <PendingBubble text={row.text} line={row.line} palette={palette} />;
   }
@@ -93,6 +95,7 @@ function sameRow(a: ChatRow, b: ChatRow): boolean {
   if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
   if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.activity === b.activity;
   if ('entry' in a && 'entry' in b) return a.entry === b.entry;
+  if (a.kind === 'turn' && b.kind === 'turn') return a.span === b.span;
   if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
   return true;
 }
@@ -355,9 +358,11 @@ function MarkerLine({ text, palette }: { text: string; palette: TerminalPalette 
  * The last row: the Status with its mark, the time since it changed (it ticks while it shows) and the
  * sub-agents that work. With any, it is a button that opens their list; with none, it is plain text.
  */
-export function StatusRow({ status, since, subAgents, onSubAgents, palette }: {
+export function StatusRow({ agent, status, since, clockOffset, subAgents, onSubAgents, palette }: {
+  agent: string | null;
   status: AgentStatus | null;
   since: number;
+  clockOffset: number;
   subAgents: number;
   onSubAgents: () => void;
   palette: TerminalPalette;
@@ -367,7 +372,7 @@ export function StatusRow({ status, since, subAgents, onSubAgents, palette }: {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(tick);
   }, []);
-  const line = statusLine(status, since, Math.max(now, since), subAgents);
+  const line = statusLine({ agent, status, since, now: now + clockOffset, subAgents });
   const content = (
     <>
       {status === null ? null : <SymbolView name={STATUS_SYMBOL[status]} tintColor={palette.dim} size={13} style={styles.statusMark} />}
@@ -427,5 +432,5 @@ const styles = StyleSheet.create({
   markerText: { fontSize: 12 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10 },
   statusMark: { width: 13, height: 13 },
-  statusText: { fontSize: 13 },
+  statusText: { fontSize: 13, flexShrink: 1 },
 });

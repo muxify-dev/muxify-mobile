@@ -1,3 +1,4 @@
+import { agentName } from './conversation';
 import type { ConversationState } from './conversation-store';
 
 /**
@@ -68,12 +69,9 @@ export function stillPending(
   return same ? pending : rest.length === 0 ? NONE : rest;
 }
 
-/** The names of the built-in Agents. Any other Agent, such as `membr`, goes by the name its Pane gave, as on the Mac. */
-const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', pi: 'Pi' };
-
 /** The line under a Pending Message's bubble. */
 export function pendingLine(message: PendingMessage, agent: string | null): string {
   if (!message.sent) return 'Sending…';
-  const name = agent === null ? 'the Agent' : AGENT_NAMES[agent] ?? agent;
+  const name = agent === null ? 'the Agent' : agentName(agent);
   return `Sent · waiting for ${name}`;
 }
