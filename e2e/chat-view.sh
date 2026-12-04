@@ -562,12 +562,12 @@ agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
 exists 'id="composer-input"' && fail "the Composer stays docked in the Terminal View"
 agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Compose"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Compose"
-agent-device press 'label="Compose"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'role=button label="Compose" hittable=true' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Compose"
+agent-device press 'role=button label="Compose" hittable=true' "${DEVICE_ARGS[@]}" >/dev/null || fail "could not open the Composer"
 until_true 'exists "id=\"composer-input\"" && shows "SUITE-DRAFT two"' 5 || fail "the Terminal View's Composer does not have the Draft from the Chat View"
 agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Close composer"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Close composer"
-agent-device press 'label="Close composer"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'role=button label="Close composer" hittable=true' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Close composer"
+agent-device press 'role=button label="Close composer" hittable=true' "${DEVICE_ARGS[@]}" >/dev/null || fail "could not close the Composer"
 until_true '! exists "id=\"composer-input\""' 5 || fail "the Composer did not close"
 agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View"
