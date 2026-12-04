@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { statusBeganAt } from '@/chat/chat-rows';
-import type { Entry } from '@/chat/conversation';
+import type { ConversationEntries } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -13,9 +13,7 @@ const say = speakingAs(deviceLog(), 'chat');
 
 /**
  * What a screen knows of a Pane's conversation: `waiting` until the Host says
- * anything. `statusSince` is when the Status began, as far as the phone can
- * tell: the moment it saw the Status change, or on first sight what the
- * Entries say.
+ * anything. `statusSince` is when the Transcript says the Status began.
  */
 export type PaneConversation =
   | Exclude<ConversationFeedState, { kind: 'following' }>
@@ -33,7 +31,7 @@ export interface ConversationHandle {
   /** The Host Server that the feed runs on, which the screen's own reads of Entries use. */
   server: HostServer | null;
   /** Puts older Entries of the conversation `id` in front of the held ones. */
-  addOlder(id: string, entries: readonly Entry[]): void;
+  addOlder(id: string, page: ConversationEntries): void;
 }
 
 /**
@@ -46,15 +44,10 @@ const paneKey = (hostId: string, paneId: string) => `${hostId}\u0000${paneId}`;
 const targetKey = (hostId: string, target: ConversationTarget) =>
   'pane' in target ? paneKey(hostId, target.pane) : `${hostId}\u0000thread\u0000${target.thread.id}`;
 
-/** What `conversation` adds to what was held: the same Status of the same conversation keeps its time. */
-function holdOf(previous: Held | undefined, conversation: ConversationState): Held {
-  const now = Date.now();
-  const sameStatus = previous !== undefined && previous.conversation.id === conversation.id && previous.conversation.status === conversation.status;
-  if (sameStatus) return { conversation, statusSince: previous.statusSince };
-  const sameConversation = previous !== undefined && previous.conversation.id === conversation.id;
-  return { conversation, statusSince: sameConversation ? now : statusBeganAt(conversation, now) };
+function holdOf(conversation: ConversationState): Held {
+  const now = Date.now() + conversation.clockOffset;
+  return { conversation, statusSince: statusBeganAt(conversation, now) };
 }
-
 
 /** The Host Server of the Host's open Connection. It changes when a Connection ends and a new one starts. */
 function useHostServer(hostId: string | undefined): HostServer | null {
@@ -118,7 +111,7 @@ export function useConversation(
           setReported({ key, feed });
           return;
         }
-        const next = holdOf(held.get(key), feed.conversation);
+        const next = holdOf(feed.conversation);
         held.set(key, next);
         setReported({ key, feed: { kind: 'following', ...next } });
       },
@@ -131,7 +124,7 @@ export function useConversation(
     };
   }, [active, server, key, watch]);
 
-  const addOlder = useCallback((id: string, entries: readonly Entry[]) => follow.current?.addOlder(id, entries), []);
+  const addOlder = useCallback((id: string, page: ConversationEntries) => follow.current?.addOlder(id, page), []);
 
   return { feed, server, addOlder };
 }

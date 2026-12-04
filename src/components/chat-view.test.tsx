@@ -41,10 +41,10 @@ const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): 
 });
 
 let renderer: ReactTestRenderer;
-const mount = (state: ConversationState, shown = true) => act(async () => {
+const mount = (state: ConversationState, shown = true, statusSince = Date.now() - 2 * 60_000) => act(async () => {
   renderer = create(
     <ChatView
-      scrollKey="k" conversation={state} statusSince={Date.now() - 2 * 60_000} palette={palette} appearance="dark"
+      scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
       swipe={swipe} width={400} shown={shown} read={null} onOlder={() => {}} onOpenThread={() => {}}
     />,
   );
@@ -77,17 +77,23 @@ beforeEach(() => {
 afterEach(() => act(async () => renderer?.unmount()));
 
 describe('the Chat View', () => {
+  it('uses the Host clock to display the age of the Status', async () => {
+    const clockOffset = -3_600_000;
+    await mount(conversation([], { status: 'done', clockOffset }), true, Date.now() + clockOffset - 40 * 60_000);
+    expect(texts()).toContain('Claude Code · done · 40 min ago');
+  });
+
   const tools = conversation([
     entry(0, { role: 'user', text: 'Fix the test' }),
     entry(1, { text: 'I will run it.' }),
     entry(2, { role: 'tool_call', tool: 'Bash', call: 'c1', text: '{"command":"go test ./..."}' }),
     entry(3, { role: 'tool_result', call: 'c1', text: 'FAIL parser', clipped: 8144 }),
-  ], { markers: [{ before: 1, kind: 'resumed' }] });
+  ], { markers: [{ before: 1, kind: 'resumed', at: null }] });
 
   it('draws the rows, a marker line, a closed tool row with its summary and size, and the Status row last', async () => {
     await mountAll(tools);
     const said = texts();
-    expect(said).toEqual(expect.arrayContaining(['Fix the test', 'I will run it.', 'resumed', 'Bash', 'go test ./...', '8.0 KB', 'working · 2 min']));
+    expect(said).toEqual(expect.arrayContaining(['Fix the test', 'I will run it.', 'resumed', 'Bash', 'go test ./...', '8.0 KB', 'Claude Code · working · 2 min ago']));
     expect(said).not.toContain('FAIL parser');
   });
 
@@ -109,13 +115,23 @@ describe('the Chat View', () => {
   });
 
   it('mounts one screenful of rows, then the rest a few at a time', async () => {
-    await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
-    const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
-    expect(mounted()).toBe(0);
-    await frames(3);
-    expect(mounted()).toBe(ROWS_PER_FRAME * 3);
-    await frames(20);
-    expect(mounted()).toBe(SCREENFUL);
+    jest.useFakeTimers();
+    const advanceFrames = async (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        await act(async () => { jest.advanceTimersByTime(16); });
+      }
+    };
+    try {
+      await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
+      const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
+      expect(mounted()).toBe(0);
+      await advanceFrames(3);
+      expect(mounted()).toBe(ROWS_PER_FRAME * 3);
+      await advanceFrames(20);
+      expect(mounted()).toBe(SCREENFUL);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the oldest row it mounted when a new row comes, so the rows scrolled to stay where they are', async () => {
@@ -260,19 +276,23 @@ describe('the Chat View reads from the Host', () => {
   const reachTop = () => act(async () => { renderer.root.findByType(FlatList).props.onEndReached(); });
   const newest = (from: number) => conversation(Array.from({ length: 10 }, (_, i) => entry(from + i)), { count: from + 10 });
 
-  it('asks for the page before the first Entry by the head id, shows a progress line at the top, and puts the page before the rows', async () => {
-    const fake = await mountScreen(newest(790));
+  it('reads the page by conversation id and draws the older Entries with their turn line', async () => {
+    const state = newest(790);
+    const fake = await mountScreen({ ...state, entries: state.entries.map((entry) => ({ ...entry, turn: 2 })) });
     const page = deferred<unknown>();
     fake.on.conversation_entries = () => page.promise;
     await reachTop();
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
     expect(byTestID('chat-older')).toHaveLength(1);
     expect(texts()).toContain('Loading earlier messages…');
-    await act(async () => page.resolve(wire(590, 789)));
+    const started = new Date(2026, 11, 3, 18, 26, 28).toISOString();
+    const ended = new Date(2026, 11, 3, 18, 27).toISOString();
+    await act(async () => page.resolve({ ...wire(590, 789), turns: [{ turn: 1, started, ended, end: 'done', duration_ms: 32_000 }] }));
     expect(byTestID('chat-older')).toHaveLength(0);
     await reachTop();
     await frames(12);
     expect(texts()).toContain('entry 789');
+    expect(texts()).toContain('Worked 32 s · 18:27');
   });
 
   it('counts the rows that came at the bottom as new, and no row of an older page', async () => {

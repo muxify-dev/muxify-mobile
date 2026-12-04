@@ -4,7 +4,7 @@ import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
 import { cancelOnAbort } from '@/ssh/host-server-channel';
 import type { HostServer } from '@/ssh/host-server';
 
-import { parseEntries, type Entry } from './conversation';
+import { parseConversationEntries, type ConversationEntries } from './conversation';
 import type { ConversationState } from './conversation-store';
 
 /** The most Entries of one `conversation_entries` range (desktop `ConversationFeed.rangeCount`). */
@@ -21,11 +21,11 @@ export type EntriesRequest =
   | { conversation: string; index: number; whole: true };
 
 /** Reads Entries from the Host. It cancels its Host Server call when `signal` aborts. */
-export type EntryRead = (request: EntriesRequest, signal: AbortSignal) => Promise<Entry[]>;
+export type EntryRead = (request: EntriesRequest, signal: AbortSignal) => Promise<ConversationEntries>;
 
 /** The Entries a Host Server sends for `request`, as a Host Read (ADR 0040). */
 export function entryReader(server: HostServer): EntryRead {
-  return async (request, signal) => parseEntries(await cancelOnAbort(server.request({ conversation_entries: request }), signal));
+  return async (request, signal) => parseConversationEntries(await cancelOnAbort(server.request({ conversation_entries: request }), signal));
 }
 
 /** The page before the first Entry held: at most `PAGE` Entries, or null when the first held is Entry 0 or none is held. */
@@ -36,7 +36,7 @@ export function olderRange(conversation: Pick<ConversationState, 'entries'>): { 
 }
 
 /** The paging of a Chat View: the read of the page before the first Entry held. */
-export interface OlderEntries extends Pick<HostReadHandle<string, Entry[]>, 'isPending' | 'error'> {
+export interface OlderEntries extends Pick<HostReadHandle<string, ConversationEntries>, 'isPending' | 'error'> {
   /** Whether Entries before the first one held exist. */
   hasOlder: boolean;
   /** Asks for the page before the first Entry held, unless a read runs or the last one failed. */
@@ -56,9 +56,9 @@ const pageKey = (conversation: string, to: number) => `${to} ${conversation}`;
 export function useOlderEntries(
   conversation: Pick<ConversationState, 'id' | 'entries'>,
   read: EntryRead | null,
-  onOlder: (id: string, entries: readonly Entry[]) => void,
+  onOlder: (id: string, page: ConversationEntries) => void,
 ): OlderEntries {
-  const page = useHostRead<string, Entry[]>({
+  const page = useHostRead<string, ConversationEntries>({
     read: (key, signal) => {
       const space = key.indexOf(' ');
       const to = Number(key.slice(0, space));
@@ -72,7 +72,7 @@ export function useOlderEntries(
   const { forget } = page;
   useEffect(() => forget, [id, forget]);
 
-  const deliver = useCallback((key: string) => (entries: Entry[]) => onOlder(key.slice(key.indexOf(' ') + 1), entries), [onOlder]);
+  const deliver = useCallback((key: string) => (answer: ConversationEntries) => onOlder(key.slice(key.indexOf(' ') + 1), answer), [onOlder]);
   const more = useCallback(() => {
     if (id === null || range === null || read === null || page.isPending || page.error !== null) return;
     const key = pageKey(id, range.to);
