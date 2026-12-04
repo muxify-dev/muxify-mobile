@@ -450,7 +450,7 @@ describe('a Codex Approval card', () => {
     expect(has('approval-card')).toBe(true);
     const closed = [
       { kind: 'approval_closed', id: CODEX_TOOL.id, by: 'interrupt' } as const,
-      { kind: 'marker', marker: { before: 1, kind: 'aborted' } } as const,
+      { kind: 'marker', marker: { before: 1, kind: 'aborted', at: null } } as const,
     ].reduce(reduceConversation, open);
     await act(async () => { renderer.update(<Screen approvals={[]} conversation={closed} />); });
     // The list mounts the marker row a frame later.

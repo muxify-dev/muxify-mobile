@@ -9,7 +9,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { ApprovalAnswers } from '@/chat/answer';
 import { adapterFailureText, chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
-import type { Entry, EntryThread } from '@/chat/conversation';
+import type { ConversationEntries, Entry, EntryThread } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
 import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
@@ -59,7 +59,7 @@ export interface ChatViewProps {
   /** Reads older pages and whole Entries from the Host; null while no Host Server runs. */
   read: EntryRead | null;
   /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
-  onOlder: (id: string, entries: readonly Entry[]) => void;
+  onOlder: (id: string, page: ConversationEntries) => void;
   /** Opens a sub-agent's own chat. */
   onOpenThread: (thread: EntryThread) => void;
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
@@ -90,9 +90,9 @@ export function ChatView({
   scrollKey, conversation, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
   approvals = null,
 }: ChatViewProps) {
-  const { entries, markers, agent, activity } = conversation;
+  const { entries, markers, agent, activity, turns, clockOffset } = conversation;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
-  const logical = useMemo(() => chatRows({ entries, markers, agent, activity }, pending), [entries, markers, agent, activity, pending]);
+  const logical = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
   const rows = useMemo(() => groupToolRows(logical), [logical]);
   // The sub-agents that work, over every Entry held, so the Status row counts also those whose row is scrolled away.
   const subAgents = useMemo(() => runningThreads(logical), [logical]);
@@ -242,7 +242,7 @@ export function ChatView({
             {approvals === null ? null : conversation.approvals.map((approval) => (
               <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
             ))}
-            {statusSince === null ? null : <StatusRow status={conversation.status} since={statusSince} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
+            {statusSince === null ? null : <StatusRow agent={agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
           </>
         }
         ListFooterComponent={top}

@@ -12,6 +12,16 @@ export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result' | 'co
 export type EntryMeta = 'compact_summary' | 'interrupt';
 export type MarkerKind = 'compacted' | 'resumed' | 'aborted' | 'api_error';
 export type AgentStatus = 'working' | 'blocked' | 'done' | 'failed';
+type TurnEnd = 'done' | 'failed' | 'aborted';
+
+/** The names of the built-in Agents. An Agent with its own Chat Adapter uses its id. */
+const AGENT_NAMES = new Map([
+  ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['pi', 'Pi'],
+]);
+
+export function agentName(agent: string): string {
+  return AGENT_NAMES.get(agent) ?? agent;
+}
 
 /** A sub-agent that a `tool_call` Entry started. `kind` is its Agent's name. */
 export interface EntryThread {
@@ -63,6 +73,23 @@ export interface Entry {
 export interface Marker {
   before: number;
   kind: MarkerKind;
+  at: string | null;
+}
+
+export interface EndedTurnSpan {
+  turn: number;
+  started: number;
+  ended: number;
+  durationMs: number | null;
+  end: TurnEnd;
+}
+
+export type TurnSpan = EndedTurnSpan | { turn: number; started: number; ended: null };
+
+/** A conversation_entries reply, with the Turn Spans that touch its Entries. */
+export interface ConversationEntries {
+  entries: readonly Entry[];
+  turns: readonly TurnSpan[];
 }
 
 /**
@@ -75,6 +102,8 @@ export interface Head {
   id: string | null;
   count: number;
   status: AgentStatus | null;
+  /** The Host's clock, in milliseconds since the epoch, when it sent this head. */
+  now: number | null;
   /** The ids of the open Approvals. */
   approvals: string[];
   /** The requests past the base that the Agent's Chat Adapter takes. Empty from a Host or an Adapter that names none. */
@@ -139,6 +168,7 @@ export type ConversationItem =
   | { kind: 'head'; head: Head }
   | { kind: 'entry'; entry: Entry }
   | { kind: 'marker'; marker: Marker }
+  | { kind: 'turn'; turn: TurnSpan }
   | { kind: 'thread_activity'; activity: ThreadActivity }
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
@@ -147,6 +177,7 @@ const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_res
 const METAS: readonly EntryMeta[] = ['compact_summary', 'interrupt'];
 const MARKER_KINDS: readonly MarkerKind[] = ['compacted', 'resumed', 'aborted', 'api_error'];
 const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'failed'];
+const TURN_ENDS: readonly TurnEnd[] = ['done', 'failed', 'aborted'];
 const APPROVAL_KINDS: readonly ApprovalKind[] = ['tool', 'question', 'plan'];
 const OPTION_STYLES: readonly OptionStyle[] = ['primary', 'normal', 'destructive'];
 const CLOSED_BY: readonly ApprovalClosedBy[] = ['chat', 'terminal', 'timeout', 'interrupt'];
@@ -227,10 +258,12 @@ export function parseEntry(value: unknown, at = 'entry'): Entry | null {
   };
 }
 
-/** The `entries` of a `conversation_entries` answer, in the order sent. Unknown roles are left out. */
-export function parseEntries(json: unknown): Entry[] {
-  const entries = array(object(json, 'answer').entries, 'entries');
-  return entries.flatMap((value, i) => parseEntry(value, `entries[${i}]`) ?? []);
+export function parseConversationEntries(json: unknown): ConversationEntries {
+  const answer = object(json, 'answer');
+  return {
+    entries: array(answer.entries, 'entries').flatMap((value, i) => parseEntry(value, `entries[${i}]`) ?? []),
+    turns: answer.turns == null ? [] : array(answer.turns, 'turns').flatMap((value, i) => parseTurn(value, `turns[${i}]`) ?? []),
+  };
 }
 
 function parseMarker(value: unknown): Marker | null {
@@ -241,7 +274,27 @@ function parseMarker(value: unknown): Marker | null {
     string(marker.kind, 'marker.kind');
     return null;
   }
-  return { before, kind };
+  return { before, kind, at: optionalString(marker.at, 'marker.at') };
+}
+
+function parseTime(value: unknown, at: string): number {
+  const time = Date.parse(string(value, at));
+  if (!Number.isFinite(time)) throw new Error(`${at}: expected a date and time`);
+  return time;
+}
+
+function parseTurn(value: unknown, at: string): TurnSpan | null {
+  const span = object(value, at);
+  const turn = number(span.turn, `${at}.turn`);
+  const started = parseTime(span.started, `${at}.started`);
+  if (span.ended == null) return { turn, started, ended: null };
+  const end = oneOf(TURN_ENDS, span.end);
+  if (end === null) return null;
+  return {
+    turn, started, ended: parseTime(span.ended, `${at}.ended`),
+    durationMs: optionalNumber(span.duration_ms, `${at}.duration_ms`),
+    end,
+  };
 }
 
 function parseActivity(value: unknown): ThreadActivity {
@@ -262,6 +315,7 @@ function parseHead(value: unknown): Head {
     id: head.id === null ? null : string(head.id, 'head.id'),
     count: number(head.count, 'head.count'),
     status: oneOf(STATUSES, status),
+    now: head.now == null ? null : parseTime(head.now, 'head.now'),
     approvals: array(head.approvals, 'head.approvals').map((id, i) => string(id, `head.approvals[${i}]`)),
     // A verb that this phone does not know is not offered.
     verbs: head.verbs === undefined ? [] : array(head.verbs, 'head.verbs').flatMap((verb) => oneOf(VERBS, verb) ?? []),
@@ -334,6 +388,10 @@ export function parseConversationItem(json: unknown): ConversationItem | null {
   if ('marker' in item) {
     const marker = parseMarker(item.marker);
     return marker && { kind: 'marker', marker };
+  }
+  if ('turn' in item) {
+    const turn = parseTurn(item.turn, 'turn');
+    return turn && { kind: 'turn', turn };
   }
   if ('thread_activity' in item) return { kind: 'thread_activity', activity: parseActivity(item.thread_activity) };
   if ('approval' in item) return { kind: 'approval', approval: parseApproval(item.approval) };

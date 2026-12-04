@@ -1,4 +1,4 @@
-import type { AdapterFailure, AgentStatus, Approval, ConversationItem, Entry, Head, HeadVerb, Marker, ThreadActivity } from './conversation';
+import type { AdapterFailure, AgentStatus, Approval, ConversationEntries, ConversationItem, Entry, Head, HeadVerb, Marker, ThreadActivity, TurnSpan } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -13,6 +13,9 @@ export interface ConversationState {
   count: number;
   entries: readonly Entry[];
   markers: readonly Marker[];
+  turns: Readonly<Partial<Record<number, TurnSpan>>>;
+  /** Add this to the phone's clock to compare it with Transcript times. */
+  clockOffset: number;
   approvals: readonly Approval[];
   /** The latest `thread_activity` of each sub-agent, by thread id. */
   activity: Readonly<Record<string, ThreadActivity>>;
@@ -23,7 +26,8 @@ export interface ConversationState {
 }
 
 export const emptyConversation: ConversationState = {
-  id: null, agent: null, status: null, count: 0, entries: [], markers: [], approvals: [], activity: {}, verbs: [], adapterFailure: null,
+  id: null, agent: null, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
+  approvals: [], activity: {}, verbs: [], adapterFailure: null,
 };
 
 /**
@@ -44,6 +48,8 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         count: head.count,
         entries: held.entries.filter((entry) => entry.index < head.count),
         markers: held.markers.filter((marker) => marker.before <= head.count),
+        turns: head.count < held.count ? turnsBefore(held, head.count) : held.turns,
+        clockOffset: held.clockOffset,
         approvals: held.approvals.filter((approval) => head.approvals.includes(approval.id)),
         activity: held.activity,
         verbs: head.verbs,
@@ -62,8 +68,13 @@ export function reduceConversation(state: ConversationState, item: ConversationI
     case 'marker': {
       const { marker } = item;
       const same = (held: Marker) => held.before === marker.before && held.kind === marker.kind;
-      return state.markers.some(same) ? state : { ...state, markers: [...state.markers, marker] };
+      const held = state.markers.find(same);
+      if (held === undefined) return { ...state, markers: [...state.markers, marker] };
+      if (marker.at === null || marker.at === held.at) return state;
+      return { ...state, markers: state.markers.map((each) => each === held ? marker : each) };
     }
+    case 'turn':
+      return { ...state, turns: { ...state.turns, [item.turn.turn]: item.turn } };
     case 'thread_activity':
       return { ...state, activity: { ...state.activity, [item.activity.thread]: item.activity } };
     case 'approval':
@@ -76,20 +87,34 @@ export function reduceConversation(state: ConversationState, item: ConversationI
   }
 }
 
+function turnsBefore(state: ConversationState, count: number): ConversationState['turns'] {
+  const firstRemoved = state.entries.find((entry) => entry.index >= count);
+  if (firstRemoved === undefined) return state.turns;
+  // The cut can fall inside a turn. Its old end no longer describes the Transcript.
+  return Object.fromEntries(Object.entries(state.turns).filter(([turn]) => Number(turn) < firstRemoved.turn));
+}
+
 /**
  * The state with `older`, an answer to `conversation_entries`, in front of
  * the Entries held. Only the Entries before the first one held count, each
  * index once, so a late or repeated page adds no copy. A page for another
  * conversation (a `head` reset came first) changes nothing.
  */
-export function withOlderEntries(state: ConversationState, conversation: string, older: readonly Entry[]): ConversationState {
+export function withOlderEntries(state: ConversationState, conversation: string, older: ConversationEntries): ConversationState {
   const first = state.entries[0];
   if (conversation !== state.id || first === undefined) return state;
   const seen = new Set<number>();
-  const front = older
+  const front = older.entries
     .filter((entry) => entry.index < first.index && !seen.has(entry.index) && seen.add(entry.index))
     .sort((a, b) => a.index - b.index);
-  return front.length === 0 ? state : { ...state, entries: [...front, ...state.entries] };
+  if (front.length === 0) return state;
+  const turns = { ...state.turns };
+  for (const span of older.turns) {
+    const held = turns[span.turn];
+    // A pending page can arrive after the live feed has already supplied the end.
+    if (held === undefined || (held.ended === null && span.ended !== null)) turns[span.turn] = span;
+  }
+  return { ...state, turns, entries: [...front, ...state.entries] };
 }
 
 /** The most Entries the Host sends when a subscription opens, or when its `after` is further behind. */
@@ -103,7 +128,7 @@ export const OPEN_COUNT = 200;
  */
 export function resumedAt(state: ConversationState, after: number | null, head: Head): ConversationState {
   if (after === null || head.id !== state.id || head.count - (after + 1) <= OPEN_COUNT) return state;
-  return { ...state, entries: [] };
+  return { ...state, entries: [], turns: {} };
 }
 
 /** The `after` of the next subscription: the highest index held, or null for none. */

@@ -1,4 +1,4 @@
-import type { AdapterFailure, AgentStatus, Entry, EntryNotice, EntryThread, MarkerKind, ThreadActivity } from './conversation';
+import { agentName, type AdapterFailure, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type ThreadActivity, type TurnSpan } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -18,6 +18,7 @@ export type ChatRow =
     activity: ThreadActivity | null;
   }
   | { kind: 'marker'; key: string; marker: MarkerKind }
+  | { kind: 'turn'; key: string; span: EndedTurnSpan }
   /** A slash command or a `!` shell command that the user ran: a monospace user bubble. */
   | { kind: 'command'; key: string; entry: Entry }
   /** What a command printed, closed after a few lines. Never made for an empty output. */
@@ -43,13 +44,15 @@ const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as co
  * The Pending Messages come last, after the Entries.
  */
 export function chatRows(
-  conversation: Pick<ConversationState, 'entries' | 'markers'> & { agent?: string | null; activity?: ConversationState['activity'] },
+  conversation: Pick<ConversationState, 'entries' | 'markers'> & Partial<Pick<ConversationState, 'agent' | 'activity' | 'turns'>>,
   pending: readonly PendingMessage[] = [],
 ): ChatRow[] {
   const rows: ChatRow[] = [];
   const results = new Map<string, Entry>();
+  const lastEntryOfTurn = new Map<number, number>();
   for (const entry of conversation.entries) {
     if (entry.role === 'tool_result' && entry.call !== null) results.set(entry.call, entry);
+    if (conversation.turns?.[entry.turn]?.ended != null) lastEntryOfTurn.set(entry.turn, entry.index);
   }
   const calls = new Set(conversation.entries.flatMap((entry) => (entry.role === 'tool_call' && entry.call !== null ? [entry.call] : [])));
   // A task notice names its thread by id: the thread's row says how its task ended.
@@ -94,6 +97,10 @@ export function chatRows(
         // Drawn with its call. Alone only when its call is not held (before the first Entry the phone has).
         if (entry.call === null || !calls.has(entry.call)) rows.push({ kind: 'tool', key: `entry ${entry.index}`, call: null, result: entry });
         break;
+    }
+    const span = conversation.turns?.[entry.turn];
+    if (span?.ended != null && lastEntryOfTurn.get(entry.turn) === entry.index) {
+      rows.push({ kind: 'turn', key: `turn ${span.turn}`, span });
     }
   }
   // A Marker after the last Entry: the Transcript ends on it.
@@ -210,8 +217,8 @@ export function threadActivityLine(row: ThreadRow): ToolGroupLine | null {
 /**
  * The Entry that a long press on a row copies or opens for text selection:
  * the row's text for a bubble, a command, an output or a notice; the result
- * of a tool row, or its call while it runs. None for a Tool group, a Marker
- * and a Pending Message, which hold no text of their own.
+ * of a tool row, or its call while it runs. A Tool group, Marker, turn line,
+ * and Pending Message have no Entry to select.
  */
 export function selectableEntry(row: ChatRow): Entry | null {
   switch (row.kind) {
@@ -226,6 +233,7 @@ export function selectableEntry(row: ChatRow): Entry | null {
       return row.result ?? row.call;
     case 'toolGroup':
     case 'marker':
+    case 'turn':
     case 'pending':
       return null;
   }
@@ -364,23 +372,37 @@ export function toolSummary(input: string, limit = 120): string {
 
 export const STATUS_WORD: Record<AgentStatus, string> = { working: 'working', blocked: 'blocked', done: 'done', failed: 'failed' };
 
+const TURN_WORD: Record<EndedTurnSpan['end'], string> = { done: 'Worked', failed: 'Failed after', aborted: 'Stopped after' };
+
+export function turnLine(span: EndedTurnSpan): string {
+  const seconds = Math.floor(Math.max(0, span.durationMs ?? (span.ended - span.started)) / 1_000);
+  const minutes = Math.floor(seconds / 60);
+  const duration = seconds < 60 ? `${seconds} s` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const ended = new Date(span.ended).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${TURN_WORD[span.end]} ${duration} · ${ended}`;
+}
+
 /** How long ago, as the Status row says it. */
 export function formatSince(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
   if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
-  return `${Math.floor(hours / 24)} d`;
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
 }
 
 /**
- * The Status row's text: the Status and the time since it changed ("working ·
- * 2 min"), or "No turn yet" while the Agent has said no Status, then the
- * sub-agents that work ("· 3 sub-agents active") when there are any.
+ * The Agent, its Status and the time since it changed. The sub-agents that
+ * work come last.
  */
-export function statusLine(status: AgentStatus | null, since: number, now: number, subAgents = 0): string {
-  const line = status === null ? 'No turn yet' : `${STATUS_WORD[status]} · ${formatSince(now - since)}`;
+export function statusLine({ agent, status, since, now, subAgents = 0 }: Pick<ConversationState, 'agent' | 'status'> & {
+  since: number;
+  now: number;
+  subAgents?: number;
+}): string {
+  const name = agent === null ? '' : `${agentName(agent)} · `;
+  const line = status === null ? 'No turn yet' : `${name}${STATUS_WORD[status]} · ${formatSince(now - since)}`;
   return subAgents === 0 ? line : `${line} · ${subAgents === 1 ? '1 sub-agent' : `${subAgents} sub-agents`} active`;
 }
 
@@ -390,15 +412,24 @@ export function adapterFailureText(failure: AdapterFailure): string {
 }
 
 /**
- * When the Status the phone sees began, as far as it can tell on first sight:
- * a Status that is working began with the last user turn, and any other with
- * the last Entry. With no time on that Entry, now.
+ * When the Status began, in the Host's clock. A working Status dates from
+ * the current turn. Other Statuses date from the last activity.
  */
-export function statusBeganAt(conversation: Pick<ConversationState, 'status' | 'entries'>, now: number): number {
-  const entries = conversation.entries;
-  const marker = conversation.status === 'working'
-    ? entries.findLast((entry) => entry.role === 'user' && entry.meta === null)
-    : entries[entries.length - 1];
-  const at = marker?.at == null ? Number.NaN : Date.parse(marker.at);
-  return Number.isNaN(at) ? now : Math.min(at, now);
+export function statusBeganAt({ status, entries, markers, turns }: Pick<ConversationState, 'status' | 'entries' | 'markers' | 'turns'>, now: number): number {
+  if (status === 'working') {
+    let last: TurnSpan | undefined;
+    for (const span of Object.values(turns)) {
+      if (span !== undefined && (last === undefined || span.turn > last.turn)) last = span;
+    }
+    if (last?.ended === null) return last.started;
+    const prompt = entries.findLast((entry) => entry.role === 'user' && entry.meta === null);
+    const at = Date.parse(prompt?.at ?? '');
+    return Number.isNaN(at) ? now : at;
+  }
+  let latest = Date.parse(entries.at(-1)?.at ?? '');
+  for (const marker of markers) {
+    const at = Date.parse(marker.at ?? '');
+    if (!Number.isNaN(at) && (Number.isNaN(latest) || at > latest)) latest = at;
+  }
+  return Number.isNaN(latest) ? now : latest;
 }

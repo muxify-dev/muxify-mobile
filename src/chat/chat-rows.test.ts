@@ -1,14 +1,17 @@
-import type { Entry, MarkerKind } from './conversation';
+import type { EndedTurnSpan, Entry, MarkerKind } from './conversation';
 import {
   adapterFailureText, chatRows, flattenGroups, selectableEntry, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
-  runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, type ChatRow,
+  runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
 } from './chat-rows';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
   index, at: null, role: 'assistant', tool: null, text: `entry ${index}`, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null, ...over,
 });
-const marker = (before: number, kind: MarkerKind) => ({ before, kind });
+const marker = (before: number, kind: MarkerKind, at: string | null = null) => ({ before, kind, at });
 const shape = (rows: ReturnType<typeof chatRows>) => rows.map((row) => (row.kind === 'marker' ? `marker:${row.marker}` : row.kind));
+
+const turnEnd = new Date(2026, 11, 3, 18, 27).getTime();
+const endedTurn: EndedTurnSpan = { turn: 1, started: turnEnd - 33_000, ended: turnEnd, durationMs: 32_328, end: 'done' };
 
 describe('the rows of a conversation', () => {
   it('draws the Pending Messages last, after a Marker that ends the Transcript', () => {
@@ -47,6 +50,21 @@ describe('the rows of a conversation', () => {
       { kind: 'tool', call: null, result: { index: 5 } },
       { kind: 'tool', call: { index: 6 }, result: null },
     ]);
+  });
+
+  it('draws one line after each ended turn, even when its last Entry was folded into a tool row', () => {
+    const rows = chatRows({
+      entries: [
+        entry(0, { role: 'user' }),
+        entry(1, { role: 'tool_call', call: 'c1' }),
+        entry(2, { role: 'tool_result', call: 'c1' }),
+        entry(3, { role: 'user', turn: 2 }),
+      ],
+      markers: [],
+      turns: { 1: endedTurn, 2: { turn: 2, started: turnEnd, ended: null } },
+    });
+    expect(shape(rows)).toEqual(['user', 'tool', 'turn', 'user']);
+    expect(rows[2]).toMatchObject({ span: endedTurn });
   });
 
   it('puts a Marker before the Entry it names, and one after the last Entry at the end', () => {
@@ -103,23 +121,46 @@ describe('what a tool row says', () => {
 
 describe('the Status row', () => {
   const NOW = Date.parse('2026-11-28T10:00:00Z');
-  it('says the Status and the time since it changed, or that no turn came yet', () => {
-    expect(statusLine('working', NOW - 2 * 60_000, NOW)).toBe('working · 2 min');
-    expect(statusLine('done', NOW - 30_000, NOW)).toBe('done · just now');
-    expect(statusLine(null, NOW, NOW)).toBe('No turn yet');
-    expect(formatSince(3 * 3_600_000)).toBe('3 h');
-    expect(formatSince(50 * 3_600_000)).toBe('2 d');
+  it('names the Agent, says the Status and the time since it changed, and clamps future times', () => {
+    expect(statusLine({ agent: 'claude', status: 'working', since: NOW - 120_000, now: NOW })).toBe('Claude Code · working · 2 min ago');
+    expect(statusLine({ agent: 'membr', status: 'done', since: NOW + 30_000, now: NOW })).toBe('membr · done · just now');
+    expect(statusLine({ agent: 'pi', status: null, since: NOW, now: NOW })).toBe('No turn yet');
+    expect(formatSince(59_999)).toBe('just now');
+    expect(formatSince(3 * 3_600_000)).toBe('3 h ago');
+    expect(formatSince(50 * 3_600_000)).toBe('2 d ago');
   });
 
   it('dates a working Status from the last user turn, and another Status from the last Entry', () => {
     const entries = [
       entry(0, { role: 'user', at: '2026-11-28T09:50:00Z' }),
-      entry(1, { role: 'assistant', at: '2026-11-28T09:55:00Z' }),
+      entry(1, { role: 'user', meta: 'compact_summary', at: '2026-11-28T09:55:00Z' }),
     ];
-    expect(statusBeganAt({ status: 'working', entries }, NOW)).toBe(Date.parse('2026-11-28T09:50:00Z'));
-    expect(statusBeganAt({ status: 'done', entries }, NOW)).toBe(Date.parse('2026-11-28T09:55:00Z'));
-    expect(statusBeganAt({ status: 'done', entries: [] }, NOW)).toBe(NOW);
+    const conversation = { entries, markers: [], turns: {} };
+    expect(statusBeganAt({ ...conversation, status: 'working' }, NOW)).toBe(Date.parse('2026-11-28T09:50:00Z'));
+    expect(statusBeganAt({ ...conversation, status: 'done' }, NOW)).toBe(Date.parse('2026-11-28T09:55:00Z'));
+    expect(statusBeganAt({ ...conversation, status: 'done', entries: [] }, NOW)).toBe(NOW);
   });
+
+  it('dates working from the running Turn Span, also before the turn has an Entry', () => {
+    const started = Date.parse('2026-11-28T09:58:00Z');
+    expect(statusBeganAt({
+      status: 'working', entries: [], markers: [], turns: { 2: { turn: 2, started, ended: null } },
+    }, NOW)).toBe(started);
+  });
+
+  it.each(['done', 'blocked', 'failed'] as const)('dates %s from the newest Entry or Marker', (status) => {
+    const entries = [entry(0, { at: '2026-11-28T09:55:00Z' })];
+    const earlier = marker(0, 'resumed', '2026-11-28T09:50:00Z');
+    const later = marker(1, 'aborted', '2026-11-28T09:57:00Z');
+    expect(statusBeganAt({ status, entries, markers: [earlier], turns: {} }, NOW)).toBe(Date.parse('2026-11-28T09:55:00Z'));
+    expect(statusBeganAt({ status, entries, markers: [later, earlier], turns: {} }, NOW)).toBe(Date.parse('2026-11-28T09:57:00Z'));
+  });
+});
+
+it('formats each outcome with the Host duration or the difference between the two times', () => {
+  expect(turnLine(endedTurn)).toBe('Worked 32 s · 18:27');
+  expect(turnLine({ ...endedTurn, end: 'failed', durationMs: null, started: turnEnd - 90_000 })).toBe('Failed after 1 min · 18:27');
+  expect(turnLine({ ...endedTurn, end: 'aborted', durationMs: 3_780_000 })).toBe('Stopped after 1 h 3 min · 18:27');
 });
 
 describe("what a sub-agent's row says", () => {
@@ -331,10 +372,9 @@ describe('the sub-agents that work', () => {
   });
 
   it('adds the count to the Status line', () => {
-    const now = 10 * 60_000;
-    expect(statusLine('working', 0, now, 0)).toBe('working · 10 min');
-    expect(statusLine('working', 0, now, 1)).toBe('working · 10 min · 1 sub-agent active');
-    expect(statusLine('done', 0, now, 3)).toBe('done · 10 min · 3 sub-agents active');
+    const time = { since: 0, now: 10 * 60_000 };
+    expect(statusLine({ agent: 'claude', status: 'working', ...time, subAgents: 1 })).toBe('Claude Code · working · 10 min ago · 1 sub-agent active');
+    expect(statusLine({ agent: 'codex', status: 'done', ...time, subAgents: 3 })).toBe('Codex · done · 10 min ago · 3 sub-agents active');
   });
 });
 

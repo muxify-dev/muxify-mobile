@@ -4,6 +4,7 @@ import { protocolFrames } from '@/test-support/protocol-frames';
 
 import { parseConversationItem } from '@/chat/conversation';
 import { emptyConversation, reduceConversation } from '@/chat/conversation-store';
+import { statusBeganAt } from '@/chat/chat-rows';
 
 import { followConversation, type ConversationFeedState } from './conversation-feed';
 import { HostServerError } from './host-server';
@@ -54,7 +55,26 @@ describe('followConversation', () => {
     expect(held()).toMatchObject({
       id: '3b6a1f52-0c1d-4e8a-9d7e-5a2f4c8b1e90', agent: 'claude', status: 'working', count: 5,
       entries: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3, clipped: 8144 }, { index: 4, threads: [{ id: 'a7c3e9d2b14f' }] }],
-      markers: [{ before: 5, kind: 'aborted' }],
+      markers: [{ before: 5, kind: 'aborted', at: null }],
+    });
+  });
+
+  it('uses the Host clock at receipt and replaces a running Turn Span when it ends', async () => {
+    const { host, held, states } = setup();
+    const receivedAt = Date.parse('2026-12-03T19:27:52.634Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(receivedAt);
+    host.streams.conversation = protocolFrames('11-turn-spans').filter((frame) => frame.kind === 'item').map((frame) => frame.item);
+    host.become(WITH);
+    await settle();
+    clock.mockRestore();
+
+    const running = states[1];
+    expect(running).toMatchObject({ kind: 'following', conversation: { entries: [], clockOffset: -3_600_000 } });
+    if (running?.kind !== 'following') throw new Error('No running Turn Span');
+    expect(statusBeganAt(running.conversation, receivedAt + running.conversation.clockOffset)).toBe(Date.parse('2026-12-03T18:27:20.289Z'));
+    expect(held()).toMatchObject({
+      turns: { 1: { turn: 1, end: 'done', durationMs: 32328 } },
+      markers: [{ before: 1, kind: 'compacted', at: '2026-12-03T18:27:52.634Z' }],
     });
   });
 
@@ -232,7 +252,7 @@ describe('followConversation, older Entries', () => {
     await settle();
 
     const page = Array.from({ length: 200 }, (_, i) => parseConversationItem(entry(400 + i, SENTINEL))!).flatMap((item) => (item.kind === 'entry' ? [item.entry] : []));
-    follow.addOlder('c1', [...page, ...page.slice(190)]);
+    follow.addOlder('c1', { entries: [...page, ...page.slice(190)], turns: [] });
     expect(held()!.entries.map((each) => each.index)).toEqual(Array.from({ length: 400 }, (_, i) => 400 + i));
     expect(said).toContain('200 older Entries from 400');
     expect(said.join('\n')).not.toContain(SENTINEL);
@@ -244,7 +264,7 @@ describe('followConversation, older Entries', () => {
     host.become(WITH);
     await settle();
     const before = states.length;
-    follow.addOlder('c1', [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null }]);
+    follow.addOlder('c1', { entries: [{ index: 0, at: null, role: 'assistant', tool: null, text: 'old', call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null }], turns: [] });
     expect(states).toHaveLength(before);
     expect(held()!.entries.map((each) => each.text)).toEqual(['entry 0']);
   });
