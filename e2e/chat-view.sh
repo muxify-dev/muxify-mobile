@@ -13,15 +13,15 @@
 #
 #   1  Ship opens in the Chat View: the last fixture text is on screen and the
 #      Header offers the Terminal View
-#   2  a user line and an assistant line that the suite appends show within 3 s,
-#      and the view stays at the bottom
-#   3  scrolled up, three more lines raise "↓ 3 new", and a tap on it brings the
-#      last line on screen
-#   4  the Header icon shows the Terminal View at once, with no Connection
-#      Screen, and back shows the chat at the same place
-#   5  the Options toggle and the Grip action each switch the view
-#   6  a Pane Swipe left shows Pane B in its Terminal View with no view icon.
+#   2  a Pane Swipe left shows Pane B in its Terminal View with no view icon.
 #      On return to Pane A, its Status counts from the Transcript.
+#   3  a user line and an assistant line that the suite appends show within 3 s,
+#      and the view stays at the bottom
+#   4  scrolled up, three more lines raise "↓ 3 new", and a tap on it brings the
+#      last line on screen
+#   5  the Header icon shows the Terminal View at once, with no Connection
+#      Screen, and back shows the chat at the same place
+#   6  the Options toggle and the Grip action each switch the view
 #   7  the Composer docked under the Chat View sends its text into Pane A with
 #      one Enter, the text shows at once as a Pending Message until the
 #      Transcript has it, the Draft is the same one the Terminal View's Composer shows,
@@ -59,12 +59,12 @@
 # 0) and sheet-big-400k.trace and sheet-big-1m.trace (each sheet, from the tap).
 #
 # MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
-# the two switches of step 4 with Instruments (Time Profiler and Hangs, as ADR 0041
+# the two switches of step 5 with Instruments (Time Profiler and Hangs, as ADR 0041
 # measured) into <folder>/open.trace and <folder>/switch.trace, and prints what
 # e2e/lib/trace-summary.py says about each. With MUXIFY_E2E_BASELINE=1 the suite
 # opens Ship and ends after step 1: run it on an app from the commit before the
 # Chat View (it has none), where Pane A shows its Terminal View, for the baseline.
-# With MUXIFY_E2E_PERF=1 it opens Ship and makes the two switches of step 4, and
+# With MUXIFY_E2E_PERF=1 it opens Ship and makes the two switches of step 5, and
 # nothing else, so that one run costs the time of its two traces.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
@@ -448,14 +448,33 @@ if [ "${MUXIFY_E2E_PERF:-0}" = 1 ]; then
   exit 0
 fi
 
-echo "== 2  appended lines come in at the bottom"
+echo "== 2  Pane Swipe and the held Pane's Status"
+agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || true
+until_true 'shows "Claude Code · working · "' 5 || fail "Pane A does not show working before the swipe"
+drag 320 400 -220 0
+until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
+until_true '! exists "id=\"chat-view\"" && exists "role=\"text-view\" editable=true"' 5 || fail "Pane B shows a Chat View"
+exists 'id="chat-view"' && fail "Pane B shows a Chat View"
+exists 'label="Terminal View"' && fail "Pane B has a view icon"
+exists 'label="Chat View"' && fail "Pane B has a view icon"
+append_line assistant "SUITE-DONE-WHILE-AWAY" 2400
+tmux set -p -t "$PANE_A" @muxify_agent_status done
+drag 80 400 220 0
+until_true '[ "$(window_now)" = "0 1" ]' 5 || fail "a swipe right did not reach Pane A: $(window_now)"
+until_true 'exists "id=\"chat-view\""' 5 || fail "Pane A does not show its Chat View"
+exists 'label="Terminal View"' || fail "Pane A's Header has no Terminal View icon"
+until_true 'snap && texts | grep -Eq "Claude Code · done · 4[0-9] min ago$"' 10 || fail "Pane A does not date its done Status from the Transcript"
+tmux set -p -t "$PANE_A" @muxify_agent_status working
+echo "ok: Pane B has no view icon, and Pane A shows when the turn ended while the phone was away"
+
+echo "== 3  appended lines come in at the bottom"
 append_user "SUITE-USER-ONE"
 append_assistant "SUITE-ASSISTANT-ONE"
 until_true 'shows SUITE-USER-ONE && shows SUITE-ASSISTANT-ONE' 3 || fail "the two appended rows did not show within 3 s"
 exists 'label="1 new"' && fail "the view says '1 new' at the bottom"
 echo "ok: both rows within 3 s, and the view is at the bottom"
 
-echo "== 3  scrolled up, new lines raise the pill"
+echo "== 4  scrolled up, new lines raise the pill"
 # Enough rows for more than two screens, so the drags below leave the bottom.
 for line in $(seq 1 14); do append_assistant "SUITE-FILL-$line $(printf 'filler text %.0s' $(seq 20))"; done
 until_true 'shows SUITE-FILL-14' 5 || fail "the filler rows did not show"
@@ -472,7 +491,7 @@ until_true 'shows SUITE-LATE-3' 5 || fail "the pill did not bring the last row o
 exists 'label="3 new"' && fail "the pill stays after the tap"
 echo "ok: '3 new' showed, and the tap brought SUITE-LATE-3 on screen"
 
-echo "== 4  the Header icon switches to the Terminal View and back"
+echo "== 5  the Header icon switches to the Terminal View and back"
 drag 200 250 0 500 400
 snap; BEFORE=$(texts | grep -c "SUITE-" || true); FIRST_SEEN=$(texts | grep "SUITE-" | head -1)
 trace_start switch 14
@@ -489,7 +508,7 @@ snap
 [ "$(texts | grep "SUITE-" | head -1)" = "$FIRST_SEEN" ] || fail "the chat is not at the same place: '$FIRST_SEEN' was first, now '$(texts | grep "SUITE-" | head -1)'"
 echo "ok: the Terminal View at once, and the chat back at the same place"
 
-echo "== 5  the Options toggle and the Grip action switch the view"
+echo "== 6  the Options toggle and the Grip action switch the view"
 agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Chat View"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Chat View toggle"
 agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -500,24 +519,6 @@ slide_to_slot 120
 until_true 'exists "id=\"chat-view\""' 5 || fail "the Grip action did not switch back to the Chat View"
 exists 'label="Terminal View"' || fail "the Header does not offer the Terminal View after the Grip action"
 echo "ok: the Options toggle went to the Terminal View, and the Grip action came back"
-
-echo "== 6  Pane Swipe and the held Pane's Status"
-until_true 'snap && texts | grep -q "working · "' 5 || fail "Pane A does not show working before the swipe"
-drag 320 400 -220 0
-until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
-until_true '! exists "id=\"chat-view\"" && exists "role=\"text-view\" editable=true"' 5 || fail "Pane B shows a Chat View"
-exists 'id="chat-view"' && fail "Pane B shows a Chat View"
-exists 'label="Terminal View"' && fail "Pane B has a view icon"
-exists 'label="Chat View"' && fail "Pane B has a view icon"
-append_line assistant "SUITE-DONE-WHILE-AWAY" 2400
-tmux set -p -t "$PANE_A" @muxify_agent_status done
-drag 80 400 220 0
-until_true '[ "$(window_now)" = "0 1" ]' 5 || fail "a swipe right did not reach Pane A: $(window_now)"
-until_true 'exists "id=\"chat-view\""' 5 || fail "Pane A does not show its Chat View"
-exists 'label="Terminal View"' || fail "Pane A's Header has no Terminal View icon"
-until_true 'snap && texts | grep -Eq "done · 4[0-9] min( ago)?$"' 10 || fail "Pane A does not date its done Status from the Transcript"
-tmux set -p -t "$PANE_A" @muxify_agent_status working
-echo "ok: Pane B has no view icon, and Pane A shows when the turn ended while the phone was away"
 
 echo "== 7  the docked Composer"
 OUT="$MUXIFY_E2E_ROOT/pane-a.out"
