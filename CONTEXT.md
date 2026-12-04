@@ -1425,8 +1425,8 @@ is the Status.
 
 On iOS, a long press or double tap on Entry text selects a word in place.
 The system handles change the range, and Copy in the system menu copies it.
-Each range stays in one block of text. A tap on a markdown link opens it
-(ADR 0052).
+Each range stays in one block of text. A tap outside the range clears it.
+A tap on a markdown link opens it (ADR 0052).
 
 The Host sends the last 200 Entries when the Chat View opens. A scroll to the
 oldest row asks the Host for the 200 before it, with a progress line at the top,

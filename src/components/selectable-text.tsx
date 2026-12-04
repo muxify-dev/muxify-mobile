@@ -13,6 +13,7 @@ export function SelectableText({ style, children, onSelectionChange, ...props }:
   return (
     <TextInput
       {...props}
+      nativeID="muxify-chat-text"
       multiline
       editable={false}
       scrollEnabled={false}

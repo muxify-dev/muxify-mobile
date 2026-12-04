@@ -660,6 +660,10 @@ PY
 }
 until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open"
 exists 'label="Select Text"' && fail "the old text selection action sheet opened"
+agent-device press "$((word_x + 48))" "$word_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the other word"
+until_true '[ -z "$(native_copy_point)" ]' 5 || fail "the other word did not clear the selection"
+agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not select the word again"
+until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open again"
 read -r copy_x copy_y <<<"$(native_copy_point)"
 printf "before Copy" | xcrun simctl pbcopy "$DEVICE" || fail "the simulator pasteboard is not available"
 agent-device press "$copy_x" "$copy_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press system Copy"

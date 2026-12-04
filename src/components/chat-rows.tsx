@@ -226,11 +226,9 @@ function CommandOutput({ row, open, actions, palette }: RowStyle & { row: Extrac
         style={[styles.mono, styles.outputText, { color: palette.dim }]}
         onPressIn={canToggle ? onPressIn : undefined}
         onPress={canToggle ? onPress : undefined}
-        onSelectionChange={canToggle ? ({ nativeEvent: { selection } }) => {
-          if (selection.start !== selection.end) {
-            pressSince.current = null;
-            clearTap();
-          }
+        onSelectionChange={canToggle ? () => {
+          pressSince.current = null;
+          clearTap();
         } : undefined}
         onAccessibilityTap={canToggle ? toggle : undefined}
         accessibilityRole={canToggle ? 'button' : undefined}

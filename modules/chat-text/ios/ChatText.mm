@@ -5,6 +5,66 @@
 using facebook::react::SharedTouchEventEmitter;
 using facebook::react::TouchEventEmitter;
 
+static NSString *const ChatTextNativeID = @"muxify-chat-text";
+
+@interface ChatTextSelectionTap : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) RCTTextInputComponentView *component;
+@end
+
+@implementation ChatTextSelectionTap
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch
+{
+  if (![self.component.nativeId isEqualToString:ChatTextNativeID]) {
+    return NO;
+  }
+  UITextView *view = (UITextView *)gesture.view;
+  UITextRange *selection = view.selectedTextRange;
+  if (selection == nil || selection.isEmpty) {
+    return NO;
+  }
+  CGPoint point = [touch locationInView:view.textInputView ?: view];
+  for (UITextSelectionRect *rect in [view selectionRectsForRange:selection]) {
+    if (CGRectContainsPoint(rect.rect, point)) {
+      return NO;
+    }
+  }
+  return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other
+{
+  return YES;
+}
+
+- (void)clearSelection:(UITapGestureRecognizer *)gesture
+{
+  UITextView *view = (UITextView *)gesture.view;
+  if (view.selectedRange.length != 0) {
+    view.selectedRange = NSMakeRange(view.selectedRange.location, 0);
+  }
+}
+
+@end
+
+static void AddSelectionTap(RCTTextInputComponentView *component, UITextView *view)
+{
+  static char selectionTapKey;
+  if (![component.nativeId isEqualToString:ChatTextNativeID] || objc_getAssociatedObject(view, &selectionTapKey)) {
+    return;
+  }
+  ChatTextSelectionTap *selectionTap = [ChatTextSelectionTap new];
+  selectionTap.component = component;
+  UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:selectionTap
+                                                                      action:@selector(clearSelection:)];
+  tap.delegate = selectionTap;
+  tap.cancelsTouchesInView = NO;
+  tap.delaysTouchesEnded = NO;
+  [view addGestureRecognizer:tap];
+  objc_setAssociatedObject(view, &selectionTapKey, selectionTap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 @implementation RCTTextInputComponentView (MuxifyChatText)
 
 + (void)load
@@ -27,6 +87,7 @@ using facebook::react::TouchEventEmitter;
     return [super touchEventEmitterAtPoint:point];
   }
 
+  AddSelectionTap(self, textView);
   CGPoint textPoint = [self convertPoint:point toView:textView.textInputView ?: textView];
   UITextRange *range = [textView characterRangeAtPoint:textPoint];
   if (range == nil || !CGRectContainsPoint([textView firstRectForRange:range], textPoint)) {
