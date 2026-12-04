@@ -126,6 +126,26 @@ it('takes the keyboard back after a Send from the docked Composer', async () => 
   expect(typed()).toBe('');
 });
 
+it('sends the docked Draft on a hardware ↩, and nothing for an empty or blank one', async () => {
+  await mount(panel({ docked: true }));
+  expect(field().props.enterSends).toBe(true);
+
+  await act(async () => { field().props.onSubmit(); });
+  await type('  \n ');
+  await act(async () => { field().props.onSubmit(); });
+  expect(deliver).not.toHaveBeenCalled();
+
+  await type('hello');
+  await act(async () => { field().props.onSubmit(); });
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect(deliver.mock.calls[0]![0]).toContain('hello');
+});
+
+it('keeps ↩ a new line in the Terminal View\'s Composer', async () => {
+  await mount(panel());
+  expect(field().props.enterSends).toBeFalsy();
+});
+
 it('draws the docked Composer as a message bar, with Send only when there is something to send', async () => {
   await mount(panel({ docked: true }));
 

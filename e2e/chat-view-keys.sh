@@ -1,7 +1,9 @@
 #!/bin/bash
 #
 # From a hardware keyboard: ⇧⌘C switches the Chat View and the Terminal View,
-# and a printable key in the Chat View types into its docked Composer. Topic
+# a printable key in the Chat View types into its docked Composer, and there ↩
+# sends while ⇧↩ and ⌥↩ make a new line, and ↩ that confirms an input method
+# sends nothing. Topic
 # Ship is seeded as in e2e/chat-view.sh. It runs on the iPad or the iPhone
 # simulator.
 #
@@ -47,15 +49,32 @@ xcodebuild build-for-testing -project "$PROJECT/AgentDeviceRunner.xcodeproj" -sc
   -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" > "$LOGS/build.log" 2>&1 \
   || { grep -E "error:" "$LOGS/build.log" | head -20; exit 1; }
 
-echo "Pressing ⇧⌘C, then printable keys"
-if xcodebuild test-without-building -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" \
-  -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests > "$LOGS/test.log" 2>&1; then
-  echo "PASS: ⇧⌘C switched to the Terminal View and back, and keys typed into the docked Composer"
-else
-  grep -E "error|failed|XCTAssert|crashed" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
-  KEPT="${MUXIFY_E2E_KEEP:-${TMPDIR:-/tmp}}/muxify-chat-view-keys-test.log"
-  cp "$LOGS/test.log" "$KEPT" && echo "The whole test log: $KEPT"
-  echo "FAIL: see the lines above"
-  exit 1
-fi
+# Runs the tests named by the xcodebuild options in "$@", and stops the suite with their failures.
+run_tests() {
+  if ! xcodebuild test-without-building -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
+    -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "$@" > "$LOGS/test.log" 2>&1; then
+    grep -E "error|failed|XCTAssert|crashed" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
+    KEPT="${MUXIFY_E2E_KEEP:-${TMPDIR:-/tmp}}/muxify-chat-view-keys-test.log"
+    cp "$LOGS/test.log" "$KEPT" && echo "The whole test log: $KEPT"
+    echo "FAIL: see the lines above"
+    exit 1
+  fi
+}
+
+echo "Pressing ⇧⌘C, printable keys, ↩, ⇧↩ and ⌥↩"
+run_tests -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests \
+  -skip-testing AgentDeviceRunnerUITests/ChatViewKeysTests/testEnterConfirmsTheInputMethod
+echo "PASS: ⇧⌘C switched the views, keys typed into the docked Composer, ↩ sent, ⇧↩ and ⌥↩ made new lines, ↩ sent no blank Draft"
+
+# The simulator's keyboards are the user's: they come back when the suite ends, also when it fails.
+keyboards() { xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults "$1" -g AppleKeyboards "${@:2}"; }
+SAVED_KEYBOARDS="$LOGS/keyboards.plist"
+keyboards read > "$SAVED_KEYBOARDS" 2>/dev/null || rm -f "$SAVED_KEYBOARDS"
+restore_keyboards() {
+  if [ -f "$SAVED_KEYBOARDS" ]; then keyboards write "$(cat "$SAVED_KEYBOARDS")"; else keyboards delete 2>/dev/null || true; fi
+}
+trap restore_keyboards EXIT
+keyboards write -array "ja_JP-Romaji@sw=QWERTY-Japanese;hw=Automatic"
+echo "Composing with the Japanese Romaji input method, then ↩"
+run_tests -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests/testEnterConfirmsTheInputMethod
+echo "PASS: ↩ confirmed the input method's text and sent nothing; the next ↩ sent"

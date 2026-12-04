@@ -174,6 +174,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       tintColor={palette.controlAccent}
       {...(docked ? {
         placeholder: 'Message',
+        enterSends: true,
         maxLines: DOCKED_MAX_LINES,
         cornerButton: ROUND + 2 * ROUND_MARGIN,
         onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => setInputHeight(nativeEvent.height),
