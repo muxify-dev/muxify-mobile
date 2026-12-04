@@ -207,30 +207,6 @@ export function threadActivityLine(row: ThreadRow): ToolGroupLine | null {
   return activity.now === null ? { title: used, detail: '' } : { title: `${used}, now using ${activity.now.tool}`, detail: activity.now.summary };
 }
 
-/**
- * The Entry that a long press on a row copies or opens for text selection:
- * the row's text for a bubble, a command, an output or a notice; the result
- * of a tool row, or its call while it runs. None for a Tool group, a Marker
- * and a Pending Message, which hold no text of their own.
- */
-export function selectableEntry(row: ChatRow): Entry | null {
-  switch (row.kind) {
-    case 'user':
-    case 'assistant':
-    case 'command':
-    case 'commandOutput':
-    case 'notice':
-      return row.entry;
-    case 'tool':
-    case 'thread':
-      return row.result ?? row.call;
-    case 'toolGroup':
-    case 'marker':
-    case 'pending':
-      return null;
-  }
-}
-
 /** The notice row's trailing words: "33 tools · 9 min", whatever the usage says. */
 export function noticeUsage(notice: EntryNotice): string {
   const parts: string[] = [];

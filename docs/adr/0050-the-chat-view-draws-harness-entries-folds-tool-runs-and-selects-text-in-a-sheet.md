@@ -1,5 +1,7 @@
 # The Chat View draws Harness Entries, folds a run of tool calls into one row, and selects text in a sheet
 
+[ADR 0052](0052-the-chat-view-selects-text-in-place.md) replaces this decision for iOS text selection.
+
 Decided on 2026-12-01, in Gleb's answers D1 to D4 and D6 of the Chat View display fixes. The desktop app draws the same rows and uses the same wire shape. It adds to [ADR 0046](0046-the-chat-view-docks-the-composer.md) and changes one rule of [ADR 0048](0048-the-chat-view-shows-a-sent-message-at-once.md): a `command` Entry also opens a turn.
 
 Before this, the Chat View drew Claude Code's own records as user bubbles with raw XML in them (`<task-notification>…`, `<command-name>…`, `<local-command-stdout>…`). An output record opened a turn, so it took a Pending Message. A turn with seven tool calls took seven rows. A long press on text copied one block, with no range handles.

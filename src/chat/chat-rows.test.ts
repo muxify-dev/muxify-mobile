@@ -1,6 +1,6 @@
 import type { Entry, MarkerKind } from './conversation';
 import {
-  adapterFailureText, chatRows, flattenGroups, selectableEntry, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
+  adapterFailureText, chatRows, flattenGroups, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
   runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, type ChatRow,
 } from './chat-rows';
 
@@ -251,20 +251,6 @@ describe('the Tool group', () => {
       .toEqual({ title: 'Used 2 tools, now using Bash', detail: 'Bash 3' });
     const one = rowsOf([...tool(1, 'Read'), ...tool(3, 'Bash', false)]).grouped[0] as Extract<ChatRow, { kind: 'toolGroup' }>;
     expect(toolGroupLine(one.members).title).toBe('Used 1 tool, now using Bash');
-  });
-});
-
-describe('what a long press on a row selects', () => {
-  it('is the row text, the result of a tool row or its call while it runs, and nothing for a group, Marker or Pending Message', () => {
-    const rows = chatRows({
-      entries: [
-        entry(0, { role: 'user' }), entry(1, { role: 'tool_call', call: 'a' }), entry(2, { role: 'tool_result', call: 'a' }),
-        entry(3, { role: 'tool_call', call: 'b' }), entry(4, { role: 'command', text: '/x' }),
-      ],
-      markers: [marker(1, 'resumed')],
-    }, [{ id: 'p', text: 'hi', conversation: 'c', from: 5, sent: false, index: null }]);
-    expect(rows.map((row) => selectableEntry(row)?.index ?? null)).toEqual([0, null, 2, 3, 4, null]);
-    expect(selectableEntry(groupToolRows(rows)[2])).toBeNull();
   });
 });
 
