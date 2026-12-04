@@ -1152,7 +1152,8 @@ The place to prepare a message for a Pane before sending it: multiline text,
 images pasted or chosen from Photos, and files chosen from Files. In the
 Terminal View it is opened from Compose at the top of the Options menu, which
 reads Close composer while it is up. In the Chat View it is docked at the
-bottom, always there, and takes the keyboard when the user taps it (ADR 0046).
+bottom, always there, and takes the keyboard by the same rule as the Pane's
+Surface: when the user wants it up, or a physical keyboard is in use (ADR 0046).
 Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
 Paste, a field that grows to five lines, and a round Send that shows when there
 is something to send. From a hardware keyboard, ↩ in the docked field is Send
@@ -1247,7 +1248,8 @@ _Avoid_: connected (which is one phase of the Attach), input enabled, ready
 Whether the user wants the system keyboard up: `up` or `down`. The Attach holds
 it, so it stays through a split, a Pane change, a Composer, a sheet, and a trip
 to the Host Screen and back. Only a user act changes it: the Keyboard key, a tap
-on the Pane, a physical keyboard that stops being in use (the Attach does this
+on the Pane, a tap on the docked Composer that raises the keyboard, a dismiss of
+it (the hide key, a drag down), Compose in the Chat View, a physical keyboard that stops being in use (the Attach does this
 once, while Typing is open and a Terminal Screen is in focus: the Attach cannot
 see a Composer or a sheet; and only for a keyboard that a key press
 confirmed, not one that only iOS reported), and a Pane that the phone makes (a split, a New Window, a Session made on the
@@ -1257,8 +1259,11 @@ into the keyboard: only the active Pane's Surface holds it, and only while
 Typing is open. A physical keyboard in use always wants the active Pane. The Composer,
 a Selection, a sheet, the Edge Drawer, and another screen hold input
 themselves, and the rule touches nothing while they do. In the Chat View the
-docked Composer is the active Pane's input, so a physical keyboard types into
-it, and the software keyboard comes up only from a tap on it. A key from any other
+docked Composer is the active Pane's input, so the same rule gives the keyboard
+to it instead of the Surface: a physical keyboard types into it, and the
+software keyboard comes up in it while the intent is `up`. The app's own focus
+and blur of the Composer (the lock during a Send, focus after a Send or a
+picker) never change the intent. A key from any other
 Surface goes to the active Pane. See ADR 0039 and ADR 0046.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 
@@ -1471,9 +1476,10 @@ the Agent's Chat Adapter takes it. While the Agent works, the round button of th
 empty field is Stop, which sends Esc into the Pane. The sent text shows
 at once as a Pending Message, and as a user bubble when the Agent writes it to
 its Transcript (ADR 0048). No Surface holds the
-keyboard and the Key Row hides; the keyboard comes up from a tap on the
-Composer, and a hardware key without ⌘ types into it. The Keyboard Intent
-stays, so the Terminal View brings the keyboard back. A horizontal drag is the
+keyboard and the Key Row hides; the docked Composer takes the
+keyboard when the Keyboard Intent is `up`, and a hardware key without ⌘ types
+into it. The switch between the views keeps the keyboard and moves it between
+the Pane and the Composer (ADR 0046). A horizontal drag is the
 Pane Swipe, with the Surface's thresholds. The Surfaces and the attach stay
 mounted under it, so the switch back is at once. The Cover draws over it as over
 the Surfaces.

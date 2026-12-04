@@ -40,7 +40,7 @@ public class ComposerInputModule: Module {
     }.runOnQueue(.main)
 
     View(ComposerInputView.self) {
-      Events("onTextChange", "onImagePaste", "onContentHeight", "onSubmit")
+      Events("onTextChange", "onImagePaste", "onContentHeight", "onSubmit", "onKeyboardUser")
       Prop("value") { (view: ComposerInputView, value: ComposerText) in
         if value.eventCount >= view.eventCount && view.input.text != value.text && view.input.markedTextRange == nil {
           view.input.text = value.text
@@ -66,8 +66,8 @@ public class ComposerInputModule: Module {
       }
       Prop("textColor") { (view: ComposerInputView, color: UIColor) in view.input.textColor = color }
       Prop("tintColor") { (view: ComposerInputView, color: UIColor) in view.input.tintColor = color }
-      AsyncFunction("focus") { (view: ComposerInputView) in view.input.becomeFirstResponder() }
-      AsyncFunction("blur") { (view: ComposerInputView) in view.input.resignFirstResponder() }
+      AsyncFunction("focus") { (view: ComposerInputView) in view.takeKeys() }
+      AsyncFunction("blur") { (view: ComposerInputView) in view.giveUpKeys() }
       AsyncFunction("paste") { (view: ComposerInputView) in view.input.paste(nil) }
     }
   }
@@ -150,6 +150,7 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   let onImagePaste = EventDispatcher()
   let onContentHeight = EventDispatcher()
   let onSubmit = EventDispatcher()
+  let onKeyboardUser = EventDispatcher()
   /// Shown in the empty field. UITextView has no placeholder of its own.
   let placeholder = UILabel()
   /// When above 0, the field reports the height its text needs, up to this many lines; the text scrolls past them.
@@ -158,6 +159,58 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   private var reportedHeight: CGFloat = 0
   /// The field had the keys when a send locked it, so it takes them back when the send ends.
   private var keysBeforeLock = false
+  /// More than 0 while the app itself moves the keys (focus, blur, the lock of a send).
+  private var driving = 0
+  /// The field is going off the screen, which takes its keys away: not the user's doing.
+  private var leaving = false
+  /// The app asked for the keys before the field was on a window.
+  private var keysWhenOnWindow = false
+
+  /// Runs a change of the keys that the app asked for, so the field does not report it as the user's.
+  func drive<T>(_ change: () -> T) -> T {
+    driving += 1
+    defer { driving -= 1 }
+    return change()
+  }
+
+  /// The app asks for the keys. A field that has just mounted may not be on a window yet, so it takes them when it is.
+  func takeKeys() -> Bool {
+    guard window != nil else {
+      keysWhenOnWindow = true
+      return false
+    }
+    keysWhenOnWindow = false
+    let taken = drive { input.becomeFirstResponder() }
+    if !taken {
+      // The window can be in the middle of a layout or a change of its first responder: once more, after it.
+      DispatchQueue.main.async { [weak self] in _ = self?.drive { self?.input.becomeFirstResponder() } }
+    }
+    return taken
+  }
+
+  func giveUpKeys() -> Bool {
+    keysWhenOnWindow = false
+    return drive { input.resignFirstResponder() }
+  }
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    if newWindow == nil { leaving = true }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    leaving = window == nil
+    if window != nil && keysWhenOnWindow { _ = takeKeys() }
+  }
+
+  /// Tells JS that the user, not the app, put the keyboard up or took it down.
+  private func userMovedKeys(_ focused: Bool) {
+    if driving == 0 && !leaving { onKeyboardUser(["focused": focused]) }
+  }
+
+  func textViewDidBeginEditing(_ textView: UITextView) { userMovedKeys(true) }
+  func textViewDidEndEditing(_ textView: UITextView) { userMovedKeys(false) }
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -193,10 +246,12 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   /// A send locks the field. The user stays in the field, so the next message is typed at once.
   func setEditable(_ editable: Bool) {
     if !editable && input.isFirstResponder { keysBeforeLock = true }
-    input.isEditable = editable
-    if editable && keysBeforeLock {
-      keysBeforeLock = false
-      input.becomeFirstResponder()
+    drive {
+      input.isEditable = editable
+      if editable && keysBeforeLock {
+        keysBeforeLock = false
+        input.becomeFirstResponder()
+      }
     }
   }
 

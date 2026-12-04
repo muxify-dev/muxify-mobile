@@ -2,13 +2,14 @@
 
 The Chat View shows an Agent Pane's conversation as rows in the Surface's place. The user switches between the Chat View and the Terminal View, types into the docked Composer and presses Send, and answers Approval cards. An Agent can bring its own Chat Adapter. The Status row counts the sub-agents that work.
 
-Suites: `chat-view` `chat-stop` `chat-view-keys` `chat-approvals` `chat-adapter` `sub-agents` `jest:conversation-feed` `jest:composer`
+Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-approvals` `chat-adapter` `sub-agents` `jest:conversation-feed` `jest:composer`
 Guards: `src/chat/*` `src/composer/*` `src/components/chat-*.tsx` `src/components/approval-*.tsx` `src/components/answer-text-sheet.tsx` `src/components/sub-agents-sheet.tsx` `src/components/whole-entry-sheet.tsx` `src/app/chat-thread.tsx` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-send-off.ts` `src/hooks/use-stop.ts` `src/ssh/conversation-feed.ts` `src/lib/chat-view-option.ts` `src/navigation/chat-thread-route.ts` `modules/composer-input/*`
 
 ## Sub-features
 
 - `chat-view` shows the rows and sends text from the Composer (`chat-view`).
 - `chat-stop` shows Stop in the docked Composer while the Agent works, and sends Esc into the Pane (`chat-stop`).
+- `chat-composer-focus` shows the docked Composer taking the keyboard by the Pane's rule, and the intent following taps and dismisses (`chat-composer-focus`).
 - `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`).
 - `approvals` shows Claude Code and Codex Approvals as cards and answers the hook (`chat-approvals`).
 - `adapter` shows an Agent that brings its own Chat Adapter (`chat-adapter`).

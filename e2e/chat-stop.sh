@@ -77,7 +77,10 @@ echo "== 1  Stop is the round button of the empty field"
 show "$STOP" || fail "no Stop button while the Status is working"
 exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 # The debug build's warning toast covers the bar at the bottom.
-agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+# Over the keyboard it would tap a key: the keyboard is up when a physical keyboard is in use.
+# absence: the keyboard takes about a second to come up, and no later step waits for it
+sleep 3
+exists 'label="space"' || agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device fill 'id="composer-input"' "hello" --delay-ms 80 "${DEVICE_ARGS[@]}" || fail "could not type into the docked Composer"
 show 'role="button" label="Send"' 10000 || fail "no Send once the field has text"
 wait_until 10 "Stop to go while the field has text" gone "$STOP" || fail "Stop shows beside Send"

@@ -187,6 +187,17 @@ it('shows Stopping… off while a Stop request waits, and no Stop when it is not
   expect(byLabel('Stopping…')).toHaveLength(0);
 });
 
+it('passes the keyboard that the user put up or took down in the docked field, and nothing when no screen asks', async () => {
+  const onKeyboardUser = jest.fn();
+  await mount(panel({ docked: true, onKeyboardUser }));
+  act(() => { field().props.onKeyboardUser({ nativeEvent: { focused: true } }); });
+  act(() => { field().props.onKeyboardUser({ nativeEvent: { focused: false } }); });
+  expect(onKeyboardUser.mock.calls).toEqual([[true], [false]]);
+
+  await act(async () => { renderer.update(panel({ docked: true })); });
+  expect(field().props.onKeyboardUser).toBeUndefined();
+});
+
 it('adds from the ＋ menu of the docked Composer: Paste into the field, and Photos as Attachments', async () => {
   const { stageFile } = jest.requireMock<{ stageFile: jest.Mock }>('./staging');
   stageFile.mockResolvedValue({ id: 'f1', uri: 'file:///staged/photo.jpg', name: 'photo.jpg', size: 1, image: true, dispose() {} });

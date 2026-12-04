@@ -47,9 +47,9 @@ export function physicalKeyboardLeft(before: KeyboardSnapshot, after: KeyboardSn
 export type KeyboardTarget =
   /** This Pane's Surface holds it. No other Surface does. */
   | { readonly kind: 'pane'; readonly paneId: string }
-  /** No Surface of the Terminal Screen holds it. */
+  /** No Surface of the Terminal Screen holds it, and the docked Composer is not asked to. */
   | { readonly kind: 'none' }
-  /** The Composer docked in the Chat View holds it: the Chat View's way into the active Pane. */
+  /** The Composer docked in the Chat View holds it: the Chat View's way into the active Pane. It takes the keyboard by the same rule as the Pane's Surface. */
   | { readonly kind: 'composer' }
   /** The Composer, a Selection, a sheet, the Edge Drawer or another screen has input: nothing here touches the keyboard. */
   | { readonly kind: 'elsewhere' };
@@ -98,9 +98,9 @@ export interface KeyboardPlan {
  * wants it up and keys reach that Pane. A physical keyboard in use always
  * wants the active Pane: its Surface takes first responder without raising
  * anything. In the Chat View the Pane takes input through the docked
- * Composer, so the physical keyboard goes there, and the software keyboard
- * comes up there only when the user taps the Composer. `unknown` is not
- * "in use". A Pane's first paint is not a fact
+ * Composer, so the same rule gives the keyboard to the Composer instead of
+ * the Pane's Surface: a physical keyboard, or a software keyboard the user
+ * wants up. `unknown` is not "in use". A Pane's first paint is not a fact
  * here, because before it tmux already takes keys (see Typing), and the new
  * Pane of a split must take the keyboard from the old one at once.
  *
@@ -131,10 +131,22 @@ export function keyboardPlan(snapshot: KeyboardSnapshot, intent: KeyboardIntent,
 
 function targetFor(snapshot: KeyboardSnapshot, intent: KeyboardIntent, screen: KeyboardScreen): KeyboardTarget {
   if (screen.inputElsewhere) return { kind: 'elsewhere' };
-  if (screen.chatShown) return snapshot.physical === 'inUse' ? { kind: 'composer' } : { kind: 'elsewhere' };
-  if (!screen.typingOpen || screen.activePaneId === null) return { kind: 'none' };
   const wanted = snapshot.physical === 'inUse' || intent === 'up';
+  if (screen.chatShown) return wanted ? { kind: 'composer' } : { kind: 'none' };
+  if (!screen.typingOpen || screen.activePaneId === null) return { kind: 'none' };
   return wanted ? { kind: 'pane', paneId: screen.activePaneId } : { kind: 'none' };
+}
+
+/**
+ * What the user wants after the native Composer says that the user, not the
+ * app, put the keyboard up (`focused`) or took it down: a tap on the field, the
+ * hide key, a drag down. Null when something else has input (a sheet, the Edge
+ * Drawer, a Selection, another screen): the system moves the keyboard then, and
+ * that is not a wish. The app's own focus and blur never come here.
+ */
+export function intentFromComposer(focused: boolean, inputElsewhere: boolean): KeyboardIntent | null {
+  if (inputElsewhere) return null;
+  return focused ? 'up' : 'down';
 }
 
 export function sameKeyboardTarget(a: KeyboardTarget, b: KeyboardTarget): boolean {

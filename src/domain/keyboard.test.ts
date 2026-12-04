@@ -1,4 +1,5 @@
 import {
+  intentFromComposer,
   keyboardPlan,
   physicalKeyboardLeft,
   sameKeyboardTarget,
@@ -43,7 +44,11 @@ describe('keyboardPlan: the focus target', () => {
     ['input elsewhere wins over a physical keyboard', { physical: 'inUse' }, 'up', { inputElsewhere: true }, { kind: 'elsewhere' }],
     ['in the Chat View a physical keyboard in use types into the docked Composer', { physical: 'inUse' }, 'down', { chatShown: true }, { kind: 'composer' }],
     ['the docked Composer takes the physical keyboard while Typing waits', { physical: 'inUse' }, 'up', { chatShown: true, typingOpen: false }, { kind: 'composer' }],
-    ['in the Chat View the software keyboard comes only from a tap on the Composer', {}, 'up', { chatShown: true }, { kind: 'elsewhere' }],
+    ['in the Chat View a keyboard the user wants up goes to the docked Composer', {}, 'up', { chatShown: true }, { kind: 'composer' }],
+    ['in the Chat View a keyboard the user wants down is held by nothing', {}, 'down', { chatShown: true }, { kind: 'none' }],
+    ['the docked Composer takes a wanted keyboard while Typing waits, as for a physical one', {}, 'up', { chatShown: true, typingOpen: false }, { kind: 'composer' }],
+    ['an unknown physical keyboard does not stop the Composer from taking a keyboard wanted up', { physical: 'unknown' }, 'up', { chatShown: true }, { kind: 'composer' }],
+    ['a sheet, a Selection or the Edge Drawer over the Chat View wins over a keyboard wanted up', {}, 'up', { chatShown: true, inputElsewhere: true }, { kind: 'elsewhere' }],
     ['a sheet over the Chat View keeps the physical keyboard', { physical: 'inUse' }, 'up', { chatShown: true, inputElsewhere: true }, { kind: 'elsewhere' }],
   ])('%s', (_, snap, intent, over, target) => {
     expect(plan(snap, intent, over).target).toEqual(target);
@@ -134,5 +139,17 @@ describe('sameKeyboardTarget', () => {
     expect(sameKeyboardTarget({ kind: 'pane', paneId: '%1' }, { kind: 'pane', paneId: '%2' })).toBe(false);
     expect(sameKeyboardTarget({ kind: 'none' }, { kind: 'elsewhere' })).toBe(false);
     expect(sameKeyboardTarget({ kind: 'none' }, { kind: 'none' })).toBe(true);
+  });
+});
+
+describe('intentFromComposer', () => {
+  it('turns a user tap into up and a user dismiss into down', () => {
+    expect(intentFromComposer(true, false)).toBe('up');
+    expect(intentFromComposer(false, false)).toBe('down');
+  });
+
+  it('says nothing while something else has input: the system moved the keyboard, not the user', () => {
+    expect(intentFromComposer(true, true)).toBeNull();
+    expect(intentFromComposer(false, true)).toBeNull();
   });
 });

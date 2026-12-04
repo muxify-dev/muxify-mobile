@@ -23,6 +23,12 @@ export interface ComposerInputProps extends ViewProps {
   /** The side of a button over the field's bottom trailing corner: the text and the scroll indicator keep clear of it. */
   cornerButton?: number;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
+  /**
+   * The user put the keyboard up in this field (a tap) or took it down (the hide
+   * key, a drag down). Never for the app's own `focus`, `blur` or the lock of a
+   * Send, nor when the field leaves the screen.
+   */
+  onKeyboardUser?(event: NativeSyntheticEvent<{ focused: boolean }>): void;
   onImagePaste(event: NativeSyntheticEvent<{ id: string }>): void;
   /** ↩ from a hardware keyboard calls onSubmit, and ⇧↩ or ⌥↩ makes a new line. Off, only ⌘↩ calls it. */
   enterSends?: boolean;

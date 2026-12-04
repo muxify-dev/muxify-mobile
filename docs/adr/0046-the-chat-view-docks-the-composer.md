@@ -25,3 +25,12 @@ The first build of the Chat View was read only. To answer the Agent, the user sw
 - The held-keys card does not show while the Composer shows: the Composer shows its Pane's held keys, as it did in the Terminal View.
 - Issues 04 and 05 extend `sendOffReason` when they add the Approval cards. They keep the rule in that one place.
 - The Send-off rule applies to the docked Composer only. In the Terminal View the user sees the dialog, and the Composer there works as before.
+
+## Amendment, 2026-12-04: the docked Composer takes the keyboard by the Pane's rule
+
+The decision that "the keyboard comes from a tap" is changed. In the Terminal View, the Pane's Surface takes the keyboard when the Keyboard Intent is `up` or a physical keyboard is in use ([ADR 0043](0043-one-keyboard-snapshot-and-one-rule.md)). The Chat View now follows the same rule, with the docked Composer in the place of the Surface.
+
+- **`targetFor` in `src/domain/keyboard.ts`** returns `composer` in the Chat View when the intent is `up` or a physical keyboard is in use, and `none` when neither is. A sheet, a Selection, the Edge Drawer or an answer sheet still gives `elsewhere`, and the plan gives the keyboard back to the Composer when it closes.
+- **A switch between the Terminal View and the Chat View keeps the keyboard.** The keyboard moves between the Pane and the Composer. A Chat View that opens with the intent `up` has the cursor in the Composer.
+- **The Keyboard Intent follows the user's acts on the docked Composer.** The native field says when the user put the keyboard up (a tap) or took it down (the hide key, a drag down) with `onKeyboardUser`. It does not say it for the app's own focus and blur: the lock during a Send, the focus after a Send or a picker, and the focus that the plan asks for. The Keyboard item and Compose in the Chat View set the intent as well. A change of the keyboard while something else has input is the system's, so it is not a wish and the intent stays.
+- **Not changed:** a hardware keyboard types into the Composer, as before, and the Terminal View's Composer, opened from Options, takes the keyboard when it opens.

@@ -43,7 +43,7 @@ const ROUND_MARGIN = 4;
  * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
  * the Attachments, a growing field, and a round Send.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -55,9 +55,10 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   appearance: 'light' | 'dark';
   inputRef: RefObject<ComposerInputRef | null>;
   /**
-   * Under the Chat View rather than opened from Options. It takes the keyboard
-   * only when the user taps it, or back after a Send, where the open Composer
-   * takes it at once.
+   * Under the Chat View rather than opened from Options. The screen gives it
+   * the keyboard by the Pane's rule (a keyboard wanted up, or a physical one),
+   * and it takes the keyboard back after a Send, where the open Composer takes
+   * it at once.
    */
   docked?: boolean;
   /** Why Send is off now, or null. The Draft stays as it is. A tap on its line can take the user to the answer. */
@@ -69,6 +70,8 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
    * `button` null: Stop is not on offer.
    */
   stop?: { button: StopButton; onStop(): void } | null;
+  /** The user put the keyboard up in the docked field or took it down. Not said while a picker or a preview of this panel covers the field. */
+  onKeyboardUser?(up: boolean): void;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -189,6 +192,10 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         setEventCount(nativeEvent.eventCount);
         composer.edit(paneId, nativeEvent.text);
       }}
+      onKeyboardUser={onKeyboardUser ? ({ nativeEvent }) => {
+        // A picker or the preview takes the keyboard away itself: that is not the user's wish.
+        if (!picking && !preview) onKeyboardUser(nativeEvent.focused);
+      } : undefined}
       onSubmit={() => { if (ready) void composer.send(paneId, conversation); }}
       onImagePaste={({ nativeEvent: { id } }) => {
         composer.add(paneId, 'Pasted image', async () => {
