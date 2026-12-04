@@ -23,10 +23,11 @@
 #   because the sandbox is a Host the app has never seen. Its Host Screen
 #   starts on the Sessions tab, where Session 0 is. A suite about Topic cards
 #   takes hostScreenTabs out of the settings, which gives the Board tab.
-#   The sshd takes the keys in your ~/.ssh/authorized_keys. With
-#   MUXIFY_E2E_AUTHORIZED_KEY, the path of a public key such as the one of
-#   the app's Dev Host identity, it takes that key too, and the identity logs
-#   in as you for the run.
+#   The sshd takes the keys in your ~/.ssh/authorized_keys, and the app's
+#   Dev Host Identity, whose public key e2e/lib/app-identity.sh reads from
+#   .env.local: the Identity logs in as you for the run. With
+#   MUXIFY_E2E_AUTHORIZED_KEY, the path of a public key, it takes that key in
+#   place of the Identity's.
 #
 # The app's `muxify` over SSH is a stub, first on the sshd's PATH and on the
 # command's. It gives every command to the real CLI except `browser`, which would talk to the
@@ -150,8 +151,11 @@ mkdir -p "$ROOT/state" "$ROOT/saved" "$ROOT/home"
 ssh-keygen -q -t ed25519 -N '' -f "$ROOT/host_key" || exit 1
 if [ -n "${MUXIFY_E2E_AUTHORIZED_KEY:-}" ]; then
   cp "$MUXIFY_E2E_AUTHORIZED_KEY" "$ROOT/authorized_keys" || exit 1
-  chmod 600 "$ROOT/authorized_keys"
+else
+  . "$(dirname "$0")/lib/app-identity.sh"
+  app_identity_pub >"$ROOT/authorized_keys"
 fi
+chmod 600 "$ROOT/authorized_keys"
 
 cat >"$ROOT/sshd_config" <<EOF
 Port $PORT

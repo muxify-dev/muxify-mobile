@@ -36,6 +36,15 @@ else
   bad "no Host CLI in $cli_dir: (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR"
 fi
 
+. "$repo/e2e/lib/app-identity.sh"
+if [ -n "${MUXIFY_E2E_AUTHORIZED_KEY:-}" ]; then
+  ok "the sandbox's sshd takes $MUXIFY_E2E_AUTHORIZED_KEY"
+elif [ -n "$(app_identity_pub)" ]; then
+  ok "the sandbox's sshd takes the Dev Host Identity from .env.local"
+else
+  bad "no Dev Host Identity in .env.local here or in the main checkout: the app cannot log in to the sandbox. Set MUXIFY_E2E_AUTHORIZED_KEY to its public key"
+fi
+
 metro=$(lsof -nP -iTCP:8081 -sTCP:LISTEN -t 2>/dev/null | head -1)
 if [ -z "$metro" ]; then
   bad "no Metro on port 8081: start one from the repo root in its own tmux pane: npx expo start --port 8081"
