@@ -1430,9 +1430,11 @@ A tap on a markdown link opens it (ADR 0052).
 
 The Host sends the last 200 Entries when the Chat View opens. A scroll to the
 oldest row asks the Host for the 200 before it, with a progress line at the top,
-and the rows on screen do not move when they come. An Entry that the Host cut
-ends with "Show all · <size>": a tap opens a sheet that reads the whole text,
-with Copy. A text over 8 MiB stays cut there, and the sheet says to open the
+and the rows on screen do not move when they come. The Host cuts each Entry at
+4 KiB. A cut user or Agent message comes whole a moment later: the feed reads
+it whole (ADR 0053). A tool call or result that the Host cut, and a message
+over 256 KiB, ends with "Show all · <size>": a tap opens a sheet that reads the
+whole text, with Copy. A text over 8 MiB stays cut there, and the sheet says to open the
 Terminal View for the rest. A tool call that started a sub-agent is a thread
 row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
 A call that started several sub-agents has one thread row for each.

@@ -258,6 +258,78 @@ describe('followConversation, older Entries', () => {
     expect(said.join('\n')).not.toContain(SENTINEL);
   });
 
+  /** A message the Host cut at 4 KiB: its first 4,096 bytes, with its whole size. */
+  const cut = (index: number, role: string, whole: string) => ({ entry: { index, role, text: whole.slice(0, 4096), clipped: Buffer.byteLength(whole), turn: 1 } });
+  const answer = (index: number, role: string, text: string) => ({ entries: [{ index, role, text, turn: 1 }] });
+
+  it('reads a cut user or Agent message whole, so a 5 KB answer shows whole and a tool result stays cut', async () => {
+    const { host, held, said } = setup();
+    const reply = `${SENTINEL} ${'This adds one step. '.repeat(250)}the end`;
+    const prompt = `${'Look at this. '.repeat(320)}done`;
+    host.streams.conversation = [
+      head('c1', 4), cut(0, 'user', prompt), cut(1, 'assistant', reply),
+      { entry: { index: 2, role: 'tool_result', text: 'FAIL', clipped: 8144, turn: 1 } },
+      { entry: { index: 3, role: 'assistant', text: 'a paste', clipped: 400_000, turn: 1 } },
+    ];
+    host.on.conversation_entries = (asked) => {
+      const { index } = asked as { index: number };
+      return index === 1 ? answer(1, 'assistant', reply) : answer(0, 'user', prompt);
+    };
+    host.become(WITH);
+    await settle();
+
+    expect(host.requests).toHaveLength(2);
+    expect(host.requests).toEqual(expect.arrayContaining([
+      { conversation_entries: { conversation: 'c1', index: 0, whole: true } },
+      { conversation_entries: { conversation: 'c1', index: 1, whole: true } },
+    ]));
+    expect(held()!.entries.map((each) => [each.index, each.text.length, each.clipped])).toEqual([
+      [0, prompt.length, null], [1, reply.length, null], [2, 4, 8144], [3, 7, 400_000],
+    ]);
+    expect(said.join('\n')).not.toContain(SENTINEL);
+  });
+
+  it('keeps the cut text when the whole read fails, and reads it again in the next subscription', async () => {
+    const { host, held, said } = setup();
+    const reply = 'x'.repeat(5000);
+    host.streams.conversation = [head('c1', 1), cut(0, 'assistant', reply)];
+    host.on.conversation_entries = () => { throw new HostServerError('failed', 'the Transcript is gone'); };
+    host.become(WITH);
+    await settle();
+    expect(held()!.entries[0]).toMatchObject({ text: reply.slice(0, 4096), clipped: 5000 });
+    expect(said).toContain('no whole text of Entry 0: failed — the Transcript is gone');
+    expect(host.requests).toHaveLength(1);
+
+    host.on.conversation_entries = () => answer(0, 'assistant', reply);
+    host.subscriptions[0]!.end();
+    await settle();
+    expect(held()!.entries[0]).toMatchObject({ text: reply, clipped: null });
+  });
+
+  it('asks once for a message that the whole read still sends cut', async () => {
+    const { host, held } = setup();
+    host.streams.conversation = [head('c1', 1), cut(0, 'assistant', 'z'.repeat(5000))];
+    host.on.conversation_entries = () => ({ entries: [{ index: 0, role: 'assistant', text: 'z'.repeat(4096), clipped: 5000, turn: 1 }] });
+    host.become(WITH);
+    await settle();
+    expect(host.requests).toHaveLength(1);
+    expect(held()!.entries[0]!.clipped).toBe(5000);
+  });
+
+  it('drops a whole read that a /clear overtook', async () => {
+    const { host, held } = setup();
+    let finish: (value: unknown) => void = () => {};
+    host.streams.conversation = [head('c1', 1), cut(0, 'assistant', 'y'.repeat(5000))];
+    host.on.conversation_entries = () => new Promise((resolve) => { finish = resolve; });
+    host.become(WITH);
+    await settle();
+    host.subscriptions[0]!.push(head('c2', 1));
+    host.subscriptions[0]!.push(entry(0, 'after the clear'));
+    finish(answer(0, 'assistant', 'y'.repeat(5000)));
+    await settle();
+    expect(held()!.entries.map((each) => each.text)).toEqual(['after the clear']);
+  });
+
   it('drops a page of another conversation: the answer came after a /clear', async () => {
     const { host, follow, held, states } = setup();
     host.streams.conversation = [head('c2', 1), entry(0)];

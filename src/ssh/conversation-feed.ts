@@ -1,11 +1,14 @@
 import {
-  conversationCursor, emptyConversation, reduceConversation, resumedAt, withOlderEntries, type ConversationState,
+  conversationCursor, emptyConversation, isCutMessage, reduceConversation, resumedAt, withOlderEntries, withWholeEntry, type ConversationState,
 } from '@/chat/conversation-store';
-import { parseConversationItem, type ConversationEntries } from '@/chat/conversation';
+import { parseConversationEntries, parseConversationItem, type ConversationEntries, type Entry } from '@/chat/conversation';
 import { describeError } from '@/lib/describe-error';
 import type { LifecyclePhase } from '@/tmux/attach';
 
 import { HostServerError, type HostServer, type HostServerCall } from './host-server';
+
+/** The most whole reads of cut messages that a follow runs at once. */
+const WHOLE_READS = 4;
 
 /** Whose conversation: a Pane's Agent, or a sub-agent's, named by its parent's conversation id. */
 export type ConversationTarget =
@@ -57,6 +60,11 @@ export interface ConversationFollow {
  * the Connection lives (ADR 0031). Without `conversation` in the server's
  * `hello` it sends nothing and reports "no feed". An item it cannot read ends
  * the feed with `failed`: skipping it would leave a gap behind the cursor.
+ *
+ * A user or Agent message that the Host cut comes whole: the follow reads
+ * it with `conversation_entries` `whole`, newest first, a few at a time, and
+ * reports the state with the whole text in its place. A read that fails
+ * leaves the cut text, with "Show all", until the next subscription.
  */
 export function followConversation(
   server: HostServer,
@@ -71,6 +79,10 @@ export function followConversation(
   let call: HostServerCall<unknown> | null = null;
   let conversation = options.resume ?? emptyConversation;
   let reported: ConversationFeedState['kind'] | null = null;
+  /** The whole reads that run, by the cut Entry each one reads. */
+  const reading = new Map<Entry, HostServerCall<unknown>>();
+  /** The cut Entries whose whole read failed in this subscription: they keep "Show all". */
+  let unread = new WeakSet<Entry>();
 
   function report(state: ConversationFeedState): void {
     reported = state.kind;
@@ -83,7 +95,50 @@ export function followConversation(
     stopLifecycle();
     call?.cancel();
     call = null;
+    stopReading();
     report({ kind: 'failed', error });
+  }
+
+  /** Reads the newest cut messages held whole, while fewer than `WHOLE_READS` reads run. */
+  function readWholeMessages(): void {
+    const id = conversation.id;
+    if (ended || paused || id === null) return;
+    for (let i = conversation.entries.length - 1; i >= 0 && reading.size < WHOLE_READS; i--) {
+      const cut = conversation.entries[i]!;
+      if (!isCutMessage(cut) || reading.has(cut) || unread.has(cut)) continue;
+      const mine = server.request({ conversation_entries: { conversation: id, index: cut.index, whole: true } });
+      reading.set(cut, mine);
+      const done = (whole: Entry | undefined, why: string | null) => {
+        if (reading.get(cut) !== mine) return;
+        reading.delete(cut);
+        const next = whole === undefined ? conversation : withWholeEntry(conversation, id, cut, whole);
+        if (next === conversation) {
+          // Not read again in this subscription. A new copy of the Entry is another object, and is read.
+          unread.add(cut);
+          if (whole === undefined) say(`no whole text of Entry ${cut.index}: ${why ?? 'the Host sent another Entry'}`);
+        } else {
+          conversation = next;
+          report({ kind: 'following', conversation });
+        }
+        readWholeMessages();
+      };
+      mine.then(
+        (json) => {
+          try {
+            done(parseConversationEntries(json).entries.find((entry) => entry.index === cut.index), null);
+          } catch (error) {
+            done(undefined, describeError(error));
+          }
+        },
+        (error: unknown) => done(undefined, describeError(error)),
+      );
+    }
+  }
+
+  function stopReading(): void {
+    const calls = [...reading.values()];
+    reading.clear();
+    for (const each of calls) each.cancel();
   }
 
   /** Subscribes when the server is live with `conversation`; reports "no feed" when it never will be. */
@@ -104,6 +159,7 @@ export function followConversation(
     say(`following a conversation after ${after ?? 'its start'}${options.watch ? ', watching' : ''}`);
     let delivered = false;
     let headSeen = false;
+    unread = new WeakSet();
     const mine: HostServerCall<unknown> = server.subscribe(
       { conversation: { ...options.target, after, have: conversation.id, watch: options.watch } },
       (json) => {
@@ -130,6 +186,7 @@ export function followConversation(
           return;
         }
         report({ kind: 'following', conversation });
+        readWholeMessages();
       },
     );
     call = mine;
@@ -162,6 +219,7 @@ export function followConversation(
       const mine = call;
       call = null;
       mine?.cancel();
+      stopReading();
       return;
     }
     if (phase !== 'active' || !paused) return;
@@ -190,6 +248,7 @@ export function followConversation(
       const mine = call;
       call = null;
       mine?.cancel();
+      stopReading();
     },
     addOlder: (id, page) => {
       if (ended) return;
@@ -198,6 +257,7 @@ export function followConversation(
       say(`${next.entries.length - conversation.entries.length} older Entries from ${next.entries[0]!.index}`);
       conversation = next;
       report({ kind: 'following', conversation });
+      readWholeMessages();
     },
   };
 }

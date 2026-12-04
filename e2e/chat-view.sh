@@ -16,7 +16,8 @@
 #   2  a Pane Swipe left shows Pane B in its Terminal View with no view icon.
 #      On return to Pane A, its Status counts from the Transcript.
 #   3  a user line and an assistant line that the suite appends show within 3 s,
-#      and the view stays at the bottom
+#      and the view stays at the bottom. An assistant line of 5 KB, which the
+#      Host cuts at 4 KiB, shows whole, to its last word, with no "Show all"
 #   4  scrolled up, three more lines raise "↓ 3 new", and a tap on it brings the
 #      last line on screen
 #   5  the Header icon shows the Terminal View at once, with no Connection
@@ -473,6 +474,10 @@ append_assistant "SUITE-ASSISTANT-ONE"
 until_true 'shows SUITE-USER-ONE && shows SUITE-ASSISTANT-ONE' 3 || fail "the two appended rows did not show within 3 s"
 exists 'label="1 new"' && fail "the view says '1 new' at the bottom"
 echo "ok: both rows within 3 s, and the view is at the bottom"
+append_assistant "SUITE-WHOLE-START $(printf 'This adds one step. %.0s' $(seq 250))SUITE-WHOLE-END"
+until_true 'shows SUITE-WHOLE-END' 5 || { snap; texts | tail -c 400; echo; fail "the 5 KB answer does not show whole"; }
+texts | grep -qF "Show all" && fail "the 5 KB answer still has Show all"
+echo "ok: the 5 KB answer shows whole, with no Show all"
 
 echo "== 4  scrolled up, new lines raise the pill"
 # Enough rows for more than two screens, so the drags below leave the bottom.
