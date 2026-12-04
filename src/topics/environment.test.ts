@@ -213,13 +213,29 @@ it('keeps optional Window seeds and tolerates new marks', () => {
     { id: '@9', index: 4, name: 'logs', active: false, mark: 'future-mark' },
   ];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([
-    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working' },
-    { id: '@9', index: 4, name: 'logs', active: false, mark: null },
+    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working', browserTabs: { kind: 'unknown' } },
+    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browserTabs: { kind: 'unknown' } },
   ]);
   input.sessions[0].windows = [];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([]);
   input.sessions[0].windows = [{ id: '@8', index: 2, name: 'editor', active: 'yes', mark: null }];
   expect(() => parseEnvironment(input)).toThrow('sessions[0].windows[0].active');
+});
+
+it('keeps each Window\'s pushed Tabs, and tells no Tabs from a Host CLI that does not push them', () => {
+  const input = JSON.parse(JSON.stringify(benchLine));
+  const tab = { url: 'https://github.com/', title: 'GitHub', active: true };
+  input.sessions[0].windows = [
+    { id: '@8', index: 2, name: 'editor', active: true, mark: null, browser_tabs: [tab] },
+    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browser_tabs: [] },
+    { id: '@10', index: 5, name: 'old', active: false, mark: null },
+  ];
+
+  expect(parseEnvironment(input).sessions[0].windows?.map((window) => window.browserTabs)).toEqual([
+    { kind: 'pushed', tabs: [tab] }, { kind: 'pushed', tabs: [] }, { kind: 'unknown' },
+  ]);
+  input.sessions[0].windows[2].browser_tabs = {};
+  expect(() => parseEnvironment(input)).toThrow('sessions[0].windows[2].browser_tabs: expected an array');
 });
 
 describe('what the Host CLI says past the Topics', () => {

@@ -28,7 +28,7 @@ beforeEach(() => {
     isPresented: true, onDismiss: jest.fn(), rows: [
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     ], loading: false, onPick: jest.fn(), tabs: [
-      { id: 'browser', url: 'http://host.test.ts.net:8000', title: 'Preview', active: true },
+      { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true },
     ], onOpenTab: jest.fn(),
     sessions: { cards: [{ id: 'work', title: 'work', detail: 'work · 1 window', preview: ['hello'], current: true }], loading: false, onSelect: jest.fn() },
   };

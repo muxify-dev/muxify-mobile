@@ -277,8 +277,8 @@ export function TitleSheet({
                           <Spacer />
                         </HStack>
                       ) : null}
-                      {tabs.map((tab) => (
-                        <TabRow key={tab.id} tab={tab} palette={palette} onPress={() => onOpenTab(tab)} />
+                      {tabs.map((tab, index) => (
+                        <TabRow key={`${index}:${tab.url}`} tab={tab} palette={palette} onPress={() => onOpenTab(tab)} />
                       ))}
                     </VStack>
                   </ScrollView>

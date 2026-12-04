@@ -41,7 +41,7 @@ describe('the Title Sheet', () => {
     const read = await readBrowserTabs('host', '@12');
 
     expect(mockServer.requests).toEqual([{ browser_tabs: { window: '@12' } }]);
-    expect(read).toEqual({ kind: 'listed', tabs: [STORED[1], STORED[2], STORED[3]] });
+    expect(read).toEqual({ kind: 'listed', tabs: [STORED[1], STORED[2], STORED[3]].map(({ id: _id, ...tab }) => tab) });
   });
 
   it('lists no Tabs for a Window whose Browser has none', async () => {

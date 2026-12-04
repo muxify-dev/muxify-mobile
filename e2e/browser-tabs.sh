@@ -20,6 +20,8 @@
 #   5  a page that does not answer shows the reason, and Try again loads it
 #      once it answers
 #   6  a Host with no Browser for the Window shows no Browser tabs section
+#   7  a Tab that the Mac stores while the Title Sheet is open comes into it
+#      with no new open, because the Host Server pushes the Tabs (ADR 0050)
 #
 # The Tabs are stored in the sandbox's tmux Window options as desktop Muxify
 # stores them (`stored-tabs`, see e2e/sandbox.sh), and the app gets them from
@@ -123,7 +125,7 @@ open_tab() {
   back
 }
 
-echo "0/6  a page on this Mac's Tailscale address, and six Tabs stored on the Host"
+echo "0/7  a page on this Mac's Tailscale address, and six Tabs stored on the Host"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 NAME=$(tailscale status --json 2>/dev/null \
@@ -150,7 +152,7 @@ OTHER=$(on_host "tmux new-window -d -P -F '#{window_id}' -t '$SESSION:'") || fai
 stored-tabs "$OTHER" 0 "$OTHER_WINDOW_TAB" || fail "could not store the Tabs of $OTHER"
 attach
 
-echo "1/6  the Title Sheet lists the Tabs the phone can reach, and no other"
+echo "1/7  the Title Sheet lists the Tabs the phone can reach, and no other"
 open_title_sheet
 agent-device wait "label=\"Tab $BY_ADDRESS\"" 15000 >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at the Tailscale address"
@@ -163,13 +165,13 @@ agent-device is exists 'label="Tab http://localhost:3000/"' >/dev/null 2>&1 && f
 agent-device is exists 'label="Tab http://192.168.1.10:8080/"' >/dev/null 2>&1 && fail "the Title Sheet lists a Tab at a LAN address"
 echo "     the Tailscale address, the *.ts.net Tab and the public site listed; localhost and the LAN address left out"
 
-echo "2/6  the Tabs are those of the Window on screen"
+echo "2/7  the Tabs are those of the Window on screen"
 agent-device is exists "label=\"Tab $OTHER_WINDOW_TAB\"" >/dev/null 2>&1 \
   && fail "the Title Sheet lists a Tab of $OTHER, which is not on screen"
 grep -q "^browser tabs" "$ROOT/browser-calls" 2>/dev/null && fail "the app ran \`muxify browser tabs\`"
 echo "     the Tabs of $WINDOW, from the Host Server, and none of $OTHER"
 
-echo "3/6  a tap on a Tab loads its page in the Web View"
+echo "3/7  a tap on a Tab loads its page in the Web View"
 open_tab "$BY_ADDRESS"
 echo "     http://<Tailscale address>:$PORT/ loaded, with its title"
 if [ -n "$NAME" ]; then
@@ -182,12 +184,12 @@ else
   echo "     SKIP: this Mac has no *.ts.net name that resolves, so plain http at a name is not checked"
 fi
 
-echo "4/6  Back went to the Host Screen, and the Session stayed attached"
+echo "4/7  Back went to the Host Screen, and the Session stayed attached"
 CLIENTS=$(clients)
 [ "$CLIENTS" = 1 ] || fail "the Host has $CLIENTS Client(s) on Session $SESSION after the Web View, not 1"
 echo "     one Client on the Host, as before"
 
-echo "5/6  a page that does not answer shows the reason, and Try again loads it"
+echo "5/7  a page that does not answer shows the reason, and Try again loads it"
 open_title_sheet
 agent-device wait "label=\"Tab $DOWN\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the page that is down"
 sleep 1
@@ -202,13 +204,17 @@ agent-device is exists 'label="Try again"' >/dev/null 2>&1 && fail "the reason i
 back
 echo "     Could not connect to the server, then the page"
 
-echo "6/6  a Window with no Browser shows no Browser tabs"
+echo "6/7  a Window with no Browser shows no Browser tabs"
 stored-tabs "$WINDOW" || fail "could not remove the Tabs of $WINDOW"
 open_title_sheet
 sleep 3
 agent-device is exists 'text="Browser tabs"' >/dev/null 2>&1 && fail "the Title Sheet still shows Browser tabs"
 agent-device is exists "label=\"Tab $BY_ADDRESS\"" >/dev/null 2>&1 && fail "the Title Sheet still lists a Tab"
 agent-device is exists 'label="Close Choose"' >/dev/null 2>&1 || fail "the Title Sheet closed"
+
+echo "7/7  a Tab stored while the Title Sheet is open comes into it"
+stored-tabs "$WINDOW" 0 "$PUBLIC" || fail "could not store a Tab of $WINDOW"
+agent-device wait "label=\"Tab $PUBLIC\"" 15000 >/dev/null 2>&1 || fail "the open Title Sheet did not get the Tab that the Mac stored"
 agent-device press 'label="Close Choose"' >/dev/null 2>&1
 
 agent-device close >/dev/null 2>&1
@@ -218,4 +224,5 @@ echo "      reach and no other, a tap loads the page in the Web View with the"
 echo "      page's title, Back goes to the Host Screen with the Session attached"
 echo "      and the Session opened again shows the page again, a page that is down"
 echo "      shows the reason and loads on Try again, and a Window with no Browser"
-echo "      has no Browser tabs section."
+echo "      has no Browser tabs section, and a Tab stored while the sheet is open"
+echo "      comes into it."

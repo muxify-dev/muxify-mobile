@@ -11,7 +11,7 @@ const pane = (index: number, active = false): Pane => ({
   index, id: `%${index}`, command: index === 0 ? 'nvim' : 'zsh', active, path: '/gs/server',
   left: 0, top: 0, width: 80, height: 24,
 } as Pane);
-const tab = (id: string): BrowserTab => ({ id, url: `https://${id}.example.ts.net`, title: id, active: false });
+const tab = (id: string): BrowserTab => ({ url: `https://${id}.example.ts.net`, title: id, active: false });
 // The example tree of the proposal: Topic “Fix reward drop bug in GS”.
 const topicRows: TitleRow[] = [
   { kind: 'session', name: 'gs-server', current: true, windows: [
@@ -41,10 +41,10 @@ describe('destinationRows', () => {
     expect(keys(base)).toEqual([
       'topic',
       'session:gs-server',
-      'window:gs-server:@1', 'pane:%0', 'pane:%1', 'tab:@1:grafana', 'tab:@1:pr-812',
+      'window:gs-server:@1', 'pane:%0', 'pane:%1', 'tab:@1:0', 'tab:@1:1',
       'window:gs-server:@2',
       'session:gs-client',
-      'window:gs-client:@7', 'tab:@7:docs',
+      'window:gs-client:@7', 'tab:@7:0',
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('destinationRows', () => {
   });
 
   it('carries the Window and Session a Tab belongs to, so a pick can go there first', () => {
-    const docs = destinationRows(base).find((row) => row.key === 'tab:@7:docs');
+    const docs = destinationRows(base).find((row) => row.key === 'tab:@7:0');
     expect(docs).toMatchObject({ kind: 'tab', session: 'gs-client', window: { id: '@7', index: 1 } });
   });
 });
@@ -77,7 +77,7 @@ describe('the row on screen', () => {
   });
 
   it('is the shown Tab on the Web View, and no Pane or Window', () => {
-    expect(here({ ...base, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual(['tab:@1:pr-812']);
+    expect(here({ ...base, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual(['tab:@1:1']);
   });
 
   it('is not a Tab of another Window with the same URL', () => {
@@ -91,7 +91,7 @@ describe('the row on screen', () => {
 
   it('is the first of two Tabs with the same URL', () => {
     const tabs = new Map([['@1', [tab('grafana'), { ...tab('copy'), url: 'https://grafana.example.ts.net' }]]]);
-    expect(here({ ...base, tabs, onScreen: { kind: 'tab', url: 'https://grafana.example.ts.net' } })).toEqual(['tab:@1:grafana']);
+    expect(here({ ...base, tabs, onScreen: { kind: 'tab', url: 'https://grafana.example.ts.net' } })).toEqual(['tab:@1:0']);
   });
 });
 

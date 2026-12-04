@@ -8,7 +8,7 @@ import { findLivePage } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { tabRestoreOf, type BrowserTab } from '@/browser/tabs';
+import { pushedReachableTabs, tabRestoreOf, type BrowserTab, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
@@ -199,6 +199,7 @@ export default function WebViewScreen() {
   // Window, the Host must still list the Tab. A Tab closed on the Mac sends the
   // user to the Pane, and the Place forgets it. A read that fails says nothing,
   // and the page stays.
+  const pushed = chooser.pushed;
   const restored = params.restored === '1';
   const tabToRestore = state?.tabToRestore ?? null;
   useEffect(() => {
@@ -207,7 +208,9 @@ export default function WebViewScreen() {
     if (!wanted || wanted.tab.url !== shown.url) return;
     const window = attach.state().topology.activeWindow?.id;
     void (async () => {
-      const read = window ? await readBrowserTabs(hostId, window) : { kind: 'failed' as const, error: 'no active Window' };
+      const pushedTabs = window ? pushedReachableTabs(pushed, window) : null;
+      const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
+        : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
       const restore = tabRestoreOf(read, wanted.tab.url);
       if (restore.kind === 'gone') {
         say(`the Place's Tab ${wanted.tab.url} is no longer listed; going to the Pane`);
@@ -216,7 +219,7 @@ export default function WebViewScreen() {
         say(`the Tabs of ${window} did not read (${restore.unread}); keeping ${wanted.tab.url}`);
       }
     })();
-  }, [restored, attach, tabToRestore, focused, hostId, shown.url, leave, page, kept]);
+  }, [restored, attach, tabToRestore, focused, hostId, shown.url, leave, page, kept, pushed]);
 
   // A new Attach, or a Topic that the Attach went to from elsewhere, is
   // somewhere else: the Terminal Screen shows it. A Topic picked in this

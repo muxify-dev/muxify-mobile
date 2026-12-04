@@ -8,6 +8,8 @@
  * the Mac does not.
  */
 
+import { parsePushedTabs, type BrowserTabs } from '@/browser/tabs';
+
 import { array, number, object, string } from './json-shape';
 import { parseTagColor, type TagColor } from './tag-color';
 
@@ -71,6 +73,7 @@ export interface SnapshotWindow {
   name: string;
   active: boolean;
   mark: Mark | null;
+  browserTabs: BrowserTabs;
 }
 
 export interface SnapshotSession {
@@ -152,7 +155,8 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
           const window = object(value, where);
           if (typeof window.active !== 'boolean') throw new Error(`${where}.active: expected a boolean`);
           return { id: string(window.id, `${where}.id`), index: number(window.index, `${where}.index`),
-            name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark) };
+            name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark),
+            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`) };
         }),
         mark: parseMark(entry.mark),
         topic: entry.topic === null ? null : topicId(entry.topic, `${at}.topic`),

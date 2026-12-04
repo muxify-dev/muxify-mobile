@@ -78,9 +78,9 @@ function pushWindow(rows: DestinationRow[], input: DestinationInput, session: st
   if (paneRows) {
     for (const pane of input.panes) rows.push({ kind: 'pane', key: `pane:${pane.id}`, pane, here: terminal && pane.active });
   }
-  for (const tab of tabs) {
-    rows.push({ kind: 'tab', key: `tab:${window.id}:${tab.id}`, session, window, tab, here: tab === shown });
-  }
+  tabs.forEach((tab, index) => {
+    rows.push({ kind: 'tab', key: `tab:${window.id}:${index}`, session, window, tab, here: tab === shown });
+  });
 }
 
 /** The Window ids whose Tabs the drawer reads when it opens: every Window it lists. */

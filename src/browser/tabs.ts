@@ -1,13 +1,13 @@
 /**
- * What the Host Server's `browser_tabs { window }` says about one Window's
- * Browser, and which of its Tabs the phone can open.
+ * What the Host Server says about one Window's Browser, in a `browser_tabs
+ * { window }` answer or pushed with the Window, and which of its Tabs the phone
+ * can open.
  */
 
 import { array, object, string } from '@/topics/json-shape';
 
 /** One Tab of a Window's Browser on the Host, as its Host Server lists it. */
 export interface BrowserTab {
-  id: string;
   url: string;
   /** Empty until the page has one. */
   title: string;
@@ -22,15 +22,33 @@ export interface BrowserTab {
  */
 export type BrowserTabsRead = { kind: 'listed'; tabs: BrowserTab[] } | { kind: 'failed'; error: string };
 
+/**
+ * The Tabs that a Host Server pushed with one Window, in its `snapshot` and
+ * `topic` items. `unknown` is a Host CLI that does not push Tabs: the key is
+ * missing. It is not a Window with no Tabs, which is `pushed` with no Tabs, so
+ * only `unknown` makes the phone read the Tabs with `browser_tabs`.
+ */
+export type BrowserTabs = { kind: 'pushed'; tabs: BrowserTab[] } | { kind: 'unknown' };
+
+export const UNKNOWN_TABS: BrowserTabs = { kind: 'unknown' };
+
 /** Parses the answer once, at the boundary. Throws with the path of the first thing that is wrong. */
 export function parseBrowserTabs(json: unknown): BrowserTab[] {
-  return array(json, 'tabs').map((tab, index) => {
-    const at = `tabs[${index}]`;
-    const entry = object(tab, at);
+  return parseTabList(json, 'tabs');
+}
+
+/** Parses the `browser_tabs` key of a pushed Window. Throws with the path of the first thing that is wrong. */
+export function parsePushedTabs(value: unknown, at: string): BrowserTabs {
+  return value === undefined ? UNKNOWN_TABS : { kind: 'pushed', tabs: parseTabList(value, at) };
+}
+
+function parseTabList(value: unknown, at: string): BrowserTab[] {
+  return array(value, at).map((tab, index) => {
+    const where = `${at}[${index}]`;
+    const entry = object(tab, where);
     return {
-      id: string(entry.id, `${at}.id`),
-      url: string(entry.url, `${at}.url`),
-      title: string(entry.title, `${at}.title`),
+      url: string(entry.url, `${where}.url`),
+      title: string(entry.title, `${where}.title`),
       active: entry.active === true,
     };
   });
@@ -57,6 +75,30 @@ export function reachableTabs(tabs: BrowserTab[]): BrowserTab[] {
     const reach = reachability(tab.url);
     return reach === 'tailnet' || reach === 'public';
   });
+}
+
+/**
+ * The Tabs of each Window that a Host Server pushed, by Window id: the Topic
+ * the Attach holds, over the Listing's Sessions. The Topic is the newer of the
+ * two for its own Windows.
+ */
+export function pushedTabsByWindow(
+  listing: { sessions: { windows: { id: string; browserTabs: BrowserTabs }[] | null }[] } | null,
+  topic: { sessions: { windows: { id: string; browserTabs: BrowserTabs }[] | null }[] } | null,
+): ReadonlyMap<string, BrowserTabs> {
+  const byWindow = new Map<string, BrowserTabs>();
+  for (const source of [listing, topic]) {
+    for (const session of source?.sessions ?? []) {
+      for (const window of session.windows ?? []) byWindow.set(window.id, window.browserTabs);
+    }
+  }
+  return byWindow;
+}
+
+/** A Window's Tabs that the phone can open, when the Host Server pushed them; null when it did not, and a read is needed. */
+export function pushedReachableTabs(pushed: ReadonlyMap<string, BrowserTabs>, window: string): BrowserTab[] | null {
+  const tabs = pushed.get(window);
+  return tabs?.kind === 'pushed' ? reachableTabs(tabs.tabs) : null;
 }
 
 export function reachability(url: string): Reachability {

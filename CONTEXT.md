@@ -880,9 +880,11 @@ Sheet does. Its title is the Topic the Attach holds, or the attached Session
 when it holds none. Each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
-and the Browser Tabs of each Window under that Window. The drawer reads the
-Tabs of every Window it lists each time it opens, and shows each Window's
-Tabs as they arrive. A lit row has the accent as its fill, as a lit tile
+and the Browser Tabs of each Window under that Window. The Host Server pushes the
+Tabs of each Window with the Window, so the drawer shows them in its first
+frame and shows a Tab that the Mac opens while the drawer is open. Only for a Host CLI that does not push them
+does the drawer read the Tabs of every Window it lists each time it opens,
+and show each Window's Tabs as they arrive (ADR 0050). A lit row has the accent as its fill, as a lit tile
 has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
 Pane, or the Window when the Panes are not listed. One row at most has it,

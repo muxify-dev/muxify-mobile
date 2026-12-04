@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import type { BrowserTab } from '@/browser/tabs';
+import { pushedReachableTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
 import type { PlaceTab } from '@/storage/records';
 import type { TopicRow } from '@/components/host-screen-row-view';
 import type { PreviewCard } from '@/components/picker-sheet';
@@ -223,9 +223,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const activeWindowId = state?.topology.activeWindow?.id;
   const titleRevision = titleSheet.open ? titleSheet.revision : null;
   const sheetRevision = titleSheet.open && titleSheet.via === 'sheet' ? titleSheet.revision : null;
+  /** The Tabs that the Host Server pushed for each Window: the Topic's, over the Listing's. */
+  const pushed = useMemo(() => pushedTabsByWindow(served, topic), [served, topic]);
+  const pushedActive = activeWindowId === undefined ? null : pushedReachableTabs(pushed, activeWindowId);
+  const needsRead = pushedActive === null;
   useEffect(() => {
     setWindowTabs(null);
-    if (!windowsOn || sheetRevision === null || !hostId || !activeWindowId) return;
+    if (!windowsOn || !needsRead || sheetRevision === null || !hostId || !activeWindowId) return;
     let current = true;
     void readBrowserTabs(hostId, activeWindowId).then((read) => {
       if (current && chooserRevision.current === sheetRevision && holder.current() === attach &&
@@ -234,7 +238,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       }
     });
     return () => { current = false; };
-  }, [windowsOn, sheetRevision, hostId, activeWindowId, sessionName, attach, holder]);
+  }, [windowsOn, needsRead, sheetRevision, hostId, activeWindowId, sessionName, attach, holder]);
 
   const openTitleSheet = useCallback(() => {
     if (!attach) return;
@@ -248,7 +252,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   const openTab = useCallback(
     (tab: BrowserTab) => {
-      say(`picked Tab ${tab.id}`);
+      say(`picked Tab ${tab.url}`);
       closeChooser();
       onOpenTab(tab);
     },
@@ -377,13 +381,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     isRowBusy: (pick, windowId) =>
       (picking !== null && picking.session === pick.session && picking.window === pick.window) ||
       (windowId !== undefined && sessionMenu.writing(windowId)),
-    tabs: windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
+    tabs: pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
       ? windowTabs.tabs
-      : NO_TABS,
+      : NO_TABS),
     onOpenTab: openTab,
   };
 
-  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, onScreen });
+  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, pushed, onScreen });
   /**
    * Closes the Edge Drawer at a pick and keeps the pick's revision, so the
    * move goes on: the drawer is a quick switch, and an open drawer would
@@ -439,7 +443,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     ? `${picking.session ?? state?.sessionName ?? ''}${picking.window === null ? '' : `:${picking.window}`}`
     : null;
   return {
-    going,
+    going, pushed,
     sheet, openTitleSheet, openSessionsOnly, closeChooser, topic, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,
     drawer: {
