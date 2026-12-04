@@ -24,7 +24,9 @@ export interface ComposerInputProps extends ViewProps {
   cornerButton?: number;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
   onImagePaste(event: NativeSyntheticEvent<{ id: string }>): void;
-  /** ⌘↩ on a hardware keyboard while the field has the keys. */
+  /** ↩ from a hardware keyboard calls onSubmit, and ⇧↩ or ⌥↩ makes a new line. Off, only ⌘↩ calls it. */
+  enterSends?: boolean;
+  /** ⌘↩ on a hardware keyboard while the field has the keys, and ↩ with enterSends. */
   onSubmit?(): void;
 }
 

@@ -1155,7 +1155,11 @@ reads Close composer while it is up. In the Chat View it is docked at the
 bottom, always there, and takes the keyboard when the user taps it (ADR 0046).
 Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
 Paste, a field that grows to five lines, and a round Send that shows when there
-is something to send. It is one Composer: text started in one view is there in the other. Send
+is something to send. From a hardware keyboard, ↩ in the docked field is Send
+and ⇧↩ or ⌥↩ makes a new line, as on the desktop; a blank Draft does not send,
+and ↩ that confirms an input method's text sends nothing. The on-screen Return
+makes a new line, as in Messages, and the round Send sends. In the Terminal View
+↩ makes a new line and ⌘↩ is Send. It is one Composer: text started in one view is there in the other. Send
 submits the message and leaves the Composer open for the next one; closing it
 keeps the Draft. In the Chat View, Send is off while an Approval is open, with
 "Answer the Approval first", and the Draft stays. When the Status says

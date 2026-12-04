@@ -58,6 +58,7 @@ public class ComposerInputModule: Module {
       Prop("cornerButton") { (view: ComposerInputView, side: Double) in
         view.setCornerButton(CGFloat(side))
       }
+      Prop("enterSends") { (view: ComposerInputView, sends: Bool) in view.input.enterSends = sends }
       Prop("editable") { (view: ComposerInputView, editable: Bool) in view.setEditable(editable) }
       Prop("dark") { (view: ComposerInputView, dark: Bool) in
         view.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -80,6 +81,10 @@ internal struct ComposerText: Record {
 internal final class PasteTextView: UITextView {
   var imagePaste: ((NSItemProvider, String) -> Void)?
   var submit: (() -> Void)?
+  /// In the Chat View, ↩ from a hardware keyboard sends.
+  var enterSends = false
+  /// The ↩ that sent: its other press events stay away from the text, as its press did.
+  private var sendPress: UIPress?
 
   /// ⌘↩ sends the Draft. The Keyboard Shortcut registry lets this command
   /// come before its own ⌘↩, New Session here, while this field has the keys.
@@ -90,6 +95,33 @@ internal final class PasteTextView: UITextView {
   }
 
   @objc private func sendDraft() { submit?() }
+
+  /// ↩ sends and ⇧↩ or ⌥↩ makes a new line, as in the desktop's Chat View. While an input method composes, ↩ is
+  /// its own: it confirms the text. Only a hardware keyboard gives presses; the on-screen Return comes as text.
+  override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    if enterSends, markedTextRange == nil, presses.count == 1, let press = presses.first, let key = press.key,
+       key.keyCode == .keyboardReturnOrEnter || key.keyCode == .keypadEnter,
+       key.modifierFlags.isDisjoint(with: [.shift, .alternate, .command, .control]) {
+      sendPress = press
+      submit?()
+      return
+    }
+    super.pressesBegan(presses, with: event)
+  }
+
+  override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    super.pressesEnded(pressesForText(presses), with: event)
+  }
+
+  override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    super.pressesCancelled(pressesForText(presses), with: event)
+  }
+
+  private func pressesForText(_ presses: Set<UIPress>) -> Set<UIPress> {
+    guard let sent = sendPress, presses.contains(sent) else { return presses }
+    sendPress = nil
+    return presses.subtracting([sent])
+  }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
     if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
