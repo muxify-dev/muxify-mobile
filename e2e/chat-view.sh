@@ -251,6 +251,17 @@ scroll_up_to() {
   agent-device scroll up 0.7 --until "label=\"$1\"" --max-passes "${2:-100}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   shows "$1"
 }
+# Whether one Host Server of the sandbox runs, and it started after the app installed the Host CLI in the sandbox's
+# ~/.local/bin. The app starts it again through the sandbox's stub, so its path does not say which one it is.
+restarted_server() {
+  local pids installed started
+  pids=$(sandbox_server) || return 1
+  set -- $pids
+  [ $# = 1 ] || return 1
+  installed=$(stat -f %m "$MUXIFY_E2E_ROOT/home/.local/bin/muxify") || return 1
+  started=$(LC_ALL=C date -j -f "%a %b %d %T %Y" "$(LC_ALL=C ps -o lstart= -p "$1" | sed 's/ *$//')" +%s 2>/dev/null) || return 1
+  [ "$started" -ge "$installed" ]
+}
 # The pids of the Host Server that the sandbox's sshd started (the stub and the CLI): each `muxify server`
 # whose environment has the sandbox's TMUX_TMPDIR. Never a process of the Muxify the user works in.
 sandbox_server() {
@@ -286,6 +297,13 @@ long_steps() {
   open_ship Long
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
+  # The app installs the published Host CLI in the sandbox's ~/.local/bin once it connects, and then starts its Host
+  # Server again. The step stops the server by its PID, so it waits for the new one first.
+  if until_true '[ -x "$MUXIFY_E2E_ROOT/home/.local/bin/muxify" ]' 60; then
+    until_true restarted_server 15 || fail "no Host Server started after the Host CLI install"
+  else
+    echo "note: no Host CLI install seen in 60 s"
+  fi
   # Entry 800 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
   # "Bash echo LONG-800, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
   # page before it is on its way, with its progress line, when the suite looks.
@@ -332,13 +350,16 @@ long_sheets_and_thread() {
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
   local each words last file first
+  # The 400 KB and the 1 MB calls follow a third Bash call, so the three fold into one Tool group row.
+  agent-device press 'id="chat-tool-group"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Tool group row of the three Bash calls"
   for each in "400 KB:LONG-400K-END:big-400k" "1.0 MB:LONG-1M-END:big-1m"; do
     IFS=: read -r words last file <<<"$each"
     agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no tool row for $file"
     agent-device wait "label=\"Show all · $words\"" 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the $words result has no Show all"
     trace_start "sheet-$file" 14
     agent-device press "label=\"Show all · $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    agent-device wait 'id="whole-entry-sheet"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Show all opened no sheet"
+    # The sheet's own id is not in the accessibility tree of a page sheet: its Done button is.
+    agent-device wait 'label="Done"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Show all opened no sheet"
     until_true '! exists "id=\"whole-entry-read\""' 15 || fail "the whole $words Entry did not come"
     # The list mounts its pieces as the user's own scroll comes near them. `scroll bottom` moves the
     # offset with no scroll events, so the list never mounts more: flings do what a thumb does.
@@ -357,7 +378,7 @@ long_sheets_and_thread() {
     trace_stop
     [ "$file" != big-400k ] || shot chat-whole
     agent-device press 'label="Done"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    until_true '! exists "id=\"whole-entry-sheet\""' 5 || fail "Done did not close the sheet"
+    until_true '! exists "label=\"Done\""' 5 || fail "Done did not close the sheet"
     agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
     if [ -n "$last" ]; then echo "ok: the $words sheet ends with $last"; else echo "ok: the $words sheet opened and drew its text"; fi
   done
