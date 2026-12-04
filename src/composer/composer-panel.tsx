@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { SendOff } from '@/chat/send-off';
+import type { StopButton } from '@/chat/stop';
 import type { Appearance } from '@/constants/app-theme';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
 import { busy, type ChatConversation, type Composer } from './composer';
@@ -42,7 +43,7 @@ const ROUND_MARGIN = 4;
  * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
  * the Attachments, a growing field, and a round Send.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -63,6 +64,11 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   sendOff?: SendOff | null;
   /** The Pane's Agent conversation, under the Chat View: a Send there is a Pending Message until the Agent's Transcript has it. */
   conversation?: ChatConversation | null;
+  /**
+   * Stop for the Pane's running turn, under the Chat View: the docked field's round button while it holds nothing to send.
+   * `button` null: Stop is not on offer.
+   */
+  stop?: { button: StopButton; onStop(): void } | null;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -229,8 +235,9 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
 
   if (docked) {
     // A message bar as iOS draws one: ＋ for Attachments, and a field that grows
-    // with its text and holds the Attachments and the round Send. Send shows
-    // only when there is something to send, and an upload turns it into Cancel.
+    // with its text and holds the Attachments and the round button: Send when
+    // there is something to send, Cancel for an upload, and while the field
+    // holds nothing, Stop when the Agent's turn can be stopped.
     const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
     return (
       <View style={styles.dock}>
@@ -261,6 +268,9 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
                   <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
                 ) : hasContent && !held ? (
                   <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
+                ) : stop?.button ? (
+                  <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.controlAccent}
+                    disabled={stop.button === 'stopping'} onPress={stop.onStop} />
                 ) : null}
               </View>
             </View>

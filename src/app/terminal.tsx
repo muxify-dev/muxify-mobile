@@ -54,6 +54,7 @@ import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
+import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -1316,6 +1317,9 @@ export default function TerminalScreen() {
   const approvals = useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet: onAnswerSheet }), [answers, toTerminal, onAnswerSheet]);
   // With no card, the Composer's line is the way to the Approval in the terminal, by the same switch.
   const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, toTerminal);
+  // Stop sends Esc into the Pane through its Lane, from the Scrollback too: the Chat View shows none.
+  const pressIntoPane = useCallback((key: string) => attach?.view(activePaneId).pressNow(key), [attach, activePaneId]);
+  const stop = useStop(chatKey, chatShown && feed ? feed.conversation : null, open, pressIntoPane);
   // VoiceOver says each new Approval of the Pane once, in whichever view shows.
   const announced = useRef(new Set<string>());
   const openApprovals = feed?.conversation.approvals;
@@ -1606,6 +1610,7 @@ export default function TerminalScreen() {
             key={`${attach.hostId}:${activePaneId}`}
             docked={chatShown}
             sendOff={sendOff}
+            stop={chatShown ? { button: stop.button, onStop: stop.stop } : null}
             conversation={chatShown ? feed?.conversation ?? null : null}
             composer={attach.composer}
             paneId={activePaneId}

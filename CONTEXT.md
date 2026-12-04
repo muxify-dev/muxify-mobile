@@ -1167,8 +1167,21 @@ keeps the Draft. In the Chat View, Send is off while an Approval is open, with
 terminal · Answer in Terminal", and a tap on it shows the Terminal View. Send
 stays off: the Agent's dialog waits in the terminal (ADR 0047). While the
 Agent's Chat Adapter cannot run, Send is off with the reason that the Host
-gives, and the Draft stays.
+gives, and the Draft stays. While the docked field holds no text and no
+Attachment, the round button is Stop when the Agent's turn can be stopped (see
+Stop), and Send once the field has something to send.
 _Avoid_: terminal input (which sends keystrokes immediately)
+
+**Stop**:
+The round button of the docked Composer that ends the Agent's running turn. A
+tap sends Esc into the Pane through its Lane, as every key goes (ADR 0054), and
+the button shows "Stopping…", off, until the feed shows the end: the Status
+leaves `working`, or the Transcript gets an Entry with `meta` `interrupt`
+(Claude Code, whose Status stays `working` after Esc). In the second case Stop
+stays away until a new turn starts. It is on offer only while the Status is
+`working`, no Approval is open, the Chat Adapter runs, and the Agent has no
+`say` verb of its own. OpenCode takes two Esc, so its one Stop sends two.
+_Avoid_: Cancel (which is the upload's button), Interrupt (the Key Row's Quick Action, a Ctrl-C)
 
 **Draft**:
 One Pane's unsent text and Attachments. Follows that Pane across navigation and
@@ -1454,7 +1467,8 @@ runs there, the Pane shows neither view, so an Agent's Pane never shows its
 terminal first. After one second with no answer, the Terminal View shows. The Header icon, the Options toggle, the Grip action and ⇧⌘C switch
 the view. The user types to the Agent in the docked Composer, which sends
 through the Outbox as every Composer Send does (ADR 0046), or as a Say when
-the Agent's Chat Adapter takes it. The sent text shows
+the Agent's Chat Adapter takes it. While the Agent works, the round button of the
+empty field is Stop, which sends Esc into the Pane. The sent text shows
 at once as a Pending Message, and as a user bubble when the Agent writes it to
 its Transcript (ADR 0048). No Surface holds the
 keyboard and the Key Row hides; the keyboard comes up from a tap on the

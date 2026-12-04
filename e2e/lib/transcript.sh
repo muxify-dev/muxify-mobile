@@ -7,6 +7,7 @@
 #
 #   . "$(dirname "$0")/lib/transcript.sh"
 #   seed_ship            # Topic Ship; $PANE_A runs the fake `claude`, $PANE_B the shell
+#                        # (SHIP_AGENT_LINE: the shell line that starts it, when a suite needs another fake)
 #   append_assistant "text"
 #
 # The Host finds an Agent by its Pane's command, so the fake Agent is /bin/sleep
@@ -45,7 +46,7 @@ seed_ship() {
   mkdir -p "$MUXIFY_E2E_ROOT/transcripts"
   TRANSCRIPT="$MUXIFY_E2E_ROOT/transcripts/$CONVERSATION_ID.jsonl"
   cp "$fixtures/$TRANSCRIPT_FIXTURE" "$TRANSCRIPT"
-  tmux send-keys -t "$PANE_A" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
+  tmux send-keys -t "$PANE_A" "${SHIP_AGENT_LINE:-exec $MUXIFY_E2E_ROOT/claude 100000}" Enter
   sleep 1
   tmux set -p -t "$PANE_A" @muxify_agent claude
   tmux set -p -t "$PANE_A" @muxify_agent_status working

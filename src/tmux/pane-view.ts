@@ -166,6 +166,13 @@ export interface PaneView {
    */
   press(key: string | KeyPress): void;
   /**
+   * One key that must reach the Pane wherever the user looks. It leaves the
+   * Scrollback first, where `press` would spend itself doing that. For a key
+   * that does not come from the Pane's own screen, such as Stop in the Chat
+   * View, whose user cannot see the Scrollback at all.
+   */
+  pressNow(key: string | KeyPress): void;
+  /**
    * A scroll gesture, in whole lines. Positive is back into the past. The grid
    * is only for the coordinates a wheel event has to carry.
    *
@@ -684,6 +691,12 @@ export function createPaneView(
     input.press(key);
   }
 
+  function pressNow(key: string | KeyPress): void {
+    if (disposed) return;
+    jumpToLatest();
+    input.press(key);
+  }
+
   return {
     paneId: () => paneId,
 
@@ -835,6 +848,7 @@ export function createPaneView(
 
     type,
     press,
+    pressNow,
     jumpToLatest,
     scrolledBack: () => back > 0,
 

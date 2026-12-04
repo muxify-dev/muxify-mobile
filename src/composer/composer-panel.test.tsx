@@ -160,6 +160,33 @@ it('draws the docked Composer as a message bar, with Send only when there is som
   expect(sends()).toHaveLength(0);
 });
 
+it('turns the round button into Stop while the field holds nothing, and into Send once it does', async () => {
+  const onStop = jest.fn();
+  const byLabel = (label: string) => renderer.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function');
+  await mount(panel({ docked: true, stop: { button: 'stop', onStop } }));
+
+  expect(byLabel('Stop')).toHaveLength(1);
+  act(() => { byLabel('Stop')[0].props.onPress(); });
+  expect(onStop).toHaveBeenCalledTimes(1);
+
+  await type('hello');
+  expect(byLabel('Stop')).toHaveLength(0);
+  expect(sends()).toHaveLength(1);
+
+  await type('');
+  expect(byLabel('Stop')).toHaveLength(1);
+});
+
+it('shows Stopping… off while a Stop request waits, and no Stop when it is not on offer', async () => {
+  const byLabel = (label: string) => renderer.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function');
+  await mount(panel({ docked: true, stop: { button: 'stopping', onStop: jest.fn() } }));
+  expect(byLabel('Stopping…')[0].props.disabled).toBe(true);
+
+  await act(async () => { renderer.update(panel({ docked: true, stop: { button: null, onStop: jest.fn() } })); });
+  expect(byLabel('Stop')).toHaveLength(0);
+  expect(byLabel('Stopping…')).toHaveLength(0);
+});
+
 it('adds from the ＋ menu of the docked Composer: Paste into the field, and Photos as Attachments', async () => {
   const { stageFile } = jest.requireMock<{ stageFile: jest.Mock }>('./staging');
   stageFile.mockResolvedValue({ id: 'f1', uri: 'file:///staged/photo.jpg', name: 'photo.jpg', size: 1, image: true, dispose() {} });

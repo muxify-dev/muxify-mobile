@@ -557,6 +557,33 @@ describe('a key from the Key Row', () => {
   });
 });
 
+describe('a key that must reach the Pane, as Stop sends', () => {
+  it('leaves the Scrollback and arrives, where press would spend itself getting back', async () => {
+    const host = fakePane();
+    const kit = viewOn(host);
+    await paints(kit);
+    kit.view.scroll(2, GRID);
+    await settle();
+
+    kit.view.pressNow('Escape');
+    await settle();
+
+    expect(host.entered).toEqual(['key Escape']);
+    expect(kit.positions[kit.positions.length - 1]).toBeNull();
+  });
+
+  it('arrives from the bottom as press does', async () => {
+    const host = fakePane();
+    const kit = viewOn(host);
+    await paints(kit);
+
+    kit.view.pressNow('Escape');
+    await settle();
+
+    expect(host.entered).toEqual(['key Escape']);
+  });
+});
+
 describe('the keyboard, which belongs to the Surface', () => {
   it('raises it on a Pane whose Surface does not have it', async () => {
     const host = fakePane();
