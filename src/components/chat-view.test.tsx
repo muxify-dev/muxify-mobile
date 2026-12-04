@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ActionSheetIOS, FlatList, Text, TextInput } from 'react-native';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { FlatList } from 'react-native';
+import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
 import type { Entry } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
@@ -51,10 +51,19 @@ const mount = (state: ConversationState, shown = true, statusSince = Date.now() 
 });
 /** Mounts the rows: the budget grows a frame at a time. */
 const mountAll = async (state: ConversationState) => { await mount(state); await frames(12); };
-const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
-/** The sheet's text: its read-only text inputs, which hold it for a selection. */
-const sheetText = () => renderer.root.findAllByType(TextInput).map((node) => node.props.value as string).join('');
 const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type === 'string');
+function textContent(node: ReactTestRendererNode): string {
+  if (typeof node === 'string') return node;
+  if (node.type === 'TextInput' && typeof node.props.value === 'string') return node.props.value;
+  return (node.children ?? []).map(textContent).join('');
+}
+function visibleText(node: ReactTestRendererNode): string[] {
+  if (typeof node === 'string') return [node];
+  if (node.type === 'Text' || node.type === 'TextInput') return [textContent(node)];
+  return (node.children ?? []).flatMap(visibleText);
+}
+const texts = () => [renderer.toJSON()].flat().flatMap((node) => node === null ? [] : visibleText(node));
+const sheetText = () => byTestID('whole-entry-piece').map((node) => node.props.value).join('');
 const press = (label: string) => act(async () => {
   renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
 });
@@ -106,13 +115,23 @@ describe('the Chat View', () => {
   });
 
   it('mounts one screenful of rows, then the rest a few at a time', async () => {
-    await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
-    const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
-    expect(mounted()).toBe(0);
-    await frames(3);
-    expect(mounted()).toBe(ROWS_PER_FRAME * 3);
-    await frames(20);
-    expect(mounted()).toBe(SCREENFUL);
+    jest.useFakeTimers();
+    const advanceFrames = async (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        await act(async () => { jest.advanceTimersByTime(16); });
+      }
+    };
+    try {
+      await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
+      const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
+      expect(mounted()).toBe(0);
+      await advanceFrames(3);
+      expect(mounted()).toBe(ROWS_PER_FRAME * 3);
+      await advanceFrames(20);
+      expect(mounted()).toBe(SCREENFUL);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the oldest row it mounted when a new row comes, so the rows scrolled to stay where they are', async () => {
@@ -146,12 +165,20 @@ describe('the Chat View', () => {
       entry(2, { role: 'command_output', text: '' }),
       entry(3, { role: 'notice', text: 'The result body', notice: { status: 'completed', summary: 'Agent done', taskId: null, toolUses: 33, durationMs: 555_586 } }),
     ]));
-    expect(texts()).toEqual(expect.arrayContaining(['! make test', 'one\ntwo\nthree\nfour', 'Agent done', '33 tools · 9 min']));
+    expect(texts()).toEqual(expect.arrayContaining(['! make test', 'one\ntwo\nthree', 'Agent done', '33 tools · 9 min']));
+    expect(texts().join('\n')).not.toContain('four');
     expect(byTestID('chat-command-output')).toHaveLength(1);
-    const output = renderer.root.findAllByType(Text).find((node) => String(node.props.children).startsWith('one'))!;
-    expect(output.props.numberOfLines).toBe(3);
-    await press('Command output');
-    expect(renderer.root.findAllByType(Text).find((node) => String(node.props.children).startsWith('one'))!.props.numberOfLines).toBeUndefined();
+    await act(async () => {
+      renderer.root.find((node) => node.props.accessibilityLabel === 'Command output' && typeof node.props.onAccessibilityTap === 'function')
+        .props.onAccessibilityTap();
+    });
+    expect(texts()).toContain('one\ntwo\nthree\nfour');
+    await act(async () => {
+      renderer.root.find((node) => node.props.accessibilityLabel === 'Command output' && typeof node.props.onAccessibilityTap === 'function')
+        .props.onAccessibilityTap();
+    });
+    expect(texts()).toContain('one\ntwo\nthree');
+    expect(texts().join('\n')).not.toContain('four');
     expect(texts()).not.toContain('The result body');
     await press('Agent done, 33 tools · 9 min');
     expect(texts()).toContain('The result body');
@@ -311,49 +338,6 @@ describe('the Chat View reads from the Host', () => {
     await press('Try again');
     expect(fake.requests).toHaveLength(2);
     expect(byTestID('chat-older')).toHaveLength(0);
-  });
-
-  describe('a long press on a row', () => {
-    const said = conversation([
-      entry(0, { role: 'user', text: 'Read the log' }),
-      entry(1, { text: 'The answer' }),
-      entry(2, { text: `${SENTINEL} cut`, clipped: 400_000 }),
-    ]);
-    /** Holds the row with `label`'s first text, and answers the action sheet with `pick`. */
-    const hold = async (text: string, pick: string) => {
-      let offered: string[] = [];
-      jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((config, done) => {
-        offered = config.options;
-        done(config.options.indexOf(pick));
-      });
-      const row = renderer.root.findAll((node) => typeof node.props.onLongPress === 'function' && node.findAllByType(Text).some((t) => [t.props.children].flat().join('') === text))[0]!;
-      await act(async () => row.props.onLongPress());
-      return offered;
-    };
-    afterEach(() => jest.restoreAllMocks());
-
-    it('offers Copy and Select Text, and Copy puts the row text on the clipboard', async () => {
-      const fake = await mountScreen(said);
-      expect(await hold('Read the log', 'Copy')).toEqual(['Copy', 'Select Text', 'Cancel']);
-      expect(copied).toEqual(['Read the log']);
-      expect(fake.requests).toEqual([]);
-    });
-
-    it('opens the sheet for the Entry on Select Text, with its text and no read of the Host', async () => {
-      const fake = await mountScreen(said);
-      await hold('The answer', 'Select Text');
-      expect(byTestID('whole-entry-sheet')).toHaveLength(1);
-      expect(sheetText()).toBe('The answer');
-      expect(byTestID('whole-entry-read')).toHaveLength(0);
-      expect(fake.requests).toEqual([]);
-    });
-
-    it('offers only Select Text for a cut Entry, which reads the whole text', async () => {
-      const fake = await mountScreen(said);
-      fake.on.conversation_entries = () => ({ entries: [{ ...entry(2), text: 'all of it' }] });
-      expect(await hold(`${SENTINEL} cut`, 'Select Text')).toEqual(['Select Text', 'Cancel']);
-      expect(sheetText()).toBe('all of it');
-    });
   });
 
   it('asks for nothing when the first Entry held is Entry 0', async () => {

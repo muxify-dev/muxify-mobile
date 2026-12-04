@@ -629,6 +629,57 @@ agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || 
 until_true '[ "$(mac_mark Ship)" = none ]' 10 || fail "the Mac still has Ship $(mac_mark Ship) after the visit in the Chat View"
 echo "ok: the visit in the Chat View made Ship read"
 
+echo "== 8a select and copy text, and open a markdown link"
+append_assistant "Amber violet"
+append_assistant "[Open test Settings](app-settings:)"
+until_true 'shows "Open test Settings"' 10 || fail "the labeled link did not appear"
+snap
+selection_points=$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+for text in ("Amber violet", "Open test Settings"):
+    node = next(n for n in nodes if n.get("type") == "TextView" and n.get("value") == text)
+    rect = node["rect"]
+    print(round(rect["x"] + 20), round(rect["y"] + min(10, rect["height"] / 2)), end=" ")
+PY
+) || fail "the two selectable paragraphs are not visible"
+read -r word_x word_y link_x link_y <<<"$selection_points"
+agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the paragraph"
+native_copy_point() {
+  snap
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+
+for node in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    if node.get("label") == "Copy" and (node.get("type") == "MenuItem" or node.get("role") == "_UIEditMenuListViewCell"):
+        rect = node["rect"]
+        print(round(rect["x"] + rect["width"] / 2), round(rect["y"] + rect["height"] / 2))
+        break
+PY
+}
+until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open"
+exists 'label="Select Text"' && fail "the old text selection action sheet opened"
+agent-device press "$((word_x + 48))" "$word_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the other word"
+until_true '[ -z "$(native_copy_point)" ]' 5 || fail "the other word did not clear the selection"
+agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not select the word again"
+until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open again"
+read -r copy_x copy_y <<<"$(native_copy_point)"
+printf "before Copy" | xcrun simctl pbcopy "$DEVICE" || fail "the simulator pasteboard is not available"
+agent-device press "$copy_x" "$copy_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press system Copy"
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = Amber ]' 8 || fail "Copy did not give the selected word"
+echo "ok: the system Copy menu copied Amber"
+
+settings_started() {
+  xcrun simctl spawn "$DEVICE" launchctl list | awk '$1 ~ /^[0-9]+$/ && $3 ~ /^UIKitApplication:com\.apple\.Preferences(\[|$)/ { found=1 } END { exit !found }'
+}
+xcrun simctl terminate "$DEVICE" com.apple.Preferences >/dev/null 2>&1 || true
+wait_until 5 "iOS Settings stopped before the link tap" eval '! settings_started' || fail "iOS Settings was already running"
+agent-device press "$link_x" "$link_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the markdown link"
+wait_until 8 "iOS Settings opened from the link" settings_started || fail "the markdown link did not open iOS Settings"
+xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return to the Chat View"
+echo "ok: the labeled link opened iOS Settings"
+
 long_steps
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1

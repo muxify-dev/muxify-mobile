@@ -1,8 +1,7 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as Clipboard from 'expo-clipboard';
 import {
-  ActionSheetIOS, ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
   type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -153,19 +152,9 @@ export function ChatView({
   const older = useOlderEntries(conversation, read, onOlder);
   const whole = useWholeEntry(conversation.id, read);
   const showAll = whole.open;
-  // A long press offers Copy and Select Text. Select Text opens the sheet, whose text takes a range selection.
-  // A cut Entry offers only Select Text, because the sheet reads the whole text and Copy there copies all of it.
-  const select = useCallback((entry: Entry) => {
-    const options = entry.clipped === null ? ['Copy', 'Select Text', 'Cancel'] : ['Select Text', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, (picked) => {
-      const chosen = options[picked];
-      if (chosen === 'Copy') void Clipboard.setStringAsync(entry.text);
-      else if (chosen === 'Select Text') showAll(entry);
-    });
-  }, [showAll]);
   const actions = useMemo<RowActions>(
-    () => ({ onToggle: toggle, onShowAll: showAll, onOpenThread, onSelect: select }),
-    [toggle, showAll, onOpenThread, select],
+    () => ({ onToggle: toggle, onShowAll: showAll, onOpenThread }),
+    [toggle, showAll, onOpenThread],
   );
   // The top of the list: mount the next rows held, or, with all of them mounted, read the page before them.
   const onTop = useCallback(() => {
