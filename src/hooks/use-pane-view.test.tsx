@@ -102,7 +102,7 @@ describe('the view of the active Pane', () => {
       expect(state.undecided).toBe(false);
     });
 
-    it('says the feed is late after the limit, in the Terminal View too, and never for a screen with no Pane', async () => {
+    it('says the feed is late after the limit, in the Terminal View too', async () => {
       mockWaiting = true;
       await act(async () => { renderer = create(<Probe pane="%27" fallback="terminal" />); });
       expect(state.late).toBe(false);

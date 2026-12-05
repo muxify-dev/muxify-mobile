@@ -230,6 +230,7 @@ extension UIApplication {
       let replacement = class_getInstanceMethod(UIApplication.self, #selector(muxifySendEvent(_:)))
     else { return }
     method_exchangeImplementations(original, replacement)
+    HeldKeys.listen()
   }()
 
   /// After the exchange, `muxifySendEvent` here is UIKit's own `sendEvent`.
@@ -240,6 +241,7 @@ extension UIApplication {
       NotificationCenter.default.post(name: Notification.Name("dev.muxify.hardwareKeyPressed"), object: nil)
     }
     if KeyCommandRegistry.shared.takes(event) { return }
+    HeldKeys.holdIfNoInputHasKeys(event)
     muxifySendEvent(event)
   }
 }
@@ -249,6 +251,13 @@ extension UIApplication {
 /// same chord: the user aims a chord at the field they type in.
 enum FirstResponder {
   fileprivate static weak var found: UIResponder?
+
+  /// Whether the first responder takes typed text: a text field or view, the terminal Surface. A key that one has is its own.
+  static var isTextInput: Bool {
+    found = nil
+    UIApplication.shared.sendAction(#selector(UIResponder.muxifyReportFirstResponder), to: nil, from: nil, for: nil)
+    return found is UIKeyInput
+  }
 
   static func answers(_ chord: Chord) -> Bool {
     found = nil
@@ -260,6 +269,49 @@ enum FirstResponder {
         && flags.contains(.command) == chord.command && flags.contains(.shift) == chord.shift
         && flags.contains(.alternate) == chord.option && flags.contains(.control) == chord.control
     }
+  }
+}
+
+/// The first key of a hardware keyboard, held until an input has the keys, and
+/// then replayed into that input. See `HeldKeyBuffer`.
+///
+/// The input says that it has the keys by posting `dev.muxify.keyInputReady`,
+/// with a `replay` closure in `userInfo` that types an array of key
+/// dictionaries (`HeldKey.payload`). The Composer's field and the terminal
+/// Surface do; neither needs a type of this module.
+enum HeldKeys {
+  private static var buffer = HeldKeyBuffer()
+  private static var observer: NSObjectProtocol?
+
+  static func holdIfNoInputHasKeys(_ event: UIEvent) {
+    guard let presses = event as? UIPressesEvent else { return }
+    let keys = presses.allPresses.filter { $0.phase == .began }.compactMap { $0.key }.map(HeldKey.init)
+    guard !keys.isEmpty else { return }
+    let inputHasKeys = FirstResponder.isTextInput
+    for key in keys where HeldKeyBuffer.holds(key, inputHasKeys: inputHasKeys) {
+      buffer.hold(key, at: ProcessInfo.processInfo.systemUptime)
+    }
+  }
+
+  static func listen() {
+    observer = NotificationCenter.default.addObserver(
+      forName: Notification.Name("dev.muxify.keyInputReady"), object: nil, queue: .main
+    ) { note in
+      guard !buffer.isEmpty, let replay = note.userInfo?["replay"] as? ([[String: Any]]) -> Void else { return }
+      let keys = buffer.take(at: ProcessInfo.processInfo.systemUptime)
+      if !keys.isEmpty { replay(keys.map(\.payload)) }
+    }
+  }
+}
+
+extension HeldKey {
+  init(_ key: UIKey) {
+    self.init(
+      characters: key.characters,
+      charactersIgnoringModifiers: key.charactersIgnoringModifiers,
+      modifiers: UInt(key.modifierFlags.rawValue),
+      keyCode: key.keyCode.rawValue
+    )
   }
 }
 

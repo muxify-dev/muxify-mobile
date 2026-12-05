@@ -96,6 +96,38 @@ internal final class PasteTextView: UITextView {
 
   @objc private func sendDraft() { submit?() }
 
+  /// Tells the app that this field has the keys, and hands it the way to type the keys that it held while no
+  /// input had them. The names and the plain Foundation values are the whole contract: see `HeldKeys` in the
+  /// KeyCommands module.
+  @discardableResult
+  override func becomeFirstResponder() -> Bool {
+    let took = super.becomeFirstResponder()
+    if took {
+      let replay: ([[String: Any]]) -> Void = { [weak self] keys in self?.typeHeldKeys(keys) }
+      NotificationCenter.default.post(name: Notification.Name("dev.muxify.keyInputReady"), object: self, userInfo: ["replay": replay])
+    }
+    return took
+  }
+
+  /// The held keys as this field would have typed them: text, ↩ (which sends, in the Chat View) and delete. A
+  /// control or command chord is a command and not text, and a key with a name (an arrow) has more than one character.
+  private func typeHeldKeys(_ keys: [[String: Any]]) {
+    for key in keys {
+      let flags = UIKeyModifierFlags(rawValue: key["modifiers"] as? Int ?? 0)
+      let code = key["keyCode"] as? Int ?? 0
+      let text = key["characters"] as? String ?? ""
+      if code == UIKeyboardHIDUsage.keyboardReturnOrEnter.rawValue || code == UIKeyboardHIDUsage.keypadEnter.rawValue {
+        if enterSends && flags.isDisjoint(with: [.shift, .alternate, .command, .control]) { submit?() } else { insertText("\n") }
+      } else if code == UIKeyboardHIDUsage.keyboardDeleteOrBackspace.rawValue {
+        deleteBackward()
+      } else if flags.isDisjoint(with: [.control, .command]), text.count == 1, text.unicodeScalars.allSatisfy({
+        !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+      }) {
+        insertText(text)
+      }
+    }
+  }
+
   /// ↩ sends and ⇧↩ or ⌥↩ makes a new line, as in the desktop's Chat View. While an input method composes, ↩ is
   /// its own: it confirms the text. Only a hardware keyboard gives presses; the on-screen Return comes as text.
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
