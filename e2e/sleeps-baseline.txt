@@ -1,5 +1,4 @@
 back-swipe.sh 10
-board-sessions.sh 17
 browser-tabs.sh 7
 command-keys.sh 12
 edge-drawer.sh 15
