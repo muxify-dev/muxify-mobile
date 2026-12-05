@@ -677,7 +677,10 @@ ghostty leaves in the view with a pointer to the freed renderer, a crash on
 the way back from a screen pushed over the Terminal Screen; and two promises
 about its own readiness — nothing written to it is lost, and every
 surface it builds underneath reports its grid — without which a Pane could be
-left blank with no way to notice (see ADR 0009). Each hunk says why in place.
+left blank with no way to notice (see ADR 0009); and the link under a point,
+asked with `linkAt` and answered with the URL or null, without a byte written
+to the Pane, and the tap that ends on a link, which it takes before a tap can
+raise the keyboard (see ADR 0055). Each hunk says why in place.
 
 It reports its grid in whole cells, and the Pane it is given is not a whole
 number of them — so there is a strip left over, which ghostty keeps at the
@@ -701,7 +704,8 @@ is lost. Copy gives the text as it was typed: rows that tmux wrapped are
 joined, and the spaces at the end of a row are dropped. A long press where
 there is no text selects nothing and offers Paste. In a Pane whose program
 listens for the mouse, the long press starts a Selection and sends no click.
-See ADR 0014.
+A tap on a link, with no Selection open, does not start or end one: it opens a
+Phone Tab. See ADR 0014.
 _Avoid_: copy mode (that is tmux's, and is not used), highlight, mark
 
 **Selection Layer**:
@@ -1019,12 +1023,22 @@ swipe from the edge shows the Host Screen under it. A Window pick in the Title
 Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab
 hide the page and do not end it. **Close Page** ends it: the Terminal Screen
-takes its place, and the Tab opened again loads a new page.
+takes its place, and the Tab opened again loads a new page. A tap on a link
+in a Pane opens its page here too, as a Phone Tab (see ADR 0055).
 _Avoid_: browser (that is the Host's), in-app browser, preview
 
+**Phone Tab**:
+A page that the phone opened from a tap on a link in a Pane, kept by the phone
+for that Pane's Window. The Host does not know it, so the Host's Tabs never
+close it. Only an http or https link opens one. The same link tapped again in
+the same Window shows the page as it was left. Its Live Page key has the id of
+the Window. The Edge Drawer and the Title Sheet do not list it yet. See ADR 0055.
+_Avoid_: local tab, phone page, link (for the record)
+
 **Live Page**:
-The page that the phone loaded for one Browser Tab of one Topic, or of one
-Session with no Topic, on one Host. It stays loaded while the Web View does
+The page that the phone loaded for one Browser Tab, or one Phone Tab, of one
+Topic, or of one Session with no Topic, on one Host. A Phone Tab is also of
+one Window: the same link in two Windows is two Live Pages. It stays loaded while the Web View does
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
