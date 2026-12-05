@@ -88,8 +88,8 @@
   "proves": "The Chat View reads the Agent's conversation from a real Host Server as it grows"
  },
  "seam:host-server": {
-  "limit": 4,
-  "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open Host Screen, a write whose answer is lost makes one Topic, and the Host CLI install starts and updates the server on Linux"
+  "limit": 3,
+  "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open snapshot subscription, a write whose answer is lost makes one Topic, and the Host CLI install starts and updates the server on Linux"
  },
  "seam:host-server-contract": {
   "limit": 1,

@@ -2,7 +2,7 @@
 
 The Host Screen shows one Host: the Board of Topic cards, the Sessions tab, and Go to at the bottom. The user moves Board Sessions, runs Session and Window Actions, chooses the shown lists, and sees Topics that the Host makes while the screen is open.
 
-Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `live-host-screen`
+Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `jest:host-server`
 Guards: `src/app/hosts/*` `src/app/chooser-lists.tsx` `src/app/move-to-topic.tsx` `src/app/rename.tsx` `src/app/session-form.tsx` `src/components/go-to-list.tsx` `src/components/host-go-to-list.tsx` `src/components/host-screen-row-view.tsx` `src/components/host-read-row.tsx` `src/components/host-write-row.tsx` `src/components/more-rows.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/domain/go-to.ts` `src/domain/host-screen*.ts` `src/domain/host-listing.ts` `src/domain/host-read.ts` `src/domain/host-write.ts` `src/hooks/use-go-to-*.ts` `src/hooks/use-host-listing.ts` `src/hooks/use-host-read*.ts` `src/hooks/use-host-write.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-row-budget.ts` `src/ssh/host-listing-feed.ts` `src/topics/board-card.ts` `src/topics/card-menu.ts` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/topics/go-to-answer.ts` `src/topics/*session-paths.ts` `src/keyboard/go-to-request.ts`
 
 ## Sub-features
@@ -11,7 +11,7 @@ Guards: `src/app/hosts/*` `src/app/chooser-lists.tsx` `src/app/move-to-topic.tsx
 - `board-sessions` moves Board Session cards, runs their menus, and Move to Topic from the Terminal's Session menu (`board-sessions`).
 - `session-window-actions` renames, kills and makes Sessions and Windows, and Mark All as Read (`session-window-actions`).
 - `shown-lists` chooses the lists that the Host Screen shows (`chooser-settings`).
-- `live` shows a Topic that `muxify topic new` made while the screen is open (`live-host-screen`).
+- `live` shows a Topic that `muxify topic new` made while the screen is open: a real `muxify server` pushes it (`jest:host-server`), and the open Host Screen shows the push (Jest, `src/topics/live-host-screen-journey.test.tsx`).
 
 ## How to get to it (user POV)
 
@@ -27,7 +27,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - The sandbox starts with Session 0 and the Sessions tab. A suite about Topic cards takes `hostScreenTabs` out of the settings to get the Board tab.
 
-- **Run the live Host Screen suite.** Run `ios-sim run iphone -- bash e2e/run.sh live-host-screen`. It takes about 150 s (measured, 2 runs).
+- **Run the real Host Server suite.** Run `pnpm e2e:host-server`, with no simulator.
 - **Open the Host.** `agent-device press 'label="Host Dev Host"' --settle`, then `wait 'label="Host Options"'`.
 - **Prove a write.** After each step, a suite asks the sandbox's `muxify` or `tmux` until the Host has the change, then asserts the row.
 
