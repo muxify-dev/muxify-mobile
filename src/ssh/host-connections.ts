@@ -310,9 +310,8 @@ export function createHostConnections(options: {
       say: (line) => say(`${host.displayName}: Host Server: ${line}`),
     });
     const feed = followListing(entry.server, (line) => say(`${host.displayName}: Host Server: ${line}`), clock);
-    /** The Sessions, and the Windows, that the last prune that succeeded kept records for, so a push that changes none of them writes nothing. */
+    /** The Sessions that the last prune that succeeded kept records for, so a push that changes none of them writes nothing. */
     let prunedFor: string | null = null;
-    let prunedWindowsFor: string | null = null;
     const changed = () => {
       // A Connection that a newer one replaced has nothing to say.
       if (feeds.get(host.id)?.feed !== feed) return;
@@ -331,13 +330,12 @@ export function createHostConnections(options: {
       }
       // The same for Phone Tabs and their Windows, but only for a snapshot
       // that lists the Windows of every live Session: one that does not say
-      // is no proof that a Window is gone.
+      // is no proof that a Window is gone. Each such snapshot prunes, also
+      // with the same Windows as the last: a Web View still open on a Phone
+      // Tab of a gone Window keeps it again, and the next prune must take it.
       const windows = windowIdsHad(received.snapshot);
       if (windows === null) return;
-      const windowsKey = [...windows].sort().join('\n');
-      if (windowsKey === prunedWindowsFor) return;
-      store.prunePhoneTabs(host.id, windows, new Date(received.at)).then(
-        () => { prunedWindowsFor = windowsKey; },
+      store.prunePhoneTabs(host.id, windows, new Date(received.at)).catch(
         (error: unknown) => { say(`${host.displayName}: could not prune Phone Tabs: ${describeError(error)}`); },
       );
     };

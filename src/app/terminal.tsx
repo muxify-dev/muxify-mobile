@@ -560,8 +560,7 @@ export default function TerminalScreen() {
    * Web View, as a Phone Tab of the Pane's Window. See ADR 0055.
    */
   const openPhoneTab = useCallback(
-    (url: string) => {
-      const window = attach?.state().topology.activeWindow?.id;
+    (url: string, window = attach?.state().topology.activeWindow?.id) => {
       if (!window) return;
       say(`a tap on ${url} opens a Phone Tab of ${window}`);
       router.replace(phoneTabRoute(url, window));
@@ -578,15 +577,22 @@ export default function TerminalScreen() {
     async (column: number, row: number, point: SurfacePoint) => {
       const view = activeView();
       if (!view) return;
+      // The Window the finger was on: the read below can take a round trip,
+      // and the user can swipe to another Window in it.
+      const window = attach?.state().topology.activeWindow?.id;
       // A link under the finger is the phone's to open, in the Scrollback too:
       // the user tapped what they see. The program gets no click, and the
-      // keyboard stays as it is. Any other link, or none, is a tap as ever.
-      const link = await view.linkAt(point, column, row);
+      // keyboard stays as it is. Any other link, or none, or a read that
+      // failed, is a tap as ever.
+      const link = await view.linkAt(point, column, row).catch((error: unknown) => {
+        say(`could not read the link under a tap: ${describeError(error)}`);
+        return null;
+      });
+      if (view !== activeView() || !navigation.isFocused()) return;
       if (link !== null && isWebLink(link)) {
-        openPhoneTab(link);
+        openPhoneTab(link, window);
         return;
       }
-      if (view !== activeView()) return;
       const wasScrolled = view.scrolledBack();
       view.click(column, row);
       // And the keyboard, because a tap on a terminal means both. This layer
@@ -600,7 +606,7 @@ export default function TerminalScreen() {
         attach?.setKeyboard('up');
       }
     },
-    [activeView, attach, openPhoneTab],
+    [activeView, attach, navigation, openPhoneTab],
   );
 
   /** A drag, already counted in whole lines by whoever owned the finger. */

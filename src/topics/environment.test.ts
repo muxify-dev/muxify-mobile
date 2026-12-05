@@ -234,8 +234,9 @@ it('keeps each Window\'s pushed Tabs, and tells no Tabs from a Host CLI that doe
   expect(parseEnvironment(input).sessions[0].windows?.map((window) => window.browserTabs)).toEqual([
     { kind: 'pushed', tabs: [tab] }, { kind: 'pushed', tabs: [] }, { kind: 'unknown' },
   ]);
+  // A bad key costs its Window's Tabs, and not the Listing.
   input.sessions[0].windows[2].browser_tabs = {};
-  expect(() => parseEnvironment(input)).toThrow('sessions[0].windows[2].browser_tabs: expected an array');
+  expect(parseEnvironment(input).sessions[0].windows?.[2].browserTabs).toEqual({ kind: 'unknown' });
 });
 
 describe('what the Host CLI says past the Topics', () => {

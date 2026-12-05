@@ -865,12 +865,13 @@ describe('the Host Server', () => {
     await push(snapshot(['work', 'docs'], [], [['@1', '@3'], ['@2']]));
     expect(prunedWindows.map(({ hostId, had }) => ({ hostId, had }))).toEqual([{ hostId: HOST.id, had: ['@1', '@2', '@3'] }]);
 
-    // The same Windows again, such as a new mark: nothing to prune.
+    // The same Windows again, such as a new mark, prunes again: a Web View on
+    // a Phone Tab of a gone Window can have kept it since.
     await push(snapshot(['work', 'docs'], [], [['@1', '@3'], ['@2']]));
-    expect(prunedWindows).toHaveLength(1);
+    expect(prunedWindows).toHaveLength(2);
 
     await push(snapshot(['work'], [], [['@1']]));
-    expect(prunedWindows.map(({ had }) => had)).toEqual([['@1', '@2', '@3'], ['@1']]);
+    expect(prunedWindows.map(({ had }) => had)).toEqual([['@1', '@2', '@3'], ['@1', '@2', '@3'], ['@1']]);
   });
 
   it('tries a prune that failed again on the next snapshot, with the same Sessions', async () => {

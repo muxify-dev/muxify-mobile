@@ -69,8 +69,9 @@ describe('parsing what `topic show --json` said on the Mac', () => {
     { kind: 'pushed', tabs: [] },
     { kind: 'unknown' },
   ]);
+  // A bad key costs its Window's Tabs, and not the Topic.
   windows[2].browser_tabs = 'none';
-  expect(() => parseTopicDetail(answer)).toThrow('topic.sessions[0].windows[2].browser_tabs: expected an array');
+  expect(parseTopicDetail(answer).sessions[0].windows?.[2].browserTabs).toEqual({ kind: 'unknown' });
 });
 
 it('keeps a Dormant Topic, which has no Sessions', () => {

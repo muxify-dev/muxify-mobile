@@ -40,7 +40,14 @@ export function parseBrowserTabs(json: unknown): BrowserTab[] {
 
 /** Parses the `browser_tabs` key of a pushed Window. Throws with the path of the first thing that is wrong. */
 export function parsePushedTabs(value: unknown, at: string): BrowserTabs {
-  return value === undefined ? UNKNOWN_TABS : { kind: 'pushed', tabs: parseTabList(value, at) };
+  if (value === undefined) return UNKNOWN_TABS;
+  // A bad key costs only the Tabs of its Window, which the phone then reads
+  // with `browser_tabs`: never the Listing or the Topic around it.
+  try {
+    return { kind: 'pushed', tabs: parseTabList(value, at) };
+  } catch {
+    return UNKNOWN_TABS;
+  }
 }
 
 function parseTabList(value: unknown, at: string): BrowserTab[] {

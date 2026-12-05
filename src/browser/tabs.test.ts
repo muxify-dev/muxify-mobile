@@ -116,9 +116,9 @@ describe('the Tabs a Host Server pushes with a Window', () => {
     expect(parsePushedTabs(undefined, 'w.browser_tabs')).toEqual({ kind: 'unknown' });
   });
 
-  it('says where the key is wrong', () => {
-    expect(() => parsePushedTabs({}, 'w.browser_tabs')).toThrow('w.browser_tabs: expected an array');
-    expect(() => parsePushedTabs([{ url: 3 }], 'w.browser_tabs')).toThrow('w.browser_tabs[0].url: expected a string');
+  it('takes a bad key as one it does not know, so the Tabs are read instead', () => {
+    expect(parsePushedTabs({}, 'w.browser_tabs')).toEqual({ kind: 'unknown' });
+    expect(parsePushedTabs([{ url: 3 }], 'w.browser_tabs')).toEqual({ kind: 'unknown' });
   });
 
   const pushedWindow = (id: string, browserTabs: BrowserTabs) => ({ id, browserTabs });

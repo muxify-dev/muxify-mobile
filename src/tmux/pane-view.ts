@@ -867,11 +867,11 @@ export function createPaneView(
 
     async linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null> {
       if (disposed || selection || surface === null) return null;
-      const link = await surface.linkAt(point);
-      if (link !== null || !state?.wantsMouse) return link;
-      // A Surface whose program listens for the mouse cannot see links, so the
-      // row is read from tmux instead, with a few rows on each side: a URL that
-      // tmux wrapped goes on in them.
+      // A Surface whose program listens for the mouse cannot see links, and a
+      // query there could report a mouse move to the program, so the row is
+      // read from tmux instead, with a few rows on each side: a URL that tmux
+      // wrapped goes on in them.
+      if (!state?.wantsMouse) return surface.linkAt(point);
       const line = scrollbackRange(back, rows).start + row - 1;
       const { width, scrollbackLines } = state;
       const start = Math.max(line - WRAP_REACH, -scrollbackLines);

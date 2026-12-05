@@ -905,7 +905,7 @@ describe('a tap on a link', () => {
   const HELD = { x: 40, y: 12 };
 
   it('finds the link under the finger on the Surface', async () => {
-    const host = fakePane(paneState({ wantsMouse: true }));
+    const host = fakePane(paneState({ wantsMouse: false }));
     const kit = viewOn(host);
     await paints(kit);
     kit.screen.links.set('30,12', 'https://example.dev/docs');
@@ -917,7 +917,7 @@ describe('a tap on a link', () => {
   });
 
   it('finds links in the Scrollback where they are drawn', async () => {
-    const host = fakePane(paneState({ wantsMouse: true }));
+    const host = fakePane(paneState({ wantsMouse: false }));
     const kit = viewOn(host);
     await paints(kit);
     kit.view.scroll(2, GRID);
@@ -947,6 +947,16 @@ describe('a tap on a link', () => {
 
     expect(await kit.view.linkAt(AT, 2, 3)).toBe('https://example.dev/abcd');
     expect(await kit.view.linkAt(AT, 5, 1)).toBe('https://example.dev/abcd');
+  });
+
+  it('does not ask the Surface when the program listens for the mouse', async () => {
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1 }));
+    host.screen = ['no link in this row'];
+    const kit = viewOn(host);
+    await paints(kit);
+    kit.screen.links.set('30,12', 'https://example.dev/docs');
+
+    expect(await kit.view.linkAt(AT, 30, 1)).toBeNull();
   });
 
   it('does not read the row for a Pane that does not listen for the mouse', async () => {
