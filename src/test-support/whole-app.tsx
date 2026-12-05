@@ -1,0 +1,346 @@
+import './native-menus';
+
+import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import type { ReactTestInstance } from 'react-test-renderer';
+
+import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
+import { deviceHostStore } from '@/storage/device-store';
+import type { Host } from '@/storage/records';
+import type { TmuxExecResult } from '@/tmux/transport';
+
+import { fakeHostServer, snapshotPush } from './fake-host-server';
+
+/*
+ * The whole app, from its root layout down, in Jest: Expo Router's own
+ * navigator over every route in src/app, with fakes only where the app meets
+ * something outside it. Native views and modules render as named host
+ * elements, the documents directory and the keychain are in memory, SSH is
+ * `fakeSsh`, and each Connection's Host Server is a `fakeHostServer`. All
+ * between — the stores, the Connections, the Listing feed, every screen and
+ * provider — is the app's own code.
+ *
+ * Import this module before any app module: its `jest.mock` calls must come
+ * first. One `mountApp` per test file, as module state (the stores, the
+ * Connections, Home's cold start) lives as long as the file's modules.
+ */
+
+/** A native element: a host element with the name, whose sub-elements (`ContextMenu.Items`) are named the same way. */
+function mockNativeElement(name: string): unknown {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const element = (props: object) => React.createElement(name, props);
+  element.displayName = name;
+  return new Proxy(element, {
+    get: (target, key) => (typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(`${name}.${key}`) : Reflect.get(target, key)),
+  });
+}
+
+/** A module whose every export is a native element, as the accessibility tree would show it. */
+function mockNativeElements(hooks: Record<string, unknown> = {}): object {
+  return new Proxy(hooks, {
+    get: (target, key) => {
+      if (key in target) return target[key as string];
+      return typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(key) : undefined;
+    },
+  });
+}
+
+/** SwiftUI modifiers as plain records, so a test reads `accessibilityLabel` from them. */
+function mockModifiers(): object {
+  const modifier = (name: string): unknown => new Proxy((value: unknown) => ({ name, value }), {
+    get: (target, key) => (typeof key === 'string' && key !== 'prototype' ? modifier(key) : Reflect.get(target, key)),
+  });
+  return new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : modifier(String(key))) });
+}
+
+jest.mock('expo', () => {
+  // The app's own native modules (modules/*): calls do nothing, events never come.
+  const module = () => new Proxy({}, {
+    get: (_, key) => (key === 'then' ? undefined : key === 'addListener' ? () => ({ remove() {} }) : () => undefined),
+  });
+  return {
+    ...jest.requireActual('expo'),
+    requireOptionalNativeModule: module,
+    requireNativeModule: module,
+    requireNativeView: (moduleName: string, viewName?: string) => mockNativeElement(viewName ?? moduleName),
+  };
+});
+jest.mock('@expo/ui/swift-ui', () => mockNativeElements({
+  __esModule: false,
+  useNativeState: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value }).current,
+}));
+jest.mock('@expo/ui/swift-ui/modifiers', () => mockModifiers());
+jest.mock('@expo/ui/community/masked-view', () => mockNativeElements());
+jest.mock('react-native-webview', () => mockNativeElements());
+jest.mock('expo-libghostty', () => mockNativeElements());
+jest.mock('expo-symbols', () => mockNativeElements());
+jest.mock('react-native-worklets', () => jest.requireActual('react-native-worklets/src/mock'));
+jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
+jest.mock('@osuki-dev/react-native-ssh', () => ({
+  connect: () => Promise.reject(new Error('The harness dials through fakeSsh, not the SSH library.')),
+}));
+
+/** The documents directory, in memory: the Hosts records and the settings. */
+jest.mock('expo-file-system', () => {
+  const files = new Map<string, string>();
+  const pathOf = (parts: unknown[]) => parts.map((part) => (typeof part === 'string' ? part : (part as { uri: string }).uri)).join('/');
+  class File {
+    uri: string;
+    constructor(...parts: unknown[]) { this.uri = pathOf(parts); }
+    get exists() { return files.has(this.uri); }
+    get name() { return this.uri.split('/').pop() ?? ''; }
+    create() { files.set(this.uri, ''); }
+    write(contents: string) { files.set(this.uri, contents); }
+    async text() { return files.get(this.uri) ?? ''; }
+    textSync() { return files.get(this.uri) ?? ''; }
+    delete() { files.delete(this.uri); }
+  }
+  class Directory {
+    uri: string;
+    constructor(...parts: unknown[]) { this.uri = pathOf(parts); }
+    get exists() { return true; }
+    create() {}
+    list() { return []; }
+  }
+  return { File, Directory, Paths: { document: 'documents', cache: 'cache' } };
+});
+jest.mock('expo-secure-store', () => {
+  const items = new Map<string, string>();
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+    getItemAsync: async (key: string) => items.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => { items.set(key, value); },
+    deleteItemAsync: async (key: string) => { items.delete(key); },
+  };
+});
+/** The Log stays real; only its files are in memory. */
+jest.mock('@/diagnostics/device-archive', () => {
+  const files = new Map<string, string>();
+  const { createLogArchive } = jest.requireActual('@/diagnostics/archive');
+  return {
+    deviceArchive: (launch: unknown) => createLogArchive({
+      names: () => [...files.keys()],
+      read: (name: string) => files.get(name) ?? '',
+      write: (name: string, text: string) => files.set(name, text),
+      append: (name: string, text: string) => files.set(name, (files.get(name) ?? '') + text),
+      remove: (name: string) => files.delete(name),
+    }, launch),
+  };
+});
+/** The app's Connections, real, on the harness's SSH and Host Server. */
+jest.mock('@/tmux/ssh-connection', () => ({
+  appConnections: () => {
+    if (!mockConnections) throw new Error('mountApp makes the Connections: call it before the app reaches a Host.');
+    return mockConnections;
+  },
+}));
+let mockConnections: HostConnections | null = null;
+
+/**
+ * SSH as the Connections see it. Each `exec` is kept in `commands` and
+ * answered by `exec`, which a test sets; the Host Server answers through
+ * `fakeHostServer`, so a Host with a live one sends no tmux command at all.
+ * There is no Control Connection yet, so the Terminal Screen cannot attach.
+ */
+function fakeSsh() {
+  const commands: string[] = [];
+  const ssh = {
+    commands,
+    /** The Hosts dialed, in order. */
+    dialed: [] as Host[],
+    exec: (_command: string): TmuxExecResult => ({ stdout: '', stderr: '', exitCode: 0 }),
+    dial: (async (host) => {
+      ssh.dialed.push(host);
+      return {
+        transport: {
+          exec: async (command) => {
+            commands.push(command);
+            return ssh.exec(command);
+          },
+          openControl: () => Promise.reject(new Error('The harness has no Control Connection.')),
+        },
+        // Its presence starts the Host Server; `startServer` answers in its place.
+        openServerChannel: () => Promise.reject(new Error('The harness Host Server needs no channel.')),
+        fingerprint: 'SHA256:harness',
+        verdict: { kind: 'known' },
+        isConnected: () => true,
+        disconnect: async () => {},
+      };
+    }) as Dial,
+  };
+  return ssh;
+}
+
+/** A Host on the phone, as Home lists it. */
+export interface HostSeed {
+  displayName: string;
+  address?: string;
+}
+
+export interface MountOptions {
+  /** The route the app opens at. Home by default. */
+  at?: string;
+  /** The Hosts saved on the phone before the app starts. */
+  hosts?: HostSeed[];
+}
+
+/** The labels of a node: its words, its title, its accessibility label, or the one in its SwiftUI modifiers. */
+function labelsOf(props: Record<string, unknown>): string[] {
+  const labels: string[] = [];
+  for (const key of ['accessibilityLabel', 'label', 'title', 'children']) {
+    if (typeof props[key] === 'string') labels.push(props[key]);
+  }
+  if (Array.isArray(props.modifiers)) {
+    for (const each of props.modifiers as ({ name?: string; value?: unknown } | null)[]) {
+      if (each?.name === 'accessibilityLabel' && typeof each.value === 'string') labels.push(each.value);
+    }
+  }
+  return labels;
+}
+
+/** A bar button item of a native header, as react-native-screens hands it to iOS. */
+interface HeaderItem {
+  type?: string;
+  buttonId?: string;
+  menuId?: string;
+  hidden?: boolean;
+  accessibilityLabel?: string;
+  title?: string;
+  label?: string;
+  menu?: { items?: HeaderItem[] };
+}
+
+/** One thing a tap can reach: a node of the screen, or an item of its header bar. */
+type Target =
+  | { kind: 'node'; node: ReactTestInstance }
+  | { kind: 'header'; config: ReactTestInstance; item: HeaderItem };
+
+/**
+ * The screen on top of the stack: the last one that iOS does not hide. A
+ * sheet is on top of the screen it covers; the screens under a push are
+ * hidden.
+ */
+function topScreen(): ReactTestInstance {
+  const shown = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RNSScreen' && node.props['aria-hidden'] !== true);
+  const top = shown[shown.length - 1];
+  if (!top) throw new Error('No screen is on show.');
+  return top;
+}
+
+/** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
+function targets(label: string): Target[] {
+  const top = topScreen();
+  const found: Target[] = top
+    .findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label))
+    .map((node) => ({ kind: 'node', node }));
+  for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
+    const visit = (items: HeaderItem[] | undefined) => {
+      for (const item of items ?? []) {
+        if (item.hidden) continue;
+        if (labelsOf(item as Record<string, unknown>).includes(label)) found.push({ kind: 'header', config, item });
+        visit(item.menu?.items);
+      }
+    };
+    visit(config.props.headerLeftBarButtonItems);
+    visit(config.props.headerRightBarButtonItems);
+  }
+  return found;
+}
+
+/** Runs what a tap on the target runs. A menu's button only opens the menu, which the harness shows always. */
+function tap(target: Target): void {
+  if (target.kind === 'header') {
+    const { config, item } = target;
+    if (item.menuId !== undefined) config.props.onPressHeaderBarButtonMenuItem({ nativeEvent: { menuId: item.menuId } });
+    else if (item.type === 'button') config.props.onPressHeaderBarButtonItem({ nativeEvent: { buttonId: item.buttonId } });
+    return;
+  }
+  const { props } = target.node;
+  if (typeof props.onPress === 'function') props.onPress();
+  else if (typeof props.onSelected === 'function') props.onSelected();
+  else throw new Error(`${String(target.node.type)} "${labelsOf(props)[0]}" takes no tap.`);
+}
+
+/**
+ * Mounts the whole app at a route, on a fresh `fakeSsh` and `fakeHostServer`.
+ * The Host Server's `snapshot` subscription stays open, so a test pushes the
+ * Host's next state with `pushSnapshot`; its first snapshot holds nothing
+ * unless the test sets `hostServer.streams.snapshot` before the app reaches
+ * the Host.
+ *
+ * Every helper looks at the screen on top of the stack only, as a user does.
+ */
+export async function mountApp(options: MountOptions = {}) {
+  if (mockConnections) throw new Error('One mountApp per test file: the app\'s module state lives as long as the file\'s modules.');
+  const ssh = fakeSsh();
+  const hostServer = fakeHostServer();
+  hostServer.streams.snapshot = [snapshotPush()];
+  mockConnections = createHostConnections({
+    dial: ssh.dial,
+    store: deviceHostStore(),
+    startServer: () => hostServer.server,
+    connectionId: () => 'test',
+  });
+  const hosts: Host[] = [];
+  for (const seed of options.hosts ?? []) {
+    hosts.push(await deviceHostStore().saveHost({
+      host: { displayName: seed.displayName, address: seed.address ?? `${seed.displayName.toLowerCase().replace(/\W+/g, '-')}.local`, port: 22 },
+      identity: { username: 'me', kind: 'password' },
+      credential: 'secret',
+    }));
+  }
+
+  const rendered = renderRouter('src/app', { initialUrl: options.at ?? '/' });
+
+  /** Runs the timers and promises that are due, as the app idles between taps. */
+  const settle = () => act(async () => { await jest.runOnlyPendingTimersAsync(); });
+  /** Waits, on the test's timers, until the top screen has something with the label. */
+  const waitForLabel = (label: string) => waitFor(() => {
+    if (targets(label).length === 0) throw new Error(`Nothing with the label "${label}" on ${rendered.getPathname()}.`);
+  });
+  /** The one thing with the label on the top screen, once it is there. */
+  const only = async (label: string) => {
+    await waitForLabel(label);
+    const found = targets(label);
+    if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
+    return found[0]!;
+  };
+
+  const app = {
+    ssh,
+    hostServer,
+    /** The Hosts saved before the start, with their ids. */
+    hosts,
+    /** The route on show, as `/hosts/abc`. */
+    pathname: () => rendered.getPathname(),
+    waitFor: waitForLabel,
+    /** Taps the one thing with the label: a row, a button, a menu item, a header button. */
+    press: async (label: string) => {
+      const target = await only(label);
+      await act(async () => tap(target));
+      await settle();
+    },
+    /** Types into the text field with the label, replacing what it held, as SwiftUI does. */
+    fill: async (label: string, text: string) => {
+      const target = await only(label);
+      if (target.kind !== 'node' || typeof target.node.props.text !== 'object') throw new Error(`"${label}" is no text field.`);
+      const { props } = target.node;
+      await act(async () => {
+        props.text.value = text;
+        props.onTextChange?.(text);
+      });
+      await settle();
+    },
+    /**
+     * The Host's state changes: the Host Server pushes the whole of it to each
+     * open `snapshot` subscription, and a later one starts from it.
+     */
+    pushSnapshot: async (snapshot: object) => {
+      hostServer.streams.snapshot = [snapshot];
+      const open = hostServer.subscriptions.filter((each) => !each.cancelled && each.kind === 'snapshot');
+      await act(async () => { for (const each of open) each.push(snapshot); });
+      await settle();
+    },
+  };
+  await settle();
+  return app;
+}

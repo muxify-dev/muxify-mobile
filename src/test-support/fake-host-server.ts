@@ -12,6 +12,8 @@ export interface SentWrite {
 
 /** One subscription of the fake: what the test can do to it. */
 export interface FakeSubscription {
+  /** What it follows: `snapshot`, `topic`, … */
+  kind: string;
   payload: object;
   /** Whether the client cancelled it. */
   cancelled: boolean;
@@ -105,6 +107,7 @@ export function fakeHostServer() {
       let cancel = () => {};
       const promise = new Promise<unknown>((resolve, reject) => {
         const subscription: FakeSubscription = {
+          kind: kind ?? '',
           payload: (payload as Record<string, object>)[kind!] ?? payload,
           cancelled: false,
           push: (item) => {
