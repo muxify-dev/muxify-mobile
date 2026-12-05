@@ -1,5 +1,4 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
-import type { KeyboardIntent } from '@/domain/keyboard';
 import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
@@ -41,14 +40,6 @@ export interface PaneSurface {
   focus(): void;
   /** Gives it up. */
   blur(): void;
-  /**
-   * Whether this Surface is the one the keyboard is talking to.
-   *
-   * A promise because the library's answer crosses to the native side, and
-   * the honest shape of a question asked across that boundary is one that has
-   * to be waited for.
-   */
-  isFocused(): Promise<boolean>;
   /**
    * Gives the Selection Layer the text of these rows, and says which line the
    * Surface's first row is. `press` is where a long press landed: the Layer
@@ -143,15 +134,6 @@ export interface PaneView {
    * it. A cursor anywhere else reads as a place to type that does not take keys.
    */
   setCursor(shown: boolean): void;
-  /** Raises the keyboard on this Pane, whatever it was doing. */
-  focusKeyboard(): void;
-  /**
-   * Raises it if it is down and dismisses it if it is up. Answers the intent
-   * that results, or null when nothing was toggled.
-   */
-  toggleKeyboard(): Promise<KeyboardIntent | null>;
-  /** Whether this Pane's Surface has the keyboard right now. */
-  keyboardFocused(): Promise<boolean>;
   /**
    * Whether the app is in the background.
    *
@@ -774,37 +756,6 @@ export function createPaneView(
       say(shown ? `cursor ${shows ? 'shown' : 'left hidden, as the application has it'}` : 'cursor hidden');
       write(shows ? SHOW_CURSOR : HIDE_CURSOR);
     },
-
-    focusKeyboard(): void {
-      if (disposed) return;
-      say(surface ? 'keyboard: focus' : 'keyboard: focus asked with no Surface');
-      surface?.focus();
-    },
-
-    async toggleKeyboard(): Promise<KeyboardIntent | null> {
-      const current = surface;
-      if (disposed || !current) {
-        say('keyboard: toggle asked with no Surface');
-        return null;
-      }
-      // Asked of the Surface rather than of a global keyboard listener: React
-      // Native's registry never heard of this view — the Surface is a native
-      // text input it never registered — so the only honest answer to "is the
-      // keyboard up on *this* Pane" is the Surface's own. A listener that saw
-      // the keyboard rise over the other half of a split says yes, and
-      // toggling on that answer blurs a Surface that was not focused.
-      const focused = await current.isFocused();
-      if (disposed || surface !== current) {
-        say('keyboard: toggle dropped, the Surface changed meanwhile');
-        return null;
-      }
-      say(`keyboard: toggle, Surface ${focused ? 'has it → blur' : 'lacks it → focus'}`);
-      if (focused) current.blur();
-      else current.focus();
-      return focused ? 'down' : 'up';
-    },
-
-    keyboardFocused: () => surface?.isFocused() ?? Promise.resolve(false),
 
     setPaused(next: boolean): void {
       if (disposed || next === paused) return;

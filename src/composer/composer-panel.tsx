@@ -43,7 +43,7 @@ const ROUND_MARGIN = 4;
  * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
  * the Attachments, a growing field, and a round Send.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser }: {
+export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser, onWantsFocusAgain }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
@@ -72,6 +72,11 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   stop?: { button: StopButton; onStop(): void } | null;
   /** The user put the keyboard up in the docked field or took it down. Not said while a picker or a preview of this panel covers the field. */
   onKeyboardUser?(up: boolean): void;
+  /**
+   * The field is free again after a Send, a picker or a preview took the keyboard from it. The panel never moves
+   * the keyboard itself: the screen asks its keyboard rule again, and the rule focuses the field only if it wants it.
+   */
+  onWantsFocusAgain?(): void;
 }) {
   const draft = useSyncExternalStore(composer.subscribe, () => composer.draft(paneId));
   const [eventCount, setEventCount] = useState(0);
@@ -88,14 +93,14 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
     (draft.text.trim().length > 0 || draft.attachments.length > 0) &&
     draft.attachments.every((item) => item.phase === 'ready');
 
-  // The text field gives up the keyboard while it takes no edit, so it takes it back after.
-  const wasLocked = useRef(locked);
+  // The field is out of reach while it takes no edit or a picker or preview covers it, so the screen is asked again after.
+  const covered = locked || picking || !!preview;
+  const wasCovered = useRef(covered);
   useEffect(() => {
-    const unlocked = wasLocked.current && !locked;
-    wasLocked.current = locked;
-    if (docked && !unlocked) return;
-    if (!locked && !picking && !preview) void inputRef.current?.focus();
-  }, [docked, inputRef, locked, picking, preview]);
+    const uncovered = wasCovered.current && !covered;
+    wasCovered.current = covered;
+    if (uncovered) onWantsFocusAgain?.();
+  }, [covered, onWantsFocusAgain]);
 
   async function pick(kind: 'photos' | 'files') {
     if (picking || locked) return;
@@ -121,7 +126,6 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       setNotice('Couldn’t add the attachment. Try again.');
     } finally {
       setPicking(false);
-      void inputRef.current?.focus();
     }
   }
 

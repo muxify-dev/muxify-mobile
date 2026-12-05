@@ -564,17 +564,11 @@ async function connected(kit: ReturnType<typeof attachOn>, at = 0): Promise<void
 
 function fakeSurface(): PaneSurface & { written: Uint8Array[] } {
   const written: Uint8Array[] = [];
-  let focused = false;
   return {
     written,
     write: (bytes) => written.push(bytes),
-    focus: () => {
-      focused = true;
-    },
-    blur: () => {
-      focused = false;
-    },
-    isFocused: () => Promise.resolve(focused),
+    focus: () => {},
+    blur: () => {},
     showSelection: () => {},
     endSelection: () => {},
     followSelectionPress: () => {},
@@ -2605,8 +2599,6 @@ describe('the Panes on screen', () => {
     await settle();
     const text = surface.written.map((each) => new TextDecoder().decode(each)).join('');
     expect(text).toContain('back again');
-    await kit.attach.view('%0').toggleKeyboard();
-    expect(await surface.isFocused()).toBe(true);
   });
 
   it('resyncs a Pane that is given a Surface again', async () => {

@@ -3,7 +3,7 @@ import { createComposer, type Composer } from '@/composer/composer';
 import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
 import type { Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
-import type { KeyboardIntent } from '@/domain/keyboard';
+import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
 import { sameTyping, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import { EXEC_DEADLINE_MS } from '@/ssh/host-connections';
@@ -553,7 +553,7 @@ export function openAttach(options: AttachOptions): Attach {
   let state: AttachState = {
     phase: { kind: 'connecting' },
     typing: { kind: 'waiting', for: 'connecting' },
-    keyboard: options.keyboard ?? 'down',
+    keyboard: options.keyboard ?? DEFAULT_INTENT,
     step: 'connecting',
     painted: new Set(),
     paintedOnce: false,

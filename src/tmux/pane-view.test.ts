@@ -126,8 +126,7 @@ function fakePane(state: PaneState = paneState()) {
 }
 
 /**
- * A Surface that records everything written to it, and whether it has the
- * keyboard.
+ * A Surface that records everything written to it.
  *
  * The second of the two adapters the seam is there for: `expo-libghostty` in
  * production, this in the tests. It is what makes "the ref arrived after the
@@ -135,26 +134,17 @@ function fakePane(state: PaneState = paneState()) {
  */
 function fakeSurface() {
   const written: Uint8Array[] = [];
-  const keyboard: string[] = [];
   /** What the Selection Layer was given, and each time it was closed. */
   const selections: ({ rows: SelectionRows; press: SurfacePoint | null } | 'ended')[] = [];
   /** Where the press that began a Selection went after the Layer had it. */
   const follows: { point: SurfacePoint; lifted: boolean }[] = [];
   /** The links the Surface finds, by where they are drawn: "x,y" in whole points. */
   const links = new Map<string, string>();
-  let focused = false;
 
   const surface: PaneSurface = {
     write: (data) => written.push(data),
-    focus: () => {
-      focused = true;
-      keyboard.push('focus');
-    },
-    blur: () => {
-      focused = false;
-      keyboard.push('blur');
-    },
-    isFocused: () => Promise.resolve(focused),
+    focus: () => {},
+    blur: () => {},
     showSelection: (rows, press) => selections.push({ rows, press }),
     endSelection: () => selections.push('ended'),
     followSelectionPress: (point, lifted) => follows.push({ point, lifted }),
@@ -167,12 +157,6 @@ function fakeSurface() {
     written,
     selections,
     follows,
-    keyboard,
-    focused: () => focused,
-    /** The keyboard moving to some other Surface, as far as this one can tell. */
-    lose(): void {
-      focused = false;
-    },
   };
 }
 
@@ -592,57 +576,6 @@ describe('a key that must reach the Pane, as Stop sends', () => {
     await settle();
 
     expect(host.entered).toEqual(['key Escape']);
-  });
-});
-
-describe('the keyboard, which belongs to the Surface', () => {
-  it('raises it on a Pane whose Surface does not have it', async () => {
-    const host = fakePane();
-    const kit = viewOn(host);
-    await paints(kit);
-
-    await expect(kit.view.toggleKeyboard()).resolves.toBe('up');
-
-    expect(kit.screen.keyboard).toEqual(['focus']);
-    await expect(kit.view.keyboardFocused()).resolves.toBe(true);
-  });
-
-  it('dismisses it on one that does', async () => {
-    const host = fakePane();
-    const kit = viewOn(host);
-    await paints(kit);
-    kit.view.focusKeyboard();
-    kit.screen.keyboard.length = 0;
-
-    await expect(kit.view.toggleKeyboard()).resolves.toBe('down');
-
-    expect(kit.screen.keyboard).toEqual(['blur']);
-  });
-
-  it('asks the Surface rather than believing a listener that never saw it', async () => {
-    // React Native's keyboard registry never heard of this view, so a global
-    // "the keyboard is up" is about some other Surface as often as this one.
-    // Toggling on that answer blurred a Surface that was not focused.
-    const host = fakePane();
-    const kit = viewOn(host);
-    await paints(kit);
-    kit.view.focusKeyboard();
-
-    // The keyboard moves to the other half of a split. The phone still says a
-    // keyboard is up; this Surface knows it is not the one with it.
-    kit.screen.lose();
-    kit.screen.keyboard.length = 0;
-
-    await kit.view.toggleKeyboard();
-
-    expect(kit.screen.keyboard).toEqual(['focus']);
-  });
-
-  it('does nothing at all for a Pane with no Surface', async () => {
-    const host = fakePane();
-    const kit = viewOn(host);
-    await expect(kit.view.toggleKeyboard()).resolves.toBeNull();
-    await expect(kit.view.keyboardFocused()).resolves.toBe(false);
   });
 });
 

@@ -6,6 +6,9 @@ import { terminalClearance, type ScreenRect } from '@/lib/terminal-clearance';
  */
 export type KeyboardIntent = 'up' | 'down';
 
+/** The Intent an Attach starts with, and the one a screen without an Attach plans with. The one place that says it. */
+export const DEFAULT_INTENT: KeyboardIntent = 'down';
+
 /**
  * Whether a physical keyboard is in use, as the native KeyboardSnapshot
  * module says. `unknown` is the time before its first check: nothing may be

@@ -157,8 +157,6 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   var maxLines = 0
   var eventCount = 0
   private var reportedHeight: CGFloat = 0
-  /// The field had the keys when a send locked it, so it takes them back when the send ends.
-  private var keysBeforeLock = false
   /// More than 0 while the app itself moves the keys (focus, blur, the lock of a send).
   private var driving = 0
   /// The field is going off the screen, which takes its keys away: not the user's doing.
@@ -243,16 +241,10 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
     setNeedsLayout()
   }
 
-  /// A send locks the field. The user stays in the field, so the next message is typed at once.
+  /// A send locks the field, which takes the keys from it. The screen's keyboard rule gives them back: JS asks
+  /// for them again when the field is editable, so this view never takes the keys by itself.
   func setEditable(_ editable: Bool) {
-    if !editable && input.isFirstResponder { keysBeforeLock = true }
-    drive {
-      input.isEditable = editable
-      if editable && keysBeforeLock {
-        keysBeforeLock = false
-        input.becomeFirstResponder()
-      }
-    }
+    drive { input.isEditable = editable }
   }
 
   override func layoutSubviews() {

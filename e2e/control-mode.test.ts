@@ -174,16 +174,10 @@ function localTransport(children: ChildProcess[], tap?: LinkTap): TmuxTransport 
 function recordingSurface() {
   const written: Uint8Array[] = [];
   const selections: SelectionRows[] = [];
-  let focused = false;
   const surface: PaneSurface = {
     write: (bytes) => written.push(bytes),
-    focus: () => {
-      focused = true;
-    },
-    blur: () => {
-      focused = false;
-    },
-    isFocused: () => Promise.resolve(focused),
+    focus: () => {},
+    blur: () => {},
     showSelection: (rows) => selections.push(rows),
     endSelection: () => {},
     followSelectionPress: () => {},
