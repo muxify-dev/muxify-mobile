@@ -1,4 +1,5 @@
 import { base64ToBytes } from '@/lib/base64';
+import { systemClock, type Clock } from '@/lib/clock';
 import { bytesToUtf8 } from '@/lib/utf8';
 import { shellQuote } from '@/tmux/commands';
 
@@ -70,7 +71,7 @@ printf '\\n'
 }
 
 /** Upload bytes on their own SSH channel; never write a command into a Pane. */
-export function createUploader(open: OpenUploadChannel): Upload {
+export function createUploader(open: OpenUploadChannel, clock: Clock = systemClock): Upload {
   return async (file, signal, progress) => {
     checkAborted(signal);
     const reader = file.open();
@@ -101,10 +102,10 @@ export function createUploader(open: OpenUploadChannel): Upload {
       const line = lines.shift();
       if (line !== undefined) return Promise.resolve(line);
       return new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => fail(new Error('Upload timed out. Draft kept.')), TIMEOUT);
+        const timer = clock.after(TIMEOUT, () => fail(new Error('Upload timed out. Draft kept.')));
         pending = {
-          resolve: (value) => { clearTimeout(timer); resolve(value); },
-          reject: (error) => { clearTimeout(timer); reject(error); },
+          resolve: (value) => { clock.cancel(timer); resolve(value); },
+          reject: (error) => { clock.cancel(timer); reject(error); },
         };
       });
     }
@@ -133,7 +134,7 @@ export function createUploader(open: OpenUploadChannel): Upload {
       }).then((opened) => {
         if (finished || signal.aborted) void opened.close().catch(() => {});
         return opened;
-      }), signal, TIMEOUT);
+      }), signal, TIMEOUT, clock);
       checkAborted(signal);
       if (await next() !== 'READY') throw new Error('Could not start the upload.');
       let sent = 0;

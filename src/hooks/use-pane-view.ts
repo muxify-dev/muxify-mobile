@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { chatViewChoices, otherView, type PaneView } from '@/chat/chat-view-choice';
+import { systemClock } from '@/lib/clock';
 
 import { paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
 
@@ -56,8 +57,8 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
   const [lateFor, setLateFor] = useState<string | null>(null);
   useEffect(() => {
     if (!waiting || !active) return;
-    const timer = setTimeout(() => setLateFor(paneKey), UNDECIDED_LIMIT_MS);
-    return () => clearTimeout(timer);
+    const timer = systemClock.after(UNDECIDED_LIMIT_MS, () => setLateFor(paneKey));
+    return () => systemClock.cancel(timer);
   }, [waiting, active, paneKey]);
   const late = waiting && lateFor === paneKey;
   const undecided = waiting && choice === 'chat' && !late;

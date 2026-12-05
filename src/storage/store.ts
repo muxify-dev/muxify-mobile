@@ -1,3 +1,5 @@
+import { systemClock } from '@/lib/clock';
+
 import {
   emptyRecords,
   findPlace,
@@ -114,7 +116,7 @@ export function createHostStore(
   file: JsonFile,
   secrets: Secrets,
   newId: () => string = randomId,
-  now: () => Date = () => new Date(),
+  now: () => Date = () => new Date(systemClock.now()),
 ): HostStore {
   async function load(): Promise<Records> {
     const contents = await file.read();
@@ -380,5 +382,5 @@ function replaceById<T extends { id: string }>(items: T[], item: T): T[] {
 }
 
 function randomId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${systemClock.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }

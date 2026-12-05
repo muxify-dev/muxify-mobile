@@ -5,6 +5,7 @@ import {
   answered, ask, ANNOUNCE_AFTER_MS, cancel, failed, forget, isPending, retry, unasked,
   type HostRead, type HostReadError,
 } from '@/domain/host-read';
+import { systemClock, type Timer } from '@/lib/clock';
 import { HostProblem } from '@/ssh/failures';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 
@@ -52,7 +53,7 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
   const latest = useRef(options);
   const present = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const timer = useRef<Timer | null>(null);
   const queued = useRef<((data: D) => void) | null>(null);
 
   useLayoutEffect(() => {
@@ -66,7 +67,7 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
   }, []);
 
   const stop = useCallback(() => {
-    clearTimeout(timer.current);
+    systemClock.cancel(timer.current);
     inFlight.current?.abort();
     inFlight.current = null;
   }, []);
@@ -103,23 +104,23 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
       const pick = queued.current;
       queued.current = null;
       if (outcome.ok) pick?.(outcome.data);
-      if (Date.now() - pending.since >= ANNOUNCE_AFTER_MS) {
+      if (systemClock.now() - pending.since >= ANNOUNCE_AFTER_MS) {
         const words = outcome.ok ? latest.current.announce?.(outcome.data) : outcome.reason;
         if (words) AccessibilityInfo.announceForAccessibility(words);
       }
     };
-    if (delay > 0) timer.current = setTimeout(() => void go(), delay);
+    if (delay > 0) timer.current = systemClock.after(delay, () => void go());
     else void go();
   }, [move, stop]);
 
   const askKey = useCallback((key: K) => {
     queued.current = null;
-    move(ask(current.current, key, Date.now()));
+    move(ask(current.current, key, systemClock.now()));
     run(latest.current.debounceMs?.(key) ?? 0);
   }, [move, run]);
 
   const retryKey = useCallback(() => {
-    const next = retry(current.current, Date.now());
+    const next = retry(current.current, systemClock.now());
     if (next === null) return;
     move(next);
     run(0);

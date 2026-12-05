@@ -1,3 +1,5 @@
+import { systemClock, type Clock } from '@/lib/clock';
+
 import { formatEntry, type LogEntry } from './log';
 
 export interface LogFiles {
@@ -24,7 +26,7 @@ export const LOG_SEGMENT_BYTES = 256 * 1024;
 export const SAVED_LAUNCHES = 5;
 const ERROR_LIMIT = 16 * 1024;
 
-export function createLogArchive(files: LogFiles, launch: Launch) {
+export function createLogArchive(files: LogFiles, launch: Launch, clock: Clock = systemClock) {
   let segment = 0;
   let bytes = 0;
   let unavailable = false;
@@ -82,7 +84,7 @@ export function createLogArchive(files: LogFiles, launch: Launch) {
           if ('componentStack' in error && typeof error.componentStack === 'string') stack += `\nComponents:\n${error.componentStack}`;
         } else if (typeof error === 'string') message = error;
       } catch { /* An error with throwing accessors must not replace the original error. */ }
-      append({ kind: 'error', at: Date.now(), fatal, message: message.slice(0, ERROR_LIMIT), stack: stack.slice(0, ERROR_LIMIT) });
+      append({ kind: 'error', at: clock.now(), fatal, message: message.slice(0, ERROR_LIMIT), stack: stack.slice(0, ERROR_LIMIT) });
     },
     unavailable: () => unavailable,
     launches(): SavedLog[] {

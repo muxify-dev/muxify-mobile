@@ -2,6 +2,7 @@ import {
   conversationCursor, emptyConversation, isCutMessage, reduceConversation, resumedAt, withOlderEntries, withWholeEntry, type ConversationState,
 } from '@/chat/conversation-store';
 import { parseConversationEntries, parseConversationItem, type ConversationEntries, type Entry } from '@/chat/conversation';
+import { systemClock, type Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import type { LifecyclePhase } from '@/tmux/attach';
 
@@ -32,6 +33,7 @@ export interface ConversationFeedOptions {
    * subscription asks only for what comes after it.
    */
   resume?: ConversationState;
+  clock?: Clock;
 }
 
 /** A follow that runs. */
@@ -164,7 +166,7 @@ export function followConversation(
       { conversation: { ...options.target, after, have: conversation.id, watch: options.watch } },
       (json) => {
         if (ended || call !== mine) return;
-        const receivedAt = Date.now();
+        const receivedAt = (options.clock ?? systemClock).now();
         try {
           const item = parseConversationItem(json);
           if (item === null) return;

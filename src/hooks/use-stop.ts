@@ -4,6 +4,7 @@ import type { ConversationState } from '@/chat/conversation-store';
 import {
   STOP_IDLE, STOP_PATIENCE_MS, sendStop, stopButton, stopFed, stopOffered, stopTapped, type StopButton, type StopState,
 } from '@/chat/stop';
+import { systemClock } from '@/lib/clock';
 
 /**
  * The Chat View's Stop, for the conversation of the Pane named by `key`. It
@@ -27,8 +28,8 @@ export function useStop(
   const waiting = next.kind === 'sent';
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setHeld((now) => now.scope === scope ? { scope, state: STOP_IDLE } : now), STOP_PATIENCE_MS);
-    return () => clearTimeout(timer);
+    const timer = systemClock.after(STOP_PATIENCE_MS, () => setHeld((now) => now.scope === scope ? { scope, state: STOP_IDLE } : now));
+    return () => systemClock.cancel(timer);
   }, [waiting, scope]);
 
   const stop = useCallback(() => {

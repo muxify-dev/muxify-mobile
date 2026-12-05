@@ -1,3 +1,4 @@
+import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import type { MessageId } from '@/tmux/input-lane';
 
 /** A local, owned copy. Disposal never deletes the user's original file. */
@@ -43,7 +44,7 @@ export interface Say {
 }
 
 export function uniqueId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${systemClock.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 export function checkAborted(signal: AbortSignal): void {
@@ -51,13 +52,13 @@ export function checkAborted(signal: AbortSignal): void {
 }
 
 /** Stop waiting promptly; the operation itself must also check before acting. */
-export function abortable<T>(work: Promise<T>, signal: AbortSignal, timeout?: number): Promise<T> {
+export function abortable<T>(work: Promise<T>, signal: AbortSignal, timeout?: number, clock: Clock = systemClock): Promise<T> {
   return new Promise((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cleanup = () => { signal.removeEventListener('abort', abort); clearTimeout(timer); };
+    let timer: Timer | null = null;
+    const cleanup = () => { signal.removeEventListener('abort', abort); clock.cancel(timer); };
     const abort = () => { cleanup(); reject(new Error('Send cancelled. Draft kept.')); };
     signal.addEventListener('abort', abort);
-    if (timeout) timer = setTimeout(() => { cleanup(); reject(new Error('Upload timed out. Draft kept.')); }, timeout);
+    if (timeout) timer = clock.after(timeout, () => { cleanup(); reject(new Error('Upload timed out. Draft kept.')); });
     // Install handlers even when already aborted: a late rejection is owned.
     work.then((value) => { cleanup(); resolve(value); }, (error) => { cleanup(); reject(error); });
     if (signal.aborted) abort();
