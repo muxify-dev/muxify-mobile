@@ -12,6 +12,10 @@ The default tmux server (socket `${TMUX_TMPDIR:-/tmp}/tmux-<uid>/default`) and a
 
 Never kill or change Sessions on the user's default server, and never stop or restart the user's `/Applications/Muxify.app`. If a check needs the real server, stop and ask the user.
 
+## Before merge
+
+Rebase the branch onto `origin/master`, then run the e2e suites of the branch: the verify skill, step 7. Do not run every suite. `scripts/full-run.sh` runs every suite on `master`, and opens the GitHub issue "Full verify failed on master" when it fails. When that issue is open, read it before you start work.
+
 ## Agent skills
 
 ### Issue tracker

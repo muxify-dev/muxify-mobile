@@ -110,7 +110,7 @@ def main(args):
         print('%-18s %s' % ('changed suites', ' '.join(own)))
     for name in picked:
         if name == 'harness':
-            print('%-18s every suite: run two short suites of different features now, every suite at the end' % name)
+            print('%-18s every suite: run two short suites of different features; the full run on master runs the rest' % name)
         else:
             print('%-18s %s' % (name, ' '.join(features[name]['suites'])))
     code = [path for path in paths if path.startswith('src/') and re.search(r'\.tsx?$', path)]
