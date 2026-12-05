@@ -38,6 +38,9 @@
 # The suites run in a random order that a printed seed fixes; MUXIFY_E2E_SEED
 # gives that order again. A speed suite (catalogue kind perf) runs last.
 #
+# A suite that passes but takes longer than its limit in e2e/timing.json gets
+# SLOW: a warning, not a verdict (e2e/timing.py).
+#
 # The simulator is SIMULATOR_UDID (which `ios-sim run` sets) or
 # MUXIFY_E2E_DEVICE. MUXIFY_E2E_TIME_SCALE (default 1) multiplies the time a
 # suite may take and every e2e/wait.sh deadline: set it to 2 or 3 on a slow or
@@ -148,6 +151,10 @@ attempt() {  # $1 = suite, $2 = log file
   (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") >"$2" 2>&1
 }
 
+load() {
+  python3 -I -c 'import os; print(os.getloadavg()[0])'
+}
+
 # One field of a known-flake record, as known_flakes.py prints it.
 field() {
   python3 -I -c 'import json, sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$1" "$2"
@@ -155,12 +162,13 @@ field() {
 
 failed=0
 results=()
+slow=0
 echo "$SEED" >"$RUN_DIR/seed"
 echo "run $RUN_ID: ${#selected[@]} suite(s), seed $SEED, evidence in ${RUN_DIR#"$REPO"/}"
 echo "The same order again: MUXIFY_E2E_SEED=$SEED"
 for suite in "${selected[@]}"; do
   name=${suite//:/-}
-  start=$(date +%s)
+  start=$(date +%s) start_load=$(load)
   reset_simulator
   record=
   escape=$(python3 -I "$HERE/escapes.py" open "$suite")
@@ -203,14 +211,20 @@ for suite in "${selected[@]}"; do
   seconds=$(( $(date +%s) - start ))
   printf '%-7s %-26s %5ss%s\n' "$verdict" "$suite" "$seconds" "$([ "$excused" = - ] || echo "  excused by $excused")" | tee -a "$RUN_DIR/summary.txt"
   [ "$excused" = - ] || echo "        set its seen to: $(date +%Y-%m-%d) run $RUN_ID"
-  results+=("$suite $verdict $seconds $excused")
+  pace=-
+  if [ "$verdict" = PASS ]; then
+    { read -r pace; message=$(cat); } < <(python3 -I "$HERE/timing.py" pace "$suite" "$seconds" "$start_load" "$(load)")
+    [ -z "$message" ] || echo "$message" | tee -a "$RUN_DIR/summary.txt"
+    [ "$pace" = SLOW ] && slow=$((slow + 1))
+  fi
+  results+=("$suite $verdict $seconds $excused $pace")
 done
 reset_simulator
 
 printf '%s\n' "${results[@]}" | python3 -I -c '
 import json, sys
-rows = [dict(zip(("suite", "verdict", "seconds", "known_flake"), line.split())) for line in sys.stdin]
-print(json.dumps([dict(row, known_flake=None if row["known_flake"] == "-" else row["known_flake"]) for row in rows], indent=1))' >"$RUN_DIR/results.json"
+rows = [dict(zip(("suite", "verdict", "seconds", "known_flake", "pace"), line.split())) for line in sys.stdin]
+print(json.dumps([dict(row, **{key: None for key in ("known_flake", "pace") if row[key] == "-"}) for row in rows], indent=1))' >"$RUN_DIR/results.json"
 
 # Stop the tmux servers a suite left in this run's folder, and only those.
 for socket in "$TMUX_TMPDIR"/tmux-*/*; do
@@ -219,5 +233,6 @@ done
 rm -rf "$TMUX_TMPDIR"
 
 grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix. One with no known-flake record fails the run (e2e/README.md)."
+[ "$slow" = 0 ] || echo "$slow suite(s) passed, but over their time limit in e2e/timing.json: a warning, the run does not fail. A suite that became slow is a regression to find; when it became slower on purpose, set its limit with python3 -I e2e/timing.py update."
 [ "$failed" = 1 ] && echo "Run the failed suites again: ios-sim run iphone -- bash e2e/run.sh --failed"
 exit $failed
