@@ -28,7 +28,8 @@ import {
  *
  * A shape names the types and keys of a frame, not its values: ids, paths
  * and times differ on each run. An object has exactly the keys its shape
- * names, so a key that only one side sends fails.
+ * names, so a key that only one side sends fails. A step that checks what
+ * the Host kept of an earlier write also names values, in `values`.
  */
 
 /** The problems of a value at `at`, or none when it has the shape. */
@@ -170,6 +171,12 @@ export interface ContractStep {
    */
   fake?(fake: FakeHostServer, world: ContractWorld, kept: Kept): void;
   expect: Shape;
+  /**
+   * The problems of the values in the outcome, for a step that checks what
+   * the Host kept of an earlier one: values the run itself chose, as a
+   * Topic's title and Tags, and not the ids and times that differ.
+   */
+  values?(outcome: Outcome, world: ContractWorld): string[];
   /** Keeps a part of the outcome, such as the new Topic's id. */
   keep?(outcome: Outcome, kept: Kept): void;
 }
@@ -219,7 +226,8 @@ export async function runContract(
   const problems: string[] = [];
   for (const step of group.steps) {
     const outcome = await outcomeOf(serverFor(step), step.send(world, kept));
-    problems.push(...step.expect(outcome, 'outcome').map((problem) => `${group.name} / ${step.name}: ${problem}`));
+    const found = [...step.expect(outcome, 'outcome'), ...(step.values?.(outcome, world) ?? [])];
+    problems.push(...found.map((problem) => `${group.name} / ${step.name}: ${problem}`));
     step.keep?.(outcome, kept);
   }
   return problems;
@@ -334,6 +342,20 @@ export const HOST_WRITES: ContractGroup = {
       expect: answers(record({ changed: record({ created: flag, shown: record({ empty_topic: record({ id: text }) }), topic_id: text }) })),
       keep: (outcome, kept) => {
         kept.topic = ((outcome as { ok?: { changed?: { topic_id?: string } } }).ok?.changed?.topic_id);
+      },
+    },
+    {
+      name: 'the first `topic` item of the new Topic has the title and the Tag of `create`',
+      send: (_world, kept) => ({ subscribe: { topic: { id: kept.topic } } }),
+      fake: (fake, world, kept) => {
+        fake.pushes.topic = topicPush(kept.topic!, 'Contract', [], [world.tag]);
+      },
+      expect: pushesFirst(topicDetail),
+      values: (outcome, world) => {
+        const topic = (outcome as { first?: { topic?: { title?: unknown; tags?: unknown } } }).first?.topic;
+        const stored = { title: topic?.title, tags: topic?.tags };
+        const sent = { title: 'Contract', tags: [world.tag] };
+        return JSON.stringify(stored) === JSON.stringify(sent) ? [] : [`outcome.first.topic: expected ${describe(sent)}, got ${describe(stored)}`];
       },
     },
     {
