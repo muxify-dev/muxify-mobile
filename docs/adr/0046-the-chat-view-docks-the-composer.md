@@ -37,4 +37,4 @@ The decision that "the keyboard comes from a tap" is changed. In the Terminal Vi
 
 ## Amendment, 2026-12-05: one writer, and the keyboard on open
 
-[ADR 0055](0055-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) changes two things above. The Composer, and the native field after a lock, no longer focus the field after a Send: the Composer asks the screen's keyboard rule again, and only that rule focuses. A Session opens with the Intent `onOpen`, so the Chat View of an Agent with a conversation opens with no keyboard, and the Chat View of a new Agent with an empty conversation opens with the cursor in the Composer.
+[ADR 0057](0057-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) changes two things above. The Composer, and the native field after a lock, no longer focus the field after a Send: the Composer asks the screen's keyboard rule again, and only that rule focuses. A Session opens with the Intent `onOpen`, so the Chat View of an Agent with a conversation opens with no keyboard, and the Chat View of a new Agent with an empty conversation opens with the cursor in the Composer.

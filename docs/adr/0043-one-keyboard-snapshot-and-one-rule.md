@@ -178,4 +178,4 @@ report comes from before the app started does the same.
 
 ## Amendment, 2026-12-05: where the intent starts, and who moves the keyboard
 
-[ADR 0055](0055-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) adds the Intent value `onOpen`, which plans as `down`, and makes the plan's effect the only code that focuses or blurs. Where this record says that a new Attach starts `down`, read `onOpen`.
+[ADR 0057](0057-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) adds the Intent value `onOpen`, which plans as `down`, and makes the plan's effect the only code that focuses or blurs. Where this record says that a new Attach starts `down`, read `onOpen`.
