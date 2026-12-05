@@ -16,7 +16,7 @@ We decide the following.
 - **A Selection and a Pane that is not the active one are as before.** A tap during a Selection closes it: the Selection Layer has the touch, and the query is not asked while a Selection is open. A tap on a Pane that is not the active one picks that Pane, under the tap target that covers it. A long press starts a Selection: a touch that lasts as long as the long press is not a tap.
 - **A Phone Tab is a Live Page of one Window.** The key of a Live Page is the Host, the owner (a Topic, or a Session with no Topic), the URL, and the id of a Window or null. A Browser Tab has no Window id, and a Phone Tab has the id of the Window of the Pane. The same link in two Windows is two pages. The same link tapped again in the same Window finds its page, so the page shows as it was left and does not load again.
 - **A Phone Tab is not a Browser Tab.** The Host does not list it. A Place that has a Phone Tab on top keeps the Window id in its `PlaceTab`, and `tabRestoreOf` shows such a Tab without a read: it never closes it because the Host lists no Tab for it.
-- **What a later change stores.** The key and the page of a Phone Tab are its host, its Window id, its owner, its URL, the last page and the scroll: `PageKey`, plus `page` and `scrollY` of the `PlaceTab`. The Phone Tabs themselves, and their rows, are not stored yet.
+- **What a later change stores.** The key and the page of a Phone Tab are its host, its Window id, its owner, its URL, the last page and the scroll: `PageKey`, plus `page` and `scrollY` of the `PlaceTab`. [ADR 0056](0056-the-phone-keeps-its-phone-tabs-and-lists-them-first.md) stores the Phone Tabs and lists their rows.
 
 ## Considered Options
 
