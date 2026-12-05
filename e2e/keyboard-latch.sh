@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:ios-keyboard
 #
 # The Key Row follows one keyboard snapshot (ADR 0043). Run it on an iPad
 # simulator: the iPhone shows no bar for a physical keyboard, and the cause of

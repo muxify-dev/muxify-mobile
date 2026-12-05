@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:logs
 #
 # Opens the dev Host's Host Screen, so the app connects and its Host Server
 # pushes the first Listing, then copies that launch's Log from Settings › Logs

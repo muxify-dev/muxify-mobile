@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:topic-life
 #
 # Runs e2e/wake-topic.ad against three Dormant Topics in a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh), then checks on the sandbox's

@@ -1,1 +1,122 @@
-{}
+{
+ "drawing:go-to": {
+  "limit": 1,
+  "proves": "The Go to bar sits at the bottom of the Host Screen, Go to opens at the top, and its rows stay while the Host reads"
+ },
+ "drawing:surface": {
+  "limit": 2,
+  "proves": "The Surface fills the screen with nothing over it, tmux's Window takes its size, and the keyboard changes neither"
+ },
+ "focus:composer": {
+  "limit": 2,
+  "proves": "The docked Composer takes the keyboard by the Pane's rule, and keys from a hardware keyboard go into it"
+ },
+ "focus:split": {
+  "limit": 1,
+  "proves": "After a split the new Pane has the keyboard, and keys typed on the way reach it and not the old Pane"
+ },
+ "gesture:grip": {
+  "limit": 2,
+  "proves": "A hold and a slide on the Grip open the Fan, the Edge Drawer and Quick actions, and a lift runs what is under the finger"
+ },
+ "gesture:host-drag": {
+  "limit": 1,
+  "proves": "A drag of a Host row in Settings changes the Host order on Home"
+ },
+ "gesture:key-row": {
+  "limit": 1,
+  "proves": "A tap, a drag down, a sideways drag and a hold on Key Row keys type what the Pane expects"
+ },
+ "gesture:link-tap": {
+  "limit": 1,
+  "proves": "A tap on a link in the Surface opens it in the Web View, and the program in the Pane gets no byte or click"
+ },
+ "gesture:selection": {
+  "limit": 1,
+  "proves": "A long press, a handle drag and a vertical drag select Pane text, and Copy and Paste work through the iOS menu"
+ },
+ "gesture:swipe": {
+  "limit": 2,
+  "proves": "A sideways drag on the Surface changes the Pane, one from the left edge goes back, and neither reaches the program in the Pane"
+ },
+ "journey:board": {
+  "limit": 2,
+  "proves": "Card menus, moves, Bench, Pin, Settle and Forget reach the Mac, and the Board shows the Mac's order"
+ },
+ "journey:open-session": {
+  "limit": 4,
+  "proves": "The user opens a Host and Session 0, types, sees the Title Sheet, goes back and opens it again"
+ },
+ "journey:place": {
+  "limit": 3,
+  "proves": "A Topic or a Session opened again, or at launch by Reconnect on start, is at its Place: its Window, its Pane and its Tab"
+ },
+ "journey:session-actions": {
+  "limit": 1,
+  "proves": "Rename, Move, Remove, Kill and Close of Sessions and Windows, and Mark All as Read, reach the Mac and come back to the screen"
+ },
+ "journey:shown-lists": {
+  "limit": 1,
+  "proves": "The lists that the user chooses are the lists that the Host Screen and the Title Sheet show"
+ },
+ "journey:topic-life": {
+  "limit": 5,
+  "proves": "New Topic, Edit Topic, add a Session, Reopen and Start Fresh reach the Mac, and the Topic Screen shows the Topic"
+ },
+ "journey:unread": {
+  "limit": 1,
+  "proves": "A visit to a Topic's Pane makes its Agent read on the Mac, and the card loses its mark"
+ },
+ "seam:agent-input": {
+  "limit": 2,
+  "proves": "The Composer's text, its files and Stop reach the Agent's Pane as the Agent reads them"
+ },
+ "seam:approvals": {
+  "limit": 1,
+  "proves": "An Agent's Approval hook shows as a card, and the user's answer goes back to the hook"
+ },
+ "seam:browser-tabs": {
+  "limit": 2,
+  "proves": "The Mac's Browser Tabs reach the Title Sheet from the Host Server, a tap loads the page over the tailnet, and a Phone Tab stays after an app restart"
+ },
+ "seam:chat-adapter": {
+  "limit": 1,
+  "proves": "An Agent's own Chat Adapter gives the Chat View its Entries and takes Send as a Say"
+ },
+ "seam:conversation": {
+  "limit": 3,
+  "proves": "The Chat View reads the Agent's conversation from a real Host Server as it grows"
+ },
+ "seam:host-server": {
+  "limit": 4,
+  "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open Host Screen, a write whose answer is lost makes one Topic, and the Host CLI install starts and updates the server on Linux"
+ },
+ "seam:ios-keyboard": {
+  "limit": 3,
+  "proves": "A hardware ⌘ chord and the iOS keyboard snapshot reach the app, and the Key Row shows only when they say it must"
+ },
+ "seam:logs": {
+  "limit": 2,
+  "proves": "The Logs of this launch and the one before stay after a relaunch, and the copied Log tells a Connection's connect"
+ },
+ "seam:ssh": {
+  "limit": 1,
+  "proves": "A Host that SSH cannot reach shows one Host Problem, and Try again connects when sshd is back"
+ },
+ "seam:tmux-control": {
+  "limit": 3,
+  "proves": "The Attach reads the Host's Topology into the Header and the Title Sheet, follows a font change, and Disconnect leaves no Client"
+ },
+ "seam:tmux-keys": {
+  "limit": 1,
+  "proves": "Every hardware key press reaches the Pane as its program expects, on tmux 3.0a to the latest"
+ },
+ "seam:url-scheme": {
+  "limit": 1,
+  "proves": "A muxify:// link opens the Pane past the iOS alert, and Back goes through the Host Screen to Hosts"
+ },
+ "seam:webkit": {
+  "limit": 1,
+  "proves": "A real WKWebView page left and opened again is the same page, a half filled form included"
+ }
+}

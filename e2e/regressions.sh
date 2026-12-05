@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: drawing:surface
 #
 # Regressions (everything fixed so far that a change could quietly undo).
 #

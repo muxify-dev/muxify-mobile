@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: drawing:go-to
 #
 # Runs Go to and the bar at the bottom of the Host Screen against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh).

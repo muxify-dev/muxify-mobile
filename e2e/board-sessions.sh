@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:board
 #
 # Runs the Board Session cards on the Host Screen against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): their menus, moves and writes,

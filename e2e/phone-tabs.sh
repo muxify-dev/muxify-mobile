@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:browser-tabs
 #
 # The Title Sheet lists the pages open on the phone first, then the Mac's other
 # Browser Tabs, and the phone keeps its Phone Tabs after an app restart

@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:browser-tabs
 #
 # The Title Sheet's Browser tabs, and the Web View a tap on one opens.
 #

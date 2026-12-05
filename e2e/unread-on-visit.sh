@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:unread
 #
 # Unread on visit, against a sandboxed Muxify on this Mac, the dev Host (see
 # e2e/sandbox.sh). Two Topics, Ship and Dock, each have a Session with a done

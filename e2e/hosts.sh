@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:host-drag
 #
 # Home with three Hosts, and the Host order in Settings, against a sandboxed
 # Muxify on this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a

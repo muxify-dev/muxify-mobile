@@ -1,4 +1,5 @@
 context platform=ios kind=simulator
+# e2e: journey:open-session
 
 open "dev.muxify.app" --relaunch
 wait "label=\"Host Dev Host\"" 15000

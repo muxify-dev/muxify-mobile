@@ -1,3 +1,4 @@
+// e2e: seam:host-server
 /**
  * The Host Server link, against a real `muxify server`.
  *

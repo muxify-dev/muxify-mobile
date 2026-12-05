@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:tmux-control
 #
 # The Title Sheet's Windows and the Panes picker (ticket 09, redrawn for the
 # Header).

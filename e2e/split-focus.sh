@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: focus:split
 #
 # The keyboard after a split: the new Pane takes it, and the keys typed on
 # the way there reach the new Pane and never the old one (ADR 0039).

@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:topic-life
 #
 # Runs the Edit sheet suites against a Topic in a sandboxed Muxify on this Mac,
 # the dev Host (see e2e/sandbox.sh), and checks after each one that the Mac has

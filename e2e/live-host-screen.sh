@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:host-server
 #
 # Runs e2e/live-host-screen.ad against a sandboxed Muxify on this Mac, the dev
 # Host (see e2e/sandbox.sh): a Topic made with `muxify topic new` on the Host

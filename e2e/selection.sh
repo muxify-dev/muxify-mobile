@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:selection
 #
 # The Selection on the Terminal Screen: a long press selects text the iOS way,
 # and the system menu copies it and pastes into the Pane.

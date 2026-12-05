@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:webkit
 #
 # Live Pages: a page left and opened again is as the user left it, a form half
 # filled in included, and no Topic sees another Topic's page.

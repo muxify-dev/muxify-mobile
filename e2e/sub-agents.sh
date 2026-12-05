@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:conversation
 #
 # The Status row's count of sub-agents that work, and the sheet that lists them,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).

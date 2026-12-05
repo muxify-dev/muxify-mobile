@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:grip
 #
 # The Quick actions grid of the Grip, on the Terminal Screen.
 #

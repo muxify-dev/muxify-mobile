@@ -1,3 +1,4 @@
+// e2e: seam:agent-input
 /** Real shell, binary files and tmux: protocol behaviour a mock cannot prove. */
 import { spawn, execFileSync, type ChildProcess } from 'child_process';
 import { mkdtempSync, readFileSync, rmSync, existsSync, readdirSync } from 'fs';

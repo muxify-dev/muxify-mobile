@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:swipe
 #
 # The back swipe: only the left edge goes back. See ADR 0034.
 #

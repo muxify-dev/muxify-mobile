@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:ssh
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
