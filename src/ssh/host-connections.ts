@@ -8,7 +8,7 @@ import { connectSummary, type ConnectPart } from '@/ssh/connect-summary';
 import { HostProblem } from '@/ssh/failures';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { followListing, type ListingFeed, type LiveListing } from '@/ssh/host-listing-feed';
-import { createHostServer, STOP_WINDOW_MS, type HostServer, type OpenServerChannel } from '@/ssh/host-server';
+import { createHostServer, STOP_WINDOW_MS, type HostServer, type HostServerOptions, type OpenServerChannel } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
 import type { TailnetRoute } from '@/tailnet/tailnet';
@@ -221,6 +221,12 @@ export function createHostConnections(options: {
   build?: string;
   /** Makes each Connection's id. Random unless a test names them. */
   connectionId?: () => string;
+  /**
+   * Starts a Connection's Host Server. The app runs `muxify server` on the
+   * Connection; the whole-app harness answers with a fake Host Server here,
+   * so every screen above the Connections runs as it does on the phone.
+   */
+  startServer?: (options: HostServerOptions) => HostServer;
 }): HostConnections {
   const { dial, store } = options;
   const clock = options.clock ?? systemClock;
@@ -380,7 +386,7 @@ export function createHostConnections(options: {
     const name = named(entry);
     const exec = dialed.transport.exec;
     connect.serving = clock.now();
-    entry.server = createHostServer({
+    entry.server = (options.startServer ?? createHostServer)({
       open: dialed.openServerChannel,
       locate: () => entry.muxify.locate(exec),
       forget: () => entry.muxify.forget(),

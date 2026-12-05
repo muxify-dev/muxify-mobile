@@ -12,6 +12,8 @@ export interface SentWrite {
 
 /** One subscription of the fake: what the test can do to it. */
 export interface FakeSubscription {
+  /** What it follows: `snapshot`, `topic`, … */
+  kind: string;
   payload: object;
   /** Whether the client cancelled it. */
   cancelled: boolean;
@@ -105,6 +107,7 @@ export function fakeHostServer() {
       let cancel = () => {};
       const promise = new Promise<unknown>((resolve, reject) => {
         const subscription: FakeSubscription = {
+          kind: kind ?? '',
           payload: (payload as Record<string, object>)[kind!] ?? payload,
           cancelled: false,
           push: (item) => {
@@ -184,14 +187,19 @@ export function inDoubt(message: string): HostServerError {
 }
 
 /**
- * A `snapshot` push, as the Host Server sends it: these Topics on the Bench,
- * and these Sessions, each in the Topic it names.
+ * A `snapshot` push, as the Host Server sends it: these Topics, on the Bench
+ * unless `benched` is false, and these Sessions, each in the Topic it names.
  */
 export function snapshotPush(options: {
-  topics?: { id: string; label: string; state?: string }[];
+  topics?: { id: string; label: string; state?: string; benched?: boolean }[];
   sessions?: { id: string; name: string; topic?: string }[];
 } = {}): object {
   const sessions = options.sessions ?? [];
+  const card = (topic: { id: string; label: string; state?: string }) => ({
+    kind: 'topic', mark: null,
+    sessions: sessions.filter((session) => session.topic === topic.id).map((session) => session.id),
+    topic: { id: topic.id, label: topic.label, note: null, state: topic.state ?? 'empty', tags: [] },
+  });
   return {
     no_topic: sessions.filter((session) => !session.topic).map((session) => session.id),
     pinned: [],
@@ -203,12 +211,8 @@ export function snapshotPush(options: {
     tags: [],
     unpinned: {
       kind: 'bench_line',
-      above: [],
-      below: (options.topics ?? []).map((topic) => ({
-        kind: 'topic', mark: null,
-        sessions: sessions.filter((session) => session.topic === topic.id).map((session) => session.id),
-        topic: { id: topic.id, label: topic.label, note: null, state: topic.state ?? 'empty', tags: [] },
-      })),
+      above: (options.topics ?? []).filter((topic) => topic.benched === false).map(card),
+      below: (options.topics ?? []).filter((topic) => topic.benched !== false).map(card),
     },
   };
 }
