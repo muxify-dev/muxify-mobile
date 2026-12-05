@@ -1,5 +1,5 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
-import { physicalKeyboardLeft, type KeyboardSnapshot } from '@/domain/keyboard';
+import { DEFAULT_INTENT, physicalKeyboardLeft, type KeyboardSnapshot } from '@/domain/keyboard';
 import type { Host } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
 
@@ -119,7 +119,8 @@ export function createAttachHolder(
           // Opening the Session the Attach lost is the user asking for it again.
           // The same Attach reconnects, so its Drafts and held keys stay.
           if (attached.state().phase.kind === 'disconnected') attached.reconnect();
-          if (request.keyboard) attached.setKeyboard(request.keyboard);
+          // A new open of the Session: the Intent of the Session before it is not this one's.
+          attached.setKeyboard(request.keyboard ?? DEFAULT_INTENT);
           return attached;
         }
 

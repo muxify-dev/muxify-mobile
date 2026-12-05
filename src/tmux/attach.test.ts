@@ -453,6 +453,7 @@ function attachOn(
     upload?: Upload;
     colours?: PaneColours;
     verdict?: KeyVerdict;
+    keyboard?: AttachOptions['keyboard'];
   } = {},
 ) {
   const hosts = options.hosts ?? [fakeHost()];
@@ -471,6 +472,7 @@ function attachOn(
   let next = 0;
   const attach = openAttach({
     host: HOST,
+    keyboard: options.keyboard,
     destination: { sessionName: options.sessionName ?? 'work', topic: options.topicId ? { id: options.topicId as TopicId, seed: null } : null,
       restore: options.restore },
     zoomed: options.zoomed ?? true,
@@ -564,17 +566,11 @@ async function connected(kit: ReturnType<typeof attachOn>, at = 0): Promise<void
 
 function fakeSurface(): PaneSurface & { written: Uint8Array[] } {
   const written: Uint8Array[] = [];
-  let focused = false;
   return {
     written,
     write: (bytes) => written.push(bytes),
-    focus: () => {
-      focused = true;
-    },
-    blur: () => {
-      focused = false;
-    },
-    isFocused: () => Promise.resolve(focused),
+    focus: () => {},
+    blur: () => {},
     showSelection: () => {},
     endSelection: () => {},
     followSelectionPress: () => {},
@@ -683,15 +679,54 @@ describe('the keyboard the user wants', () => {
   const type = (kit: ReturnType<typeof attachOn>, paneId: string, text: string) =>
     kit.attach.view(paneId).type(new TextEncoder().encode(text));
 
-  it('starts down, and only the user raises or dismisses it', async () => {
+  it('starts on the open, and only the user raises or dismisses it', async () => {
     const kit = attachOn();
     await connected(kit);
-    expect(kit.attach.state().keyboard).toBe('down');
+    expect(kit.attach.state().keyboard).toBe('onOpen');
 
     kit.attach.setKeyboard('up');
     expect(kit.attach.state().keyboard).toBe('up');
     kit.attach.setKeyboard('down');
     expect(kit.attach.state().keyboard).toBe('down');
+  });
+
+  describe('the open settling it', () => {
+    it('takes what the first feed says while it is still on the open', async () => {
+      const kit = attachOn();
+      await connected(kit);
+
+      kit.attach.settleOpen('up');
+      expect(kit.attach.state().keyboard).toBe('up');
+    });
+
+    it('does nothing after a user act, whichever way it went', async () => {
+      const kit = attachOn();
+      await connected(kit);
+      kit.attach.setKeyboard('down');
+
+      kit.attach.settleOpen('up');
+      expect(kit.attach.state().keyboard).toBe('down');
+
+      kit.attach.setKeyboard('up');
+      kit.attach.settleOpen('down');
+      expect(kit.attach.state().keyboard).toBe('up');
+    });
+
+    it('settles once: a second answer of the feed changes nothing', async () => {
+      const kit = attachOn();
+      await connected(kit);
+
+      kit.attach.settleOpen('down');
+      kit.attach.settleOpen('up');
+      expect(kit.attach.state().keyboard).toBe('down');
+    });
+
+    it('starts as the phone made it when the request says up', async () => {
+      const kit = attachOn({ keyboard: 'up' });
+      await connected(kit);
+      kit.attach.settleOpen('down');
+      expect(kit.attach.state().keyboard).toBe('up');
+    });
   });
 
   describe('when a physical keyboard leaves', () => {
@@ -712,7 +747,7 @@ describe('the keyboard the user wants', () => {
 
       kit.attach.physicalKeyboardLeft();
 
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
     });
 
     it('stays as it was while Typing is not open', async () => {
@@ -721,7 +756,7 @@ describe('the keyboard the user wants', () => {
 
       kit.attach.physicalKeyboardLeft();
 
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
     });
   });
 
@@ -753,7 +788,7 @@ describe('the keyboard the user wants', () => {
       ['a New Window', (attach: Attach) => attach.newWindow()],
     ])('comes up when %s is made', async (_what, run) => {
       const { kit } = await onServer();
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
 
       await run(kit.attach);
 
@@ -766,7 +801,7 @@ describe('the keyboard the user wants', () => {
 
       await expect(kit.attach.split('down')).rejects.toThrow('no space for new pane');
 
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
     });
 
     it('stays down for a user who dismissed it, until the next Pane is made', async () => {
@@ -787,7 +822,7 @@ describe('the keyboard the user wants', () => {
       await settle();
       kit.hosts[0].drop();
       await split;
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
 
       kit.hosts[1].accept();
       await settle();
@@ -807,7 +842,7 @@ describe('the keyboard the user wants', () => {
       kit.hosts[1].accept();
       await settle();
 
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
     });
   });
 
@@ -882,7 +917,7 @@ describe('the keyboard the user wants', () => {
       await settle();
 
       expect(server.typed('%0')).toBe('');
-      expect(kit.attach.state().keyboard).toBe('down');
+      expect(kit.attach.state().keyboard).toBe('onOpen');
       expect(kit.attach.state().input).toEqual([
         expect.objectContaining({ kind: 'held', paneId: '%0', preview: 'ls', reasons: ['verb-refused'] }),
       ]);
@@ -2605,8 +2640,6 @@ describe('the Panes on screen', () => {
     await settle();
     const text = surface.written.map((each) => new TextDecoder().decode(each)).join('');
     expect(text).toContain('back again');
-    await kit.attach.view('%0').toggleKeyboard();
-    expect(await surface.isFocused()).toBe(true);
   });
 
   it('resyncs a Pane that is given a Surface again', async () => {

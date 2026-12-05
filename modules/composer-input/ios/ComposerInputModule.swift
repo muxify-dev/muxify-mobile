@@ -96,6 +96,55 @@ internal final class PasteTextView: UITextView {
 
   @objc private func sendDraft() { submit?() }
 
+  /// Tells the app that this field has the keys, and hands it the way to type the keys that it held while no
+  /// input had them. The names and the plain Foundation values are the whole contract: see `HeldKeys` in the
+  /// KeyCommands module.
+  @discardableResult
+  override func becomeFirstResponder() -> Bool {
+    let took = super.becomeFirstResponder()
+    if took {
+      // One turn of the run loop later: the keyboard learns the field's text from the keys typed after it is
+      // set up, and text put in while it sets up is not seen by its auto-capitalisation (the next key came out
+      // as a capital letter).
+      let replay: ([[String: Any]]) -> Void = { [weak self] keys in
+        DispatchQueue.main.async {
+          self?.typeHeldKeys(keys)
+          self?.relearnText()
+        }
+      }
+      NotificationCenter.default.post(name: Notification.Name("dev.muxify.keyInputReady"), object: self, userInfo: ["replay": replay])
+    }
+    return took
+  }
+
+  /// The keyboard shifts the next letter at the start of a sentence, and it learns that the start has passed only
+  /// from the keys it handles itself. Replayed text did not go through it: a move of the caret makes it read the
+  /// field's text again, so the key after a replayed one is not a capital letter.
+  private func relearnText() {
+    let caret = selectedRange
+    selectedRange = NSRange(location: 0, length: 0)
+    selectedRange = caret
+  }
+
+  /// The held keys as this field would have typed them: text, ↩ (which sends, in the Chat View) and delete. A
+  /// control or command chord is a command and not text, and a key with a name (an arrow) has more than one character.
+  private func typeHeldKeys(_ keys: [[String: Any]]) {
+    for key in keys {
+      let flags = UIKeyModifierFlags(rawValue: key["modifiers"] as? Int ?? 0)
+      let code = key["keyCode"] as? Int ?? 0
+      let text = key["characters"] as? String ?? ""
+      if code == UIKeyboardHIDUsage.keyboardReturnOrEnter.rawValue || code == UIKeyboardHIDUsage.keypadEnter.rawValue {
+        if enterSends && flags.isDisjoint(with: [.shift, .alternate, .command, .control]) { submit?() } else { insertText("\n") }
+      } else if code == UIKeyboardHIDUsage.keyboardDeleteOrBackspace.rawValue {
+        deleteBackward()
+      } else if flags.isDisjoint(with: [.control, .command]), text.count == 1, text.unicodeScalars.allSatisfy({
+        !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+      }) {
+        insertText(text)
+      }
+    }
+  }
+
   /// ↩ sends and ⇧↩ or ⌥↩ makes a new line, as in the desktop's Chat View. While an input method composes, ↩ is
   /// its own: it confirms the text. Only a hardware keyboard gives presses; the on-screen Return comes as text.
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -157,8 +206,6 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   var maxLines = 0
   var eventCount = 0
   private var reportedHeight: CGFloat = 0
-  /// The field had the keys when a send locked it, so it takes them back when the send ends.
-  private var keysBeforeLock = false
   /// More than 0 while the app itself moves the keys (focus, blur, the lock of a send).
   private var driving = 0
   /// The field is going off the screen, which takes its keys away: not the user's doing.
@@ -243,16 +290,10 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
     setNeedsLayout()
   }
 
-  /// A send locks the field. The user stays in the field, so the next message is typed at once.
+  /// A send locks the field, which takes the keys from it. The screen's keyboard rule gives them back: JS asks
+  /// for them again when the field is editable, so this view never takes the keys by itself.
   func setEditable(_ editable: Bool) {
-    if !editable && input.isFirstResponder { keysBeforeLock = true }
-    drive {
-      input.isEditable = editable
-      if editable && keysBeforeLock {
-        keysBeforeLock = false
-        input.becomeFirstResponder()
-      }
-    }
+    drive { input.isEditable = editable }
   }
 
   override func layoutSubviews() {

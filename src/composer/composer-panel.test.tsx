@@ -105,25 +105,52 @@ it('shows the same Draft in the Chat View and in the Terminal View', async () =>
   expect(typed()).toBe('from the chat');
 });
 
-it('takes the keyboard when Options opens it, and not when the Chat View docks it', async () => {
+it('never takes the keyboard by itself, docked or opened from Options', async () => {
   await mount(panel());
-  expect(mockFocus).toHaveBeenCalledTimes(1);
+  expect(mockFocus).not.toHaveBeenCalled();
   await act(async () => { renderer.unmount(); });
 
-  mockFocus.mockClear();
   await mount(panel({ docked: true }));
   expect(mockFocus).not.toHaveBeenCalled();
 });
 
-it('takes the keyboard back after a Send from the docked Composer', async () => {
-  composer.edit('%1', 'hello');
-  await mount(panel({ docked: true }));
-  await act(async () => { send().props.onPress(); });
+it('asks the screen for the keyboard once its field is on screen, and not again when the field changes size', async () => {
+  const onWantsFocusAgain = jest.fn();
+  await mount(panel({ docked: true, onWantsFocusAgain }));
+  expect(onWantsFocusAgain).not.toHaveBeenCalled();
+
+  await act(async () => { field().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 38 } } }); });
+  await act(async () => { field().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 76 } } }); });
+  expect(onWantsFocusAgain).toHaveBeenCalledTimes(1);
   expect(mockFocus).not.toHaveBeenCalled();
+});
+
+it('asks the screen for the keyboard again after a Send, and does not take it itself', async () => {
+  composer.edit('%1', 'hello');
+  const onWantsFocusAgain = jest.fn();
+  await mount(panel({ docked: true, onWantsFocusAgain }));
+  await act(async () => { send().props.onPress(); });
+  expect(onWantsFocusAgain).not.toHaveBeenCalled();
 
   await act(async () => { composer.settle('%1', deliver.mock.calls[0]![1], { kind: 'delivered' }); });
-  expect(mockFocus).toHaveBeenCalledTimes(1);
+  expect(onWantsFocusAgain).toHaveBeenCalledTimes(1);
+  expect(mockFocus).not.toHaveBeenCalled();
   expect(typed()).toBe('');
+});
+
+it('asks the screen for the keyboard again when a picker that covered the field is gone', async () => {
+  const { launchImageLibraryAsync } = jest.requireMock<{ launchImageLibraryAsync: jest.Mock }>('expo-image-picker');
+  let close: () => void = () => {};
+  launchImageLibraryAsync.mockImplementationOnce(() => new Promise((resolve) => { close = () => resolve({ assets: [] }); }));
+  const onWantsFocusAgain = jest.fn();
+  await mount(panel({ docked: true, onWantsFocusAgain }));
+
+  await act(async () => { addItem('Photos').props.onPress(); });
+  expect(onWantsFocusAgain).not.toHaveBeenCalled();
+
+  await act(async () => { close(); });
+  expect(onWantsFocusAgain).toHaveBeenCalledTimes(1);
+  expect(mockFocus).not.toHaveBeenCalled();
 });
 
 it('sends the docked Draft on a hardware ↩, and nothing for an empty or blank one', async () => {

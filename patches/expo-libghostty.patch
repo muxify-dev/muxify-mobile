@@ -1921,6 +1921,72 @@ index 62a3ec9fb3355358f15ed8e3e81c7e1248260af8..7566929554c7570eb8227808b7e9c361
          }
  
          private var shouldNotifySelectionChange: Bool {
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+HeldKeys.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+HeldKeys.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..641e12d41df5f2ce74a7f7f3226ad68910065e3f
+--- /dev/null
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+HeldKeys.swift
+@@ -0,0 +1,60 @@
++//
++//  UITerminalView+HeldKeys.swift
++//
++//  The first key of a hardware keyboard can come before any input has the keys.
++//  The app holds it, and replays it into the input that takes the keys next.
++
++#if canImport(UIKit)
++    import UIKit
++
++    extension UITerminalView {
++        /// Tells the app that this view has the keys, and hands it the way to
++        /// type the keys that it held while no input had them. The names and
++        /// the plain Foundation values are the whole contract, so the app and
++        /// this view need no type of each other.
++        func announceKeyInput() {
++            #if !targetEnvironment(macCatalyst)
++                let replay: ([[String: Any]]) -> Void = { [weak self] keys in self?.pressHeldKeys(keys) }
++                NotificationCenter.default.post(
++                    name: Notification.Name("dev.muxify.keyInputReady"),
++                    object: self,
++                    userInfo: ["replay": replay]
++                )
++            #endif
++        }
++
++        #if !targetEnvironment(macCatalyst)
++            private static let heldKeyNames: [Int: String] = [
++                UIKeyboardHIDUsage.keyboardReturnOrEnter.rawValue: "Enter",
++                UIKeyboardHIDUsage.keypadEnter.rawValue: "Enter",
++                UIKeyboardHIDUsage.keyboardTab.rawValue: "Tab",
++                UIKeyboardHIDUsage.keyboardDeleteOrBackspace.rawValue: "Backspace",
++                UIKeyboardHIDUsage.keyboardEscape.rawValue: "Escape",
++                UIKeyboardHIDUsage.keyboardUpArrow.rawValue: "Up",
++                UIKeyboardHIDUsage.keyboardDownArrow.rawValue: "Down",
++                UIKeyboardHIDUsage.keyboardLeftArrow.rawValue: "Left",
++                UIKeyboardHIDUsage.keyboardRightArrow.rawValue: "Right",
++            ]
++
++            /// Presses each held key the way a Key Row key goes: `pressKey`,
++            /// the same path as a key of the hardware keyboard. A key with a
++            /// name is that key. Any other is its character, as typed, or its
++            /// letter while control, option or command is held.
++            private func pressHeldKeys(_ keys: [[String: Any]]) {
++                for key in keys {
++                    let flags = UIKeyModifierFlags(rawValue: key["modifiers"] as? Int ?? 0)
++                    let code = key["keyCode"] as? Int ?? 0
++                    let chord = flags.intersection([.control, .alternate, .command])
++                    let text = chord.isEmpty
++                        ? key["characters"] as? String
++                        : key["charactersIgnoringModifiers"] as? String
++                    if let name = Self.heldKeyNames[code] {
++                        pressKey(name, modifiers: flags.intersection([.shift, .control, .alternate, .command]))
++                    } else if let text, text.count == 1 {
++                        pressKey(text, modifiers: chord)
++                    }
++                }
++            }
++        #endif
++    }
++#endif
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+InputAccessory.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+InputAccessory.swift
 index 809e7dd6f1887dc5c2b0267e4c786587c49aec57..2f06e769170b60bf8c676417b758fd1aa437c98e 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+InputAccessory.swift
@@ -2527,7 +2593,7 @@ index 427aa9c21db8f930bd9e3246f5900b9d31377b02..8bb9124c094eb81cb45cac05164818f1
 +    }
  #endif
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Lifecycle.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Lifecycle.swift
-index e56733f4c5cbc9d9871e3933c511c64c855cf07e..284f82c7c5e0721485e2dc14519dd474a9c84154 100644
+index e56733f4c5cbc9d9871e3933c511c64c855cf07e..efef321b66bcb3a36d84762f1f3cc57b43f2bd70 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Lifecycle.swift
 +++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Lifecycle.swift
 @@ -109,6 +109,18 @@
@@ -2549,6 +2615,14 @@ index e56733f4c5cbc9d9871e3933c511c64c855cf07e..284f82c7c5e0721485e2dc14519dd474
          func enforceSublayerScale() {
              let scale = resolvedDisplayScale()
              guard let sublayers = layer.sublayers else { return }
+@@ -158,6 +170,7 @@
+             let result = super.becomeFirstResponder()
+             core.setFocus(true)
+             onFocusChange?(true)
++            if result { announceKeyInput() }
+             return result
+         }
+ 
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift
 index f2fc42e015abe04eb3c9f5c2ced4b2f9771ee820..2a419ffd26b8f6268211390b856d2f9f32b612d8 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift

@@ -9,6 +9,7 @@
 #   seed_ship            # Topic Ship; $PANE_A runs the fake `claude`, $PANE_B the shell
 #                        # (SHIP_AGENT_LINE: the shell line that starts it, when a suite needs another fake)
 #   append_assistant "text"
+#   seed_fresh           # Topic Fresh; $PANE_FRESH runs the fake `claude` with no conversation yet
 #
 # The Host finds an Agent by its Pane's command, so the fake Agent is /bin/sleep
 # linked as `claude`. It finds the Transcript from the Pane's
@@ -55,6 +56,21 @@ seed_ship() {
   PANE_B=$(tmux split-window -h -P -F '#{pane_id}' -t "$PANE_A" "$PLAIN_SHELL")
   tmux select-pane -t "$PANE_A"
   [ -n "$PANE_B" ] || { echo "no second Pane"; return 1; }
+}
+
+# Makes Topic Fresh with one Session whose Pane $PANE_FRESH runs the fake `claude` as an Agent that has no
+# conversation yet: the Host says an Agent runs there and gives it no conversation id. Sets $FRESH and $PANE_FRESH.
+seed_fresh() {
+  [ -e "$MUXIFY_E2E_ROOT/claude" ] || ln -s /bin/sleep "$MUXIFY_E2E_ROOT/claude"
+  FRESH=$(muxify topic new Fresh --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || return 1
+  mkdir -p "$MUXIFY_E2E_ROOT/Fresh"
+  muxify topic add-session "$MUXIFY_E2E_ROOT/Fresh" --topic "$FRESH" --json >/dev/null || return 1
+  PANE_FRESH=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Ff]resh\// { print $2; exit }')
+  [ -n "$PANE_FRESH" ] || { echo "no Pane in the Session of Fresh"; return 1; }
+  tmux send-keys -t "$PANE_FRESH" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
+  sleep 1
+  tmux set -p -t "$PANE_FRESH" @muxify_agent claude
+  tmux set -p -t "$PANE_FRESH" @muxify_agent_status idle
 }
 
 # The text of the last assistant Entry that the Host reads from the Transcript.

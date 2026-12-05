@@ -1185,7 +1185,11 @@ bottom, always there, and takes the keyboard by the same rule as the Pane's
 Surface: when the user wants it up, or a physical keyboard is in use (ADR 0046).
 Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
 Paste, a field that grows to five lines, and a round Send that shows when there
-is something to send. From a hardware keyboard, ↩ in the docked field is Send
+is something to send. The Composer never focuses its field itself: after a
+Send, a picker or a preview it asks the Terminal Screen's keyboard rule again
+(ADR 0057). The first key of a physical keyboard, which comes before any field
+has the keys, is held for a second and typed into the field that takes the keys.
+From a hardware keyboard, ↩ in the docked field is Send
 and ⇧↩ or ⌥↩ makes a new line, as on the desktop; a blank Draft does not send,
 and ↩ that confirms an input method's text sends nothing. The on-screen Return
 makes a new line, as in Messages, and the round Send sends. In the Terminal View
@@ -1274,7 +1278,11 @@ Typing: before it, the Connection is up and tmux takes keys.
 _Avoid_: connected (which is one phase of the Attach), input enabled, ready
 
 **Keyboard Intent**:
-Whether the user wants the system keyboard up: `up` or `down`. The Attach holds
+Whether the user wants the system keyboard up: `up` or `down`, or `onOpen` for
+the time after a Session opened and before the first answer of its active
+Pane's feed. `onOpen` plans as `down`. A new Agent with an empty conversation
+settles it `up` (the user will write), and an Agent with a conversation, no
+Agent, or no Host Server settles it `down` (ADR 0057). The Attach holds
 it, so it stays through a split, a Pane change, a Composer, a sheet, and a trip
 to the Host Screen and back. Only a user act changes it: the Keyboard key, a tap
 on the Pane, a tap on the docked Composer that raises the keyboard, a dismiss of
@@ -1282,8 +1290,10 @@ it (the hide key, a drag down), Compose in the Chat View, a physical keyboard th
 once, while Typing is open and a Terminal Screen is in focus: the Attach cannot
 see a Composer or a sheet; and only for a keyboard that a key press
 confirmed, not one that only iOS reported), and a Pane that the phone makes (a split, a New Window, a Session made on the
-phone), which sets it `up` when tmux has made the Pane. A new Attach starts
-`down`, unless the phone made the Pane it opens on. One rule turns the intent
+phone), which sets it `up` when tmux has made the Pane. A new Attach, and a
+switch of Session in the same Attach, start `onOpen`, unless the phone made the
+Pane it opens on. Back, a return from the background, a reconnect, a switch of
+view and a change of Pane are not opens: they keep the Intent. One rule turns the intent
 into the keyboard: only the active Pane's Surface holds it, and only while
 Typing is open. A physical keyboard in use always wants the active Pane. The Composer,
 a Selection, a sheet, the Edge Drawer, and another screen hold input
@@ -1292,7 +1302,9 @@ docked Composer is the active Pane's input, so the same rule gives the keyboard
 to it instead of the Surface: a physical keyboard types into it, and the
 software keyboard comes up in it while the intent is `up`. The app's own focus
 and blur of the Composer (the lock during a Send, focus after a Send or a
-picker) never change the intent. A key from any other
+picker) never change the intent. Only the plan's effect in the Terminal Screen
+focuses or blurs a Surface or the Composer's field: everything else sets the
+intent or asks the plan again (ADR 0057). A key from any other
 Surface goes to the active Pane. See ADR 0039 and ADR 0046.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 

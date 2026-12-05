@@ -34,3 +34,7 @@ The decision that "the keyboard comes from a tap" is changed. In the Terminal Vi
 - **A switch between the Terminal View and the Chat View keeps the keyboard.** The keyboard moves between the Pane and the Composer. A Chat View that opens with the intent `up` has the cursor in the Composer.
 - **The Keyboard Intent follows the user's acts on the docked Composer.** The native field says when the user put the keyboard up (a tap) or took it down (the hide key, a drag down) with `onKeyboardUser`. It does not say it for the app's own focus and blur: the lock during a Send, the focus after a Send or a picker, and the focus that the plan asks for. The Keyboard item and Compose in the Chat View set the intent as well. A change of the keyboard while something else has input is the system's, so it is not a wish and the intent stays.
 - **Not changed:** a hardware keyboard types into the Composer, as before, and the Terminal View's Composer, opened from Options, takes the keyboard when it opens.
+
+## Amendment, 2026-12-05: one writer, and the keyboard on open
+
+[ADR 0057](0057-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) changes two things above. The Composer, and the native field after a lock, no longer focus the field after a Send: the Composer asks the screen's keyboard rule again, and only that rule focuses. A Session opens with the Intent `onOpen`, so the Chat View of an Agent with a conversation opens with no keyboard, and the Chat View of a new Agent with an empty conversation opens with the cursor in the Composer.

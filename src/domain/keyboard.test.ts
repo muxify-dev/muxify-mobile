@@ -1,6 +1,7 @@
 import {
   intentFromComposer,
   keyboardPlan,
+  openIntent,
   physicalKeyboardLeft,
   sameKeyboardTarget,
   UNKNOWN_KEYBOARD,
@@ -9,6 +10,8 @@ import {
   type KeyboardScreen,
   type KeyboardSnapshot,
 } from './keyboard';
+import type { PaneConversation } from '@/hooks/use-conversation';
+import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 
 const ROW = 52;
 const bounds = { x: 0, y: 0, width: 834, height: 1210 };
@@ -37,6 +40,11 @@ describe('keyboardPlan: the focus target', () => {
     ['no Pane holds it before there is an active Pane', {}, 'up', { activePaneId: null }, { kind: 'none' }],
     ['a physical keyboard in use always wants the active Pane', { physical: 'inUse' }, 'down', {}, { kind: 'pane', paneId: '%1' }],
     ['a physical keyboard in use needs an active Pane', { physical: 'inUse' }, 'down', { activePaneId: null }, { kind: 'none' }],
+    ['a Session just opened holds no keyboard until its feed answers', {}, 'onOpen', {}, { kind: 'none' }],
+    ['a Session just opened holds none in the Chat View either', {}, 'onOpen', { chatShown: true }, { kind: 'none' }],
+    ['a physical keyboard in use wins over a Session just opened', { physical: 'inUse' }, 'onOpen', {}, { kind: 'pane', paneId: '%1' }],
+    ['a physical keyboard in use gives a Session just opened to the docked Composer', { physical: 'inUse' }, 'onOpen', { chatShown: true }, { kind: 'composer' }],
+    ['a sheet over a Session just opened wins as for any Intent', {}, 'onOpen', { inputElsewhere: true }, { kind: 'elsewhere' }],
     ['an unknown physical keyboard is not in use: a keyboard wanted down stays down', { physical: 'unknown' }, 'down', {}, { kind: 'none' }],
     ['an unknown physical keyboard does not stop one the user wants up', { physical: 'unknown' }, 'up', {}, { kind: 'pane', paneId: '%1' }],
     ['the Composer, a Selection, a sheet or the Edge Drawer touches nothing here', {}, 'up', { inputElsewhere: true }, { kind: 'elsewhere' }],
@@ -151,5 +159,24 @@ describe('intentFromComposer', () => {
   it('says nothing while something else has input: the system moved the keyboard, not the user', () => {
     expect(intentFromComposer(true, true)).toBeNull();
     expect(intentFromComposer(false, true)).toBeNull();
+  });
+});
+
+describe('openIntent', () => {
+  const following = (over: Partial<ConversationState>): PaneConversation => ({
+    kind: 'following', conversation: { ...emptyConversation, ...over }, statusSince: 0,
+  });
+  it.each<[string, PaneConversation, boolean, 'up' | 'down' | null]>([
+    ['a new Agent with no conversation id: you will write', following({ agent: 'claude' }), false, 'up'],
+    ['a new Agent with an id and no Entries: you will write', following({ agent: 'claude', id: 'a', count: 0 }), false, 'up'],
+    ['an Agent with a conversation: you will read', following({ agent: 'claude', id: 'a', count: 3 }), false, 'down'],
+    ['a Pane with no Agent', following({ agent: null }), false, 'down'],
+    ['a Host with no Host Server feed', { kind: 'no-feed' }, false, 'down'],
+    ['a feed that failed', { kind: 'failed', error: 'closed' }, false, 'down'],
+    ['a feed that has not answered, in time', { kind: 'waiting' }, false, null],
+    ['a feed that has not answered, and is late', { kind: 'waiting' }, true, 'down'],
+    ['a late flag changes no answer that came', following({ agent: 'claude' }), true, 'up'],
+  ])('%s', (_, feed, late, intent) => {
+    expect(openIntent(feed, late)).toBe(intent);
   });
 });

@@ -48,7 +48,7 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { actionLabel, coverOf, type Cover, type CoverAction } from '@/domain/cover';
-import { intentFromComposer, keyboardPlan } from '@/domain/keyboard';
+import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
@@ -214,6 +214,11 @@ export default function TerminalScreen() {
   const rootView = useRef<View>(null);
   const [rootBounds, setRootBounds] = useState<ScreenRect>({ x: 0, y: 0, width: 0, height: 0 });
   const [composerOpen, setComposerOpen] = useState(false);
+  /** Whether the user wants the keyboard in the Composer that Options opened. It has no Intent: the Attach's is the Pane's. */
+  const [optionsKeyboardUp, setOptionsKeyboardUp] = useState(true);
+  /** Counts the times that a part of the screen asked the keyboard rule again with the same Intent. */
+  const [keyboardAsked, setKeyboardAsked] = useState(0);
+  const askKeyboardAgain = useCallback(() => setKeyboardAsked((count) => count + 1), []);
   const composerInput = useRef<ComposerInputRef | null>(null);
   /**
    * The sticky modifiers the Key Row is holding down.
@@ -310,6 +315,12 @@ export default function TerminalScreen() {
   const painted = paneView.undecided ? NOTHING_PAINTED : state?.painted ?? NOTHING_PAINTED;
   /** Whether the active Pane's Surface may hold the keyboard: keys reach it and it shows something. */
   const canType = open && painted.has(activePaneId);
+  // A Session was just opened: what the first answer of the active Pane's feed says the user does there is what the keyboard follows.
+  const settledIntent = openIntent(paneView.feed, paneView.late);
+  const keyboardIntent = state?.keyboard;
+  useEffect(() => {
+    if (open && keyboardIntent === 'onOpen' && settledIntent !== null) attach?.settleOpen(settledIntent);
+  }, [attach, open, keyboardIntent, settledIntent]);
   useEffect(() => {
     if (activePaneId === '') return;
     say(paneView.undecided ? `pane ${activePaneId}: the view waits for the feed` : `pane ${activePaneId}: the view is ${paneView.view ?? 'terminal, no Agent'}`);
@@ -329,7 +340,7 @@ export default function TerminalScreen() {
    * the user wants and what is open here. Nothing below decides one itself.
    */
   const inputElsewherePlan = (composerOpen && !chatShown) || otherInput;
-  const plan = keyboardPlan(keyboard, state?.keyboard ?? 'down', {
+  const plan = keyboardPlan(keyboard, state?.keyboard ?? DEFAULT_INTENT, {
     activePaneId: activePaneId === '' ? null : activePaneId,
     typingOpen: open,
     // The Composer that Options opens; the docked one is the Chat View's own.
@@ -602,11 +613,11 @@ export default function TerminalScreen() {
       // that only got as far as leaving the Scrollback is not that tap: it
       // spent itself coming back to the present.
       if (!wasScrolled) {
-        view.focusKeyboard();
         attach?.setKeyboard('up');
+        askKeyboardAgain();
       }
     },
-    [activeView, attach, navigation, openPhoneTab],
+    [activeView, attach, askKeyboardAgain, navigation, openPhoneTab],
   );
 
   /** A drag, already counted in whole lines by whoever owned the finger. */
@@ -674,13 +685,31 @@ export default function TerminalScreen() {
   const targetKind = plan.target.kind;
   const targetPaneId = plan.target.kind === 'pane' ? plan.target.paneId : null;
   const hasActiveSlot = activeSlot !== undefined;
+  const optionsComposer = composerOpen && !chatShown && !otherInput;
   /**
-   * The one place the system keyboard is moved. Only the active Pane's Surface
-   * holds it: a Pane that takes it from another needs no blur first, because
-   * a first responder gives way to the next. See keyboardPlan.
+   * The one place the system keyboard is moved: nothing else calls `focus` or
+   * `blur` on a Surface or on the Composer's field. Only the active Pane's
+   * Surface holds it, so a Pane that takes it from another needs no blur first:
+   * a first responder gives way to the next. The docked Composer takes it by
+   * the same rule, and the Surfaces let go of it then. Every other part of the
+   * screen sets the Keyboard Intent, or asks this effect again with
+   * `askKeyboardAgain`. See keyboardPlan.
    */
   useEffect(() => {
-    if (targetKind === 'elsewhere' || targetKind === 'composer') return;
+    if (targetKind === 'elsewhere') {
+      // The Composer that Options opens is the screen's own input: the plan leaves it alone, so it is moved here.
+      if (optionsComposer) void (optionsKeyboardUp ? composerInput.current?.focus() : composerInput.current?.blur())?.catch(() => {});
+      return;
+    }
+    if (targetKind === 'composer') {
+      for (const surface of surfaces.current.values()) surface.blur();
+      say(`keyboard: docked Composer${composerInput.current ? '' : ' (no field yet)'}`);
+      composerInput.current?.focus().then(
+        (taken) => say(`keyboard: docked Composer took it: ${taken}`),
+        () => say('keyboard: docked Composer is not mounted yet, its layout asks again'),
+      );
+      return;
+    }
     if (targetPaneId !== null) {
       // Its Surface is not on screen yet: this runs again when it is.
       if (!hasActiveSlot) return;
@@ -690,23 +719,9 @@ export default function TerminalScreen() {
     }
     say('keyboard: blur');
     for (const surface of surfaces.current.values()) surface.blur();
-  }, [targetKind, targetPaneId, hasActiveSlot]);
-  // The Chat View takes input through its docked Composer, so no Surface keeps the keyboard.
-  // The Keyboard Intent stays, so the Terminal View brings the keyboard back if it was up.
-  // This runs before the Composer's focus below: a blur that came after would take the keyboard from it.
-  useEffect(() => {
-    if (!chatShown) return;
-    for (const surface of surfaces.current.values()) surface.blur();
-  }, [chatShown]);
-  // The docked Composer takes the keyboard by the Pane's rule: a physical keyboard, or one the user wants up.
-  // It also takes it when a sheet closes, and into the new Composer that a Pane Swipe brings. The target
-  // `none` leaves the Composer alone: the user who took the keyboard down already blurred it.
-  useEffect(() => {
-    if (targetKind !== 'composer') return;
-    say(`keyboard: docked Composer${composerInput.current ? '' : ' (no field yet)'}`);
-    const timer = setTimeout(() => void composerInput.current?.focus().then((taken) => say(`keyboard: docked Composer took it: ${taken}`)), 150);
-    return () => clearTimeout(timer);
-  }, [targetKind, activePaneId]);
+    // The docked Composer too: a keyboard that nobody wants is down, whichever field had it.
+    if (chatShown) void composerInput.current?.blur().catch(() => {});
+  }, [chatShown, targetKind, targetPaneId, hasActiveSlot, activePaneId, optionsComposer, optionsKeyboardUp, keyboardAsked]);
   // Unread on visit: the Chat View shows the active Pane alone.
   useEffect(() => {
     attach?.chatViewShown(chatShown);
@@ -904,29 +919,17 @@ export default function TerminalScreen() {
   );
 
   /**
-   * Shows or hides the system keyboard, on the Surface that actually has it.
-   *
-   * The question goes to the Surface rather than to a global listener: React
-   * Native's registry never heard of this view, so `Keyboard.dismiss()` was a
-   * no-op and there was no way at all to raise the keyboard again. The
-   * keyboard plan only decides which way the Key Row's button points.
+   * The Keyboard button: the user wants the keyboard the other way from how it
+   * shows. It sets what the user wants, and the keyboard plan moves the keyboard.
    */
   const toggleKeyboard = useCallback(() => {
-    if (composerShown) {
-      const up = !plan.keyboardShown;
-      if (up) void composerInput.current?.focus();
-      else void composerInput.current?.blur();
-      // The docked Composer follows the intent; the one that Options opens has its own say.
-      if (chatShown) attach?.setKeyboard(up ? 'up' : 'down');
-      return;
-    }
-    const view = activeView();
-    say(view ? `Keyboard button, for ${activePaneId}` : 'Keyboard button, with no active Pane to ask');
-    // The Surface has the keyboard or not, and the toggle says what the user now wants.
-    void view?.toggleKeyboard().then((intent) => {
-      if (intent !== null) attach?.setKeyboard(intent);
-    });
-  }, [activeView, activePaneId, attach, chatShown, composerShown, plan.keyboardShown]);
+    const up = !plan.keyboardShown;
+    say(`Keyboard button, ${up ? 'up' : 'down'}`);
+    // The Composer that Options opens has its own say: the Attach's Intent is for the Pane.
+    if (composerOpen && !chatShown) setOptionsKeyboardUp(up);
+    else attach?.setKeyboard(up ? 'up' : 'down');
+    askKeyboardAgain();
+  }, [attach, askKeyboardAgain, chatShown, composerOpen, plan.keyboardShown]);
 
   /** The user put the keyboard up in the docked Composer, or took it down: that is what the user wants now. */
   const onComposerKeyboard = useCallback((up: boolean) => {
@@ -938,14 +941,16 @@ export default function TerminalScreen() {
   /** In the Chat View the Composer is always there, so Compose puts the cursor in it. */
   const toggleComposer = useCallback(() => {
     if (chatShown) {
-      void composerInput.current?.focus();
       attach?.setKeyboard('up');
+      askKeyboardAgain();
       return;
     }
-    if (composerOpen) void composerInput.current?.blur();
-    else setArmed(NO_MODIFIERS);
+    if (!composerOpen) {
+      setArmed(NO_MODIFIERS);
+      setOptionsKeyboardUp(true);
+    }
     setComposerOpen((open) => !open);
-  }, [attach, chatShown, composerOpen]);
+  }, [attach, askKeyboardAgain, chatShown, composerOpen]);
 
   /** Puts the active Pane back at the live bottom, and the indicator with it. */
   const jumpToLatest = useCallback(() => {
@@ -1664,6 +1669,7 @@ export default function TerminalScreen() {
             sendOff={sendOff}
             stop={chatShown ? { button: stop.button, onStop: stop.stop } : null}
             onKeyboardUser={chatShown ? onComposerKeyboard : undefined}
+            onWantsFocusAgain={askKeyboardAgain}
             conversation={chatShown ? feed?.conversation ?? null : null}
             composer={attach.composer}
             paneId={activePaneId}
@@ -1770,7 +1776,6 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
     write: (bytes) => void ref.write(bytesToBase64(bytes)),
     focus: () => void ref.focus(),
     blur: () => void ref.blur(),
-    isFocused: () => ref.isFocused(),
     showSelection: (rows, press) => void ref.showSelection(rows.rows, rows.top, press),
     endSelection: () => void ref.endSelection(),
     followSelectionPress: (point, lifted) => void ref.followSelectionPress(point.x, point.y, lifted),

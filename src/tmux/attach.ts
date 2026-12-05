@@ -3,7 +3,7 @@ import { createComposer, type Composer } from '@/composer/composer';
 import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
 import type { Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
-import type { KeyboardIntent } from '@/domain/keyboard';
+import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
 import { sameTyping, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import { EXEC_DEADLINE_MS } from '@/ssh/host-connections';
@@ -138,8 +138,9 @@ export interface AttachState {
   typing: Typing;
   /**
    * Whether the user wants the system keyboard up. Only a user act changes it
-   * (see setKeyboard), so it survives a split, a Pane change, a Composer and
-   * a trip to the Host Screen and back. See keyboardTarget for what holds it.
+   * (see setKeyboard), after the open has settled it (see settleOpen), so it
+   * survives a split, a Pane change, a Composer and a trip to the Host Screen
+   * and back. See keyboardTarget for what holds it.
    */
   keyboard: KeyboardIntent;
   /** How far the current connect has gone. `attaching` once the Connection is open. */
@@ -281,6 +282,11 @@ export interface Attach {
   /** The user raised or dismissed the keyboard: the Keyboard key, a tap on the Pane. */
   setKeyboard(intent: KeyboardIntent): void;
   /**
+   * What the first feed of the opened Session says the user wants. It changes
+   * the intent only while it is still `onOpen`: a user act that came first wins.
+   */
+  settleOpen(intent: 'up' | 'down'): void;
+  /**
    * The physical keyboard that the active Pane held the keyboard for is no
    * longer in use, so the system keyboard is the user's now: the intent
    * becomes `up`. Only while Typing is open and the Terminal Screen is in
@@ -400,7 +406,7 @@ export interface AttachOptions {
   onHostServerChange?: (hostId: string, changed: () => void) => () => void;
   /** The Zoom preference this Session is opened with. */
   zoomed: boolean;
-  /** Set when the phone made the Pane it opens on: the keyboard starts up. */
+  /** Set when the phone made the Pane it opens on: the keyboard starts up. Else it starts `onOpen`. */
   keyboard?: KeyboardIntent;
   /** The Theme's colours, for the Panes to report. Null reports nothing until coloursChanged. */
   colours?: PaneColours | null;
@@ -553,7 +559,7 @@ export function openAttach(options: AttachOptions): Attach {
   let state: AttachState = {
     phase: { kind: 'connecting' },
     typing: { kind: 'waiting', for: 'connecting' },
-    keyboard: options.keyboard ?? 'down',
+    keyboard: options.keyboard ?? DEFAULT_INTENT,
     step: 'connecting',
     painted: new Set(),
     paintedOnce: false,
@@ -1944,6 +1950,12 @@ export function openAttach(options: AttachOptions): Attach {
     setKeyboard(intent: KeyboardIntent): void {
       if (closed || state.keyboard === intent) return;
       say(`keyboard intent ${intent}`);
+      change({ keyboard: intent });
+    },
+
+    settleOpen(intent: 'up' | 'down'): void {
+      if (closed || state.keyboard !== 'onOpen') return;
+      say(`keyboard intent ${intent}, settled by the open`);
       change({ keyboard: intent });
     },
 

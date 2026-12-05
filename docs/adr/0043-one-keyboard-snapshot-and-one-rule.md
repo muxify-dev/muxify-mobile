@@ -175,3 +175,7 @@ report comes from before the app started does the same.
 - A Bluetooth keyboard that typed and then left still raises the intent, as
   above. One that never typed leaves the intent as the user set it.
 
+
+## Amendment, 2026-12-05: where the intent starts, and who moves the keyboard
+
+[ADR 0057](0057-one-writer-for-the-keyboard-and-an-intent-that-settles-on-open.md) adds the Intent value `onOpen`, which plans as `down`, and makes the plan's effect the only code that focuses or blurs. Where this record says that a new Attach starts `down`, read `onOpen`.

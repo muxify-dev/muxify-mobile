@@ -102,6 +102,14 @@ describe('the view of the active Pane', () => {
       expect(state.undecided).toBe(false);
     });
 
+    it('says the feed is late after the limit, in the Terminal View too', async () => {
+      mockWaiting = true;
+      await act(async () => { renderer = create(<Probe pane="%27" fallback="terminal" />); });
+      expect(state.late).toBe(false);
+      await act(async () => { jest.advanceTimersByTime(UNDECIDED_LIMIT_MS); });
+      expect(state.late).toBe(true);
+    });
+
     it('counts the limit only while the screen is active', async () => {
       mockWaiting = true;
       await act(async () => { renderer = create(<Probe pane="%24" active={false} />); });

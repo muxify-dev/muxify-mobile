@@ -10,7 +10,7 @@ Guards: `src/chat/*` `src/composer/*` `src/components/chat-*.tsx` `src/component
 - `chat-view` shows the rows and sends text from the Composer (`chat-view`).
 - `chat-stop` shows Stop in the docked Composer while the Agent works, and sends Esc into the Pane (`chat-stop`).
 - `chat-composer-focus` shows the docked Composer taking the keyboard by the Pane's rule, and the intent following taps and dismisses (`chat-composer-focus`).
-- `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`).
+- `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`). Its cases: ⇧⌘C, a printable key, the first key of a burst typed before any field has the keys (kept, in order, typed once), ↩ sends, ⇧↩ and ⌥↩ make a new line, ↩ in an empty field, ↩ that confirms an input method, and a tap on the docked Composer gives it the keys. Run one case with `MUXIFY_E2E_ONLY=<test name>`.
 - `approvals` shows Claude Code and Codex Approvals as cards and answers the hook (`chat-approvals`).
 - `adapter` shows an Agent that brings its own Chat Adapter (`chat-adapter`).
 - `sub-agents` counts working sub-agents and lists them in a sheet (`sub-agents`).
@@ -37,4 +37,5 @@ Preconditions:
 
 - `chat-approvals codex` needs a desktop build: `MUXIFY_E2E_MUXIFY=<desktop build>`. See `e2e/lib/codex-approvals.sh`.
 - `jest:conversation-feed` needs `MUXIFY_HOST_CLI` set to a Host CLI with the `conversation` capability.
+- `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The Debug build's LogBox warning toast covers the docked Composer, so the suite taps its × before it taps the field.
 - `e2e/lib/` holds the Transcript and Approval fixtures. A change there touches every suite here.
