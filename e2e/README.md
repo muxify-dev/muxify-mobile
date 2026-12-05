@@ -32,7 +32,8 @@ missing; they do not skip.
 |---|---|
 | PASS | It passed. |
 | FLAKY | It failed, then passed when it ran again. It fails the run, unless a known-flake record at the suite excuses it. |
-| FAIL | It failed in every try. |
+| FAIL | It failed in every try, or it passed with an open escape record. |
+| XFAIL | It failed, as its open escape record says. The run does not fail on it. |
 
 A run of every suite runs a failed suite once more. A run of named suites is
 the loop of an edit: there, a second try doubles the wait for a failure and
@@ -48,6 +49,17 @@ flake yet, write its record at the suite, in comment lines:
 `e2e/lib/` applies to every suite. `e2e/known_flakes.py` has the details, and
 `pnpm lint` fails a record with a bad field or one not seen for 30 days. When
 a record excuses a FLAKY suite, the run prints the `seen` value to write.
+
+**An escape gets a record at the test that now reproduces it.** An escape is
+a bug that a full run, a review or a user found after its change merged. Write
+the test at the cheapest layer that can see the bug, with comment lines just
+above it: `// escape date:`, `bug:`, `found:` (full-run, review or user),
+`layer:` (the layer that should have caught it: lint, unit, contract, harness,
+e2e or live) and `state:` (open or fixed). While the bug is open, a Jest test
+is `it.failing(`, an expected failure and never a skip, so the fix must also
+set the record to fixed. An e2e suite takes `# escape` lines anywhere in its
+file, and gets XFAIL while open. A fixed record stays. `pnpm escapes` lists
+them by layer, and `pnpm lint` checks them (`e2e/escapes.py`).
 
 **A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
 that another suite left. Find the cause and fix it. A single pass proves

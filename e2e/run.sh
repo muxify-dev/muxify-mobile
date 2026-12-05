@@ -6,7 +6,9 @@
 #   FLAKY  it failed, then passed when it ran again: a timing or state bug to
 #          fix, not noise. It fails the run, unless a known-flake record at
 #          the suite excuses it (e2e/known_flakes.py).
-#   FAIL   it failed in every try
+#   FAIL   it failed in every try, or it passed with an open escape record
+#   XFAIL  it failed as its open escape record says (e2e/escapes.py): the
+#          bug it reproduces is not fixed yet. The run does not fail on it.
 #
 # A run of every suite runs a failed suite once more. A run of named suites is
 # the loop of an edit: a second try there doubles the wait for a failure, so it
@@ -63,7 +65,7 @@ last_failed() {
   results=$(ls -1d "$REPO"/build/e2e/runs/*/results.json 2>/dev/null | sort | tail -1)
   [ -n "$results" ] || { echo "run.sh: no finished run in build/e2e/runs" >&2; exit 2; }
   python3 -I -c 'import json, sys
-print("\n".join(r["suite"] for r in json.load(open(sys.argv[1])) if r["verdict"] != "PASS"))' "$results"
+print("\n".join(r["suite"] for r in json.load(open(sys.argv[1])) if r["verdict"] not in ("PASS", "XFAIL")))' "$results"
 }
 if [ "${1:-}" = --failed ]; then
   set -- $(last_failed)
@@ -150,30 +152,41 @@ for suite in "${selected[@]}"; do
   start=$(date +%s)
   reset_simulator
   record=
-  if attempt "$suite" "$RUN_DIR/$name.log"; then
-    verdict=PASS
-  else
-    keep_evidence "$RUN_DIR/$name.failure"
-    verdict=FAIL
-    record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
-    if [ -n "$record" ]; then reruns=$(field "$record" reruns)
-    elif [ "$retry" = yes ]; then reruns=1
-    else reruns=0
+  escape=$(python3 -I "$HERE/escapes.py" open "$suite")
+  if [ -n "$escape" ]; then
+    # An open escape record: the suite reproduces a bug that is not fixed yet.
+    if attempt "$suite" "$RUN_DIR/$name.log"; then
+      verdict=FAIL
+      echo "$suite passes, but its escape record at $(field "$escape" where) is open: when the bug is fixed, set its state to fixed"
+    else
+      verdict=XFAIL
     fi
-    for (( n = 1; n <= reruns; n++ )); do
-      log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
-      reset_simulator
-      if attempt "$suite" "$log"; then
-        verdict=FLAKY
-        break
+  else
+    if attempt "$suite" "$RUN_DIR/$name.log"; then
+      verdict=PASS
+    else
+      keep_evidence "$RUN_DIR/$name.failure"
+      verdict=FAIL
+      record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
+      if [ -n "$record" ]; then reruns=$(field "$record" reruns)
+      elif [ "$retry" = yes ]; then reruns=1
+      else reruns=0
       fi
-      keep_evidence "${log%.log}.failure"
-    done
+      for (( n = 1; n <= reruns; n++ )); do
+        log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
+        reset_simulator
+        if attempt "$suite" "$log"; then
+          verdict=FLAKY
+          break
+        fi
+        keep_evidence "${log%.log}.failure"
+      done
+    fi
   fi
   excused=-
   if [ "$verdict" = FLAKY ] && [ -n "$record" ]; then
     excused=$(field "$record" where)
-  elif [ "$verdict" != PASS ]; then
+  elif [ "$verdict" != PASS ] && [ "$verdict" != XFAIL ]; then
     failed=1
   fi
   seconds=$(( $(date +%s) - start ))
