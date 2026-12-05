@@ -34,6 +34,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SESSION=0
 WINDOW="$SESSION:0"
@@ -44,26 +46,63 @@ on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
+# The app's Log of this launch, as the app writes it: one file per 256 KB
+# segment, the newest file being the launch now running. See regressions.sh.
+LOGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-logs"
+launch_log() {
+  local newest
+  newest=$(ls -t "$LOGS"/*.jsonl 2>/dev/null | head -1)
+  [ -n "$newest" ] || return 0
+  ls "$LOGS/$(basename "$newest" | cut -d. -f1)".*.jsonl | sort -t. -k2 -n | xargs cat
+}
+# The grid the Surface last reported, and the Window's size, each as `colsxrows`.
+surface() {
+  launch_log | grep -oE 'Surface for %[0-9]+ reported [0-9]+x[0-9]+' | tail -1 | grep -oE '[0-9]+x[0-9]+$'
+}
+window() { on_host "tmux display-message -p -t '$WINDOW' '#{window_width}x#{window_height}'"; }
+window_at_surface() { local s; s=$(surface); [ -n "$s" ] && [ "$s" = "$(window)" ]; }
+# The active Pane's index and whether the Window is zoomed, as `0 1`.
+window_now() { on_host "tmux display-message -p -t '$WINDOW' '#{pane_index} #{window_zoomed_flag}'"; }
+window_is() { [ "$(window_now)" = "$1" ]; }
+
 attach() {
   agent-device close >/dev/null 2>&1
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
   agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
   agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+  # Home is under the Host Screen until the push settles, with a Session row of its own.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
-  sleep 2
+  # measure reads the grid from the Host, so the Window must have the Surface's
+  # grid first. That is a report from the Surface and a round trip to the Host.
+  wait_until 15 "the Window at the Surface's grid" window_at_surface \
+    || fail "the Window never took the Surface's grid: $(window), Surface $(surface)"
+  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # The Pane's lines, without the empty ones under the prompt.
 pane() { on_host "tmux capture-pane -p -t '$PANE'" | grep -v '^[[:space:]]*$'; }
-# A Pane with only this command's output in it, from its first row down.
-show() {
+# The program in the Pane's foreground.
+runs() { [ "$(on_host "tmux display-message -p -t '$PANE' '#{pane_current_command}'")" = "$1" ]; }
+# Types a command after `clear`, on a fresh line, so its output starts on the first row.
+type_command() {
   on_host "tmux send-keys -t '$PANE' C-c; tmux send-keys -t '$PANE' C-u; tmux send-keys -t '$PANE' \"clear; $1\" Enter"
-  sleep 1.5
+}
+# The typed command has gone with the clear, and the Pane ends with the line $1
+# and the shell's prompt. With no $1, the Pane is the prompt alone.
+shown() {
+  pane | grep -q 'clear; ' && return 1
+  if [ -z "$1" ]; then [ "$(pane)" = '$' ]; else [ "$(pane | tail -2)" = "$1"$'\n$' ]; fi && runs bash
+}
+# A Pane with only this command's output in it, from its first row down: the
+# output ends with the line $2, and the shell is back at its prompt.
+show() {
+  type_command "$1"
+  wait_until 5 "the output of $1" shown "${2:-}" || fail "the Pane did not show the output of $1: $(pane)"
 }
 
 # One fact about the screen from the accessibility tree. See each caller.
@@ -90,33 +129,58 @@ for n in json.load(sys.stdin)['data']['nodes']:
 print(' | '.join(seen))
 "
 }
+# Each reads a snapshot that worked: a failed one shows no menu either.
+menu_up() { local items; items=$(menu_items) && [ -n "$items" ]; }
+menu_closed() { local items; items=$(menu_items) && [ -z "$items" ]; }
 
-# Taps one item of the edit menu. By its frame: the label is on the cell and on its text.
-menu_tap() {
-  local at
-  at=$(tree "
+# The middle of one item of the edit menu, as `x y`. By its frame: the label is
+# on the cell and on its text.
+menu_item_at() {
+  tree "
 import json, os, sys
 for n in json.load(sys.stdin)['data']['nodes']:
     if n.get('role') == '_UIEditMenuListViewCell' and n.get('label') == os.environ['WANT']:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
-" "$1")
+" "$1"
+}
+menu_has() { [ -n "$(menu_item_at "$1")" ]; }
+# Taps one item of the edit menu once the menu shows it, and waits for the menu
+# to close. The caller asserts what the item did, and that the menu closed.
+menu_tap() {
+  local at
+  wait_until 8 "$1 in the edit menu" menu_has "$1" 2>/dev/null || return 1
+  at=$(menu_item_at "$1")
   [ -n "$at" ] || return 1
   # shellcheck disable=SC2086
   agent-device press $at >/dev/null 2>&1
-  sleep 1.5
+  wait_until 8 "the edit menu to close" menu_closed 2>/dev/null
+  return 0
+}
+# Copy from the edit menu. Every Copy here takes text that the clipboard does
+# not already hold, so a change of the clipboard is this Copy landing.
+copy() {
+  local before
+  before=$(clipboard)
+  menu_tap Copy || return 1
+  wait_until 5 "the copy on the clipboard" clipboard_differs "$before" 2>/dev/null
+  return 0
 }
 
 # The software keyboard is up when its return key is on screen. See key-row.sh.
-keyboard_up() {
-  [ -n "$(tree "
+keyboard_return() {
+  tree "
 import json, sys
 for n in json.load(sys.stdin)['data']['nodes']:
     if n['type'] in ('Key', 'Button') and (n.get('label') or '').lower() == 'return':
         print('up'); break
-")" ]
+"
 }
+keyboard_up() { [ -n "$(keyboard_return)" ]; }
+# Down, read from a snapshot that worked: a failed one has no return key either.
+keyboard_down() { local up; up=$(keyboard_return) && [ -z "$up" ]; }
 
 clipboard() { agent-device clipboard read 2>/dev/null; }
+clipboard_differs() { local now; now=$(clipboard) && [ -n "$now" ] && [ "$now" != "$1" ]; }
 
 # The grid, from the Host, and the cell in points. The Window is zoomed, so the
 # Pane's size is the Surface's. The cell is a little too big, because the grid
@@ -142,49 +206,54 @@ down() { cells "$1" "$HEIGHT" "$ROWS"; }
 long_press() {
   # shellcheck disable=SC2046
   agent-device longpress $(at "$1" "$2") 800 >/dev/null 2>&1
-  sleep 1.5
+  # The caller asserts what the menu holds.
+  wait_until 8 "the edit menu" menu_up 2>/dev/null
 }
 # A drag of the handle at the end of a Selection that ends after `column` on
 # `row`. The handle's knob hangs under the row.
 drag_end_handle() {
   # shellcheck disable=SC2046
   agent-device gesture pan $(at "$1" "$2" 0 1.2) "$3" "$4" 700 >/dev/null 2>&1
-  sleep 1.5
+  # iOS hides the edit menu while a handle moves, and shows it when the handle is let go.
+  wait_until 8 "the edit menu after the drag" menu_up 2>/dev/null
 }
 tap_outside() {
   # shellcheck disable=SC2046
   agent-device press $(at 20 12) >/dev/null 2>&1
-  sleep 1.5
+  # The caller asserts that the menu closed.
+  wait_until 8 "the edit menu to close" menu_closed 2>/dev/null
 }
 
 echo "1/9  a long press on a word selects it, and Copy takes it and ends the Selection"
 attach
 measure
-show "echo hello world; echo second line here"
+show "echo hello world; echo second line here" "second line here"
 agent-device clipboard write "nothing yet" >/dev/null 2>&1
 keyboard_up && fail "the keyboard is up before anything asked for it"
 long_press 1 0
 [ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "the menu on a word is '$(menu_items)'"
-menu_tap Copy
+copy
 [ "$(clipboard)" = "hello" ] || fail "Copy of the word gave '$(clipboard)'"
 [ -z "$(menu_items)" ] || fail "the menu is still up after Copy"
+# absence: the keyboard stays down after a Selection that began with it down
+sleep 1
 keyboard_up && fail "the keyboard came up after a Selection that began with it down"
 echo "     hello is on the clipboard, the menu has gone, and the keyboard is still down"
 
 echo "2/9  a handle dragged along the row makes the Selection longer"
 long_press 1 0
 drag_end_handle 5 0 "$(across 5.6)" 0
-menu_tap Copy || fail "no menu after the handle drag"
+copy || fail "no menu after the handle drag"
 [ "$(clipboard)" = "hello world" ] || fail "Copy after the drag gave '$(clipboard)'"
 echo "     hello world"
 
 echo "3/9  a Selection across a row that tmux wrapped copies as one line"
 # AAAA, a space, and enough B to fill the three rows after the first one.
-show "printf 'AAAA %s\\\\n' \$(printf 'B%.0s' \$(seq $((COLS * 4 - 5))))"
+show "printf 'AAAA %s\\\\n' \$(printf 'B%.0s' \$(seq $((COLS * 4 - 5))))" "$(printf 'B%.0s' $(seq "$COLS"))"
 long_press 1 0
 # iOS holds a handle on its row until the finger is about two rows away.
 drag_end_handle 4 0 "$(across 2)" "$(down 3)"
-menu_tap Copy || fail "no menu after the drag onto the wrapped row"
+copy || fail "no menu after the drag onto the wrapped row"
 COPIED=$(clipboard)
 [ "$(echo "$COPIED" | wc -l)" -eq 1 ] || fail "the wrapped row copied as more than one line: '$COPIED'"
 echo "$COPIED" | grep -Eq '^AAAA B+$' || fail "the wrapped row copied as '$COPIED'"
@@ -192,22 +261,26 @@ echo "$COPIED" | grep -Eq '^AAAA B+$' || fail "the wrapped row copied as '$COPIE
 echo "     ${#COPIED} characters across $COLS columns, and no line break"
 
 echo "4/9  the keyboard goes down for a Selection and comes back after it"
-show "echo hello world"
+show "echo hello world" "hello world"
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
-  sleep 3
+  wait_until 8 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
+# The Surface is laid out again over the keyboard, and a long press finds a cell by where it is.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 long_press 1 0
 [ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection with the keyboard up: '$(menu_items)'"
-keyboard_up && fail "the keyboard stayed up under the Selection"
+wait_until 8 "the keyboard to go down under the Selection" keyboard_down \
+  || fail "the keyboard stayed up under the Selection"
 tap_outside
-sleep 1.5
 [ -z "$(menu_items)" ] || fail "a tap outside left the menu up"
-keyboard_up || fail "the keyboard did not come back after the Selection"
+wait_until 8 "the keyboard to come back" keyboard_up \
+  || fail "the keyboard did not come back after the Selection"
+agent-device wait stable 500 8000 >/dev/null 2>&1
 long_press 1 0
-menu_tap Copy
+copy
 [ "$(clipboard)" = "hello" ] || fail "no new Selection after a tap ended the last one"
 echo "     down, a tap outside, up again"
 
@@ -217,21 +290,25 @@ agent-device clipboard write $'echo one\necho two' >/dev/null 2>&1
 long_press 20 12
 [ "$(menu_items)" = "Paste" ] || fail "the menu where there is no text is '$(menu_items)'"
 menu_tap Paste
-sleep 1
+# A paste that lands has passed any question iOS asks, so the question is read after it.
+pasted() { [ "$(pane)" = $'$ echo one\necho two' ]; }
+wait_until 5 "the two lines on the prompt" pasted 2>/dev/null
 agent-device is exists 'label="Allow Paste"' >/dev/null 2>&1 && fail "iOS asked to allow the paste"
 [ "$(pane)" = $'$ echo one\necho two' ] || fail "the paste left this in the Pane: $(pane)"
 echo "     both lines are on the prompt, neither ran, and iOS asked nothing"
 
 echo "6/9  for a program that runs each line, the phone asks first"
 on_host "tmux send-keys -t '$PANE' C-c"
-show "true"
-on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste off'\" Enter; tmux send-keys -t '$PANE' 'clear' Enter"
-sleep 1
+# The bind runs after the clear, so the bare prompt that show waits for comes after the bind.
+show "bind 'set enable-bracketed-paste off'"
 long_press 20 12
 menu_tap Paste || fail "no Paste in the menu"
 agent-device wait 'label="Paste more than one line?"' 8000 >/dev/null 2>&1 \
   || fail "Paste of two lines did not ask before a program that runs each line"
 agent-device press 'label="Cancel"' >/dev/null 2>&1
+agent-device wait absent 'label="Paste more than one line?"' 5000 >/dev/null 2>&1 \
+  || fail "Cancel did not close the question"
+# absence: a cancelled Paste puts nothing in the Pane
 sleep 2
 [ "$(pane)" = '$' ] || fail "a cancelled Paste left this in the Pane: $(pane)"
 on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste on'\" Enter"
@@ -239,50 +316,57 @@ echo "     it asked, and Cancel pasted nothing"
 
 echo "7/9  a program that listens for the mouse: a long press selects and sends no click"
 # \`cat -v\` echoes the SGR of every mouse event it is sent. See regressions.sh.
-show "echo hello world; printf '\\\\033[?1000h\\\\033[?1006h'; cat -v"
-sleep 1
+type_command "echo hello world; printf '\\\\033[?1000h\\\\033[?1006h'; cat -v"
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start: $(pane)"
+# A paint, so the mouse flag is read again: nothing in the control protocol
+# announces it, so it is noticed with the rest of the Pane's state.
 on_host "tmux send-keys -t '$PANE' 'x'"
-sleep 2
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 || fail "no mouse layer over the Pane"
+agent-device wait 'id="mouse-layer"' 8000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
 long_press 1 0
 [ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection on the mouse layer: '$(menu_items)'"
 agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 && fail "the mouse layer is over an open Selection"
-menu_tap Copy
+copy
 [ "$(clipboard)" = "hello" ] || fail "Copy on the mouse layer gave '$(clipboard)'"
 [ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from the long press"
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 || fail "no mouse layer after the Selection"
-on_host "tmux send-keys -t '$PANE' C-c; sleep 1; tmux send-keys -t '$PANE' \"printf '\\\\033[?1006l\\\\033[?1000l'; clear\" Enter"
+agent-device wait 'id="mouse-layer"' 8000 >/dev/null 2>&1 || fail "no mouse layer after the Selection"
+# The shell, not cat -v, must read the command that turns the mouse off.
+on_host "tmux send-keys -t '$PANE' C-c"
+wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop cat -v"
+on_host "tmux send-keys -t '$PANE' \"printf '\\\\033[?1006l\\\\033[?1000l'; clear\" Enter"
 echo "     hello is on the clipboard, and the program got nothing"
 
 echo "8/9  no Pane Swipe under a Selection, and a change of Pane ends it"
-show "echo hello world"
+show "echo hello world" "hello world"
 SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
 on_host "tmux split-window -h -t '$PANE' \"$SHELL_COMMAND\"; tmux select-pane -t '$PANE'"
 attach
+# measure reads the zoomed Pane's grid.
+wait_until 10 "the Window zoomed on Pane 0" window_is "0 1" \
+  || fail "the Window is at '$(window_now)' after the Attach"
 measure
-window_now() { on_host "tmux display-message -p -t '$WINDOW' '#{pane_index} #{window_zoomed_flag}'"; }
-[ "$(window_now)" = "0 1" ] || fail "the Window is at '$(window_now)' after the Attach"
 long_press 1 0
 [ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection before the swipe: '$(menu_items)'"
 # shellcheck disable=SC2046
 agent-device gesture pan $(at 28 12) -150 0 300 >/dev/null 2>&1
+# absence: no change of Pane comes from a swipe under an open Selection
 sleep 1.5
 [ "$(window_now)" = "0 1" ] || fail "a swipe changed the Pane under an open Selection"
 on_host "tmux select-pane -Z -t '$WINDOW.1'"
-sleep 2
-[ -z "$(menu_items)" ] || fail "the Selection outlived a change of Pane"
+wait_until 8 "the Selection to end" menu_closed || fail "the Selection outlived a change of Pane"
+# A swipe while the screen still moves to the other Pane is not read as a swipe.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 # shellcheck disable=SC2046
 agent-device gesture pan $(at 28 12) -150 0 300 >/dev/null 2>&1
-sleep 1.5
-[ "$(window_now)" = "0 1" ] || fail "a swipe after the Selection did not change the Pane: $(window_now)"
+wait_until 8 "the swipe to Pane 0" window_is "0 1" \
+  || fail "a swipe after the Selection did not change the Pane: $(window_now)"
 on_host "tmux kill-pane -t '$WINDOW.1'"
-sleep 2
+# The screen lets go of the Pane that went before check 9 measures the one left.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 echo "     the swipe waited for the Selection to end"
 
 echo "9/9  a Selection goes into the Scrollback, by a drag and by a handle at the edge"
 measure
-show "seq 1000 1300"
-scrolled_back() { agent-device is exists 'id="scroll-position"' >/dev/null 2>&1; }
+show "seq 1000 1300" 1300
 # The number in the first row. 1300 is on the row above the prompt.
 TOP=$((1300 - (ROWS - 2)))
 SELECTED=$((TOP + 3))
@@ -291,29 +375,33 @@ long_press 1 3
 # Off the handles: the Pane moves under the Selection.
 # shellcheck disable=SC2046
 agent-device gesture pan $(at 25 6) 0 "$(down 6)" 400 >/dev/null 2>&1
-sleep 2
-scrolled_back || fail "a vertical drag with a Selection open did not move the Scrollback"
+agent-device wait 'id="scroll-position"' 8000 >/dev/null 2>&1 \
+  || fail "a vertical drag with a Selection open did not move the Scrollback"
+# A tap on a Pane that still moves stops it, and does not end the Selection.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 tap_outside
 [ -z "$(menu_items)" ] || fail "a tap outside left the menu up in the Scrollback"
 agent-device press 'label="Jump to latest"' >/dev/null 2>&1
-sleep 1.5
-scrolled_back && fail "the Pane did not go back to the live bottom"
+agent-device wait absent 'id="scroll-position"' 8000 >/dev/null 2>&1 \
+  || fail "the Pane did not go back to the live bottom"
 # With the keyboard up the Window is slid, and the first row is not on screen.
 for _ in 1 2 3; do
-  keyboard_up || break
+  keyboard_down && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
-  sleep 3
+  wait_until 8 "the keyboard to go down" keyboard_down 2>/dev/null && break
 done
 keyboard_up && fail "the Keyboard button did not put the keyboard down"
+# The Window slides back with the keyboard, and the long press finds row 3 by where measure saw it.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 
 long_press 1 3
 # The start handle, from its row to above the Surface, slowly: it is held at
 # the top edge for the last part of the way.
 read -r HANDLE_X HANDLE_Y <<<"$(at 0 3 0.4 0.3)"
 agent-device gesture pan "$HANDLE_X" "$HANDLE_Y" 30 "$(python3 -c "print(round($Y0 - 20 - $HANDLE_Y))")" 6000 >/dev/null 2>&1
-sleep 2
-scrolled_back || fail "a handle held at the top edge did not move the Scrollback"
-menu_tap Copy || fail "no menu after the handle was let go at the edge"
+agent-device wait 'id="scroll-position"' 8000 >/dev/null 2>&1 \
+  || fail "a handle held at the top edge did not move the Scrollback"
+copy || fail "no menu after the handle was let go at the edge"
 COPIED=$(clipboard)
 FIRST=$(($(echo "$COPIED" | sed -n 2p) - 1))
 LAST=$(echo "$COPIED" | tail -1)

@@ -13,7 +13,6 @@ pane-swipes.sh 10
 pickers.sh 7
 request-resend.sh 1
 sandbox.sh 1
-selection.sh 22
 session-place.sh 14
 session-window-actions.sh 2
 slow-launch.sh 1
