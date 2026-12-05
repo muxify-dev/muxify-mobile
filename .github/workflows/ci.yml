@@ -1,0 +1,47 @@
+# The fast layer of the test strategy: it runs on each push and PR, and a red
+# run stops the merge. The e2e suites need a Mac and a simulator, so they stay
+# local (see .claude/skills/verify/SKILL.md).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test --ci
+      - run: pnpm lint
+      - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
+
+  tailnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: modules/tailnet/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: modules/tailnet/go/go.mod
+          cache-dependency-path: modules/tailnet/go/go.sum
+      # The tests talk to Tailscale's control server, so CI only builds and
+      # vets them; `pnpm test:tailnet` runs them.
+      - run: go vet -tags ts_omit_logtail ./...
+      - run: go build -tags ts_omit_logtail ./...
