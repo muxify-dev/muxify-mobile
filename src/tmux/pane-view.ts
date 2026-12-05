@@ -4,7 +4,7 @@ import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
 
-import { linkInRow } from './row-links';
+import { linkInRows } from './row-links';
 import { asciiBytes, clampBack, paintScreen, scrollbackRange } from './pane-screen';
 import { KEYBOARD_PIN, movesKeyboardFlags } from '@/lib/terminal-input';
 import type { PaneInput } from './input-outbox';
@@ -255,6 +255,9 @@ export interface PaneView {
  * second notch, not the second drag.
  */
 const STATE_STALE_MS = 1500;
+
+/** How many rows on each side of a tapped row a link that tmux wrapped can go on in. */
+const WRAP_REACH = 4;
 
 /** DECTCEM: the only way to hide ghostty's cursor, which has no prop for it. */
 const HIDE_CURSOR = asciiBytes('\u001b[?25l');
@@ -867,10 +870,15 @@ export function createPaneView(
       const link = await surface.linkAt(point);
       if (link !== null || !state?.wantsMouse) return link;
       // A Surface whose program listens for the mouse cannot see links, so the
-      // row is read from tmux instead.
+      // row is read from tmux instead, with a few rows on each side: a URL that
+      // tmux wrapped goes on in them.
       const line = scrollbackRange(back, rows).start + row - 1;
-      const [text] = await reader.captureScrollback(paneId, line, line);
-      return disposed || selection || text === undefined ? null : linkInRow(text, column - 1);
+      const { width, scrollbackLines } = state;
+      const start = Math.max(line - WRAP_REACH, -scrollbackLines);
+      const shot = await reader.captureSelection(paneId, start, line + WRAP_REACH);
+      if (disposed || selection) return null;
+      const wraps = shot.rows(width).map((captured) => captured.wraps);
+      return linkInRows(shot.lines, wraps, line - start, column - 1);
     },
 
     type,

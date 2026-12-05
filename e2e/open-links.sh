@@ -141,7 +141,7 @@ requests() { grep -c "GET /$1 " "$ROOT/www.log" 2>/dev/null || true; }
 echo "0/5  pages at 127.0.0.1, and a Pane with links in it"
 PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 mkdir -p "$ROOT/www"
-for name in a b mouse scrolled; do
+for name in a b mouse scrolled wrapped; do
   cat >"$ROOT/www/$name.html" <<HTML
 <!doctype html><title>E2E link $name</title>
 <meta name="viewport" content="width=device-width">
@@ -172,6 +172,10 @@ on_host "tmux rename-window -t '$WINDOW' $WINDOW_NAME"
 attach
 measure
 echo "     serving $BASE, the Surface is $COLS by $ROWS"
+# A URL one and a half rows long, so that tmux wraps it onto one more row.
+HEAD="$BASE/wrapped.html?pad="
+PAD=$(printf 'w%.0s' $(seq $((COLS * 3 / 2 - ${#HEAD}))))
+WRAPPED_URL="$HEAD$PAD"
 
 echo "1/5  a tap on an OSC 8 link and on a plain URL opens the Web View, with no keyboard and no byte for the Pane"
 show "sh $ROOT/links.sh"
@@ -214,7 +218,7 @@ echo "     plain text raised the keyboard, the file link took it down, and no pa
 
 echo "4/5  a program that listens for the mouse: a tap on a link opens the page and sends no click"
 # \`cat -v\` echoes the SGR of every mouse event it is sent. See regressions.sh.
-show "printf '\\\\033[?1000h\\\\033[?1006h'; sh $ROOT/links.sh; cat -v"
+show "printf '\\\\033[?1000h\\\\033[?1006h'; sh $ROOT/links.sh; echo $WRAPPED_URL; cat -v"
 sleep 1
 on_host "tmux send-keys -t '$PANE' 'x'"
 sleep 2
@@ -227,7 +231,13 @@ tap 10 1
 page_on_top "link-b-marker" "a tap on the plain URL in a mouse Pane did not open its page"
 back_to_pane
 [ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from a tap on a plain URL: $(pane)"
-tap 15 8
+# Row 4 is the start of the wrapped URL, and row 5 goes on with it.
+tap 2 5
+page_on_top "link-wrapped-marker" "a tap on the second row of a wrapped URL did not open its page"
+back_to_pane
+grep -q "GET /wrapped.html?pad=$PAD " "$ROOT/www.log" || fail "the wrapped URL did not open whole: $(grep wrapped "$ROOT/www.log")"
+[ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from a tap on a wrapped URL: $(pane)"
+tap 15 9
 sleep 2
 [ "$(pane | grep -c '\[<0;')" -ge 1 ] || fail "a tap beside the link sent no click: $(pane)"
 echo "     the pages opened with no click, and a tap beside the link clicked"

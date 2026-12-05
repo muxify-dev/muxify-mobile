@@ -15,6 +15,33 @@ const URL_SHAPE = /https?:\/\/[^\s<>"'`]+/g;
 // What ends a sentence, not a URL.
 const SENTENCE_END = /[.,;:!?)\]}]+$/;
 
+/**
+ * The link under a column of one row of a capture, with the rows that tmux
+ * wrapped into it joined, so that a URL wider than the Pane opens whole.
+ * `wraps[i]` says that row i goes on in row i + 1.
+ */
+export function linkInRows(rows: Uint8Array[], wraps: boolean[], index: number, column: number): string | null {
+  const row = rows[index];
+  if (row === undefined) return null;
+  let first = index;
+  while (first > 0 && wraps[first - 1] === true) first -= 1;
+  let last = index;
+  while (last < rows.length - 1 && wraps[last] === true) last += 1;
+  const group = rows.slice(first, last + 1);
+  const before = group.slice(0, index - first).reduce((cells, part) => cells + visibleText(part).length, 0);
+  const joined = new Uint8Array(group.reduce((size, part) => size + part.length, 0));
+  group.reduce((at, part) => (joined.set(part, at), at + part.length), 0);
+  return linkInRow(joined, before + column);
+}
+
+function visibleText(row: Uint8Array): string {
+  let visible = '';
+  for (const token of new TextDecoder().decode(row).matchAll(TOKENS)) {
+    if (token[2] !== undefined) visible += token[2];
+  }
+  return visible;
+}
+
 export function linkInRow(row: Uint8Array, column: number): string | null {
   const text = new TextDecoder().decode(row);
   let visible = '';

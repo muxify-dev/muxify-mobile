@@ -42,6 +42,8 @@ function fakePane(state: PaneState = paneState()) {
   const sent: Uint8Array[] = [];
   let screen = ['live'];
   let scrollback = ['old'];
+  /** What `capture-pane -J` says of a Selection's range, when the test wraps rows. */
+  let joined: string[] | null = null;
   /** While set, every capture waits; `hold()` returns the way to let them go. */
   let holding = false;
   const waiting: (() => void)[] = [];
@@ -66,13 +68,15 @@ function fakePane(state: PaneState = paneState()) {
       asked.push(`selection ${paneId} ${start}..${end}`);
       if (failing) throw new Error('tmux refused it');
       // The Scrollback and then the screen, as one run of lines.
+      // tmux stops at the first line of the Scrollback.
       const all = [...scrollback, ...screen];
-      const text = all.slice(scrollback.length + start, scrollback.length + end + 1);
-      const top = scrollback.length + start;
+      const from = Math.max(0, scrollback.length + start);
+      const text = all.slice(from, scrollback.length + end + 1);
+      const top = from;
       return {
         lines: text.map(bytes),
         top,
-        rows: (cols) => selectionRows(text, text, top, cols),
+        rows: (cols) => selectionRows(text, joined ?? text, top, cols),
       };
     },
   };
@@ -103,6 +107,9 @@ function fakePane(state: PaneState = paneState()) {
     },
     set scrollback(next: string[]) {
       scrollback = next;
+    },
+    set joined(next: string[]) {
+      joined = next;
     },
     set failing(next: boolean) {
       failing = next;
@@ -921,14 +928,25 @@ describe('a tap on a link', () => {
   });
 
   it('reads the row from tmux when the program listens for the mouse and the Surface sees no link', async () => {
-    const host = fakePane(paneState({ wantsMouse: true }));
-    host.scrollback = ['open https://example.dev/row now'];
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1 }));
+    host.screen = ['open https://example.dev/row now'];
     const kit = viewOn(host);
     await paints(kit);
 
     expect(await kit.view.linkAt(AT, 9, 1)).toBe('https://example.dev/row');
     expect(await kit.view.linkAt(AT, 3, 1)).toBeNull();
     expect(host.sent).toHaveLength(0);
+  });
+
+  it('opens the whole of a URL that tmux wrapped onto the next row', async () => {
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1, width: 12 }));
+    host.screen = ['x https://ex', 'ample.dev/ab', 'cd'];
+    host.joined = ['old', 'x https://example.dev/abcd'];
+    const kit = viewOn(host);
+    await paints(kit);
+
+    expect(await kit.view.linkAt(AT, 2, 3)).toBe('https://example.dev/abcd');
+    expect(await kit.view.linkAt(AT, 5, 1)).toBe('https://example.dev/abcd');
   });
 
   it('does not read the row for a Pane that does not listen for the mouse', async () => {
