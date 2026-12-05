@@ -1,6 +1,8 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 
+import { systemClock } from '@/lib/clock';
+
 import { createLog, type LogBook } from './log';
 import { deviceArchive } from './device-archive';
 
@@ -10,7 +12,7 @@ let launchId: string | undefined;
 
 export function deviceLogs() {
   if (!archive) {
-    const startedAt = Date.now();
+    const startedAt = systemClock.now();
     launchId = `${startedAt}-${Math.random().toString(36).slice(2, 10)}`;
     archive = deviceArchive({ id: launchId, startedAt, app: describeApp(), device: describeDevice() });
   }

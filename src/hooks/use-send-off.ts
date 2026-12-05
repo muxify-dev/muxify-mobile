@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { ConversationState } from '@/chat/conversation-store';
 import { CARD_GRACE_MS, sendOffOf, type SendOff } from '@/chat/send-off';
+import { systemClock } from '@/lib/clock';
 
 /**
  * Why the Chat View's Composer cannot send now, for the conversation of the
@@ -23,8 +24,8 @@ export function useSendOff(pane: string, conversation: ConversationState | null,
   }
   useEffect(() => {
     if (wait === null) return;
-    const timer = setTimeout(() => setEnded(wait), CARD_GRACE_MS);
-    return () => clearTimeout(timer);
+    const timer = systemClock.after(CARD_GRACE_MS, () => setEnded(wait));
+    return () => systemClock.cancel(timer);
   }, [wait]);
   if (conversation === null) return null;
   return sendOffOf(conversation, wait !== null && ended === wait, toTerminal);

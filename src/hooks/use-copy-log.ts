@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { describeApp, describeDevice, deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { renderReport } from '@/diagnostics/report';
+import { systemClock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 
@@ -29,7 +30,7 @@ export function useCopyLog(from: string): () => void {
     const text = renderReport(book, {
       app: describeApp(),
       device: describeDevice(),
-      now: Date.now(),
+      now: systemClock.now(),
       attached: attach && attachState ? { hostName: attach.hostName, state: attachState } : null,
     });
     void Clipboard.setStringAsync(text).then(

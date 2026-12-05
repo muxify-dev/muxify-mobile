@@ -1,6 +1,8 @@
 import { useNavigation, type NativeStackNavigationProp } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { systemClock } from '@/lib/clock';
+
 /** The longest a push animates. A screen that gets no transitionEnd, as the first screen of a launch, starts after it. */
 const PUSH_MS = 600;
 
@@ -18,10 +20,10 @@ export function usePushEnded(): boolean {
     const off = navigation.addListener('transitionEnd', (event) => {
       if (!event.data.closing) setEnded(true);
     });
-    const late = setTimeout(() => setEnded(true), PUSH_MS);
+    const late = systemClock.after(PUSH_MS, () => setEnded(true));
     return () => {
       off();
-      clearTimeout(late);
+      systemClock.cancel(late);
     };
   }, [navigation, ended]);
   return ended;

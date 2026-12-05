@@ -23,6 +23,7 @@ import { useOpenPages } from '@/hooks/use-open-pages';
 import { useLiveListing } from '@/hooks/use-host-listing';
 import { useHostReading } from '@/hooks/use-host-reading';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
+import { systemClock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { deviceHostStore } from '@/storage/device-store';
 import type { ChooserLists } from '@/settings/settings';
@@ -99,16 +100,16 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   );
   const drawerOpen = titleSheet.open && titleSheet.via === 'drawer';
   const hostEntry = useHostEntry(hostId ?? '', entered, true);
-  const handover = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handover = useRef<Timer | null>(null);
   useFocusEffect(useCallback(() => () => {
-    if (handover.current) clearTimeout(handover.current);
+    systemClock.cancel(handover.current);
     closeChooser();
   }, [closeChooser]));
   /** Closes the sheet, and runs `next` once it has left, so that another sheet can be presented. */
   const handOver = useCallback((next: () => void) => {
     closeChooser();
-    if (handover.current) clearTimeout(handover.current);
-    handover.current = setTimeout(next, SHEET_HANDOVER_MS);
+    systemClock.cancel(handover.current);
+    handover.current = systemClock.after(SHEET_HANDOVER_MS, next);
   }, [closeChooser]);
   const openTopic = useCallback((row: TopicRow) => {
     // The Topic the user is in: nothing to open, and a restore would show its page again.
@@ -256,7 +257,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   const openTitleSheet = useCallback(() => {
     if (!attach) return;
-    if (handover.current) clearTimeout(handover.current);
+    systemClock.cancel(handover.current);
     beforeOpen?.();
     setTitleSheet({ open: true, via: 'sheet', revision: ++chooserRevision.current });
     attach.refreshTopology();
@@ -343,7 +344,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   /** Choose a Session, from a Session that has ended: the Title Sheet with its Sessions only. */
   const openSessionsOnly = useCallback(() => {
-    if (handover.current) clearTimeout(handover.current);
+    systemClock.cancel(handover.current);
     beforeOpen?.();
     setTitleSheet({ open: true, via: 'sheet', revision: ++chooserRevision.current, sessionsOnly: true });
     void readHost();
@@ -409,7 +410,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const leaveDrawer = useCallback(() => setTitleSheet((previous) => (previous.open && previous.via === 'drawer' ? { open: false } : previous)), []);
   const openDrawer = useCallback(() => {
     if (!attach) return;
-    if (handover.current) clearTimeout(handover.current);
+    systemClock.cancel(handover.current);
     beforeOpen?.();
     setTitleSheet({ open: true, via: 'drawer', revision: ++chooserRevision.current });
     attach.refreshTopology();

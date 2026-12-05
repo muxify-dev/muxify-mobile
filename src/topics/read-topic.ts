@@ -1,6 +1,7 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { seconds } from '@/diagnostics/measure';
+import { systemClock, type Clock } from '@/lib/clock';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { followTopic } from '@/ssh/topic-feed';
 import { deviceHostStore } from '@/storage/device-store';
@@ -21,18 +22,18 @@ const say = speakingAs(deviceLog(), 'topic');
  * saved, a Host that refuses, a Host in Sessions only and a Topic the Host
  * cannot show are each a failed read that carries its reason.
  */
-export async function readTopic(hostId: string, topicId: TopicId): Promise<TopicRead> {
+export async function readTopic(hostId: string, topicId: TopicId, clock: Clock = systemClock): Promise<TopicRead> {
   const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
   if (!host) return { kind: 'failed', error: 'This Host is no longer saved.' };
   // The whole wait the screen sees, the connect included. The Host Server's own time is on its request line.
-  const started = Date.now();
+  const started = clock.now();
   try {
     const topic = await pushedTopic(host, topicId);
-    say(`${host.displayName} showed a Topic in ${seconds(Date.now() - started)} s`);
+    say(`${host.displayName} showed a Topic in ${seconds(clock.now() - started)} s`);
     return { kind: 'shown', topic };
   } catch (error) {
     const message = describeConnectionFailure(error);
-    say(`${host.displayName} could not show a Topic after ${seconds(Date.now() - started)} s: ${message}`);
+    say(`${host.displayName} could not show a Topic after ${seconds(clock.now() - started)} s: ${message}`);
     return { kind: 'failed', error: message };
   }
 }

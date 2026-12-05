@@ -5,6 +5,7 @@ import type { ConversationEntries } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
+import { systemClock } from '@/lib/clock';
 import { followConversation, type ConversationFeedState, type ConversationFollow, type ConversationTarget } from '@/ssh/conversation-feed';
 import type { HostServer } from '@/ssh/host-server';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -45,7 +46,7 @@ const targetKey = (hostId: string, target: ConversationTarget) =>
   'pane' in target ? paneKey(hostId, target.pane) : `${hostId}\u0000thread\u0000${target.thread.id}`;
 
 function holdOf(conversation: ConversationState): Held {
-  const now = Date.now() + conversation.clockOffset;
+  const now = systemClock.now() + conversation.clockOffset;
   return { conversation, statusSince: statusBeganAt(conversation, now) };
 }
 

@@ -1,3 +1,5 @@
+import { systemClock } from '@/lib/clock';
+
 import type { ConversationState } from './conversation-store';
 import { approvalPlace } from './send-off';
 
@@ -94,7 +96,7 @@ export function stopButton(state: StopState, offered: boolean): StopButton {
 export async function sendStop(
   agent: string | null,
   press: (key: string) => void,
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => systemClock.after(ms, resolve)),
 ): Promise<void> {
   const count = escPresses(agent);
   for (let sent = 0; sent < count; sent += 1) {
