@@ -1,4 +1,4 @@
-import { fakeHostServer, refused, snapshotPush, topicPush, type SentWrite } from '@/test-support/fake-host-server';
+import { fakeHostServer, offeredSession, refused, snapshotPush, topicPush, type SentWrite } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 import type { Host } from '@/storage/records';
 
@@ -145,7 +145,7 @@ describe('the orders of a Topic card', () => {
     ['settle', 'keep'],
     ['settle-stopping-sessions', 'kill'],
   ] as const)('%s asks the Host which Sessions it offers, then keeps or stops each: %s', async (action, disposition) => {
-    const offered = { id: '$1', name: 'api/fix', disposition: 'kill', worktree: null, remove_worktree: false };
+    const offered = offeredSession({ id: '$1', name: 'api/fix' });
     mockServer.answer = (payload) => ('topic_choices' in payload ? { sessions: [offered] } : { changed: { topic_id: 't1' } });
 
     await closeTopic(HOST, TOPIC, action, () => {});
@@ -163,7 +163,7 @@ describe('the orders of a Topic card', () => {
     ['forget', 'keep'],
     ['forget-stopping-sessions', 'kill'],
   ] as const)('%s asks the Host which Sessions Forget offers, then keeps or stops each, and removes no Worktree: %s', async (action, disposition) => {
-    const offered = { id: '$1', name: 'api/fix', disposition: 'keep', worktree: { repository_path: '/r', path: '/w', branch: 'b' }, remove_worktree: false };
+    const offered = offeredSession({ id: '$1', name: 'api/fix', disposition: 'keep', worktree: { repository_path: '/r', path: '/w', branch: 'b' } });
     mockServer.answer = (payload) => ('topic_choices' in payload ? { sessions: [offered] } : { changed: { topic_id: 't1' } });
 
     await expect(closeTopic(HOST, TOPIC, action, () => {})).resolves.toEqual({ kind: 'changed' });

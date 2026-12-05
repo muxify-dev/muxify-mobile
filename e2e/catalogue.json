@@ -91,6 +91,10 @@
   "limit": 4,
   "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open Host Screen, a write whose answer is lost makes one Topic, and the Host CLI install starts and updates the server on Linux"
  },
+ "seam:host-server-contract": {
+  "limit": 1,
+  "proves": "The fake Host Server of the Jest tests answers each message of the contract script with frames of the shape a real muxify server sends"
+ },
  "seam:ios-keyboard": {
   "limit": 3,
   "proves": "A hardware ⌘ chord and the iOS keyboard snapshot reach the app, and the Key Row shows only when they say it must"

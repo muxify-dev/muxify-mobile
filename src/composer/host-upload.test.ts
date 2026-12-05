@@ -1,6 +1,6 @@
 import { base64ToBytes } from '@/lib/base64';
 import type { HostServerState } from '@/ssh/host-server';
-import { fakeHostServer, lost, refused } from '@/test-support/fake-host-server';
+import { fakeHostServer, hostFailure, lost } from '@/test-support/fake-host-server';
 import type { MessageId } from '@/tmux/input-lane';
 
 import { createComposer } from './composer';
@@ -137,7 +137,7 @@ it('shows the upload failure with the Host\'s message when a chunk fails, and pa
   const host = hostServer();
   const answer = host.fake.on.upload!;
   host.fake.on.upload = (value) => (value as Chunk).offset === 2 * CHUNK_BYTES
-    ? Promise.reject(refused('a chunk of shot one.png could not be written: No space left on device', 'failed'))
+    ? Promise.reject(hostFailure('a chunk of shot one.png could not be written: No space left on device'))
     : answer(value);
 
   const { composer, deliver } = await composerSending(attachmentUpload(() => host.fake.server, undefined), source(bytes(5 * CHUNK_BYTES)));

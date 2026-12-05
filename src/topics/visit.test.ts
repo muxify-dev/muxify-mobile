@@ -1,4 +1,4 @@
-import { fakeHostServer, refused } from '@/test-support/fake-host-server';
+import { fakeHostServer, hostFailure, OLDER_HOST } from '@/test-support/fake-host-server';
 import type { Host } from '@/storage/records';
 
 import { recordSessionVisit, recordVisit } from './visit';
@@ -13,10 +13,17 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({
 const HOST = { id: 'host', displayName: 'Dev Host' } as Host;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** A Host Server from before Go to, which ranks folders by the visits the phone records. */
+function olderHost() {
+  const server = fakeHostServer();
+  server.become(OLDER_HOST);
+  return server;
+}
+
 beforeEach(() => { mockLogged.length = 0; });
 
 it('sends `visit_session_path` with the folder, and waits for nothing', async () => {
-  const server = fakeHostServer();
+  const server = olderHost();
   const visits = jest.fn().mockResolvedValue({});
   server.on.visit_session_path = visits;
 
@@ -28,7 +35,7 @@ it('sends `visit_session_path` with the folder, and waits for nothing', async ()
 });
 
 it('sends a folder under ~ as the Host\'s home, as the Host Server takes only absolute folders', async () => {
-  const server = fakeHostServer();
+  const server = olderHost();
   server.on.visit_session_path = async () => ({});
 
   recordVisit(HOST, '~/Dev/new app', server);
@@ -38,8 +45,8 @@ it('sends a folder under ~ as the Host\'s home, as the Host Server takes only ab
 });
 
 it('only logs a visit the Host refuses', async () => {
-  const server = fakeHostServer();
-  server.on.visit_session_path = async () => { throw refused('No folder at /nope.', 'session_path_unavailable'); };
+  const server = olderHost();
+  server.on.visit_session_path = async () => { throw hostFailure('No folder at /nope.'); };
 
   recordVisit(HOST, '/nope', server);
   await settle();
@@ -49,12 +56,11 @@ it('only logs a visit the Host refuses', async () => {
 
 it('records a Session visit on a Host with go-to and leaves folder visits to the older Host', async () => {
   const server = fakeHostServer();
-  server.server.state = () => ({ kind: 'live', goTo: true, protocol: 2, build: 'muxify test' });
   recordVisit(HOST, '/work/game', server);
   recordSessionVisit(HOST, 'game', server);
   await settle();
   expect(server.requests).toEqual([{ visit_session: { session: 'game' } }]);
-  const older = fakeHostServer();
+  const older = olderHost();
   recordSessionVisit(HOST, 'game', older);
   await settle();
   expect(older.requests).toEqual([]);

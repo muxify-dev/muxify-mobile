@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
-import { fakeHostServer, lost, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
+import { fakeHostServer, lost, refused, sessionPathChoicesJson, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { toolbarSide } from '@/test-support/toolbar';
 
 import TopicAddSessionScreen from '@/app/topic-add-session';
@@ -39,9 +39,9 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ read: mockR
 jest.mock('@/ssh/connect-host', () => ({ describeConnectionFailure: (value: Error) => value.message }));
 
 /** The `ok` of `session_paths { topic }`: the Topic's folder choices, as the Host Server gives them. */
-const listed = { topic: { id: 'topic', label: 'Fix login' }, sessions: [], rows: [
-  { kind: 'session_path', name: 'project', label: 'Project', directory: ' /exact folder/ ', worktree: null, in_this_topic: true, also_in: [], last_visit: null },
-] };
+const listed = sessionPathChoicesJson({ id: 'topic', label: 'Fix login' }, [
+  { kind: 'session_path', name: 'project', label: 'Project', directory: ' /exact folder/ ', worktree: null, inThisTopic: true, alsoIn: [] },
+]);
 let renderer: ReactTestRenderer;
 
 beforeEach(() => {

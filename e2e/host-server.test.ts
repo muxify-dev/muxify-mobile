@@ -14,17 +14,16 @@
  * Tabs and Attachment uploads.
  *
  * Every command runs against a Muxify of its own: its Topic records, its Config
- * and its tmux server live in a temp folder, which is removed afterwards, the
- * way e2e/sandbox.sh does it.
+ * and its tmux server live in a temp folder, which is removed afterwards
+ * (e2e/lib/host-server-sandbox.ts).
  */
-import { execFile, spawn, type ChildProcess } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { mkdirSync, readFileSync, rmSync } from 'fs';
+import { dirname, join } from 'path';
 
 import { browserTabsOn } from '@/browser/read-browser-tabs';
 import { attachmentUpload, CHUNK_BYTES } from '@/composer/host-upload';
 import type { AttachmentFile, Upload } from '@/composer/types';
-import { createHostServer, HostServerError, type HostServer, type HostServerState, type OpenServerChannel } from '@/ssh/host-server';
+import { HostServerError, type HostServer } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { shellQuote } from '@/tmux/commands';
 import type { TopicId } from '@/topics/environment';
@@ -42,109 +41,22 @@ import {
 } from '@/topics/host-writes';
 import { newRequestId, REQUEST_MISMATCH_ERROR } from '@/topics/request';
 
+import { hostServerSandbox, MUXIFY, until } from './lib/host-server-sandbox';
+
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/storage/device-store', () => ({}));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => { throw new Error('this suite gives its own Connections'); } }));
 
-const MUXIFY = join(
-  process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '..', '..', 'muxify-shell', 'build', 'host-cli'),
-  `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
-);
+const sandbox = hostServerSandbox('host-server');
+const { root, projects, runInShell, startServer } = sandbox;
 
-// /tmp, not os.tmpdir(): a tmux socket path must stay under 104 bytes.
-const root = realpathSync(mkdtempSync('/tmp/muxify-e2e-host-server.'));
-const { TMUX: _tmux, TMUX_PANE: _pane, ...inherited } = process.env;
-const env = {
-  ...inherited,
-  MUXIFY_CONFIG: join(root, 'config.yaml'),
-  XDG_STATE_HOME: join(root, 'state'),
-  TMUX_TMPDIR: root,
-};
-const projects = join(root, 'projects');
-
-function runInShell(command: string): Promise<{ stdout: string; exitCode: number }> {
-  return new Promise((done, fail) => {
-    execFile('/bin/sh', ['-c', command], { env }, (error, stdout) => {
-      if (error && typeof error.code !== 'number') return fail(error);
-      done({ stdout, exitCode: typeof error?.code === 'number' ? error.code : 0 });
-    });
-  });
-}
-
-/** Every channel the link opened, so that none outlives the suite. */
-const children: ChildProcess[] = [];
-
-/** An exec channel over child-process pipes: stdout carries the frames, stderr stays apart. */
-const openChannel: OpenServerChannel = (command, events) => {
-  const child = spawn('/bin/sh', ['-c', command], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-  children.push(child);
-  const bytes = (chunk: Buffer) => chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer;
-  child.stdout.on('data', (chunk: Buffer) => events.onData(bytes(chunk)));
-  child.stderr.on('data', (chunk: Buffer) => events.onStderr(bytes(chunk)));
-  child.on('close', (code) => events.onClosed(code ?? undefined));
-  child.stdin.on('error', () => {});
-  return Promise.resolve({
-    write: (chunk) => {
-      child.stdin.write(chunk);
-    },
-    close: async () => {
-      child.stdin.end();
-      child.kill();
-    },
-  });
-};
-
-function until(server: HostServer, kinds: HostServerState['kind'][]): Promise<HostServerState> {
-  return new Promise((done) => {
-    if (kinds.includes(server.state().kind)) return done(server.state());
-    const stop = server.onState((state) => {
-      if (!kinds.includes(state.kind)) return;
-      stop();
-      done(state);
-    });
-  });
-}
-
-beforeAll(async () => {
-  if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: run (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR`);
-  // The folders under projects are the Session Paths of this Muxify.
-  mkdirSync(projects);
-  await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\nsessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);
-  await runInShell('tmux -f /dev/null new-session -d -s 0');
-});
-
-afterAll(async () => {
-  for (const child of children) if (child.exitCode === null) child.kill();
-  // Only the sandbox's own server: never one whose socket is outside root.
-  const socket = (await runInShell("tmux display -p '#{socket_path}'")).stdout.trim();
-  if (socket.startsWith(`${root}/`)) await runInShell('tmux kill-server');
-  rmSync(root, { recursive: true, force: true });
-});
-
-function startServer(logged: string[] = []): HostServer {
-  return createHostServer({
-    open: openChannel,
-    locate: () => Promise.resolve(MUXIFY),
-    forget: () => {},
-    version: async (path) => (await runInShell(`${shellQuote(path)} --version`)).stdout.trim(),
-    connected: () => true,
-    build: 'Muxify e2e build 1',
-    say: (line) => logged.push(line),
-  });
-}
+beforeAll(() => sandbox.start());
+afterAll(() => sandbox.stop());
 
 describe('the Host Server link against a real muxify server', () => {
   it('gets hello, a ping answer and the first snapshot, and closes cleanly', async () => {
     const logged: string[] = [];
-    const server = createHostServer({
-      open: openChannel,
-      locate: () => Promise.resolve(MUXIFY),
-      forget: () => {},
-      version: async (path) => (await runInShell(`${shellQuote(path)} --version`)).stdout.trim(),
-      connected: () => true,
-      build: 'Muxify e2e build 1',
-      say: (line) => logged.push(line),
-    });
+    const server = startServer((line) => logged.push(line));
 
     const state = await until(server, ['live', 'sessions-only']);
     const version = (await runInShell(`${shellQuote(MUXIFY)} --version`)).stdout.trim();

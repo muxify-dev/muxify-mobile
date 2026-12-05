@@ -7,7 +7,7 @@ import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import { requestGoTo } from '@/keyboard/go-to-request';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
-import { fakeHostServer, refused } from '@/test-support/fake-host-server';
+import { fakeHostServer, OLDER_HOST, refused } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { EnvironmentSnapshot, SessionId, TopicId } from '@/topics/environment';
@@ -536,7 +536,8 @@ describe('Go to', () => {
     expect(tabs()).toHaveLength(1);
   });
 
-  it('goes to the Session in no Topic that runs at a folder, makes none, and records the visit', async () => {
+  it('goes to the Session in no Topic that runs at a folder, makes none, and records the folder visit on an older Host', async () => {
+    mockServer.become(OLDER_HOST);
     await mount();
     await focusGoTo();
     await act(async () => { row('Folder /work/api').props.onPress(); });
@@ -546,7 +547,8 @@ describe('Go to', () => {
     expect(mockVisit).toHaveBeenCalledWith({ folder: '/work/api' });
   });
 
-  it('makes a Session at a folder where none runs, opens it, and records the visit', async () => {
+  it('makes a Session at a folder where none runs, opens it, and records the folder visit on an older Host', async () => {
+    mockServer.become(OLDER_HOST);
     await mount();
     await focusGoTo();
     await act(async () => { row('Folder /work/web').props.onPress(); });
