@@ -4,6 +4,7 @@ import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
 
+import { linkInRows } from './row-links';
 import { asciiBytes, clampBack, paintScreen, scrollbackRange } from './pane-screen';
 import { KEYBOARD_PIN, movesKeyboardFlags } from '@/lib/terminal-input';
 import type { PaneInput } from './input-outbox';
@@ -61,6 +62,11 @@ export interface PaneSurface {
    * mouse layer, moved or lifted. The selection follows it by whole words.
    */
   followSelectionPress(point: SurfacePoint, lifted: boolean): void;
+  /**
+   * The URL of the link under a point, as the Surface finds links, or null.
+   * Any scheme. The Surface writes nothing into the Pane to find it.
+   */
+  linkAt(point: SurfacePoint): Promise<string | null>;
 }
 
 /** A place on the Surface, in points from its top left. */
@@ -192,6 +198,16 @@ export interface PaneView {
    * phone, to the keyboard.
    */
   click(column: number, row: number): boolean;
+  /**
+   * The URL of the link under a point of the Surface, or null. Asked before a
+   * tap goes to the application as a click: a link is the phone's to open, and
+   * the application gets no click. The Scrollback has links too, and they are
+   * found where they are drawn. Null while a Selection holds the Pane.
+   *
+   * The cell is the point's own, 1-based as a click has it. It is for a Pane whose program listens for
+   * the mouse, where the Surface cannot answer and the row is read from tmux.
+   */
+  linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null>;
   /** Back to the live bottom, and a repaint to prove it. */
   jumpToLatest(): void;
   /**
@@ -239,6 +255,9 @@ export interface PaneView {
  * second notch, not the second drag.
  */
 const STATE_STALE_MS = 1500;
+
+/** How many rows on each side of a tapped row a link that tmux wrapped can go on in. */
+const WRAP_REACH = 4;
 
 /** DECTCEM: the only way to hide ghostty's cursor, which has no prop for it. */
 const HIDE_CURSOR = asciiBytes('\u001b[?25l');
@@ -844,6 +863,22 @@ export function createPaneView(
       }
       input.type(asciiBytes(clickSequence(column, row)), true);
       return true;
+    },
+
+    async linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null> {
+      if (disposed || selection || surface === null) return null;
+      // A Surface whose program listens for the mouse cannot see links, and a
+      // query there could report a mouse move to the program, so the row is
+      // read from tmux instead, with a few rows on each side: a URL that tmux
+      // wrapped goes on in them.
+      if (!state?.wantsMouse) return surface.linkAt(point);
+      const line = scrollbackRange(back, rows).start + row - 1;
+      const { width, scrollbackLines } = state;
+      const start = Math.max(line - WRAP_REACH, -scrollbackLines);
+      const shot = await reader.captureSelection(paneId, start, line + WRAP_REACH);
+      if (disposed || selection) return null;
+      const wraps = shot.rows(width).map((captured) => captured.wraps);
+      return linkInRows(shot.lines, wraps, line - start, column - 1);
     },
 
     type,

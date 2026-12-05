@@ -17,6 +17,7 @@ import {
 } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
+  accessibilityValue,
   disabled,
   background,
   buttonStyle,
@@ -37,10 +38,11 @@ import {
 import { TRYING_AGAIN } from '@/components/host-read-row';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 
-import { tabAddress, tabLabel, type BrowserTab } from '@/browser/tabs';
+import { tabLabel } from '@/browser/tabs';
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
 import { actionLabel } from '@/domain/cover';
 import type { TitleRow, TitleWindowRow } from '@/domain/title-rows';
+import { pageDetail, pageMarks, pageName, type WindowPage } from '@/domain/window-pages';
 import { HostScreenRowView, rowKey, type TopicRow } from './host-screen-row-view';
 import type { HostScreenSection } from '@/domain/host-screen';
 import { SessionPreviews, type PreviewCard } from './picker-sheet';
@@ -83,9 +85,9 @@ export interface TitleSheetProps {
   onWindowAction?: (row: TitleWindowRow, action: WindowAction) => void;
   /** Whether a pick of this row, or a Window Action on it, runs now: the row shows a spinner. `session` is null for the Session on screen. */
   isRowBusy?: (pick: TitlePick, windowId?: string) => boolean;
-  /** The Browser Tabs of the Window on screen that the phone can open. */
-  tabs: BrowserTab[];
-  onOpenTab: (tab: BrowserTab) => void;
+  /** The pages of the Window on screen: those open on the phone first, then the Mac's Browser Tabs that the phone can open. */
+  tabs: WindowPage[];
+  onOpenTab: (page: WindowPage) => void;
 }
 
 export interface SheetTopics {
@@ -277,8 +279,8 @@ export function TitleSheet({
                           <Spacer />
                         </HStack>
                       ) : null}
-                      {tabs.map((tab) => (
-                        <TabRow key={tab.id} tab={tab} palette={palette} onPress={() => onOpenTab(tab)} />
+                      {tabs.map((page) => (
+                        <TabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenTab(page)} />
                       ))}
                     </VStack>
                   </ScrollView>
@@ -370,11 +372,18 @@ function WindowRow({
   );
 }
 
-/** A globe, the page's title and its address; the Tab that the Browser shows in the accent. */
-function TabRow({ tab, palette, onPress }: { tab: BrowserTab; palette: SheetPalette; onPress: () => void }) {
-  const label = tabLabel(tab);
+/**
+ * A globe, the page's title and its address; the Tab that the Browser shows in
+ * the accent. A page open on the phone has 📱 before its title, and says so
+ * to VoiceOver and to a test as the row's value.
+ */
+function TabRow({ page, palette, onPress }: { page: WindowPage; palette: SheetPalette; onPress: () => void }) {
+  const { tab } = page;
+  const marks = pageMarks(page).join(', ');
   return (
-    <Button onPress={onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(`Tab ${label}`)]}>
+    <Button
+      onPress={onPress}
+      modifiers={[buttonStyle('plain'), accessibilityLabel(`Tab ${tabLabel(tab)}`), ...(marks === '' ? [] : [accessibilityValue(marks)])]}>
       <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, height: ROW_HEIGHT }), TAPPABLE_ROW]}>
         <Image systemName="globe" size={17} color={tab.active ? palette.accent : palette.secondary} />
         <Text
@@ -383,10 +392,10 @@ function TabRow({ tab, palette, onPress }: { tab: BrowserTab; palette: SheetPale
             lineLimit(1),
             foregroundColor(tab.active ? palette.accent : palette.primary),
           ]}>
-          {label}
+          {pageName(page)}
         </Text>
         <Text modifiers={[font({ size: 13 }), lineLimit(1), foregroundColor(palette.secondary)]}>
-          {tabAddress(tab)}
+          {pageDetail(page)}
         </Text>
         <Spacer />
       </HStack>

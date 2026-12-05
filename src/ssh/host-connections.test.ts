@@ -77,6 +77,7 @@ function setup(options: {
   const links: FakeLink[] = [];
   const remembered: string[] = [];
   const pruned: { hostId: string; had: string[]; readAt: number }[] = [];
+  const prunedWindows: { hostId: string; had: string[]; readAt: number }[] = [];
   const logged: string[] = [];
   const connections = createHostConnections({
     clock,
@@ -89,6 +90,10 @@ function setup(options: {
       pruneSessionPlaces: (hostId: string, had: ReadonlySet<string>, readAt: Date) => {
         pruned.push({ hostId, had: [...had].sort(), readAt: readAt.getTime() });
         return options.pruneFails?.() ? Promise.reject(new Error('the disk is full')) : Promise.resolve();
+      },
+      prunePhoneTabs: (hostId: string, had: ReadonlySet<string>, readAt: Date) => {
+        prunedWindows.push({ hostId, had: [...had].sort(), readAt: readAt.getTime() });
+        return Promise.resolve();
       },
     },
     dial: (_host, dropped, progress): Promise<Dialed> => {
@@ -183,7 +188,7 @@ function setup(options: {
       });
     },
   });
-  return { clock, links, remembered, pruned, logged, connections };
+  return { clock, links, remembered, pruned, prunedWindows, logged, connections };
 }
 
 /** Lets every promise that can settle, settle. */
@@ -610,7 +615,7 @@ describe('the Host Problem', () => {
     const refused = Object.assign(new Error('auth'), { code: 'AUTH_FAILED' });
     const auth = createHostConnections({
       dial: () => Promise.reject(refused),
-      store: { rememberFingerprint: () => Promise.resolve(), pruneSessionPlaces: () => Promise.resolve() },
+      store: { rememberFingerprint: () => Promise.resolve(), pruneSessionPlaces: () => Promise.resolve(), prunePhoneTabs: () => Promise.resolve() },
     });
 
     const failed = await auth.openConnection(HOST).catch((error: unknown) => error);
@@ -808,8 +813,12 @@ describe('the Host Server', () => {
       await settle();
     };
     const dormantCard = (name: string) => ({ kind: 'dormant_session', id: `b-${name}`, name, sessions: [] });
-    const snapshot = (live: string[], dormant: string[]) => ({
-      sessions: live.map((name, index) => ({ id: '$' + index, name, activity: 0, mark: null, topic: null })),
+    /** `windows` gives each live Session its Window ids, as a Host CLI that sends Windows does. */
+    const snapshot = (live: string[], dormant: string[], windows?: string[][]) => ({
+      sessions: live.map((name, index) => ({
+        id: '$' + index, name, activity: 0, mark: null, topic: null,
+        ...(windows === undefined ? {} : { windows: windows[index]!.map((id) => ({ id, index: 1, name: 'w', active: false, mark: null })) }),
+      })),
       tags: [],
       pinned: dormant.slice(0, 1).map(dormantCard),
       unpinned: { kind: 'bench_line', above: [], below: dormant.slice(1).map(dormantCard) },
@@ -838,6 +847,31 @@ describe('the Host Server', () => {
       { hostId: HOST.id, had: ['docs', 'logs', 'notes', 'work'] },
       { hostId: HOST.id, had: ['work'] },
     ]);
+  });
+
+  it('prunes Phone Tabs to the Windows of a snapshot that lists them for every live Session, and to no snapshot that does not', async () => {
+    const { prunedWindows, push, snapshot } = await subscribed({});
+
+    // A Host CLI that sends no Windows: a Window not named is not proven gone.
+    await push(snapshot(['work'], []));
+    expect(prunedWindows).toEqual([]);
+
+    // One Session that does not say leaves every Window unknown.
+    const partial = snapshot(['work', 'docs'], [], [['@1'], ['@2']]);
+    delete (partial.sessions[1] as { windows?: unknown }).windows;
+    await push(partial);
+    expect(prunedWindows).toEqual([]);
+
+    await push(snapshot(['work', 'docs'], [], [['@1', '@3'], ['@2']]));
+    expect(prunedWindows.map(({ hostId, had }) => ({ hostId, had }))).toEqual([{ hostId: HOST.id, had: ['@1', '@2', '@3'] }]);
+
+    // The same Windows again, such as a new mark, prunes again: a Web View on
+    // a Phone Tab of a gone Window can have kept it since.
+    await push(snapshot(['work', 'docs'], [], [['@1', '@3'], ['@2']]));
+    expect(prunedWindows).toHaveLength(2);
+
+    await push(snapshot(['work'], [], [['@1']]));
+    expect(prunedWindows.map(({ had }) => had)).toEqual([['@1', '@2', '@3'], ['@1', '@2', '@3'], ['@1']]);
   });
 
   it('tries a prune that failed again on the next snapshot, with the same Sessions', async () => {

@@ -16,6 +16,8 @@ import {
   type TopicId,
   type TopicState,
 } from './environment';
+import { parsePushedTabs, UNKNOWN_TABS, type BrowserTabs } from '@/browser/tabs';
+
 import { array, number, object, string } from './json-shape';
 
 /** The marks one Agent can give. Weakest first, as desktop Muxify's `AgentMark` orders them. */
@@ -29,6 +31,8 @@ export interface TopicWindow {
   name: string;
   /** The strongest Agent mark of the Window's Panes. */
   mark: Mark | null;
+  /** The Window's Browser Tabs as the Host Server pushed them. */
+  browserTabs: BrowserTabs;
 }
 
 export interface TopicSession {
@@ -87,6 +91,7 @@ function parseWindow(value: unknown, at: string): TopicWindow {
         agentMark(object(pane, `${at}.panes[${p}]`).agent),
       ),
     ),
+    browserTabs: parsePushedTabs(window.browser_tabs, `${at}.browser_tabs`),
   };
 }
 
@@ -187,7 +192,7 @@ export function topicSeedFromParam(param: string | undefined): TopicDetail | nul
             const at = `seed.sessions[${i}].windows[${w}]`;
             const window = object(value, at);
             return { id: string(window.id, `${at}.id`), index: number(window.index, `${at}.index`),
-              name: string(window.name, `${at}.name`), mark: parseMark(window.mark) };
+              name: string(window.name, `${at}.name`), mark: parseMark(window.mark), browserTabs: UNKNOWN_TABS };
           }),
         };
       }),

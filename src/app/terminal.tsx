@@ -60,8 +60,9 @@ import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
-import { placeTabRoute } from '@/browser/place-tab-route';
-import type { BrowserTab } from '@/browser/tabs';
+import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
+import { isWebLink } from '@/browser/tabs';
+import type { WindowPage } from '@/domain/window-pages';
 import {
   topicSeedParam,
 } from '@/topics/topic-detail';
@@ -235,8 +236,10 @@ export default function TerminalScreen() {
    * stays up. The page takes this screen's place, so Back from it goes to the
    * Host Screen, as Back from here does, and the Place keeps the page.
    */
-  const showTab = useCallback((tab: BrowserTab) => {
-    router.replace({ pathname: '/web-view', params: { url: tab.url, title: tab.title } });
+  const showTab = useCallback(({ tab, phone }: WindowPage) => {
+    router.replace(phone
+      ? phoneTabRoute(phone.url, phone.window, phone)
+      : { pathname: '/web-view', params: { url: tab.url, title: tab.title } });
   }, [router]);
   /** A Topic or Session opened from the Title Sheet whose Place has a Tab: its page, in this screen's place. */
   const moved = useCallback((tab: PlaceTab | null) => {
@@ -553,14 +556,43 @@ export default function TerminalScreen() {
   );
 
   /**
+   * A tap on an http or https link in the active Pane: the page opens in the
+   * Web View, as a Phone Tab of the Pane's Window. See ADR 0055.
+   */
+  const openPhoneTab = useCallback(
+    (url: string, window = attach?.state().topology.activeWindow?.id) => {
+      if (!window) return;
+      say(`a tap on ${url} opens a Phone Tab of ${window}`);
+      router.replace(phoneTabRoute(url, window));
+    },
+    [attach, router],
+  );
+
+  /**
    * A tap at one cell of the active Pane, while something wants the mouse.
    *
    * See MouseLayer for why this does not go through the Surface's own gesture.
    */
   const handleTapCell = useCallback(
-    (column: number, row: number) => {
+    async (column: number, row: number, point: SurfacePoint) => {
       const view = activeView();
       if (!view) return;
+      // The Window the finger was on: the read below can take a round trip,
+      // and the user can swipe to another Window in it.
+      const window = attach?.state().topology.activeWindow?.id;
+      // A link under the finger is the phone's to open, in the Scrollback too:
+      // the user tapped what they see. The program gets no click, and the
+      // keyboard stays as it is. Any other link, or none, or a read that
+      // failed, is a tap as ever.
+      const link = await view.linkAt(point, column, row).catch((error: unknown) => {
+        say(`could not read the link under a tap: ${describeError(error)}`);
+        return null;
+      });
+      if (view !== activeView() || !navigation.isFocused()) return;
+      if (link !== null && isWebLink(link)) {
+        openPhoneTab(link, window);
+        return;
+      }
       const wasScrolled = view.scrolledBack();
       view.click(column, row);
       // And the keyboard, because a tap on a terminal means both. This layer
@@ -574,7 +606,7 @@ export default function TerminalScreen() {
         attach?.setKeyboard('up');
       }
     },
-    [activeView, attach],
+    [activeView, attach, navigation, openPhoneTab],
   );
 
   /** A drag, already counted in whole lines by whoever owned the finger. */
@@ -1474,6 +1506,7 @@ export default function TerminalScreen() {
                 onSelectionEdge={scrollSelection}
                 onPaste={pasteFromSurface}
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
+                onLinkTap={openPhoneTab}
               />
             ))}
 
@@ -1741,6 +1774,7 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
     showSelection: (rows, press) => void ref.showSelection(rows.rows, rows.top, press),
     endSelection: () => void ref.endSelection(),
     followSelectionPress: (point, lifted) => void ref.followSelectionPress(point.x, point.y, lifted),
+    linkAt: (point) => ref.linkAt(point.x, point.y),
     pressKey: (key, modifiers) => void ref.pressKey(key, modifiers),
   };
 }
@@ -1805,6 +1839,7 @@ function PaneSurfaceView({
   onSelectionEdge,
   onPaste,
   onKeyboardTap,
+  onLinkTap,
 }: {
   slot: PaneSlot;
   /** The Surface's iPad shortcut bar is on. See keyboardPlan. */
@@ -1836,6 +1871,8 @@ function PaneSurfaceView({
   onPaste: (paneId: string, pasted: TerminalPasteEvent) => void;
   /** A tap on the Surface raised the keyboard (true) or dismissed it (false). */
   onKeyboardTap: (focused: boolean) => void;
+  /** A tap on the Surface landed on an http or https link, and was no tap for the keyboard. */
+  onLinkTap: (url: string) => void;
 }) {
   /**
    * The grid this Surface last reported, or null before it has.
@@ -1950,6 +1987,9 @@ function PaneSurfaceView({
         }
         onPaste={({ nativeEvent }) => onPaste(slot.pane.id, nativeEvent)}
         onKeyboardTap={({ nativeEvent }) => onKeyboardTap(nativeEvent.focused)}
+        // A tap on a link, which the local patch finds with ghostty's own link
+        // finding before the tap can raise the keyboard.
+        onLinkTap={({ nativeEvent }) => onLinkTap(nativeEvent.url)}
       />
 
       {/* The seam, and only the seam. A rectangle per Pane drew a rule along
@@ -2066,7 +2106,8 @@ function MouseLayer({
   grid: Grid;
   /** How big a cell is, or null before a Surface has said. See cellOf. */
   cell: Extent | null;
-  onTap: (column: number, row: number) => void;
+  /** `point` is where the finger lifted, in points from the layer's top left. */
+  onTap: (column: number, row: number, point: SurfacePoint) => void;
   /** A finger held still: the start of a Selection, and no click. */
   onLongPress: (press: SurfacePoint) => void;
   /** That finger moved on without lifting: the Selection grows with it. */
@@ -2294,6 +2335,7 @@ function MouseLayer({
         onTap(
           cellOf(nativeEvent.locationX, cell?.width, width, grid.cols),
           cellOf(nativeEvent.locationY, cell?.height, height, grid.rows),
+          { x: nativeEvent.locationX, y: nativeEvent.locationY },
         );
       }}
       onResponderTerminate={() => {

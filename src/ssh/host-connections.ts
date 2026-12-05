@@ -19,7 +19,7 @@ import {
   type HostCliState,
   type OpenCommandChannel,
 } from '@/topics/host-cli-install';
-import { sessionNamesHad } from '@/topics/environment';
+import { sessionNamesHad, windowIdsHad } from '@/topics/environment';
 import { topicsUnavailable } from '@/topics/host-topics';
 import { createMuxifyPath, type MuxifyPath } from '@/topics/muxify-path';
 import { WriteOutcomeUnknown } from '@/topics/request';
@@ -174,7 +174,7 @@ interface Entry {
  */
 export function createHostConnections(options: {
   dial: Dial;
-  store: Pick<HostStore, 'rememberFingerprint' | 'pruneSessionPlaces'>;
+  store: Pick<HostStore, 'rememberFingerprint' | 'pruneSessionPlaces' | 'prunePhoneTabs'>;
   clock?: Clock;
   log?: Log;
   /** The phone's build line, which its Host Server `hello` carries. */
@@ -310,7 +310,7 @@ export function createHostConnections(options: {
       say: (line) => say(`${host.displayName}: Host Server: ${line}`),
     });
     const feed = followListing(entry.server, (line) => say(`${host.displayName}: Host Server: ${line}`), clock);
-    /** The Sessions the last prune that succeeded kept Places for, so a push that changes none of them writes nothing. */
+    /** The Sessions that the last prune that succeeded kept records for, so a push that changes none of them writes nothing. */
     let prunedFor: string | null = null;
     const changed = () => {
       // A Connection that a newer one replaced has nothing to say.
@@ -322,10 +322,21 @@ export function createHostConnections(options: {
       if (!received) return;
       const had = sessionNamesHad(received.snapshot);
       const key = [...had].sort().join('\n');
-      if (key === prunedFor) return;
-      store.pruneSessionPlaces(host.id, had, new Date(received.at)).then(
-        () => { prunedFor = key; },
-        (error: unknown) => { say(`${host.displayName}: could not prune Session Places: ${describeError(error)}`); },
+      if (key !== prunedFor) {
+        store.pruneSessionPlaces(host.id, had, new Date(received.at)).then(
+          () => { prunedFor = key; },
+          (error: unknown) => { say(`${host.displayName}: could not prune Session Places: ${describeError(error)}`); },
+        );
+      }
+      // The same for Phone Tabs and their Windows, but only for a snapshot
+      // that lists the Windows of every live Session: one that does not say
+      // is no proof that a Window is gone. Each such snapshot prunes, also
+      // with the same Windows as the last: a Web View still open on a Phone
+      // Tab of a gone Window keeps it again, and the next prune must take it.
+      const windows = windowIdsHad(received.snapshot);
+      if (windows === null) return;
+      store.prunePhoneTabs(host.id, windows, new Date(received.at)).catch(
+        (error: unknown) => { say(`${host.displayName}: could not prune Phone Tabs: ${describeError(error)}`); },
       );
     };
     feeds.set(host.id, { entry, feed });

@@ -2,15 +2,26 @@ import { systemClock, type Clock } from '@/lib/clock';
 import { sameOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 
 /**
- * One Live Page: the page the phone loaded for one Browser Tab of one owner,
- * a Topic or a Session with no Topic, on one Host.
+ * What one Live Page is a page of. A Browser Tab belongs to its owner, a Topic
+ * or a Session with no Topic, and the Host lists it. A Phone Tab belongs to
+ * one Window of its owner, and the Host does not know it, so its key has the
+ * Window's id as well.
  */
-export interface LivePage {
-  id: number;
+export interface PageKey {
   hostId: string;
   owner: PlaceOwner;
-  /** The Host Tab's URL. With the Host and the owner, it is the key. */
+  /** The Host Tab's URL, or the link that a Phone Tab opened from. */
   url: string;
+  /** The id of the Window of a Phone Tab, or null for a Browser Tab. */
+  window: string | null;
+}
+
+/**
+ * One Live Page: the page the phone loaded for one Browser Tab or one Phone
+ * Tab. The `PageKey` is its key.
+ */
+export interface LivePage extends PageKey {
+  id: number;
   /** Where the page loads the first time: the Tab, or the page and offset of a Place. */
   start: Pick<PlaceTab, 'page' | 'scrollY'>;
   /** Clock milliseconds, which a Listing's receipt is compared with. */
@@ -23,6 +34,12 @@ export interface ListedOwners {
   topics: ReadonlySet<string>;
   /** The Sessions, live or Dormant on the Board. */
   sessions: ReadonlySet<string>;
+  /**
+   * The ids of the Windows of every live Session, or null when the Listing
+   * does not say. Only a Listing that says can release the page of a Phone
+   * Tab whose Window is gone.
+   */
+  windows: ReadonlySet<string> | null;
 }
 
 /**
@@ -35,15 +52,16 @@ export interface ListedOwners {
  * `releaseHost` (the Host was deleted).
  */
 export interface LivePages {
-  /** The owner's page for this Tab, or null when it has none. */
-  find(hostId: string, owner: PlaceOwner, url: string): LivePage | null;
-  /** The owner's page for this Tab, loaded from `start` when it has none. */
-  open(hostId: string, owner: PlaceOwner, url: string, start: LivePage['start']): LivePage;
+  /** The page for this key, or null when there is none. */
+  find(key: PageKey): LivePage | null;
+  /** The page for this key, loaded from `start` when there is none. */
+  open(key: PageKey, start: LivePage['start']): LivePage;
   close(id: number): void;
   /**
    * Releases the pages of the Host's owners that a Listing received at
-   * `readAt` does not have. A page opened after that Listing waits for the
-   * next one: its Topic can be newer than the Listing.
+   * `readAt` does not have, and the pages of Phone Tabs whose Window it does
+   * not have. A page opened after that Listing waits for the next one: its
+   * Topic or Window can be newer than the Listing.
    */
   prune(hostId: string, listed: ListedOwners, readAt: number): void;
   releaseHost(hostId: string): void;
@@ -53,9 +71,10 @@ export interface LivePages {
   subscribe(listener: () => void): () => void;
 }
 
-/** The owner's page for this Tab among `pages`, or null. */
-export function findLivePage(pages: readonly LivePage[], hostId: string, owner: PlaceOwner, url: string): LivePage | null {
-  return pages.find((page) => page.hostId === hostId && page.url === url && sameOwner(page.owner, owner)) ?? null;
+/** The page for this key among `pages`, or null. */
+export function findLivePage(pages: readonly LivePage[], key: PageKey): LivePage | null {
+  return pages.find((page) =>
+    page.hostId === key.hostId && page.url === key.url && page.window === key.window && sameOwner(page.owner, key.owner)) ?? null;
 }
 
 export function createLivePages(clock: Clock = systemClock, say: (line: string) => void = () => {}): LivePages {
@@ -71,12 +90,12 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
   }
 
   return {
-    find: (hostId, owner, url) => findLivePage(pages, hostId, owner, url),
-    open(hostId, owner, url, start) {
-      const found = findLivePage(pages, hostId, owner, url);
+    find: (key) => findLivePage(pages, key),
+    open(key, start) {
+      const found = findLivePage(pages, key);
       if (found) return found;
-      const page: LivePage = { id: nextId++, hostId, owner, url, start, openedAt: clock.now() };
-      say(`a new page for ${url}`);
+      const page: LivePage = { ...key, id: nextId++, start, openedAt: clock.now() };
+      say(`a new page for ${key.url}`);
       pages = [...pages, page];
       for (const listener of [...listeners]) listener();
       return page;
@@ -88,7 +107,8 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
       keep(pages.filter((page) =>
         page.hostId !== hostId
         || page.openedAt >= readAt
-        || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))),
+        || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))
+          && (page.window === null || listed.windows === null || listed.windows.has(page.window))),
       'its owner is gone from the Host');
     },
     releaseHost(hostId) {

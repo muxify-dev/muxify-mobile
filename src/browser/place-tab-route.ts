@@ -9,8 +9,18 @@ import type { LastPlace, PlaceTab } from '@/storage/records';
 export function placeTabRoute(tab: PlaceTab) {
   return {
     pathname: '/web-view',
-    params: { url: tab.url, page: tab.page, scrollY: String(tab.scrollY), restored: '1' },
+    params: { url: tab.url, page: tab.page, scrollY: String(tab.scrollY), restored: '1', ...(tab.window ? { window: tab.window } : {}) },
   } as const;
+}
+
+/**
+ * The Web View of a link that a tap opened in a Pane, as a Phone Tab of the
+ * Pane's Window. It takes the Terminal Screen's place, as a Browser Tab
+ * picked in the Title Sheet does. `at` is where a stored Phone Tab was left,
+ * which a new Live Page loads and scrolls to.
+ */
+export function phoneTabRoute(url: string, window: string, at?: Pick<PlaceTab, 'page' | 'scrollY'>) {
+  return { pathname: '/web-view', params: { url, window, ...(at ? { page: at.page, scrollY: String(at.scrollY) } : {}) } } as const;
 }
 
 /**

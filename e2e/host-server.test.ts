@@ -267,8 +267,8 @@ describe('the Host Server link against a real muxify server', () => {
       expect(await browserTabsOn(HOST, window, connections)).toEqual({
         kind: 'listed',
         tabs: [
-          { id: expect.any(String), url: 'http://100.101.102.103:8080/', title: '', active: true },
-          { id: expect.any(String), url: 'https://github.com/', title: '', active: false },
+          { url: 'http://100.101.102.103:8080/', title: '', active: true },
+          { url: 'https://github.com/', title: '', active: false },
         ],
       });
       // A Window whose Browser has no Tabs lists none; a Window that is gone fails with the Host's reason.

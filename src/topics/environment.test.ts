@@ -2,7 +2,7 @@ import benchLine from './__fixtures__/environment-bench-line.json';
 import list from './__fixtures__/environment-flat-list.json';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
-import { HostCliTooOld, parseEnvironment, type Card, type EnvironmentSnapshot } from './environment';
+import { HostCliTooOld, parseEnvironment, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
 
 /** Every Topic card of a snapshot, in the order the phone draws them. */
 function topicLabels(cards: Card[]): string[] {
@@ -213,13 +213,30 @@ it('keeps optional Window seeds and tolerates new marks', () => {
     { id: '@9', index: 4, name: 'logs', active: false, mark: 'future-mark' },
   ];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([
-    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working' },
-    { id: '@9', index: 4, name: 'logs', active: false, mark: null },
+    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working', browserTabs: { kind: 'unknown' } },
+    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browserTabs: { kind: 'unknown' } },
   ]);
   input.sessions[0].windows = [];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([]);
   input.sessions[0].windows = [{ id: '@8', index: 2, name: 'editor', active: 'yes', mark: null }];
   expect(() => parseEnvironment(input)).toThrow('sessions[0].windows[0].active');
+});
+
+it('keeps each Window\'s pushed Tabs, and tells no Tabs from a Host CLI that does not push them', () => {
+  const input = JSON.parse(JSON.stringify(benchLine));
+  const tab = { url: 'https://github.com/', title: 'GitHub', active: true };
+  input.sessions[0].windows = [
+    { id: '@8', index: 2, name: 'editor', active: true, mark: null, browser_tabs: [tab] },
+    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browser_tabs: [] },
+    { id: '@10', index: 5, name: 'old', active: false, mark: null },
+  ];
+
+  expect(parseEnvironment(input).sessions[0].windows?.map((window) => window.browserTabs)).toEqual([
+    { kind: 'pushed', tabs: [tab] }, { kind: 'pushed', tabs: [] }, { kind: 'unknown' },
+  ]);
+  // A bad key costs its Window's Tabs, and not the Listing.
+  input.sessions[0].windows[2].browser_tabs = {};
+  expect(parseEnvironment(input).sessions[0].windows?.[2].browserTabs).toEqual({ kind: 'unknown' });
 });
 
 describe('what the Host CLI says past the Topics', () => {
@@ -242,5 +259,21 @@ describe('what the Host CLI says past the Topics', () => {
     [null, 'sidebar: expected an object'],
   ])('refuses a sidebar it cannot read, with the path', (sidebar, path) => {
     expect(() => parseEnvironment(snapshotWith({ sidebar }))).toThrow(path);
+  });
+});
+
+describe('the Windows a snapshot has', () => {
+  const window = (id: string) => ({ id, index: 1, name: 'w', active: false, mark: null, browserTabs: { kind: 'unknown' as const } });
+  const session = (name: string, windows: ReturnType<typeof window>[] | null) =>
+    ({ id: 's-' + name, name, activity: 0, mark: null, topic: null, windows });
+  const snapshot = (sessions: ReturnType<typeof session>[]) => ({ sessions }) as unknown as EnvironmentSnapshot;
+
+  it('names every Window of every live Session', () => {
+    expect(windowIdsHad(snapshot([session('a', [window('@1'), window('@2')]), session('b', [window('@3')])]))).toEqual(new Set(['@1', '@2', '@3']));
+    expect(windowIdsHad(snapshot([]))).toEqual(new Set());
+  });
+
+  it('cannot say when one live Session lists no Windows', () => {
+    expect(windowIdsHad(snapshot([session('a', [window('@1')]), session('b', null)]))).toBeNull();
   });
 });

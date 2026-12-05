@@ -2,7 +2,9 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { createLivePages } from '@/browser/live-pages';
 import type { BrowserTab } from '@/browser/tabs';
+import type { PhoneTab } from '@/storage/records';
 import { ON_PANE, type OnScreen } from '@/domain/destinations';
 import type { Attach, AttachState } from '@/tmux/attach';
 
@@ -14,7 +16,13 @@ import { useTitleSheet } from './use-title-sheet';
  */
 
 let mockAttach: Attach | null = null;
+/** What the Host Server's `snapshot` last pushed, or null when no Host Server is live. */
+let mockLive: unknown = null;
+const mockListeners = new Set<(host: string) => void>();
 const mockReadTabs = jest.fn();
+const mockLivePages = createLivePages();
+let mockPhoneTabs: PhoneTab[] = [];
+jest.mock('@/browser/live-pages-context', () => ({ useLivePages: () => ({ pages: mockLivePages }) }));
 
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -40,15 +48,21 @@ const mockHolder = { current: () => mockAttach };
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: async () => null }),
+  deviceHostStore: () => ({
+    load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: async () => null,
+    phoneTabsFor: async () => mockPhoneTabs,
+  }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
-  appConnections: () => ({ listing: () => null, subscribeListing: () => () => {} }),
+  appConnections: () => ({
+    listing: () => mockLive,
+    subscribeListing: (listener: (host: string) => void) => { mockListeners.add(listener); return () => mockListeners.delete(listener); },
+  }),
 }));
 jest.mock('@/browser/read-browser-tabs', () => ({ readBrowserTabs: (...args: unknown[]) => mockReadTabs(...args) }));
 
-const GRAFANA: BrowserTab = { id: 'g', url: 'https://grafana.tail1234.ts.net/', title: 'Grafana', active: true };
-const LOGS: BrowserTab = { id: 'l', url: 'https://logs.tail1234.ts.net/', title: 'Logs', active: true };
+const GRAFANA: BrowserTab = { url: 'https://grafana.tail1234.ts.net/', title: 'Grafana', active: true };
+const LOGS: BrowserTab = { url: 'https://logs.tail1234.ts.net/', title: 'Logs', active: true };
 
 /** An Attach on Window 1 `editor` of Session `gs-server`, which has two Panes, and Window 2 `logs`. */
 function fakeAttach() {
@@ -109,6 +123,9 @@ const pick = (key: string) => act(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLive = null;
+  mockPhoneTabs = [];
+  for (const page of mockLivePages.all()) mockLivePages.close(page.id);
   mockReadTabs.mockImplementation(async (_host: string, window: string) =>
     ({ kind: 'listed', tabs: window === '@1' ? [GRAFANA] : [LOGS] }));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,18 +139,18 @@ it('opens the drawer, not the Title Sheet, and lists the Tabs of every Window it
   expect(chooser.drawer.open).toBe(true);
   expect(mockReadTabs.mock.calls.map(([, window]) => window).sort()).toEqual(['@1', '@2']);
   expect(chooser.drawer.rows.map((row) => row.key)).toEqual([
-    'window:gs-server:@1', 'pane:%0', 'pane:%1', 'tab:@1:g',
-    'window:gs-server:@2', 'tab:@2:l',
+    'window:gs-server:@1', 'pane:%0', 'pane:%1', `tab:@1:${GRAFANA.url}`,
+    'window:gs-server:@2', `tab:@2:${LOGS.url}`,
   ]);
 });
 
 it('goes to the Window of a Tab first, then opens the Tab, so the Tab is in its own Window’s Place', async () => {
   const { asked } = await mountAndOpen();
 
-  await pick('tab:@2:l');
+  await pick(`tab:@2:${LOGS.url}`);
 
   expect(asked).toEqual(['window 2']);
-  expect(openedTab).toHaveBeenCalledWith(LOGS);
+  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ tab: LOGS, phone: null }));
   expect(moved).not.toHaveBeenCalled();
   expect(chooser.drawer.open).toBe(false);
 });
@@ -141,10 +158,10 @@ it('goes to the Window of a Tab first, then opens the Tab, so the Tab is in its 
 it('opens a Tab of the Window on screen at once', async () => {
   const { asked } = await mountAndOpen();
 
-  await pick('tab:@1:g');
+  await pick(`tab:@1:${GRAFANA.url}`);
 
   expect(asked).toEqual([]);
-  expect(openedTab).toHaveBeenCalledWith(GRAFANA);
+  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ tab: GRAFANA, phone: null }));
 });
 
 it('goes to a Pane and tells the screen it moved, so the Web View gives way to the Terminal Screen', async () => {
@@ -164,7 +181,7 @@ it('marks the shown Tab on the Web View, and the active Pane once the screen is 
   await act(async () => { renderer = create(<Screen attach={fake.attach} onScreen={page} />); });
   await act(async () => { chooser.openDrawer(); });
 
-  expect(marked()).toEqual(['tab:@1:g']);
+  expect(marked()).toEqual([`tab:@1:${GRAFANA.url}`]);
 
   await act(async () => { renderer.update(<Screen attach={fake.attach} onScreen={ON_PANE} />); });
 
@@ -184,4 +201,94 @@ it('says where a move from the closed drawer goes while it runs, and says a fail
   await act(async () => { fail(new Error('can not find window: 2')); });
   expect(chooser.going).toBeNull();
   expect(alert).toHaveBeenCalledWith('Could not go to gs-server', 'can not find window: 2');
+});
+
+/** A live Listing whose Window `@1` and `@2` have the pushed Tabs `byWindow`, and no key where it is absent. */
+function pushing(byWindow: Record<string, BrowserTab[]>) {
+  const window = (id: string, index: number) => ({
+    id, index, name: id, active: index === 1, mark: null,
+    browserTabs: id in byWindow ? { kind: 'pushed', tabs: byWindow[id] } : { kind: 'unknown' },
+  });
+  return { server: { kind: 'live' }, doubt: null, received: { snapshot: { sessions: [
+    { id: '$1', name: 'gs-server', topic: null, windows: [window('@1', 1), window('@2', 2)] },
+  ] } } };
+}
+
+it('lists the pushed Tabs in the first frame, with no read, and leaves out those the phone cannot reach', async () => {
+  const local = { ...LOGS, url: 'http://localhost:3000/' };
+  mockLive = pushing({ '@1': [GRAFANA, local], '@2': [] });
+
+  await mountAndOpen();
+
+  expect(mockReadTabs).not.toHaveBeenCalled();
+  expect(chooser.drawer.rows.map((row) => row.key)).toEqual(['window:gs-server:@1', 'pane:%0', 'pane:%1', `tab:@1:${GRAFANA.url}`, 'window:gs-server:@2']);
+});
+
+it('shows a Tab that the Host Server pushes while the drawer is open', async () => {
+  mockLive = pushing({ '@1': [GRAFANA], '@2': [] });
+  await mountAndOpen();
+  expect(chooser.drawer.rows.map((row) => row.key)).not.toContain(`tab:@2:${LOGS.url}`);
+
+  mockLive = pushing({ '@1': [GRAFANA], '@2': [LOGS] });
+  await act(async () => { mockListeners.forEach((listener) => listener('host')); });
+
+  expect(chooser.drawer.rows.map((row) => row.key)).toContain(`tab:@2:${LOGS.url}`);
+  expect(mockReadTabs).not.toHaveBeenCalled();
+});
+
+it('reads the Tabs of a Window that has no pushed Tabs, as a Host CLI that does not push them needs', async () => {
+  mockLive = pushing({ '@1': [GRAFANA] });
+
+  await mountAndOpen();
+
+  expect(mockReadTabs.mock.calls.map(([, window]) => window)).toEqual(['@2']);
+  expect(chooser.drawer.rows.map((row) => row.key)).toContain(`tab:@1:${GRAFANA.url}`);
+  expect(chooser.drawer.rows.map((row) => row.key)).toContain(`tab:@2:${LOGS.url}`);
+});
+
+const TAPPED = 'http://127.0.0.1:3000/';
+const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
+  hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, window: '@1', url: TAPPED, page: `${TAPPED}docs`, scrollY: 120,
+  at: '2026-12-05T10:00:00.000Z', ...over,
+});
+const tabKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'tab').map((row) => row.key);
+
+it('lists a stored Phone Tab first under its Window, ahead of the Mac’s Tabs, and opens it at the page and scroll it was left at', async () => {
+  mockPhoneTabs = [phoneTab(), phoneTab({ window: '@2', url: 'http://127.0.0.1:4000/' }), phoneTab({ owner: { kind: 'session', session: 'other' }, url: 'http://elsewhere/' })];
+  await mountAndOpen();
+
+  expect(tabKeys()).toEqual([`tab:@1:${TAPPED}`, `tab:@1:${GRAFANA.url}`, 'tab:@2:http://127.0.0.1:4000/', `tab:@2:${LOGS.url}`]);
+
+  await pick(`tab:@1:${TAPPED}`);
+  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ phone: phoneTab() }));
+});
+
+it('lists the same URL as a Phone Tab and a Mac Tab once, as the phone one that is also on the Mac', async () => {
+  mockPhoneTabs = [phoneTab({ url: GRAFANA.url })];
+  await mountAndOpen();
+
+  expect(tabKeys()).toEqual([`tab:@1:${GRAFANA.url}`, 'tab:@2:' + LOGS.url]);
+  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { onPhone: true, alsoOnMac: true, tab: { title: 'Grafana' } } });
+});
+
+it('moves a Mac Tab with a Live Page up, and back down once the page is closed', async () => {
+  mockLive = pushing({ '@1': [LOGS, GRAFANA], '@2': [] });
+  const page = mockLivePages.open({ hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, url: GRAFANA.url, window: null }, { page: GRAFANA.url, scrollY: 0 });
+  await mountAndOpen();
+  expect(tabKeys()).toEqual([`tab:@1:${GRAFANA.url}`, `tab:@1:${LOGS.url}`]);
+  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { onPhone: true, alsoOnMac: true } });
+
+  await act(async () => { mockLivePages.close(page.id); });
+
+  expect(tabKeys()).toEqual([`tab:@1:${LOGS.url}`, `tab:@1:${GRAFANA.url}`]);
+});
+
+it('marks the Phone Tab on the Web View as the row on screen', async () => {
+  mockPhoneTabs = [phoneTab()];
+  const fake = fakeAttach();
+  mockAttach = fake.attach;
+  await act(async () => { renderer = create(<Screen attach={fake.attach} onScreen={{ kind: 'tab', url: TAPPED }} />); });
+  await act(async () => { chooser.openDrawer(); });
+
+  expect(marked()).toEqual([`tab:@1:${TAPPED}`]);
 });
