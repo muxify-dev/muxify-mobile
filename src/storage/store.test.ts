@@ -444,6 +444,22 @@ describe('Places', () => {
     expect(await relaunched.placeFor('host1', { kind: 'session', session: 'renamed' })).toBeNull();
   });
 
+  it("keeps the Window of a Place's Phone Tab, and reads an older Tab as a Browser Tab", async () => {
+    const storage = fakeStorage();
+    const store = createHostStore(storage.file, storage.secrets);
+    const phone = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 5, window: '@2' };
+    await store.rememberPlace(place({ tab: phone }));
+
+    const relaunched = createHostStore(fakeStorage(storage.written()).file, storage.secrets);
+    expect((await relaunched.placeFor('host1', { kind: 'topic', topicId: 'topic1' }))?.tab).toEqual(phone);
+
+    const saved = JSON.parse(storage.written());
+    delete saved.places[0].tab.window;
+    const older = fakeStorage(JSON.stringify(saved));
+    const olderStore = createHostStore(older.file, older.secrets);
+    expect((await olderStore.placeFor('host1', { kind: 'topic', topicId: 'topic1' }))?.tab).not.toHaveProperty('window');
+  });
+
   it('reads the Topic Places of an older build as Topic Places, and writes them back as Places', async () => {
     const { owner: _owner, ...rest } = place();
     const storage = fakeStorage(JSON.stringify({ hosts: [], topicPlaces: [{ ...rest, topicId: 'topic1' }] }));

@@ -4,6 +4,7 @@
  * can open.
  */
 
+import type { PlaceTab } from '@/storage/records';
 import { array, object, string } from '@/topics/json-shape';
 
 /** One Tab of a Window's Browser on the Host, as its Host Server lists it. */
@@ -152,14 +153,27 @@ function webHost(url: string): string | null {
 }
 
 /**
- * What reopening a Topic or Session does with the Browser Tab its Place has,
- * given a read of the Window's Tabs. A Tab the Host lists no more is closed, so the
- * Pane is where the user goes. A read that failed says nothing about the Tab,
- * and the phone loads the URL by itself, so the Web View opens anyway.
+ * Whether a link in a Pane is one the phone opens when the user taps it: an
+ * http or https URL. Any host, `localhost` and private addresses too: the
+ * reachability filter above is for the Mac's Browser Tabs, which the phone
+ * lists only when it can load them. A tapped link is tried, and the Web View
+ * says why a page did not load.
+ */
+export function isWebLink(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
+/**
+ * What reopening a Topic or Session does with the Tab its Place has, given a
+ * read of the Window's Tabs. A Browser Tab the Host lists no more is closed, so
+ * the Pane is where the user goes. A read that failed says nothing about the
+ * Tab, and the phone loads the URL by itself, so the Web View opens anyway. A
+ * Phone Tab is the phone's own and the Host never lists it: it stays.
  */
 export type TabRestore = { kind: 'show'; unread: string | null } | { kind: 'gone' };
 
-export function tabRestoreOf(read: BrowserTabsRead, url: string): TabRestore {
+export function tabRestoreOf(read: BrowserTabsRead, tab: Pick<PlaceTab, 'url' | 'window'>): TabRestore {
+  if (tab.window !== undefined) return { kind: 'show', unread: null };
   if (read.kind === 'failed') return { kind: 'show', unread: read.error };
-  return read.tabs.some((tab) => tab.url === url) ? { kind: 'show', unread: null } : { kind: 'gone' };
+  return read.tabs.some((listed) => listed.url === tab.url) ? { kind: 'show', unread: null } : { kind: 'gone' };
 }

@@ -65,13 +65,19 @@ export interface LastPlace {
   topicId: string | null;
 }
 
-/** The Browser Tab a Place has on top. */
+/** The page a Place has on top: a Browser Tab of the Host, or a Phone Tab. */
 export interface PlaceTab {
-  /** The Host Tab's URL: what "is the Tab still there" compares. */
+  /** The Host Tab's URL, or the link a Phone Tab opened from: what "is the Tab still there" compares. */
   url: string;
   /** The URL the Web View showed last, which a followed link moves away from `url`. */
   page: string;
   scrollY: number;
+  /**
+   * The id of the Window whose Phone Tab this is. Absent for a Browser Tab,
+   * which the Host lists. A Phone Tab the Host does not know, so nothing the
+   * Host lists can say it is gone.
+   */
+  window?: string;
 }
 
 /**
@@ -205,9 +211,10 @@ function parseWindow(raw: unknown): Place['window'] | undefined {
 
 function parseTab(raw: unknown): PlaceTab | undefined {
   if (!isObject(raw)) return undefined;
-  const { url, page, scrollY } = raw;
+  const { url, page, scrollY, window } = raw;
   if (!isName(url) || !isName(page) || typeof scrollY !== 'number' || !Number.isFinite(scrollY)) return undefined;
-  return { url, page, scrollY };
+  if (window === undefined) return { url, page, scrollY };
+  return isName(window) ? { url, page, scrollY, window } : undefined;
 }
 
 function isObject(raw: unknown): raw is Record<string, unknown> {

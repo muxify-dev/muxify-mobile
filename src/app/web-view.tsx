@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
 
-import { findLivePage } from '@/browser/live-pages';
+import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
@@ -32,14 +32,21 @@ import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 const say = speakingAs(deviceLog(), 'browser');
 
 interface ShownPage {
-  /** The Host Tab's URL. */
+  /** The Host Tab's URL, or the link a Phone Tab opened from. */
   url: string;
+  /** The id of the Window whose Phone Tab this is, or null for a Browser Tab. */
+  window: string | null;
   /** What a new Live Page loads: the Tab's URL, or the page a restore goes back to. */
   page: string;
   scrollY: number;
   title: string;
   /** Whose Live Page it is: the owner the Attach held when the Tab was shown. */
   of: { hostId: string; owner: PlaceOwner } | null;
+}
+
+/** The key of the Live Page that the shown page is, once it has an owner. */
+function keyOf(shown: ShownPage): PageKey | null {
+  return shown.of ? { ...shown.of, url: shown.url, window: shown.window } : null;
 }
 
 /** The owner whose Live Page a Tab opened in an Attach now goes to. */
@@ -70,7 +77,7 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
  * pick in the Title Sheet puts the Terminal Screen back. See ADR 0020.
  */
 export default function WebViewScreen() {
-  const params = useLocalSearchParams<{ url: string; title?: string; page?: string; scrollY?: string; restored?: string } & RouteSession>();
+  const params = useLocalSearchParams<{ url: string; window?: string; title?: string; page?: string; scrollY?: string; restored?: string } & RouteSession>();
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const focused = useIsFocused();
@@ -84,6 +91,7 @@ export default function WebViewScreen() {
   const kept = useLivePages();
   const [shown, setShown] = useState<ShownPage>(() => ({
     url: params.url,
+    window: params.window || null,
     page: params.page || params.url,
     scrollY: Number(params.scrollY) || 0,
     title: params.title ?? '',
@@ -97,11 +105,13 @@ export default function WebViewScreen() {
   const livePages = useSyncExternalStore(kept.pages.subscribe, kept.pages.all);
   const openedFor = useRef<ShownPage | null>(null);
   useLayoutEffect(() => {
-    if (!shown.of) return;
-    kept.pages.open(shown.of.hostId, shown.of.owner, shown.url, { page: shown.page, scrollY: shown.scrollY });
+    const key = keyOf(shown);
+    if (!key) return;
+    kept.pages.open(key, { page: shown.page, scrollY: shown.scrollY });
     openedFor.current = shown;
   }, [kept, shown]);
-  const page = shown.of ? findLivePage(livePages, shown.of.hostId, shown.of.owner, shown.url) : null;
+  const shownKey = keyOf(shown);
+  const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
   const { title, failure } = useLivePageState(view);
 
@@ -112,7 +122,7 @@ export default function WebViewScreen() {
   useEffect(() => {
     if (!attach || !page || !view) return;
     let told = view.where();
-    const mine = attach.showTab({ url: page.url, ...told });
+    const mine = attach.showTab({ url: page.url, ...(page.window === null ? {} : { window: page.window }), ...told });
     const stop = view.subscribe(() => {
       const where = view.where();
       if (where.page === told.page && where.scrollY === told.scrollY) return;
@@ -155,13 +165,13 @@ export default function WebViewScreen() {
   // has nothing to show: the Terminal Screen takes its place. The store is
   // read here and not the render's `page`, which a render opened no page for.
   useEffect(() => {
-    const { of } = shown;
-    if (of && openedFor.current === shown && !kept.pages.find(of.hostId, of.owner, shown.url)) leave();
+    const key = keyOf(shown);
+    if (key && openedFor.current === shown && !kept.pages.find(key)) leave();
   }, [kept, livePages, shown, leave]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
   const showTab = useCallback((tab: BrowserTab) => {
-    setShown({ url: tab.url, page: tab.url, scrollY: 0, title: tab.title, of: ownerOf(attach) });
+    setShown({ url: tab.url, window: null, page: tab.url, scrollY: 0, title: tab.title, of: ownerOf(attach) });
   }, [attach]);
   /**
    * A pick in the Title Sheet. A Topic or Session whose Place has a Tab shows that
@@ -189,7 +199,7 @@ export default function WebViewScreen() {
   const gripActions: GripActionRuns = {
     ...NO_GRIP_ACTIONS,
     'go-to': hostId
-      ? () => { requestGoTo(hostId, { kind: 'page', tab: { url: shown.url, page: shown.page, scrollY: shown.scrollY } }); goHost(); }
+      ? () => { requestGoTo(hostId, { kind: 'page', tab: { url: shown.url, page: shown.page, scrollY: shown.scrollY, ...(shown.window ? { window: shown.window } : {}) } }); goHost(); }
       : undefined,
     'title-sheet': chooser.openTitleSheet,
     'host-screen': goHost,
@@ -211,7 +221,7 @@ export default function WebViewScreen() {
       const pushedTabs = window ? pushedReachableTabs(pushed, window) : null;
       const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
         : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
-      const restore = tabRestoreOf(read, wanted.tab.url);
+      const restore = tabRestoreOf(read, wanted.tab);
       if (restore.kind === 'gone') {
         say(`the Place's Tab ${wanted.tab.url} is no longer listed; going to the Pane`);
         if (leave() && page) kept.pages.close(page.id);

@@ -59,7 +59,7 @@ export async function browserTabsOn(
  */
 export async function readTabRestore(hostId: string, window: string | undefined, url: string): Promise<TabRestore> {
   const read: BrowserTabsRead = window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
-  return tabRestoreOf(read, url);
+  return tabRestoreOf(read, { url });
 }
 
 /** For example `2 tailnet, 1 public, 1 hostLocal, 0 notWeb`, so the Log explains a Tab that the list leaves out. */
