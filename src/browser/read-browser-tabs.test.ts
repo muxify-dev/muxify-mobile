@@ -1,6 +1,6 @@
 import { createTestClock } from '@/lib/test-clock';
 import type { Host } from '@/storage/records';
-import { fakeHostServer, refused } from '@/test-support/fake-host-server';
+import { fakeHostServer, hostFailure, storedTabs } from '@/test-support/fake-host-server';
 
 import { browserTabsOn, readBrowserTabs, readTabRestore } from './read-browser-tabs';
 
@@ -25,13 +25,9 @@ jest.mock('@/tmux/ssh-connection', () => ({
 }));
 
 /** The Tabs as desktop Muxify stored them: a title only once the page had one. */
-const STORED = [
-  { active: false, id: '00000000-0000-0000-0000-000000000000', title: '', url: 'http://localhost:3000/' },
-  { active: true, id: '00000000-0000-0000-0000-000000000001', title: '', url: 'http://100.101.102.103:8080/' },
-  { active: false, id: '00000000-0000-0000-0000-000000000002', title: '', url: 'http://mac.tail1234.ts.net:3000/' },
-  { active: false, id: '00000000-0000-0000-0000-000000000003', title: '', url: 'https://github.com/' },
-  { active: false, id: '00000000-0000-0000-0000-000000000004', title: '', url: 'http://192.168.1.10:8080/' },
-];
+const STORED = storedTabs([
+  'http://localhost:3000/', 'http://100.101.102.103:8080/', 'http://mac.tail1234.ts.net:3000/', 'https://github.com/', 'http://192.168.1.10:8080/',
+], 1);
 
 beforeEach(() => {
   mockServer = fakeHostServer();
@@ -55,7 +51,7 @@ describe('the Title Sheet', () => {
   });
 
   it('fails with what the Host Server said, as for a Window that no longer exists', async () => {
-    mockServer.on.browser_tabs = () => { throw refused("no tmux Window or Pane '@12'", 'failed'); };
+    mockServer.on.browser_tabs = () => { throw hostFailure("no tmux Window or Pane '@12'"); };
 
     expect(await readBrowserTabs('host', '@12')).toEqual({ kind: 'failed', error: "no tmux Window or Pane '@12'" });
   });

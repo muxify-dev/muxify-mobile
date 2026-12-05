@@ -1,5 +1,7 @@
 import { fakeHostServer } from './fake-host-server';
-import { HELLO, runContract, type ContractWorld, type Kept } from './host-server-contract';
+import { CONTRACT, runContract, type ContractWorld, type Kept } from './host-server-contract';
+
+jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => { throw new Error('the contract gives its own Host Server'); } }));
 
 /**
  * The fake Host Server keeps the contract that `e2e/host-server-contract.test.ts`
@@ -21,9 +23,13 @@ const WORLD: ContractWorld = {
   goneWindow: '@9999',
 };
 
-const fake = fakeHostServer();
 const kept: Kept = {};
 
-it.each([HELLO])('keeps the contract of $name', async (group) => {
-  expect(await runContract(fake.server, group, WORLD, kept, (step) => step.fake?.(fake, WORLD, kept))).toEqual([]);
+it.each(CONTRACT)('keeps the contract of $name', async (group) => {
+  const problems = await runContract(group, WORLD, kept, (step) => {
+    const fake = fakeHostServer();
+    step.fake?.(fake, WORLD, kept);
+    return fake.server;
+  });
+  expect(problems).toEqual([]);
 });

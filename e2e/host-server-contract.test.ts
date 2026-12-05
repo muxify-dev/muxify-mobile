@@ -17,13 +17,14 @@ import { mkdirSync } from 'fs';
 import { join } from 'path';
 
 import type { HostServer } from '@/ssh/host-server';
-import { HELLO, runContract, type ContractWorld, type Kept } from '@/test-support/host-server-contract';
+import { CONTRACT, runContract, type ContractWorld, type Kept } from '@/test-support/host-server-contract';
 import { shellQuote } from '@/tmux/commands';
 
 import { hostServerSandbox, MUXIFY, until } from './lib/host-server-sandbox';
 
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/storage/device-store', () => ({}));
+jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => { throw new Error('the contract gives its own Host Server'); } }));
 
 const sandbox = hostServerSandbox('contract');
 const { root, projects, runInShell } = sandbox;
@@ -60,6 +61,6 @@ afterAll(async () => {
   await sandbox.stop();
 });
 
-it.each([HELLO])('a real muxify server keeps the contract of $name', async (group) => {
-  expect(await runContract(server, group, world, kept)).toEqual([]);
+it.each(CONTRACT)('a real muxify server keeps the contract of $name', async (group) => {
+  expect(await runContract(group, world, kept, () => server)).toEqual([]);
 }, 30_000);
