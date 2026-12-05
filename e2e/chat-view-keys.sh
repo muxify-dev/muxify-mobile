@@ -10,6 +10,8 @@
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
 #     ios-sim run ipad -- bash e2e/chat-view-keys.sh
 #
+# MUXIFY_E2E_ONLY=<test name> runs that one test of the first group and stops.
+#
 # The UI half is e2e/chat-view-keys/ChatViewKeysTests.swift. XCUITest's
 # `typeKey` is the only way to send a hardware key to the simulator, so the
 # test is compiled into a copy of agent-device's runner, as e2e/command-keys.sh
@@ -63,9 +65,11 @@ run_tests() {
 }
 
 echo "Pressing ⇧⌘C, printable keys, ↩, ⇧↩ and ⌥↩"
-run_tests -only-testing AgentDeviceRunnerUITests/ChatViewKeysTests \
+run_tests -only-testing "AgentDeviceRunnerUITests/ChatViewKeysTests${MUXIFY_E2E_ONLY:+/$MUXIFY_E2E_ONLY}" \
   -skip-testing AgentDeviceRunnerUITests/ChatViewKeysTests/testEnterConfirmsTheInputMethod
 echo "PASS: ⇧⌘C switched the views, keys typed into the docked Composer, ↩ sent, ⇧↩ and ⌥↩ made new lines, ↩ sent no blank Draft"
+
+[ -z "${MUXIFY_E2E_ONLY:-}" ] || exit 0
 
 # The simulator's keyboards are the user's: they come back when the suite ends, also when it fails.
 keyboards() { xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults "$1" -g AppleKeyboards "${@:2}"; }
