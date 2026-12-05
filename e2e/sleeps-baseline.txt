@@ -17,7 +17,6 @@ session-window-actions.sh 2
 slow-launch.sh 1
 split-focus.sh 8
 topic-actions.sh 6
-topic-place.sh 12
 unread-on-visit.sh 7
 add-session-old-cli.ad 1
 add-session.ad 1
