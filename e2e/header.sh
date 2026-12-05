@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:tmux-control
 #
 # The Terminal Screen's Header: the title, the Title Sheet and the ⋯ Options.
 #

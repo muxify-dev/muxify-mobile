@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:key-row
 #
 # The Terminal Screen's Key Row: the pairs, the sticky modifiers, the arrows
 # and ⌘: Copy Pane text and Clear Pane as Keyboard Shortcuts, and Paste.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:grip
 #
 # The Grip, its Fan and the Edge Drawer, on the Terminal Screen and the Web View.
 #

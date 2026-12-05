@@ -1,4 +1,5 @@
 context platform=ios kind=simulator
+# e2e: journey:open-session
 
 # tmux attach over SSH (tickets 04 and 05).
 #

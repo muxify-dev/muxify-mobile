@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:board
 #
 # Runs the long-press menu, the trailing swipe, the Move, the Unbench, the
 # Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen

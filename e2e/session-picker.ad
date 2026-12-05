@@ -1,4 +1,5 @@
 context platform=ios kind=simulator
+# e2e: journey:open-session
 
 # Session picker (ticket 08).
 #

@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:place
 #
 # The Topic Place: a Topic opened again on the phone is where it was left, a
 # Browser Tab included, and the Web View reaches the Topics list.

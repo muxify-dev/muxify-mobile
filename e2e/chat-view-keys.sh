@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: focus:composer
 #
 # From a hardware keyboard: ⇧⌘C switches the Chat View and the Terminal View,
 # a printable key in the Chat View types into its docked Composer, and there ↩

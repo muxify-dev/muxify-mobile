@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:topic-life
 #
 # Runs e2e/new-topic.ad on the Board tab, against a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh), then checks that the Topic it made

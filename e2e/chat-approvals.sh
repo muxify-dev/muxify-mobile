@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:approvals
 #
 # Claude Code Approvals as cards in the phone's Chat View, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI

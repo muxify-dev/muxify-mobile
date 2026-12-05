@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:open-session
 #
 # Full input/output round trip through a real Session (tickets 04 and 05).
 #

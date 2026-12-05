@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:session-actions
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it

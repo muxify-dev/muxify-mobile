@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: focus:composer
 #
 # The docked Composer takes the keyboard by the same rule as the Pane's Surface,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh). It needs a Host CLI

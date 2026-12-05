@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:host-server
 #
 # Checks that a New Topic whose answer is lost makes one Topic and shows no
 # error (ADR 0021), against a sandboxed Muxify on this Mac, the dev Host (see

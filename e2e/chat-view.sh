@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:conversation
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the

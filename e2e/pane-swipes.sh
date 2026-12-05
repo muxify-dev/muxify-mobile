@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: gesture:swipe
 #
 # Pane swipes and the Layout map on the Terminal Screen.
 #

@@ -1,3 +1,4 @@
+// e2e: seam:host-server
 /**
  * The phone's Host CLI install and its Host Server, on throwaway OrbStack
  * machines.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:topic-life
 #
 # Runs e2e/topic-screen.ad against two Topics in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): a live one, with a Note, a Tag and

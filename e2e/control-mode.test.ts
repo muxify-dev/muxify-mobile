@@ -1,3 +1,4 @@
+// e2e: seam:tmux-control
 /**
  * The Attach module, against a real tmux on this machine.
  *

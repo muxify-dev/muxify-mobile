@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:agent-input
 #
 # Stop in the docked Composer of the Chat View, against a sandboxed Muxify on this
 # Mac (see e2e/sandbox.sh). It needs a Host CLI with the `conversation` capability:

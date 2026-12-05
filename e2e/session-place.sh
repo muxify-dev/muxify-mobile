@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: journey:place
 #
 # The Session Place: a Session with no Topic, opened again on the phone, is
 # where it was left, a Browser Tab included, as a Topic is (e2e/topic-place.sh).

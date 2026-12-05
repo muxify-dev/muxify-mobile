@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:logs
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 APP=dev.muxify.app

@@ -1,3 +1,4 @@
+// e2e: seam:tmux-keys
 /**
  * Every hardware-keyboard press, through the app's own path, into real tmux of
  * every version Muxify meets: 3.0a to the latest.

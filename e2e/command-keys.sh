@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:ios-keyboard
 #
 # A ⌘ chord does the same from the Key Row and from a hardware keyboard: a
 # Keyboard Shortcut runs, and any other chord reaches ghostty.

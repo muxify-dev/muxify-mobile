@@ -1,4 +1,5 @@
 #!/bin/bash
+# e2e: seam:chat-adapter
 #
 # An Agent that brings its own Chat Adapter, against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #

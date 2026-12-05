@@ -1,3 +1,4 @@
+// e2e: seam:conversation
 /**
  * The conversation feed, against a real `muxify server`.
  *
