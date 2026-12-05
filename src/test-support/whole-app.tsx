@@ -381,6 +381,13 @@ export async function mountApp(options: MountOptions = {}) {
       await act(async () => tap(target));
       await settle();
     },
+    /** The SF Symbols drawn in the one thing with the label on the top screen, as a card's mark. */
+    symbolsIn: async (label: string) => {
+      const target = await only(label);
+      if (target.kind !== 'node') throw new Error(`"${label}" is a header item, which draws no symbols here.`);
+      return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
+        .map((node) => node.props.systemName as string);
+    },
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
       const nodes = topScreen().findAll((node) => typeof node.type === 'string');
