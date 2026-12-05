@@ -8,8 +8,9 @@
  * The registry of Connections, the Host Server link and the Host Write are the
  * app's own. Only the dial is not: each exec and the Host Server channel are
  * one `ssh` to an sshd in the sandbox, and the registry closes a Connection by
- * ending its `ssh` processes. So this does not prove the app's screens.
- * e2e/request-resend.ad does that in the Simulator.
+ * ending its `ssh` processes. So this does not prove the app's screens:
+ * src/topics/new-topic-screen.test.tsx proves that the New Topic sheet goes on
+ * with no error when the answer of the first send is lost.
  */
 import { spawn, type ChildProcess } from 'child_process';
 import { readFileSync } from 'fs';

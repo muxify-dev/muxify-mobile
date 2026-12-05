@@ -7,6 +7,11 @@
 # through the CLI, has the change, and then checks that the Host Screen shows
 # the Mac's order.
 #
+# Jest proves the items of each card's menu and the write that each item sends
+# (src/topics/card-menu.test.ts, src/topics/topic-action.test.ts,
+# src/topics/host-writes.test.ts and src/components/host-screen-live.test.tsx).
+# This suite keeps the gestures, and a round trip to the Mac for each of them.
+#
 # Mark as Unread sends `topic mark-unread --topic-only`, and a move inside a
 # card on its own side of the Bench line sends `topic move --before`. The setup
 # needs a muxify with the Bench line, and the phone needs one with `bench-line`.
@@ -181,9 +186,6 @@ open_host_screen() {
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
 }
 
-# Labels besides the base ones that menu() reads from the Move submenu, joined by |. Empty reads the base ones only.
-MENU_EXTRA=
-
 # The labels of the open menu's buttons that are in the words $1 | $2, joined by |, in the order of the screen.
 menu_buttons() {
   snap whole
@@ -212,7 +214,7 @@ menu() {
     Move\>*)
       agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the menu of $1"
       agent-device wait "role=button label=\"${press#Move>}\"" 5000 >/dev/null || fail "no ${press#Move>} in the Move menu of $1"
-      sub=$(menu_buttons "Move Up|Move Down|Move…${MENU_EXTRA:+|$MENU_EXTRA}")
+      sub=$(menu_buttons "Move Up|Move Down|Move…")
       [ "$sub" = "$4" ] || fail "the Move menu of $1 is '$sub', not '$4'"
       agent-device press "role=button label=\"${press#Move>}\"" --settle >/dev/null
       ;;
@@ -230,22 +232,9 @@ open_host_screen
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 
 echo "== Row menu"
-menu B1 "Mark as Read|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Mark as Read"
-expect "PinA PinB | P1 B2 G1 | B1 P3 AG(blocked)"
-menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Mark as Unread"
-expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 menu P3 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
 expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
-menu P3 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Unbench"
-expect "PinA PinB | P1 B2 G1 P3 | B1(unread) AG(blocked)"
-menu P3 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Bench"
-expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
 menu AG "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
-expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
-menu G1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Move>Move Down" "Move Up|Move Down|Move…"
-expect "PinA PinB | P1 B2 | G1 P3 AG(blocked) B1(unread)"
-echo "ok: Move Down on the last card above the Bench line takes it across"
-menu G1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
 expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 menu PinB "Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
 expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
@@ -260,15 +249,6 @@ expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 swipe B1 350 200
 expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
 echo "ok: a full swipe marks B1 Read"
-swipe AG 120
-snap
-python3 - "$SNAPSHOT" <<'PY' || fail "AG, with an Agent mark, has a swipe"
-import json, sys
-nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-sys.exit(any((n.get("label") or "").startswith("Mark as") for n in nodes))
-PY
-echo "ok: AG has no swipe"
-# A row with no swipe takes the drag as a tap and opens the Topic.
 open_host_screen
 swipe B1 120
 agent-device wait 'label="Mark as Unread B1"' 3000 >/dev/null || fail "no Unread in the swipe of B1"
@@ -314,34 +294,6 @@ agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel d
 expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
 echo "ok: Cancel ends a move with no change"
 
-echo "== Move Bench Line"
-# Each card offers a move only where it changes something, and the moves end as
-# they began: the Mac's Listing is P1 B2 B1 above the line and P3 G1 AG below it.
-MENU_EXTRA="Move Bench Line Above|Move Bench Line Below"
-menu P3 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Bench Line Below" "Move Up|Move Down|Move Bench Line Below|Move…"
-expect "PinA PinB | P1 B2 B1 P3 | G1 AG(blocked)"
-echo "ok: P3, right under the line, offers no Above, and its Below shows it"
-menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Move>Move Bench Line Above" "Move Up|Move Down|Move Bench Line Above|Move Bench Line Below|Move…"
-expect "PinA PinB | P1 | B2 B1 P3 G1 AG(blocked)"
-echo "ok: Above puts the line under the card above B2, so B2 goes to the Bench"
-menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Bench Line Below" "Move Up|Move Down|Move Bench Line Above|Move Bench Line Below|Move…"
-expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
-MENU_EXTRA=
-echo "ok: Below on a Benched card shows it and every card above it"
-
-echo "== Unbench a Dormant Topic"
-menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Bench"
-expect "PinA PinB | P1 B2 | B1 P3 G1 AG(blocked)"
-# B1 has no live Session now, so it is Dormant.
-tmux list-sessions -F '#{session_name}' | grep '^B1' | while read -r name; do tmux kill-session -t "=$name"; done
-for _ in $(seq 40); do
-  muxify environment show --json | python3 -c 'import json, sys; e = json.load(sys.stdin); sys.exit(not any(c["kind"] == "topic" and c["topic"]["label"] == "B1" and c["topic"]["state"] == "dormant" for c in e["bench_line_board"]["below"]))' && break
-  sleep 0.25
-done
-menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Unbench"
-expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
-echo "ok: a Dormant Topic is Unbenched"
-
 echo "== Settle"
 # Long-presses card $1, picks Settle…, then presses $2 in the alert.
 settle() {
@@ -360,54 +312,12 @@ expect "PinA PinB | B2 B1 | G1 AG(blocked)"
 [ "$(sessions_of P1)" -eq 0 ] || fail "Settle and Stop Sessions left a Session of P1"
 echo "ok: Settle and Stop Sessions stops them, and no Benched card comes up"
 
-echo "== Mark as Read on a done Agent"
-g1_pane=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^G1\// { print $2 }')
-tmux send-keys -t "$g1_pane" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
-sleep 1
-tmux set -p -t "$g1_pane" @muxify_agent claude
-tmux set -p -t "$g1_pane" @muxify_agent_status done
-# The whole Topic Unread, then its own mark Read: only the Agent stays Unread, and the card shows done.
-muxify topic mark-unread --topic G1 --json >/dev/null || exit 1
-muxify topic mark-read --topic-only --topic G1 --json >/dev/null || exit 1
-open_host_screen B2 G1
-expect "PinA PinB | B2 B1 | G1(done) AG(blocked)"
-menu G1 "Mark as Read|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Mark as Read"
-expect "PinA PinB | B2 B1 | G1 AG(blocked)"
-echo "ok: Mark as Read reads the done Agent too"
-
 echo "== Pin and Unpin"
 menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Pin"
 expect "PinA PinB B2 | B1 | G1 AG(blocked)"
 # An Unpinned Topic goes last above the Bench line.
 menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" "Unpin"
 expect "PinA PinB | B1 B2 | G1 AG(blocked)"
-
-echo "== Mark as Unread on a card with a blocked Agent"
-# AG shows blocked, so it had no Mark item before: its menu now offers Mark as Unread, and the Mac takes it.
-menu AG "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Mark as Unread"
-expect "PinA PinB | B1 B2 | G1 AG(blocked)"
-echo "ok: AG offers Mark as Unread and the Mac still lists it as blocked"
-
-echo "== Edit Topic… and Add a Session… from the card"
-# Renames card $1 to $2 in the Edit Topic sheet that the card's menu opens.
-rename_from_card() {
-  menu "$1" "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Edit Topic…"
-  agent-device wait 'label="Topic title"' 8000 >/dev/null || fail "Edit Topic… did not open the sheet for $1"
-  agent-device fill 'label="Topic title"' "$2" >/dev/null || fail "could not type the title of $1"
-  agent-device wait stable 500 8000 >/dev/null
-  agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the Edit Topic sheet of $1"
-  agent-device wait absent 'label="Topic title"' 8000 >/dev/null || fail "the Edit Topic sheet of $1 did not close"
-}
-rename_from_card B1 "B1x"
-expect "PinA PinB | B1x B2 | G1 AG(blocked)"
-echo "ok: Edit Topic… renamed B1 on the Mac, and the card shows B1x"
-rename_from_card B1x "B1"
-expect "PinA PinB | B1 B2 | G1 AG(blocked)"
-menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Add a Session…"
-agent-device wait 'label="Search folders"' 8000 >/dev/null || fail "Add a Session… did not open its sheet for B2"
-agent-device press 'label="Cancel"' --settle >/dev/null || fail "no Cancel on the Add a Session sheet"
-agent-device wait absent 'label="Search folders"' 8000 >/dev/null || fail "the Add a Session sheet did not close"
-echo "ok: Add a Session… opens its sheet from B2's card, and Cancel leaves it as it was"
 
 echo "== Forget"
 # Long-presses card $1, picks Forget…, then presses $2 in the alert.

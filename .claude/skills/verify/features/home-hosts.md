@@ -2,7 +2,7 @@
 
 Home lists the saved Hosts. The user adds and orders Hosts, opens a Connection to one, and sees one Host Problem when a Host cannot be reached. Settings holds Reconnect on start and the Logs, which the user copies to send. Under it is the Host Server link and the phone's Host CLI install.
 
-Suites: `hosts` `host-problem` `reconnect-on-start` `saved-logs` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
+Suites: `hosts` `host-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
 Guards: `src/app/index.tsx` `src/app/host-form.tsx` `src/app/settings.tsx` `src/app/logs.tsx` `src/app/_layout.tsx` `src/components/hosts-section.tsx` `src/components/tailscale-section.tsx` `src/components/connection-screen.tsx` `src/components/banner.tsx` `src/components/log-menu.tsx` `src/ssh/connect-host.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/ssh/host-key.ts` `src/ssh/host-server*.ts` `src/test-support/fake-host-server*.ts` `src/test-support/host-server-contract.ts` `src/domain/reconnect.ts` `src/domain/host-order.ts` `src/domain/validate-host-draft.ts` `src/hooks/use-host-entry.ts` `src/hooks/use-copy-log.ts` `src/diagnostics/*` `src/storage/*` `src/settings/*` `src/tailnet/*` `src/topics/host-cli-install.ts` `modules/diagnostics/*` `modules/tailnet/*`
 
 ## Sub-features
@@ -10,8 +10,7 @@ Guards: `src/app/index.tsx` `src/app/host-form.tsx` `src/app/settings.tsx` `src/
 - `hosts` shows three Hosts on Home and changes the Host order in Settings (`hosts`).
 - `host-problem` shows one Host Problem per fault, once per screen, with one Try again (`host-problem`).
 - `reconnect` opens the Last Place at launch, or Home, by the setting (`reconnect-on-start`).
-- `logs` shows the current and previous launch in Logs and copies a log (`saved-logs`).
-- `connect-log` connects to the dev Host and finds the connect summary and the connection id on the Connection's lines in the copied Log (`connect-log`).
+- `logs` connects to the dev Host, relaunches, copies the previous launch's Log, and finds the connect summary and the connection id on the Connection's lines in it (`connect-log`).
 - `host-server` proves the handshake, Host Writes, Go to, Browser Tabs and uploads against a real `muxify server` (`jest:host-server`).
 - `host-server-contract` runs the contract script of the fake Host Server on a real `muxify server`, so the Jest tests' fake sends what the real server sends (`jest:host-server-contract`).
 - `host-cli-install` installs the Host CLI on throwaway Linux machines (`jest:host-cli`).

@@ -1,13 +1,11 @@
 #!/bin/bash
 # e2e: seam:host-server
 #
-# Checks that a New Topic whose answer is lost makes one Topic and shows no
-# error (ADR 0021), against a sandboxed Muxify on this Mac, the dev Host (see
-# e2e/sandbox.sh). It checks two times: e2e/request-resend.test.ts drives the
-# app's Connections and Host Server link over real SSH, and
-# e2e/request-resend.ad drives the app in the Simulator. MUXIFY_E2E_NO_APP=1
-# leaves out the second, for a Simulator whose app is not built from this
-# checkout.
+# Checks that a New Topic whose answer is lost makes one Topic (ADR 0021),
+# against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh):
+# e2e/request-resend.test.ts drives the app's Connections and Host Server link
+# over real SSH. It needs no Simulator. That the New Topic sheet then goes on
+# with no error, Jest proves in src/topics/new-topic-screen.test.tsx.
 #
 # The Host's `muxify server` here runs behind a proxy. On the first send of
 # each Request id, the proxy lets the Host Server apply the write and then ends
@@ -25,7 +23,6 @@
 set -uo pipefail
 
 ROOT=$MUXIFY_E2E_ROOT
-TITLE="e2e Request Topic"
 CALLS="$ROOT/request-calls"
 
 mkdir -p "$ROOT/sent"
@@ -89,8 +86,6 @@ exec "$ROOT/bin/muxify-sandbox" "\$@"
 EOF
 chmod +x "$ROOT/bin/muxify"
 
-bash "$(dirname "$0")/topics-tab.sh" || exit 1
-
 # The sandbox's sshd takes the keys of your account, which the app has and
 # this script does not. So the jest check gets an sshd of its own, with the
 # sandbox's environment and a key that lives in the sandbox.
@@ -108,29 +103,5 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 
-MUXIFY_E2E_SSH_PORT=$SSH_PORT pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/request-resend.test.ts || exit 1
+MUXIFY_E2E_SSH_PORT=$SSH_PORT pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/request-resend.test.ts
 
-if [ -n "${MUXIFY_E2E_NO_APP:-}" ]; then
-  echo "left out the Simulator check"
-  exit 0
-fi
-
-device=()
-[ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
-: >"$CALLS"
-agent-device test ./e2e/request-resend.ad "${device[@]}" || exit 1
-
-muxify environment show --json | python3 -c '
-import json, sys
-title, calls = sys.argv[1], [line.split() for line in open(sys.argv[2])]
-snapshot = json.load(sys.stdin)
-cards = snapshot["pinned"] + [card for part in ("above", "below") for card in snapshot["bench_line_board"][part]]
-made = [card["topic"] for card in cards if card["kind"] == "topic" and card["topic"]["label"].startswith(title)]
-labels = [topic["label"] for topic in made if not topic["label"].endswith("over SSH")]
-assert labels == [title], f"the Host has {labels}"
-topic = next(topic for topic in made if topic["label"] == title)
-sends = [call for call in calls if call[1] == "create"]
-assert len(sends) == 2, f"create went out {len(sends)} times"
-assert sends[0][0] == sends[1][0] == topic["id"], "the two sends and the Topic do not share one id"
-print("the Host has one Topic, from two sends of one Request")
-' "$TITLE" "$CALLS"
