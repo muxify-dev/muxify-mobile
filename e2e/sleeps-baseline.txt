@@ -6,7 +6,6 @@ edge-drawer.sh 15
 go-to.sh 7
 header.sh 8
 host-problem.sh 2
-key-row.sh 33
 keyboard-latch.sh 7
 live-pages.sh 6
 ls-round-trip.sh 4
