@@ -1,5 +1,5 @@
 diff --git a/build/ExpoLibghostty.types.d.ts b/build/ExpoLibghostty.types.d.ts
-index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18ef3131bd1 100644
+index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4fdac83fbe 100644
 --- a/build/ExpoLibghostty.types.d.ts
 +++ b/build/ExpoLibghostty.types.d.ts
 @@ -10,6 +10,12 @@ export type TerminalResizeEvent = {
@@ -15,7 +15,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
  };
  export type TerminalViewRef = {
      /** Feed base64-encoded PTY output into the terminal grid. */
-@@ -18,7 +24,55 @@ export type TerminalViewRef = {
+@@ -18,7 +24,63 @@ export type TerminalViewRef = {
      writeText(text: string): Promise<void>;
      /** Mark the underlying PTY as exited. */
      finish(exitCode: number): Promise<void>;
@@ -48,7 +48,15 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
 +     * Any other name rejects. iOS only.
 +     */
 +    pressKey(key: string, modifiers: TerminalKeyModifiers): Promise<void>;
- };
++    /**
++     * The URL of the link under the point, in points from the view's top left,
++     * or null when there is none. It is ghostty's own link finding: an OSC 8
++     * hyperlink, or text that looks like a URL. The answer may be any scheme,
++     * `file://` included. Nothing is written to the program in the Pane. iOS
++     * only.
++     */
++    linkAt(x: number, y: number): Promise<string | null>;
++};
 +/** The modifiers held with a key. `cmd` is ghostty's `super`. */
 +export type TerminalKeyModifiers = { ctrl: boolean; alt: boolean; cmd: boolean };
 +/** One row of terminal text for the Selection Layer. */
@@ -63,7 +71,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
 +    cells?: number[];
 +    /** Whether the row runs on into the next one, so a copy joins the two. */
 +    wraps: boolean;
-+};
+ };
 +/** A place on the view, in points from its top left. */
 +export type TerminalPoint = { x: number; y: number };
 +/** What the user chose to paste: text, or an image saved to a file. */
@@ -71,7 +79,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
  export type TerminalTheme = {
      /**
       * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -42,8 +96,8 @@ export type TerminalViewProps = {
+@@ -42,8 +104,8 @@ export type TerminalViewProps = {
      /**
       * Base font size in density-independent units (default 14, clamped to
       * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -82,7 +90,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
       */
      fontSize?: number;
      /**
-@@ -52,10 +106,101 @@ export type TerminalViewProps = {
+@@ -52,10 +114,107 @@ export type TerminalViewProps = {
       * pass undefined fields to keep ghostty's defaults.
       */
      theme?: TerminalTheme;
@@ -181,14 +189,20 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..29abea840b4ccc4f0b1b9cca9a06e18e
 +     * `blur`, so the app can tell what the user wants from what it did.
 +     */
 +    onKeyboardTap?: (event: { nativeEvent: { focused: boolean } }) => void;
++    /**
++     * A tap on the terminal landed on an http or https link. The tap raised
++     * and dismissed no keyboard. A tap on any other link, or on no link, does
++     * what a tap does and sends nothing. Needs `ownsScrollGesture`.
++     */
++    onLinkTap?: (event: { nativeEvent: { url: string } }) => void;
      /** Grid resized (layout, rotation, font change); forward to the PTY. */
      onResize?: (event: {
          nativeEvent: TerminalResizeEvent;
 diff --git a/build/ExpoLibghosttyView.js b/build/ExpoLibghosttyView.js
-index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..d371062907e9e73c185a1c2282daf240916fde41 100644
+index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..09987ae163b6876110f7c7a4eba5389ee36623cc 100644
 --- a/build/ExpoLibghosttyView.js
 +++ b/build/ExpoLibghosttyView.js
-@@ -22,6 +22,13 @@ export default function TerminalView({ ref, onResize, ...props }) {
+@@ -22,6 +22,14 @@ export default function TerminalView({ ref, onResize, ...props }) {
              write: whenReady((base64) => native.current.write(base64)),
              writeText: whenReady((text) => native.current.writeText(text)),
              finish: whenReady((exitCode) => native.current.finish(exitCode)),
@@ -199,6 +213,7 @@ index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..d371062907e9e73c185a1c2282daf240
 +            endSelection: whenReady(() => native.current.endSelection()),
 +            followSelectionPress: whenReady((x, y, lifted) => native.current.followSelectionPress(x, y, lifted)),
 +            pressKey: whenReady((key, modifiers) => native.current.pressKey(key, modifiers)),
++            linkAt: whenReady((x, y) => native.current.linkAt(x, y)),
          };
      }, []);
      return (<NativeView {...props} ref={native} onResize={(event) => {
@@ -251,7 +266,7 @@ index 0000000000000000000000000000000000000000..666b1d18e7ee1502bab7cd85be5d0d3d
 +    void native?.swipeTick?.();
 +}
 diff --git a/ios/ExpoLibghosttyModule.swift b/ios/ExpoLibghosttyModule.swift
-index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cbc9d52400 100644
+index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e9ac9d703 100644
 --- a/ios/ExpoLibghosttyModule.swift
 +++ b/ios/ExpoLibghosttyModule.swift
 @@ -1,14 +1,24 @@
@@ -272,7 +287,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cb
 -      Events("onInput", "onResize")
 +      Events(
 +        "onInput", "onResize", "onScroll", "onSwipe", "onSwipeProgress", "onSwipeCancel",
-+        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap"
++        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap", "onLinkTap"
 +      )
  
 -      // Base font size in points (default 14). Changing it after mount
@@ -303,7 +318,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cb
        }
  
        // PTY output bytes (base64) → terminal grid.
-@@ -36,6 +58,74 @@ public class ExpoLibghosttyModule: Module {
+@@ -36,6 +58,80 @@ public class ExpoLibghosttyModule: Module {
        AsyncFunction("finish") { (view: ExpoLibghosttyView, exitCode: UInt32) in
          view.finish(exitCode: exitCode)
        }.runOnQueue(.main)
@@ -346,6 +361,12 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cb
 +        try view.pressKey(key, modifiers: modifiers)
 +      }.runOnQueue(.main)
 +
++      // The link under a point, or nil. Asked of ghostty with the mouse moved
++      // and no button pressed, so the program in the Pane hears nothing.
++      AsyncFunction("linkAt") { (view: ExpoLibghosttyView, x: Double, y: Double) -> String? in
++        view.link(at: CGPoint(x: x, y: y))
++      }.runOnQueue(.main)
++
 +      // The accessory bar of ctrl/esc/tab/arrows above the keyboard. Defaults
 +      // to visible, which is the library's own behaviour.
 +      Prop("accessoryBar") { (view: ExpoLibghosttyView, visible: Bool?) in
@@ -378,7 +399,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cb
      }
    }
  }
-@@ -46,6 +136,37 @@ internal final class InvalidBase64Exception: Exception {
+@@ -46,6 +142,37 @@ internal final class InvalidBase64Exception: Exception {
    }
  }
  
@@ -417,10 +438,10 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..fc3a145794d7ed05a29ecda149a482cb
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d1b311cf7 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdda4a463c1 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
-@@ -4,29 +4,94 @@ import GhosttyTerminal
+@@ -4,29 +4,96 @@ import GhosttyTerminal
  // Ghostty-backed terminal view. The JS side owns transport and session
  // lifecycle; this view only renders bytes pushed via `write` and reports
  // user input / grid resizes back through events.
@@ -444,7 +465,9 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
 +// remote capture has no way to know it must paint again. The report is made
 +// once per surface per distinct grid instead, so a fresh surface always
 +// announces itself. A caller treating every report as "paint me" is right.
-+class ExpoLibghosttyView: ExpoView, TerminalSurfaceLifecycleDelegate, TerminalSurfaceGridResizeDelegate {
++class ExpoLibghosttyView: ExpoView, TerminalSurfaceLifecycleDelegate, TerminalSurfaceGridResizeDelegate,
++  TerminalSurfaceHoverLinkDelegate
++{
    private let terminalView = TerminalView(frame: .zero)
 +  /// Text selection over the terminal. See TerminalSelectionLayer.
 +  private let selectionLayer = TerminalSelectionLayer(frame: .zero)
@@ -530,7 +553,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -39,11 +104,82 @@ class ExpoLibghosttyView: ExpoView {
+@@ -39,11 +106,83 @@ class ExpoLibghosttyView: ExpoView {
          }
        }
      }
@@ -556,6 +579,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
 +  let onSelectionEdge = EventDispatcher()
 +  let onPaste = EventDispatcher()
 +  let onKeyboardTap = EventDispatcher()
++  let onLinkTap = EventDispatcher()
 +
 +  /// Take the one-finger pan for this view: a vertical pan as a scroll, in
 +  /// points, and a horizontal pan as a swipe that says how far it has gone.
@@ -613,7 +637,15 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
  
    required init(appContext: AppContext? = nil) {
      super.init(appContext: appContext)
-@@ -56,8 +192,19 @@ class ExpoLibghosttyView: ExpoView {
+@@ -51,13 +190,27 @@ class ExpoLibghosttyView: ExpoView {
+ 
+     let session = InMemoryTerminalSession(
+       write: { [weak self] data in
++        // Nothing the library writes while the mouse is moved to find a link
++        // reaches the Pane. See link(at:).
++        if self?.probingLink == true { return }
+         self?.onInput([
+           "data": data.base64EncodedString(),
            "text": String(decoding: data, as: UTF8.self),
          ])
        },
@@ -635,7 +667,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
        }
      )
      self.session = session
-@@ -66,21 +213,285 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +219,328 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -646,6 +678,49 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..70160e14e79c1a829504b51cd9326d2d
      addSubview(terminalView)
 +    applyScrollOwnership()
 +    installSelectionLayer()
++    #if !targetEnvironment(macCatalyst)
++      terminalView.onLinkTap = { [weak self] point in self?.takeLinkTap(at: point) ?? false }
++    #endif
++  }
++
++  // MARK: - Links
++
++  /// The link ghostty last said the mouse is over, and whether the mouse is
++  /// being moved to find one.
++  private var hoveredLink: String?
++  private var probingLink = false
++
++  func terminalDidUpdateHoverLink(_ url: String?) {
++    hoveredLink = url
++  }
++
++  /// The URL of the link under a point, from ghostty's own link finding.
++  ///
++  /// The mouse moves there with the link modifier and no button, and ghostty
++  /// answers through the hover-link action in the same call. A button would be
++  /// a click, which a program that listens for the mouse takes as one. The
++  /// move can make ghostty write a motion report for such a program, so what
++  /// the session writes for the length of the call is dropped. The mouse then
++  /// leaves the view, which ends the hover.
++  func link(at point: CGPoint) -> String? {
++    probingLink = true
++    defer { probingLink = false }
++    hoveredLink = nil
++    terminalView.moveHover(to: point)
++    let url = hoveredLink
++    terminalView.moveHover(to: nil)
++    hoveredLink = nil
++    return url
++  }
++
++  /// A tap on an http or https link is the app's: the page opens, and the tap
++  /// is no click and no keyboard. A tap on any other link is the terminal's.
++  private func takeLinkTap(at point: CGPoint) -> Bool {
++    guard let url = link(at: point), let scheme = URL(string: url)?.scheme?.lowercased(),
++      scheme == "http" || scheme == "https"
++    else { return false }
++    onLinkTap(["url": url])
++    return true
 +  }
 +
 +  // MARK: - Selection and paste
@@ -1860,20 +1935,21 @@ index 809e7dd6f1887dc5c2b0267e4c786587c49aec57..2f06e769170b60bf8c676417b758fd1a
          ) -> (key: ghostty_input_key_e, extraModifiers: TerminalInputModifiers)? {
              guard text.count == 1, let char = text.first else { return nil }
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Interaction.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Interaction.swift
-index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e6da1d50b 100644
+index 3f3eeb202351f474526690dc27937df833bdd7e3..48f935ca856fbd3f75c4166e3d99842c09cbd7c7 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Interaction.swift
 +++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Interaction.swift
-@@ -14,6 +14,9 @@
+@@ -14,6 +14,10 @@
              _ touches: Set<UITouch>,
              with event: UIEvent?
          ) {
 +            if let touch = touches.first, touch.type == .direct {
 +                touchDownInWindow = touch.location(in: nil)
++                touchDownTimestamp = touch.timestamp
 +            }
              if handleIndirectPointerTouches(touches, phase: .began, event: event) {
                  return
              }
-@@ -22,11 +25,23 @@
+@@ -22,11 +26,23 @@
                  becomeFirstResponder()
              #else
                  pendingKeyboardDismissOnTouchEnd = false
@@ -1899,8 +1975,14 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
                  }
              #endif
          }
-@@ -51,8 +66,14 @@
+@@ -49,15 +65,44 @@
+                 return
+             }
              #if !targetEnvironment(macCatalyst)
++                if let touch = touches.first, touch.type == .direct, tapEndsOnLink(touch) {
++                    pendingKeyboardDismissOnTouchEnd = false
++                    pendingKeyboardRaiseOnTouchEnd = false
++                }
                  if pendingKeyboardDismissOnTouchEnd, !touchDidScrollDuringCurrentTouch {
                      resignFirstResponder()
 +                    onKeyboardTap?(false)
@@ -1914,7 +1996,31 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
                  touchDidScrollDuringCurrentTouch = false
              #endif
              super.touchesEnded(touches, with: event)
-@@ -67,6 +88,7 @@
+         }
+ 
++        #if !targetEnvironment(macCatalyst)
++            /// How long a touch may last and still be a tap: the selection's
++            /// long press takes it from here.
++            static let tapLimit: TimeInterval = 0.35
++            /// How far a touch may travel, in points, and still be a tap.
++            static let tapSlop: CGFloat = 10
++
++            /// Whether this ended touch was a tap that the host took as a link's.
++            func tapEndsOnLink(_ touch: UITouch) -> Bool {
++                guard let onLinkTap, !textSelectionOpen, !touchDidScrollDuringCurrentTouch,
++                    touch.timestamp - touchDownTimestamp < Self.tapLimit
++                else { return false }
++                let here = touch.location(in: nil)
++                guard hypot(here.x - touchDownInWindow.x, here.y - touchDownInWindow.y) < Self.tapSlop
++                else { return false }
++                return onLinkTap(touch.location(in: self))
++            }
++        #endif
++
+         override open func touchesCancelled(
+             _ touches: Set<UITouch>,
+             with event: UIEvent?
+@@ -67,6 +112,7 @@
              }
              #if !targetEnvironment(macCatalyst)
                  pendingKeyboardDismissOnTouchEnd = false
@@ -1922,7 +2028,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
                  touchDidScrollDuringCurrentTouch = false
              #endif
              super.touchesCancelled(touches, with: event)
-@@ -294,6 +316,10 @@
+@@ -294,6 +340,10 @@
              guard copySelectedTextToPasteboard() else { return }
          }
  
@@ -1933,7 +2039,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
          override open func canPerformAction(
              _ action: Selector,
              withSender sender: Any?
-@@ -301,6 +327,9 @@
+@@ -301,6 +351,9 @@
              if action == #selector(copy(_:)) {
                  return surface?.hasSelection() == true
              }
@@ -1943,7 +2049,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
              return super.canPerformAction(action, withSender: sender)
          }
  
-@@ -351,6 +380,7 @@
+@@ -351,6 +404,7 @@
                  gesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
                  gesture.maximumNumberOfTouches = 1
                  addGestureRecognizer(gesture)
@@ -1951,7 +2057,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
  
                  let longPress = UILongPressGestureRecognizer(
                      target: self,
-@@ -511,9 +541,33 @@
+@@ -511,9 +565,33 @@
              }
          #endif
  
@@ -1985,7 +2091,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
              switch gesture.state {
              case .began:
                  guard activePointerButton == nil else { return }
-@@ -532,12 +586,16 @@
+@@ -532,12 +610,16 @@
                      "touch scroll changed translation=\(String(format: "%.2f", translation.x))x\(String(format: "%.2f", translation.y))"
                  )
  
@@ -2008,7 +2114,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
  
              case .ended:
                  guard activePointerButton == nil else { return }
-@@ -557,6 +615,51 @@
+@@ -557,6 +639,51 @@
              }
          }
  
@@ -2060,7 +2166,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
          func startMomentumScrolling(velocity: CGPoint) {
              guard abs(velocity.x) > 50 || abs(velocity.y) > 50 else { return }
  
-@@ -566,8 +669,10 @@
+@@ -566,8 +693,10 @@
                  "momentum start velocity=\(String(format: "%.2f", velocity.x))x\(String(format: "%.2f", velocity.y))"
              )
  
@@ -2073,7 +2179,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
  
              let link = CADisplayLink(
                  target: self,
-@@ -597,12 +702,16 @@
+@@ -597,12 +726,16 @@
                  "momentum frame velocity=\(String(format: "%.2f", momentumVelocity.x))x\(String(format: "%.2f", momentumVelocity.y)) delta=\(String(format: "%.2f", deltaX))x\(String(format: "%.2f", deltaY))"
              )
  
@@ -2096,7 +2202,7 @@ index 3f3eeb202351f474526690dc27937df833bdd7e3..4ea452574e9c30f267c41d8f76826c6e
          }
  
          func stopMomentumScrolling(sendTerminalEndEvent: Bool = true) {
-@@ -631,6 +740,9 @@
+@@ -631,6 +764,9 @@
              if gestureRecognizer is UILongPressGestureRecognizer {
                  return (delegate as? any TerminalSurfaceTextSelectionRequestDelegate) != nil
              }
@@ -2533,7 +2639,7 @@ index f2fc42e015abe04eb3c9f5c2ced4b2f9771ee820..2a419ffd26b8f6268211390b856d2f9f
          }
  
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
-index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..5c3bfb214737b388d3a5d1ad4ac6c9b0ddf5726c 100644
+index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..b431713c6e347119a567319b80ac5953c81dab9a 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
 +++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
 @@ -7,8 +7,51 @@
@@ -2588,7 +2694,7 @@ index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..5c3bfb214737b388d3a5d1ad4ac6c9b0
      @MainActor
      open class UITerminalView: UIView {
          let core = TerminalSurfaceCoordinator()
-@@ -27,8 +70,92 @@
+@@ -27,8 +70,116 @@
              var suppressNextIndirectPointerTouchEnd = false
          #endif
          lazy var selectionContextMenuInteraction = UIContextMenuInteraction(delegate: self)
@@ -2678,10 +2784,34 @@ index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..5c3bfb214737b388d3a5d1ad4ac6c9b0
 +        /// (true) or dismissed it (false). The tap is the user's own act, which
 +        /// no first-responder change can tell from the app's own focus and blur.
 +        open var onKeyboardTap: ((Bool) -> Void)?
++
++        /// Installed by the host app to take a tap that lands on a link.
++        ///
++        /// Called when a short touch that did not drag ends, with the point in
++        /// this view, and answers whether the tap was the host's. A tap the host
++        /// took neither raises nor dismisses the keyboard. Not called while a
++        /// text selection is open.
++        open var onLinkTap: ((CGPoint) -> Bool)?
++
++        /// When the touch in progress began, on the clock of `UITouch.timestamp`.
++        var touchDownTimestamp: TimeInterval = 0
++
++        /// Moves ghostty's mouse to `point` — or off the view for nil — with the
++        /// modifier that makes a link under it a link, and presses no button.
++        /// ghostty then says which link it is over through its hover-link
++        /// action. A button event would be a click, and a click in a program
++        /// that listens for the mouse is written into the Pane.
++        public func moveHover(to point: CGPoint?) {
++            surface?.sendMousePos(
++                x: point.map { Double($0.x) } ?? -1,
++                y: point.map { Double($0.y) } ?? -1,
++                mods: GHOSTTY_MODS_SUPER
++            )
++        }
          #if !targetEnvironment(macCatalyst)
              var currentFontSize: Float = 14
              var lastPinchScale: CGFloat = 1.0
-@@ -128,6 +255,9 @@
+@@ -128,6 +279,9 @@
              core.onPostRender = { [weak self] in
                  self?.enforceSublayerScale()
              }
