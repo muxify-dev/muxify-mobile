@@ -102,7 +102,7 @@ GO_TO_CACHES=(muxify-go-to.json muxify-go-to-sections.json)
 
 # The app holds its records in memory and writes them back, so it must not run
 # while the files are swapped under it.
-stop_app() { xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1; }
+stop_app() { timeout 30 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1; }
 
 # iOS minimizes the software keyboard to a bar with no keys while it believes
 # a hardware keyboard is attached, and the simulator attaches and detaches its
@@ -113,13 +113,26 @@ keyboard_minimization() {
   xcrun simctl spawn "${MUXIFY_E2E_DEVICE:-booted}" defaults "$1" com.apple.keyboard.preferences AutomaticMinimizationEnabled "${@:2}"
 }
 
+# The accessibility tree at a failure. A suite's fail() closes its agent-device
+# session before this cleanup runs, and a snapshot needs one: open a session on
+# the app that still runs, with no relaunch, so the tree shows the failed screen.
+evidence_tree() {
+  local device=(--udid "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}") tree
+  tree=$(agent-device snapshot "${device[@]}" 2>&1)
+  if [[ "$tree" == *SESSION_NOT_FOUND* ]] && agent-device open "$APP" "${device[@]}" >/dev/null 2>&1; then
+    tree=$(agent-device snapshot "${device[@]}" 2>&1)
+    agent-device close "${device[@]}" >/dev/null 2>&1
+  fi
+  printf '%s\n' "$tree"
+}
+
 cleanup() {
   status=$?
   # e2e/run.sh keeps what a failed suite left on screen, which stop_app ends.
   if [ "$status" != 0 ] && [ -n "${MUXIFY_E2E_EVIDENCE:-}" ]; then
     mkdir -p "$MUXIFY_E2E_EVIDENCE"
     xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_EVIDENCE/screen.png" >/dev/null 2>&1
-    agent-device snapshot >"$MUXIFY_E2E_EVIDENCE/tree.txt" 2>&1
+    evidence_tree >"$MUXIFY_E2E_EVIDENCE/tree.txt" 2>&1
   fi
   stop_app
   socket=$(TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux display -p '#{socket_path}' 2>/dev/null)

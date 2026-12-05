@@ -127,11 +127,13 @@ for document in sys.stdin.read().replace("}\n{", "}\0{").split("\0"):
       [ -n "$session" ] && agent-device close --session "$session" >/dev/null 2>&1
     done
   # A system alert outlives the app: "Open in “muxify”?" after a link, for one.
-  if agent-device open "$APP" --platform ios >/dev/null 2>&1; then
+  # A simctl call can hang on a loaded Mac, and with no limit one such call
+  # stops the whole run: each call here has one.
+  if timeout 60 agent-device open "$APP" --platform ios >/dev/null 2>&1; then
     agent-device alert dismiss >/dev/null 2>&1
     agent-device close >/dev/null 2>&1
   fi
-  xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
+  timeout 30 xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
 }
 
 # The app's logs of a failure. The screen and its tree come from

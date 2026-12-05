@@ -57,14 +57,15 @@ until_true() { wait_until "${2:-10}" "$1" eval "$1"; }
 shot() { [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }; }
 screen() { snap; texts | tr '\n' '|' | cut -c1-900; echo; }
 
-# The Config names a wrapper, and the wrapper reads fake_adapter.py's extra arguments from $MODE at each start: the
-# Host keeps an Adapter's command for its restarts, so a change to the Config would not reach the next start.
+# The Pane option @muxify_agent_adapter names a wrapper (desktop ADR 0121), and the wrapper reads fake_adapter.py's
+# extra arguments from $MODE at each start: the Host keeps an Adapter's command for its restarts, so a change to the
+# option would not reach the next start.
 MODE="$MUXIFY_E2E_ROOT/adapter-mode"
 adapter_config() {
   printf '#!/bin/sh\nexec python3 -I %q --state %q --log %q $(cat %q) "$@"\n' \
     "$HERE/lib/fake_adapter.py" "$STATE" "$REQUESTS" "$MODE" >"$MUXIFY_E2E_ROOT/adapter.sh"
   : >"$MODE"
-  printf '%s\nagents:\n  fakeagent:\n    adapter: [sh, %s]\n' "${TAGS%$'\n'}" "$MUXIFY_E2E_ROOT/adapter.sh" >"$CONFIG"
+  printf '%s\n' "${TAGS%$'\n'}" >"$CONFIG"
 }
 said() {
   python3 - "$REQUESTS" "$1" <<'PY'
@@ -92,6 +93,7 @@ seed_adapter() {
   tmux set -p -t "$PANE" @muxify_agent fakeagent
   tmux set -p -t "$PANE" @muxify_agent_status working
   tmux set -p -t "$PANE" @muxify_agent_conversation fake-conversation-1
+  tmux set -p -t "$PANE" @muxify_agent_adapter "[\"sh\",\"$MUXIFY_E2E_ROOT/adapter.sh\"]"
 }
 
 # The app's Settings for this run: the Chat View on (it is off by default) and the Board tab, where Topics are.
