@@ -35,6 +35,9 @@
 #   ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
 #   bash e2e/run.sh --list
 #
+# The suites run in a random order that a printed seed fixes; MUXIFY_E2E_SEED
+# gives that order again. A speed suite (catalogue kind perf) runs last.
+#
 # The simulator is SIMULATOR_UDID (which `ios-sim run` sets) or
 # MUXIFY_E2E_DEVICE. MUXIFY_E2E_TIME_SCALE (default 1) multiplies the time a
 # suite may take and every e2e/wait.sh deadline: set it to 2 or 3 on a slow or
@@ -93,6 +96,12 @@ SUITE_TIMEOUT=$(( 1500 * MUXIFY_E2E_TIME_SCALE ))
 selected=("$@")
 retry=$([ $# -gt 0 ] && echo no || echo yes)
 [ $# -gt 0 ] || while read -r suite; do selected+=("$suite"); done < <(suites)
+# A random order, so a suite that passes only after another one shows. The seed
+# gives the same order again; the speed suites go last (e2e/budget.py).
+SEED=${MUXIFY_E2E_SEED:-$RANDOM}
+ordered=()
+while read -r suite; do ordered+=("$suite"); done < <(python3 -I "$HERE/budget.py" order "$SEED" "${selected[@]}")
+selected=("${ordered[@]}")
 
 # The simulator as a suite expects to find it.
 reset_simulator() {
@@ -146,7 +155,9 @@ field() {
 
 failed=0
 results=()
-echo "run $RUN_ID: ${#selected[@]} suite(s), evidence in ${RUN_DIR#"$REPO"/}"
+echo "$SEED" >"$RUN_DIR/seed"
+echo "run $RUN_ID: ${#selected[@]} suite(s), seed $SEED, evidence in ${RUN_DIR#"$REPO"/}"
+echo "The same order again: MUXIFY_E2E_SEED=$SEED"
 for suite in "${selected[@]}"; do
   name=${suite//:/-}
   start=$(date +%s)

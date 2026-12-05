@@ -1,8 +1,9 @@
 """The e2e budget: it keeps the e2e checks to what only the running app can show.
 
-    python3 -I e2e/budget.py
+    python3 -I e2e/budget.py                            the lint
+    python3 -I e2e/budget.py order <seed> <suite>...    the order e2e/run.sh runs the suites in
 
-`pnpm lint` runs it, so CI fails a change that breaks it. It reads the checks as source and launches nothing.
+`pnpm lint` runs the lint, so CI fails a change that breaks it. It reads the checks as source and launches nothing.
 
 A check is a suite of `bash e2e/run.sh --list`, except that `ad-bundle` counts as each .ad replay that `pnpm e2e`
 runs. The rules:
@@ -21,6 +22,7 @@ backlog only goes down: a check in it that names an entry, or a name that is no 
 
 import json
 import pathlib
+import random
 import re
 import sys
 
@@ -107,7 +109,29 @@ def problems(root=ROOT):
     return out
 
 
-def main():
+def kinds_of(root, suite):
+    """The kinds of the entries that a suite of e2e/run.sh proves: `ad-bundle` proves those of its .ad replays."""
+    if suite == 'ad-bundle':
+        files = [name for name in checks(root) if name.endswith('.ad')]
+    elif suite.startswith('jest:'):
+        files = [suite[len('jest:'):] + '.test.ts']
+    else:
+        files = [suite + '.sh']
+    return {entry.split(':', 1)[0] for name in files if (root/'e2e'/name).exists() for entry in marks(root, name)}
+
+
+def order(root, suites, seed):
+    """The suites in a random order that the seed fixes, so a failure that needs another suite first comes back with
+    the same seed. A speed limit (kind perf) runs after every other suite, so the others' load is gone."""
+    shuffled = list(suites)
+    random.Random(seed).shuffle(shuffled)
+    return sorted(shuffled, key=lambda suite: 'perf' in kinds_of(root, suite))
+
+
+def main(argv=()):
+    if argv[:1] == ['order'] and len(argv) >= 2:
+        print('\n'.join(order(ROOT, argv[2:], argv[1])))
+        return 0
     found = problems()
     for problem in found:
         print(problem, file=sys.stderr)
@@ -115,4 +139,4 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
