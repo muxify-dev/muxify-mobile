@@ -1,5 +1,5 @@
 import { createHostStore, credentialKey, type JsonFile, type Secrets } from './store';
-import type { Place } from './records';
+import type { PhoneTab, Place } from './records';
 
 function fakeStorage(initial: string | null = null) {
   let contents = initial;
@@ -211,6 +211,7 @@ describe('load', () => {
       recentSessions: [],
       lastPlace: null,
       places: [],
+      phoneTabs: [],
     });
   });
 
@@ -224,6 +225,7 @@ describe('load', () => {
       recentSessions: [],
       lastPlace: null,
       places: [],
+      phoneTabs: [],
     });
   });
 
@@ -237,6 +239,7 @@ describe('load', () => {
       recentSessions: [],
       lastPlace: null,
       places: [],
+      phoneTabs: [],
     });
   });
 });
@@ -573,5 +576,89 @@ describe('Places', () => {
     await Promise.all([store.pruneSessionPlaces('host1', new Set(['work']), readLater), store.rememberPlace(sessionPlace())]);
 
     expect((await store.load()).places).toEqual([sessionPlace()]);
+  });
+});
+
+describe('Phone Tabs', () => {
+  const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
+    hostId: 'host1',
+    owner: { kind: 'topic', topicId: 'topic1' },
+    window: '@2',
+    url: 'http://127.0.0.1:3000/',
+    page: 'http://127.0.0.1:3000/',
+    scrollY: 0,
+    at: '2026-11-15T10:00:00.000Z',
+    ...over,
+  });
+  const readLater = new Date('2026-11-15T11:00:00.000Z');
+
+  it('keeps each in the order it opened, reads it back after a relaunch, and moves the page and scroll of one', async () => {
+    const storage = fakeStorage();
+    const store = createHostStore(storage.file, storage.secrets);
+    await store.rememberPhoneTab(phoneTab());
+    await store.rememberPhoneTab(phoneTab({ url: 'http://127.0.0.1:3000/b' }));
+    await store.rememberPhoneTab(phoneTab({ hostId: 'host2' }));
+    await store.rememberPhoneTab(phoneTab({ page: 'http://127.0.0.1:3000/docs', scrollY: 420, at: '2026-11-15T10:30:00.000Z' }));
+
+    const relaunched = createHostStore(fakeStorage(storage.written()).file, storage.secrets);
+    expect(await relaunched.phoneTabsFor('host1')).toEqual([
+      phoneTab({ page: 'http://127.0.0.1:3000/docs', scrollY: 420 }),
+      phoneTab({ url: 'http://127.0.0.1:3000/b' }),
+    ]);
+  });
+
+  it('is another Phone Tab for another owner or another Window', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    for (const each of [phoneTab(), phoneTab({ window: '@3' }), phoneTab({ owner: { kind: 'session', session: 'work' } })]) {
+      await store.rememberPhoneTab(each);
+    }
+    expect(await store.phoneTabsFor('host1')).toHaveLength(3);
+  });
+
+  it('forgets one at Close Page, and no other', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    const other = phoneTab({ window: '@3' });
+    await store.rememberPhoneTab(phoneTab());
+    await store.rememberPhoneTab(other);
+
+    await store.forgetPhoneTab(phoneTab());
+
+    expect(await store.phoneTabsFor('host1')).toEqual([other]);
+  });
+
+  it('prunes the Phone Tabs of Windows that a Listing no longer has, keeps a newer one and other Hosts', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    const gone = phoneTab({ window: '@9' });
+    const kept = phoneTab();
+    const newer = phoneTab({ window: '@8', at: '2026-11-15T11:00:00.000Z' });
+    const elsewhere = phoneTab({ hostId: 'host2', window: '@9' });
+    for (const each of [gone, kept, newer, elsewhere]) await store.rememberPhoneTab(each);
+
+    await store.prunePhoneTabs('host1', new Set(['@2']), readLater);
+
+    expect(await store.phoneTabsFor('host1')).toEqual([kept, newer]);
+    expect(await store.phoneTabsFor('host2')).toEqual([elsewhere]);
+  });
+
+  it('goes with its Host', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const kept = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    const removed = await store.saveHost({ host: { ...HOST, displayName: 'Other' }, identity: IDENTITY, credential: 'x' });
+    await store.rememberPhoneTab(phoneTab({ hostId: kept.id }));
+    await store.rememberPhoneTab(phoneTab({ hostId: removed.id }));
+
+    await store.removeHost(removed.id);
+
+    expect((await store.load()).phoneTabs).toEqual([phoneTab({ hostId: kept.id })]);
+  });
+
+  it('drops a bad entry and keeps the rest', async () => {
+    const good = phoneTab();
+    const { file, secrets } = fakeStorage(JSON.stringify({
+      phoneTabs: [good, { ...good, window: '' }, { ...good, scrollY: 'top' }, { ...good, owner: { kind: 'window' } }, 'not a tab'],
+    }));
+
+    expect((await createHostStore(file, secrets).load()).phoneTabs).toEqual([good]);
   });
 });

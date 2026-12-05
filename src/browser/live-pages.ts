@@ -34,6 +34,12 @@ export interface ListedOwners {
   topics: ReadonlySet<string>;
   /** The Sessions, live or Dormant on the Board. */
   sessions: ReadonlySet<string>;
+  /**
+   * The ids of the Windows of every live Session, or null when the Listing
+   * does not say. Only a Listing that says can release the page of a Phone
+   * Tab whose Window is gone.
+   */
+  windows: ReadonlySet<string> | null;
 }
 
 /**
@@ -53,8 +59,9 @@ export interface LivePages {
   close(id: number): void;
   /**
    * Releases the pages of the Host's owners that a Listing received at
-   * `readAt` does not have. A page opened after that Listing waits for the
-   * next one: its Topic can be newer than the Listing.
+   * `readAt` does not have, and the pages of Phone Tabs whose Window it does
+   * not have. A page opened after that Listing waits for the next one: its
+   * Topic or Window can be newer than the Listing.
    */
   prune(hostId: string, listed: ListedOwners, readAt: number): void;
   releaseHost(hostId: string): void;
@@ -100,7 +107,8 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
       keep(pages.filter((page) =>
         page.hostId !== hostId
         || page.openedAt >= readAt
-        || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))),
+        || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))
+          && (page.window === null || listed.windows === null || listed.windows.has(page.window))),
       'its owner is gone from the Host');
     },
     releaseHost(hostId) {

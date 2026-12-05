@@ -15,8 +15,8 @@ function clockAt(): Clock & { set(ms: number): void } {
   return { now: () => now, after: () => null, cancel: () => {}, set: (ms) => { now = ms; } };
 }
 
-function listed(topics: string[], sessions: string[]) {
-  return { topics: new Set(topics), sessions: new Set(sessions) };
+function listed(topics: string[], sessions: string[], windows: string[] | null = null) {
+  return { topics: new Set(topics), sessions: new Set(sessions), windows: windows === null ? null : new Set(windows) };
 }
 
 describe('Live Pages', () => {
@@ -67,6 +67,21 @@ describe('Live Pages', () => {
     const page = pages.open(key('host1', TOPIC_A), START);
     pages.prune('host1', listed([], []), 10);
     expect(pages.all()).toEqual([page]);
+  });
+
+  it('releases the page of a Phone Tab whose Window a complete Listing no longer has, and no page when the Listing does not say', () => {
+    const clock = clockAt();
+    const pages = createLivePages(clock);
+    const browserTab = pages.open(key('host1', TOPIC_A), START);
+    const inWindow3 = pages.open(key('host1', TOPIC_A, '@3'), START);
+    pages.open(key('host1', TOPIC_A, '@4'), START);
+    clock.set(10);
+
+    pages.prune('host1', listed(['topic-a'], [], null), 10);
+    expect(pages.all()).toHaveLength(3);
+
+    pages.prune('host1', listed(['topic-a'], [], ['@3']), 10);
+    expect(pages.all()).toEqual([browserTab, inWindow3]);
   });
 
   it('releases every page of a deleted Host', () => {

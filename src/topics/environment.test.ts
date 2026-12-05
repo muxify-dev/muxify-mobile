@@ -2,7 +2,7 @@ import benchLine from './__fixtures__/environment-bench-line.json';
 import list from './__fixtures__/environment-flat-list.json';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
-import { HostCliTooOld, parseEnvironment, type Card, type EnvironmentSnapshot } from './environment';
+import { HostCliTooOld, parseEnvironment, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
 
 /** Every Topic card of a snapshot, in the order the phone draws them. */
 function topicLabels(cards: Card[]): string[] {
@@ -258,5 +258,21 @@ describe('what the Host CLI says past the Topics', () => {
     [null, 'sidebar: expected an object'],
   ])('refuses a sidebar it cannot read, with the path', (sidebar, path) => {
     expect(() => parseEnvironment(snapshotWith({ sidebar }))).toThrow(path);
+  });
+});
+
+describe('the Windows a snapshot has', () => {
+  const window = (id: string) => ({ id, index: 1, name: 'w', active: false, mark: null, browserTabs: { kind: 'unknown' as const } });
+  const session = (name: string, windows: ReturnType<typeof window>[] | null) =>
+    ({ id: 's-' + name, name, activity: 0, mark: null, topic: null, windows });
+  const snapshot = (sessions: ReturnType<typeof session>[]) => ({ sessions }) as unknown as EnvironmentSnapshot;
+
+  it('names every Window of every live Session', () => {
+    expect(windowIdsHad(snapshot([session('a', [window('@1'), window('@2')]), session('b', [window('@3')])]))).toEqual(new Set(['@1', '@2', '@3']));
+    expect(windowIdsHad(snapshot([]))).toEqual(new Set());
+  });
+
+  it('cannot say when one live Session lists no Windows', () => {
+    expect(windowIdsHad(snapshot([session('a', [window('@1')]), session('b', null)]))).toBeNull();
   });
 });

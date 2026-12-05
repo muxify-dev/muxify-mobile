@@ -25,7 +25,7 @@ const place: Place = {
   hostId: 'host', owner: { kind: 'session', session: 'work' }, session: 'work',
   window: { id: '@2', index: 1, name: 'web' }, pane: '%3', tab: TAB, at: '2026-11-23T10:00:00.000Z',
 };
-const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [place] };
+const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [place], phoneTabs: [] };
 const COLD_START: RouteSession = { hostId: 'host', session: 'work', reconnect: '1' };
 
 const openingRef: { current: RouteSessionState | null } = { current: null };

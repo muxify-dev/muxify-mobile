@@ -81,6 +81,35 @@ export interface PlaceTab {
 }
 
 /**
+ * A page that a tap on a link in a Pane opened on this phone, kept for the
+ * Window of that Pane, so the Edge Drawer and the Title Sheet list it under
+ * that Window. The Host does not know it. It stays until Close Page, or until
+ * a complete Listing no longer has its Window. See ADR 0056.
+ *
+ * Its key is Host, owner, Window id and URL: the key of its Live Page. The
+ * owner is the Topic the Attach held when the link was tapped, else the
+ * Session, so the same Window id under another owner is another Phone Tab.
+ */
+export interface PhoneTab {
+  hostId: string;
+  owner: PlaceOwner;
+  /** tmux's id of the Window (`@12`). */
+  window: string;
+  /** The link that opened it, which a followed link does not change. */
+  url: string;
+  /** The URL the Web View showed last. */
+  page: string;
+  scrollY: number;
+  /** ISO 8601 of the first open: a Listing read before it cannot say its Window is gone. */
+  at: string;
+}
+
+/** Whether two Phone Tabs are the same page of the same Window: one key. */
+export function samePhoneTab(left: PhoneTab, right: Pick<PhoneTab, 'hostId' | 'owner' | 'window' | 'url'>): boolean {
+  return left.hostId === right.hostId && left.window === right.window && left.url === right.url && sameOwner(left.owner, right.owner);
+}
+
+/**
  * Whose Place it is: the Topic the Attach holds, else its Session, by name.
  * A renamed Session is a new owner, with no Place.
  */
@@ -144,10 +173,11 @@ export interface Records {
   recentSessions: RecentSession[];
   lastPlace: LastPlace | null;
   places: Place[];
+  phoneTabs: PhoneTab[];
 }
 
 export function emptyRecords(): Records {
-  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [] };
+  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
 }
 
 /**
@@ -179,6 +209,20 @@ export function parsePlaces(places: unknown, legacyTopicPlaces: unknown): Place[
   }) : [];
   // A file holds one of the two. Were it both, `places` comes first, so it wins a lookup.
   return [...current, ...legacy];
+}
+
+/** The Phone Tabs a saved file names. A bad entry is dropped on its own: its row is gone, and the page was only a link. */
+export function parsePhoneTabs(raw: unknown): PhoneTab[] {
+  return Array.isArray(raw) ? raw.flatMap((entry) => parsePhoneTab(entry) ?? []) : [];
+}
+
+function parsePhoneTab(raw: unknown): PhoneTab | null {
+  if (!isObject(raw)) return null;
+  const { hostId, owner, window, url, page, scrollY, at } = raw;
+  const whose = parseOwner(owner);
+  if (!whose || !isName(hostId) || !isName(window) || !isName(url) || !isName(page) || !isName(at)) return null;
+  if (typeof scrollY !== 'number' || !Number.isFinite(scrollY)) return null;
+  return { hostId, owner: whose, window, url, page, scrollY, at };
 }
 
 function parsePlace(raw: unknown): Place | null {
