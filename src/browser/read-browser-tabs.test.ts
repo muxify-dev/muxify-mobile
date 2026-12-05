@@ -1,6 +1,8 @@
+import { createTestClock } from '@/lib/test-clock';
+import type { Host } from '@/storage/records';
 import { fakeHostServer, refused } from '@/test-support/fake-host-server';
 
-import { readBrowserTabs, readTabRestore } from './read-browser-tabs';
+import { browserTabsOn, readBrowserTabs, readTabRestore } from './read-browser-tabs';
 
 /**
  * A Window's Browser Tabs through a fake Host Server: the request the Title
@@ -9,7 +11,8 @@ import { readBrowserTabs, readTabRestore } from './read-browser-tabs';
 
 let mockServer = fakeHostServer();
 let mockSessionsOnly = false;
-jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
+const mockLog: string[] = [];
+jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockLog.push(text) }) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
 }));
@@ -34,6 +37,7 @@ beforeEach(() => {
   mockServer = fakeHostServer();
   mockServer.on.browser_tabs = () => STORED;
   mockSessionsOnly = false;
+  mockLog.length = 0;
 });
 
 describe('the Title Sheet', () => {
@@ -63,6 +67,21 @@ describe('the Title Sheet', () => {
 
     expect(read).toEqual({ kind: 'failed', error: 'Topics are unavailable on Dev Host: the Host Server did not answer.' });
     expect(mockServer.requests).toEqual([]);
+  });
+
+  it('logs how long the whole read took, the connect included', async () => {
+    const clock = createTestClock(1_000);
+    const host = { displayName: 'Dev Host' } as Host;
+    const slow = {
+      onServer: <T,>(_host: unknown, work: (server: never) => Promise<T>) => {
+        clock.advance(1_500);
+        return mockServer.onServer(host, work as never) as Promise<T>;
+      },
+    };
+
+    await browserTabsOn(host, '@12', slow, clock);
+
+    expect(mockLog).toEqual(['Dev Host listed 5 Tab(s) for @12 in 1.5 s: 2 tailnet, 1 public, 2 hostLocal, 0 notWeb']);
   });
 
   it('fails for a Host that is no longer saved', async () => {

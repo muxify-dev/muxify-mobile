@@ -27,7 +27,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test --ci
       - run: pnpm lint
-      - run: pnpm test:e2e-tools
+      - run: pnpm test:tools
       - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
       - run: bash scripts/sync-protocol-fixtures.sh --check
 

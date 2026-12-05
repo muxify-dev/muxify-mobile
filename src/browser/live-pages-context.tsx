@@ -4,6 +4,7 @@ import { Portal, PortalHost, PortalProvider } from 'react-native-teleport';
 import { WebView } from 'react-native-webview';
 
 import { deviceLog } from '@/diagnostics/device-log';
+import { systemClock, type Timer } from '@/lib/clock';
 import { speakingAs } from '@/diagnostics/log';
 import type { PlaceTab } from '@/storage/records';
 import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
@@ -184,10 +185,8 @@ function pageViewState(start: Where): PageViewState {
 /** One page's WebView, in the Web View that shows it or out of sight here. */
 function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
   const scrolled = useRef(page.start.scrollY === 0);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (settle.current) clearTimeout(settle.current);
-  }, []);
+  const settle = useRef<Timer | null>(null);
+  useEffect(() => () => systemClock.cancel(settle.current), []);
 
   return (
     <Portal hostName={livePageHost(page.id)} style={StyleSheet.absoluteFill}>
@@ -213,8 +212,8 @@ function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
         }}
         onScroll={({ nativeEvent }) => {
           view.move({ ...view.where(), scrollY: nativeEvent.contentOffset.y });
-          if (settle.current) clearTimeout(settle.current);
-          settle.current = setTimeout(() => view.set({}), SCROLL_SETTLE_MS);
+          systemClock.cancel(settle.current);
+          settle.current = systemClock.after(SCROLL_SETTLE_MS, () => view.set({}));
         }}
         onLoadStart={() => view.set({ failure: null })}
         onError={({ nativeEvent }) => {
