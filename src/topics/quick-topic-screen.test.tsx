@@ -4,7 +4,7 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 
 import NewTopicScreen from '@/app/new-topic';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
-import { fakeHostServer, lost, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
+import { fakeHostServer, lost, OLDER_HOST, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 import { sessionPathRowsJson, type SessionPathRow } from '@/topics/session-paths';
 
@@ -148,7 +148,8 @@ describe('the title step', () => {
 });
 
 describe('the Add a Session step', () => {
-  it('adds a Session at the folder with the name of its Session Path, opens it in the Topic, and records the visit', async () => {
+  it('adds a Session at the folder with the name of its Session Path, opens it in the Topic, and records the folder visit on an older Host', async () => {
+    mockServer.become(OLDER_HOST);
     await toAddSession();
     await act(async () => { folder('/work/muxify mobile').props.onPress(); });
 
