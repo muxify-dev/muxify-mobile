@@ -15,7 +15,7 @@ Guards: `src/app/terminal.tsx` `src/tmux/*` `src/components/terminal-header.tsx`
 - `split-focus` gives the keyboard to the new Pane after a split (`split-focus`).
 - `direct-terminal` opens a Pane from a link, past the iOS alert (`direct-terminal`).
 - `regressions` keeps every fixed bug fixed (`regressions`).
-- `ad-bundle` replays tmux attach, the Surface, the Session picker and back to Home (`ad-bundle`).
+- `ad-bundle` replays tmux attach, the Surface and back to Home (`ad-bundle`).
 - `attach` drives the Attach against a real tmux, with no simulator (`jest:control-mode`).
 
 ## How to get to it (user POV)

@@ -44,7 +44,7 @@
   "proves": "Card menus, moves, Bench, Pin, Settle and Forget reach the Mac, and the Board shows the Mac's order"
  },
  "journey:open-session": {
-  "limit": 4,
+  "limit": 3,
   "proves": "The user opens a Host and Session 0, types, sees the Title Sheet, goes back and opens it again"
  },
  "journey:place": {
