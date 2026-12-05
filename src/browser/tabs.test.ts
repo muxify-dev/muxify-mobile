@@ -1,12 +1,17 @@
-import { parseBrowserTabs, reachability, reachableTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
+import { isWebLink, parseBrowserTabs, parsePushedTabs, pushedReachableTabs, pushedTabsByWindow, reachability, reachableTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
+import type { BrowserTabs } from './tabs';
 
-const TAB = { id: 'A1', url: 'http://mac.tail1234.ts.net:3000/', title: 'Dev server', active: true };
+const TAB = { url: 'http://mac.tail1234.ts.net:3000/', title: 'Dev server', active: true };
 
 describe('parsing the Tabs of a Browser', () => {
   it('gives each Tab in the order the Browser has them', () => {
-    const other = { id: 'B2', url: 'https://example.com/', title: '', active: false };
+    const other = { url: 'https://example.com/', title: '', active: false };
 
     expect(parseBrowserTabs([TAB, other])).toEqual([TAB, other]);
+  });
+
+  it('leaves out the id that an older answer gives each Tab', () => {
+    expect(parseBrowserTabs([{ ...TAB, id: 'A1' }])).toEqual([TAB]);
   });
 
   it('gives no Tabs for a Window with no Browser', () => {
@@ -90,14 +95,54 @@ describe('whether the phone can reach a Tab', () => {
 
   it('keeps the Tabs the phone can reach, in the order they came in', () => {
     const tabs = [
-      { ...TAB, id: '1', url: 'http://localhost:3000/' },
-      { ...TAB, id: '2' },
-      { ...TAB, id: '3', url: 'https://github.com/' },
-      { ...TAB, id: '4', url: 'about:blank' },
-      { ...TAB, id: '5', url: 'http://100.100.1.2:5173/' },
+      { ...TAB, url: 'http://localhost:3000/' },
+      TAB,
+      { ...TAB, url: 'https://github.com/' },
+      { ...TAB, url: 'about:blank' },
+      { ...TAB, url: 'http://100.100.1.2:5173/' },
     ];
 
-    expect(reachableTabs(tabs).map((tab) => tab.id)).toEqual(['2', '3', '5']);
+    expect(reachableTabs(tabs).map((tab) => tab.url)).toEqual([TAB.url, 'https://github.com/', 'http://100.100.1.2:5173/']);
+  });
+});
+
+describe('the Tabs a Host Server pushes with a Window', () => {
+  it('has Tabs when the key is there, and none when its list is empty', () => {
+    expect(parsePushedTabs([TAB], 'w.browser_tabs')).toEqual({ kind: 'pushed', tabs: [TAB] });
+    expect(parsePushedTabs([], 'w.browser_tabs')).toEqual({ kind: 'pushed', tabs: [] });
+  });
+
+  it('is unknown when the key is missing, which is not the same as no Tabs', () => {
+    expect(parsePushedTabs(undefined, 'w.browser_tabs')).toEqual({ kind: 'unknown' });
+  });
+
+  it('takes a bad key as one it does not know, so the Tabs are read instead', () => {
+    expect(parsePushedTabs({}, 'w.browser_tabs')).toEqual({ kind: 'unknown' });
+    expect(parsePushedTabs([{ url: 3 }], 'w.browser_tabs')).toEqual({ kind: 'unknown' });
+  });
+
+  const pushedWindow = (id: string, browserTabs: BrowserTabs) => ({ id, browserTabs });
+
+  it('gives the reachable Tabs of a Window that has them pushed, and null for one that has not', () => {
+    const local = { ...TAB, url: 'http://localhost:3000/' };
+    const map = new Map<string, BrowserTabs>([
+      ['@1', { kind: 'pushed', tabs: [local, TAB] }], ['@2', { kind: 'pushed', tabs: [] }], ['@3', { kind: 'unknown' }],
+    ]);
+
+    expect(pushedReachableTabs(map, '@1')).toEqual([TAB]);
+    expect(pushedReachableTabs(map, '@2')).toEqual([]);
+    expect(pushedReachableTabs(map, '@3')).toBeNull();
+    expect(pushedReachableTabs(map, '@4')).toBeNull();
+  });
+
+  it('takes a Window of the Topic over the same Window of the Listing', () => {
+    const listing = { sessions: [{ windows: [pushedWindow('@1', { kind: 'pushed', tabs: [] }), pushedWindow('@2', { kind: 'unknown' })] }, { windows: null }] };
+    const topic = { sessions: [{ windows: [pushedWindow('@1', { kind: 'pushed', tabs: [TAB] })] }] };
+
+    expect(pushedTabsByWindow(listing, topic)).toEqual(new Map([
+      ['@1', { kind: 'pushed', tabs: [TAB] }], ['@2', { kind: 'unknown' }],
+    ]));
+    expect(pushedTabsByWindow(null, null).size).toBe(0);
   });
 });
 
@@ -117,14 +162,32 @@ describe('reopening a Topic with a Browser Tab on top', () => {
   const tab = (at: string) => ({ id: at, url: at, title: '', active: false });
 
   it('shows the Tab while the Host lists it', () => {
-    expect(tabRestoreOf({ kind: 'listed', tabs: [tab('https://github.com/'), tab(url)] }, url)).toEqual({ kind: 'show', unread: null });
+    expect(tabRestoreOf({ kind: 'listed', tabs: [tab('https://github.com/'), tab(url)] }, { url })).toEqual({ kind: 'show', unread: null });
   });
 
   it('goes to the Pane when the Host lists the Tab no more', () => {
-    expect(tabRestoreOf({ kind: 'listed', tabs: [tab('https://github.com/')] }, url)).toEqual({ kind: 'gone' });
+    expect(tabRestoreOf({ kind: 'listed', tabs: [tab('https://github.com/')] }, { url })).toEqual({ kind: 'gone' });
   });
 
   it('shows the Tab when the Tabs could not be read', () => {
-    expect(tabRestoreOf({ kind: 'failed', error: 'no Browser' }, url)).toEqual({ kind: 'show', unread: 'no Browser' });
+    expect(tabRestoreOf({ kind: 'failed', error: 'no Browser' }, { url })).toEqual({ kind: 'show', unread: 'no Browser' });
+  });
+
+  it('keeps a Phone Tab, which the Host never lists', () => {
+    const phone = { url: 'http://localhost:3000/', window: '@3' };
+    expect(tabRestoreOf({ kind: 'listed', tabs: [tab(url)] }, phone)).toEqual({ kind: 'show', unread: null });
+    expect(tabRestoreOf({ kind: 'failed', error: 'no Browser' }, phone)).toEqual({ kind: 'show', unread: null });
+  });
+});
+
+describe('a link that a tap opens on the phone', () => {
+  it('is any http or https URL, whatever the host', () => {
+    for (const url of ['https://github.com/a', 'http://localhost:3000/', 'HTTP://192.168.1.4/x', 'http://[::1]:80/', ' https://a.dev/ '])
+      expect(isWebLink(url)).toBe(true);
+  });
+
+  it('is not a file link, a bare path or another scheme', () => {
+    for (const url of ['file:///tmp/a.txt', '/tmp/a.txt', 'mailto:a@b.dev', 'ssh://host/', 'httpx://a.dev/', ''])
+      expect(isWebLink(url)).toBe(false);
   });
 });

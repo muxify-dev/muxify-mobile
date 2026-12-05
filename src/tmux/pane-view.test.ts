@@ -42,6 +42,8 @@ function fakePane(state: PaneState = paneState()) {
   const sent: Uint8Array[] = [];
   let screen = ['live'];
   let scrollback = ['old'];
+  /** What `capture-pane -J` says of a Selection's range, when the test wraps rows. */
+  let joined: string[] | null = null;
   /** While set, every capture waits; `hold()` returns the way to let them go. */
   let holding = false;
   const waiting: (() => void)[] = [];
@@ -66,13 +68,15 @@ function fakePane(state: PaneState = paneState()) {
       asked.push(`selection ${paneId} ${start}..${end}`);
       if (failing) throw new Error('tmux refused it');
       // The Scrollback and then the screen, as one run of lines.
+      // tmux stops at the first line of the Scrollback.
       const all = [...scrollback, ...screen];
-      const text = all.slice(scrollback.length + start, scrollback.length + end + 1);
-      const top = scrollback.length + start;
+      const from = Math.max(0, scrollback.length + start);
+      const text = all.slice(from, scrollback.length + end + 1);
+      const top = from;
       return {
         lines: text.map(bytes),
         top,
-        rows: (cols) => selectionRows(text, text, top, cols),
+        rows: (cols) => selectionRows(text, joined ?? text, top, cols),
       };
     },
   };
@@ -104,6 +108,9 @@ function fakePane(state: PaneState = paneState()) {
     set scrollback(next: string[]) {
       scrollback = next;
     },
+    set joined(next: string[]) {
+      joined = next;
+    },
     set failing(next: boolean) {
       failing = next;
     },
@@ -133,6 +140,8 @@ function fakeSurface() {
   const selections: ({ rows: SelectionRows; press: SurfacePoint | null } | 'ended')[] = [];
   /** Where the press that began a Selection went after the Layer had it. */
   const follows: { point: SurfacePoint; lifted: boolean }[] = [];
+  /** The links the Surface finds, by where they are drawn: "x,y" in whole points. */
+  const links = new Map<string, string>();
   let focused = false;
 
   const surface: PaneSurface = {
@@ -149,10 +158,12 @@ function fakeSurface() {
     showSelection: (rows, press) => selections.push({ rows, press }),
     endSelection: () => selections.push('ended'),
     followSelectionPress: (point, lifted) => follows.push({ point, lifted }),
+    linkAt: (point) => Promise.resolve(links.get(`${point.x},${point.y}`) ?? null),
   };
 
   return {
     surface,
+    links,
     written,
     selections,
     follows,
@@ -886,6 +897,87 @@ describe('tapping a Pane', () => {
     const host = fakePane(paneState({ wantsMouse: true }));
     const kit = viewOn(host);
     expect(kit.view.click(1, 1)).toBe(false);
+  });
+});
+
+describe('a tap on a link', () => {
+  const AT = { x: 30, y: 12 };
+  const HELD = { x: 40, y: 12 };
+
+  it('finds the link under the finger on the Surface', async () => {
+    const host = fakePane(paneState({ wantsMouse: false }));
+    const kit = viewOn(host);
+    await paints(kit);
+    kit.screen.links.set('30,12', 'https://example.dev/docs');
+
+    expect(await kit.view.linkAt(AT, 30, 12)).toBe('https://example.dev/docs');
+    expect(await kit.view.linkAt({ x: 1, y: 1 }, 1, 1)).toBeNull();
+    // Finding it sends the application nothing.
+    expect(host.sent).toHaveLength(0);
+  });
+
+  it('finds links in the Scrollback where they are drawn', async () => {
+    const host = fakePane(paneState({ wantsMouse: false }));
+    const kit = viewOn(host);
+    await paints(kit);
+    kit.view.scroll(2, GRID);
+    await settle();
+    kit.screen.links.set('30,12', 'https://example.dev/old');
+
+    expect(await kit.view.linkAt(AT, 30, 12)).toBe('https://example.dev/old');
+  });
+
+  it('reads the row from tmux when the program listens for the mouse and the Surface sees no link', async () => {
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1 }));
+    host.screen = ['open https://example.dev/row now'];
+    const kit = viewOn(host);
+    await paints(kit);
+
+    expect(await kit.view.linkAt(AT, 9, 1)).toBe('https://example.dev/row');
+    expect(await kit.view.linkAt(AT, 3, 1)).toBeNull();
+    expect(host.sent).toHaveLength(0);
+  });
+
+  it('opens the whole of a URL that tmux wrapped onto the next row', async () => {
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1, width: 12 }));
+    host.screen = ['x https://ex', 'ample.dev/ab', 'cd'];
+    host.joined = ['old', 'x https://example.dev/abcd'];
+    const kit = viewOn(host);
+    await paints(kit);
+
+    expect(await kit.view.linkAt(AT, 2, 3)).toBe('https://example.dev/abcd');
+    expect(await kit.view.linkAt(AT, 5, 1)).toBe('https://example.dev/abcd');
+  });
+
+  it('does not ask the Surface when the program listens for the mouse', async () => {
+    const host = fakePane(paneState({ wantsMouse: true, scrollbackLines: 1 }));
+    host.screen = ['no link in this row'];
+    const kit = viewOn(host);
+    await paints(kit);
+    kit.screen.links.set('30,12', 'https://example.dev/docs');
+
+    expect(await kit.view.linkAt(AT, 30, 1)).toBeNull();
+  });
+
+  it('does not read the row for a Pane that does not listen for the mouse', async () => {
+    const host = fakePane(paneState({ wantsMouse: false }));
+    host.scrollback = ['open https://example.dev/row now'];
+    const kit = viewOn(host);
+    await paints(kit);
+
+    expect(await kit.view.linkAt(AT, 9, 1)).toBeNull();
+  });
+
+  it('finds none while a Selection holds the Pane, or with no Surface', async () => {
+    const host = fakePane(paneState({ wantsMouse: true }));
+    const kit = viewOn(host);
+    expect(await kit.view.linkAt(AT, 30, 12)).toBeNull();
+    await paints(kit);
+    kit.screen.links.set('30,12', 'https://example.dev/docs');
+    kit.view.beginSelection(HELD);
+    await settle();
+
+    expect(await kit.view.linkAt(AT, 30, 12)).toBeNull();
   });
 });
 

@@ -4,7 +4,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { tabAddress, tabLabel } from '@/browser/tabs';
+import { tabLabel } from '@/browser/tabs';
+import { pageDetail, pageMarks, pageName } from '@/domain/window-pages';
 import { withAlpha } from '@/constants/app-theme';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
@@ -454,6 +455,7 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={parts.label}
+      accessibilityValue={parts.value === undefined ? undefined : { text: parts.value }}
       accessibilityState={{ selected: row.here }}
       style={({ pressed }) => [
         styles.row,
@@ -488,6 +490,8 @@ function drawnLabel(row: DestinationRow): string | null {
 /** What a row says: its name, a second line, its symbol and its indent under its Window. */
 function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
   name: string; detail?: string; icon: SFSymbol; indent: number; label: string;
+  /** Where a page is open, for VoiceOver and a test: the row's accessibility value. */
+  value?: string;
 } {
   switch (row.kind) {
     case 'window':
@@ -501,7 +505,10 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
         icon: 'rectangle.split.2x1', indent: 1, label: `Pane ${row.pane.index} ${row.pane.command}`,
       };
     case 'tab':
-      return { name: tabLabel(row.tab), detail: tabAddress(row.tab), icon: 'globe', indent: 1, label: `Tab ${tabLabel(row.tab)}` };
+      return {
+        name: pageName(row.page), detail: pageDetail(row.page), icon: 'globe', indent: 1, label: `Tab ${tabLabel(row.page.tab)}`,
+        value: pageMarks(row.page).join(', ') || undefined,
+      };
   }
 }
 

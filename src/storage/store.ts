@@ -6,11 +6,14 @@ import {
   type Identity,
   type LastPlace,
   parseLastPlace,
+  parsePhoneTabs,
   parsePlaces,
+  type PhoneTab,
   type Place,
   type PlaceOwner,
   type RecentSession,
   type Records,
+  samePhoneTab,
   samePlace,
 } from './records';
 
@@ -75,6 +78,20 @@ export interface HostStore {
    * the read.
    */
   pruneSessionPlaces(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void>;
+  /** The Phone Tabs of this Host, in the order they were opened. */
+  phoneTabsFor(hostId: string): Promise<PhoneTab[]>;
+  /** Adds the Phone Tab, or replaces the one with its key and keeps its place in the order. */
+  rememberPhoneTab(tab: PhoneTab): Promise<void>;
+  /** Close Page: deletes the Phone Tab with this key. */
+  forgetPhoneTab(key: Pick<PhoneTab, 'hostId' | 'owner' | 'window' | 'url'>): Promise<void>;
+  /**
+   * Deletes each Phone Tab of the Host whose Window is not in `had`: the ids
+   * of every Window of a Listing that was complete for the Host. The caller
+   * never passes a Listing that is missing or partial. A Phone Tab opened at
+   * or after `readAt`, the time of that Listing, stays: its Window can be
+   * newer than the Listing.
+   */
+  prunePhoneTabs(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void>;
 }
 
 /** How a credential is addressed in the keychain. */
@@ -111,6 +128,7 @@ export function createHostStore(
         recentSessions: parsed.recentSessions ?? [],
         lastPlace: parseLastPlace(parsed.lastPlace),
         places: parsePlaces(parsed.places, (parsed as { topicPlaces?: unknown }).topicPlaces),
+        phoneTabs: parsePhoneTabs(parsed.phoneTabs),
       };
     } catch {
       // Unreadable records are treated as none rather than as a crash on
@@ -185,6 +203,7 @@ export function createHostStore(
           ),
           lastPlace: records.lastPlace?.hostId === hostId ? null : records.lastPlace,
           places: records.places.filter((candidate) => candidate.hostId !== hostId),
+          phoneTabs: records.phoneTabs.filter((candidate) => candidate.hostId !== hostId),
         });
         if (!stillUsed) {
           await secrets.remove(credentialKey(host.identityId));
@@ -294,6 +313,45 @@ export function createHostStore(
           || Date.parse(candidate.at) >= readAt.getTime());
         if (places.length === records.places.length) return;
         await save({ ...records, places });
+      });
+    },
+
+    async phoneTabsFor(hostId: string): Promise<PhoneTab[]> {
+      const records = await load();
+      return records.phoneTabs.filter((candidate) => candidate.hostId === hostId);
+    },
+
+    rememberPhoneTab(tab: PhoneTab): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const known = records.phoneTabs.some((candidate) => samePhoneTab(candidate, tab));
+        await save({
+          ...records,
+          phoneTabs: known
+            ? records.phoneTabs.map((candidate) => (samePhoneTab(candidate, tab) ? { ...tab, at: candidate.at } : candidate))
+            : [...records.phoneTabs, tab],
+        });
+      });
+    },
+
+    forgetPhoneTab(key): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const phoneTabs = records.phoneTabs.filter((candidate) => !samePhoneTab(candidate, key));
+        if (phoneTabs.length === records.phoneTabs.length) return;
+        await save({ ...records, phoneTabs });
+      });
+    },
+
+    prunePhoneTabs(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const phoneTabs = records.phoneTabs.filter((candidate) =>
+          candidate.hostId !== hostId
+          || had.has(candidate.window)
+          || Date.parse(candidate.at) >= readAt.getTime());
+        if (phoneTabs.length === records.phoneTabs.length) return;
+        await save({ ...records, phoneTabs });
       });
     },
   };

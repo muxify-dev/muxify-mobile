@@ -392,6 +392,7 @@ function fakeStore() {
         recentSessions: [],
         lastPlace: null,
         places: [],
+        phoneTabs: [],
       }),
     saveHost: () => Promise.reject(new Error('not used here')),
     removeHost: () => Promise.resolve(),
@@ -418,6 +419,10 @@ function fakeStore() {
       return Promise.resolve();
     },
     pruneSessionPlaces: () => Promise.resolve(),
+    phoneTabsFor: () => Promise.resolve([]),
+    rememberPhoneTab: () => Promise.resolve(),
+    forgetPhoneTab: () => Promise.resolve(),
+    prunePhoneTabs: () => Promise.resolve(),
   };
   /** The Host as Edit Host saves it. */
   const edit = (host: Host) => {
@@ -573,6 +578,7 @@ function fakeSurface(): PaneSurface & { written: Uint8Array[] } {
     showSelection: () => {},
     endSelection: () => {},
     followSelectionPress: () => {},
+    linkAt: () => Promise.resolve(null),
   };
 }
 

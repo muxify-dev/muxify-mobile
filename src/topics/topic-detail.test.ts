@@ -52,13 +52,29 @@ describe('parsing what `topic show --json` said on the Mac', () => {
         {
           id: '$47' as TopicDetail['sessions'][number]['id'],
           name: 'game_server/main/gs-try-a-verification-skill',
-          windows: [{ id: '@61', index: 1, name: 'zsh', mark: 'done' }],
+          windows: [{ id: '@61', index: 1, name: 'zsh', mark: 'done', browserTabs: { kind: 'unknown' } }],
         },
       ],
     });
   });
 
-  it('keeps a Dormant Topic, which has no Sessions', () => {
+  it('keeps each Window\'s pushed Tabs, and tells no Tabs from a Host CLI that does not push them', () => {
+  const answer = withAgents([[], [], []]);
+  const windows = answer.topic.sessions[0].windows as Record<string, unknown>[];
+  windows[0].browser_tabs = [{ url: 'https://github.com/', title: 'GitHub', active: true }];
+  windows[1].browser_tabs = [];
+
+  expect(parseTopicDetail(answer).sessions[0].windows?.map((window) => window.browserTabs)).toEqual([
+    { kind: 'pushed', tabs: [{ url: 'https://github.com/', title: 'GitHub', active: true }] },
+    { kind: 'pushed', tabs: [] },
+    { kind: 'unknown' },
+  ]);
+  // A bad key costs its Window's Tabs, and not the Topic.
+  windows[2].browser_tabs = 'none';
+  expect(parseTopicDetail(answer).sessions[0].windows?.[2].browserTabs).toEqual({ kind: 'unknown' });
+});
+
+it('keeps a Dormant Topic, which has no Sessions', () => {
     const topic = parseTopicDetail(dormant);
 
     expect(topic.state).toBe('dormant');

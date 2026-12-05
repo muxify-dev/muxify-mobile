@@ -74,7 +74,7 @@ const host = (over: Partial<Host> = {}): Host => ({
 /** Everything the Attach writes down, kept in memory, with the Host record it reads back. */
 function memoryStore(record: Host) {
   const wrote: string[] = [];
-  const records: Records = { hosts: [record], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [] };
+  const records: Records = { hosts: [record], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
   const store: HostStore = {
     load: () => Promise.resolve(records),
     saveHost: () => Promise.reject(new Error('not used by this check')),
@@ -93,6 +93,10 @@ function memoryStore(record: Host) {
     placeFor: () => Promise.resolve(null),
     rememberPlace: () => Promise.resolve(),
     pruneSessionPlaces: () => Promise.resolve(),
+    phoneTabsFor: () => Promise.resolve([]),
+    rememberPhoneTab: () => Promise.resolve(),
+    forgetPhoneTab: () => Promise.resolve(),
+    prunePhoneTabs: () => Promise.resolve(),
   };
   return { store, wrote };
 }
@@ -183,6 +187,7 @@ function recordingSurface() {
     showSelection: (rows) => selections.push(rows),
     endSelection: () => {},
     followSelectionPress: () => {},
+    linkAt: () => Promise.resolve(null),
   };
   return {
     surface,

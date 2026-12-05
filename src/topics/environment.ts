@@ -8,6 +8,8 @@
  * the Mac does not.
  */
 
+import { parsePushedTabs, type BrowserTabs } from '@/browser/tabs';
+
 import { array, number, object, string } from './json-shape';
 import { parseTagColor, type TagColor } from './tag-color';
 
@@ -71,6 +73,7 @@ export interface SnapshotWindow {
   name: string;
   active: boolean;
   mark: Mark | null;
+  browserTabs: BrowserTabs;
 }
 
 export interface SnapshotSession {
@@ -118,6 +121,21 @@ export function sessionNamesHad(snapshot: EnvironmentSnapshot): Set<string> {
   return new Set([...snapshot.sessions.map((session) => session.name), ...dormant]);
 }
 
+/**
+ * The id of each Window the Host has, or null when the snapshot cannot say.
+ * A live Session with no `windows` key, from a Host CLI that does not send
+ * Windows, leaves its Windows unknown, so a Window absent from the answer
+ * would not be proof that it is gone.
+ */
+export function windowIdsHad(snapshot: EnvironmentSnapshot): Set<string> | null {
+  const windows = new Set<string>();
+  for (const session of snapshot.sessions) {
+    if (session.windows === null) return null;
+    for (const window of session.windows) windows.add(window.id);
+  }
+  return windows;
+}
+
 /** Whether the Board has the Topic. */
 export function hasTopic(snapshot: EnvironmentSnapshot, id: TopicId): boolean {
   return openTopics(snapshot).some((topic) => topic.id === id);
@@ -152,7 +170,8 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
           const window = object(value, where);
           if (typeof window.active !== 'boolean') throw new Error(`${where}.active: expected a boolean`);
           return { id: string(window.id, `${where}.id`), index: number(window.index, `${where}.index`),
-            name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark) };
+            name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark),
+            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`) };
         }),
         mark: parseMark(entry.mark),
         topic: entry.topic === null ? null : topicId(entry.topic, `${at}.topic`),

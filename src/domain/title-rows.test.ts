@@ -35,14 +35,14 @@ const topic: TopicDetail = {
       id: 's1' as SessionId,
       name: 'gs-backend',
       windows: [
-        { id: '@0', index: 0, name: 'shell', mark: null },
-        { id: '@1', index: 1, name: 'editor', mark: 'working' },
+        { id: '@0', index: 0, name: 'shell', mark: null, browserTabs: { kind: 'unknown' } },
+        { id: '@1', index: 1, name: 'editor', mark: 'working', browserTabs: { kind: 'unknown' } },
       ],
     },
     {
       id: 's2' as SessionId,
       name: 'infra',
-      windows: [{ id: 'w2', index: 0, name: 'logs', mark: 'done' }],
+      windows: [{ id: 'w2', index: 0, name: 'logs', mark: 'done', browserTabs: { kind: 'unknown' } }],
     },
     { id: 's3' as SessionId, name: 'scratch', windows: null },
   ],

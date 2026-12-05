@@ -6,7 +6,7 @@ import { WebView } from 'react-native-webview';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { PlaceTab } from '@/storage/records';
-import { openTopics, sessionNamesHad } from '@/topics/environment';
+import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { createLivePages, type LivePage, type LivePages } from './live-pages';
@@ -84,6 +84,7 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
     kept.pages.prune(hostId, {
       topics: new Set(openTopics(received.snapshot).map((topic) => topic.id)),
       sessions: sessionNamesHad(received.snapshot),
+      windows: windowIdsHad(received.snapshot),
     }, received.at);
   }), [kept]);
 

@@ -28,7 +28,7 @@ beforeEach(() => {
     isPresented: true, onDismiss: jest.fn(), rows: [
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     ], loading: false, onPick: jest.fn(), tabs: [
-      { id: 'browser', url: 'http://host.test.ts.net:8000', title: 'Preview', active: true },
+      { tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, phone: null, onPhone: false, alsoOnMac: false },
     ], onOpenTab: jest.fn(),
     sessions: { cards: [{ id: 'work', title: 'work', detail: 'work · 1 window', preview: ['hello'], current: true }], loading: false, onSelect: jest.fn() },
   };
@@ -61,6 +61,25 @@ it('keeps Windows and Browser Tabs within the same chooser', async () => {
   expect(props.onOpenTab).toHaveBeenCalledWith(props.tabs[0]);
   expect(props.onDismiss).not.toHaveBeenCalled();
   expect(renderer.root.findAllByType(BottomSheet)).toHaveLength(1);
+});
+
+it('marks a page open on the phone, and keeps its row named as a Tab', async () => {
+  const phone = { hostId: 'h', owner: { kind: 'topic' as const, topicId: 't' }, window: '@1', url: 'http://127.0.0.1:3000/', page: 'http://127.0.0.1:3000/', scrollY: 0, at: '' };
+  props.tabs = [
+    { tab: { url: phone.url, title: '', active: false }, phone, onPhone: true, alsoOnMac: false },
+    { tab: { url: 'https://docs.example.com/', title: 'Docs', active: false }, phone: null, onPhone: true, alsoOnMac: true },
+    { tab: { url: 'https://logs.example.com/', title: 'Logs', active: false }, phone: null, onPhone: false, alsoOnMac: false },
+  ];
+  await mount();
+  await select('windows');
+  const value = (label: string) => button(label)!.props.modifiers.find((modifier: { name: string }) => modifier.name === 'accessibilityValue')?.value;
+  expect(value(`Tab ${phone.url}`)).toBe('on this phone');
+  expect(value('Tab Docs')).toBe('on this phone, also on the Mac');
+  expect(value('Tab Logs')).toBeUndefined();
+  const shown = renderer.root.findAllByType(Text).map((node) => String(node.props.children));
+  expect(shown).toEqual(expect.arrayContaining(['📱 http://127.0.0.1:3000/', '📱 Docs', 'Logs', 'docs.example.com · also on the Mac']));
+  await act(async () => button('Tab Docs')!.props.onPress());
+  expect(props.onOpenTab).toHaveBeenCalledWith(props.tabs[1]);
 });
 
 it('shows Topics even when there are no Sessions', async () => {

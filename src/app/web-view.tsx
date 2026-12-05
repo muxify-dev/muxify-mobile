@@ -4,11 +4,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
 
-import { findLivePage } from '@/browser/live-pages';
+import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { tabRestoreOf, type BrowserTab } from '@/browser/tabs';
+import { pushedReachableTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
@@ -19,11 +19,14 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
+import type { WindowPage } from '@/domain/window-pages';
 import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { requestGoTo } from '@/keyboard/go-to-request';
+import { describeError } from '@/lib/describe-error';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
+import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
 import { placeOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { Attach } from '@/tmux/attach';
@@ -32,14 +35,21 @@ import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 const say = speakingAs(deviceLog(), 'browser');
 
 interface ShownPage {
-  /** The Host Tab's URL. */
+  /** The Host Tab's URL, or the link a Phone Tab opened from. */
   url: string;
+  /** The id of the Window whose Phone Tab this is, or null for a Browser Tab. */
+  window: string | null;
   /** What a new Live Page loads: the Tab's URL, or the page a restore goes back to. */
   page: string;
   scrollY: number;
   title: string;
   /** Whose Live Page it is: the owner the Attach held when the Tab was shown. */
   of: { hostId: string; owner: PlaceOwner } | null;
+}
+
+/** The key of the Live Page that the shown page is, once it has an owner. */
+function keyOf(shown: ShownPage): PageKey | null {
+  return shown.of ? { ...shown.of, url: shown.url, window: shown.window } : null;
 }
 
 /** The owner whose Live Page a Tab opened in an Attach now goes to. */
@@ -70,7 +80,7 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
  * pick in the Title Sheet puts the Terminal Screen back. See ADR 0020.
  */
 export default function WebViewScreen() {
-  const params = useLocalSearchParams<{ url: string; title?: string; page?: string; scrollY?: string; restored?: string } & RouteSession>();
+  const params = useLocalSearchParams<{ url: string; window?: string; title?: string; page?: string; scrollY?: string; restored?: string } & RouteSession>();
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const focused = useIsFocused();
@@ -84,6 +94,7 @@ export default function WebViewScreen() {
   const kept = useLivePages();
   const [shown, setShown] = useState<ShownPage>(() => ({
     url: params.url,
+    window: params.window || null,
     page: params.page || params.url,
     scrollY: Number(params.scrollY) || 0,
     title: params.title ?? '',
@@ -97,11 +108,13 @@ export default function WebViewScreen() {
   const livePages = useSyncExternalStore(kept.pages.subscribe, kept.pages.all);
   const openedFor = useRef<ShownPage | null>(null);
   useLayoutEffect(() => {
-    if (!shown.of) return;
-    kept.pages.open(shown.of.hostId, shown.of.owner, shown.url, { page: shown.page, scrollY: shown.scrollY });
+    const key = keyOf(shown);
+    if (!key) return;
+    kept.pages.open(key, { page: shown.page, scrollY: shown.scrollY });
     openedFor.current = shown;
   }, [kept, shown]);
-  const page = shown.of ? findLivePage(livePages, shown.of.hostId, shown.of.owner, shown.url) : null;
+  const shownKey = keyOf(shown);
+  const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
   const { title, failure } = useLivePageState(view);
 
@@ -112,7 +125,16 @@ export default function WebViewScreen() {
   useEffect(() => {
     if (!attach || !page || !view) return;
     let told = view.where();
-    const mine = attach.showTab({ url: page.url, ...told });
+    const mine = attach.showTab({ url: page.url, ...(page.window === null ? {} : { window: page.window }), ...told });
+    // A Phone Tab is kept on disk, with where it was left, until Close Page
+    // (ADR 0056). A page released since, which Close Page does, is not kept.
+    const keep = (where: typeof told) => {
+      if (page.window === null || !kept.pages.all().includes(page)) return;
+      deviceHostStore().rememberPhoneTab({
+        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, at: new Date().toISOString(),
+      }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
+    };
+    keep(told);
     const stop = view.subscribe(() => {
       const where = view.where();
       if (where.page === told.page && where.scrollY === told.scrollY) return;
@@ -121,6 +143,7 @@ export default function WebViewScreen() {
     });
     return () => {
       stop();
+      keep(view.where());
       if (leaving.current) {
         attach.leaveTab(mine);
       } else {
@@ -128,7 +151,7 @@ export default function WebViewScreen() {
         say('Back: to the Host Screen, and the Live Page waits');
       }
     };
-  }, [attach, page, view]);
+  }, [attach, page, view, kept]);
 
   // The page sits right over the Host Screen, in the Terminal Screen's place,
   // so Back and the swipe from the edge are the stack's own and go to the Host
@@ -149,19 +172,26 @@ export default function WebViewScreen() {
     if (!page || !leave()) return;
     say(`Close Page: releasing ${page.url}`);
     kept.pages.close(page.id);
+    if (page.window !== null) {
+      deviceHostStore().forgetPhoneTab({ hostId: page.hostId, owner: page.owner, window: page.window, url: page.url })
+        .catch((error: unknown) => say(`could not forget the Phone Tab ${page.url}: ${describeError(error)}`));
+    }
   }, [page, leave, kept]);
 
   // A page released under this screen, as when its Topic closed on the Mac,
   // has nothing to show: the Terminal Screen takes its place. The store is
   // read here and not the render's `page`, which a render opened no page for.
   useEffect(() => {
-    const { of } = shown;
-    if (of && openedFor.current === shown && !kept.pages.find(of.hostId, of.owner, shown.url)) leave();
+    const key = keyOf(shown);
+    if (key && openedFor.current === shown && !kept.pages.find(key)) leave();
   }, [kept, livePages, shown, leave]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
-  const showTab = useCallback((tab: BrowserTab) => {
-    setShown({ url: tab.url, page: tab.url, scrollY: 0, title: tab.title, of: ownerOf(attach) });
+  const showTab = useCallback(({ tab, phone }: WindowPage) => {
+    setShown({
+      url: tab.url, window: phone?.window ?? null, page: phone?.page ?? tab.url, scrollY: phone?.scrollY ?? 0,
+      title: tab.title, of: ownerOf(attach),
+    });
   }, [attach]);
   /**
    * A pick in the Title Sheet. A Topic or Session whose Place has a Tab shows that
@@ -189,7 +219,7 @@ export default function WebViewScreen() {
   const gripActions: GripActionRuns = {
     ...NO_GRIP_ACTIONS,
     'go-to': hostId
-      ? () => { requestGoTo(hostId, { kind: 'page', tab: { url: shown.url, page: shown.page, scrollY: shown.scrollY } }); goHost(); }
+      ? () => { requestGoTo(hostId, { kind: 'page', tab: { url: shown.url, page: shown.page, scrollY: shown.scrollY, ...(shown.window ? { window: shown.window } : {}) } }); goHost(); }
       : undefined,
     'title-sheet': chooser.openTitleSheet,
     'host-screen': goHost,
@@ -199,6 +229,7 @@ export default function WebViewScreen() {
   // Window, the Host must still list the Tab. A Tab closed on the Mac sends the
   // user to the Pane, and the Place forgets it. A read that fails says nothing,
   // and the page stays.
+  const pushed = chooser.pushed;
   const restored = params.restored === '1';
   const tabToRestore = state?.tabToRestore ?? null;
   useEffect(() => {
@@ -207,8 +238,10 @@ export default function WebViewScreen() {
     if (!wanted || wanted.tab.url !== shown.url) return;
     const window = attach.state().topology.activeWindow?.id;
     void (async () => {
-      const read = window ? await readBrowserTabs(hostId, window) : { kind: 'failed' as const, error: 'no active Window' };
-      const restore = tabRestoreOf(read, wanted.tab.url);
+      const pushedTabs = window ? pushedReachableTabs(pushed, window) : null;
+      const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
+        : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
+      const restore = tabRestoreOf(read, wanted.tab);
       if (restore.kind === 'gone') {
         say(`the Place's Tab ${wanted.tab.url} is no longer listed; going to the Pane`);
         if (leave() && page) kept.pages.close(page.id);
@@ -216,7 +249,7 @@ export default function WebViewScreen() {
         say(`the Tabs of ${window} did not read (${restore.unread}); keeping ${wanted.tab.url}`);
       }
     })();
-  }, [restored, attach, tabToRestore, focused, hostId, shown.url, leave, page, kept]);
+  }, [restored, attach, tabToRestore, focused, hostId, shown.url, leave, page, kept, pushed]);
 
   // A new Attach, or a Topic that the Attach went to from elsewhere, is
   // somewhere else: the Terminal Screen shows it. A Topic picked in this

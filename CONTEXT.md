@@ -677,7 +677,10 @@ ghostty leaves in the view with a pointer to the freed renderer, a crash on
 the way back from a screen pushed over the Terminal Screen; and two promises
 about its own readiness — nothing written to it is lost, and every
 surface it builds underneath reports its grid — without which a Pane could be
-left blank with no way to notice (see ADR 0009). Each hunk says why in place.
+left blank with no way to notice (see ADR 0009); and the link under a point,
+asked with `linkAt` and answered with the URL or null, without a byte written
+to the Pane, and the tap that ends on a link, which it takes before a tap can
+raise the keyboard (see ADR 0055). Each hunk says why in place.
 
 It reports its grid in whole cells, and the Pane it is given is not a whole
 number of them — so there is a strip left over, which ghostty keeps at the
@@ -701,7 +704,8 @@ is lost. Copy gives the text as it was typed: rows that tmux wrapped are
 joined, and the spaces at the end of a row are dropped. A long press where
 there is no text selects nothing and offers Paste. In a Pane whose program
 listens for the mouse, the long press starts a Selection and sends no click.
-See ADR 0014.
+A tap on a link, with no Selection open, does not start or end one: it opens a
+Phone Tab. See ADR 0014.
 _Avoid_: copy mode (that is tmux's, and is not used), highlight, mark
 
 **Selection Layer**:
@@ -880,9 +884,12 @@ Sheet does. Its title is the Topic the Attach holds, or the attached Session
 when it holds none. Each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
-and the Browser Tabs of each Window under that Window. The drawer reads the
-Tabs of every Window it lists each time it opens, and shows each Window's
-Tabs as they arrive. A lit row has the accent as its fill, as a lit tile
+and the pages of each Window under that Window: first the pages open on the phone,
+marked 📱, then the Mac's other Browser Tabs (ADR 0056). The Host Server pushes the
+Tabs of each Window with the Window, so the drawer shows them in its first
+frame and shows a Tab that the Mac opens while the drawer is open. Only for a Host CLI that does not push them
+does the drawer read the Tabs of every Window it lists each time it opens,
+and show each Window's Tabs as they arrive (ADR 0050). A lit row has the accent as its fill, as a lit tile
 has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
 Pane, or the Window when the Panes are not listed. One row at most has it,
@@ -921,8 +928,8 @@ decided after use. See ADR 0036.
 _Avoid_: switcher overlay, quick switcher, sidebar
 
 **Destination**:
-One place the Edge Drawer goes to: a Pane, a Window, a Session or a Browser
-Tab.
+One place the Edge Drawer goes to: a Pane, a Window, a Session or a page of a
+Window, which is a Phone Tab or a Browser Tab.
 _Avoid_: target, location
 
 **Lift Lane**:
@@ -975,7 +982,10 @@ The current Session uses its live Topology. While the Terminal Screen or the
 Web View shows the Topic, its Host Server pushes the Topic's detail, and the
 chooser draws each push. A Topic that is gone, or a failed push, keeps the
 last answer, says why and offers Retry. A Window pick switches Session when needed and selects that
-Window. Browser Tabs for the current Window appear below these rows.
+Window. The pages of the current Window appear below these rows: the pages open
+on the phone first, marked "on this phone", then the Mac's other Browser Tabs.
+A URL that is both a Phone Tab and a Browser Tab of the Window is one row, the
+phone's, marked "also on the Mac" (ADR 0056).
 
 Topics shows the Host's Topics with the Bench open. A live Topic opens its
 chosen Session in the current Attach. A Dormant Topic offers the wake choice.
@@ -1017,12 +1027,28 @@ swipe from the edge shows the Host Screen under it. A Window pick in the Title
 Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab
 hide the page and do not end it. **Close Page** ends it: the Terminal Screen
-takes its place, and the Tab opened again loads a new page.
+takes its place, and the Tab opened again loads a new page. A tap on a link
+in a Pane opens its page here too, as a Phone Tab (see ADR 0055).
 _Avoid_: browser (that is the Host's), in-app browser, preview
 
+**Phone Tab**:
+A page that the phone opened from a tap on a link in a Pane, kept by the phone
+for that Pane's Window. The Host does not know it, so the Host's Tabs never
+close it. Only an http or https link opens one. The same link tapped again in
+the same Window shows the page as it was left. Its Live Page key has the id of
+the Window. The phone stores it on disk, so it stays after an app restart:
+its Host, owner, Window id, URL, last page and scroll. Close Page, a complete
+Listing that no longer has its Window, and deleting the Host end it. The Edge
+Drawer and the Title Sheet list it under its Window before the Mac's Browser
+Tabs. When the Window has a Browser Tab with its URL, the row is the Phone Tab,
+marked "also on the Mac", and that Tab has no row of its own. See ADR 0055 and
+ADR 0056.
+_Avoid_: local tab, phone page, link (for the record)
+
 **Live Page**:
-The page that the phone loaded for one Browser Tab of one Topic, or of one
-Session with no Topic, on one Host. It stays loaded while the Web View does
+The page that the phone loaded for one Browser Tab, or one Phone Tab, of one
+Topic, or of one Session with no Topic, on one Host. A Phone Tab is also of
+one Window: the same link in two Windows is two Live Pages. It stays loaded while the Web View does
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
@@ -1030,7 +1056,10 @@ in another. Only these release it: Close Page, a Tab that the Host lists no
 more when a Place opens it, a Listing that no longer has its Topic (the Topic
 was settled or forgotten) or its Session, and deleting the Host. A Disconnect
 keeps it. Live Pages do not survive an app restart: the Place then loads the
-page again at its address and scroll. See ADR 0033.
+page again at its address and scroll. A Phone Tab does survive it, as a record,
+and a tap on its row loads the page. A Browser Tab that has a Live Page is
+listed with the pages open on the phone, and goes back among the Mac's other
+Tabs after Close Page. See ADR 0033 and ADR 0056.
 _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:
