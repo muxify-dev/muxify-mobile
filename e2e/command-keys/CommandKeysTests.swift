@@ -171,6 +171,9 @@ final class CommandKeysTests: XCTestCase {
     // ⌘, is Open Settings everywhere, so the recorder only gets it if the
     // Keyboard Shortcuts step aside while it listens.
     app.typeKey(",", modifierFlags: .command)
+    // The note is in the list's footer, below the screen since the list got the
+    // Chat View row (9393ed1), and the Form makes no row that is off screen.
+    app.swipeUp()
     XCTAssert(
       app.staticTexts["⌘, is Open Settings."].waitForExistence(timeout: 10),
       "the recorder did not get ⌘,"

@@ -19,6 +19,8 @@ is "visible" "label=\"Session e2e-reconnect\""
 press "label=\"Session e2e-reconnect\""
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
+# A press on Options while the push onto the Terminal still moves opens no menu.
+wait stable 500 10000
 press "label=\"Options\""
 wait "role=button label=\"Disconnect\"" 8000
 # The menu is two pages on an iPhone 17, and Disconnect is below its glass,
