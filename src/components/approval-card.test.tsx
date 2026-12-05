@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, Text, TextInput } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { useApprovalAnswers } from '@/chat/answer';
@@ -70,7 +70,8 @@ const update = (approvals: Approval[]) => act(async () => { renderer.update(<Scr
 const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type !== 'string' && typeof node.props.onPress === 'function' && node.props.accessibilityLabel !== undefined);
 const has = (id: string) => renderer.root.findAll((node) => node.props.testID === id).length > 0;
 const press = (id: string) => act(async () => { byTestID(id)[0]!.props.onPress(); });
-const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
+// The chat draws its words in a read-only TextInput, so a reader can select them in place.
+const texts = () => renderer.root.findAll((node) => node.type === Text || node.type === TextInput).map((node) => [node.props.children].flat().join(''));
 /** Whether the control with the test id shows the pending spinner. */
 const spins = (id: string) => byTestID(id)[0]!.findAll((node) => node.props.testID === 'approval-pending').length > 0;
 const sheet = () => renderer.root.findByType(AnswerTextSheet);

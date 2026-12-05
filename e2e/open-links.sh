@@ -32,6 +32,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -59,7 +61,7 @@ attach() {
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
-  sleep 2
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
 # The Pane's lines, without the empty ones under the prompt.
@@ -67,8 +69,10 @@ pane() { on_host "tmux capture-pane -p -t '$PANE'" | grep -v '^[[:space:]]*$'; }
 # A Pane with only this command's output in it, from its first row down.
 show() {
   on_host "tmux send-keys -t '$PANE' C-c; tmux send-keys -t '$PANE' C-u; tmux send-keys -t '$PANE' \"clear; $1\" Enter"
-  sleep 1.5
+  wait_until 5 "the Pane ran: $1" shown || fail "the Pane never ran: $1"
 }
+# The typed line is gone once \`clear\` ran, and the command's output or the prompt is there.
+shown() { local now; now=$(pane); [ -n "$now" ] && ! grep -q 'clear; ' <<<"$now"; }
 
 # One fact about the screen from the accessibility tree. See each caller.
 tree() { agent-device snapshot --json 2>/dev/null | WANT="${2:-}" python3 -c "$1"; }
@@ -84,6 +88,7 @@ for n in json.load(sys.stdin)['data']['nodes']:
 }
 
 # The software keyboard is up when its return key is on screen. See key-row.sh.
+keyboard_down() { ! keyboard_up; }
 keyboard_up() {
   [ -n "$(tree "
 import json, sys
@@ -127,15 +132,17 @@ load_id() {
 # The Web View's Title Sheet, and the Window in it: the Terminal Screen again,
 # with the page left as it was.
 back_to_pane() {
-  sleep 1.5
+  # A press while the page still comes in can be lost, and so can one on a sheet that still moves.
+  agent-device wait stable 500 10000 >/dev/null 2>&1
   agent-device press 'id="web-view-title"' >/dev/null 2>&1
   agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Web View's Title Sheet never opened"
-  sleep 1
+  agent-device wait stable 500 10000 >/dev/null 2>&1
   agent-device press "role=button label=\"$WINDOW_NAME\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
-  sleep 2
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
+clicked() { [ "$(pane | grep -c '\[<0;')" -ge 1 ]; }
 requests() { grep -c "GET /$1 " "$ROOT/www.log" 2>/dev/null || true; }
 
 echo "0/5  pages at 127.0.0.1, and a Pane with links in it"
@@ -154,10 +161,7 @@ HTML
 done
 python3 -u -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/www" >"$ROOT/www.log" 2>&1 &
 SERVER=$!
-for _ in $(seq 50); do
-  curl -s -o /dev/null "http://127.0.0.1:$PORT/a.html" && break
-  sleep 0.1
-done
+wait_until 5 "the page server answers" curl -s -o /dev/null "http://127.0.0.1:$PORT/a.html" || fail "the page server never answered"
 : >"$ROOT/www.log"
 BASE="http://127.0.0.1:$PORT"
 # Row 0 is an OSC 8 link, row 1 a plain URL, row 2 a file link, row 3 text.
@@ -206,23 +210,19 @@ echo "     $LOAD_A, one request"
 echo "3/5  a tap on a file link and on plain text do what they did"
 keyboard_up && fail "the keyboard is up before the tap on plain text"
 tap 3 3
-sleep 2
+wait_until 5 "the keyboard is up" keyboard_up || fail "a tap on plain text did not raise the keyboard"
 agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && fail "plain text opened the Web View"
-keyboard_up || fail "a tap on plain text did not raise the keyboard"
 # With the keyboard up, a tap on a file link is a tap as ever: it takes it down.
 tap 8 2
-sleep 2
+wait_until 5 "the keyboard is down" keyboard_down || fail "a tap on a file link did not take the keyboard down, as a tap does"
 agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && fail "a file link opened the Web View"
-keyboard_up && fail "a tap on a file link did not take the keyboard down, as a tap does"
 echo "     plain text raised the keyboard, the file link took it down, and no page opened"
 
 echo "4/5  a program that listens for the mouse: a tap on a link opens the page and sends no click"
 # \`cat -v\` echoes the SGR of every mouse event it is sent. See regressions.sh.
 show "printf '\\\\033[?1000h\\\\033[?1006h'; sh $ROOT/links.sh; echo $WRAPPED_URL; cat -v"
-sleep 1
 on_host "tmux send-keys -t '$PANE' 'x'"
-sleep 2
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 || fail "no mouse layer over the Pane"
+agent-device wait 'id="mouse-layer"' 10000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
 tap 3 0
 page_on_top "link-a-marker" "a tap on the link in a mouse Pane did not open its page"
 back_to_pane
@@ -238,8 +238,7 @@ back_to_pane
 grep -q "GET /wrapped.html?pad=$PAD " "$ROOT/www.log" || fail "the wrapped URL did not open whole: $(grep wrapped "$ROOT/www.log")"
 [ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from a tap on a wrapped URL: $(pane)"
 tap 15 9
-sleep 2
-[ "$(pane | grep -c '\[<0;')" -ge 1 ] || fail "a tap beside the link sent no click: $(pane)"
+wait_until 5 "a click in the Pane" clicked || fail "a tap beside the link sent no click: $(pane)"
 echo "     the pages opened with no click, and a tap beside the link clicked"
 
 echo "5/5  a link in the Scrollback opens its page"
@@ -249,7 +248,7 @@ on_host "tmux clear-history -t '$PANE'"
 show "echo $BASE/scrolled.html; seq 1 $((ROWS * 2))"
 to_top() {
   for _ in $(seq 8); do agent-device swipe 200 140 200 440 >/dev/null 2>&1; done
-  sleep 1
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 # A tap that is not on a link takes a scrolled Pane back to the bottom, so each
 # try starts from the top of the Scrollback again.

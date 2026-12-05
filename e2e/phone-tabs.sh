@@ -32,6 +32,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -56,7 +58,7 @@ attach() {
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
-  sleep 2
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
 # One fact about the screen from the accessibility tree.
@@ -74,17 +76,18 @@ for n in sorted((n for n in nodes if (n.get('label') or '').startswith('Tab ')),
 }
 
 open_sheet() {
-  # A press within about a second of a push or a pop can be lost.
-  sleep 1.5
+  # A press while a push or a pop still moves can be lost.
+  agent-device wait stable 500 10000 >/dev/null 2>&1
   agent-device press "id=\"$1\"" >/dev/null 2>&1
   agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened from $1"
   # A press on a sheet that still moves lands nowhere.
-  sleep 1
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
 close_sheet() {
   agent-device press 'role=button label="Close Choose"' >/dev/null 2>&1
-  sleep 1.5
+  agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
+  agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
 page_on_top() {
@@ -94,17 +97,13 @@ page_on_top() {
 
 # What the sheet lists must be this, in this order.
 expect_rows() {
-  local want="$1" why="$2" got
-  for _ in $(seq 10); do
-    got=$(tab_rows)
-    [ "$got" = "$want" ] && return 0
-    sleep 1
-  done
-  fail "$why. Wanted:
-$want
+  wait_until 25 "the sheet's rows" rows_are "$1" || fail "$2. Wanted:
+$1
 Got:
-$got"
+$(tab_rows)"
 }
+# Prints the rows when they differ, so wait_until can show them.
+rows_are() { local got; got=$(tab_rows); [ "$got" = "$1" ] || { echo "$got"; return 1; }; }
 
 echo "0/5  pages at this Mac's Tailscale address, two Mac Tabs and a Pane with a link"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
@@ -118,10 +117,7 @@ for name in a mac; do
 done
 python3 -u -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >"$ROOT/www.log" 2>&1 &
 SERVER=$!
-for _ in $(seq 50); do
-  curl -s -o /dev/null "$BASE/a.html" && break
-  sleep 0.1
-done
+wait_until 5 "the page server answers" curl -s -o /dev/null "$BASE/a.html" || fail "the page server never answered"
 LINK="$BASE/a.html"
 MAC_TAB="$BASE/mac.html"
 OTHER_TAB=https://example.com/
