@@ -32,14 +32,17 @@ describe('the pinned conversation frames', () => {
   it('reads a command, its output and a notice with its usage', () => {
     const items = frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
     const entryAt = (index: number) => items.find((item) => item.kind === 'entry' && item.entry.index === index && item.entry.turn === 2);
-    expect(entryAt(1)).toMatchObject({ entry: { role: 'command', text: '/compact keep the parser notes', notice: null } });
-    expect(entryAt(2)).toMatchObject({ entry: { role: 'command_output', text: 'Compacted' } });
-    expect(entryAt(3)).toMatchObject({
+    expect(entryAt(5)).toMatchObject({ entry: { role: 'command', text: '/cost', notice: null } });
+    expect(entryAt(6)).toMatchObject({ entry: { role: 'command_output', text: 'Total cost: $0.42' } });
+    expect(entryAt(7)).toMatchObject({
       entry: {
         role: 'notice',
         text: 'Parse is called from 3 files.',
         notice: { status: 'completed', summary: 'Agent "Find callers of Parse" completed', toolUses: 33, durationMs: 555586 },
       },
+    });
+    expect(entryAt(8)).toMatchObject({
+      entry: { role: 'notice', text: '', notice: { status: null, summary: 'Background command "make verify" failed (exit code 2)', toolUses: null, durationMs: null } },
     });
   });
 

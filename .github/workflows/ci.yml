@@ -28,6 +28,7 @@ jobs:
       - run: pnpm test --ci
       - run: pnpm lint
       - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
+      - run: bash scripts/sync-protocol-fixtures.sh --check
 
   tailnet:
     runs-on: ubuntu-latest
