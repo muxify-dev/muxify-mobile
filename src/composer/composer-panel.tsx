@@ -73,8 +73,9 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   /** The user put the keyboard up in the docked field or took it down. Not said while a picker or a preview of this panel covers the field. */
   onKeyboardUser?(up: boolean): void;
   /**
-   * The field is free again after a Send, a picker or a preview took the keyboard from it. The panel never moves
-   * the keyboard itself: the screen asks its keyboard rule again, and the rule focuses the field only if it wants it.
+   * The field can take the keyboard: it is on screen for the first time, or it is free again after a Send, a picker
+   * or a preview took the keyboard from it. The panel never moves the keyboard itself: the screen asks its keyboard
+   * rule again, and the rule focuses the field only if it wants it.
    */
   onWantsFocusAgain?(): void;
 }) {
@@ -94,6 +95,8 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
     draft.attachments.every((item) => item.phase === 'ready');
 
   // The field is out of reach while it takes no edit or a picker or preview covers it, so the screen is asked again after.
+  // The native field exists only after the screen has mounted it, which comes after the effects of this render.
+  const fieldShown = useRef(false);
   const covered = locked || picking || !!preview;
   const wasCovered = useRef(covered);
   useEffect(() => {
@@ -180,6 +183,11 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
     <ComposerInput
       ref={inputRef}
       style={docked ? [styles.dockedInput, { height: inputHeight }] : styles.input}
+      onLayout={() => {
+        if (fieldShown.current) return;
+        fieldShown.current = true;
+        onWantsFocusAgain?.();
+      }}
       value={{ text: draft.text, eventCount }}
       editable={!locked}
       dark={appearance === 'dark'}

@@ -7,8 +7,9 @@
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
 #     ios-sim run iphone -- bash e2e/chat-composer-focus.sh
 #
-# Topic Ship has Pane A with a fake Agent, which opens in the Chat View. A new
-# Attach has the Keyboard Intent down.
+# Topic Ship has Pane A with a fake Agent and a conversation, which opens in the Chat View, and so
+# does Topic Fresh, with a fake Agent and no conversation. A Session opens with the Keyboard Intent
+# open: the Agent's first answer settles it, down for a conversation to read and up for a new Agent.
 #
 #   1  the Chat View opens with no keyboard
 #   2  a tap on the docked Composer raises the keyboard
@@ -17,6 +18,8 @@
 #   4  the Keyboard item of Options takes the keyboard down, and a switch to the
 #      Terminal View and back does not bring it back
 #   5  a tap on the Composer raises it again, and the Terminal View keeps it
+#   6  Topic Fresh has a new Agent with an empty conversation: opening it puts
+#      the keyboard in the Composer, which a Session with a conversation (1) does not
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -79,6 +82,7 @@ json.dump(settings, open(path, "w"))
 PY
 
 seed_ship || fail "could not seed Ship"
+seed_fresh || fail "could not seed Fresh"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 show 'label="Host Dev Host"' 25000 || fail "no Dev Host"
@@ -139,6 +143,17 @@ show 'role="text-view" editable=true' || fail "no Terminal View"
 # absence: the keyboard must not drop on the switch
 sleep 2
 exists "$KEYBOARD" || fail "the Terminal View lost the keyboard after the second tap"
+
+echo "== 6  a new Agent with an empty conversation opens with the keyboard in the Composer"
+# The Intent is down for Ship's conversation (1) and up for Fresh's empty one, whatever the Intent was before:
+# a Session that the user opens settles its own.
+agent-device back "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+show 'label="Topic Fresh"' 15000 || fail "no way back to the Host Screen"
+press 'label="Topic Fresh"'
+show 'id="composer-input"' 20000 || fail "Fresh has no docked Composer"
+show "$KEYBOARD" 15000 || fail "a new Agent with an empty conversation opened with no keyboard"
+agent-device type "new" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+wait_until 10 "the typed text in the Composer" draft_has new || fail "the Composer did not have the cursor in the new Agent's Chat View"
 
 echo "ok"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1

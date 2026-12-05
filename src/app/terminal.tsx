@@ -698,13 +698,16 @@ export default function TerminalScreen() {
   useEffect(() => {
     if (targetKind === 'elsewhere') {
       // The Composer that Options opens is the screen's own input: the plan leaves it alone, so it is moved here.
-      if (optionsComposer) void (optionsKeyboardUp ? composerInput.current?.focus() : composerInput.current?.blur());
+      if (optionsComposer) void (optionsKeyboardUp ? composerInput.current?.focus() : composerInput.current?.blur())?.catch(() => {});
       return;
     }
     if (targetKind === 'composer') {
       for (const surface of surfaces.current.values()) surface.blur();
       say(`keyboard: docked Composer${composerInput.current ? '' : ' (no field yet)'}`);
-      void composerInput.current?.focus().then((taken) => say(`keyboard: docked Composer took it: ${taken}`));
+      composerInput.current?.focus().then(
+        (taken) => say(`keyboard: docked Composer took it: ${taken}`),
+        () => say('keyboard: docked Composer is not mounted yet, its layout asks again'),
+      );
       return;
     }
     if (targetPaneId !== null) {
@@ -716,7 +719,9 @@ export default function TerminalScreen() {
     }
     say('keyboard: blur');
     for (const surface of surfaces.current.values()) surface.blur();
-  }, [targetKind, targetPaneId, hasActiveSlot, activePaneId, optionsComposer, optionsKeyboardUp, keyboardAsked]);
+    // The docked Composer too: a keyboard that nobody wants is down, whichever field had it.
+    if (chatShown) void composerInput.current?.blur().catch(() => {});
+  }, [chatShown, targetKind, targetPaneId, hasActiveSlot, activePaneId, optionsComposer, optionsKeyboardUp, keyboardAsked]);
   // Unread on visit: the Chat View shows the active Pane alone.
   useEffect(() => {
     attach?.chatViewShown(chatShown);

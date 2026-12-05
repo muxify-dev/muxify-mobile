@@ -114,6 +114,17 @@ it('never takes the keyboard by itself, docked or opened from Options', async ()
   expect(mockFocus).not.toHaveBeenCalled();
 });
 
+it('asks the screen for the keyboard once its field is on screen, and not again when the field changes size', async () => {
+  const onWantsFocusAgain = jest.fn();
+  await mount(panel({ docked: true, onWantsFocusAgain }));
+  expect(onWantsFocusAgain).not.toHaveBeenCalled();
+
+  await act(async () => { field().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 38 } } }); });
+  await act(async () => { field().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 76 } } }); });
+  expect(onWantsFocusAgain).toHaveBeenCalledTimes(1);
+  expect(mockFocus).not.toHaveBeenCalled();
+});
+
 it('asks the screen for the keyboard again after a Send, and does not take it itself', async () => {
   composer.edit('%1', 'hello');
   const onWantsFocusAgain = jest.fn();

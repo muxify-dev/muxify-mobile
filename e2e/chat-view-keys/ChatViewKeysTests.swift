@@ -59,6 +59,28 @@ final class ChatViewKeysTests: XCTestCase {
                    "the keys did not reach the docked Composer: \(String(describing: composer.value))")
   }
 
+  /// The first key of a hardware keyboard comes before any field has the keys. The app holds it and types
+  /// it into the Composer that takes the keys, so no key is lost, and the order is kept.
+  func testFirstKeyTypesIntoTheDockedComposer() throws {
+    app.launch()
+    let host = app.descendants(matching: .any)["Host Dev Host"]
+    XCTAssert(host.waitForExistence(timeout: 30), "no Dev Host on Home")
+    host.tap()
+    let ship = app.descendants(matching: .any)["Topic Ship"]
+    XCTAssert(ship.waitForExistence(timeout: 20), "no Topic Ship")
+    ship.tap()
+    XCTAssert(app.buttons["Terminal View"].waitForExistence(timeout: 30), "Ship did not open in the Chat View")
+    let composer = app.textViews["composer-input"]
+    XCTAssert(composer.waitForExistence(timeout: 10), "the Chat View has no docked Composer")
+
+    // Nothing has the keys: the first key, and the one right after it, go to the buffer.
+    for key in ["h", "i"] { app.typeKey(key, modifierFlags: []) }
+    let typed = NSPredicate(format: "value ==[c] 'hi'")
+    let wait = expectation(for: typed, evaluatedWith: composer)
+    XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 10), .completed,
+                   "the first keys were lost on the way to the docked Composer: \(String(describing: composer.value))")
+  }
+
   /// ↩ sends the Draft: the field empties and the text is a bubble in the chat.
   func testEnterSendsTheDraft() throws {
     let composer = openDockedComposer()
@@ -122,8 +144,7 @@ final class ChatViewKeysTests: XCTestCase {
     XCTAssert(app.buttons["Terminal View"].waitForExistence(timeout: 30), "Ship did not open in the Chat View")
     let composer = app.textViews["composer-input"]
     XCTAssert(composer.waitForExistence(timeout: 10), "the Chat View has no docked Composer")
-    composer.tap()
-    waitFor(composer, "hasKeyboardFocus == true", "the docked Composer did not take the keys")
+    // The keys that follow go to the Composer: the app holds the first one until the Composer takes the keys.
     return composer
   }
 
