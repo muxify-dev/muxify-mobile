@@ -1,5 +1,6 @@
 import './native-menus';
 
+import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import type { ReactTestInstance } from 'react-test-renderer';
 
@@ -313,10 +314,17 @@ export async function mountApp(options: MountOptions = {}) {
     /** The route on show, as `/hosts/abc`. */
     pathname: () => rendered.getPathname(),
     waitFor: waitForLabel,
+    /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
+    shows: (label: string) => targets(label).length > 0,
     /** Taps the one thing with the label: a row, a button, a menu item, a header button. */
     press: async (label: string) => {
       const target = await only(label);
       await act(async () => tap(target));
+      await settle();
+    },
+    /** Goes back one screen, as the header's back button or the edge swipe does. */
+    back: async () => {
+      await act(async () => router.back());
       await settle();
     },
     /** Types into the text field with the label, replacing what it held, as SwiftUI does. */
