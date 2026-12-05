@@ -103,10 +103,27 @@ internal final class PasteTextView: UITextView {
   override func becomeFirstResponder() -> Bool {
     let took = super.becomeFirstResponder()
     if took {
-      let replay: ([[String: Any]]) -> Void = { [weak self] keys in self?.typeHeldKeys(keys) }
+      // One turn of the run loop later: the keyboard learns the field's text from the keys typed after it is
+      // set up, and text put in while it sets up is not seen by its auto-capitalisation (the next key came out
+      // as a capital letter).
+      let replay: ([[String: Any]]) -> Void = { [weak self] keys in
+        DispatchQueue.main.async {
+          self?.typeHeldKeys(keys)
+          self?.relearnText()
+        }
+      }
       NotificationCenter.default.post(name: Notification.Name("dev.muxify.keyInputReady"), object: self, userInfo: ["replay": replay])
     }
     return took
+  }
+
+  /// The keyboard shifts the next letter at the start of a sentence, and it learns that the start has passed only
+  /// from the keys it handles itself. Replayed text did not go through it: a move of the caret makes it read the
+  /// field's text again, so the key after a replayed one is not a capital letter.
+  private func relearnText() {
+    let caret = selectedRange
+    selectedRange = NSRange(location: 0, length: 0)
+    selectedRange = caret
   }
 
   /// The held keys as this field would have typed them: text, ↩ (which sends, in the Chat View) and delete. A
