@@ -1,5 +1,6 @@
 import './native-menus';
 
+import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import type { ReactTestInstance } from 'react-test-renderer';
 
@@ -24,10 +25,18 @@ import { fakeHostServer, snapshotPush } from './fake-host-server';
  * Connections, Home's cold start) lives as long as the file's modules.
  */
 
-/** A native element: a host element with the name, whose sub-elements (`ContextMenu.Items`) are named the same way. */
+/**
+ * A native element: a host element with the name, whose sub-elements
+ * (`ContextMenu.Items`) are named the same way. Views in its props, as a
+ * Section's `header`, render before its children, as iOS shows them.
+ */
 function mockNativeElement(name: string): unknown {
   const React = jest.requireActual<typeof import('react')>('react');
-  const element = (props: object) => React.createElement(name, props);
+  const element = (props: { children?: unknown }) => {
+    const slots = Object.entries(props).filter(([key, value]) => key !== 'children' && React.isValidElement(value));
+    if (slots.length === 0) return React.createElement(name, props);
+    return React.createElement(name, props, ...slots.map(([key, value]) => React.cloneElement(value as React.ReactElement, { key: `slot:${key}` })), props.children as React.ReactNode);
+  };
   element.displayName = name;
   return new Proxy(element, {
     get: (target, key) => (typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(`${name}.${key}`) : Reflect.get(target, key)),
@@ -54,8 +63,13 @@ function mockModifiers(): object {
 
 jest.mock('expo', () => {
   // The app's own native modules (modules/*): calls do nothing, events never come.
-  const module = () => new Proxy({}, {
-    get: (_, key) => (key === 'then' ? undefined : key === 'addListener' ? () => ({ remove() {} }) : () => undefined),
+  // The Tailscale node answers that it is off, as on a phone never signed in.
+  const fakes: Record<string, object> = {
+    Tailnet: { status: async () => ({ state: 'Off', signedInBefore: false }) },
+  };
+  const module = (name: string) => new Proxy(fakes[name] ?? {}, {
+    get: (target, key) => (key in target ? Reflect.get(target, key)
+      : key === 'then' ? undefined : key === 'addListener' ? () => ({ remove() {} }) : () => undefined),
   });
   return {
     ...jest.requireActual('expo'),
@@ -246,6 +260,23 @@ function targets(label: string): Target[] {
   return found;
 }
 
+/**
+ * Runs what iOS runs when a drag drops the row with the label on the row with
+ * `onto`: the `onMove` of their list, with SwiftUI's offsets.
+ */
+function drop(label: string, onto: string): void {
+  const [from] = targets(label);
+  if (from?.kind !== 'node') throw new Error(`No row with the label "${label}".`);
+  let list: ReactTestInstance | null = from.node;
+  while (list && typeof list.props.onMove !== 'function') list = list.parent;
+  if (!list) throw new Error(`"${label}" is in no list that takes a drag.`);
+  const rows = list.children.filter((child): child is ReactTestInstance => typeof child !== 'string');
+  const index = (each: string) => rows.findIndex((row) => row.findAll((node) => labelsOf(node.props).includes(each)).length > 0);
+  const [source, target] = [index(label), index(onto)];
+  if (target < 0) throw new Error(`No row with the label "${onto}" in the list of "${label}".`);
+  list.props.onMove([source], target > source ? target + 1 : target);
+}
+
 /** Runs what a tap on the target runs. A menu's button only opens the menu, which the harness shows always. */
 function tap(target: Target): void {
   if (target.kind === 'header') {
@@ -313,10 +344,29 @@ export async function mountApp(options: MountOptions = {}) {
     /** The route on show, as `/hosts/abc`. */
     pathname: () => rendered.getPathname(),
     waitFor: waitForLabel,
+    /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
+    shows: (label: string) => targets(label).length > 0,
     /** Taps the one thing with the label: a row, a button, a menu item, a header button. */
     press: async (label: string) => {
       const target = await only(label);
       await act(async () => tap(target));
+      await settle();
+    },
+    /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
+    order: (labels: string[]) => {
+      const nodes = topScreen().findAll((node) => typeof node.type === 'string');
+      const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).includes(label));
+      return labels.filter((label) => at(label) >= 0).sort((a, b) => at(a) - at(b));
+    },
+    /** Drags the row with the label onto the row with `onto`, in a list that takes a drag. */
+    drag: async (label: string, onto: string) => {
+      await waitForLabel(label);
+      await act(async () => drop(label, onto));
+      await settle();
+    },
+    /** Goes back one screen, as the header's back button or the edge swipe does. */
+    back: async () => {
+      await act(async () => router.back());
       await settle();
     },
     /** Types into the text field with the label, replacing what it held, as SwiftUI does. */

@@ -9,9 +9,9 @@
  * It runs the Host CLI that `(cd ../muxify-shell && make host-cli)` builds, in
  * MUXIFY_HOST_CLI_DIR when set, as the link would over SSH: one exec channel,
  * here a child shell whose stdin, stdout and stderr are the channel's. It
- * checks the handshake, a `ping`, the snapshot subscription's first item, a
- * clean close, and the requests the phone sends: Host Writes, Go to, Browser
- * Tabs and Attachment uploads.
+ * checks the handshake, a `ping`, the snapshot subscription's first item and
+ * its push of a Topic made on the Host, a clean close, and the requests the
+ * phone sends: Host Writes, Go to, Browser Tabs and Attachment uploads.
  *
  * Every command runs against a Muxify of its own: its Topic records, its Config
  * and its tmux server live in a temp folder, which is removed afterwards
@@ -84,6 +84,24 @@ describe('the Host Server link against a real muxify server', () => {
     server.close();
     await expect(pending).rejects.toMatchObject({ code: 'unavailable' });
     expect(server.state()).toEqual({ kind: 'closed' });
+  }, 30_000);
+
+  it('pushes a Topic that `muxify topic new` makes on the Host to the open snapshot subscription', async () => {
+    const server = startServer();
+    await until(server, ['live']);
+    const items: unknown[] = [];
+    const subscription = server.subscribe({ snapshot: {} }, (item) => items.push(item));
+    subscription.catch(() => {});
+    const has = (label: string) => items.some((item) => JSON.stringify(item).includes(JSON.stringify(label)));
+    try {
+      await waitUntil(() => items.length > 0, 'the first snapshot');
+      expect(has('Made on the Host')).toBe(false);
+      expect((await runInShell(`${shellQuote(MUXIFY)} topic new 'Made on the Host' --json`)).exitCode).toBe(0);
+      await waitUntil(() => has('Made on the Host'), 'a push with the new Topic');
+    } finally {
+      subscription.cancel();
+      server.close();
+    }
   }, 30_000);
 
   it('takes every Host Write of the phone as MuxifyCore decodes it, once per Request id', async () => {
@@ -226,6 +244,13 @@ describe('the Host Server link against a real muxify server', () => {
     }
   }, 60_000);
 });
+
+/** Waits, up to 10 s, until `done` holds. */
+async function waitUntil(done: () => boolean, what: string) {
+  for (const deadline = Date.now() + 10_000; !done(); await new Promise((resolve) => setTimeout(resolve, 50))) {
+    if (Date.now() > deadline) throw new Error(`${what} did not come in 10 s.`);
+  }
+}
 
 /** Go to's rows and visits, and Add a Session's rows, on one live Host Server. */
 async function goToRows(server: HostServer, folder: string) {
