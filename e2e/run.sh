@@ -4,12 +4,14 @@
 #
 #   PASS   it passed
 #   FLAKY  it failed, then passed when it ran again: a timing or state bug to
-#          fix, not noise. The run does not fail on it, but it reports it.
-#   FAIL   it failed twice, or once in a run of named suites
+#          fix, not noise. It fails the run, unless a known-flake record at
+#          the suite excuses it (e2e/known_flakes.py).
+#   FAIL   it failed in every try
 #
-# Only a run of every suite runs a failed suite again. A run of named suites is
-# the loop of an edit: a second try there doubles the wait for a failure, and
-# hides a flaky suite that the run is meant to catch.
+# A run of every suite runs a failed suite once more. A run of named suites is
+# the loop of an edit: a second try there doubles the wait for a failure, so it
+# runs a suite again only when a known-flake record matches the failure. A
+# record gives the reruns it names, 1 or 2, in either run.
 #
 # Between suites, it puts the simulator back to a known state: no agent-device
 # session, no system alert, the app not running. A suite that fails half way
@@ -135,6 +137,11 @@ attempt() {  # $1 = suite, $2 = log file
   (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") >"$2" 2>&1
 }
 
+# One field of a known-flake record, as known_flakes.py prints it.
+field() {
+  python3 -I -c 'import json, sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$1" "$2"
+}
+
 failed=0
 results=()
 echo "run $RUN_ID: ${#selected[@]} suite(s), evidence in ${RUN_DIR#"$REPO"/}"
@@ -142,30 +149,44 @@ for suite in "${selected[@]}"; do
   name=${suite//:/-}
   start=$(date +%s)
   reset_simulator
+  record=
   if attempt "$suite" "$RUN_DIR/$name.log"; then
     verdict=PASS
   else
     keep_evidence "$RUN_DIR/$name.failure"
     verdict=FAIL
-    if [ "$retry" = yes ]; then
-      reset_simulator
-      if attempt "$suite" "$RUN_DIR/$name.rerun.log"; then
-        verdict=FLAKY
-      else
-        keep_evidence "$RUN_DIR/$name.rerun.failure"
-      fi
+    record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
+    if [ -n "$record" ]; then reruns=$(field "$record" reruns)
+    elif [ "$retry" = yes ]; then reruns=1
+    else reruns=0
     fi
+    for (( n = 1; n <= reruns; n++ )); do
+      log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
+      reset_simulator
+      if attempt "$suite" "$log"; then
+        verdict=FLAKY
+        break
+      fi
+      keep_evidence "${log%.log}.failure"
+    done
   fi
-  [ "$verdict" = FAIL ] && failed=1
+  excused=-
+  if [ "$verdict" = FLAKY ] && [ -n "$record" ]; then
+    excused=$(field "$record" where)
+  elif [ "$verdict" != PASS ]; then
+    failed=1
+  fi
   seconds=$(( $(date +%s) - start ))
-  printf '%-7s %-26s %5ss\n' "$verdict" "$suite" "$seconds" | tee -a "$RUN_DIR/summary.txt"
-  results+=("$suite $verdict $seconds")
+  printf '%-7s %-26s %5ss%s\n' "$verdict" "$suite" "$seconds" "$([ "$excused" = - ] || echo "  excused by $excused")" | tee -a "$RUN_DIR/summary.txt"
+  [ "$excused" = - ] || echo "        set its seen to: $(date +%Y-%m-%d) run $RUN_ID"
+  results+=("$suite $verdict $seconds $excused")
 done
 reset_simulator
 
 printf '%s\n' "${results[@]}" | python3 -I -c '
 import json, sys
-print(json.dumps([dict(zip(("suite", "verdict", "seconds"), line.split())) for line in sys.stdin], indent=1))' >"$RUN_DIR/results.json"
+rows = [dict(zip(("suite", "verdict", "seconds", "known_flake"), line.split())) for line in sys.stdin]
+print(json.dumps([dict(row, known_flake=None if row["known_flake"] == "-" else row["known_flake"]) for row in rows], indent=1))' >"$RUN_DIR/results.json"
 
 # Stop the tmux servers a suite left in this run's folder, and only those.
 for socket in "$TMUX_TMPDIR"/tmux-*/*; do
@@ -173,6 +194,6 @@ for socket in "$TMUX_TMPDIR"/tmux-*/*; do
 done
 rm -rf "$TMUX_TMPDIR"
 
-grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix (e2e/README.md)."
+grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix. One with no known-flake record fails the run (e2e/README.md)."
 [ "$failed" = 1 ] && echo "Run the failed suites again: ios-sim run iphone -- bash e2e/run.sh --failed"
 exit $failed
