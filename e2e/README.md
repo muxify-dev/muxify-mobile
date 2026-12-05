@@ -46,6 +46,16 @@ row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
 
 ## Rules for a suite
 
+- **Each suite proves one entry of `e2e/catalogue.json`,** with a line
+  `# e2e: <kind>:<name>` (`// e2e:` in a `.ts`). An entry is what only the
+  running app can show: a seam with another program, a journey, a gesture,
+  drawing, keyboard focus or a speed limit. A behaviour that Jest can see gets
+  a Jest test, not a suite. A new behaviour of an entry extends its suite. A
+  new suite raises `checks` in `e2e/budget.json` in the same change, so the
+  reviewer sees it. `pnpm lint` runs `e2e/budget.py`, which fails a suite with
+  no entry, an entry over its limit, and a count that differs from the budget.
+  The suites that came before the catalogue are in the budget's `backlog`, and
+  it only goes down.
 - **Wait for what you assert, never for a fixed time.** Use
   `agent-device wait <selector>` or `wait_until` from `e2e/wait.sh`. A
   fixed `sleep` (or `wait <ms>` in an `.ad`) is only for proving that something

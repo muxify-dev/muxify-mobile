@@ -40,7 +40,7 @@ Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run lo
 
 ## Drive
 
-Each feature file in `features/` names its suites, the source files that they guard, and how a suite drives the feature. Start from `features/README.md`. In a new suite, follow "Rules for a suite" in `e2e/README.md`: run through `e2e/sandbox.sh`, wait with `agent-device wait` or `wait_until` from `e2e/wait.sh`, and press by role and label. `bash e2e/run.sh --list` gives the suite names.
+Each feature file in `features/` names its suites, the source files that they guard, and how a suite drives the feature. Start from `features/README.md`. In a new suite, follow "Rules for a suite" in `e2e/README.md`: name its entry of `e2e/catalogue.json`, run through `e2e/sandbox.sh`, wait with `agent-device wait` or `wait_until` from `e2e/wait.sh`, and press by role and label. `bash e2e/run.sh --list` gives the suite names.
 
 ## Evidence
 
