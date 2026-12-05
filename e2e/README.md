@@ -47,6 +47,15 @@ hides a flaky suite, so it runs a suite again only when a known-flake record
 matches the failure. To run the failed suites of the last run again, run
 `ios-sim run iphone -- bash e2e/run.sh --failed`.
 
+**A suite has a time limit.** A suite that passes, but takes longer than its
+limit in `e2e/timing.json`, gets a SLOW line: a warning, and the run does not
+fail. A suite that became slow is a regression in the app or in the suite. The
+limit is 1.5 times the median of the suite's passes. When the 1-minute load at
+the suite's start or end is above the CPU count, the run does not judge its
+time. When a suite becomes slower on purpose, run
+`python3 -I e2e/timing.py update` after a run and commit the new limit with
+the change. `e2e/timing.py` has the details.
+
 **A known-flake record is a debt, not a permission.** When you cannot fix a
 flake yet, write its record at the suite, in comment lines:
 `# known-flake symptom:` (a regex of the failed try's output), `cause:`,
