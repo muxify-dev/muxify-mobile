@@ -31,13 +31,23 @@ missing; they do not skip.
 | Verdict | Meaning |
 |---|---|
 | PASS | It passed. |
-| FLAKY | It failed, then passed when it ran again. The run does not fail on it. |
-| FAIL | It failed two times. In a run of named suites, it failed one time. |
+| FLAKY | It failed, then passed when it ran again. It fails the run, unless a known-flake record at the suite excuses it. |
+| FAIL | It failed in every try. |
 
-Only a run of every suite runs a failed suite again. A run of named suites is
+A run of every suite runs a failed suite once more. A run of named suites is
 the loop of an edit: there, a second try doubles the wait for a failure and
-hides a flaky suite. To run the failed suites of the last run again, run
+hides a flaky suite, so it runs a suite again only when a known-flake record
+matches the failure. To run the failed suites of the last run again, run
 `ios-sim run iphone -- bash e2e/run.sh --failed`.
+
+**A known-flake record is a debt, not a permission.** When you cannot fix a
+flake yet, write its record at the suite, in comment lines:
+`# known-flake symptom:` (a regex of the failed try's output), `cause:`,
+`certainty:` (known, likely or guess), `remedy:`, `reruns:` (1 or 2) and
+`seen:` (the date and the run). A record in `e2e/sandbox.sh`, `e2e/wait.sh` or
+`e2e/lib/` applies to every suite. `e2e/known_flakes.py` has the details, and
+`pnpm lint` fails a record with a bad field or one not seen for 30 days. When
+a record excuses a FLAKY suite, the run prints the `seen` value to write.
 
 **A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
 that another suite left. Find the cause and fix it. A single pass proves

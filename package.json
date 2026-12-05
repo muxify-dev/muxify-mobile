@@ -59,7 +59,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint && bash e2e/check-sleeps.sh && python3 -I e2e/budget.py",
+    "lint": "expo lint && bash e2e/check-sleeps.sh && python3 -I e2e/budget.py && python3 -I e2e/known_flakes.py",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",
