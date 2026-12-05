@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"tailscale.com/ipn"
+	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 )
 
@@ -239,28 +241,42 @@ func awaitRunning(ctx context.Context) error {
 }
 
 type forwardResult struct {
-	Port  int    `json:"port,omitempty"`
-	Error string `json:"error,omitempty"`
+	Port int `json:"port,omitempty"`
+	// IP is the Host's tailnet address, which TailnetRoute pings.
+	IP string `json:"ip,omitempty"`
+	// WaitMs is the wait for the node to be Running, DialMs the dial after it.
+	WaitMs int64  `json:"waitMs"`
+	DialMs int64  `json:"dialMs"`
+	Error  string `json:"error,omitempty"`
 }
 
-func forward(host string, port int, timeout time.Duration) (int, error) {
+func forward(host string, port int, timeout time.Duration) (forwardResult, error) {
 	s, _, err := server()
 	if err != nil {
-		return 0, err
+		return forwardResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	started := time.Now()
 	if err := awaitRunning(ctx); err != nil {
-		return 0, err
+		return forwardResult{}, err
 	}
+	running := time.Now()
 	remote, err := s.Dial(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return 0, fmt.Errorf("could not reach %s:%d over Tailscale: %w", host, port, err)
+		return forwardResult{}, fmt.Errorf("could not reach %s:%d over Tailscale: %w", host, port, err)
+	}
+	result := forwardResult{
+		WaitMs: running.Sub(started).Milliseconds(),
+		DialMs: time.Since(running).Milliseconds(),
+	}
+	if addr, ok := remote.RemoteAddr().(*net.TCPAddr); ok {
+		result.IP = addr.IP.String()
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		remote.Close()
-		return 0, err
+		return forwardResult{}, err
 	}
 	go func() {
 		// The SSH library connects right after Forward returns. A listener
@@ -274,7 +290,55 @@ func forward(host string, port int, timeout time.Duration) (int, error) {
 		}
 		pipe(local, remote)
 	}()
-	return ln.Addr().(*net.TCPAddr).Port, nil
+	result.Port = ln.Addr().(*net.TCPAddr).Port
+	return result, nil
+}
+
+type routeResult struct {
+	// Path is "direct", "peer-relay" or "relay" (a DERP server).
+	Path string `json:"path,omitempty"`
+	// Relay is the DERP region code, for the "relay" path.
+	Relay     string  `json:"relay,omitempty"`
+	LatencyMs float64 `json:"latencyMs,omitempty"`
+	Error     string  `json:"error,omitempty"`
+}
+
+// route pings ip with a disco ping, which goes the way the node's traffic to
+// it goes now: straight over UDP, through a peer relay or through DERP. Its
+// time is the network's alone, with no SSH and no Host load in it.
+func route(ip string, timeout time.Duration) (routeResult, error) {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return routeResult{}, err
+	}
+	s, _, err := server()
+	if err != nil {
+		return routeResult{}, err
+	}
+	lc, err := s.LocalClient()
+	if err != nil {
+		return routeResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	pong, err := lc.Ping(ctx, addr, tailcfg.PingDisco)
+	if err != nil {
+		return routeResult{}, err
+	}
+	if pong.Err != "" {
+		return routeResult{}, errors.New(pong.Err)
+	}
+	result := routeResult{LatencyMs: pong.LatencySeconds * 1000}
+	switch {
+	case pong.Endpoint != "":
+		result.Path = "direct"
+	case pong.PeerRelay != "":
+		result.Path = "peer-relay"
+	default:
+		result.Path = "relay"
+		result.Relay = pong.DERPRegionCode
+	}
+	return result, nil
 }
 
 func pipe(a, b net.Conn) {
@@ -290,15 +354,27 @@ func pipe(a, b net.Conn) {
 	b.Close()
 }
 
-// TailnetForward dials host:port on the tailnet and answers {"port": N}: a
-// port on 127.0.0.1 that carries exactly one connection to it. Or {"error"}.
+// TailnetForward dials host:port on the tailnet and answers {"port": N, "ip",
+// "waitMs", "dialMs"}: a port on 127.0.0.1 that carries exactly one
+// connection to it, and how long the node and the dial took. Or {"error"}.
 //
 //export TailnetForward
 func TailnetForward(host *C.char, port, timeoutMs C.int) *C.char {
-	p, err := forward(C.GoString(host), int(port), time.Duration(timeoutMs)*time.Millisecond)
-	r := forwardResult{Port: p}
+	r, err := forward(C.GoString(host), int(port), time.Duration(timeoutMs)*time.Millisecond)
 	if err != nil {
 		r = forwardResult{Error: err.Error()}
+	}
+	b, _ := json.Marshal(r)
+	return cstr(string(b))
+}
+
+// TailnetRoute answers {"path", "relay", "latencyMs"} for a tailnet IP, or {"error"}.
+//
+//export TailnetRoute
+func TailnetRoute(ip *C.char, timeoutMs C.int) *C.char {
+	r, err := route(C.GoString(ip), time.Duration(timeoutMs)*time.Millisecond)
+	if err != nil {
+		r = routeResult{Error: err.Error()}
 	}
 	b, _ := json.Marshal(r)
 	return cstr(string(b))

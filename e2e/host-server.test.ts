@@ -149,7 +149,12 @@ describe('the Host Server link against a real muxify server', () => {
     const version = (await runInShell(`${shellQuote(MUXIFY)} --version`)).stdout.trim();
     console.log(`Host Server: ${logged.join('; ')}`);
     expect(state).toMatchObject({ kind: 'live', build: version, protocol: 2 });
-    expect(logged).toEqual([`${version}, protocol 2`]);
+    const own = logged.filter((line) => !line.startsWith('stderr: '));
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatch(/^live in \d+\.\d s \(find muxify \d+\.\d, channel and hello \d+\.\d\): /);
+    expect(own[0]).toContain(`: ${version}, protocol 2`);
+    // The server's stderr comes into the Log, and it names the phone that said hello.
+    expect(logged).toContain('stderr: muxify server: Muxify e2e build 1 speaks protocol 2');
 
     await expect(server.request({ ping: {} })).resolves.toEqual({});
 

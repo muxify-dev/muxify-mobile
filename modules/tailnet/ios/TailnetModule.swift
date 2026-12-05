@@ -105,13 +105,26 @@ public class TailnetModule: Module {
           let cHost = strdup(host)
           defer { free(cHost) }
           let result = Tailnet.json(TailnetForward(cHost, Int32(port), Int32(timeoutMs)))
-          if let local = result["port"] as? Int {
-            promise.resolve(local)
+          if result["port"] is Int {
+            promise.resolve(result)
           } else {
             promise.reject(TailnetException(result["error"] as? String ?? "Tailscale could not forward the Connection"))
           }
         } catch {
           promise.reject(error)
+        }
+      }
+    }
+
+    AsyncFunction("route") { (ip: String, timeoutMs: Int, promise: Promise) in
+      Tailnet.queue.async {
+        let cIP = strdup(ip)
+        defer { free(cIP) }
+        let result = Tailnet.json(TailnetRoute(cIP, Int32(timeoutMs)))
+        if result["path"] is String {
+          promise.resolve(result)
+        } else {
+          promise.reject(TailnetException(result["error"] as? String ?? "Tailscale could not ping the Host"))
         }
       }
     }

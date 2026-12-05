@@ -1,3 +1,4 @@
+import { seconds } from '@/diagnostics/measure';
 import { systemClock, type Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { shellQuote } from '@/tmux/commands';
@@ -117,6 +118,8 @@ export interface HostServerOptions {
   connected(): boolean;
   /** The phone's build line, for its `hello`. */
   build: string;
+  /** The phone's id of the Connection, for its `hello`. */
+  connection?: string;
   clock?: Clock;
   /** One line of the Log, about this Connection's Host Server. */
   say?: (line: string) => void;
@@ -154,7 +157,6 @@ export function createHostServer(options: HostServerOptions): HostServer {
   let generation = 0;
   let stops: number[] = [];
   let installed: HostCliInstall | null = null;
-  let lastBuild: string | null = null;
   /** When the current Sessions only began, if a later try can change it. */
   let passingSince: number | null = null;
 
@@ -192,6 +194,7 @@ export function createHostServer(options: HostServerOptions): HostServer {
     generation += 1;
     const mine = generation;
     become({ kind: 'starting' });
+    const began = clock.now();
     let path: string | null;
     try {
       path = await options.locate();
@@ -201,6 +204,7 @@ export function createHostServer(options: HostServerOptions): HostServer {
       return;
     }
     if (mine !== generation) return;
+    const located = clock.now();
     if (path === null) {
       if (installed) sessionsOnly(unavailable.notInstalled(installed.line));
       else become({ kind: 'installing' });
@@ -211,7 +215,9 @@ export function createHostServer(options: HostServerOptions): HostServer {
       command: `${shellQuote(path)} server`,
       build: options.build,
       capabilities: PHONE_CAPABILITIES,
+      ...(options.connection ? { connection: options.connection } : {}),
       clock,
+      say,
     });
     session = opened;
     const muxify = path;
@@ -225,8 +231,11 @@ export function createHostServer(options: HostServerOptions): HostServer {
           return;
         }
         const conversation = hello.capabilities.includes('conversation');
-        if (hello.build !== lastBuild) say(`${hello.build}, protocol ${hello.protocol}${conversation ? ', conversation' : ''}`);
-        lastBuild = hello.build;
+        const now = clock.now();
+        say(
+          `live in ${seconds(now - began)} s (find muxify ${seconds(located - began)}, channel and hello ` +
+            `${seconds(now - located)}): ${hello.build}, protocol ${hello.protocol}${conversation ? ', conversation' : ''}`,
+        );
         become({
           kind: 'live',
           build: hello.build,
