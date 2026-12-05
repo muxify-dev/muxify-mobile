@@ -4,6 +4,7 @@ import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
 
+import { linkInRow } from './row-links';
 import { asciiBytes, clampBack, paintScreen, scrollbackRange } from './pane-screen';
 import { KEYBOARD_PIN, movesKeyboardFlags } from '@/lib/terminal-input';
 import type { PaneInput } from './input-outbox';
@@ -61,6 +62,11 @@ export interface PaneSurface {
    * mouse layer, moved or lifted. The selection follows it by whole words.
    */
   followSelectionPress(point: SurfacePoint, lifted: boolean): void;
+  /**
+   * The URL of the link under a point, as the Surface finds links, or null.
+   * Any scheme. The Surface writes nothing into the Pane to find it.
+   */
+  linkAt(point: SurfacePoint): Promise<string | null>;
 }
 
 /** A place on the Surface, in points from its top left. */
@@ -192,6 +198,16 @@ export interface PaneView {
    * phone, to the keyboard.
    */
   click(column: number, row: number): boolean;
+  /**
+   * The URL of the link under a point of the Surface, or null. Asked before a
+   * tap goes to the application as a click: a link is the phone's to open, and
+   * the application gets no click. The Scrollback has links too, and they are
+   * found where they are drawn. Null while a Selection holds the Pane.
+   *
+   * The cell is the point's own, 1-based as a click has it. It is for a Pane whose program listens for
+   * the mouse, where the Surface cannot answer and the row is read from tmux.
+   */
+  linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null>;
   /** Back to the live bottom, and a repaint to prove it. */
   jumpToLatest(): void;
   /**
@@ -844,6 +860,17 @@ export function createPaneView(
       }
       input.type(asciiBytes(clickSequence(column, row)), true);
       return true;
+    },
+
+    async linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null> {
+      if (disposed || selection || surface === null) return null;
+      const link = await surface.linkAt(point);
+      if (link !== null || !state?.wantsMouse) return link;
+      // A Surface whose program listens for the mouse cannot see links, so the
+      // row is read from tmux instead.
+      const line = scrollbackRange(back, rows).start + row - 1;
+      const [text] = await reader.captureScrollback(paneId, line, line);
+      return disposed || selection || text === undefined ? null : linkInRow(text, column - 1);
     },
 
     type,

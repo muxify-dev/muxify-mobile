@@ -573,6 +573,7 @@ function fakeSurface(): PaneSurface & { written: Uint8Array[] } {
     showSelection: () => {},
     endSelection: () => {},
     followSelectionPress: () => {},
+    linkAt: () => Promise.resolve(null),
   };
 }
 

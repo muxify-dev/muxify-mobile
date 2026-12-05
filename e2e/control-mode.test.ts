@@ -183,6 +183,7 @@ function recordingSurface() {
     showSelection: (rows) => selections.push(rows),
     endSelection: () => {},
     followSelectionPress: () => {},
+    linkAt: () => Promise.resolve(null),
   };
   return {
     surface,
