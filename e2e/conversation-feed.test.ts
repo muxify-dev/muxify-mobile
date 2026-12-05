@@ -4,8 +4,12 @@
  *
  * Not part of `pnpm test`, which is hermetic:
  *
- *   MUXIFY_HOST_CLI=<a Host CLI with the `conversation` capability> pnpm e2e:conversation-feed
+ *   pnpm e2e:conversation-feed
  *
+ * It uses the Host CLI in `../muxify-shell/build/host-cli`, as the other Host
+ * CLI suites do, or in MUXIFY_HOST_CLI_DIR, and the Transcript fixtures of the
+ * same desktop repo. MUXIFY_HOST_CLI names one binary instead, and
+ * MUXIFY_FIXTURES a fixtures folder.
  * `MUXIFY_HOST_CLI_NO_CONVERSATION` names a Host CLI without it, for the "no
  * feed" check, which is skipped when it is unset. The Host CLI runs as the
  * link would run it over SSH: one exec channel, here a child shell.
@@ -32,12 +36,11 @@ jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () =>
 jest.mock('@/storage/device-store', () => ({}));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => { throw new Error('this suite gives its own Connections'); } }));
 
-const MUXIFY =
-  process.env.MUXIFY_HOST_CLI ??
-  resolve(__dirname, '..', '..', 'muxify-shell', 'build', 'host-cli', `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`);
+const HOST_CLI_DIR = process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '..', '..', 'muxify-shell', 'build', 'host-cli');
+const MUXIFY = process.env.MUXIFY_HOST_CLI ?? join(HOST_CLI_DIR, `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`);
 const MUXIFY_WITHOUT = process.env.MUXIFY_HOST_CLI_NO_CONVERSATION;
 const FIXTURES = resolve(
-  process.env.MUXIFY_FIXTURES ?? join(__dirname, '..', '..', 'muxify-shell', 'Packages', 'MuxifyCore', 'Tests', 'MuxifyCoreTests', 'Fixtures'),
+  process.env.MUXIFY_FIXTURES ?? join(HOST_CLI_DIR, '..', '..', 'Packages', 'MuxifyCore', 'Tests', 'MuxifyCoreTests', 'Fixtures'),
 );
 
 /** The two Transcripts and the conversation ids their lines carry. */
@@ -226,7 +229,7 @@ function writeBigTranscript(file: string, session: string): void {
 }
 
 beforeAll(async () => {
-  if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: set MUXIFY_HOST_CLI`);
+  if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: set MUXIFY_HOST_CLI_DIR`);
   mkdirSync(join(root, 'bin'));
   // An Agent Pane runs a process that is named `claude`.
   symlinkSync(realpathSync('/bin/sleep'), join(root, 'bin', 'claude'));
@@ -342,7 +345,11 @@ describe('the conversation feed against a real muxify server', () => {
     const held = feed.held()!;
     expect(held.entries).toHaveLength(FIRST_BATCH);
     expect(held.entries.map((entry) => entry.index)).toEqual(Array.from({ length: FIRST_BATCH }, (_, i) => held.count - FIRST_BATCH + i));
-    expect(held.entries.every((entry) => entry.clipped !== null && Buffer.byteLength(entry.text) <= 4096)).toBe(true);
+    // Each pushed Entry is cut, which keeps the first open small. The feed then reads the newest cut messages whole,
+    // so the held Entries are not cut.
+    const pushed = items.flatMap((item) => { const parsed = parseConversationItem(item); return parsed?.kind === 'entry' ? [parsed.entry] : []; });
+    expect(pushed.length).toBeGreaterThanOrEqual(FIRST_BATCH);
+    expect(pushed.every((entry) => entry.clipped !== null && Buffer.byteLength(entry.text) <= 4096)).toBe(true);
 
     // The parse and apply of the first batch, alone: the first run has cold code, the next three warm.
     const apply = () => {
