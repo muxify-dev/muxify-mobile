@@ -17,6 +17,7 @@ import {
   type ActionSlot, type Frame, type GridTile, type GripTouch, type Point, type QuickGrid,
 } from '@/navigation/grip';
 import { useSettings } from '@/settings/settings-context';
+import { systemClock, type Timer } from '@/lib/clock';
 
 import { GripFan } from './grip-fan';
 import { GripQuickGrid } from './grip-quick-grid';
@@ -74,7 +75,7 @@ export function EdgeGrip({
   const [area, setArea] = useState<{ top: number; bottom: number } | null>(null);
   const areaView = useRef<View>(null);
   const touch = useRef<GripTouch | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<Timer | null>(null);
   const sideways = useRef(createVelocityTracker());
   /** While the Fan is open: the slot the finger lights. */
   const [fan, setFan] = useState<{ lit: ActionSlot | null } | null>(null);
@@ -104,7 +105,7 @@ export function EdgeGrip({
   }, [fanOpen, onFanChange]);
 
   const stopTimer = () => {
-    if (timer.current) clearTimeout(timer.current);
+    systemClock.cancel(timer.current);
     timer.current = null;
   };
   const clearTint = () => {
@@ -200,7 +201,7 @@ export function EdgeGrip({
         if (!swipe) return;
         const { dx, dy } = dragOf(result.from, to);
         const direction =
-          lifted && panAxis(dx, dy) === 'horizontal' ? swipeOf(dx, swipe.width, sideways.current.velocity(Date.now())) : null;
+          lifted && panAxis(dx, dy) === 'horizontal' ? swipeOf(dx, swipe.width, sideways.current.velocity(systemClock.now())) : null;
         if (direction) swipe.swipe.swipe(direction);
         else swipe.swipe.cancel();
         return;
@@ -271,15 +272,15 @@ export function EdgeGrip({
             const from = pointOf(event);
             touch.current = { phase: 'waiting', from };
             sideways.current.clear();
-            sideways.current.add(from.x, Date.now());
+            sideways.current.add(from.x, systemClock.now());
             setTouching(true);
             tint.set(withTiming(1, { duration: GRIP_HOLD_MS }));
-            timer.current = setTimeout(() => {
+            timer.current = systemClock.after(GRIP_HOLD_MS, () => {
               timer.current = null;
               if (touch.current?.phase !== 'waiting') return;
               touch.current = holdGrip(touch.current, buttonCentre);
               openFan();
-            }, GRIP_HOLD_MS);
+            });
           }}
           onResponderMove={(event) => {
             const was = touch.current;
@@ -314,7 +315,7 @@ export function EdgeGrip({
               }
               return;
             }
-            sideways.current.add(to.x, Date.now());
+            sideways.current.add(to.x, systemClock.now());
             const next = moveGrip(was, to);
             touch.current = next;
             if (next.phase !== 'dragging') return;

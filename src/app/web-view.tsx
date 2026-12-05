@@ -31,6 +31,7 @@ import { useSettings } from '@/settings/settings-context';
 import { placeOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { Attach } from '@/tmux/attach';
 import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
+import { systemClock } from '@/lib/clock';
 
 const say = speakingAs(deviceLog(), 'browser');
 
@@ -131,7 +132,7 @@ export default function WebViewScreen() {
     const keep = (where: typeof told) => {
       if (page.window === null || !kept.pages.all().includes(page)) return;
       deviceHostStore().rememberPhoneTab({
-        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, at: new Date().toISOString(),
+        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, at: new Date(systemClock.now()).toISOString(),
       }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
     };
     keep(told);

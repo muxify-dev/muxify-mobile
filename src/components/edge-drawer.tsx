@@ -16,6 +16,7 @@ import {
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useSettings } from '@/settings/settings-context';
+import { systemClock } from '@/lib/clock';
 
 import { GripGlass } from './grip-glass';
 import { markSymbol } from './topic-marks';
@@ -187,6 +188,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
       }
       scrolling.current = { frame: requestAnimationFrame(step), last: now };
     };
+    // clock: the frame's time stamp counts from performance's origin, not the Clock's.
     scrolling.current = { frame: requestAnimationFrame(step), last: performance.now() };
   }, [frame, light, stopScrolling]);
   useEffect(() => stopScrolling, [stopScrolling]);
@@ -228,7 +230,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
       finger.current = at;
       setHold({ lit: null });
       opening(at);
-      setTimeout(() => { if (heldAt.current === at) sayWhereRowsAre(at); }, LAID_OUT_MS);
+      systemClock.after(LAID_OUT_MS, () => { if (heldAt.current === at) sayWhereRowsAre(at); });
     },
     /** 'fan' when the finger went down past the panel: the drawer closes, and the Grip opens its Fan again. */
     onHeldMove: (to: Point): 'drawer' | 'fan' => {

@@ -9,6 +9,7 @@ import {
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
 import type { HostReadError } from '@/domain/host-read';
+import { systemClock, type Timer } from '@/lib/clock';
 
 import { TRYING_AGAIN } from './host-read-row';
 
@@ -201,24 +202,24 @@ function CommandOutput({ row, open, actions, palette }: RowStyle & { row: Extrac
   const canToggle = lines.length > OUTPUT_LINES;
   const text = canToggle && !open ? lines.slice(0, OUTPUT_LINES).join('\n') : row.entry.text;
   const pressSince = useRef<number | null>(null);
-  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingTap = useRef<Timer | null>(null);
   const clearTap = useCallback(() => {
-    if (pendingTap.current !== null) clearTimeout(pendingTap.current);
+    systemClock.cancel(pendingTap.current);
     pendingTap.current = null;
   }, []);
   useEffect(() => clearTap, [clearTap]);
 
   const toggle = () => actions.onToggle(row.key);
   const onPressIn = () => {
-    pressSince.current = pendingTap.current === null ? Date.now() : null;
+    pressSince.current = pendingTap.current === null ? systemClock.now() : null;
     clearTap();
   };
   const onPress = () => {
-    if (pressSince.current === null || Date.now() - pressSince.current >= OUTPUT_TAP_MS) return;
-    pendingTap.current = setTimeout(() => {
+    if (pressSince.current === null || systemClock.now() - pressSince.current >= OUTPUT_TAP_MS) return;
+    pendingTap.current = systemClock.after(OUTPUT_TAP_MS, () => {
       pendingTap.current = null;
       toggle();
-    }, OUTPUT_TAP_MS);
+    });
   };
   return (
     <View style={styles.outputLane} testID="chat-command-output">
@@ -373,10 +374,13 @@ export function StatusRow({ agent, status, since, clockOffset, subAgents, onSubA
   onSubAgents: () => void;
   palette: TerminalPalette;
 }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => systemClock.now());
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(tick);
+    let timer: Timer = systemClock.after(30_000, function tick() {
+      setNow(systemClock.now());
+      timer = systemClock.after(30_000, tick);
+    });
+    return () => systemClock.cancel(timer);
   }, []);
   const line = statusLine({ agent, status, since, now: now + clockOffset, subAgents });
   const content = (

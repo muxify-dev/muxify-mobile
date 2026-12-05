@@ -10,6 +10,7 @@ import {
 } from '@/chat/question-picks';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { hostWriteLine } from '@/domain/host-write';
+import { systemClock, type Timer } from '@/lib/clock';
 
 import { AnswerTextSheet, type TextAsk } from './answer-text-sheet';
 import { ChatMarkdown } from './chat-markdown';
@@ -63,8 +64,8 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   }, [sheetOpen, onSheet]);
   useEffect(() => {
     if (confirming === null) return;
-    const timer = setTimeout(() => setConfirming(null), CONFIRM_MS);
-    return () => clearTimeout(timer);
+    const timer = systemClock.after(CONFIRM_MS, () => setConfirming(null));
+    return () => systemClock.cancel(timer);
   }, [confirming]);
 
   const off = state.kind !== 'open';
@@ -376,11 +377,14 @@ function AnswerLine({ state, handed, hostName, onCheck, palette }: {
 
 /** The time now, renewed each second while `ticking`, so a slow answer's line counts its seconds. */
 function useSecondTick(ticking: boolean): number {
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(systemClock.now);
   useEffect(() => {
     if (!ticking) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    let timer: Timer = systemClock.after(1000, function tick() {
+      setNow(systemClock.now());
+      timer = systemClock.after(1000, tick);
+    });
+    return () => systemClock.cancel(timer);
   }, [ticking]);
   return now;
 }
