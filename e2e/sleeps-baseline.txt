@@ -32,7 +32,6 @@ new-topic.ad 1
 plus-without-topics.ad 1
 reconnect-failed.ad 1
 reconnect-go-home.ad 2
-reconnect-off.ad 1
 reconnect-on-start.ad 1
 request-resend.ad 1
 session-picker.ad 2

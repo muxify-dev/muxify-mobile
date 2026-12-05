@@ -36,9 +36,8 @@ PY
 set_key "$SETTINGS" reconnectOnStart true
 agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 
-set_key "$SETTINGS" reconnectOnStart false
-agent-device test ./e2e/reconnect-off.ad "${device[@]}" || exit 1
-
+# With the switch off, a cold start opens Home: Jest proves it with the
+# whole app (src/navigation/reconnect-off-journey.test.tsx).
 set_key "$SETTINGS" reconnectOnStart true
 host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPlace"]["hostId"])' "$RECORDS")
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-later\", \"topicId\": null}"

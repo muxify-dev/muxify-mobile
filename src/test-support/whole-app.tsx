@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import type { ReactTestInstance } from 'react-test-renderer';
 
+import { deviceSettingsStore } from '@/settings/device-settings';
+import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -78,6 +80,8 @@ jest.mock('expo', () => {
     requireNativeView: (moduleName: string, viewName?: string) => mockNativeElement(viewName ?? moduleName),
   };
 });
+// The app's CSS is for the web build, and Jest would read it as JavaScript.
+jest.mock('@/global.css', () => ({}));
 jest.mock('@expo/ui/swift-ui', () => mockNativeElements({
   __esModule: false,
   useNativeState: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value }).current,
@@ -195,6 +199,10 @@ export interface MountOptions {
   at?: string;
   /** The Hosts saved on the phone before the app starts. */
   hosts?: HostSeed[];
+  /** The settings saved before the app starts; the rest are the defaults. */
+  settings?: Partial<Settings>;
+  /** The Last Place saved before the app starts: a Session of the Host with the display name. */
+  lastPlace?: { host: string; session: string; topicId?: string };
 }
 
 /** The labels of a node: its words, its title, its accessibility label, or the one in its SwiftUI modifiers. */
@@ -240,11 +248,19 @@ function topScreen(): ReactTestInstance {
   return top;
 }
 
+/** Whether the node is in a sheet that is not up: the harness renders a BottomSheet's content always, iOS only while it is presented. */
+function inClosedSheet(node: ReactTestInstance): boolean {
+  for (let at: ReactTestInstance | null = node; at; at = at.parent) {
+    if (String(at.type) === 'BottomSheet' && at.props.isPresented !== true) return true;
+  }
+  return false;
+}
+
 /** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
 function targets(label: string): Target[] {
   const top = topScreen();
   const found: Target[] = top
-    .findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label))
+    .findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label) && !inClosedSheet(node))
     .map((node) => ({ kind: 'node', node }));
   for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
     const visit = (items: HeaderItem[] | undefined) => {
@@ -320,6 +336,14 @@ export async function mountApp(options: MountOptions = {}) {
     }));
   }
 
+  if (options.settings) await deviceSettingsStore().save({ ...(await deviceSettingsStore().load()), ...options.settings });
+  if (options.lastPlace) {
+    const { host: name, session, topicId } = options.lastPlace;
+    const host = hosts.find((each) => each.displayName === name);
+    if (!host) throw new Error(`The Last Place names "${name}", which is no Host of mountApp's hosts.`);
+    await deviceHostStore().rememberLastPlace({ hostId: host.id, session, topicId: topicId ?? null });
+  }
+
   const rendered = renderRouter('src/app', { initialUrl: options.at ?? '/' });
 
   /** Runs the timers and promises that are due, as the app idles between taps. */
@@ -346,6 +370,11 @@ export async function mountApp(options: MountOptions = {}) {
     waitFor: waitForLabel,
     /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
     shows: (label: string) => targets(label).length > 0,
+    /** Lets the time pass while the app idles, with its timers: for what must not happen in that time. */
+    idle: async (ms: number) => {
+      await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+      await settle();
+    },
     /** Taps the one thing with the label: a row, a button, a menu item, a header button. */
     press: async (label: string) => {
       const target = await only(label);
