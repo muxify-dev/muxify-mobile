@@ -6,6 +6,8 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { destinationRows, listedWindows, type DestinationRow, type OnScreen } from '@/domain/destinations';
 import type { TitleRow } from '@/domain/title-rows';
+import { windowPages, type WindowPage } from '@/domain/window-pages';
+import type { OpenPages } from '@/hooks/use-open-pages';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { useAttachHolder } from '@/tmux/attach-context';
 import type { TopicDetail } from '@/topics/topic-detail';
@@ -15,7 +17,8 @@ const say = speakingAs(deviceLog(), 'screen');
 /**
  * What the Edge Drawer lists while it is open, for useTitleSheet.
  *
- * It shows the Tabs that the Host Server pushed with each Window it lists, so
+ * It lists each Window's pages open on the phone first, then the Mac's other
+ * Tabs (ADR 0056). It shows the Tabs that the Host Server pushed with each Window it lists, so
  * they are in the first frame and change while the drawer is open. For a
  * Window with no pushed Tabs, a Host CLI that does not push them, it reads them
  * each time the drawer opens, one read per Window, and shows them as they
@@ -26,7 +29,7 @@ const say = speakingAs(deviceLog(), 'screen');
  * changes while it is open: the drawer closes at each lift, so the e2e reads
  * the mark there.
  */
-export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic, titleRows, pushed, onScreen }: {
+export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic, titleRows, pushed, onScreen, openPages }: {
   open: boolean;
   /** The chooser's revision while it is open, which each read is checked against. */
   revision: number | null;
@@ -38,6 +41,8 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
   /** The Tabs that the Host Server pushed, by Window id. */
   pushed: ReadonlyMap<string, BrowserTabs>;
   onScreen: OnScreen;
+  /** The pages open on this phone, which each Window lists ahead of the Mac's Tabs. */
+  openPages: OpenPages;
 }) {
   const holder = useAttachHolder();
   const [tabs, setTabs] = useState<{ revision: number; byWindow: ReadonlyMap<string, BrowserTab[]> } | null>(null);
@@ -75,10 +80,10 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
       rows: titleRows,
       attachedSession: state.sessionName,
       panes: state.topology.panes,
-      tabs: tabsByWindow,
+      pages: pagesByWindow(titleRows, tabsByWindow, openPages),
       onScreen,
     });
-  }, [open, state, topic, titleRows, tabsByWindow, onScreen]);
+  }, [open, state, topic, titleRows, tabsByWindow, openPages, onScreen]);
 
   const hereKey = rows.find((row) => 'here' in row && row.here)?.key ?? null;
   useEffect(() => {
@@ -86,6 +91,14 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
   }, [open, hereKey]);
 
   return rows;
+}
+
+/** The pages of each Window the drawer lists: its Phone Tabs and the Mac's Tabs, in row order. */
+function pagesByWindow(titleRows: TitleRow[], tabs: ReadonlyMap<string, BrowserTab[]>, open: OpenPages): ReadonlyMap<string, WindowPage[]> {
+  return new Map(listedWindows(titleRows).map((window) => [
+    window,
+    windowPages(tabs.get(window) ?? [], open.phoneTabs.filter((tab) => tab.window === window), open.liveUrls),
+  ]));
 }
 
 const NO_TABS: ReadonlyMap<string, BrowserTab[]> = new Map();

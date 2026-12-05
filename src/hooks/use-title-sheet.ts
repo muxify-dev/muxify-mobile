@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { pushedReachableTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
-import type { PlaceTab } from '@/storage/records';
+import { placeOwner, type PlaceTab } from '@/storage/records';
 import type { TopicRow } from '@/components/host-screen-row-view';
 import type { PreviewCard } from '@/components/picker-sheet';
 import type { TitlePick, TitleSheetProps } from '@/components/title-sheet';
@@ -16,8 +16,10 @@ import { topicSections } from '@/domain/host-screen';
 import { titleSheetNotice } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, topicTitleRows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
+import { windowPages, type WindowPage } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useHostEntry } from '@/hooks/use-host-entry';
+import { useOpenPages } from '@/hooks/use-open-pages';
 import { useLiveListing } from '@/hooks/use-host-listing';
 import { useHostReading } from '@/hooks/use-host-reading';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
@@ -48,8 +50,8 @@ export interface TitleSheetOptions {
   attach: Attach | null;
   state: AttachState | null;
   hostId: string | undefined;
-  /** A Tab picked in the sheet, which has closed. */
-  onOpenTab: (tab: BrowserTab) => void;
+  /** A page picked in the sheet or the drawer, which has closed: a Phone Tab or a Browser Tab. */
+  onOpenTab: (page: WindowPage) => void;
   /**
    * The user went to another Window, Session or Topic from the sheet, which
    * has closed. `tab` is the Tab of the Place of a Topic or Session opened there.
@@ -240,6 +242,18 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     return () => { current = false; };
   }, [windowsOn, needsRead, sheetRevision, hostId, activeWindowId, sessionName, attach, holder]);
 
+  const topicId = state?.topic?.id ?? null;
+  const owner = useMemo(() => (sessionName === undefined ? null : placeOwner(topicId, sessionName)), [topicId, sessionName]);
+  const openPages = useOpenPages(hostId, owner, titleRevision);
+  const sheetTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
+    ? windowTabs.tabs
+    : NO_TABS);
+  /** The Windows list's pages for the Window on screen: the pages open on the phone, then the Mac's other Tabs. */
+  const sheetPages = useMemo(
+    () => windowPages(sheetTabs, openPages.phoneTabs.filter((tab) => tab.window === activeWindowId), openPages.liveUrls),
+    [sheetTabs, openPages, activeWindowId],
+  );
+
   const openTitleSheet = useCallback(() => {
     if (!attach) return;
     if (handover.current) clearTimeout(handover.current);
@@ -251,10 +265,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [attach, state, topicsOn, sessionsOn, readHost, beforeOpen]);
 
   const openTab = useCallback(
-    (tab: BrowserTab) => {
-      say(`picked Tab ${tab.url}`);
+    (page: WindowPage) => {
+      say(`picked Tab ${page.tab.url}`);
       closeChooser();
-      onOpenTab(tab);
+      onOpenTab(page);
     },
     [onOpenTab, closeChooser],
   );
@@ -381,13 +395,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     isRowBusy: (pick, windowId) =>
       (picking !== null && picking.session === pick.session && picking.window === pick.window) ||
       (windowId !== undefined && sessionMenu.writing(windowId)),
-    tabs: pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
-      ? windowTabs.tabs
-      : NO_TABS),
+    tabs: sheetPages,
     onOpenTab: openTab,
   };
 
-  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, pushed, onScreen });
+  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, pushed, onScreen, openPages });
   /**
    * Closes the Edge Drawer at a pick and keeps the pick's revision, so the
    * move goes on: the drawer is a quick switch, and an open drawer would
@@ -424,11 +436,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       case 'tab':
         // A Tab belongs to the Place of its own Window: the Attach goes there first.
         if (row.window.current) {
-          openTab(row.tab);
+          openTab(row.page);
           return;
         }
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(row.tab), 'drawer');
+        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(row.page), 'drawer');
         return;
       case 'topic':
         closeChooser();

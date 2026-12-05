@@ -1,7 +1,7 @@
-import type { BrowserTab } from '@/browser/tabs';
 import type { Pane } from '@/tmux/tmux-client';
 
 import type { TitleRow, TitleWindowRow } from './title-rows';
+import type { WindowPage } from './window-pages';
 
 /**
  * One row of the Edge Drawer. Each kind but `topic` is a Destination: a pick
@@ -16,13 +16,13 @@ export type DestinationRow =
   | { kind: 'session'; key: string; name: string; current: boolean }
   | { kind: 'window'; key: string; session: string; window: TitleWindowRow; here: boolean }
   | { kind: 'pane'; key: string; pane: Pane; here: boolean }
-  | { kind: 'tab'; key: string; session: string; window: TitleWindowRow; tab: BrowserTab; here: boolean };
+  | { kind: 'tab'; key: string; session: string; window: TitleWindowRow; page: WindowPage; here: boolean };
 
 /**
  * What the screen under the drawer shows: the active Pane of the Window on
  * screen, on the Terminal Screen, or the page of a Tab, on the Web View. `url`
- * is the Tab's URL on the Host, as the Place keeps it, and not the page the
- * Web View followed a link to.
+ * is the Tab's URL on the Host, or the link of a Phone Tab, as the Place keeps
+ * it, and not the page the Web View followed a link to.
  */
 export type OnScreen = { kind: 'pane' } | { kind: 'tab'; url: string };
 
@@ -37,8 +37,8 @@ export interface DestinationInput {
   attachedSession: string;
   /** The Panes of the Window on screen. */
   panes: Pane[];
-  /** The Browser Tabs read so far, by Window id. A Window not read yet has none. */
-  tabs: ReadonlyMap<string, BrowserTab[]>;
+  /** The pages of each Window, by Window id, in row order: see windowPages. A Window not read yet has none. */
+  pages: ReadonlyMap<string, WindowPage[]>;
   onScreen: OnScreen;
 }
 
@@ -68,19 +68,19 @@ export function destinationRows(input: DestinationInput): DestinationRow[] {
 }
 
 function pushWindow(rows: DestinationRow[], input: DestinationInput, session: string, window: TitleWindowRow) {
-  const tabs = input.tabs.get(window.id) ?? [];
+  const pages = input.pages.get(window.id) ?? [];
   // One Pane is the Window itself: a row for it would go nowhere new.
   const paneRows = window.current && input.panes.length > 1;
   const screen = input.onScreen;
   const terminal = window.current && screen.kind === 'pane';
-  const shown = window.current && screen.kind === 'tab' ? tabs.find((tab) => tab.url === screen.url) : undefined;
+  const shown = window.current && screen.kind === 'tab' ? pages.find((page) => page.tab.url === screen.url) : undefined;
   rows.push({ kind: 'window', key: `window:${session}:${window.id}`, session, window, here: terminal && !paneRows });
   if (paneRows) {
     for (const pane of input.panes) rows.push({ kind: 'pane', key: `pane:${pane.id}`, pane, here: terminal && pane.active });
   }
-  tabs.forEach((tab, index) => {
-    rows.push({ kind: 'tab', key: `tab:${window.id}:${index}`, session, window, tab, here: tab === shown });
-  });
+  for (const page of pages) {
+    rows.push({ kind: 'tab', key: `tab:${window.id}:${page.tab.url}`, session, window, page, here: page === shown });
+  }
 }
 
 /** The Window ids whose Tabs the drawer reads when it opens: every Window it lists. */

@@ -3,6 +3,7 @@ import type { Pane } from '@/tmux/tmux-client';
 
 import { destinationRows, listedWindows, type DestinationInput } from './destinations';
 import type { TitleRow, TitleWindowRow } from './title-rows';
+import { windowPages } from './window-pages';
 
 const win = (over: Partial<TitleWindowRow>): TitleWindowRow => ({
   kind: 'window', id: '@1', index: 1, name: 'editor', program: null, mark: null, current: false, ...over,
@@ -12,6 +13,8 @@ const pane = (index: number, active = false): Pane => ({
   left: 0, top: 0, width: 80, height: 24,
 } as Pane);
 const tab = (id: string): BrowserTab => ({ url: `https://${id}.example.ts.net`, title: id, active: false });
+/** The pages of a Window with these Mac Tabs and none open on the phone. */
+const pagesOf = (...tabs: BrowserTab[]) => windowPages(tabs, [], new Set());
 // The example tree of the proposal: Topic “Fix reward drop bug in GS”.
 const topicRows: TitleRow[] = [
   { kind: 'session', name: 'gs-server', current: true, windows: [
@@ -28,7 +31,7 @@ const base: DestinationInput = {
   rows: topicRows,
   attachedSession: 'gs-server',
   panes: [pane(0, true), pane(1)],
-  tabs: new Map([['@1', [tab('grafana'), tab('pr-812')]], ['@7', [tab('docs')]]]),
+  pages: new Map([['@1', pagesOf(tab('grafana'), tab('pr-812'))], ['@7', pagesOf(tab('docs'))]]),
   onScreen: { kind: 'pane' },
 };
 
@@ -41,10 +44,10 @@ describe('destinationRows', () => {
     expect(keys(base)).toEqual([
       'topic',
       'session:gs-server',
-      'window:gs-server:@1', 'pane:%0', 'pane:%1', 'tab:@1:0', 'tab:@1:1',
+      'window:gs-server:@1', 'pane:%0', 'pane:%1', 'tab:@1:https://grafana.example.ts.net', 'tab:@1:https://pr-812.example.ts.net',
       'window:gs-server:@2',
       'session:gs-client',
-      'window:gs-client:@7', 'tab:@7:0',
+      'window:gs-client:@7', 'tab:@7:https://docs.example.ts.net',
     ]);
   });
 
@@ -54,7 +57,7 @@ describe('destinationRows', () => {
 
   it('lists the attached Session’s Windows under it when the Attach holds no Topic', () => {
     const rows = destinationRows({
-      ...base, topic: null, rows: [win({ id: '@1', current: true }), win({ id: '@2', index: 2 })], tabs: new Map(),
+      ...base, topic: null, rows: [win({ id: '@1', current: true }), win({ id: '@2', index: 2 })], pages: new Map(),
       panes: [],
     });
     expect(rows.map((row) => row.key)).toEqual(['window:gs-server:@1', 'window:gs-server:@2']);
@@ -62,7 +65,7 @@ describe('destinationRows', () => {
   });
 
   it('carries the Window and Session a Tab belongs to, so a pick can go there first', () => {
-    const docs = destinationRows(base).find((row) => row.key === 'tab:@7:0');
+    const docs = destinationRows(base).find((row) => row.key === 'tab:@7:https://docs.example.ts.net');
     expect(docs).toMatchObject({ kind: 'tab', session: 'gs-client', window: { id: '@7', index: 1 } });
   });
 });
@@ -77,21 +80,33 @@ describe('the row on screen', () => {
   });
 
   it('is the shown Tab on the Web View, and no Pane or Window', () => {
-    expect(here({ ...base, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual(['tab:@1:1']);
+    expect(here({ ...base, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual(['tab:@1:https://pr-812.example.ts.net']);
   });
 
   it('is not a Tab of another Window with the same URL', () => {
-    const tabs = new Map([['@1', [tab('grafana')]], ['@7', [tab('pr-812')]]]);
-    expect(here({ ...base, tabs, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual([]);
+    const pages = new Map([['@1', pagesOf(tab('grafana'))], ['@7', pagesOf(tab('pr-812'))]]);
+    expect(here({ ...base, pages, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual([]);
   });
 
   it('is no row on the Web View while the shown Tab is not listed', () => {
-    expect(here({ ...base, tabs: new Map(), onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual([]);
+    expect(here({ ...base, pages: new Map(), onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual([]);
   });
 
-  it('is the first of two Tabs with the same URL', () => {
-    const tabs = new Map([['@1', [tab('grafana'), { ...tab('copy'), url: 'https://grafana.example.ts.net' }]]]);
-    expect(here({ ...base, tabs, onScreen: { kind: 'tab', url: 'https://grafana.example.ts.net' } })).toEqual(['tab:@1:0']);
+  it('is the Phone Tab on the Web View, which the Window lists first', () => {
+    const phone = { hostId: 'h', owner: { kind: 'topic' as const, topicId: 't' }, window: '@1', url: 'http://127.0.0.1:3000/', page: 'http://127.0.0.1:3000/', scrollY: 0, at: '' };
+    const pages = new Map([['@1', windowPages([tab('grafana')], [phone], new Set())]]);
+    const input = { ...base, pages, onScreen: { kind: 'tab' as const, url: phone.url } };
+    expect(destinationRows(input).filter((row) => row.kind === 'tab').map((row) => row.key)).toEqual([
+      'tab:@1:http://127.0.0.1:3000/', 'tab:@1:https://grafana.example.ts.net',
+    ]);
+    expect(here(input)).toEqual(['tab:@1:http://127.0.0.1:3000/']);
+  });
+
+  it('keeps the key of a Tab when the Tabs before it change', () => {
+    const before = destinationRows(base).find((row) => row.key.endsWith('pr-812.example.ts.net'))?.key;
+    const after = destinationRows({ ...base, pages: new Map([['@1', pagesOf(tab('new'), tab('grafana'), tab('pr-812'))]]) })
+      .find((row) => row.key.endsWith('pr-812.example.ts.net'))?.key;
+    expect(after).toBe(before);
   });
 });
 

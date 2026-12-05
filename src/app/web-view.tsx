@@ -8,7 +8,7 @@ import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedReachableTabs, tabRestoreOf, type BrowserTab, type BrowserTabsRead } from '@/browser/tabs';
+import { pushedReachableTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
@@ -19,11 +19,14 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
+import type { WindowPage } from '@/domain/window-pages';
 import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { requestGoTo } from '@/keyboard/go-to-request';
+import { describeError } from '@/lib/describe-error';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
+import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
 import { placeOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { Attach } from '@/tmux/attach';
@@ -123,6 +126,15 @@ export default function WebViewScreen() {
     if (!attach || !page || !view) return;
     let told = view.where();
     const mine = attach.showTab({ url: page.url, ...(page.window === null ? {} : { window: page.window }), ...told });
+    // A Phone Tab is kept on disk, with where it was left, until Close Page
+    // (ADR 0056). A page released since, which Close Page does, is not kept.
+    const keep = (where: typeof told) => {
+      if (page.window === null || !kept.pages.all().includes(page)) return;
+      deviceHostStore().rememberPhoneTab({
+        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, at: new Date().toISOString(),
+      }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
+    };
+    keep(told);
     const stop = view.subscribe(() => {
       const where = view.where();
       if (where.page === told.page && where.scrollY === told.scrollY) return;
@@ -131,6 +143,7 @@ export default function WebViewScreen() {
     });
     return () => {
       stop();
+      keep(view.where());
       if (leaving.current) {
         attach.leaveTab(mine);
       } else {
@@ -138,7 +151,7 @@ export default function WebViewScreen() {
         say('Back: to the Host Screen, and the Live Page waits');
       }
     };
-  }, [attach, page, view]);
+  }, [attach, page, view, kept]);
 
   // The page sits right over the Host Screen, in the Terminal Screen's place,
   // so Back and the swipe from the edge are the stack's own and go to the Host
@@ -159,6 +172,10 @@ export default function WebViewScreen() {
     if (!page || !leave()) return;
     say(`Close Page: releasing ${page.url}`);
     kept.pages.close(page.id);
+    if (page.window !== null) {
+      deviceHostStore().forgetPhoneTab({ hostId: page.hostId, owner: page.owner, window: page.window, url: page.url })
+        .catch((error: unknown) => say(`could not forget the Phone Tab ${page.url}: ${describeError(error)}`));
+    }
   }, [page, leave, kept]);
 
   // A page released under this screen, as when its Topic closed on the Mac,
@@ -170,8 +187,11 @@ export default function WebViewScreen() {
   }, [kept, livePages, shown, leave]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
-  const showTab = useCallback((tab: BrowserTab) => {
-    setShown({ url: tab.url, window: null, page: tab.url, scrollY: 0, title: tab.title, of: ownerOf(attach) });
+  const showTab = useCallback(({ tab, phone }: WindowPage) => {
+    setShown({
+      url: tab.url, window: phone?.window ?? null, page: phone?.page ?? tab.url, scrollY: phone?.scrollY ?? 0,
+      title: tab.title, of: ownerOf(attach),
+    });
   }, [attach]);
   /**
    * A pick in the Title Sheet. A Topic or Session whose Place has a Tab shows that

@@ -61,7 +61,8 @@ import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { isWebLink, type BrowserTab } from '@/browser/tabs';
+import { isWebLink } from '@/browser/tabs';
+import type { WindowPage } from '@/domain/window-pages';
 import {
   topicSeedParam,
 } from '@/topics/topic-detail';
@@ -235,8 +236,10 @@ export default function TerminalScreen() {
    * stays up. The page takes this screen's place, so Back from it goes to the
    * Host Screen, as Back from here does, and the Place keeps the page.
    */
-  const showTab = useCallback((tab: BrowserTab) => {
-    router.replace({ pathname: '/web-view', params: { url: tab.url, title: tab.title } });
+  const showTab = useCallback(({ tab, phone }: WindowPage) => {
+    router.replace(phone
+      ? phoneTabRoute(phone.url, phone.window, phone)
+      : { pathname: '/web-view', params: { url: tab.url, title: tab.title } });
   }, [router]);
   /** A Topic or Session opened from the Title Sheet whose Place has a Tab: its page, in this screen's place. */
   const moved = useCallback((tab: PlaceTab | null) => {

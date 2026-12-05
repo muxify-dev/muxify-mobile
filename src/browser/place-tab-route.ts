@@ -16,10 +16,11 @@ export function placeTabRoute(tab: PlaceTab) {
 /**
  * The Web View of a link that a tap opened in a Pane, as a Phone Tab of the
  * Pane's Window. It takes the Terminal Screen's place, as a Browser Tab
- * picked in the Title Sheet does.
+ * picked in the Title Sheet does. `at` is where a stored Phone Tab was left,
+ * which a new Live Page loads and scrolls to.
  */
-export function phoneTabRoute(url: string, window: string) {
-  return { pathname: '/web-view', params: { url, window } } as const;
+export function phoneTabRoute(url: string, window: string, at?: Pick<PlaceTab, 'page' | 'scrollY'>) {
+  return { pathname: '/web-view', params: { url, window, ...(at ? { page: at.page, scrollY: String(at.scrollY) } : {}) } } as const;
 }
 
 /**
