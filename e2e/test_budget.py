@@ -73,6 +73,20 @@ class BudgetTest(unittest.TestCase):
             'seam:tmux in e2e/catalogue.json has no check. Remove the entry, or name it in the check that proves it.',
         ])
 
+    def test_a_seed_gives_the_same_order_and_a_speed_suite_goes_last(self):
+        catalogue = {**ENTRY, 'perf:scroll': {'limit': 1, 'proves': 'A long list scrolls at 60 fps'},
+                     'journey:phone': {'limit': 2, 'proves': 'x'}}
+        files = {name + '.sh': SUITE % '# e2e: seam:tmux' for name in 'abcdefgh'}
+        files.update({'scroll.sh': SUITE % '# e2e: perf:scroll', 'feed.test.ts': '// e2e: journey:phone\n',
+                      'a.ad': '# e2e: journey:phone\n'})
+        root = self.tree(files, catalogue)
+        suites = list('abcdefgh') + ['scroll', 'jest:feed', 'ad-bundle']
+        first = budget.order(root, suites, '1')
+        self.assertEqual(first, budget.order(root, suites, '1'))
+        self.assertNotEqual(first, budget.order(root, suites, '2'))
+        self.assertEqual(sorted(first), sorted(suites))
+        self.assertEqual(first[-1], 'scroll')
+
     def test_the_repository_passes(self):
         self.assertEqual(budget.problems(), [])
 

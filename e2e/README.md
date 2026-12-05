@@ -26,6 +26,12 @@ When the desktop repo is somewhere else, set `MUXIFY_HOST_CLI_DIR` to its
 `build/host-cli` folder. The suites that need the Host CLI fail when it is
 missing; they do not skip.
 
+The suites run in a random order, and the run prints its seed. A suite that
+fails only after another suite has an order bug, not a flake:
+`MUXIFY_E2E_SEED=<seed> ios-sim run iphone -- bash e2e/run.sh` gives the same
+order again. A speed suite (catalogue kind `perf`) runs after all the others,
+so their load does not change what it measures.
+
 ## Verdicts
 
 | Verdict | Meaning |
