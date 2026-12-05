@@ -48,7 +48,7 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { actionLabel, coverOf, type Cover, type CoverAction } from '@/domain/cover';
-import { DEFAULT_INTENT, intentFromComposer, keyboardPlan } from '@/domain/keyboard';
+import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
@@ -315,6 +315,12 @@ export default function TerminalScreen() {
   const painted = paneView.undecided ? NOTHING_PAINTED : state?.painted ?? NOTHING_PAINTED;
   /** Whether the active Pane's Surface may hold the keyboard: keys reach it and it shows something. */
   const canType = open && painted.has(activePaneId);
+  // A Session was just opened: what the first answer of the active Pane's feed says the user does there is what the keyboard follows.
+  const settledIntent = openIntent(paneView.feed, paneView.late);
+  const keyboardIntent = state?.keyboard;
+  useEffect(() => {
+    if (open && keyboardIntent === 'onOpen' && settledIntent !== null) attach?.settleOpen(settledIntent);
+  }, [attach, open, keyboardIntent, settledIntent]);
   useEffect(() => {
     if (activePaneId === '') return;
     say(paneView.undecided ? `pane ${activePaneId}: the view waits for the feed` : `pane ${activePaneId}: the view is ${paneView.view ?? 'terminal, no Agent'}`);

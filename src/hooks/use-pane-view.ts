@@ -16,6 +16,8 @@ export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addO
    * shows neither view until it knows, for at most `UNDECIDED_LIMIT_MS`.
    */
   undecided: boolean;
+  /** Whether the feed has made `UNDECIDED_LIMIT_MS` without its first answer, in the view that the setting picks or not. */
+  late: boolean;
   /** Shows the other view, as the Header icon, the Options toggle, the Grip action and ⇧⌘C do. */
   switchView(): void;
   choose(view: PaneView): void;
@@ -49,7 +51,7 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
   const view = hasAgent ? choice : null;
   const chatShown = view === 'chat';
 
-  const waiting = feed.kind === 'waiting' && choice === 'chat';
+  const waiting = feed.kind === 'waiting' && paneId !== null;
   const paneKey = `${hostId}\u0000${paneId}`;
   const [lateFor, setLateFor] = useState<string | null>(null);
   useEffect(() => {
@@ -57,7 +59,8 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     const timer = setTimeout(() => setLateFor(paneKey), UNDECIDED_LIMIT_MS);
     return () => clearTimeout(timer);
   }, [waiting, active, paneKey]);
-  const undecided = waiting && lateFor !== paneKey;
+  const late = waiting && lateFor === paneKey;
+  const undecided = waiting && choice === 'chat' && !late;
 
   const choose = useCallback((next: PaneView) => {
     if (hostId !== undefined && paneId !== null) chatViewChoices.choose(hostId, paneId, next);
@@ -66,5 +69,5 @@ export function usePaneView(hostId: string | undefined, paneId: string | null, a
     if (view !== null) choose(otherView(view));
   }, [view, choose]);
 
-  return { feed, server, addOlder, view, chatShown, undecided, switchView, choose };
+  return { feed, server, addOlder, view, chatShown, undecided, late, switchView, choose };
 }

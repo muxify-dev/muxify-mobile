@@ -1,6 +1,6 @@
 import type { Host } from '@/storage/records';
 import { createComposer } from '@/composer/composer';
-import type { KeyboardSnapshot } from '@/domain/keyboard';
+import { DEFAULT_INTENT, type KeyboardIntent, type KeyboardSnapshot } from '@/domain/keyboard';
 import { typingOf } from '@/domain/typing';
 import type { TopicId } from '@/topics/environment';
 
@@ -22,11 +22,12 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
   let phase: AttachState['phase'] = { kind: 'connecting' };
   ends.push(() => { phase = { kind: 'disconnected', reason: { kind: 'session-ended', detail: 'The Session ended' } }; });
   let destination = options.destination;
+  let keyboard: KeyboardIntent = options.keyboard ?? DEFAULT_INTENT;
   log.push(`open ${options.host.id}:${options.destination.sessionName}`);
   const state = (): AttachState => ({
     phase,
     typing: typingOf({ phase, switching: false, keyChanged: false }),
-    keyboard: options.keyboard ?? 'down',
+    keyboard,
     step: 'connecting',
     painted: new Set(),
     paintedOnce: false,
@@ -65,7 +66,12 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     selectPaneToward: () => {},
     split: () => Promise.resolve(),
     newWindow: () => Promise.resolve(),
-    setKeyboard: (intent) => log.push(`keyboard ${options.destination.sessionName} ${intent}`),
+    setKeyboard: (intent) => {
+      keyboard = intent;
+    },
+    settleOpen: (intent) => {
+      if (keyboard === 'onOpen') keyboard = intent;
+    },
     physicalKeyboardLeft: () => log.push(`keyboard ${options.destination.sessionName} physical keyboard left`),
     setZoom: () => {},
     capturePreviews: () => {},
@@ -138,24 +144,37 @@ describe('the keyboard of a Pane the phone made', () => {
     expect(attach.state().keyboard).toBe('up');
   });
 
-  it('leaves the keyboard down for a Session that the phone did not make', async () => {
+  it('leaves the keyboard to the first feed for a Session that the phone did not make', async () => {
     const { holder } = holderOn();
 
     const attach = await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
 
-    expect(attach.state().keyboard).toBe('down');
+    expect(attach.state().keyboard).toBe('onOpen');
+  });
+
+  it('starts the Session it switches to on the open, not on the keyboard of the Session before it', async () => {
+    const { holder } = holderOn();
+    await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
+    // Connected, as an Attach is once a Session was switched to.
+    const attach = await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
+    attach.setKeyboard('down');
+
+    await holder.open({ ...open, destination: { sessionName: 'play', topic: null } });
+    expect(attach.state().keyboard).toBe('onOpen');
+
+    await holder.open({ ...open, destination: { sessionName: 'more', topic: null }, keyboard: 'up' });
+    expect(attach.state().keyboard).toBe('up');
   });
 
   it('raises it on the Attach it reuses, after the switch', async () => {
-    const { holder, log } = holderOn();
+    const { holder } = holderOn();
     await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
     // Connected, as an Attach is once a Session was switched to.
-    await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
-    log.length = 0;
+    const attach = await holder.open({ ...open, destination: { sessionName: 'work', topic: null } });
 
     await holder.open({ ...open, destination: { sessionName: 'play', topic: null }, keyboard: 'up' });
 
-    expect(log).toEqual(['keyboard work up']);
+    expect(attach.state().keyboard).toBe('up');
   });
 
   it('does not raise it when the request is refused', async () => {
@@ -173,7 +192,7 @@ describe('the keyboard of a Pane the phone made', () => {
     ).rejects.toThrow();
 
     expect(log).toEqual([]);
-    expect(first.state().keyboard).toBe('down');
+    expect(first.state().keyboard).toBe('onOpen');
   });
 });
 

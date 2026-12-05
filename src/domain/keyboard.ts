@@ -1,13 +1,17 @@
+import type { PaneConversation } from '@/hooks/use-conversation';
 import { terminalClearance, type ScreenRect } from '@/lib/terminal-clearance';
 
 /**
  * Whether the user wants the system keyboard up. See CONTEXT.md, Keyboard
- * Intent. The Attach holds it, and only a user act changes it.
+ * Intent. The Attach holds it, and only a user act changes it, with one
+ * exception: `onOpen` is the time after a Session opens and before the feed of
+ * its active Pane says what the user does there (see openIntent). It plans as
+ * `down`, and the first answer of the feed settles it to `up` or `down`.
  */
-export type KeyboardIntent = 'up' | 'down';
+export type KeyboardIntent = 'up' | 'down' | 'onOpen';
 
 /** The Intent an Attach starts with, and the one a screen without an Attach plans with. The one place that says it. */
-export const DEFAULT_INTENT: KeyboardIntent = 'down';
+export const DEFAULT_INTENT: KeyboardIntent = 'onOpen';
 
 /**
  * Whether a physical keyboard is in use, as the native KeyboardSnapshot
@@ -138,6 +142,27 @@ function targetFor(snapshot: KeyboardSnapshot, intent: KeyboardIntent, screen: K
   if (screen.chatShown) return wanted ? { kind: 'composer' } : { kind: 'none' };
   if (!screen.typingOpen || screen.activePaneId === null) return { kind: 'none' };
   return wanted ? { kind: 'pane', paneId: screen.activePaneId } : { kind: 'none' };
+}
+
+/**
+ * The Intent that an open settles on, or null while the feed has not answered
+ * and is not late. A new Agent has no conversation: the user will write, so up.
+ * An Agent with a conversation is for reading, and a Pane with no Agent, a Host
+ * with no Host Server or a feed that failed has nothing to write to the Agent:
+ * down. A feed that is late is not waited for.
+ */
+export function openIntent(feed: PaneConversation, late: boolean): 'up' | 'down' | null {
+  switch (feed.kind) {
+    case 'waiting':
+      return late ? 'down' : null;
+    case 'no-feed':
+    case 'failed':
+      return 'down';
+    case 'following': {
+      const { agent, id, count } = feed.conversation;
+      return agent !== null && (id === null || count === 0) ? 'up' : 'down';
+    }
+  }
 }
 
 /**
