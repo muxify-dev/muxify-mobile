@@ -100,6 +100,7 @@ import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type Pan
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
 import type { Grid, Pane } from '@/tmux/tmux-client';
+import { systemClock, type Timer } from '@/lib/clock';
 
 /**
  * The screen's own voice in the Log.
@@ -2024,12 +2025,12 @@ function PaneSurfaceView({
             from.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
             fromEdge.current = nativeEvent.pageX;
             sideways.current.clear();
-            sideways.current.add(nativeEvent.locationX, Date.now());
+            sideways.current.add(nativeEvent.locationX, systemClock.now());
           }}
           onResponderMove={({ nativeEvent }: GestureResponderEvent) => {
             const dx = nativeEvent.locationX - from.current.x;
             const dy = nativeEvent.locationY - from.current.y;
-            sideways.current.add(nativeEvent.locationX, Date.now());
+            sideways.current.add(nativeEvent.locationX, systemClock.now());
             if (
               Math.hypot(dx, dy) > TAP_SLOP &&
               panAxis(dx, dy) === 'horizontal' &&
@@ -2050,7 +2051,7 @@ function PaneSurfaceView({
             }
             const direction =
               panAxis(dx, dy) === 'horizontal' && !startsAtBackEdge(fromEdge.current, dx)
-                ? swipeOf(dx, width, sideways.current.velocity(Date.now()))
+                ? swipeOf(dx, width, sideways.current.velocity(systemClock.now()))
                 : null;
             if (direction) swipe.swipe(direction);
             else swipe.cancel();
@@ -2149,7 +2150,7 @@ function MouseLayer({
   /** The frame loop a flick is coasting on, so a new touch can stop it. */
   const coasting = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   /** Runs out when the finger has been still long enough to be a long press. */
-  const holding = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holding = useRef<Timer | null>(null);
   /** A long press is down: its release is not a tap, and it ends once. */
   const held = useRef(false);
   /** Where that long press's finger last was. */
@@ -2160,7 +2161,7 @@ function MouseLayer({
   });
   useEffect(() => () => endHeldPress(), []);
   const stopHolding = useCallback(() => {
-    if (holding.current !== null) clearTimeout(holding.current);
+    systemClock.cancel(holding.current);
     holding.current = null;
   }, []);
 
@@ -2202,9 +2203,9 @@ function MouseLayer({
       stopCoasting();
       if (!isFlick(velocity)) return;
       let speedNow = velocity;
-      let lastFrame = Date.now();
+      let lastFrame = systemClock.now();
       const frame = () => {
-        const now = Date.now();
+        const now = systemClock.now();
         const seconds = Math.min(0.05, (now - lastFrame) / 1000);
         lastFrame = now;
         const step = coast(speedNow, seconds);
@@ -2243,7 +2244,7 @@ function MouseLayer({
         axis.current = null;
         carried.current = 0;
         track.current.clear();
-        movedAt.current = Date.now();
+        movedAt.current = systemClock.now();
         track.current.add(nativeEvent.locationY, movedAt.current);
         // The application takes every touch here, so the long press that
         // the Surface would see is timed here. It starts where the finger is
@@ -2251,11 +2252,11 @@ function MouseLayer({
         lastPoint.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
         held.current = false;
         stopHolding();
-        holding.current = setTimeout(() => {
+        holding.current = systemClock.after(LONG_PRESS_MS, () => {
           holding.current = null;
           held.current = true;
           onLongPress(lastPoint.current);
-        }, LONG_PRESS_MS);
+        });
       }}
       onResponderMove={({ nativeEvent }: GestureResponderEvent) => {
         if (axis.current === null) {
@@ -2291,7 +2292,7 @@ function MouseLayer({
         // once the drag turns out to be a scroll.
         if (axis.current === null || axis.current === 'back') return;
         if (axis.current === 'horizontal') {
-          sideways.current.add(nativeEvent.locationX, Date.now());
+          sideways.current.add(nativeEvent.locationX, systemClock.now());
           swipe.drag(nativeEvent.locationX - swipeFrom.current, size.current.width, true);
           return;
         }
@@ -2299,7 +2300,7 @@ function MouseLayer({
         // The last moment of the drag rather than the whole of it: what a
         // flick is worth is how fast the finger was going when it left, not
         // how fast it went on the way there.
-        movedAt.current = Date.now();
+        movedAt.current = systemClock.now();
         track.current.add(nativeEvent.locationY, movedAt.current);
 
         spend(nativeEvent.locationY - previous.current);
@@ -2318,7 +2319,7 @@ function MouseLayer({
           const direction = swipeOf(
             nativeEvent.locationX - swipeFrom.current,
             width,
-            sideways.current.velocity(Date.now()),
+            sideways.current.velocity(systemClock.now()),
           );
           if (direction) swipe.swipe(direction);
           else swipe.cancel();
@@ -2327,7 +2328,7 @@ function MouseLayer({
         if (axis.current === 'vertical') {
           // Stale by more than a frame or two means the finger had already
           // stopped before it lifted, which is a placement rather than a throw.
-          const now = Date.now();
+          const now = systemClock.now();
           if (now - movedAt.current < 80) fling(track.current.velocity(now));
           return;
         }

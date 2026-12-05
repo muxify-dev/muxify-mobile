@@ -98,6 +98,7 @@ import {
 import type { Drop } from '@/topics/topic-drop';
 import type { HostGoToRow } from '@/topics/go-to-answer';
 import { recordVisit } from '@/topics/visit';
+import { systemClock } from '@/lib/clock';
 
 const TAB_NAMES: Record<HostScreenTab, string> = { board: 'Board', sessions: 'Sessions' };
 
@@ -163,7 +164,7 @@ export default function HostScreen() {
   const [highlighted, setHighlighted] = useState(0);
   const search = useRef<SearchBarCommands>(null);
   // Frozen: "2 hr ago" must not change under the user's thumb.
-  const [listedAt] = useState(() => new Date());
+  const [listedAt] = useState(() => new Date(systemClock.now()));
   const [goToTag, setGoToTag] = useState<string | null>(null);
   const ranked = hostRanksGoTo && goTo !== 'paths';
   const folders = useGoToPaths(id, hasGoTo);

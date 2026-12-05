@@ -7,6 +7,7 @@ import { accessibilityLabel, font, foregroundColor, listRowBackground } from '@e
 
 import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
+import { systemClock, type Timer } from '@/lib/clock';
 import {
   tailnetAvailable,
   tailnetLogin,
@@ -47,12 +48,11 @@ export function TailscaleSection({ palette }: { palette: Appearance }) {
   useFocusEffect(
     useCallback(() => {
       if (!tailnetAvailable) return;
-      const first = setTimeout(() => void refresh(), 0);
-      const timer = setInterval(() => void refresh(), POLL_MS);
-      return () => {
-        clearTimeout(first);
-        clearInterval(timer);
-      };
+      let timer: Timer = systemClock.after(0, function poll() {
+        void refresh();
+        timer = systemClock.after(POLL_MS, poll);
+      });
+      return () => systemClock.cancel(timer);
     }, [refresh]),
   );
 
@@ -61,10 +61,10 @@ export function TailscaleSection({ palette }: { palette: Appearance }) {
     setError(null);
     try {
       await tailnetLogin();
-      const deadline = Date.now() + AUTH_URL_WAIT_MS;
+      const deadline = systemClock.now() + AUTH_URL_WAIT_MS;
       let current = await refresh();
-      while (!current.authUrl && current.state !== 'Running' && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+      while (!current.authUrl && current.state !== 'Running' && systemClock.now() < deadline) {
+        await new Promise<void>((resolve) => systemClock.after(300, resolve));
         current = await refresh();
       }
       if (current.state === 'Running') return;

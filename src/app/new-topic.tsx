@@ -38,6 +38,7 @@ import { addSession, createTopic, pushedListing, pushedTopic } from '@/topics/ho
 import { emptyTopicTitled } from '@/topics/new-topic';
 import type { TopicDetail } from '@/topics/topic-detail';
 import { recordVisit } from '@/topics/visit';
+import { systemClock } from '@/lib/clock';
 
 /**
  * Where the sheet is. `title`: the user gives the Topic a title and Tags.
@@ -83,7 +84,7 @@ export default function NewTopicScreen() {
   const folder = useNativeState('');
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(0);
-  const [listedAt] = useState(() => new Date());
+  const [listedAt] = useState(() => new Date(systemClock.now()));
   const adding = step.step === 'add-session';
   const folders = useGoToPaths(hostId, true);
   const { ask } = folders;

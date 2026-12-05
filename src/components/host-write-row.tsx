@@ -5,6 +5,7 @@ import { accessibilityLabel, foregroundColor, listRowBackground } from '@expo/ui
 
 import type { Appearance } from '@/constants/app-theme';
 import { hostWriteLine, type HostWrite, type HostWriteWords } from '@/domain/host-write';
+import { systemClock, type Timer } from '@/lib/clock';
 
 /**
  * A sheet's Host Write, at the top of its form: a spinner and what runs, the
@@ -49,11 +50,14 @@ export function HostWriteRow({
 
 /** The time now, renewed each second while `ticking`, so the elapsed seconds count up. */
 function useSecondTick(ticking: boolean): number {
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(systemClock.now);
   useEffect(() => {
     if (!ticking) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    let timer: Timer = systemClock.after(1000, function tick() {
+      setNow(systemClock.now());
+      timer = systemClock.after(1000, tick);
+    });
+    return () => systemClock.cancel(timer);
   }, [ticking]);
   return now;
 }

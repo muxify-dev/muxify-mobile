@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } fr
 
 import type { Appearance } from '@/constants/app-theme';
 import type { QuickAction, QuickActionKey as QuickActionModifier } from '@/lib/quick-actions';
+import { systemClock, type Timer } from '@/lib/clock';
 
 export interface QuickActionTile {
   id: QuickAction;
@@ -19,7 +20,7 @@ const GRID_HEIGHT = CELL_HEIGHT * 2 + GAP + PAD * 2;
 const GRID_TOP = -GRID_HEIGHT - 8;
 
 type Touch =
-  | { phase: 'waiting'; timer: ReturnType<typeof setTimeout>; x: number; y: number }
+  | { phase: 'waiting'; timer: Timer; x: number; y: number }
   | { phase: 'open'; left: number; top: number };
 
 function tileAt(x: number, y: number) {
@@ -51,12 +52,12 @@ export function QuickActionKey({
   // Each modifier is one key in from the end of the row.
   const gridLeft = modifier === 'ctrl' ? -keyWidth : keyWidth * 2 - GRID_WIDTH;
   const cancel = () => {
-    if (touch.current?.phase === 'waiting') clearTimeout(touch.current.timer);
+    if (touch.current?.phase === 'waiting') systemClock.cancel(touch.current.timer);
     touch.current = null;
     setHighlight(null);
   };
   useLayoutEffect(() => () => {
-    if (touch.current?.phase === 'waiting') clearTimeout(touch.current.timer);
+    if (touch.current?.phase === 'waiting') systemClock.cancel(touch.current.timer);
     touch.current = null;
   }, []);
 
@@ -64,7 +65,7 @@ export function QuickActionKey({
     cancel();
     if (disabled) return;
     const { pageX, pageY, locationX, locationY } = nativeEvent;
-    const timer = setTimeout(() => {
+    const timer = systemClock.after(350, () => {
       if (!tiles.some(Boolean)) {
         touch.current = null;
         return;
@@ -73,7 +74,7 @@ export function QuickActionKey({
         top: pageY - locationY + GRID_TOP + PAD };
       setHighlight(-1);
       onOpen();
-    }, 350);
+    });
     touch.current = { phase: 'waiting', timer, x: pageX, y: pageY };
   };
   const track = ({ nativeEvent }: GestureResponderEvent, release: boolean) => {

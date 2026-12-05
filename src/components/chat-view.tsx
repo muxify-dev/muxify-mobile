@@ -18,6 +18,7 @@ import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { createVelocityTracker } from '@/lib/inertia';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import { startsAtBackEdge } from '@/navigation/back-swipe';
+import { systemClock } from '@/lib/clock';
 
 import { ApprovalCard } from './approval-card';
 import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
@@ -174,7 +175,7 @@ export function ChatView({
     onStartShouldSetResponderCapture: ({ nativeEvent }: GestureResponderEvent) => {
       from.current = { x: nativeEvent.pageX, y: nativeEvent.pageY };
       sideways.current.clear();
-      sideways.current.add(nativeEvent.pageX, Date.now());
+      sideways.current.add(nativeEvent.pageX, systemClock.now());
       return false;
     },
     onMoveShouldSetResponderCapture: (event: GestureResponderEvent) => {
@@ -184,11 +185,11 @@ export function ChatView({
     },
     onResponderTerminationRequest: () => false,
     onResponderMove: (event: GestureResponderEvent) => {
-      sideways.current.add(event.nativeEvent.pageX, Date.now());
+      sideways.current.add(event.nativeEvent.pageX, systemClock.now());
       swipe.drag(dragOf(event).dx, width, true);
     },
     onResponderRelease: (event: GestureResponderEvent) => {
-      const direction = swipeOf(dragOf(event).dx, width, sideways.current.velocity(Date.now()));
+      const direction = swipeOf(dragOf(event).dx, width, sideways.current.velocity(systemClock.now()));
       if (direction) swipe.swipe(direction);
       else swipe.cancel();
     },

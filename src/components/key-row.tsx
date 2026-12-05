@@ -39,6 +39,7 @@ import {
   type ArrowDirection,
 } from '@/lib/arrow-stick';
 import type { Modifier, Modifiers } from '@/lib/modifier-keys';
+import { systemClock, type Timer } from '@/lib/clock';
 
 export interface KeyRowProps {
   /** Which modifiers are armed, so the row can show them held down. */
@@ -524,7 +525,7 @@ function ArrowStick({
 
   const release = useCallback(() => {
     const current = stick.current;
-    if (current.phase === 'sending') clearTimeout(current.timer);
+    if (current.phase === 'sending') systemClock.cancel(current.timer);
     stick.current = { phase: 'idle' };
     onBubble(null);
   }, [onBubble]);
@@ -535,18 +536,18 @@ function ArrowStick({
   useEffect(
     () => () => {
       const current = stick.current;
-      if (current.phase === 'sending') clearTimeout(current.timer);
+      if (current.phase === 'sending') systemClock.cancel(current.timer);
     },
     [],
   );
 
-  const repeatAfter = (delay: number): ReturnType<typeof setTimeout> =>
-    setTimeout(() => {
+  const repeatAfter = (delay: number): Timer =>
+    systemClock.after(delay, () => {
       const current = stick.current;
       if (current.phase !== 'sending') return;
       latestOnKey.current(ARROW_KEYS[current.direction]);
       stick.current = { ...current, timer: repeatAfter(REPEAT_INTERVAL) };
-    }, delay);
+    });
 
   const begin = ({ nativeEvent }: GestureResponderEvent) => {
     stick.current = {
@@ -569,7 +570,7 @@ function ArrowStick({
     if (direction === null) return;
     if (current.phase === 'sending') {
       if (current.direction === direction) return;
-      clearTimeout(current.timer);
+      systemClock.cancel(current.timer);
     } else {
       tick();
     }
@@ -631,7 +632,7 @@ type StickState =
       phase: 'sending';
       touch: StickTouch;
       direction: ArrowDirection;
-      timer: ReturnType<typeof setTimeout>;
+      timer: Timer;
     };
 
 const STICK_ACTIONS = [

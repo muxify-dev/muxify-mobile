@@ -26,6 +26,7 @@ import { cardMenu, type CardMenuEntry, type CardMenuItem } from '@/topics/card-m
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
+import { systemClock } from '@/lib/clock';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
@@ -167,7 +168,7 @@ export function HostScreenRowView({
       );
     case 'not-updated': {
       // Read at each draw, so the age is as old as the list when the screen next changes.
-      const age = timeAgo(new Date(row.at), new Date());
+      const age = timeAgo(new Date(row.at), new Date(systemClock.now()));
       return (
         <VStack
           spacing={4}
