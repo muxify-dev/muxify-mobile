@@ -21,6 +21,9 @@ it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session
   expect(app.pathname()).toBe(`/hosts/${host!.id}`);
   await app.waitFor('Host Options');
 
+  // A Host Server serves Go to, so its bar has the ＋ menu, with New Topic.
+  await app.press('New');
+  expect(app.shows('New Session at a folder')).toBe(true);
   await app.press('New Topic');
   expect(app.pathname()).toBe('/new-topic');
   await app.fill('Topic title', TITLE);
@@ -31,6 +34,7 @@ it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session
   ]);
 
   // The same sheet goes on to its folder step.
+  await app.waitFor('Add a Session');
   await app.waitFor('Search folders');
   expect(app.pathname()).toBe('/new-topic');
   await app.press('Add later');
@@ -39,6 +43,7 @@ it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session
   await app.pushSnapshot({ ...snapshotPush({ topics: [{ id: 'made', label: TITLE, benched: false }] }), tags: [WORK] });
   await app.press(`Topic ${TITLE}`);
   expect(app.pathname()).toBe('/topic-add-session');
+  await app.waitFor('Add a Session');
   await app.waitFor('Search folders');
 
   await app.press('Cancel');
