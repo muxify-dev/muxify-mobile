@@ -34,7 +34,6 @@ reconnect-failed.ad 1
 reconnect-go-home.ad 2
 reconnect-on-start.ad 1
 request-resend.ad 1
-session-picker.ad 2
 surface-smoke.ad 2
 tmux-attach.ad 2
 topic-screen.ad 2

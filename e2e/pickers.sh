@@ -8,7 +8,7 @@
 # genuinely disabled — `agent-device is` has no `enabled` predicate, so this
 # reads the flag out of the snapshot JSON — and the Title Sheet and the Panes
 # sheet, which cannot both be exercised in one .ad run because a presented
-# sheet cannot be dismissed from automation (see e2e/session-picker.ad).
+# sheet cannot be dismissed from automation.
 #
 # What this proves is that the Host's real Topology reaches both sheets, that
 # the Panes sheet carries its own actions and ⋯ carries New Window, and that
