@@ -95,7 +95,14 @@ APP=dev.muxify.app
 # The physical path, because tmux reports its socket under /private/tmp on
 # macOS, and cleanup kills only a server whose socket is inside ROOT.
 ROOT=$(cd "$(mktemp -d /tmp/muxify-e2e.XXXXXX)" && pwd -P) || exit 1
-DOCUMENTS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents" || exit 1
+# A simctl call that hangs (a stuck `simctl launch` of the agent-device daemon
+# blocks every app call of the simulator) would hold the suite until its time
+# limit; this fails it in a minute and names the cure.
+if ! container=$(timeout 60 xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data); then
+  echo "FAIL: simctl get_app_container gave no answer in 60 s. When 'xcrun simctl listapps booted' hangs too, a simctl call is stuck: stop the agent-device daemon (pkill -f agent-device/dist/src/internal/daemon.js) and run again." >&2
+  exit 1
+fi
+DOCUMENTS="$container/Documents"
 RECORDS="$DOCUMENTS/muxify-records.json"
 SETTINGS="$DOCUMENTS/muxify-settings.json"
 GO_TO_CACHES=(muxify-go-to.json muxify-go-to-sections.json)
