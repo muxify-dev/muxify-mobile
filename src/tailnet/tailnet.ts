@@ -24,7 +24,29 @@ interface TailnetModule {
   status(): Promise<TailnetStatus>;
   login(): Promise<void>;
   logout(): Promise<void>;
-  forward(host: string, port: number, timeoutMs: number): Promise<number>;
+  forward(host: string, port: number, timeoutMs: number): Promise<TailnetForward>;
+  route(ip: string, timeoutMs: number): Promise<TailnetRoute>;
+}
+
+/** A forward the node made: the local port, the Host's tailnet IP, and how long each part took. */
+export interface TailnetForward {
+  port: number;
+  ip?: string;
+  /** The wait for the node to be Running. */
+  waitMs: number;
+  /** The dial to the Host after it. */
+  dialMs: number;
+}
+
+/**
+ * The way the node's traffic to a Host goes now, and a disco ping's time on
+ * it: the network's round trip alone, with no SSH and no Host load in it.
+ * `relay` is a DERP server, named by its region code.
+ */
+export interface TailnetRoute {
+  path: 'direct' | 'peer-relay' | 'relay';
+  relay?: string;
+  latencyMs: number;
 }
 
 const native = requireOptionalNativeModule<TailnetModule>('Tailnet');
@@ -57,8 +79,11 @@ export const tailnetLogout = () => call((m) => m.logout());
 
 /**
  * Dials host:port over the tailnet and answers a port on 127.0.0.1 that
- * carries one connection to it. Waits for the node to come up first, so the
+ * carries one connection to it, with the times of the wait and the dial. Waits for the node to come up first, so the
  * first Connection after launch can take a few seconds.
  */
 export const forwardOverTailnet = (host: string, port: number) =>
   call((m) => m.forward(host, port, 20_000));
+
+/** Pings a Host's tailnet IP, after its Connection is open, so the ping does not slow the connect. */
+export const tailnetRoute = (ip: string) => call((m) => m.route(ip, 5_000));

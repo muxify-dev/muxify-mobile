@@ -6,7 +6,16 @@ import { bytesToUtf8 } from '@/lib/utf8';
 import type { HostCliInstall } from '@/topics/host-cli-install';
 
 import { createHostServer, HostServerError, PHONE_CAPABILITIES, type OpenServerChannel } from './host-server';
-import { createFrameReader, HELLO_TIMEOUT_MS, MAX_PREAMBLE_BYTES, PING_AFTER_MS, type ServerChannelEvents } from './host-server-channel';
+import {
+  createFrameReader,
+  HELLO_TIMEOUT_MS,
+  MAX_PREAMBLE_BYTES,
+  PING_AFTER_MS,
+  PUSH_WINDOW_MS,
+  SLOW_PING_MS,
+  STDERR_LOG_LINES,
+  type ServerChannelEvents,
+} from './host-server-channel';
 
 /**
  * The frames MuxifyCore's tests pin, copied from
@@ -176,7 +185,8 @@ describe('the Host Server link', () => {
 
       const lines = [...reader.feed(bytes.slice(0, cut)), ...reader.feed(bytes.slice(cut))];
 
-      expect(lines).toEqual(['{"id":1,"title":"Café ☕"}']);
+      // 29 bytes with the newline: the size is the wire's, not the string's 26 characters.
+      expect(lines).toEqual([{ text: '{"id":1,"title":"Café ☕"}', bytes: 29 }]);
     });
 
     it('keeps stderr apart from the frames and quotes its last line when the channel fails', async () => {
@@ -232,7 +242,7 @@ describe('the Host Server link', () => {
         ...(hello.includes('"go-to"') ? { goTo: true } : {}),
         ...(hello.includes('"conversation"') ? { conversation: true } : {}),
       });
-      expect(logged).toEqual([`muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);
+      expect(logged).toEqual([`live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);
     });
 
     it('is live with conversation on the pinned conversation hello, and the phone declares it', async () => {
@@ -241,7 +251,7 @@ describe('the Host Server link', () => {
 
       expect(channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['conversation']) } });
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 2, goTo: true, conversation: true });
-      expect(logged).toEqual(['muxify 1a2b3c4 1763100000, protocol 2, conversation']);
+      expect(logged).toEqual(['live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol 2, conversation']);
     });
 
     it('declares approvals, which the pinned Approval hello of the phone carries, so the Host sends Approvals and takes answers', async () => {
@@ -253,12 +263,14 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(pinned.hello.capabilities) } });
     });
 
-    it('is live, and logs the server’s build and protocol once', async () => {
-      const { server, logged, answer } = setup();
+    it('is live, and logs how long the start took, the server’s build and its protocol', async () => {
+      const { clock, server, logged, answer } = setup();
+      await settle();
+      clock.advance(3_100);
       await answer();
 
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 1 });
-      expect(logged).toEqual(['muxify 1a2b3c4 1763100000, protocol 1']);
+      expect(logged).toEqual(['live in 3.1 s (find muxify 0.0, channel and hello 3.1): muxify 1a2b3c4 1763100000, protocol 1']);
     });
 
     it('is Sessions only, too old, with a server from before `board`, which shows no Board Sessions', async () => {
@@ -325,7 +337,11 @@ describe('the Host Server link', () => {
         reason: "the Host's muxify is too old (muxify 0aa0aa0 1700000000)",
         tooOld: 'host',
       });
-      expect(logged[0]).toContain(`last stderr line: "muxify: unknown command 'server'"`);
+      expect(logged).toEqual([
+        "stderr: muxify: unknown command 'server'",
+        `the channel failed: the Host Server did not start: the shell printed 0 bytes before it, exit 2; last stderr line: "muxify: unknown command 'server'"`,
+        "Sessions only: the Host's muxify is too old (muxify 0aa0aa0 1700000000)",
+      ]);
     });
 
     it('is Sessions only when no hello comes within 10 s', async () => {
@@ -473,6 +489,94 @@ describe('the Host Server link', () => {
       expect(requests(channel())).toEqual([JSON.parse(line(PHONE, 9, 1))]);
       expect(items[0]).toMatchObject({ topic: { title: 'Ship' } });
       expect(items[1]).toBeNull();
+    });
+  });
+
+  describe('the Log', () => {
+    const end = (id: number, body: object) => `${JSON.stringify({ id, kind: 'end', end: body })}\n`;
+    const item = (id: number, body: object) => `${JSON.stringify({ id, kind: 'item', item: body })}\n`;
+
+    it('says each request when it ends: its kind, time, size and result, and never what it carried', async () => {
+      const { clock, server, channel, logged, answer } = setup();
+      await answer();
+      logged.length = 0;
+
+      const asked = server.request({ environment: { command: { create: { title: 'Secret plan' } }, request: 'r1', version: 2 } });
+      asked.catch(() => {});
+      await settle();
+      clock.advance(2_400);
+      const frame = end(1, { error: { code: 'failed', message: 'no such Topic' } });
+      channel().print(frame);
+      await settle();
+
+      expect(logged).toEqual([`#1 environment create 2.4 s, ${frame.length} B, error failed: no such Topic`]);
+    });
+
+    it('says a ping only when it is slow', async () => {
+      const { clock, server, channel, logged, answer } = setup();
+      await answer();
+      logged.length = 0;
+
+      void server.request({ ping: {} });
+      await settle();
+      clock.advance(SLOW_PING_MS - 1);
+      channel().print(end(1, { ok: {} }));
+      void server.request({ ping: {} });
+      await settle();
+      clock.advance(SLOW_PING_MS + 300);
+      channel().print(end(2, { ok: {} }));
+      await settle();
+
+      expect(logged).toEqual([`#2 ping 0.8 s, ${end(2, { ok: {} }).length} B, ok`]);
+    });
+
+    it('says when a subscription’s first item came, then what its pushes brought once a minute', async () => {
+      const { clock, server, channel, logged, answer } = setup();
+      await answer();
+      logged.length = 0;
+
+      void server.subscribe({ topic: { id: 't-secret' } }, () => {}).catch(() => {});
+      await settle();
+      clock.advance(800);
+      const first = item(1, { topic: { title: 'Ship' } });
+      channel().print(first);
+      const small = item(1, { n: 1 });
+      const large = item(1, { n: 'x'.repeat(100) });
+      clock.advance(20_000);
+      channel().print(small);
+      clock.advance(PUSH_WINDOW_MS - 20_000);
+      channel().print(large);
+
+      expect(logged).toEqual([
+        `#1 subscribe topic: first item in 0.8 s, ${first.length} B`,
+        `#1 subscribe topic: 2 pushes, ${small.length + large.length} B in 60.0 s, largest ${large.length} B`,
+      ]);
+    });
+
+    it('says which requests had no end when the channel ended', async () => {
+      const { clock, server, channel, logged, answer } = setup();
+      await answer();
+      logged.length = 0;
+
+      server.request({ topic: { id: 't' } }).catch(() => {});
+      await settle();
+      clock.advance(3_000);
+      channel().exit(1);
+      await settle();
+
+      expect(logged[0]).toBe('#1 topic 3.0 s, 0 B, no end: the channel ended');
+    });
+
+    it('puts the server’s stderr in the Log, up to a limit for each channel', async () => {
+      const { channel, logged, answer } = setup();
+      await answer();
+      logged.length = 0;
+
+      channel().printError(Array.from({ length: STDERR_LOG_LINES + 5 }, (_, at) => `line ${at}`).join('\n') + '\n');
+
+      expect(logged).toHaveLength(STDERR_LOG_LINES + 1);
+      expect(logged[0]).toBe('stderr: line 0');
+      expect(logged.at(-1)).toBe('stderr: the next lines are not logged');
     });
   });
 

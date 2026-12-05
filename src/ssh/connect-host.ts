@@ -3,7 +3,7 @@ import { connect, type SshConnection, type SshHostKey } from '@osuki-dev/react-n
 import type { HostStore } from '@/storage/store';
 import type { Host } from '@/storage/records';
 
-import { forwardOverTailnet } from '@/tailnet/tailnet';
+import { forwardOverTailnet, type TailnetForward } from '@/tailnet/tailnet';
 
 import { MissingCredentialError } from './failures';
 import { compareHostKey, type KeyVerdict } from './host-key';
@@ -12,6 +12,8 @@ export interface HostConnection {
   connection: SshConnection;
   fingerprint: string;
   verdict: KeyVerdict;
+  /** The in-app Tailscale forward the Connection goes through, for a Host reached over Tailscale. */
+  tailscale?: TailnetForward;
 }
 
 /**
@@ -56,9 +58,8 @@ export async function connectToHost(
   // Over the in-app Tailscale node, the SSH library connects to a one-shot
   // port on 127.0.0.1 that the node pipes to the Host. The key check is by
   // Host id, so it does not care.
-  const target = host.overTailscale
-    ? { host: '127.0.0.1', port: await forwardOverTailnet(host.address, host.port) }
-    : { host: host.address, port: host.port };
+  const tailscale = host.overTailscale ? await forwardOverTailnet(host.address, host.port) : undefined;
+  const target = tailscale ? { host: '127.0.0.1', port: tailscale.port } : { host: host.address, port: host.port };
 
   const connection = await connect({
     ...target,
@@ -82,7 +83,7 @@ export async function connectToHost(
     onDisconnected,
   });
 
-  return { connection, fingerprint, verdict };
+  return { connection, fingerprint, verdict, ...(tailscale ? { tailscale } : {}) };
 }
 
 export { MissingCredentialError } from './failures';

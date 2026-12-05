@@ -1,5 +1,6 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
+import { seconds } from '@/diagnostics/measure';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -40,14 +41,16 @@ export async function browserTabsOn(
   window: string,
   connections: ServerConnections = appConnections(),
 ): Promise<BrowserTabsRead> {
+  // The whole wait the screen sees, the connect included. The Host Server's own time is on its request line.
+  const started = Date.now();
   try {
     const answer = await connections.onServer(host, (server) => server.request({ browser_tabs: { window } }));
     const listed = parseBrowserTabs(answer);
-    say(`${host.displayName} listed ${listed.length} Tab(s) for ${window}: ${countByReachability(listed)}`);
+    say(`${host.displayName} listed ${listed.length} Tab(s) for ${window} in ${seconds(Date.now() - started)} s: ${countByReachability(listed)}`);
     return { kind: 'listed', tabs: reachableTabs(listed) };
   } catch (error) {
     const message = describeConnectionFailure(error);
-    say(`${host.displayName} listed no Tabs for ${window}: ${message}`);
+    say(`${host.displayName} listed no Tabs for ${window} after ${seconds(Date.now() - started)} s: ${message}`);
     return { kind: 'failed', error: message };
   }
 }

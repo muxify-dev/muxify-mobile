@@ -1,14 +1,17 @@
 import { hostSay } from '@/composer/host-say';
 import { attachmentUpload } from '@/composer/host-upload';
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
+import { seconds } from '@/diagnostics/measure';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
+import { connectSummary, type ConnectPart } from '@/ssh/connect-summary';
 import { HostProblem } from '@/ssh/failures';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { followListing, type ListingFeed, type LiveListing } from '@/ssh/host-listing-feed';
 import { createHostServer, STOP_WINDOW_MS, type HostServer, type OpenServerChannel } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
+import type { TailnetRoute } from '@/tailnet/tailnet';
 import type { ConnectStep, HostConnection, LifecyclePhase, OpenConnection } from '@/tmux/attach';
 import { shellQuote } from '@/tmux/commands';
 import { reasonForConnectFailure, type DisconnectReason } from '@/tmux/disconnect-reason';
@@ -47,8 +50,20 @@ export interface Dialed {
   openServerChannel?: OpenServerChannel;
   fingerprint: string;
   verdict: KeyVerdict;
+  /** The in-app Tailscale part of the dial, for a Host reached over Tailscale. */
+  tailscale?: TailscaleLeg;
   isConnected(): boolean;
   disconnect(): Promise<void>;
+}
+
+/** How long the in-app Tailscale node took before SSH could start, and the way to ask its path. */
+export interface TailscaleLeg {
+  /** The wait for the node to be Running. */
+  waitMs: number;
+  /** The dial to the Host over the tailnet. */
+  dialMs: number;
+  /** The path to the Host now and the network's round trip on it. Asked after the connect, so it does not slow it. */
+  route?: () => Promise<TailnetRoute>;
 }
 
 /**
@@ -159,6 +174,31 @@ interface Entry {
   /** What the Attaches on it run when a screen exec passes its deadline. */
   suspects: Set<() => void>;
   gone: boolean;
+  /** Names this Connection in the Log, and in its Host Server's `hello`, so the lines of one Connection read together. */
+  id: string;
+  /** The parts of the connect so far, until its summary line. */
+  connect: ConnectTimeline;
+}
+
+/** Where a connect is, for its summary line. */
+interface ConnectTimeline {
+  started: number;
+  parts: ConnectPart[];
+  /** When the Host Server was started, and when it was first live. */
+  serving: number | null;
+  live: number | null;
+  /** The summary line is written: later restarts of the Host Server have lines of their own. */
+  told: boolean;
+}
+
+/** A Connection's Log name, as `Mac [c7f3]`. */
+function named(entry: Pick<Entry, 'host' | 'id'>): string {
+  return `${entry.host.displayName} [${entry.id}]`;
+}
+
+/** Four hex digits: enough to tell apart the Connections of one Log, short enough to search for. */
+function newConnectionId(): string {
+  return Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
 }
 
 /**
@@ -179,6 +219,8 @@ export function createHostConnections(options: {
   log?: Log;
   /** The phone's build line, which its Host Server `hello` carries. */
   build?: string;
+  /** Makes each Connection's id. Random unless a test names them. */
+  connectionId?: () => string;
 }): HostConnections {
   const { dial, store } = options;
   const clock = options.clock ?? systemClock;
@@ -199,38 +241,53 @@ export function createHostConnections(options: {
   const lifecycleListeners = new Set<(phase: LifecyclePhase) => void>();
 
   function open(host: Host, progress?: (step: ConnectStep) => void): Entry {
-    say(`${host.displayName}: connecting to ${host.address}:${host.port}`);
+    const id = (options.connectionId ?? newConnectionId)();
+    const name = named({ host, id });
+    const connect: ConnectTimeline = { started: clock.now(), parts: [], serving: null, live: null, told: false };
+    say(`${name}: connecting to ${host.address}:${host.port}${host.overTailscale ? ' over Tailscale' : ''}`);
     let self: Entry | undefined;
     const dialed = (async () => {
-      const started = clock.now();
+      const { started } = connect;
       let reached: ConnectStep = 'connecting';
+      let keyAt: number | null = null;
       let opened: Dialed;
       try {
         opened = await dial(host, () => {
           if (self) void drop(self, 'the keepalive found it dead');
         }, (step) => {
           reached = step;
-          if (step !== 'connecting') say(`${host.displayName}: ${STEP_WORDS[step]}`);
+          if (step === 'signing-in') keyAt = clock.now();
+          if (step !== 'connecting') say(`${name}: ${STEP_WORDS[step]}`);
           progress?.(step);
         });
       } catch (error) {
-        const seconds = ((clock.now() - started) / 1000).toFixed(1);
-        say(
-          `${host.displayName}: the dial failed after ${seconds} s at ${STEP_WORDS[reached]}: ` +
-            reasonForConnectFailure(error).detail,
-        );
+        const at = STEP_WORDS[reached];
+        say(`${name}: the dial failed after ${seconds(clock.now() - started)} s at ${at}: ${reasonForConnectFailure(error).detail}`);
+        tell(name, connect, `the dial failed at ${at}`);
         throw error;
       }
+      const dialMs = clock.now() - started;
       if (opened.verdict.kind === 'first-sight') {
         await store.rememberFingerprint(host.id, opened.fingerprint);
       }
-      say(`${host.displayName}: open; Host key ${opened.verdict.kind}`);
+      const { tailscale } = opened;
+      const tailscaleMs = tailscale ? tailscale.waitMs + tailscale.dialMs : 0;
+      if (tailscale) {
+        say(`${name}: tailscale in ${seconds(tailscaleMs)} s (node ${seconds(tailscale.waitMs)}, dial ${seconds(tailscale.dialMs)})`);
+        connect.parts.push({ name: 'tailscale', ms: tailscaleMs });
+        if (tailscale.route) tellRoute(name, tailscale.route);
+      }
+      connect.parts.push({ name: 'ssh', ms: dialMs - tailscaleMs });
+      const toKey = keyAt === null ? '' : `, Host key after ${seconds(keyAt - started - tailscaleMs)} s`;
+      say(`${name}: open; ssh ${seconds(dialMs - tailscaleMs)} s${toKey}; Host key ${opened.verdict.kind}`);
       return opened;
     })();
     const entry: Entry = {
       host,
       dialed,
-      muxify: createMuxifyPath((line) => say(`${host.displayName}: ${line}`)),
+      id,
+      connect,
+      muxify: createMuxifyPath((line) => say(`${name}: ${line}`)),
       install: null,
       server: null,
       attaches: 0,
@@ -252,6 +309,28 @@ export function createHostConnections(options: {
     );
     entries.set(host.id, entry);
     return entry;
+  }
+
+  /** Writes the connect's summary line, once. */
+  function tell(name: string, connect: ConnectTimeline, end?: string): void {
+    if (connect.told) return;
+    connect.told = true;
+    say(`${name}: ${connectSummary(clock.now() - connect.started, connect.parts, end)}`);
+  }
+
+  /**
+   * Says the Tailscale path and its round trip. Beside the Host Server's
+   * `ping`, which also has the Host's load in it, it tells a slow network
+   * from a busy Host.
+   */
+  function tellRoute(name: string, route: () => Promise<TailnetRoute>): void {
+    route().then(
+      (found) => {
+        const path = found.path === 'relay' ? `relay${found.relay ? ` ${found.relay}` : ''}` : found.path;
+        say(`${name}: tailscale path ${path}, ping ${Math.round(found.latencyMs)} ms`);
+      },
+      (error: unknown) => say(`${name}: tailscale ping failed: ${describeError(error)}`),
+    );
   }
 
   /**
@@ -297,8 +376,10 @@ export function createHostConnections(options: {
    */
   function serve(entry: Entry, dialed: Dialed): void {
     if (entry.server || entry.gone || !dialed.openServerChannel) return;
-    const { host } = entry;
+    const { host, connect } = entry;
+    const name = named(entry);
     const exec = dialed.transport.exec;
+    connect.serving = clock.now();
     entry.server = createHostServer({
       open: dialed.openServerChannel,
       locate: () => entry.muxify.locate(exec),
@@ -306,10 +387,21 @@ export function createHostConnections(options: {
       version: async (path) => (await exec(`${shellQuote(path)} --version`)).stdout.trim().split('\n')[0] ?? '',
       connected: () => !entry.gone && dialed.isConnected(),
       build: options.build ?? 'Muxify phone',
+      connection: entry.id,
       clock,
-      say: (line) => say(`${host.displayName}: Host Server: ${line}`),
+      say: (line) => say(`${name}: Host Server: ${line}`),
     });
-    const feed = followListing(entry.server, (line) => say(`${host.displayName}: Host Server: ${line}`), clock);
+    entry.server.onState((state) => {
+      const now = clock.now();
+      if (state.kind === 'live' && connect.live === null && connect.serving !== null) {
+        connect.live = now;
+        connect.parts.push({ name: 'host-server start', ms: now - connect.serving });
+      } else if (state.kind === 'sessions-only') {
+        if (connect.serving !== null && connect.live === null) connect.parts.push({ name: 'host-server start', ms: now - connect.serving });
+        tell(name, connect, `Sessions only: ${state.reason}`);
+      }
+    });
+    const feed = followListing(entry.server, (line) => say(`${name}: Host Server: ${line}`), clock);
     /** The Sessions the last prune that succeeded kept Places for, so a push that changes none of them writes nothing. */
     let prunedFor: string | null = null;
     const changed = () => {
@@ -320,12 +412,16 @@ export function createHostConnections(options: {
       // so a Session it does not name is gone, and so is its Session Place.
       const { received } = feed.current();
       if (!received) return;
+      if (connect.live !== null && !connect.told) {
+        connect.parts.push({ name: 'topics', ms: received.at - connect.live });
+        tell(name, connect);
+      }
       const had = sessionNamesHad(received.snapshot);
       const key = [...had].sort().join('\n');
       if (key === prunedFor) return;
       store.pruneSessionPlaces(host.id, had, new Date(received.at)).then(
         () => { prunedFor = key; },
-        (error: unknown) => { say(`${host.displayName}: could not prune Session Places: ${describeError(error)}`); },
+        (error: unknown) => { say(`${name}: could not prune Session Places: ${describeError(error)}`); },
       );
     };
     feeds.set(host.id, { entry, feed });
@@ -342,12 +438,12 @@ export function createHostConnections(options: {
    */
   function install(entry: Entry, dialed: Dialed): void {
     if (entry.install || entry.gone || !dialed.openChannel) return;
-    const { host } = entry;
     entry.uses += 1;
     busy(entry);
     publish(entry, { kind: 'running' });
+    const started = clock.now();
     entry.install = installHostCli(dialed.openChannel, { clock }).then((result) => {
-      say(`${host.displayName}: Host CLI: ${result.line}`);
+      say(`${named(entry)}: Host CLI: ${result.line} (${seconds(clock.now() - started)} s)`);
       // A new `muxify`: the Host Server forgets the path and starts on it.
       entry.server?.installAnswered(result);
       entry.uses -= 1;
@@ -363,8 +459,9 @@ export function createHostConnections(options: {
    * again on it, one round trip in place of a new dial. See ADR 0031.
    */
   function askAfterReturn(entry: Entry, server: HostServer): void {
-    const { host } = entry;
-    say(`${host.displayName}: asking its Host Server after the return`);
+    const name = named(entry);
+    say(`${name}: asking its Host Server after the return`);
+    const asked = clock.now();
     const answered = new Promise<boolean>((resolve) => {
       const timer = clock.after(EXEC_DEADLINE_MS, () => resolve(false));
       const settled = (ok: boolean) => () => {
@@ -379,7 +476,7 @@ export function createHostConnections(options: {
         void drop(entry, 'its Host Server did not answer after the app came back from the background');
         return;
       }
-      say(`${host.displayName}: its Host Server answered after the return; reading the Listing again`);
+      say(`${name}: its Host Server answered after the return in ${seconds(clock.now() - asked)} s; reading the Listing again`);
       feedOf(entry)?.refresh();
     });
   }
@@ -398,7 +495,8 @@ export function createHostConnections(options: {
     entry.idle = null;
     entry.server?.close();
     if (entries.get(entry.host.id) === entry) entries.delete(entry.host.id);
-    say(`${entry.host.displayName}: closed (${why})`);
+    say(`${named(entry)}: closed (${why})`);
+    tell(named(entry), entry.connect, `closed (${why})`);
     return entry.dialed.then((dialed) => dialed.disconnect()).catch(() => {});
   }
 
@@ -452,11 +550,11 @@ export function createHostConnections(options: {
 
   function suspect(entry: Entry): void {
     if (entry.attaches > 0) {
-      say(`${entry.host.displayName}: an exec passed its deadline; asking the Attach`);
+      say(`${named(entry)}: an exec passed its ${seconds(EXEC_DEADLINE_MS)} s deadline; asking the Attach`);
       for (const check of [...entry.suspects]) check();
       return;
     }
-    void drop(entry, 'an exec passed its deadline');
+    void drop(entry, `an exec passed its ${seconds(EXEC_DEADLINE_MS)} s deadline`);
   }
 
   function withDeadline(entry: Entry, transport: TmuxTransport): TmuxTransport {
@@ -502,10 +600,11 @@ export function createHostConnections(options: {
   }
 
   async function read<T>(host: Host, work: ScreenUse<T>, options: ScreenOptions | undefined): Promise<T> {
+    const started = clock.now();
     const first = await attempt(host, work, options);
     if ('value' in first) return first.value;
     if (!first.failedByConnection) throw first.error;
-    say(`${host.displayName}: the read failed on its Connection; reading again`);
+    say(`${host.displayName}: the read failed on its Connection after ${seconds(clock.now() - started)} s; reading again`);
     const second = await attempt(host, work, options);
     if ('value' in second) return second.value;
     throw second.failedByConnection ? unusable(host, second.error) : second.error;

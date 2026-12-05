@@ -7,7 +7,7 @@ import { forwardOverTailnet } from '@/tailnet/tailnet';
 import { connectToHost } from './connect-host';
 
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn(async () => ({})) }));
-jest.mock('@/tailnet/tailnet', () => ({ forwardOverTailnet: jest.fn(async () => 50123) }));
+jest.mock('@/tailnet/tailnet', () => ({ forwardOverTailnet: jest.fn(async () => ({ port: 50123, ip: '100.64.0.7', waitMs: 0, dialMs: 12 })) }));
 
 const store = {
   credentialFor: async () => 'secret',

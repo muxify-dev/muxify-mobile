@@ -4,6 +4,7 @@ import { connectToHost } from '@/ssh/connect-host';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
 import type { OpenServerChannel } from '@/ssh/host-server';
 import { deviceHostStore } from '@/storage/device-store';
+import { tailnetRoute } from '@/tailnet/tailnet';
 import type { HostStore } from '@/storage/store';
 
 import { sshTmuxTransport } from './ssh-transport';
@@ -17,7 +18,7 @@ import { sshTmuxTransport } from './ssh-transport';
  */
 export function sshDial(store: HostStore): Dial {
   return async (host, dropped, progress) => {
-    const { connection, fingerprint, verdict } = await connectToHost(
+    const { connection, fingerprint, verdict, tailscale } = await connectToHost(
       host,
       store,
       // The key is checked and the sign-in starts. The Connection is not
@@ -47,6 +48,15 @@ export function sshDial(store: HostStore): Dial {
       openServerChannel,
       fingerprint,
       verdict,
+      ...(tailscale
+        ? {
+            tailscale: {
+              waitMs: tailscale.waitMs,
+              dialMs: tailscale.dialMs,
+              ...(tailscale.ip ? { route: () => tailnetRoute(tailscale.ip!) } : {}),
+            },
+          }
+        : {}),
       isConnected: () => connection.isConnected,
       disconnect: () => connection.disconnect(),
     };

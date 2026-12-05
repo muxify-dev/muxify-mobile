@@ -13,7 +13,7 @@ import {
   createHostConnections,
   EXEC_DEADLINE_MS,
   IDLE_MS,
-  type Dialed,
+  type Dialed, type TailscaleLeg,
 } from './host-connections';
 import { HELLO_TIMEOUT_MS } from './host-server-channel';
 import { STOP_WINDOW_MS } from './host-server';
@@ -72,14 +72,20 @@ function setup(options: {
   serverSilent?: () => boolean;
   /** Each prune of Session Places fails while this says so. */
   pruneFails?: () => boolean;
+  /** Each dial goes over the in-app Tailscale node, which took this. */
+  tailscale?: TailscaleLeg;
+  /** How long each dial takes, on the test clock. */
+  dialTakes?: number;
 } = {}) {
   const clock = createTestClock();
   const links: FakeLink[] = [];
   const remembered: string[] = [];
   const pruned: { hostId: string; had: string[]; readAt: number }[] = [];
   const logged: string[] = [];
+  let ids = 0;
   const connections = createHostConnections({
     clock,
+    connectionId: () => `c${(ids += 1)}`,
     log: { record: (tag, text) => logged.push(`${tag}: ${text}`) },
     store: {
       rememberFingerprint: (_hostId: string, fingerprint: string) => {
@@ -95,6 +101,7 @@ function setup(options: {
       progress?.('checking-host-key');
       progress?.('signing-in');
       if (options.dialFails?.()) return Promise.reject(new Error('no route to the Host'));
+      clock.advance(options.dialTakes ?? 0);
       const link: FakeLink = {
         execs: [],
         connected: true,
@@ -174,6 +181,7 @@ function setup(options: {
         ...(options.serverHello ? { openServerChannel } : {}),
         fingerprint: `SHA256:${links.length}`,
         verdict: options.verdict ?? { kind: 'first-sight' },
+        ...(options.tailscale ? { tailscale: options.tailscale } : {}),
         isConnected: () => link.connected,
         disconnect: () => {
           link.connected = false;
@@ -211,9 +219,9 @@ describe('the app’s Connections', () => {
 
     expect(steps).toEqual(['checking-host-key', 'signing-in']);
     expect(logged).toEqual(expect.arrayContaining([
-      'connections: Mac: connecting to 10.0.0.1:22',
-      'connections: Mac: checking the Host key',
-      'connections: Mac: signing in',
+      'connections: Mac [c1]: connecting to 10.0.0.1:22',
+      'connections: Mac [c1]: checking the Host key',
+      'connections: Mac [c1]: signing in',
     ]));
   });
 
@@ -223,7 +231,7 @@ describe('the app’s Connections', () => {
     await expect(connections.read(HOST, ls)).rejects.toBeInstanceOf(HostProblem);
 
     const reason = reasonForConnectFailure(new Error('no route to the Host')).detail;
-    expect(logged).toContain(`connections: Mac: the dial failed after 0.0 s at signing in: ${reason}`);
+    expect(logged).toContain(`connections: Mac [c1]: the dial failed after 0.0 s at signing in: ${reason}`);
   });
 
   it('runs two reads on one Connection', async () => {
@@ -484,7 +492,7 @@ describe('the Host CLI install', () => {
     links[0]!.channels[0]!.print('current abc1234 1700000000\n');
     await settle();
 
-    expect(logged).toContain('connections: Mac: Host CLI: current abc1234 1700000000');
+    expect(logged).toContain('connections: Mac [c1]: Host CLI: current abc1234 1700000000 (0.0 s)');
     const done: HostCliState = {
       kind: 'done',
       result: { kind: 'current', text: 'abc1234 1700000000', line: 'current abc1234 1700000000' },
@@ -529,7 +537,7 @@ describe('the Host CLI install', () => {
     await settle();
     await connections.read(HOST, ls);
 
-    expect(logged).toContain('connections: Mac: Host CLI: failed: neither curl nor wget');
+    expect(logged).toContain('connections: Mac [c1]: Host CLI: failed: neither curl nor wget (0.0 s)');
     expect(links).toHaveLength(1);
     expect(links[0]?.disconnected).toBe(false);
   });
@@ -545,7 +553,7 @@ describe('the Host CLI install', () => {
     await settle();
     await connections.read(HOST, ls);
 
-    expect(logged).toContain('connections: Mac: Host CLI: failed: no answer in 3 minutes');
+    expect(logged).toContain('connections: Mac [c1]: Host CLI: failed: no answer in 3 minutes (180.0 s)');
     expect(links[0]?.channels[0]?.closed).toBe(true);
     expect(links).toHaveLength(1);
     expect(links[0]?.disconnected).toBe(false);
@@ -651,7 +659,7 @@ describe('the Host Server', () => {
       build: 'muxify 7593671 1794697369',
       protocol: 1,
     });
-    expect(logged).toContain('connections: Mac: Host Server: muxify 7593671 1794697369, protocol 1');
+    expect(logged).toContain('connections: Mac [c1]: Host Server: live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 7593671 1794697369, protocol 1');
   });
 
   it('finds `muxify` once for each Connection', async () => {
@@ -707,7 +715,7 @@ describe('the Host Server', () => {
 
     expect(connections.hostServer(HOST.id)?.state()).toMatchObject({ kind: 'sessions-only' });
     expect(logged).toContain(
-      "connections: Mac: Host Server: Sessions only: the Host's muxify is too old (muxify 1a2b3c4 1763100000)",
+      "connections: Mac [c1]: Host Server: Sessions only: the Host's muxify is too old (muxify 1a2b3c4 1763100000)",
     );
   });
 
@@ -817,6 +825,24 @@ describe('the Host Server', () => {
     });
     return { ...context, push, snapshot };
   }
+
+  it('sums up the connect once, when the first Listing comes, and names the Connection in its hello', async () => {
+    const route = () => Promise.resolve({ path: 'relay' as const, relay: 'fra', latencyMs: 84.6 });
+    const { clock, links, logged, push, snapshot } = await subscribed({
+      tailscale: { waitMs: 100, dialMs: 800, route },
+      dialTakes: 1_200,
+    });
+
+    clock.advance(1_500);
+    await push(snapshot(['work'], []));
+    await push(snapshot(['work', 'docs'], []));
+
+    expect(logged.filter((line) => line.includes(': connect '))).toEqual([
+      'connections: Mac [c1]: connect 2.7 s: tailscale 0.9, ssh 0.3, host-server start 0.0, topics 1.5',
+    ]);
+    expect(logged).toContain('connections: Mac [c1]: tailscale path relay fra, ping 85 ms');
+    expect(links[0]!.servers[0]!.frames[0]).toMatchObject({ kind: 'hello', hello: { connection: 'c1' } });
+  });
 
   it('prunes Session Places to the Sessions a snapshot names, live or Dormant, and only for a snapshot that reads', async () => {
     const { pruned, push, snapshot } = await subscribed({});
@@ -1025,13 +1051,13 @@ describe('the Host Server', () => {
       await settle();
       expect(connections.listing(HOST.id)?.doubt).toEqual({ since: away, asked: away + 120_000 });
       expect(pings(server)).toHaveLength(idle + 1);
-      expect(logged).toContain('connections: Mac: asking its Host Server after the return');
+      expect(logged).toContain('connections: Mac [c1]: asking its Host Server after the return');
       answer(server, pings(server).at(-1)!.id, {});
       await settle();
 
       expect(links).toHaveLength(1);
       expect(links[0]!.disconnected).toBe(false);
-      expect(logged).toContain('connections: Mac: its Host Server answered after the return; reading the Listing again');
+      expect(logged).toContain('connections: Mac [c1]: its Host Server answered after the return in 0.0 s; reading the Listing again');
       expect(snapshotSubscriptions(server)).toHaveLength(2);
       expect(connections.listing(HOST.id)).toMatchObject({ doubt: { since: away }, received: { snapshot: { sessions: [{ name: 'work' }] } } });
 
@@ -1067,7 +1093,7 @@ describe('the Host Server', () => {
       await settle();
 
       expect(links[0]!.disconnected).toBe(true);
-      expect(logged).toContain('connections: Mac: closed (its Host Server did not answer after the app came back from the background)');
+      expect(logged).toContain('connections: Mac [c1]: closed (its Host Server did not answer after the app came back from the background)');
     });
 
     it('reads the Listing again on a Connection an Attach holds, and leaves the link to the Attach', async () => {

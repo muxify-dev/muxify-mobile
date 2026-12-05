@@ -1,3 +1,4 @@
+import { seconds, size } from '@/diagnostics/measure';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { bytesToUtf8 } from '@/lib/utf8';
@@ -221,9 +222,9 @@ export function createFrameReader(limits: { maxFrame?: number; maxPreamble?: num
   }
 
   return {
-    /** The complete frame lines in `bytes` and what came before them. Blank lines are skipped. Throws a `ReaderFailure`. */
-    feed(bytes: Uint8Array): string[] {
-      const lines: string[] = [];
+    /** The complete frame lines in `bytes`, each with its size, and what came before them. Blank lines are skipped. Throws a `ReaderFailure`. */
+    feed(bytes: Uint8Array): FrameLine[] {
+      const lines: FrameLine[] = [];
       let start = 0;
       for (let newline = bytes.indexOf(NEWLINE); newline >= 0; newline = bytes.indexOf(NEWLINE, start)) {
         let line = take(bytes.subarray(start, newline));
@@ -241,7 +242,7 @@ export function createFrameReader(limits: { maxFrame?: number; maxPreamble?: num
           continue;
         }
         if (line.length > maxFrame) throw new ReaderFailure({ kind: 'protocol', message: 'a frame was longer than 16 MiB' });
-        if (line.length > 0) lines.push(bytesToUtf8(line));
+        if (line.length > 0) lines.push({ text: bytesToUtf8(line), bytes: length });
       }
       if (start < bytes.length) {
         pending.push(bytes.slice(start));
@@ -265,13 +266,14 @@ export function createFrameReader(limits: { maxFrame?: number; maxPreamble?: num
 }
 
 /** The last lines of the server's stderr. Never parsed: only quoted in the Log. */
-function createStderrTail() {
+function createStderrTail(heard: (line: string) => void) {
   const kept: string[] = [];
   let partial: Uint8Array[] = [];
 
   function keep(bytes: Uint8Array) {
     const line = bytesToUtf8(bytes).trim();
     if (!line) return;
+    heard(line);
     kept.push(line);
     if (kept.length > STDERR_LINES) kept.splice(0, kept.length - STDERR_LINES);
   }
@@ -313,6 +315,52 @@ interface Waiting {
   /** Set once the request has gone out. */
   id?: number;
   cancelled: boolean;
+  /** What it is for the Log: `topic`, `subscribe snapshot`, `environment create`. */
+  kind: string;
+  /** What came back for it, for its Log line. */
+  traffic: Traffic;
+}
+
+/** One line of the server's stdout, and its size with the newline. */
+interface FrameLine {
+  text: string;
+  bytes: number;
+}
+
+/** A request's answer so far: when it went out, its items and their size. */
+interface Traffic {
+  sentAt: number;
+  items: number;
+  bytes: number;
+  /** The push window of a subscription: since when, and what came in it. */
+  window: { since: number; items: number; bytes: number; largest: number };
+}
+
+/** A subscription says what its pushes brought once a minute, not once a push. */
+export const PUSH_WINDOW_MS = 60_000;
+/** A `ping` that answers faster than this says nothing: it goes out every 15 s of quiet. */
+export const SLOW_PING_MS = 500;
+/** How many of the server's stderr lines go into the Log for one channel. */
+export const STDERR_LOG_LINES = 100;
+
+/**
+ * A request's kind for the Log, from its payload. Never its values: a Topic
+ * id or a title stays out.
+ */
+export function requestKind(payload: object): string {
+  const [name, body] = Object.entries(payload)[0] ?? ['request', undefined];
+  if (!body || typeof body !== 'object') return name;
+  if (name === 'subscribe') return `subscribe ${Object.keys(body)[0] ?? ''}`.trim();
+  const command = (body as { command?: unknown }).command;
+  if (command && typeof command === 'object') return `${name} ${Object.keys(command)[0] ?? ''}`.trim();
+  return name;
+}
+
+/** The end of a request as one Log line: `#12 topic 2.4 s, 3 items, 41.0 KB, ok`. */
+function endLine(entry: Waiting, now: number, outcome: string): string {
+  const { traffic } = entry;
+  const items = traffic.items > 0 ? `, ${traffic.items} item${traffic.items === 1 ? '' : 's'}` : '';
+  return `#${entry.id} ${entry.kind} ${seconds(now - traffic.sentAt)} s${items}, ${size(traffic.bytes)}, ${outcome}`;
 }
 
 function asError(raw: unknown): HostServerError {
@@ -367,12 +415,22 @@ export function openHostServerSession(options: {
   command: string;
   build: string;
   capabilities: readonly string[];
+  /** The phone's id of the Connection, which the `hello` carries so the Host can name it. */
+  connection?: string;
   clock?: Clock;
+  /** One line of the Log: each request's end, a subscription's pushes, and the server's stderr. */
+  say?: (line: string) => void;
 }): HostServerSession {
   const clock = options.clock ?? systemClock;
+  const say = options.say ?? (() => {});
   const encoder = new TextEncoder();
   const reader = createFrameReader();
-  const errors = createStderrTail();
+  let stderrLogged = 0;
+  const errors = createStderrTail((line) => {
+    stderrLogged += 1;
+    if (stderrLogged <= STDERR_LOG_LINES) say(`stderr: ${line}`);
+    else if (stderrLogged === STDERR_LOG_LINES + 1) say('stderr: the next lines are not logged');
+  });
   const waiting = new Map<number, Waiting>();
   const queued: Waiting[] = [];
   let channel: ServerChannel | null = null;
@@ -425,6 +483,8 @@ export function openHostServerSession(options: {
     const id = nextId;
     nextId += 1;
     entry.id = id;
+    const now = clock.now();
+    entry.traffic = { sentAt: now, items: 0, bytes: 0, window: { since: now, items: 0, bytes: 0, largest: 0 } };
     waiting.set(id, entry);
     send({ id, kind: 'request', request: entry.payload });
   }
@@ -432,7 +492,16 @@ export function openHostServerSession(options: {
   function call(payload: object, onItem?: (item: unknown) => void): HostServerCall<unknown> {
     let entry!: Waiting;
     const promise = new Promise<unknown>((resolve, reject) => {
-      entry = { payload, onItem, resolve, reject, cancelled: false };
+      const now = clock.now();
+      entry = {
+        payload,
+        onItem,
+        resolve,
+        reject,
+        cancelled: false,
+        kind: requestKind(payload),
+        traffic: { sentAt: now, items: 0, bytes: 0, window: { since: now, items: 0, bytes: 0, largest: 0 } },
+      };
     });
     if (finished) entry.reject(channelEnded());
     else if (answered) dispatch(entry);
@@ -461,6 +530,8 @@ export function openHostServerSession(options: {
     errors.finish();
     const end: SessionEnd = { cause, answered, ...(exitCode === undefined ? {} : { exitCode }) };
     if (!answered) settleHello.reject(end);
+    const now = clock.now();
+    for (const entry of waiting.values()) say(endLine(entry, now, 'no end: the channel ended'));
     const failing = [...waiting.values(), ...queued];
     waiting.clear();
     queued.length = 0;
@@ -490,14 +561,48 @@ export function openHostServerSession(options: {
       return;
     }
     const { protocol } = agreed;
-    send({ id: 0, kind: 'hello', hello: { protocol, build: options.build, capabilities: options.capabilities } });
+    send({
+      id: 0,
+      kind: 'hello',
+      hello: {
+        protocol,
+        build: options.build,
+        capabilities: options.capabilities,
+        ...(options.connection ? { connection: options.connection } : {}),
+      },
+    });
     answered = true;
     armPing();
     settleHello.resolve({ protocol, build: server.build, capabilities: server.capabilities });
     for (const entry of queued.splice(0)) dispatch(entry);
   }
 
-  function receive(line: string): void {
+  /** Counts an item or an end against its request. A subscription's first item and each minute of pushes get a line. */
+  function count(entry: Waiting, bytes: number, isItem: boolean): void {
+    const { traffic } = entry;
+    traffic.bytes += bytes;
+    if (!isItem) return;
+    traffic.items += 1;
+    if (!entry.kind.startsWith('subscribe')) return;
+    const now = clock.now();
+    if (traffic.items === 1) {
+      say(`#${entry.id} ${entry.kind}: first item in ${seconds(now - traffic.sentAt)} s, ${size(bytes)}`);
+      traffic.window = { since: now, items: 0, bytes: 0, largest: 0 };
+      return;
+    }
+    const { window } = traffic;
+    window.items += 1;
+    window.bytes += bytes;
+    window.largest = Math.max(window.largest, bytes);
+    if (now - window.since < PUSH_WINDOW_MS) return;
+    say(
+      `#${entry.id} ${entry.kind}: ${window.items} pushes, ${size(window.bytes)} in ${seconds(now - window.since)} s, ` +
+        `largest ${size(window.largest)}`,
+    );
+    traffic.window = { since: now, items: 0, bytes: 0, largest: 0 };
+  }
+
+  function receive({ text: line, bytes }: FrameLine): void {
     let frame: unknown;
     try {
       frame = JSON.parse(line);
@@ -517,17 +622,26 @@ export function openHostServerSession(options: {
         return;
       case 'item': {
         const entry = waiting.get(id);
-        if (entry?.onItem) entry.onItem(body);
+        if (!entry) return;
+        count(entry, bytes, true);
+        entry.onItem?.(body);
         return;
       }
       case 'end': {
         const entry = waiting.get(id);
         if (!entry) return;
         waiting.delete(id);
+        count(entry, bytes, false);
         const end = (body ?? {}) as { ok?: unknown; error?: unknown };
-        if ('error' in end && end.error !== undefined) entry.reject(asError(end.error));
-        else if ('ok' in end) entry.resolve(end.ok);
-        else entry.reject(new HostServerError('invalid', 'the end has neither ok nor error'));
+        let error: HostServerError | null = null;
+        if ('error' in end && end.error !== undefined) error = asError(end.error);
+        else if (!('ok' in end)) error = new HostServerError('invalid', 'the end has neither ok nor error');
+        const elapsed = clock.now() - entry.traffic.sentAt;
+        if (entry.kind !== 'ping' || error || elapsed >= SLOW_PING_MS) {
+          say(endLine(entry, clock.now(), error ? `error ${error.code}: ${error.message}` : 'ok'));
+        }
+        if (error) entry.reject(error);
+        else entry.resolve(end.ok);
         return;
       }
       case 'request':
@@ -548,7 +662,7 @@ export function openHostServerSession(options: {
   const events: ServerChannelEvents = {
     onData(data) {
       if (finished) return;
-      let lines: string[];
+      let lines: FrameLine[];
       try {
         lines = reader.feed(new Uint8Array(data));
       } catch (error) {
