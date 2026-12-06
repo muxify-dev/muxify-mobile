@@ -24,7 +24,6 @@ import type { WindowPage } from '@/domain/window-pages';
 import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
-import { requestGoTo } from '@/keyboard/go-to-request';
 import { describeError } from '@/lib/describe-error';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
 import { deviceHostStore } from '@/storage/device-store';
@@ -220,9 +219,7 @@ export default function WebViewScreen() {
    */
   const gripActions: GripActionRuns = {
     ...NO_GRIP_ACTIONS,
-    'go-to': hostId
-      ? () => { requestGoTo(hostId, { kind: 'page', tab: { url: shown.url, page: shown.page, scrollY: shown.scrollY, ...(shown.window ? { window: shown.window } : {}) } }); goHost(); }
-      : undefined,
+    'go-to': hostId ? () => router.push({ pathname: '/go-to', params: { hostId } }) : undefined,
     'title-sheet': chooser.openTitleSheet,
     'host-screen': goHost,
   };

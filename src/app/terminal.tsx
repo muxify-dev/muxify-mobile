@@ -93,7 +93,6 @@ import { chatViewChoices } from '@/chat/chat-view-choice';
 import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
-import { requestGoTo } from '@/keyboard/go-to-request';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
 import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
@@ -1126,8 +1125,8 @@ export default function TerminalScreen() {
   }) : null, [attach, runVerb, clearPane, copyPaneText]);
 
   const openGoTo = useMemo(() => hostId
-    ? () => { requestGoTo(hostId, { kind: 'terminal' }); goHost(); }
-    : undefined, [hostId, goHost]);
+    ? () => router.push({ pathname: '/go-to', params: { hostId } })
+    : undefined, [hostId, router]);
 
   const shortcutHandlers = useMemo<KeyboardHandlers>(() => attach && paneActions ? {
     ...(openGoTo ? { 'go-to': openGoTo } : {}),

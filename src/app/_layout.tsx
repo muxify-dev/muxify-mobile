@@ -101,6 +101,18 @@ function AppStack() {
         />
         <Stack.Screen name="hosts/[id]" options={{ title: 'Host' }} />
         <Stack.Screen
+          name="go-to"
+          options={{
+            // A sheet over the Terminal Screen or the Web View that asked for
+            // it, so Cancel shows that screen as it was. Full height: the list
+            // stands above the keyboard. See ADR 0059.
+            presentation: 'formSheet',
+            sheetAllowedDetents: [1],
+            sheetGrabberVisible: true,
+            title: 'Go to',
+          }}
+        />
+        <Stack.Screen
           name="session-form"
           options={{
             // A short sheet: one field, and the Host Screen stays visible

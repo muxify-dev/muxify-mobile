@@ -12,8 +12,9 @@
 #   2  a hold and a slide straight up past 44 points open the Edge Drawer at
 #      the point where the finger lit Destinations, and a lift in the Lift
 #      Lane closes it and picks nothing: the drawer is drag-only
-#   3  a hold and a slide up and to the left run the Go to action, which goes
-#      to the Host Screen, and its Cancel goes back to the Terminal Screen
+#   3  a hold and a slide up and to the left run the Go to action, which opens
+#      the Go to sheet over the Terminal Screen with no Host Screen first, and
+#      its Cancel goes back to the Terminal Screen
 #   4  a hold and a slide to the left run the Options action, which opens the
 #      Options sheet
 #   5  a hold, a slide up to Destinations and on to a Pane row goes to that Pane
@@ -23,8 +24,8 @@
 #      opens the Tab in the Web View
 #   9  on the Web View, a slide onto a Window goes back to the Terminal
 #      Screen on that Window
-#  10  the Web View has the Grip too: Go to runs there, and its Cancel goes
-#      back to the Web View
+#  10  the Web View has the Grip too: Go to runs there as a sheet over the
+#      page, and its Cancel goes back to the Web View
 #  11  after a lost link, with keys that cannot reach the Pane, a hold on the
 #      Grip still opens the Fan
 #
@@ -63,14 +64,6 @@ SESSION=0
 DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || DEVICE_ARGS=(--udid "$MUXIFY_E2E_DEVICE")
 
-# known-flake symptom: Go to did not reach the Host Screen
-# known-flake cause: the Go to field was open with its list and the keyboard up, but "Host Options" was not in
-#   the visible tree; a debug build's warning toast was on screen too. Not reproduced, and the rerun passed
-# known-flake certainty: guess
-# known-flake remedy: run it again; when it fails twice, look at the failure's tree and app logs for where Go to
-#   left the stack
-# known-flake reruns: 1
-# known-flake seen: 2026-12-06 run 20261206T065841Z
 TAB_URL=https://example.com/
 # How far the finger moves each second, in points. At 50 a 280 point slide ends within the runner's 6 seconds.
 SPEED=50
@@ -189,10 +182,28 @@ rows_current() {
   [ "$(grep -c 'shows Pane ' <<<"$batch")" = "$panes" ]
 }
 
-# The Go to field's own Cancel, once the field has the keys. iOS draws it as an ✕ named "close".
+# The Go to sheet is over the screen that asked for it: its field has the keys, and the Host Screen
+# is not on the way. The Host Screen's "Host Options" is on no screen while the sheet is up.
+expect_go_to_sheet() {
+  agent-device wait 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet did not open"
+  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && fail "$1: the Host Screen showed before Go to"
+  return 0
+}
+
 cancel_go_to() {
-  agent-device wait 'role=button label="close"' 10000 >/dev/null 2>&1 || fail "Go to has no Cancel: the field did not take the keys"
-  agent-device press 'role=button label="close"' >/dev/null 2>&1 || fail "no press on the Cancel of Go to"
+  agent-device wait 'role=button label="Cancel Go to"' 10000 >/dev/null 2>&1 || fail "the Go to sheet has no Cancel"
+  agent-device press 'role=button label="Cancel Go to"' >/dev/null 2>&1 || fail "no press on the Cancel of Go to"
+  agent-device wait absent 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "Cancel did not close the Go to sheet"
+}
+
+# A pick in the Go to sheet ends on the screen of its Session with no sheet left, and one Back from there goes to
+# the Host Screen: no second Terminal Screen or Web View is under it.
+pick_in_go_to() {
+  agent-device press 'role=button label="Session 0"' >/dev/null 2>&1 || fail "$1: no press on the Session row of Go to"
+  agent-device wait absent 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet stayed after a pick"
+  agent-device wait 'id="BackButton"' 10000 >/dev/null 2>&1 || fail "$1: no screen with a Back button after a pick"
+  agent-device press 'id="BackButton"' >/dev/null 2>&1 || fail "$1: no press on Back after a pick"
+  agent-device wait 'label="Host Options"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to the Host Screen"
 }
 
 # One slow straight slide of the finger, from $1,$2 to $3,$4, at SPEED points a second.
@@ -329,15 +340,26 @@ agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1 || fa
 expect_now "0.0" "a lift in the Lift Lane"
 echo "      the drawer opened at $AX,$AY, closed at the lift, and picked nothing"
 
-echo "3/11  a slide to Go to runs it, goes to the Host Screen, and Cancel goes back"
+# escape date: 2026-12-06
+# escape bug: Go to from the Grip shows the Host Screen before Go to
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+echo "3/11  a slide to Go to runs it, opens the Go to sheet with no Host Screen, and Cancel goes back"
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to"
-agent-device wait 'label="Host Options"' 10000 >/dev/null 2>&1 || fail "Go to did not reach the Host Screen"
+expect_go_to_sheet "Go to from the Terminal Screen"
 cancel_go_to
 agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
   || fail "Cancel of Go to did not go back to the Terminal Screen"
-echo "      the Host Screen, and Cancel went back to the Terminal Screen"
+echo "      the Go to sheet over the Terminal Screen, and Cancel went back to it"
+RAN=$(said "the Fan ran go-to")
+slide_to_slot 120
+said_more "the Fan ran go-to" "$RAN" || fail "the second lift on the Go to slot ran no Go to"
+expect_go_to_sheet "Go to again from the Terminal Screen"
+pick_in_go_to "a pick from the Terminal Screen"
+echo "      a pick went to the Terminal Screen, and one Back went to the Host Screen"
 attach
 read -r GX GY <<<"$(grip_centre)"
 
@@ -403,10 +425,19 @@ agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab d
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to on the Web View"
-agent-device wait 'label="Host Options"' 10000 >/dev/null 2>&1 || fail "Go to on the Web View did not reach the Host Screen"
+expect_go_to_sheet "Go to from the Web View"
 cancel_go_to
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "Cancel of Go to did not go back to the Web View"
-echo "      Go to from the Web View reached the Host Screen, and Cancel went back to the page"
+echo "      Go to from the Web View opened the sheet over the page, and Cancel went back to the page"
+RAN=$(said "the Fan ran go-to")
+slide_to_slot 120
+said_more "the Fan ran go-to" "$RAN" || fail "the second lift on the Go to slot ran no Go to on the Web View"
+expect_go_to_sheet "Go to again from the Web View"
+pick_in_go_to "a pick from the Web View"
+echo "      a pick from the Web View went to its Session, and one Back went to the Host Screen"
+# The Session's Place has this Tab, so the Session opens on the page again, as check 11 wants it.
+agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"
 
 # escape date: 2026-12-06
 # escape bug: after a failed move or a lost link, a hold on the Grip does nothing for every Grip action
