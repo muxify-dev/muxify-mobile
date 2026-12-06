@@ -12,7 +12,8 @@ press "label=\"Choose a Session\""
 wait "label=\"e2e-reconnect-later\"" 15000
 press "label=\"e2e-reconnect-later\""
 wait "id=\"pane-command\"" 20000
-is "absent" "id=\"connection-screen\""
+# The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.
+wait absent "id=\"connection-screen\"" 5000
 is "text" "id=\"attached-session\"" "e2e-reconnect-later"
 
 close

@@ -8,5 +8,6 @@ context platform=ios kind=simulator
 open "dev.muxify.app" --relaunch
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect-ends"
-is "absent" "id=\"connection-screen\""
+# The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.
+wait absent "id=\"connection-screen\"" 5000
 is "absent" "id=\"cover-dimmed\""
