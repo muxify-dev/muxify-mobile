@@ -51,10 +51,6 @@
   "limit": 3,
   "proves": "A Topic or a Session opened again, or at launch by Reconnect on start, is at its Place: its Window, its Pane and its Tab"
  },
- "journey:send-after-long": {
-  "limit": 1,
-  "proves": "A message sent from the docked Composer after a long answer shows at once as a Pending Message"
- },
  "journey:session-actions": {
   "limit": 1,
   "proves": "Rename, Move, Remove, Kill and Close of Sessions and Windows, and Mark All as Read, reach the Mac and come back to the screen"

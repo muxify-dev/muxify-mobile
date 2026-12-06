@@ -228,6 +228,7 @@ export function ChatView({
         data={data}
         keyExtractor={(row) => row.key}
         renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
+        ListHeaderComponentStyle={styles.header}
         ListHeaderComponent={
           <>
             {approvals === null ? null : conversation.approvals.map((approval) => (
@@ -319,8 +320,13 @@ const styles = StyleSheet.create({
   fill: StyleSheet.absoluteFill,
   unseen: { opacity: 0 },
   column: { width: '100%', maxWidth: READING_COLUMN, alignSelf: 'center' },
-  // The list is inverted, so its end is the top of the screen: rows that do not fill the view start at the top.
-  content: { paddingVertical: 8, flexGrow: 1, justifyContent: 'flex-end' },
+  content: { paddingVertical: 8, flexGrow: 1 },
+  // The list is inverted, so its header is at the bottom of the screen. It takes the space that rows which do not
+  // fill the view leave, so they start at the top, and keeps the Status Row and the cards next to the newest row.
+  // The content must not pack its rows to its end (justifyContent 'flex-end'): when a long text row measures again
+  // taller after it mounts, the rows that no longer fit go past the content's start, and the newest rows, with a
+  // new Pending Message, move under the bottom of the view while the offset stays at 0.
+  header: { flexGrow: 1, justifyContent: 'flex-end' },
   empty: { fontSize: 13, textAlign: 'center', padding: 16 },
   failure: { flex: 1, justifyContent: 'center' },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
