@@ -8,7 +8,7 @@ Guards: `src/app/terminal.tsx` `src/tmux/*` `src/components/terminal-header.tsx`
 ## Sub-features
 
 - `round-trip` types `ls` and Enter, and reads the bytes back on the Surface (`ls-round-trip`).
-- `header` shows the title, the Title Sheet and the Options (`header`).
+- `header` shows the Title Sheet and the Options (`header`).
 - `pickers` picks a Window and a Pane from the Title Sheet (`pickers`).
 - `selection` selects text with a long press, copies it, and pastes into the Pane (`selection`).
 - `open-links` opens a tapped http or https link in the Web View as a Phone Tab, and sends the Pane no click (`open-links`).
