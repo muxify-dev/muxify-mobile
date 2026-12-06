@@ -1,4 +1,5 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
+import { silentScrollLog, type ScrollLog } from '@/diagnostics/scroll-log';
 import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
@@ -240,6 +241,10 @@ const STATE_STALE_MS = 1500;
 
 /** How many rows on each side of a tapped row a link that tmux wrapped can go on in. */
 const WRAP_REACH = 4;
+/** A drag through the Scrollback makes at most one Scroll logging line in this time. */
+const USER_SCROLL_LINE_EVERY_MS = 1000;
+/** Output that comes while the Scrollback is held back makes at most one Scroll logging line in this time. */
+const OUTPUT_SCROLL_LINE_EVERY_MS = 1000;
 
 /** DECTCEM: the only way to hide ghostty's cursor, which has no prop for it. */
 const HIDE_CURSOR = asciiBytes('\u001b[?25l');
@@ -302,10 +307,13 @@ export function createPaneView(
   /** What the view types. A paste does not come from the Surface. */
   input: Pick<PaneInput, 'type' | 'press'>,
   events: PaneViewEvents,
-  options: { clock?: Clock; log?: Log } = {},
+  options: { clock?: Clock; log?: Log; scrollLog?: ScrollLog } = {},
 ): PaneView {
   const clock = options.clock ?? systemClock;
   const say = speakingAs(options.log ?? silentLog, `pane ${paneId}`);
+  const scrollLog = options.scrollLog ?? silentScrollLog;
+  let lastUserScrollLine = -Infinity;
+  let lastOutputScrollLine = -Infinity;
 
   let disposed = false;
   let paused = false;
@@ -440,6 +448,25 @@ export function createPaneView(
   }
 
   /**
+   * Takes a reading of the Pane. `back` counts lines from the live bottom, so
+   * output that lengthens the Scrollback moves what the user holds in view, and
+   * a Scrollback that shrank takes the place away: the Log says both.
+   */
+  function learn(next: PaneState): void {
+    const was = state?.scrollbackLines ?? next.scrollbackLines;
+    state = next;
+    if (back === 0) return;
+    const lines = next.scrollbackLines;
+    // Only a line: the view keeps `back` as it was, and the next scroll clamps it.
+    if (lines < was && back > lines) {
+      if (scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} of ${lines} (the Scrollback shrank under it)`);
+    } else if (lines > was && scrollLog.on() && clock.now() - lastOutputScrollLine >= OUTPUT_SCROLL_LINE_EVERY_MS) {
+      lastOutputScrollLine = clock.now();
+      scrollLog.say(`pane ${paneId} scrollback ${back} of ${lines} (output came, +${lines - was} lines)`);
+    }
+  }
+
+  /**
    * Reads what the Pane is doing, but no more often than it can change in a
    * way that matters. A Control Command per frame of a drag is what made
    * dragging feel like it was catching on something.
@@ -454,7 +481,7 @@ export function createPaneView(
       .paneState(paneId)
       .then((next) => {
         if (disposed || !next) return;
-        state = next;
+        learn(next);
         announce();
         announceMouse();
         announceRowInSight();
@@ -569,7 +596,7 @@ export function createPaneView(
         return;
       }
       if (next) {
-        state = next;
+        learn(next);
         stateReadAt = clock.now();
         announceMouse();
         announceRowInSight();
@@ -659,8 +686,10 @@ export function createPaneView(
     schedule();
   }
 
-  function jumpToLatest(): void {
+  /** `who` is what moved the view to the bottom: the Scrollback's jump, for Scroll logging. */
+  function jumpToLatest(who: string): void {
     if (back === 0) return;
+    if (scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} → 0 (${who})`);
     back = 0;
     schedule();
   }
@@ -671,7 +700,7 @@ export function createPaneView(
     // back to the bottom and is not forwarded: it would otherwise land in a
     // Pane the user is not looking at.
     if (back > 0) {
-      jumpToLatest();
+      jumpToLatest('typed key');
       return;
     }
     input.type(bytes);
@@ -686,7 +715,7 @@ export function createPaneView(
   function press(key: string | KeyPress): void {
     if (disposed) return;
     if (back > 0) {
-      jumpToLatest();
+      jumpToLatest('key row');
       return;
     }
     input.press(key);
@@ -694,7 +723,7 @@ export function createPaneView(
 
   function pressNow(key: string | KeyPress): void {
     if (disposed) return;
-    jumpToLatest();
+    jumpToLatest('key row');
     input.press(key);
   }
 
@@ -717,6 +746,7 @@ export function createPaneView(
       painted = false;
       // A Surface arrives blank, so what it is showing is nothing rather than
       // wherever the last one had been dragged back to.
+      if (back > 0 && scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} → 0 (surface replaced)`);
       back = 0;
       if (next === null) {
         say('Surface left');
@@ -809,7 +839,7 @@ export function createPaneView(
       // screen the application has, so the click would land somewhere else
       // entirely. Going back to the bottom is what the tap gets to mean.
       if (back > 0) {
-        jumpToLatest();
+        jumpToLatest('tap');
         return true;
       }
       input.type(asciiBytes(clickSequence(column, row)), true);
@@ -835,7 +865,7 @@ export function createPaneView(
     type,
     press,
     pressNow,
-    jumpToLatest,
+    jumpToLatest: () => jumpToLatest('jump to latest'),
     scrolledBack: () => back > 0,
 
     beginSelection(press: SurfacePoint): boolean {
@@ -892,6 +922,10 @@ export function createPaneView(
 
       const next = clampBack(back + lines, state?.scrollbackLines ?? 0);
       if (next === back) return;
+      if (scrollLog.on() && clock.now() - lastUserScrollLine >= USER_SCROLL_LINE_EVERY_MS) {
+        lastUserScrollLine = clock.now();
+        scrollLog.say(`pane ${paneId} scrollback ${next} of ${state?.scrollbackLines ?? 0} (scrolled)`);
+      }
       back = next;
       schedule();
     },

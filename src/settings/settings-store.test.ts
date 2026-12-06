@@ -25,6 +25,7 @@ const CHANGED: Settings = {
   reconnectOnStart: true,
   hidePanesPicker: true,
   openInChatView: true,
+  scrollLogging: true,
   quickActions: {
     ctrl: [null, 'interrupt-twice', null, 'suspend'],
     cmd: ['paste', null, 'copy-pane', null],

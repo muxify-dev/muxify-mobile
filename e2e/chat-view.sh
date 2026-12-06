@@ -25,6 +25,8 @@
 #   5  an assistant line of 5 KB, which the Host cuts at 4 KiB, shows whole,
 #      to its last word, with no "Show all", and with the keyboard up a Send
 #      after it shows its Pending Message on screen
+#   5b with Scroll logging on, the saved Log of the launch has the Chat View's
+#      drag lines and the scroll that the Send asked for, and no row text
 #   6  a long press on a word opens the system Copy menu, and a markdown link
 #      opens its app
 #
@@ -187,13 +189,14 @@ drag() {
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
 
-# The app's Settings for this run: the Chat View on (it is off by default), and the Board tab.
+# The app's Settings for this run: the Chat View and Scroll logging on (both are off by default), and the Board tab.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
 settings["openInChatView"] = True
+settings["scrollLogging"] = True
 json.dump(settings, open(path, "w"))
 PY
 
@@ -475,6 +478,31 @@ until_true 'exists "id=\"chat-pending\"" && shows SUITE-AFTER-LONG' 5 \
 append_user "SUITE-AFTER-LONG"
 until_true '! exists "id=\"chat-pending\""' 5 || fail "the user bubble did not take the Pending Message's place"
 echo "ok: a Send after the 5 KB answer shows its Pending Message on screen"
+
+echo "== 5b Scroll logging writes the Chat View's scroll lines, and no row text"
+STEP_START_MS=$(python3 -c 'import time; print(int(time.time() * 1000) - 60000)')
+agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View up"
+agent-device scroll down 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View down"
+LOGS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs"
+# The scroll lines of this launch from a minute before this step, one a line, as the Log keeps them.
+scroll_lines() {
+  python3 - "$LOGS" "$STEP_START_MS" <<'PY'
+import json, pathlib, sys
+for file in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl")):
+    for line in file.read_text().splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("kind") == "entry" and record.get("tag") == "scroll" and record.get("at", 0) >= int(sys.argv[2]):
+            print(record["text"])
+PY
+}
+until_true 'scroll_lines | grep -q "^chat .* drag end at "' 8 || { scroll_lines | tail -20; fail "no drag lines from the Chat View in the saved Log"; }
+scroll_lines | grep -q "^chat .* drag begin at " || fail "the saved Log has a drag end but no drag begin"
+scroll_lines | grep -q "^chat .* scrollToOffset 0 asked by pending message$" || { scroll_lines | tail -20; fail "the Send's scroll to the bottom has no line"; }
+scroll_lines | grep -qE "SUITE-|This adds one step" && fail "a scroll line holds row text"
+echo "ok: $(scroll_lines | wc -l | tr -d ' ') scroll lines, with the drags and the Send's scroll, and no row text"
 
 echo "== 6  select and copy text, and open a markdown link"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1

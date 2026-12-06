@@ -40,6 +40,7 @@ describe('parseSettings', () => {
         reconnectOnStart: true,
         hidePanesPicker: true,
         openInChatView: true,
+        scrollLogging: true,
       }),
     ).toEqual({
       fontSize: 14,
@@ -52,6 +53,7 @@ describe('parseSettings', () => {
       reconnectOnStart: true,
       hidePanesPicker: true,
       openInChatView: true,
+      scrollLogging: true,
     });
   });
 
@@ -136,6 +138,7 @@ describe('parseSettings', () => {
         reconnectOnStart: 'yes',
         hidePanesPicker: 'yes',
         openInChatView: 'yes',
+        scrollLogging: 'yes',
       }),
     ).toEqual({
       fontSize: 13,
@@ -147,7 +150,14 @@ describe('parseSettings', () => {
       reconnectOnStart: false,
       hidePanesPicker: false,
       openInChatView: false,
+      scrollLogging: false,
     });
+  });
+
+  it('keeps Scroll logging off until the user turns it on', () => {
+    expect(DEFAULT_SETTINGS.scrollLogging).toBe(false);
+    expect(parseSettings({}).scrollLogging).toBe(false);
+    expect(parseSettings({ scrollLogging: true }).scrollLogging).toBe(true);
   });
 
   it('opens Agents in the Terminal View until the user turns the setting on, and keeps the choice of a file from before its name', () => {

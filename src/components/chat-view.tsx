@@ -1,8 +1,9 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
-  type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent,
+  type GestureResponderEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewProps,
+  type ViewToken,
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
@@ -13,6 +14,9 @@ import type { ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
 import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
+import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
+import { createScrollWatch } from '@/diagnostics/scroll-watch';
+import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import { SCREENFUL, useRowBudget } from '@/hooks/use-row-budget';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { createVelocityTracker } from '@/lib/inertia';
@@ -31,6 +35,22 @@ const NO_PENDING: readonly PendingMessage[] = [];
 
 /** The scroll place of each Pane's chat, in points from the newest row, kept for the process. */
 const scrollPlaces = new Map<string, number>();
+
+/** What a row cell tells when it has a height, so the scroll watch can name a row that measures again. */
+const RowMeasure = createContext<(key: string, height: number) => void>(() => {});
+
+/**
+ * The list's own cell View, and nothing more: it passes every prop on, and only
+ * adds the row's height to its layout event. The layout is the same whether
+ * Scroll logging is on or off.
+ */
+function MeasuredCell({ cellKey, item: _item, index: _index, onLayout, ...view }: ViewProps & { cellKey: string; item: unknown; index: number }) {
+  const measure = useContext(RowMeasure);
+  return <View {...view} onLayout={(event: LayoutChangeEvent) => {
+    onLayout?.(event);
+    measure(cellKey, event.nativeEvent.layout.height);
+  }} />;
+}
 
 /** A chat counts as at the bottom within this many points of the newest row. */
 const AT_BOTTOM = 48;
@@ -132,16 +152,35 @@ export function ChatView({
   const list = useRef<FlatList<ChatRow>>(null);
   useEffect(() => () => void scrollPlaces.set(scrollKey, offset.current), [scrollKey]);
 
+  // What the Log says about this view's scrolling while Scroll logging is on. It decides and moves nothing.
+  const [watch] = useState(() => createScrollWatch(`chat ${scrollKey}`, deviceScrollLog(), systemClock));
+  useEffect(() => {
+    watch.mounted(place);
+    return () => watch.unmounted(offset.current);
+  }, [watch, place]);
+  useEffect(() => subscribeKeyboard((snapshot) => watch.keyboard(snapshot.software?.height ?? null)), [watch]);
+  useEffect(() => watch.bottom(atBottom, kept), [watch, atBottom, kept]);
+  useEffect(() => {
+    watch.rows(data.map((row) => row.key));
+  }, [watch, data]);
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    watch.visible(viewableItems.map((item) => String(item.key)));
+  }, [watch]);
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = event.nativeEvent.contentOffset.y;
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    offset.current = contentOffset.y;
+    watch.scrolled({ offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height });
     setAtBottom(offset.current < AT_BOTTOM);
-  }, []);
-  const toBottom = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []);
+  }, [watch]);
+  const toBottom = useCallback((who: string) => {
+    watch.programmatic(who);
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [watch]);
   // The user sent a message: show it, also when they had scrolled up.
   const newestPending = pending.at(-1)?.id ?? null;
   const lastPending = useRef(newestPending);
   useEffect(() => {
-    if (newestPending !== null && newestPending !== lastPending.current) toBottom();
+    if (newestPending !== null && newestPending !== lastPending.current) toBottom('pending message');
     lastPending.current = newestPending;
   }, [newestPending, toBottom]);
 
@@ -220,13 +259,14 @@ export function ChatView({
         <View style={styles.failure} testID="chat-adapter-failure">
           <Text style={[styles.empty, { color: palette.dim }]}>{adapterFailureText(conversation.adapterFailure)}</Text>
         </View>
-      ) : <FlatList
+      ) : <RowMeasure.Provider value={watch.rowHeight}><FlatList
         ref={list}
         style={styles.column}
         contentContainerStyle={styles.content}
         inverted
         data={data}
         keyExtractor={(row) => row.key}
+        CellRendererComponent={MeasuredCell}
         renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
         ListHeaderComponentStyle={styles.header}
         ListHeaderComponent={
@@ -243,6 +283,13 @@ export function ChatView({
         onEndReached={onTop}
         onEndReachedThreshold={1}
         onScroll={onScroll}
+        onScrollBeginDrag={({ nativeEvent }) => watch.dragBegin(nativeEvent.contentOffset.y)}
+        onScrollEndDrag={({ nativeEvent }) => watch.dragEnd(nativeEvent.contentOffset.y, nativeEvent.velocity?.y ?? 0)}
+        onMomentumScrollBegin={({ nativeEvent }) => watch.momentumBegin(nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={({ nativeEvent }) => watch.momentumEnd(nativeEvent.contentOffset.y)}
+        onContentSizeChange={(_, height) => watch.content(height)}
+        onLayout={({ nativeEvent }) => watch.viewport(nativeEvent.layout.height)}
+        onViewableItemsChanged={onViewable}
         scrollEventThrottle={32}
         contentOffset={{ x: 0, y: place }}
         // Scrolled up, a new row must not move what the user reads.
@@ -253,11 +300,11 @@ export function ChatView({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
-      />}
+      /></RowMeasure.Provider>}
       {conversation.adapterFailure !== null ? null : !atBottom && approvals !== null && conversation.approvals.length > 0 ? (
-        <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={toBottom} testID="chat-approval-waiting" />
+        <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
       ) : unseen > 0 ? (
-        <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={toBottom} testID="chat-new" />
+        <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
       ) : null}
       <WholeEntrySheet whole={whole} palette={palette} />
       <SubAgentsSheet

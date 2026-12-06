@@ -95,8 +95,22 @@ export default function SettingsScreen() {
           ]}>
           <HostsSection palette={palette} />
           <TailscaleSection palette={palette} />
-          <Section header={<SectionHeader palette={palette}>Diagnostics</SectionHeader>} modifiers={[listRowBackground(palette.rowSurface)]}>
+          <Section
+            header={<SectionHeader palette={palette}>Diagnostics</SectionHeader>}
+            footer={
+              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                Scroll logging puts the scroll positions and row keys of the Chat View and the
+                Scrollback in the Log, never any text. It is off by default because it fills the Log.
+              </Text>
+            }
+            modifiers={[listRowBackground(palette.rowSurface)]}>
             <Button label="Logs" systemImage="doc.text" onPress={() => router.push('/logs')} modifiers={[accessibilityLabel('Logs')]} />
+            <Toggle
+              label="Scroll logging"
+              isOn={value.scrollLogging}
+              onIsOnChange={(on) => update({ scrollLogging: on })}
+              modifiers={[tint(palette.controlAccent)]}
+            />
           </Section>
 
           <Section

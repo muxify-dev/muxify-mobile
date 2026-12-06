@@ -106,3 +106,9 @@ the app Log from a build that never saved it.
 The JavaScript archive and error forwarding have automated tests. The installed
 app must also prove log survival after termination and restart. MetricKit report
 delivery requires a physical-device check and is not proven by a simulator.
+
+## Scroll logging
+
+The rule that Scrollback positions are not recorded per event holds while
+Scroll logging is off, which it is by default. ADR 0058 lets the user turn on
+throttled scroll lines while chasing a jump.

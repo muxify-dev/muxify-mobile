@@ -14,6 +14,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import type { SendOff } from '@/chat/send-off';
 import type { StopButton } from '@/chat/stop';
 import type { Appearance } from '@/constants/app-theme';
+import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
 import { busy, type ChatConversation, type Composer } from './composer';
 import { ComposerInput, nativePaste, type ComposerInputRef } from './native-input';
@@ -198,7 +199,12 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
         enterSends: true,
         maxLines: DOCKED_MAX_LINES,
         cornerButton: ROUND + 2 * ROUND_MARGIN,
-        onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => setInputHeight(nativeEvent.height),
+        onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => {
+          // The docked Composer's height moves the list above it: a reader of a jump needs to see it change.
+          const scrollLog = deviceScrollLog();
+          if (scrollLog.on() && nativeEvent.height !== inputHeight) scrollLog.say(`composer height ${inputHeight} → ${nativeEvent.height}`);
+          setInputHeight(nativeEvent.height);
+        },
       } : {})}
       onTextChange={({ nativeEvent }) => {
         setEventCount(nativeEvent.eventCount);
