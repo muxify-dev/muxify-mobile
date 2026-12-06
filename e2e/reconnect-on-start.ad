@@ -25,7 +25,8 @@ wait "id=\"connection-screen\"" 15000
 is "visible" "label=\"Go to Host\""
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
-is "absent" "id=\"connection-screen\""
+# The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.
+wait absent "id=\"connection-screen\"" 5000
 
 
 close
