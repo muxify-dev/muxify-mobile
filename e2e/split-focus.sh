@@ -99,6 +99,8 @@ wait_until 5 "a bare prompt in the Pane" bare_prompt "$OLD" || fail "the Pane di
 attach
 for _ in 1 2 3; do
   keyboard_up && break
+  # The React Native warning toast covers the Keyboard button and takes the press.
+  agent-device react-native dismiss-overlay >/dev/null 2>&1
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
   wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done
@@ -129,8 +131,8 @@ echo "2/3  the keys typed meanwhile run in the new Pane and not in the old one"
 press_at "${MARKER:1:1}"
 press_at "${MARKER:2:1}"
 press_at return
-wait_until 10 "the marker to run in the new Pane" pane_has "$NEW" "$MARKER" \
-  || fail "the marker never ran in the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
+wait_until 10 "the marker in the new Pane" pane_has "$NEW" "$MARKER" \
+  || fail "the marker never reached the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
 pane_text "$OLD" | grep -qE "q|z|x" && fail "a key reached the old Pane $OLD: $(pane_text "$OLD" | tail -3)"
 echo "     $MARKER ran in $NEW, and $OLD shows none of its keys"
 
