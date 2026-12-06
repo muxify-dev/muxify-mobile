@@ -431,9 +431,7 @@ press approval-text-send
 hook_ends plan 5 || fail "the hook did not end after Send"
 decided plan '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"add tests"}}}' \
   || fail "the hook printed '$(hook_out plan)'"
-# 400 steps are many times the box. With 2000, the tree of the screen is so large that XCUI work on it runs
-# past the runner's 30 s watchdog ("main thread execution timed out"), and no tap reaches the card.
-python3 -c 'print("# A long plan\n\n" + "".join("- Step %04d: change the parser and test it.\n" % n for n in range(1, 400)))' >"$MUXIFY_E2E_ROOT/long-plan.md"
+python3 -c 'print("# A long plan\n\n" + "".join("- Step %04d: change the parser and test it.\n" % n for n in range(1, 2000)))' >"$MUXIFY_E2E_ROOT/long-plan.md"
 trace_start plan-long 8
 hook long "$(payload plan "$MUXIFY_E2E_ROOT/long-plan.md")"
 poll 'has approval-plan-box' 5 >/dev/null || fail "the long plan did not show as a card"
@@ -446,8 +444,8 @@ shot approval-plan-long
 read -r bx by bw bh <<<"$(rect_of approval-plan-box)"
 title_y=$(rect_of approval-title | cut -d' ' -f2)
 flings=0
-until shows_inside 'Step 0399:' approval-plan-box; do
-  [ "$flings" -lt 10 ] || fail "10 flings in the plan box did not show its last step"
+until shows_inside 'Step 1999:' approval-plan-box; do
+  [ "$flings" -lt 40 ] || fail "40 flings in the plan box did not show its last step"
   # A pan of 40 ms is fast enough to leave momentum: about 190 steps a fling.
   agent-device gesture pan $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) 0 -$(( bh * 8 / 10 )) 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/fling.log" 2>&1 \
     || { cat "$MUXIFY_E2E_ROOT/fling.log"; fail "could not fling in the plan box"; }
@@ -458,8 +456,9 @@ done
 has chat-status || fail "the flings pushed the Status row off the screen"
 shot approval-plan-long-end
 echo "ok: $flings flings in the box showed the plan's last step, and the chat list stayed in place"
-# The tap goes to where the last snapshot has the option: the flings above prove that the chat list, and so the
-# card, stays in place.
+# With the long plan on screen, XCUI's search for a node by id ran past the runner's 30 s watchdog ("main thread
+# execution timed out") and the tap never came. The tap goes to where the last snapshot has the option: the flings
+# above prove that the chat list, and so the card, stays in place.
 has approval-option-terminal || fail "the long plan's card has no Approve in Terminal"
 read -r ox oy ow oh <<<"$(rect_of approval-option-terminal)"
 agent-device press $(( ox + ow / 2 )) $(( oy + oh / 2 )) "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/press.log" 2>&1 \
