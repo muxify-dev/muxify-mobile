@@ -12,6 +12,12 @@ describe('Keyboard Shortcuts', () => {
     expect(chordLabel(chordFor(undefined, 'pane-left'))).toBe('⇧⌘H');
   });
 
+  it('has the keys of the Mac for Split right, Copy Pane text and Clear Pane', () => {
+    expect(chordLabel(chordFor(undefined, 'split-right'))).toBe('⌘D');
+    expect(chordLabel(chordFor(undefined, 'copy-pane'))).toBe('⌘C');
+    expect(chordLabel(chordFor(undefined, 'clear-pane'))).toBe('⌘K');
+  });
+
   it('has the keys of the Mac for Go to, New Topic, the tabs and one more Session', () => {
     expect(chordLabel(chordFor(undefined, 'go-to'))).toBe('⌘P');
     expect(chordLabel(chordFor(undefined, 'new-topic'))).toBe('⌘N');
