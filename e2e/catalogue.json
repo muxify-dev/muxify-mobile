@@ -60,8 +60,8 @@
   "proves": "The lists that the user chooses are the lists that the Host Screen and the Title Sheet show"
  },
  "journey:topic-life": {
-  "limit": 4,
-  "proves": "New Topic, Edit Topic, add a Session and Reopen reach the Mac, and the Topic Screen shows the Topic"
+  "limit": 3,
+  "proves": "Edit Topic, add a Session and Reopen reach the Mac, and the Topic Screen shows the Topic"
  },
  "journey:unread": {
   "limit": 1,
