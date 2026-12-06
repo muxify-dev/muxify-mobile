@@ -27,7 +27,7 @@ ad press 'role=button label="New"' --settle
 ad wait 'role=button label="New Topic"' 8000
 ad press 'role=button label="New Topic"' --settle
 ad wait 'label="Tag #work"' 15000
-ad press 'label="Cancel"' --settle
+ad press 'role=button label="Cancel"' --settle
 ad wait 'label="Host Options"' 8000
 ad press 'label="Host Options"' --settle
 ad wait 'role=button label="Configure chooser"' 8000

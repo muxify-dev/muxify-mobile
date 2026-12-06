@@ -60,6 +60,15 @@ APP=dev.muxify.app
 SESSION=0
 DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || DEVICE_ARGS=(--udid "$MUXIFY_E2E_DEVICE")
+
+# known-flake symptom: Go to did not reach the Host Screen
+# known-flake cause: the Go to field was open with its list and the keyboard up, but "Host Options" was not in
+#   the visible tree; a debug build's warning toast was on screen too. Not reproduced, and the rerun passed
+# known-flake certainty: guess
+# known-flake remedy: run it again; when it fails twice, look at the failure's tree and app logs for where Go to
+#   left the stack
+# known-flake reruns: 1
+# known-flake seen: 2026-12-06 run 20261206T065841Z
 TAB_URL=https://example.com/
 # How far the finger moves each second, in points. At 50 a 280 point slide ends within the runner's 6 seconds.
 SPEED=50
