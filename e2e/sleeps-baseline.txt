@@ -10,10 +10,7 @@ ls-round-trip.sh 4
 pane-swipes.sh 10
 pickers.sh 7
 session-place.sh 14
-session-window-actions.sh 2
 split-focus.sh 8
-topic-actions.sh 6
-unread-on-visit.sh 7
 add-session-old-cli.ad 1
 add-session.ad 1
 edit-topic.ad 3
