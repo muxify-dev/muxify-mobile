@@ -143,6 +143,8 @@ expect_window "0 1" "a drag left back to Pane 0"
 echo "     the Pane changed, and the Terminal Screen stayed"
 
 echo "3/7  with a Selection open, a drag from the edge does not go back"
+# A long press while the Pane Swipe still moves opens no Selection.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device longpress 30 140 800 >/dev/null 2>&1
 agent-device wait 'label="Copy"' 5000 >/dev/null 2>&1 || fail "the long press opened no Selection"
 drag 2 400 220 0
