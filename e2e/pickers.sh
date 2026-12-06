@@ -27,6 +27,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -44,7 +46,8 @@ attach() {
   # The real flow: a saved Host, its Sessions, then one of them.
   agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+  # Home is under the Host Screen until the push settles.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   # The program line renders once the Topology is in, which is after Connected.
@@ -56,11 +59,8 @@ attach() {
 # the answer rather than guessing how long that takes on the day.
 expect_enabled() {
   local label=$1 want=$2
-  for _ in $(seq 1 15); do
-    [ "$(enabled "$label")" = "$want" ] && return 0
-    sleep 1
-  done
-  fail "$label button should be ${want/yes/enabled}${want/no/disabled}, it is $(enabled "$label")"
+  wait_until 15 "the $label button to be ${want/yes/enabled}${want/no/disabled}" enabled_is "$label" "$want" \
+    || fail "$label button should be ${want/yes/enabled}${want/no/disabled}, it is $(enabled "$label")"
 }
 
 # Whether the button with this label is pressable.
@@ -74,6 +74,11 @@ for n in json.load(sys.stdin)['data']['nodes']:
 else: print('missing')
 " "$1"
 }
+enabled_is() { [ "$(enabled "$1")" = "$2" ]; }
+
+# Whether the Window of Session 0 is zoomed, as 1 or 0.
+zoomed_is() { [ "$(on_host "tmux display-message -p -t '$SESSION' '#{window_zoomed_flag}'")" = "$1" ]; }
+active_pane_is() { [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{pane_index}'")" = "$1" ]; }
 
 # Each row or card is a Button carrying its Window name or its Pane's directory.
 named() { agent-device snapshot -i 2>/dev/null | grep -cE "^@e[0-9]+ \[button\] \"$1\""; }
@@ -167,7 +172,7 @@ expect_enabled Panes yes
 open_title_sheet
 [ "$(named 'bash')" -eq 1 ] || fail "the one Window is missing from the Title Sheet"
 agent-device press 'label="Close Choose"' >/dev/null 2>&1
-sleep 1
+agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
 open_sheet Panes
 [ "$(named 'Split →')" -eq 1 ] || fail "a Window with one Pane must still offer Split →"
 # Offered with one Pane as well. There is nothing to zoom out of yet, but the
@@ -177,7 +182,8 @@ open_sheet Panes
 agent-device is exists 'label="Zoom"' >/dev/null 2>&1 \
   || fail "the Zoom switch should be offered whatever the Pane count"
 agent-device press 'label="Close Panes"' >/dev/null 2>&1
-sleep 1
+# The Key Row is read next, and the sheet's own buttons must be gone by then.
+agent-device wait absent 'label="Close Panes"' 8000 >/dev/null 2>&1 || fail "the Panes sheet did not close"
 
 # Left to right: the fixed modifiers, the pairs, then the arrow key, Panes, ⌘
 # and the keyboard.
@@ -196,7 +202,7 @@ open_title_sheet
 [ "$(named 'logs')" -eq 1 ] || fail "the logs Window is missing from the Title Sheet"
 [ "$(named 'notes')" -eq 1 ] || fail "the notes Window is missing from the Title Sheet"
 agent-device press 'label="Close Choose"' >/dev/null 2>&1
-sleep 1
+agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
 offers_new_window
 echo "     logs and notes listed, and ⋯ offers New Window"
 
@@ -227,12 +233,11 @@ agent-device snapshot -i 2>/dev/null | grep -q 'Zoom' \
 SWITCH=$(agent-device snapshot -i 2>/dev/null | grep -E '^@e[0-9]+ \[switch\] "[01]"' | head -1 | awk '{print $1}')
 [ -n "$SWITCH" ] || fail "no Zoom switch to turn off"
 agent-device press "$SWITCH" >/dev/null 2>&1
-sleep 2
-agent-device press 'label="Close Panes"' >/dev/null 2>&1
-sleep 3
-[ "$(on_host "tmux display-message -p -t '$SESSION' '#{window_zoomed_flag}'")" = 0 ] \
+wait_until 10 "tmux to unzoom the Window" zoomed_is 0 \
   || fail "turning the Zoom switch off did not unzoom the Window"
-agent-device is exists 'label="Pane 1"' >/dev/null 2>&1 \
+agent-device press 'label="Close Panes"' >/dev/null 2>&1
+agent-device wait absent 'label="Close Panes"' 8000 >/dev/null 2>&1 || fail "the Panes sheet did not close"
+agent-device wait 'label="Pane 1"' 8000 >/dev/null 2>&1 \
   || fail "unzooming should show the other Pane, not one stretched across the split"
 echo "     unzoomed, and both Panes are on screen"
 
@@ -250,10 +255,10 @@ open_sheet Panes
 CARD=$(pane_card 2)
 [ -n "$CARD" ] || fail "the Panes sheet lists no second Pane to pick"
 agent-device press "$CARD" >/dev/null 2>&1
-sleep 4
-[ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{pane_index}'")" = 1 ] \
+wait_until 10 "the second Pane to be active" active_pane_is 1 \
   || fail "picking the second Pane did not make it the active one"
-[ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_zoomed_flag}'")" = 1 ] \
+# tmux unzooms on the pick, and Muxify zooms the Window again after it.
+wait_until 10 "the Window zoomed again" zoomed_is 1 \
   || fail "picking a Pane left the Window unzoomed while Zoom was still asked for"
 echo "     the picked Pane is active, and it is the one filling the Window"
 
