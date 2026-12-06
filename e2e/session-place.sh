@@ -45,6 +45,9 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -76,6 +79,7 @@ tabs() {
 }
 
 window_now() { on_host "tmux display-message -p -t '$SESSION' '#{window_index}'"; }
+in_window() { [ "$(window_now)" = "$1" ]; }
 # A size that no phone has, for Window 1, which a Client with no size leaves as
 # it is. resize-window sets window-size to manual, so that is unset again.
 MAC_SIZE=123x41
@@ -85,17 +89,25 @@ mac_sized() {
   [ "$(window_size)" = "$MAC_SIZE" ] || fail "Window 1 is $(window_size), not $MAC_SIZE"
 }
 window_size() { on_host "tmux display-message -p -t '$SESSION:1' '#{window_width}x#{window_height}'"; }
+phone_sized() { [ "$(window_size)" != "$MAC_SIZE" ]; }
 # The phone's Clients on the Session. A Listener, such as the Host Server's,
 # asks for ignore-size and is no one's Client, as tmux-client.ts counts them.
 clients() { on_host "tmux list-clients -t '$SESSION' -F '#{client_flags}'" | grep -vc ignore-size; }
+one_client() { [ "$(clients)" = 1 ]; }
 
+# A press during a push or a pop can be lost, so the screen stands still
+# first, and a lost press is pressed again.
 open_title_sheet() {
-  # A press within about a second of a push or a pop can be lost.
-  sleep 1.5
-  agent-device press "id=\"$1\"" >/dev/null 2>&1
-  agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened from $1"
-  # A press on a sheet that still moves lands nowhere.
-  sleep 1
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press "id=\"$1\"" >/dev/null 2>&1
+    if agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1; then
+      # A press on a sheet that still moves lands nowhere.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
+  done
+  fail "the Title Sheet never opened from $1"
 }
 
 # The phone in the other Session, then on the Host Screen. While the phone is
@@ -114,12 +126,14 @@ elsewhere() {
 fresh_page() {
   page_on_top "$1"
   agent-device is exists 'id="pane-command"' >/dev/null 2>&1 && fail "a Terminal Screen is on screen under the page"
-  for _ in $(seq 20); do [ "$(clients)" = 1 ] && break; sleep 0.5; done
-  [ "$(clients)" = 1 ] || fail "$SESSION has $(clients) Clients, not 1, with the page on top"
-  # The Attach restores the Place after it attaches; give it a moment.
+  wait_until 10 "one Client on $SESSION" one_client \
+    || fail "$SESSION has $(clients) Clients, not 1, with the page on top"
+  # The Attach restores the Place after it attaches.
+  wait_until 10 "Window 1 of the Place" in_window 1 \
+    || fail "the Session is in Window $(window_now), not in Window 1 of its Place"
+  # absence: no Terminal Screen under the page sizes the Window once the Attach is up
   sleep 3
   page_first "the app's log says the phone showed a Terminal Screen or sized the Window with only the page on top"
-  [ "$(window_now)" = 1 ] || fail "the Session is in Window $(window_now), not in Window 1 of its Place"
   [ "$(window_size)" = "$MAC_SIZE" ] || fail "Window 1 is $(window_size): the phone sized it with only the page on top"
   [ "$(relayed)" -gt "$RELAYED_BEFORE" ] || fail "no Connection went through the slow relay"
 }
@@ -143,13 +157,17 @@ page_on_top() {
   agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 || fail "the Web View has no Header title"
 }
 
-back_to_host() {
+# The Go to bar is a search field on the Host Screen at all times, so only its
+# focus shows that a tap opened it. A debug build's warning toast lies over the
+# bar and takes the tap, so a lost tap gets one more try.
+go_to_has_keys() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
+open_go_to() {
   for _ in 1 2; do
-    agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
-    agent-device press 'id="BackButton"' >/dev/null 2>&1
-    sleep 1
+    agent-device react-native dismiss-overlay >/dev/null 2>&1
+    agent-device press 'label="Go to"' >/dev/null 2>&1
+    wait_until 5 "the Go to field has the keys" go_to_has_keys && return 0
   done
-  agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back did not reach the Host Screen"
+  fail "a tap on Go to did not give it the keys"
 }
 
 # The Session Place the app saved for $SESSION, as "<window index> <tab url or none>".
@@ -163,6 +181,7 @@ for place in records.get("places", []):
         print(place["window"]["index"], (place["tab"] or {}).get("url", "none"))
 PY
 }
+place_is() { [ "$(saved_place)" = "$1" ]; }
 
 echo "0/8  two Sessions with no Topic, the first with two Windows, and a page at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
@@ -173,8 +192,8 @@ mkdir -p "$ROOT/www"
 printf '<!doctype html><title>%s</title><h1>%s</h1>\n' "$PAGE_TITLE" "$MARKER" >"$ROOT/www/index.html"
 python3 -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >/dev/null 2>&1 &
 SERVER=$!
-for _ in $(seq 50); do curl -s -o /dev/null "$URL" && break; sleep 0.1; done
-curl -s -o /dev/null "$URL" || fail "the page is not up at the Tailscale address"
+wait_until 5 "the page at the Tailscale address" curl -s -o /dev/null "$URL" \
+  || fail "the page is not up at the Tailscale address"
 
 python3 - "$DATA/muxify-settings.json" <<'PY'
 import json, sys
@@ -201,7 +220,8 @@ open_title_sheet header-title
 agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab"
 agent-device press "label=\"Tab $URL\"" >/dev/null 2>&1
 page_on_top "the Web View did not show the page"
-sleep 1.5
+# A press during the push of the Web View can be lost.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'id="BackButton"' >/dev/null 2>&1
 agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "one Back from the Web View did not go to the Host Screen"
 [ "$(clients)" = 1 ] || fail "$SESSION is not attached under the Host Screen"
@@ -212,37 +232,41 @@ elsewhere
 on_host "tmux select-window -t '$SESSION:1'"
 open_session "$SESSION"
 page_on_top "the reopened Session did not show its page"
-sleep 1
-[ "$(window_now)" = 0 ] || fail "the reopened Session is in Window $(window_now), not in Window 0 where the phone left it"
+wait_until 10 "Window 0 of the Place" in_window 0 \
+  || fail "the reopened Session is in Window $(window_now), not in Window 0 where the phone left it"
 echo "     the page, and Window 0 under it"
 
 echo "3/8  $SESSION opened from Go to has its page on top"
 elsewhere
 on_host "tmux select-window -t '$SESSION:1'"
-agent-device press 'label="Go to"' >/dev/null 2>&1
-agent-device wait 'role=search' 5000 >/dev/null 2>&1 || fail "Go to did not open"
+open_go_to
 agent-device type "$SESSION" >/dev/null 2>&1
-sleep 1
+# The press goes to the filtered list, which no longer has $OTHER.
+agent-device wait absent "label=\"Session $OTHER\"" 8000 >/dev/null 2>&1 || fail "Go to did not filter the list by $SESSION"
+agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1 || fail "Go to does not list $SESSION"
 agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 page_on_top "the Session opened from Go to did not show its page"
-sleep 1
-[ "$(window_now)" = 0 ] || fail "the Session opened from Go to is in Window $(window_now), not in Window 0"
+wait_until 10 "Window 0 of the Place" in_window 0 \
+  || fail "the Session opened from Go to is in Window $(window_now), not in Window 0"
 echo "     the page, and Window 0 under it"
 
 echo "4/8  a Window picked from the page goes to the terminal, and the Session forgets the page"
 open_title_sheet web-view-title
 agent-device press 'label="Windows"' >/dev/null 2>&1
 agent-device wait 'label="second"' 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Windows"
-sleep 1
+# A press on a list that still changes lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="second"' >/dev/null 2>&1
 terminal_on "$SESSION" "the Window pick did not go to the Terminal Screen"
 elsewhere
 on_host "tmux select-window -t '$SESSION:0'"
 open_session "$SESSION"
 terminal_on "$SESSION" "$SESSION did not attach again"
+wait_until 10 "Window 1 of the Place" in_window 1 \
+  || fail "the reopened Session is in Window $(window_now), not in Window 1 that was picked"
+# absence: the forgotten page does not open over the terminal
 sleep 3
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Session opened its page again after a Window pick"
-[ "$(window_now)" = 1 ] || fail "the reopened Session is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page, although the Mac had gone to Window 0"
 
 echo "5/8  a Session picked from the page goes to that Session's terminal"
@@ -253,7 +277,8 @@ page_on_top "the Web View did not show the page again"
 open_title_sheet web-view-title
 agent-device press 'label="Sessions"' >/dev/null 2>&1
 agent-device wait "label=\"$OTHER\"" 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list $OTHER"
-sleep 1
+# A press on a list that still changes lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "label=\"$OTHER\"" >/dev/null 2>&1
 terminal_on "$OTHER" "the Session pick did not go to the Terminal Screen of $OTHER"
 echo "     $OTHER on the Terminal Screen"
@@ -300,11 +325,14 @@ tabs ""
 back_to_host
 open_session "$SESSION"
 terminal_on "$SESSION" "$SESSION did not attach on its Pane"
-# The restore reads the Window's Tabs once; the Web View would be up by now.
-sleep 4
+wait_until 10 "a Session Place with no Tab" place_is "1 none" \
+  || fail "the Session Place of $SESSION is \"$(saved_place)\", not Window 1 with no Tab"
+wait_until 10 "the terminal to size Window 1" phone_sized \
+  || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
+# The restore read the Window's Tabs once and forgot the Tab, so 2 s is enough.
+# absence: the Web View of a Tab the Host lists no more
+sleep 2
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View opened a Tab the Host lists no more"
-[ "$(saved_place)" = "1 none" ] || fail "the Session Place of $SESSION is \"$(saved_place)\", not Window 1 with no Tab"
-[ "$(window_size)" != "$MAC_SIZE" ] || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
 echo "     the Pane, no Web View, a Session Place with no Tab, and Window 1 at $(window_size)"
 
 agent-device close >/dev/null 2>&1
