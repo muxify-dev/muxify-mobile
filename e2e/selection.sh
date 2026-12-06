@@ -121,6 +121,8 @@ for n in json.load(sys.stdin)['data']['nodes']:
 }
 
 # The labels of the edit menu's items, in order, or nothing when no menu is up.
+# Holds when the edit menu reads $1. The menu draws a moment after the long press ends.
+menu_is() { [ "$(menu_items)" = "$1" ]; }
 menu_items() {
   tree "
 import json, sys
@@ -233,7 +235,7 @@ show "echo hello world; echo second line here" "second line here"
 agent-device clipboard write "nothing yet" >/dev/null 2>&1
 keyboard_up && fail "the keyboard is up before anything asked for it"
 long_press 1 0
-[ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "the menu on a word is '$(menu_items)'"
+wait_until 5 "the menu to read Copy | Paste | Look Up" menu_is "Copy | Paste | Look Up" || fail "the menu on a word is '$(menu_items)'"
 copy
 [ "$(clipboard)" = "hello" ] || fail "Copy of the word gave '$(clipboard)'"
 [ -z "$(menu_items)" ] || fail "the menu is still up after Copy"
@@ -273,7 +275,7 @@ keyboard_up || fail "the Keyboard button did not raise the keyboard"
 # The Surface is laid out again over the keyboard, and a long press finds a cell by where it is.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 long_press 1 0
-[ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection with the keyboard up: '$(menu_items)'"
+wait_until 5 "the menu to read Copy | Paste | Look Up" menu_is "Copy | Paste | Look Up" || fail "no Selection with the keyboard up: '$(menu_items)'"
 wait_until 8 "the keyboard to go down under the Selection" keyboard_down \
   || fail "the keyboard stayed up under the Selection"
 tap_outside
@@ -290,7 +292,7 @@ echo "5/8  a long press on no text offers Paste, and two lines run neither"
 show "true"
 agent-device clipboard write $'echo one\necho two' >/dev/null 2>&1
 long_press 20 12
-[ "$(menu_items)" = "Paste" ] || fail "the menu where there is no text is '$(menu_items)'"
+wait_until 5 "the menu to read Paste" menu_is "Paste" || fail "the menu where there is no text is '$(menu_items)'"
 menu_tap Paste
 # A paste that lands has passed any question iOS asks, so the question is read after it.
 pasted() { [ "$(pane)" = $'$ echo one\necho two' ]; }
@@ -308,7 +310,7 @@ wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start: $(
 on_host "tmux send-keys -t '$PANE' 'x'"
 agent-device wait 'id="mouse-layer"' 8000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
 long_press 1 0
-[ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection on the mouse layer: '$(menu_items)'"
+wait_until 5 "the menu to read Copy | Paste | Look Up" menu_is "Copy | Paste | Look Up" || fail "no Selection on the mouse layer: '$(menu_items)'"
 agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 && fail "the mouse layer is over an open Selection"
 copy
 [ "$(clipboard)" = "hello" ] || fail "Copy on the mouse layer gave '$(clipboard)'"
@@ -329,7 +331,7 @@ wait_until 10 "the Window zoomed on Pane 0" window_is "0 1" \
   || fail "the Window is at '$(window_now)' after the Attach"
 measure
 long_press 1 0
-[ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection before the swipe: '$(menu_items)'"
+wait_until 5 "the menu to read Copy | Paste | Look Up" menu_is "Copy | Paste | Look Up" || fail "no Selection before the swipe: '$(menu_items)'"
 # shellcheck disable=SC2046
 agent-device gesture pan $(at 28 12) -150 0 300 >/dev/null 2>&1
 # absence: no change of Pane comes from a swipe under an open Selection
@@ -355,7 +357,7 @@ show "seq 1000 1300" 1300
 TOP=$((1300 - (ROWS - 2)))
 SELECTED=$((TOP + 3))
 long_press 1 3
-[ "$(menu_items)" = "Copy | Paste | Look Up" ] || fail "no Selection on a number: '$(menu_items)'"
+wait_until 5 "the menu to read Copy | Paste | Look Up" menu_is "Copy | Paste | Look Up" || fail "no Selection on a number: '$(menu_items)'"
 # Off the handles: the Pane moves under the Selection.
 # shellcheck disable=SC2046
 agent-device gesture pan $(at 25 6) 0 "$(down 6)" 400 >/dev/null 2>&1
