@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove a change in the Muxify Mobile app on the iPhone simulator with the e2e suites in e2e/, and pick the suites for the changed files. Use after you change app behaviour, when an e2e suite fails, or before merge to run every suite.
+description: Prove a change in the Muxify Mobile app on the iPhone simulator with the e2e suites in e2e/, and pick the suites for the changed files. Use after you change app behaviour, when an e2e suite fails, or before merge to run the suites of the branch.
 ---
 
 # Verify Muxify Mobile
@@ -11,7 +11,7 @@ The terms in this skill are from `CONTEXT.md`: Host, Host Screen, Topic, Session
 
 ## The loop
 
-A run of every suite takes about 40 minutes and holds the simulator that all agents share. Run the suites of your change while you edit, and run every suite once, at the end.
+A run of every suite takes more than an hour and holds the simulator that all agents share. Run the suites of your change while you edit, and again before merge on the branch rebased onto `master`. A full run of every suite runs on `master`, not on your branch: `scripts/full-run.sh`.
 
 1. Run every simulator command as `ios-sim run iphone -- <cmd>`. `ios-sim` waits until no other agent holds the simulator, then holds it for you. A command that takes more than 10 minutes goes to your agent tool's background task, never to `nohup` or `&`: the lease follows your agent process. When you finish with the simulator, run `ios-sim release iphone`.
 2. Test without the simulator first. Run `pnpm exec jest --findRelatedTests <changed src files>` and `pnpm exec tsc --noEmit`. When `pick-suites.py` names a `jest:` suite, run it directly with its `pnpm e2e:` script from `package.json`, for example `env -u TMUX -u TMUX_PANE pnpm e2e:control`. These need no simulator.
@@ -19,8 +19,9 @@ A run of every suite takes about 40 minutes and holds the simulator that all age
 4. While you edit, run only those suites: `ios-sim run iphone -- bash e2e/run.sh <suite>`. A run of named suites tries each suite one time.
 5. When a suite fails, read its evidence in `build/e2e/runs/<run>/` before you change code: `<suite>.log`, and in `<suite>.failure/` the `screen.png`, the accessibility tree `tree.txt` and `app-logs/`. Find the cause, change the code, then run `ios-sim run iphone -- bash e2e/run.sh --failed`. It runs only the suites that did not pass in the newest run. Do not run a suite again when it passed.
 6. Treat a FLAKY verdict as a bug: it fails the run unless a known-flake record at the suite excuses it. A FLAKY suite failed, then passed on a second try, so it depends on timing or on state that another suite left. Find the cause, or, when you cannot fix it now, write its record (`e2e/README.md`, "Verdicts"). A fix is proven when the suite passes 10 runs in a row, also with `MUXIFY_E2E_TIME_SCALE=2` (`e2e/README.md`, "Verdicts").
-7. At the end, before merge, run every suite once: `ios-sim run iphone -- bash e2e/run.sh`, as a background task. This run tries a failed suite two times.
-8. When that run fails, go back to step 5 with `--failed`. Then run every suite again. Between two runs of every suite, always change code.
+7. Before merge, rebase the branch onto `origin/master`. Run `pick-suites.py` again and run every suite that it names for the branch, as a background task. A branch that passes alone can still break `master` when another branch merged first, so this run is on the rebased branch. Do not run every suite.
+8. When that run fails, go back to step 5 with `--failed`.
+9. `scripts/full-run.sh` runs every suite and the tailnet live test on the newest `master`, in a worktree of its own, one run at a time. It opens the GitHub issue "Full verify failed on master" on a failure and closes it on a pass. Before you start work, read that issue when it is open: a suite in it can fail on your branch for no reason of yours.
 
 ## Launch
 

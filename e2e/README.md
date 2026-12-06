@@ -8,7 +8,7 @@ rules as the desktop repo's tests (`docs/testing.md` and
 ## Run them
 
 ```sh
-ios-sim run iphone -- bash e2e/run.sh              # every suite, about 40 minutes
+ios-sim run iphone -- bash e2e/run.sh              # every suite, more than an hour
 ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
 ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
 bash e2e/run.sh --list                             # the suite names

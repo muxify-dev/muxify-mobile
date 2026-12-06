@@ -5,7 +5,7 @@ This folder maps each user feature of Muxify Mobile to the e2e suites that prove
 Suites: `harness`
 Guards: `e2e/run.sh` `e2e/sandbox.sh` `e2e/wait.sh` `e2e/lib/*` `e2e/check-sleeps.sh` `e2e/seed-dev-host.sh`
 
-The two lines above are for the harness itself. A change to `e2e/sandbox.sh` or `e2e/wait.sh` touches every suite: run two short suites of different features, then every suite at the end. A change to `e2e/lib/` touches the Chat View suites.
+The two lines above are for the harness itself. A change to `e2e/sandbox.sh` or `e2e/wait.sh` touches every suite: run two short suites of different features. The full run on `master` (`scripts/full-run.sh`) runs the rest. A change to `e2e/lib/` touches the Chat View suites.
 
 ## Baseline preconditions
 
