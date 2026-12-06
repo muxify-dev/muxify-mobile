@@ -1002,7 +1002,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..313214fe6f3f5fa56460573d2ecbdea3cb4e2986
 --- /dev/null
 +++ b/ios/TerminalSelectionLayer.swift
-@@ -0,0 +1,879 @@
+@@ -0,0 +1,888 @@
 +import UIKit
 +import UIKit.UIGestureRecognizerSubclass
 +
@@ -1419,11 +1419,20 @@ index 0000000000000000000000000000000000000000..313214fe6f3f5fa56460573d2ecbdea3
 +    if held { extendPress(to: hostFinger ?? press.location(in: self)) }
 +  }
 +
-+  /// The word a character is in, as iOS divides a line into words, or the
-+  /// character alone where it is in none.
++  /// The word a character is in, as iOS divides a line into words. A mark in
++  /// no word, such as the bullet that starts an agent's line in column 0 under
++  /// a finger at the screen's edge, gives the next word on its row: the mark
++  /// alone is a selection too small to see. With no word after it, the mark.
 +  private func word(at hit: TerminalSelectionPosition) -> TerminalSelectionRange {
 +    let text = row(hit.line).text
 +    var found = text.rangeOfComposedCharacterSequence(at: hit.unit)
++    text.enumerateSubstrings(
++      in: NSRange(location: hit.unit, length: text.length - hit.unit),
++      options: [.byWords, .substringNotRequired]
++    ) { _, range, _, stop in
++      found = range
++      stop.pointee = true
++    }
 +    text.enumerateSubstrings(
 +      in: NSRange(location: 0, length: text.length), options: [.byWords, .substringNotRequired]
 +    ) { _, range, _, stop in
