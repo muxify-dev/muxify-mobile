@@ -252,9 +252,14 @@ Write. It waits for the Connection while the Host Screen has the focus, and
 sends nothing after the user leaves.
 
 The Terminal Screen and the Web View have no Go to field. ⌘P or the Go to
-Grip action goes to the Host Screen with the keys in its field. Cancel, or
-Escape on a physical keyboard, then goes back to the screen that asked, as it
-was: the Terminal Screen, or the Web View with the same Live Page.
+Grip action opens Go to as a sheet over that screen, with its own field that
+has the keys at once and the same rows, List Keys and picks as the Host
+Screen's. The Host Screen is not on the way. Cancel, or Escape on a physical
+keyboard, closes the sheet and shows the screen under it as it was: the
+Terminal Screen, or the Web View with the same Live Page. A pick closes the
+sheet and ends on the Terminal Screen of that Session, or on the page of its
+Place's Tab, in the place of the screen the sheet was over, so one Back goes to
+the Host Screen. See ADR 0059.
 _Avoid_: search, command palette, quick open, switcher
 
 **New Session at a folder**:
@@ -1158,8 +1163,8 @@ active Pane between its Chat View and its Terminal View, and ⌘K clears
 the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.
 On the Host Screen, ⌘P puts the keys in the Go to field, ⌘N opens New Topic
-and ⌥⌘T goes to the other tab. In the Terminal, ⌘P goes to the Host Screen
-with the keys in the Go to field. In the Go to list, ⌘↩ is New Session here
+and ⌥⌘T goes to the other tab. In the Terminal and the Web View, ⌘P opens the Go to
+sheet. In the Go to list, ⌘↩ is New Session here
 for the row.
 Settings > Keyboard Shortcuts changes the key of each one. Every one holds ⌘,
 because tmux has no ⌘ to give a Pane, and no two share a key.

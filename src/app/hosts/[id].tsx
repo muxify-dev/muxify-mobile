@@ -1,7 +1,5 @@
-import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import type { NativeStackNavigationProp } from 'expo-router/native-stack';
-import type { ParamListBase } from 'expo-router/react-navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 
@@ -34,11 +32,8 @@ import { placeTabRoute } from '@/browser/place-tab-route';
 import { fieldsParam } from '@/topics/topic-edit';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { benchLineOffers, type BenchLineOffer } from '@/topics/bench-line';
-import { cardKey } from '@/topics/board-card';
-import { HostGoToList } from '@/components/host-go-to-list';
-import { HostReadRow } from '@/components/host-read-row';
+import { GoToRows } from '@/components/go-to-rows';
 import { MoreRows } from '@/components/more-rows';
-import { GoToList, type FolderRow } from '@/components/go-to-list';
 import {
   HostScreenRowView,
   rowKey,
@@ -47,11 +42,9 @@ import {
   type TopicRow,
 } from '@/components/host-screen-row-view';
 import { HeaderBand } from '@/components/header-band';
-import { HostWriteRow } from '@/components/host-write-row';
 import { TabSwipe } from '@/components/tab-swipe';
 import { SectionHeader } from '@/components/section-header';
 import { hostProblemWords } from '@/domain/cover';
-import { goToRows, pathOpening, folderOpening, typedFolderRows, type PathOpening, type GoToMode, type GoToRow, type RankedPaths } from '@/domain/go-to';
 import {
   cardOf,
   cardTitle,
@@ -59,7 +52,6 @@ import {
   hostScreen,
   hostScreenTabs,
   menuCard,
-  runningSessions,
   tabOnShow,
   type CardRow,
   type HostScreenInput,
@@ -70,19 +62,16 @@ import {
 } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type MoveTarget } from '@/domain/host-screen-move';
 import { useCardWrites } from '@/hooks/use-card-writes';
-import { rankedPaths, useGoToPaths, useHostGoTo } from '@/hooks/use-go-to-paths';
+import { useGoTo } from '@/hooks/use-go-to';
+import { useHostRecords } from '@/hooks/use-host-records';
 import { limitRows, useRowBudget } from '@/hooks/use-row-budget';
 import { usePushEnded } from '@/navigation/use-push-ended';
-import { useGoToPick } from '@/hooks/use-go-to-pick';
-import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
-import { takeGoToRequest, type GoToReturn } from '@/keyboard/go-to-request';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { toggled } from '@/lib/toggled';
 import { useSettings } from '@/settings/settings-context';
-import { deviceHostStore } from '@/storage/device-store';
-import type { Host as HostRecord, PlaceTab, RecentSession } from '@/storage/records';
+import type { PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import type { BoardCard } from '@/topics/board-card';
 import { lastReceived, lastSnapshot } from '@/topics/host-topics';
@@ -96,9 +85,6 @@ import {
   type CardAction,
 } from '@/topics/topic-action';
 import type { Drop } from '@/topics/topic-drop';
-import type { HostGoToRow } from '@/topics/go-to-answer';
-import { recordVisit } from '@/topics/visit';
-import { systemClock } from '@/lib/clock';
 
 const TAB_NAMES: Record<HostScreenTab, string> = { board: 'Board', sessions: 'Sessions' };
 
@@ -114,10 +100,10 @@ export default function HostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { settings, appearance, palette, rememberHostScreenTab } = useSettings();
 
-  const [host, setHost] = useState<HostRecord | undefined>();
-  const [recent, setRecent] = useState<RecentSession[]>([]);
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
-  const { listing, topics, freshness, sessionsOnly, hostRanksGoTo, problem, retry: retryHost, retrying } = useHostListing(id);
+  const { host, recent } = useHostRecords(id);
+  const hostListing = useHostListing(id);
+  const { listing, topics, freshness, sessionsOnly, problem, retry: retryHost, retrying } = hostListing;
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
 
@@ -135,164 +121,28 @@ export default function HostScreen() {
   const attachedHere =
     attach && attach.hostId === id && attachState ? attachState : null;
 
-  const readRecords = useCallback(async () => {
-    const store = deviceHostStore();
-    const records = await store.load();
-    setHost(records.hosts.find((candidate) => candidate.id === id));
-    setRecent(await store.recentSessionsFor(id));
-  }, [id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void readRecords();
-    }, [readRecords]),
-  );
-
   const tabs = hostScreenTabs(topics);
   const tab = tabOnShow(settings.hostScreenTabs?.[id], tabs);
   const switchTab = () => rememberHostScreenTab(id, tabs[(tabs.indexOf(tab) + 1) % tabs.length]!);
-  // A Host Server serves Go to. Without it, New Session is in the Options
-  // menu, and in Sessions only there is no New Topic.
-  const hasGoTo = !sessionsOnly && lastSnapshot(topics) !== null;
-  // Every Host Server serves Go to, so its field is there from the first frame and the page does not move when the
-  // Topics come. A Go to opened before then reads once the Host is ready.
-  const goToWaits = !hasGoTo && problem === null;
-
-  // Null while the Go to field does not have the keys.
-  const [goTo, setGoTo] = useState<GoToMode | null>(null);
-  const [query, setQuery] = useState('');
-  const [highlighted, setHighlighted] = useState(0);
   const search = useRef<SearchBarCommands>(null);
-  // Frozen: "2 hr ago" must not change under the user's thumb.
-  const [listedAt] = useState(() => new Date(systemClock.now()));
-  const [goToTag, setGoToTag] = useState<string | null>(null);
-  const ranked = hostRanksGoTo && goTo !== 'paths';
-  const folders = useGoToPaths(id, hasGoTo);
-  const hostList = useHostGoTo(id, hasGoTo && hostRanksGoTo, attachedHere?.sessionName, goToTag);
-  const readFor = (mode: GoToMode) => (hostRanksGoTo && mode !== 'paths' ? hostList : folders);
-  const goToRead = ranked ? hostList : folders;
-  const { ask } = goToRead;
-  const { forget: forgetFolders } = folders;
-  const { forget: forgetHostList } = hostList;
-  // The text in the field. A keystroke asks from its own handler.
-  const typed = useRef('');
-  // The mode of the open Go to, at once: a focus that follows a tap on New
-  // Session at a folder must not open Go to a second time.
-  const openMode = useRef<GoToMode | null>(null);
-  // The `ask` that answers what is on screen. A new question while Go to is
-  // open (the Session, the Tag) asks again from the render that changes it.
-  const askedWith = useRef(ask);
-  useEffect(() => {
-    if (openMode.current === null || askedWith.current === ask) return;
-    askedWith.current = ask;
-    ask(typed.current);
-  }, [ask]);
-
-  // Each open of Go to is a new search: it opens with no rows, and asks now.
-  const openGoTo = (mode: GoToMode) => {
-    if (openMode.current !== null) return;
-    openMode.current = mode;
-    setGoTo(mode);
-    const read = readFor(mode);
-    askedWith.current = read.ask;
-    read.ask('');
-  };
-  // The screen that asked for this Go to, which its Cancel goes back to.
-  const goToFrom = useRef<GoToReturn | null>(null);
-  const resetGoTo = useCallback(() => {
-    goToFrom.current = null;
-    openMode.current = null;
-    forgetFolders();
-    forgetHostList();
-    setGoTo(null);
-    setGoToTag(null);
-    setQuery('');
-    typed.current = '';
-    setHighlighted(0);
-  }, [forgetFolders, forgetHostList]);
-  useFocusEffect(useCallback(() => resetGoTo, [resetGoTo]));
-  // The field's own Cancel button calls resetGoTo alone: it has already ended
-  // the search, and a second cancelSearch leaves the field deaf to the next tap.
-  const closeGoTo = useCallback(() => {
-    search.current?.cancelSearch();
-    resetGoTo();
-  }, [resetGoTo]);
+  const field = useMemo(() => ({
+    clear: () => search.current?.setText(''),
+    // The bar's own Cancel ends its search itself, so the screen ends it only for a pick or an Escape.
+    end: () => search.current?.cancelSearch(),
+  }), []);
+  // A pick: a Place with a Tab opens the page, in the Terminal Screen's place.
   const entered = useCallback((tab: PlaceTab | null) => {
-    closeGoTo();
-    // A Place with a Tab: the page, in the Terminal Screen's place.
     router.push(tab ? placeTabRoute(tab) : '/terminal');
-  }, [closeGoTo, router]);
-  const hostEntry = useHostEntry(id, entered);
-  const pick = useGoToPick(id, useCallback(() => entered(null), [entered]));
-
-  const sessions = useMemo(() => runningSessions(listing, topics) ?? [], [listing, topics]);
-  // The last answer stays on screen while the next one is on its way, so the rows do not blink on each keystroke.
-  const rankedSections = goTo !== null && ranked ? hostList.data ?? [] : [];
-  const rankedRows = rankedSections.flatMap((section) => section.rows);
-  const localRowsOf = (paths: RankedPaths) => goTo === null ? [] : ranked ? typedFolderRows(query) : goToRows({
-    query,
-    mode: goTo,
-    sessions: sessions.map(({ name, topicLabel }) => ({ name, topicLabel: topicLabel ?? null })),
-    paths,
-    recent,
-  });
-  const localRows = localRowsOf(rankedPaths(folders));
-  const rows = [...rankedRows, ...localRows];
-  const goToBudget = useRowBudget(rows.length, goTo !== null);
-  const onShow = Math.min(highlighted, Math.max(rows.length - 1, 0));
-
-  const pickLocked = pick.write.kind === 'running' || hostEntry.busy;
-  const openPath = (opening: PathOpening) => {
-    if (pickLocked) return;
-    if (opening.kind === 'new') {
-      pick.make(opening);
-      return;
-    }
-    if (host) recordVisit(host, opening.directory);
-    hostEntry.openSession(opening.session);
-  };
-  const openFolder = (row: FolderRow, another: boolean) =>
-    openPath(pathOpening(row, sessions.map((session) => session.name), another || goTo === 'paths'));
-
-  const pickRow = (row: GoToRow | HostGoToRow | undefined, another = false) => {
-    if (row === undefined || pickLocked) return;
-    if ('target' in row) {
-      const t = row.target;
-      if (another && !('session_path' in t)) return;
-      if ('session' in t) hostEntry.openSession(t.session.name);
-      else if ('session_path' in t) openPath(folderOpening(t.session_path.directory, t.session_path.name, sessions.map((s) => s.name), another));
-      else if ('settled' in t) hostEntry.reopenSettled(t.settled.id);
-      else if ('board_session' in t) hostEntry.wakeSession(t.board_session.id, 'reopen');
-      else if ('topic' in t) hostEntry.openTopic({ ...t.topic, label: row.title.text, tags: row.tags.map((tag) => tag.text.replace(/^#/, '')), note: null, sessions: [] });
-      else {
-        setGoToTag(t.tag.name);
-        setQuery('');
-        typed.current = '';
-        setHighlighted(0);
-        search.current?.setText('');
-      }
-      return;
-    }
-    if (row.kind === 'session') hostEntry.openSession(row.name);
-    else openFolder(row, another);
-  };
-  // Return means the best match for what the user typed. While the read for
-  // it runs, the rows on screen answer older text, so Return waits for the
-  // answer and picks its first row. A row chosen with the List Keys is the
-  // user's own pick, so it opens at once.
-  const pickHighlighted = () => {
-    if (!goToRead.isPending || onShow > 0) pickRow(rows[onShow]);
-    else if (ranked) hostList.whenAnswered((sections) => pickRow(sections.flatMap((section) => section.rows)[0] ?? typedFolderRows(query)[0]));
-    else folders.whenAnswered((rows) => pickRow(localRowsOf({ query: query.trim(), rows })[0]));
-  };
-
+  }, [router]);
+  const go = useGoTo({ hostId: id, host, recent, hostListing, attachedSession: attachedHere?.sessionName, field, onEntered: entered });
+  const { mode: goTo, hasGoTo, hostEntry } = go;
   const disconnect = useCallback(() => {
     void holder.disconnect();
   }, [holder]);
 
   const newTopic = () => router.push({ pathname: sessionsOnly ? '/topic-form' : '/new-topic', params: { hostId: id } });
   const newSessionAtFolder = () => {
-    openGoTo('paths');
+    go.open('paths');
     search.current?.focus();
   };
 
@@ -316,37 +166,12 @@ export default function HostScreen() {
   const tabBudget = useRowBudget(tabRows, usePushEnded());
   // The bar stays while another screen covers this one, so it is there in the
   // first frame of a pop or a back swipe, and the page does not move when it comes.
+  // Every Host Server serves Go to, so its field is there from the first frame and the page does not move when the Topics come.
   const barShown = !sessionsOnly && targets === null;
-  // ⌘P or the Go to Grip action on another screen asks for Go to here, and
-  // the field takes it when this screen has the focus again. During the pop
-  // back here the field is not in the window yet and ignores a focus, so it is
-  // asked again when the pop ends.
-  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  useFocusEffect(useCallback(() => {
-    if (!barShown) return;
-    const from = takeGoToRequest(id);
-    if (!from) return;
-    goToFrom.current = from;
-    search.current?.focus();
-    return navigation.addListener('transitionEnd', () => search.current?.focus());
-  }, [barShown, id, navigation]));
-  // Cancel or Escape of a Go to that another screen asked for goes back to that screen, as it was.
-  const cancelGoTo = useCallback((close: () => void) => {
-    const from = goToFrom.current;
-    close();
-    if (from && attachedHere) router.push(from.kind === 'page' ? placeTabRoute(from.tab) : '/terminal');
-  }, [router, attachedHere]);
-
   useScreenKeyboardShortcuts({
     ...(barShown ? { 'go-to': () => search.current?.focus(), 'new-topic': newTopic } : {}),
     ...(tabs.length > 1 && goTo === null && targets === null ? { 'switch-tab': switchTab } : {}),
-    ...(goTo === null ? {} : {
-      'list-up': () => setHighlighted(Math.max(onShow - 1, 0)),
-      'list-down': () => setHighlighted(Math.max(0, Math.min(onShow + 1, rows.length - 1))),
-      'list-pick': pickHighlighted,
-      'list-close': () => cancelGoTo(closeGoTo),
-      'new-session-here': () => pickRow(rows[onShow], true),
-    }),
+    ...(goTo === null ? {} : { ...go.keys, 'list-close': go.close }),
   });
 
   const toggleOpened = (row: OpenableRow) => setOpened((shown) => toggled(shown, row));
@@ -464,23 +289,6 @@ export default function HostScreen() {
     );
   };
 
-  const changeQuery = useCallback((event: { nativeEvent: { text?: string } }) => {
-    // iOS empties the field after its Cancel. That is not a search: Go to is closed.
-    if (openMode.current === null) return;
-    const text = event.nativeEvent.text ?? '';
-    setQuery(text);
-    typed.current = text;
-    setHighlighted(0);
-    ask(text);
-  }, [ask]);
-  const fieldFocused = () => openGoTo('all');
-  // Return on the software keyboard. A hardware Return is the List Key, which the app takes before the field.
-  const submit = useRef(() => {});
-  useEffect(() => {
-    submit.current = pickHighlighted;
-  });
-  const fieldSubmitted = useCallback(() => submit.current(), []);
-
   const renderSection = (section: HostScreenSection) => (
     <Section
       key={section.id}
@@ -494,47 +302,7 @@ export default function HostScreen() {
 
   // While the Go to field has the keys, the Go to list stands over the tab.
   // A Go to opened before the Host turned out to have no Host Server goes with its field.
-  const goToContent =
-    goTo === null || sessionsOnly ? null : (
-      <>
-        <HostWriteRow
-          write={pick.write}
-          words={{
-            host: pick.hostName,
-            sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
-            attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
-            mayHaveHappened: 'The Session may exist.',
-          }}
-          palette={palette}
-          onRetry={pick.retry}
-          onCheck={pick.check}
-        />
-        <HostReadRow read={goToWaits ? { ...goToRead, isPending: true } : goToRead} doing={ranked ? 'Reading Go to' : 'Reading folders'} palette={palette} hostProblemShown />
-        <HostGoToList sections={limitRows(rankedSections, goToBudget.budget)} tags={lastSnapshot(topics)?.tags ?? []}
-          appearance={appearance} palette={palette} locked={pickLocked} onPick={pickRow} highlighted={onShow}
-          opening={(row) => {
-            const t = row.target;
-            if ('session' in t) return hostEntry.busySession === t.session.name;
-            if ('topic' in t) return hostEntry.busyCard === t.topic.id;
-            if ('settled' in t) return hostEntry.busyCard === t.settled.id;
-            if ('board_session' in t) return hostEntry.busyCard === cardKey({ kind: 'dormant-session', id: t.board_session.id });
-            return false;
-          }} />
-        <GoToList
-          listed={rows.length}
-          rows={localRows.slice(0, Math.max(goToBudget.budget - rankedRows.length, 0))}
-          highlighted={onShow - rankedRows.length}
-          reading={{ isPending: goToRead.isPending, failed: goToRead.error !== null }}
-          opening={(row) => row.kind === 'session' && hostEntry.busySession === row.name}
-          palette={palette}
-          now={listedAt}
-          locked={pickLocked}
-          onPick={pickRow}
-          folderMenu={goTo === 'all' ? { label: 'New Session here', icon: 'plus', onPress: (row) => openFolder(row, true) } : undefined}
-        />
-        {goToBudget.budget < rows.length ? <MoreRows onAppear={goToBudget.more} palette={palette} /> : null}
-      </>
-    );
+  const goToContent = goTo === null || sessionsOnly ? null : <GoToRows go={go} palette={palette} appearance={appearance} hostProblemShown />;
   const onShowTab =
     !firstReadAnswered(input) ? (
       <Section modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -601,12 +369,12 @@ export default function HostScreen() {
         <>
           <Stack.SearchBar
             ref={search}
-            placeholder={goTo === 'paths' ? 'New Session at a folder' : goToTag ? `Go to #${goToTag}` : 'Go to'}
+            placeholder={goTo === 'paths' ? 'New Session at a folder' : go.tag ? `Go to #${go.tag}` : 'Go to'}
             autoCapitalize="none"
-            onFocus={fieldFocused}
-            onChangeText={changeQuery}
-            onSearchButtonPress={fieldSubmitted}
-            onCancelButtonPress={() => cancelGoTo(resetGoTo)}
+            onFocus={() => go.open('all')}
+            onChangeText={(event) => go.change(event.nativeEvent.text ?? '')}
+            onSearchButtonPress={go.submit}
+            onCancelButtonPress={go.reset}
           />
           <Stack.Toolbar placement="bottom">
             <Stack.Toolbar.SearchBarSlot />
