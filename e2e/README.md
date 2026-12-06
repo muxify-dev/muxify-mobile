@@ -8,13 +8,20 @@ rules as the desktop repo's tests (`docs/testing.md` and
 ## Run them
 
 ```sh
-ios-sim run iphone -- bash e2e/run.sh              # every suite, more than an hour
+ios-sim run iphone -- bash e2e/run.sh              # every iPhone suite, more than an hour
+ios-sim run ipad -- bash e2e/run.sh                # every iPad suite
 ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
 ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
 bash e2e/run.sh --list                             # the suite names
 ```
 
 `e2e/run.sh` runs one suite at a time, because all suites share the simulator.
+
+A suite runs on the iPhone simulator. A suite that proves what shows only on an
+iPad has the line `# e2e device: ipad` in its header, and runs on the iPad
+simulator. `e2e/run.sh` with no names runs the suites of the simulator it gets,
+and does not start a named suite on the other one. The full run on master
+(`scripts/full-run.sh`) runs both.
 Before each suite it closes every agent-device session on the simulator, also
 one that another workspace left (`ios-sim run` gave the simulator to this run),
 dismisses a system alert and stops the app. Each run keeps its evidence in

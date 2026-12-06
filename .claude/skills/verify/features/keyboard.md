@@ -33,6 +33,6 @@ Preconditions:
 
 ## Gotchas
 
-- `keyboard-latch` needs an iPad: run `ios-sim run ipad -- bash e2e/run.sh keyboard-latch`. On the iPhone it fails (inferred from its header and its 1 FAIL in the history).
+- `keyboard-latch` runs on the iPad: `ios-sim run ipad -- bash e2e/run.sh keyboard-latch`. Its header has `# e2e device: ipad`, so `e2e/run.sh` does not start it on the iPhone.
 - `command-keys` uses its own runner bundle id. Two runners on one id make iOS stop one.
 - `key-row` failed 12 of 15 runs in the history (measured). Read which check failed before you change code.

@@ -9,7 +9,7 @@ Each feature file has one `Suites:` line and one `Guards:` line, each a list of 
 A Guards value is an fnmatch glob from the repo root; `*` also matches `/`.
 Output: one line per matched feature with its suites; run the one or two whose subject the change
 touches. A changed suite file (e2e/<suite>.sh, e2e/<name>.test.ts, an .ad replay) names its own
-suite. For changed src/ files it prints the Jest command, which needs no simulator. Paths that no
+suite. A suite whose header has `# e2e device: ipad` runs on the iPad simulator: a line gives its command. For changed src/ files it prints the Jest command, which needs no simulator. Paths that no
 feature guards go to stderr: grep e2e/*.sh for their terms.
 The README's Suites: and Guards: lines stand for the harness itself.
 """
@@ -42,6 +42,11 @@ def feature_map():
         # The README's lines cover the harness itself, which is no user feature.
         found['harness' if path.name == 'README.md' else path.stem] = dict(suites=values(text, 'Suites'), guards=values(text, 'Guards'))
     return found
+
+
+def ipad_suites(suites):
+    return [suite for suite in suites
+            if (E2E/(suite + '.sh')).exists() and '# e2e device: ipad' in (E2E/(suite + '.sh')).read_text().splitlines()]
 
 
 def every_suite():
@@ -110,12 +115,17 @@ def main(args):
             print('%-18s every suite: run two short suites of different features; the full run on master runs the rest' % name)
         else:
             print('%-18s %s' % (name, ' '.join(features[name]['suites'])))
+    ipad = ipad_suites(own + [suite for name in picked if name != 'harness' for suite in features[name]['suites']])
+    if ipad:
+        print('ipad: these suites run on the iPad simulator: ios-sim run ipad -- bash e2e/run.sh %s' % ' '.join(ipad))
     code = [path for path in paths if path.startswith('src/') and re.search(r'\.tsx?$', path)]
     if code:
         print('unit: pnpm exec jest --findRelatedTests %s' % ' '.join(code))
     native = [path for path in paths if path.startswith(NATIVE)]
     if native:
         print('native change (%s): build and install the Debug app before a suite: ios-sim run iphone -- bash scripts/build-app.sh' % ' '.join(native))
+        if ipad:
+            print('native change: and on the iPad before its suites: ios-sim run ipad -- bash scripts/build-app.sh')
     for path in unguarded:
         print('no feature guards %s' % path, file=sys.stderr)
     return 0

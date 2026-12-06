@@ -12,7 +12,7 @@ import unittest
 SCRIPT = pathlib.Path(__file__).resolve().parent/'full-run.sh'
 
 # Each stub writes its call to calls.txt. The check of the Debug app fails when $TMP/app-stale exists, and its build
-# when $TMP/build-fails exists. The e2e run fails when $TMP/e2e-fails exists, and gh lists an open issue when
+# when $TMP/build-fails or $TMP/build-fails-<device> exists. The e2e run fails when $TMP/e2e-fails exists, and gh lists an open issue when
 # $TMP/issue exists.
 STUBS = {
     'ios-sim': '''
@@ -20,11 +20,12 @@ STUBS = {
         [ "$1" = run ] || exit 0
         case "$*" in *native_build.py*)
           [ -e "$TMP/app-stale" ] || exit 0
-          echo "build-app" >>"$TMP/calls.txt"
-          [ -e "$TMP/build-fails" ] && exit 1
+          echo "build-app $2" >>"$TMP/calls.txt"
+          [ -e "$TMP/build-fails" ] || [ -e "$TMP/build-fails-$2" ] && exit 1
           exit 0;;
         esac
-        run=$(date +%s%N); mkdir -p "build/e2e/runs/$run"; echo 7 >"build/e2e/runs/$run/seed"
+        n=$(( $(cat "$TMP/runs" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$TMP/runs"
+        run=$(printf 'run%04d' "$n"); mkdir -p "build/e2e/runs/$run"; echo 7 >"build/e2e/runs/$run/seed"
         if [ -e "$TMP/e2e-fails" ]; then
           echo '[{"suite": "header", "verdict": "FAIL"}, {"suite": "go-to", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
           exit 1
@@ -82,8 +83,9 @@ class FullRunTest(unittest.TestCase):
         self.assertIn('pnpm install --frozen-lockfile in %s' % tree, calls)
         self.assertIn('npx expo start --port 8081 in %s' % tree, calls)
         self.assertIn('ios-sim run iphone -- bash e2e/run.sh', calls)
+        self.assertIn('ios-sim run ipad -- bash e2e/run.sh', calls)
         self.assertIn('pnpm test:tailnet in %s' % tree, calls)
-        self.assertNotIn('build-app', calls)
+        self.assertFalse(any(call.startswith('build-app') for call in calls))
         self.assertTrue(any(call.startswith('gh issue close 12 --comment The full run on') for call in calls))
         self.assertFalse((self.tmp/'state/lock').exists())
 
@@ -94,7 +96,8 @@ class FullRunTest(unittest.TestCase):
         [create] = [call for call in self.calls() if call.startswith('gh issue create')]
         self.assertIn('--title Full verify failed on master', create)
         log = (self.tmp/'calls.txt').read_text()
-        self.assertIn(', seed 7, evidence in', log)
+        self.assertIn('The iphone run `run0001`, seed 7, evidence in', log)
+        self.assertIn('The ipad run `run0002`, seed 7, evidence in', log)
         self.assertIn('- FAIL `header`', log)
         self.assertNotIn('go-to', log)
 
@@ -103,7 +106,8 @@ class FullRunTest(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        self.assertLess(calls.index('build-app'), calls.index('ios-sim run iphone -- bash e2e/run.sh'))
+        self.assertLess(calls.index('build-app iphone'), calls.index('ios-sim run iphone -- bash e2e/run.sh'))
+        self.assertLess(calls.index('build-app ipad'), calls.index('ios-sim run ipad -- bash e2e/run.sh'))
 
     def test_a_failed_build_runs_no_suite_and_opens_the_issue_with_it(self):
         (self.tmp/'app-stale').touch()
@@ -112,8 +116,20 @@ class FullRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertNotIn('ios-sim run iphone -- bash e2e/run.sh', self.calls())
         log = (self.tmp/'calls.txt').read_text()
-        self.assertIn('- FAIL the build of the Debug app (exit 1), so no suite ran', log)
+        self.assertIn('- FAIL the build of the Debug app on the iphone (exit 1), so no iphone suite ran', log)
         self.assertNotIn('wrote no results.json', log)
+
+    def test_a_failed_ipad_build_still_runs_the_iphone_suites_and_names_the_ipad_in_the_issue(self):
+        (self.tmp/'app-stale').touch()
+        (self.tmp/'build-fails-ipad').touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        calls = self.calls()
+        self.assertIn('ios-sim run iphone -- bash e2e/run.sh', calls)
+        self.assertNotIn('ios-sim run ipad -- bash e2e/run.sh', calls)
+        log = (self.tmp/'calls.txt').read_text()
+        self.assertIn('- FAIL the build of the Debug app on the ipad (exit 1), so no ipad suite ran', log)
+        self.assertIn('The iphone run `run0001`', log)
 
     def test_a_failure_with_the_issue_open_adds_a_comment(self):
         (self.tmp/'e2e-fails').touch()
