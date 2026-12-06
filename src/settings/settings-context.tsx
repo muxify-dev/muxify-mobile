@@ -11,6 +11,7 @@ import {
   type TerminalPalette,
   type ThemeId,
 } from '@/constants/app-theme';
+import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { deviceSettingsStore } from './device-settings';
 import type { HostScreenTab } from '@/domain/host-screen';
 import { DEFAULT_SETTINGS, resolveTheme, chooserListsFor, type ChooserLists, type Settings } from './settings';
@@ -98,6 +99,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (!ready) return;
     NativeAppearance.setColorScheme(settings.appearance === 'system' ? 'unspecified' : settings.appearance);
   }, [ready, settings.appearance]);
+
+  // The scroll lines follow the Setting from the first load on, so a launch with it on records its first scroll.
+  useEffect(() => {
+    if (ready) deviceScrollLog().set(settings.scrollLogging);
+  }, [ready, settings.scrollLogging]);
 
   const theme = resolveTheme(settings, phoneScheme);
   const value = useMemo<SettingsContextValue>(

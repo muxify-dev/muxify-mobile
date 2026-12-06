@@ -1,4 +1,5 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
+import type { ScrollLog } from '@/diagnostics/scroll-log';
 import { createComposer, type Composer } from '@/composer/composer';
 import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
 import type { Clock } from '@/lib/clock';
@@ -415,6 +416,8 @@ export interface AttachOptions {
   clock?: Clock;
   /** Where the Attach says what it did. Silent when nobody asked. */
   log?: Log;
+  /** Where the Panes say how their Scrollback moved. Off when nobody asked. */
+  scrollLog?: ScrollLog;
 }
 
 /**
@@ -828,7 +831,7 @@ export function openAttach(options: AttachOptions): Attach {
           if (!stale(mine) && !(error instanceof NoConnection)) change({ trouble: describeError(error) });
         },
       },
-      { clock, log },
+      { clock, log, scrollLog: options.scrollLog },
     );
     views.set(paneId, view);
     unheard.delete(paneId);

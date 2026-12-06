@@ -66,6 +66,12 @@ export interface Settings {
    * View. The Chat View is in development, so it is off by default.
    */
   openInChatView: boolean;
+  /**
+   * Whether the Log records what explains a jump of the Chat View or the
+   * Scrollback: positions and row keys, never text. Off by default, because
+   * the lines fill the Log (ADR 0058).
+   */
+  scrollLogging: boolean;
   chooserListPreferences?: Readonly<Record<string, ChooserLists>>;
   /** The Keyboard Shortcuts the user changed. The rest keep their defaults. */
   keyboardShortcuts?: KeyboardShortcuts;
@@ -157,6 +163,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reconnectOnStart: false,
   hidePanesPicker: false,
   openInChatView: false,
+  scrollLogging: false,
 };
 
 /** Keeps a font size inside what the Surface will accept. */
@@ -245,6 +252,7 @@ export function parseSettings(raw: unknown): Settings {
   const zoom = record.zoomMultipaneWindows;
   const reconnect = record.reconnectOnStart;
   const hide = record.hidePanesPicker;
+  const scrollLogging = record.scrollLogging;
   // A file from before the setting had this name keeps the user's choice: on, the Chat View was the Agent's view.
   const openInChatView = record.openInChatView ?? record.chatView;
 
@@ -275,5 +283,6 @@ export function parseSettings(raw: unknown): Settings {
       typeof reconnect === 'boolean' ? reconnect : DEFAULT_SETTINGS.reconnectOnStart,
     hidePanesPicker: typeof hide === 'boolean' ? hide : DEFAULT_SETTINGS.hidePanesPicker,
     openInChatView: typeof openInChatView === 'boolean' ? openInChatView : DEFAULT_SETTINGS.openInChatView,
+    scrollLogging: typeof scrollLogging === 'boolean' ? scrollLogging : DEFAULT_SETTINGS.scrollLogging,
   };
 }

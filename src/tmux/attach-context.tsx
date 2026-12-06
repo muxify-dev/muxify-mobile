@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { deviceLog } from '@/diagnostics/device-log';
+import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
@@ -43,6 +44,7 @@ export function AttachProvider({ children }: { children: ReactNode }) {
               appConnections().subscribeListing((id) => { if (id === hostId) changed(); }),
             openConnection: appConnections().openConnection,
             log: deviceLog(),
+            scrollLog: deviceScrollLog(),
           }),
         deviceHostStore(),
         deviceLog(),

@@ -22,6 +22,7 @@ const recorded: string[] = [];
 
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockRecord(text) }) }));
 const mockRecord = (text: string) => recorded.push(text);
+jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),

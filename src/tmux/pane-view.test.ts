@@ -1,3 +1,5 @@
+import { createLog } from '@/diagnostics/log';
+import { createScrollLog, type ScrollLog } from '@/diagnostics/scroll-log';
 import { createTestClock } from '@/lib/test-clock';
 
 import {
@@ -164,7 +166,7 @@ function fakeSurface() {
  * A view as the Attach makes it. `shown` is what the Attach tells it first:
  * true for the active Pane while Typing is open, which is most of these tests.
  */
-function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true) {
+function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true, scrollLog?: ScrollLog) {
   const positions: (ScrollPosition | null)[] = [];
   const errors: unknown[] = [];
   const mouse: boolean[] = [];
@@ -186,7 +188,7 @@ function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true) 
       onAlternate: (active) => alternate.push(active),
       onPainted: () => paints.push(clock.now()),
     },
-    { clock },
+    { clock, scrollLog },
   );
   view.setCursor(shown);
 
@@ -1413,5 +1415,112 @@ describe('telling the Screen which screen the Pane uses', () => {
     kit.tick(OUTPUT_SETTLE_MS);
     await settle();
     expect(kit.alternate).toEqual([true, false]);
+  });
+});
+
+describe('Scroll logging in the Scrollback', () => {
+  function scrolling(on = true) {
+    const book = createLog();
+    const scrollLog = createScrollLog(book);
+    scrollLog.set(on);
+    const lines = () => book.entries().filter((entry) => entry.tag === 'scroll' && !entry.text.startsWith('scroll logging')).map((entry) => entry.text);
+    return { scrollLog, lines };
+  }
+
+  it('says each time something other than the user takes the Pane back to the bottom, and who did', async () => {
+    const { scrollLog, lines } = scrolling();
+    const kit = viewOn(fakePane(), '%3', true, scrollLog);
+    await paints(kit);
+
+    kit.view.scroll(20, GRID);
+    kit.view.jumpToLatest();
+    kit.view.scroll(20, GRID);
+    kit.view.type(new Uint8Array([97]));
+    kit.view.scroll(20, GRID);
+    kit.view.setSurface(null);
+
+    expect(lines().filter((line) => line.includes('→'))).toEqual([
+      'pane %3 scrollback 20 → 0 (jump to latest)',
+      'pane %3 scrollback 20 → 0 (typed key)',
+      'pane %3 scrollback 20 → 0 (surface replaced)',
+    ]);
+  });
+
+  it('says a drag through the Scrollback once a second', async () => {
+    const { scrollLog, lines } = scrolling();
+    const kit = viewOn(fakePane(), '%3', true, scrollLog);
+    await paints(kit);
+
+    for (let i = 0; i < 50; i += 1) {
+      kit.view.scroll(1, GRID);
+      kit.tick(100);
+    }
+
+    expect(lines().length).toBeLessThanOrEqual(6);
+    expect(lines()[0]).toBe('pane %3 scrollback 1 of 100 (scrolled)');
+  });
+
+  it('says output that came while the Scrollback is held back, at most once a second', async () => {
+    const host = fakePane();
+    const { scrollLog, lines } = scrolling();
+    const kit = viewOn(host, '%3', true, scrollLog);
+    await paints(kit);
+    kit.view.scroll(20, GRID);
+    const before = lines().length;
+
+    host.state = paneState({ scrollbackLines: 130 });
+    kit.tick(2000);
+    kit.view.receive(bytes('output'));
+    await settle();
+    host.state = paneState({ scrollbackLines: 140 });
+    kit.tick(2000);
+    kit.view.receive(bytes('more'));
+    await settle();
+
+    expect(lines().slice(before)).toEqual([
+      'pane %3 scrollback 20 of 130 (output came, +30 lines)',
+      'pane %3 scrollback 20 of 140 (output came, +10 lines)',
+    ]);
+  });
+
+  it('says a Scrollback that shrank below where it is held back', async () => {
+    const host = fakePane();
+    const { scrollLog, lines } = scrolling();
+    const kit = viewOn(host, '%3', true, scrollLog);
+    await paints(kit);
+    kit.view.scroll(50, GRID);
+    const before = lines().length;
+
+    host.state = paneState({ scrollbackLines: 30 });
+    kit.tick(2000);
+    kit.view.receive(bytes('clear'));
+    await settle();
+
+    expect(lines().slice(before)).toEqual(['pane %3 scrollback 50 of 30 (the Scrollback shrank under it)']);
+  });
+
+  it('says no output line at the live bottom', async () => {
+    const host = fakePane();
+    const { scrollLog, lines } = scrolling();
+    const kit = viewOn(host, '%3', true, scrollLog);
+    await paints(kit);
+
+    host.state = paneState({ scrollbackLines: 130 });
+    kit.tick(2000);
+    kit.view.receive(bytes('output'));
+    await settle();
+
+    expect(lines()).toEqual([]);
+  });
+
+  it('says nothing while Scroll logging is off', async () => {
+    const { scrollLog, lines } = scrolling(false);
+    const kit = viewOn(fakePane(), '%3', true, scrollLog);
+    await paints(kit);
+
+    kit.view.scroll(20, GRID);
+    kit.view.jumpToLatest();
+
+    expect(lines()).toEqual([]);
   });
 });

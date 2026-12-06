@@ -1623,6 +1623,10 @@ current launch, previous launches, and iOS diagnostic reports when iOS supplies
 them. A saved launch does not prove a crash. A force quit or system stop can
 leave the same record. Copy log carries a selected report to the clipboard.
 The Terminal Screen's Copy log still includes the current Attach state.
+With the Setting Scroll logging on, which it is not by default, the Log also
+holds lines tagged `scroll`: the positions and row keys of the Chat View and the
+Scrollback that explain a jump, never any text. They fill the Log, so the user
+turns them on only while chasing a jump.
 
 The Log records decisions about Surfaces, Topology, sizing and Connections.
 It excludes keystrokes, Pane content and credentials. JavaScript error reports

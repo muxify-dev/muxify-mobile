@@ -8,6 +8,7 @@ import { entryReader } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 
+import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { ROWS_PER_FRAME, SCREENFUL } from '@/hooks/use-row-budget';
 import { HostServerError } from '@/ssh/host-server-channel';
 import { fakeHostServer } from '@/test-support/fake-host-server';
@@ -20,9 +21,12 @@ import { ChatView } from './chat-view';
 
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
 const recorded: string[] = [];
+/** The same lines with the tag they were recorded under. */
+const recordedWithTag: string[] = [];
 
-jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockRecord(text) }) }));
-const mockRecord = (text: string) => recorded.push(text);
+jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (tag: string, text: string) => mockRecord(tag, text) }) }));
+const mockRecord = (tag: string, text: string) => { recorded.push(text); recordedWithTag.push(`${tag} ${text}`); };
+jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(text) }));
 const copied: string[] = [];
@@ -64,6 +68,8 @@ function visibleText(node: ReactTestRendererNode): string[] {
 }
 const texts = () => [renderer.toJSON()].flat().flatMap((node) => node === null ? [] : visibleText(node));
 const sheetText = () => byTestID('whole-entry-piece').map((node) => node.props.value).join('');
+/** What the native list reports for a scroll event at `y`. */
+const scrollEvent = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 5000 }, layoutMeasurement: { width: 400, height: 640 } } });
 const press = (label: string) => act(async () => {
   renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
 });
@@ -72,6 +78,8 @@ const frames = async (count: number) => { for (let i = 0; i < count; i++) await 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   recorded.length = 0;
+  deviceScrollLog().set(false);
+  recordedWithTag.length = 0;
   copied.length = 0;
 });
 afterEach(() => act(async () => renderer?.unmount()));
@@ -299,7 +307,7 @@ describe('the Chat View reads from the Host', () => {
     const fake = await mountScreen(newest(790));
     fake.on.conversation_entries = () => wire(590, 789);
     const scrollTo = (y: number) => act(async () => {
-      renderer.root.findByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+      renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y));
     });
     await scrollTo(600);
     await reachTop();
@@ -311,7 +319,7 @@ describe('the Chat View reads from the Host', () => {
   it('scrolls to the newest row from a tap on the pill, which goes once the list is there', async () => {
     await mountScreen(newest(790));
     const scrollTo = (y: number) => act(async () => {
-      renderer.root.findByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+      renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y));
     });
     await scrollTo(600);
     await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
@@ -320,6 +328,28 @@ describe('the Chat View reads from the Host', () => {
     expect(toOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
     await scrollTo(0);
     expect(byTestID('chat-new')).toHaveLength(0);
+  });
+
+  describe('with Scroll logging', () => {
+    const scrolls = () => recordedWithTag.filter((line) => line.startsWith('scroll '));
+    const scrollTo = (y: number) => act(async () => { renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y)); });
+
+    it('records a jump the user did not make', async () => {
+      deviceScrollLog().set(true);
+      await mountScreen(newest(790));
+      await scrollTo(1210);
+      await scrollTo(866);
+
+      expect(scrolls().join('\n')).toContain('scroll chat k jump 1210 → 866 (-344)');
+    });
+
+    it('records nothing about scrolling while it is off', async () => {
+      await mountScreen(newest(790));
+      await scrollTo(1210);
+      await scrollTo(866);
+
+      expect(scrolls()).toEqual([]);
+    });
   });
 
   it('asks once while a page read runs', async () => {
