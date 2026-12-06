@@ -1,14 +1,19 @@
 #!/bin/bash
 # e2e: journey:topic-life
 #
-# Runs e2e/wake-topic.ad against three Dormant Topics in a sandboxed Muxify on
-# this Mac, the dev Host (see e2e/sandbox.sh), then checks on the sandbox's
-# tmux server that each one woke: Reopen and Start Fresh from a card,
-# and Reopen from the long-press menu of a Topic card on the Host Screen.
+# Runs e2e/wake-topic.ad against a Dormant Topic in a sandboxed Muxify on this
+# Mac, the dev Host (see e2e/sandbox.sh): a tap on its card offers Reopen and
+# Start Fresh, and Reopen opens the Session it makes. Then it checks on the
+# sandbox's tmux server that the Topic woke.
+#
+# Start Fresh, and Reopen and Start Fresh from the long-press menu of a card,
+# send the same wake with another word or from another item: Jest proves it,
+# in src/hooks/use-host-entry.test.tsx, src/topics/host-writes.test.ts,
+# src/topics/card-menu.test.ts and src/components/host-screen-live.test.tsx.
 #
 # Reopen makes real Sessions, so this runs only through the sandbox, on its own
 # tmux server. A Topic is Dormant when its Session is gone and it still
-# remembers the Session, so the suite makes each Topic with a Session and then
+# remembers the Session, so the suite makes the Topic with a Session and then
 # kills that Session.
 #
 #   bash e2e/wake-topic.sh
@@ -42,26 +47,17 @@ dormant_topic() {
 }
 
 reopened=$(dormant_topic "e2e-wake-reopen" wakea) || exit 1
-fresh=$(dormant_topic "e2e-wake-fresh" wakeb) || exit 1
-menu=$(dormant_topic "e2e-wake-menu" wakec) || exit 1
 
-for id in "$reopened" "$fresh" "$menu"; do
-  state=$(muxify topic show --topic "$id" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["topic"]["state"])')
-  [ "$state" = dormant ] || { echo "the Topic is $state before the suite, not dormant"; exit 1; }
-done
+state=$(muxify topic show --topic "$reopened" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["topic"]["state"])')
+[ "$state" = dormant ] || { echo "the Topic is $state before the suite, not dormant"; exit 1; }
 
 agent-device test ./e2e/wake-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 
-for id in "$reopened" "$fresh" "$menu"; do
-  muxify topic show --topic "$id" --json | python3 -c '
+muxify topic show --topic "$reopened" --json | python3 -c '
 import json, sys
 topic = json.load(sys.stdin)["topic"]
 assert topic["state"] == "live", topic
 print("the Mac has", topic["label"], "live with", [s["name"] for s in topic["sessions"]])
 ' || exit 1
-done
-tmux list-sessions -F '#{session_name}'
-for session in wakea/e2e-wake-reopen wakeb/e2e-wake-fresh wakec/e2e-wake-menu; do
-  tmux has-session -t "=$session" || { echo "tmux has no Session $session"; exit 1; }
-done
-echo "the sandbox's tmux server has all three Sessions"
+tmux has-session -t "=wakea/e2e-wake-reopen" || { echo "tmux has no Session wakea/e2e-wake-reopen"; exit 1; }
+echo "the sandbox's tmux server has the Session"

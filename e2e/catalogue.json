@@ -60,8 +60,8 @@
   "proves": "The lists that the user chooses are the lists that the Host Screen and the Title Sheet show"
  },
  "journey:topic-life": {
-  "limit": 5,
-  "proves": "New Topic, Edit Topic, add a Session, Reopen and Start Fresh reach the Mac, and the Topic Screen shows the Topic"
+  "limit": 4,
+  "proves": "New Topic, Edit Topic, add a Session and Reopen reach the Mac, and the Topic Screen shows the Topic"
  },
  "journey:unread": {
   "limit": 1,
@@ -100,8 +100,8 @@
   "proves": "A hardware ⌘ chord and the iOS keyboard snapshot reach the app, and the Key Row shows only when they say it must"
  },
  "seam:logs": {
-  "limit": 2,
-  "proves": "The Logs of this launch and the one before stay after a relaunch, and the copied Log tells a Connection's connect"
+  "limit": 1,
+  "proves": "The Log of the launch before stays after a relaunch, and the copied Log tells a Connection's connect"
  },
  "seam:ssh": {
   "limit": 1,

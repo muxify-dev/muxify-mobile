@@ -1,13 +1,18 @@
 #!/bin/bash
 # e2e: journey:topic-life
 #
-# Runs the Edit sheet suites against a Topic in a sandboxed Muxify on this Mac,
-# the dev Host (see e2e/sandbox.sh), and checks after each one that the Mac has
-# the values the phone saved.
+# Runs e2e/edit-topic.ad against a live Topic in a sandboxed Muxify on this
+# Mac, the dev Host (see e2e/sandbox.sh): the Topic Screen attaches the Topic's
+# Session and shows its title, and the Edit sheet changes the title, the Note
+# and the Tags. Then it checks that the Mac has the values the phone saved.
 #
 # The Topic starts with a Note, #work and #e2eold, a Tag that the Config does
 # not define: the script gives it that Tag through a copy of the Config that
 # defines it. It is pinned, so it is at the top of the Board tab.
+#
+# A cleared Note and a removed Tag go as the same writes: Jest proves what the
+# sheet sends (src/topics/topic-edit.test.ts), and e2e/host-server.test.ts
+# proves that a real muxify server takes a Note of null and new Tags.
 #
 #   bash e2e/edit-topic.sh
 
@@ -44,6 +49,3 @@ muxify topic add-session "$MUXIFY_E2E_ROOT/edit-topic" --topic "$id" --json >/de
 
 agent-device test ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note' and sorted(topic['tags']) == ['personal', 'work']" || exit 1
-
-agent-device test ./e2e/edit-topic-clear.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
-mac_has "topic['note'] is None and topic['tags'] == ['work'] and topic['title'] == \"$RENAMED\"" || exit 1

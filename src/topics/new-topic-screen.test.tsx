@@ -103,6 +103,19 @@ it('checks a create the Host did not answer, and never sends it again by itself'
   expect(mockCreate).toHaveBeenCalledTimes(4);
 });
 
+it('goes on to Add a Session with no error when only the answer of the first send is lost', async () => {
+  mockCreate.mockRejectedValueOnce(lost());
+  await mount('Fix login');
+  await act(async () => { save().props.onPress(); });
+  expect(mockCreate).toHaveBeenCalledTimes(2);
+  const [first, second] = mockServer.writes();
+  expect(second!.request).toBe(first!.request);
+  expect(text()).not.toContain('Could not');
+  expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({
+    pathname: '/topic-add-session', params: expect.objectContaining({ topicId: 'new' }),
+  }));
+});
+
 describe('the Request id of a Save', () => {
   const sentId = (call: number) => mockServer.writes()[call]!.request;
   async function unanswered(title: string) {

@@ -9,6 +9,9 @@ wait 1500
 wait "label=\"Topic e2e Edit Topic\"" 15000
 press "label=\"Topic e2e Edit Topic\""
 wait "id=\"pane-command\"" 20000
+is "text" "id=\"attached-session\"" "edit-topic/e2e-edit-topic"
+wait "id=\"topic-title\"" 15000
+is "text" "id=\"topic-title\"" "e2e Edit Topic"
 # The Header takes a press once the push onto the Topic Screen has ended.
 wait 1500
 press "label=\"Options\""
