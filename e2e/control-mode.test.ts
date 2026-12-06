@@ -1012,7 +1012,8 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       ownServer();
       const pane = await oneWindow();
       const { attach, tap } = pane;
-      check('the keyboard starts down', attach.state().keyboard, 'down');
+      // A new Attach starts onOpen, which plans as down (ADR 0057). Only the Terminal Screen settles it.
+      check('the keyboard starts onOpen', attach.state().keyboard, 'onOpen');
 
       await verb(attach);
       check(`the keyboard is up after ${what}`, attach.state().keyboard, 'up');
