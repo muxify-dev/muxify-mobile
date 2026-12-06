@@ -90,6 +90,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 
 # The physical path, because tmux reports its socket under /private/tmp on
@@ -231,11 +233,8 @@ EOF
 chmod +x "$ROOT/bin/stored-tabs"
 
 /usr/sbin/sshd -f "$ROOT/sshd_config" -E "$ROOT/sshd.log" || { cat "$ROOT/sshd.log"; exit 1; }
-for _ in $(seq 50); do
-  nc -z 127.0.0.1 "$PORT" 2>/dev/null && break
-  sleep 0.1
-done
-nc -z 127.0.0.1 "$PORT" 2>/dev/null || { echo "the sandbox sshd did not start"; cat "$ROOT/sshd.log"; exit 1; }
+wait_until 5 "the sandbox sshd on port $PORT" nc -z 127.0.0.1 "$PORT" \
+  || { echo "the sandbox sshd did not start"; cat "$ROOT/sshd.log"; exit 1; }
 
 stop_app
 cp "$RECORDS" "$SETTINGS" "$ROOT/saved/" || exit 1

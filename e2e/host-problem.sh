@@ -20,6 +20,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -40,24 +42,19 @@ descendants() {
     descendants "$child"
   done
 }
+gone() { ! kill -0 "$1" 2>/dev/null; }
 stop_sshd() {
   local pid
   pid=$(cat "$MUXIFY_E2E_ROOT/sshd.pid") || fail "no sshd.pid in the sandbox"
   kill $(descendants "$pid") "$pid" 2>/dev/null
-  for _ in $(seq 50); do
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until 5 "the sandbox sshd to stop" gone "$pid" || fail "the sandbox sshd did not stop"
   port=$(awk '/^Port /{print $2}' "$MUXIFY_E2E_ROOT/sshd_config")
   ! nc -z 127.0.0.1 "$port" 2>/dev/null || fail "the sandbox sshd still answers on $port"
 }
 start_sshd() {
   /usr/sbin/sshd -f "$MUXIFY_E2E_ROOT/sshd_config" -E "$MUXIFY_E2E_ROOT/sshd.log" || fail "the sandbox sshd did not start again"
-  for _ in $(seq 50); do
-    nc -z 127.0.0.1 "$port" 2>/dev/null && return
-    sleep 0.1
-  done
-  fail "the sandbox sshd does not answer on $port"
+  wait_until 5 "the sandbox sshd on port $port" nc -z 127.0.0.1 "$port" \
+    || fail "the sandbox sshd does not answer on $port"
 }
 
 echo "1/2  Host Screen with Dev Host unreachable"
@@ -84,6 +81,7 @@ ad press 'label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
 ad wait 'id="cover-card"' 30000 >/dev/null 2>&1 || fail "no Cover card after the link dropped"
+# absence: a Retry button that comes after the Cover card
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'
@@ -92,6 +90,7 @@ echo "ok: the Cover card shows, no Retry"
 
 ad press 'id="header-title"' >/dev/null 2>&1
 ad wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
+# absence: a second Try again, or a Retry, that comes after the sheet opens
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'

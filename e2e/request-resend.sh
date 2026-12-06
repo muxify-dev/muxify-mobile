@@ -22,6 +22,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 ROOT=$MUXIFY_E2E_ROOT
 CALLS="$ROOT/request-calls"
 
@@ -98,10 +100,7 @@ sed -e "s/^Port .*/Port $SSH_PORT/" -e "s|^PidFile .*|PidFile $ROOT/sshd-jest.pi
 printf 'AuthorizedKeysFile %s\nStrictModes no\n' "$ROOT/authorized_keys" >>"$ROOT/sshd_jest_config"
 /usr/sbin/sshd -f "$ROOT/sshd_jest_config" -E "$ROOT/sshd-jest.log" || { cat "$ROOT/sshd-jest.log"; exit 1; }
 trap '[ -f "$ROOT/sshd-jest.pid" ] && kill "$(cat "$ROOT/sshd-jest.pid")" 2>/dev/null' EXIT
-for _ in $(seq 50); do
-  nc -z 127.0.0.1 "$SSH_PORT" 2>/dev/null && break
-  sleep 0.1
-done
+wait_until 5 "the jest sshd on port $SSH_PORT" nc -z 127.0.0.1 "$SSH_PORT" || exit 1
 
 MUXIFY_E2E_SSH_PORT=$SSH_PORT pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/request-resend.test.ts
 
