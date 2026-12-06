@@ -421,7 +421,11 @@ has approval-option-terminal || fail "the plan card has no Approve in Terminal"
 has approval-option-allow && fail "the plan card offers an allow"
 press approval-option-change
 poll 'has approval-text' 5 >/dev/null || fail "Change the plan… opened no text sheet"
-fill approval-text "add tests" || fail "could not type the change"
+# By now the chat shows read-only text fields, which XCUI lists as TextViews too, and `fill` can pick one of those
+# (TEXT_ENTRY_MISMATCH). A tap on the sheet's field, then `type` into the focused field, reaches the right one.
+press approval-text || fail "could not tap the field of the change"
+agent-device type "add tests" --delay-ms 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/type.log" 2>&1 \
+  || { cat "$MUXIFY_E2E_ROOT/type.log"; fail "could not type the change"; }
 poll '[[ "$(words_of approval-text)" == *"add tests"* ]]' 5 >/dev/null || fail "the sheet does not hold the change"
 press approval-text-send
 hook_ends plan 5 || fail "the hook did not end after Send"
