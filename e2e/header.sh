@@ -29,6 +29,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -44,6 +46,21 @@ fail() { echo "FAIL: $1"; exit 1; }
 # `=0:`, not `0`: tmux reads a bare `0` as Window 0 of the newest Session, and
 # step 0 makes the Topic's Session after Session 0.
 window() { on_host "tmux display-message -p -t '=$SESSION:' '#{window_width}x#{window_height}'"; }
+window_is() { [ "$(window)" = "$1" ]; }
+# The Window is wider and taller than $1, a `<width>x<height>`.
+window_grew() {
+  python3 - "$1" "$(window)" <<'PY'
+import sys
+(bw, bh), (sw, sh) = (map(int, a.split('x')) for a in sys.argv[1:3])
+sys.exit(0 if sw > bw and sh > bh else 1)
+PY
+}
+pane_has_line() { on_host "tmux capture-pane -p -t '=$SESSION:'" | grep -qx "$1"; }
+# The Clients of an Attach. The Host Server's Listener stays while the Host
+# Screen holds the Connection. It attaches with ignore-size and can sit in any
+# Session: it is not the Attach's.
+attach_clients() { on_host "tmux list-clients -F '#{client_flags}'" | grep -vc ignore-size; }
+no_attach_clients() { [ "$(attach_clients)" = 0 ]; }
 
 attach() {
   agent-device close >/dev/null 2>&1
@@ -56,6 +73,17 @@ attach() {
   # Attach reads only after it is connected on a settled grid.
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
+}
+
+# Taps the title until the Title Sheet is up. A press during a push, a pop or
+# a sheet's move can be lost, so the screen stands still first.
+open_title_sheet() {
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press 'id="header-title"' >/dev/null 2>&1
+    agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1 && return 0
+  done
+  fail "the Title Sheet never opened"
 }
 
 # Opens ⋯ and presses one of its items. Pressed again if the menu did not come
@@ -89,7 +117,7 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 ok() {
   agent-device wait 'label="OK"' 8000 >/dev/null 2>&1 || fail "$1 showed no alert"
   agent-device press 'label="OK"' >/dev/null 2>&1
-  sleep 1
+  agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1 || fail "the alert of $1 did not close"
 }
 
 echo "0/6  a Session with one Window, and the Pane at a prompt"
@@ -118,35 +146,28 @@ echo "     $SESSION over bash"
 
 echo "2/6  a Window made on the Host is a row of the Title Sheet"
 on_host "tmux new-window -t '$SESSION:' -n logs; tmux select-window -t '$SESSION:0'"
-sleep 2
-agent-device press 'id="header-title"' >/dev/null 2>&1
-agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
+open_title_sheet
 agent-device press 'label="Windows"' >/dev/null 2>&1
 agent-device wait 'label="logs"' 8000 >/dev/null 2>&1 || fail "the logs Window is not in the Title Sheet"
 agent-device is exists 'label="Sessions"' >/dev/null 2>&1 || fail "the chooser has no Sessions tab"
 agent-device press 'label="Close Choose"' >/dev/null 2>&1
-sleep 1
+agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
 echo "     logs listed in Windows"
 
 echo "3/6  Font size − grows the Window, and Font size + brings it back"
 BEFORE=$(window)
 option "Font size −"
-sleep 5
+wait_until 10 "the Window to grow" window_grew "$BEFORE" || fail "Font size − did not grow the Window: $BEFORE → $(window)"
 SMALLER=$(window)
-python3 - "$BEFORE" "$SMALLER" <<'PY' || fail "Font size − did not grow the Window: $BEFORE → $SMALLER"
-import sys
-(bw, bh), (sw, sh) = (map(int, a.split('x')) for a in sys.argv[1:3])
-sys.exit(0 if sw > bw and sh > bh else 1)
-PY
 echo "     $BEFORE → $SMALLER at the smaller font"
 option "Font size +"
-sleep 5
-[ "$(window)" = "$BEFORE" ] || fail "Font size + did not bring the Window back: $BEFORE → $(window)"
+wait_until 10 "the Window back at $BEFORE" window_is "$BEFORE" || fail "Font size + did not bring the Window back: $BEFORE → $(window)"
 echo "     and back to $BEFORE"
 
 echo "4/6  Copy Pane text puts the Pane on the clipboard"
 on_host "tmux send-keys -t '$SESSION:' 'echo $MARKER' Enter"
-sleep 1
+# Copy Pane text reads the Pane from tmux, so the echo's output must be there.
+wait_until 5 "the marker in the Pane" pane_has_line "$MARKER" || fail "echo $MARKER did not run"
 option "Copy Pane text"
 ok "Copy Pane text"
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "$MARKER" \
@@ -154,13 +175,12 @@ xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "$MARKER" \
 echo "     the marker is on the clipboard"
 
 echo "5/6  Topics opens a Topic Session in place"
-agent-device press 'id="header-title"' >/dev/null 2>&1
-agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
+open_title_sheet
 agent-device press 'label="Topics"' >/dev/null 2>&1
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "the chooser does not list the Topic"
 # The row is in the tree before the sheet has come to rest, and a press on a
 # sheet that still moves lands nowhere.
-sleep 1
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
 agent-device wait 'id="topic-title"' 15000 >/dev/null 2>&1 || fail "the Topic did not attach"
 agent-device is text 'id="topic-title"' "$TOPIC" >/dev/null 2>&1 || fail "the Header names another Topic"
@@ -170,11 +190,8 @@ echo "     the Topic opened its Session in the same Attach"
 echo "6/6  Disconnect ends the Attach and returns to the Host Screen"
 option "Disconnect" bottom
 agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Disconnect did not return to the Host Screen"
-sleep 2
-# The Host Server's Listener stays while the Host Screen holds the Connection.
-# It attaches with ignore-size and can sit in any Session: it is not the Attach's.
-CLIENTS=$(on_host "tmux list-clients -F '#{client_flags}'" | grep -vc ignore-size)
-[ "$CLIENTS" = 0 ] || fail "the Host still has $CLIENTS Client(s) on Session $SESSION after Disconnect"
+wait_until 10 "no Client of the Attach on the Host" no_attach_clients \
+  || fail "the Host still has $(attach_clients) Client(s) on Session $SESSION after Disconnect"
 echo "     Host Screen, and no Client left on the Host"
 
 agent-device close >/dev/null 2>&1
