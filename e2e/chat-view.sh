@@ -23,7 +23,8 @@
 #      Transcript has it, and the keyboard covers neither the Composer nor the
 #      last row
 #   5  an assistant line of 5 KB, which the Host cuts at 4 KiB, shows whole,
-#      to its last word, with no "Show all"
+#      to its last word, with no "Show all", and with the keyboard up a Send
+#      after it shows its Pending Message on screen
 #   6  a long press on a word opens the system Copy menu, and a markdown link
 #      opens its app
 #
@@ -453,12 +454,27 @@ tmux pipe-pane -t "$PANE_A"
 echo "ok: with the keyboard up, the docked Composer and the last row are above it"
 
 echo "== 5  a 5 KB answer shows whole"
-# After the docked Composer, because of an open defect: when this answer is the newest row, a Send from the
-# docked Composer shows no Pending Message on screen, although the list holds it as its newest row.
+# The keyboard is still up from step 4. With this answer as the newest row, a Send once showed no Pending Message
+# on screen: the list held it, but under the keyboard.
+#
+# escape date: 2026-12-06
+# escape bug: after a 5 KB answer, a message sent from the docked Composer shows no Pending Message
+# escape found: full-run
+# escape layer: e2e
+# escape state: fixed
 append_assistant "SUITE-WHOLE-START $(printf 'This adds one step. %.0s' $(seq 250))SUITE-WHOLE-END"
 until_true 'shows SUITE-WHOLE-END' 5 || { snap; texts | tail -c 400; echo; fail "the 5 KB answer does not show whole"; }
 texts | grep -qF "Show all" && fail "the 5 KB answer still has Show all"
 echo "ok: the 5 KB answer shows whole, with no Show all"
+agent-device fill 'id="composer-input"' "SUITE-AFTER-LONG" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true 'draft_has SUITE-AFTER-LONG' 5 || fail "could not type into the docked Composer after the 5 KB answer"
+agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+# shows reads a snapshot, which has only what is on screen: a Pending Message under the keyboard is not in it.
+until_true 'exists "id=\"chat-pending\"" && shows SUITE-AFTER-LONG' 5 \
+  || fail "a Send after the 5 KB answer shows no Pending Message on screen"
+append_user "SUITE-AFTER-LONG"
+until_true '! exists "id=\"chat-pending\""' 5 || fail "the user bubble did not take the Pending Message's place"
+echo "ok: a Send after the 5 KB answer shows its Pending Message on screen"
 
 echo "== 6  select and copy text, and open a markdown link"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
