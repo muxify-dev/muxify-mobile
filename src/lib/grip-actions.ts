@@ -24,6 +24,7 @@ export const GRIP_ACTIONS = {
   'split-right': { title: 'Split right', symbol: 'rectangle.split.2x1' },
   'split-down': { title: 'Split down', symbol: 'rectangle.split.1x2' },
   'new-window': { title: 'New Window', symbol: 'plus.rectangle' },
+  'new-window-in': { title: 'New Window in…', symbol: 'plus.rectangle.on.folder' },
   'zoom-pane': { title: 'Zoom Pane', symbol: 'arrow.up.left.and.arrow.down.right' },
   paste: { title: 'Paste', symbol: 'doc.on.clipboard' },
   'copy-pane': { title: 'Copy Pane text', symbol: 'doc.on.doc' },

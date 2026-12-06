@@ -226,12 +226,12 @@ export function TitleSheet({
                       {rows.map((row) =>
                         row.kind === 'window' ? (
                           <WindowRow
-                            key={row.index}
+                            key={row.session === undefined ? row.index : `${row.session}:${row.id}`}
                             row={row}
                             palette={palette}
                             chrome={chrome}
-                            busy={isRowBusy({ session: null, window: row.index }, row.id)}
-                            onPress={() => onPick({ session: null, window: row.index })}
+                            busy={isRowBusy({ session: row.session ?? null, window: row.index }, row.id)}
+                            onPress={() => onPick({ session: row.session ?? null, window: row.index })}
                             onAction={onWindowAction}
                           />
                         ) : (
@@ -342,6 +342,11 @@ function WindowRow({
           ]}>
           {row.name}
         </Text>
+        {row.folder === undefined ? null : (
+          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>
+            {row.folder}
+          </Text>
+        )}
         {row.program === null ? null : (
           <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondary)]}>
             {row.program}

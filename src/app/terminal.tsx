@@ -23,6 +23,7 @@ import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
 import { ChatView } from '@/components/chat-view';
+import { headerSessionName } from '@/domain/topic-windows';
 import type { EntryThread } from '@/chat/conversation';
 import { entryReader } from '@/chat/older-entries';
 import { threadRoute } from '@/navigation/chat-thread-route';
@@ -1087,10 +1088,10 @@ export default function TerminalScreen() {
     const program = topology?.activePane?.command ?? null;
     const doing = verbDoing ?? (chooser.going === null ? undefined : `Going to ${chooser.going}`);
     const title: HeaderTitle = topic
-      ? { kind: 'topic', topic: topic.label, program, session: state.sessionName }
+      ? { kind: 'topic', topic: topic.label, program, session: headerSessionName(topic, state.sessionName, chooser.topicWindows) }
       : { kind: 'session', session: state.sessionName, program };
     return doing === undefined ? title : { ...title, doing };
-  }, [state, topology, topic, verbDoing, chooser.going]);
+  }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows]);
 
 
   /**
@@ -1251,6 +1252,12 @@ export default function TerminalScreen() {
         () => runVerb('add a Window', ADDING_WINDOW, () => attach?.newWindow() ?? Promise.resolve()),
         { disabled: !open },
       ),
+      // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
+      ...(state?.topic && chooser.topicWindows ? [action('new-window-in', 'New Window in…', 'plus.rectangle.on.folder', () => {
+        if (!hostId || !state.topic) return;
+        router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id, newWindow: '1', fromAttach: '1',
+          ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
+      })] : []),
       {
         kind: 'menu',
         id: 'split',
@@ -1289,6 +1296,7 @@ export default function TerminalScreen() {
   }, [
     topic,
     state?.topic,
+    chooser.topicWindows,
     attachedSession,
     actOnAttachedSession,
     hostId,
@@ -1329,6 +1337,7 @@ export default function TerminalScreen() {
     'split-right': optionRun(options, 'split-right'),
     'split-down': optionRun(options, 'split-down'),
     'new-window': optionRun(options, 'new-window'),
+    'new-window-in': optionRun(options, 'new-window-in'),
     'zoom-pane': optionRun(options, 'zoom'),
     'chat-view': optionRun(options, 'chat-view'),
     paste: open && !composerShown ? () => pickQuickAction('paste') : undefined,

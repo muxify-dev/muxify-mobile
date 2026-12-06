@@ -27,14 +27,14 @@ export function freeSessionName(
   const base = choices.find((choice) => choice.directory === folder)?.name ?? folderSessionName(folder);
   return availableName(
     base,
-    new Set(snapshot.sessions.filter((session) => session.topic === topic).map(({ name }) => withoutSlug(name))),
+    new Set(snapshot.sessions.filter((session) => session.topic === topic).map(({ name }) => sessionBaseName(name))),
   );
 }
 
 /** The Host's `SessionNaming.available`: `base`, or `base+2`, `+3` and so on while a Session has the name. */
 export function availableName(base: string, taken: ReadonlySet<string>): string {
   if (!taken.has(base)) return base;
-  const stem = base.replace(/\+([2-9]|[1-9]\d+)$/, '');
+  const stem = sessionStem(base);
   let number = 2;
   while (taken.has(`${stem}+${number}`)) number += 1;
   return `${stem}+${number}`;
@@ -46,8 +46,13 @@ export function folderSessionName(folder: string): string {
   return last.replaceAll(' ', '').replace(/[.:]/g, '_');
 }
 
-/** A Session of a Topic is named `<name>/<slug>`, and a slug has no `/`. */
-function withoutSlug(sessionName: string): string {
+/** The name before `/<topic-slug>`: a Session of a Topic is named `<name>/<slug>`, and a slug has no `/`. */
+/** A base name without its `+2`, `+3` and so on: the Session Path's name. */
+export function sessionStem(baseName: string): string {
+  return baseName.replace(/\+([2-9]|[1-9]\d+)$/, '');
+}
+
+export function sessionBaseName(sessionName: string): string {
   const slash = sessionName.lastIndexOf('/');
   return slash < 0 ? sessionName : sessionName.slice(0, slash);
 }

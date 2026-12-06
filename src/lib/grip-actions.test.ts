@@ -25,7 +25,7 @@ describe('gripActionSlots', () => {
   it('offers each action once with a title and a symbol', () => {
     expect(Object.keys(GRIP_ACTIONS)).toEqual([
       'go-to', 'compose', 'options', 'quick-actions', 'keyboard', 'title-sheet', 'host-screen',
-      'split-right', 'split-down', 'new-window', 'zoom-pane', 'paste', 'copy-pane', 'chat-view',
+      'split-right', 'split-down', 'new-window', 'new-window-in', 'zoom-pane', 'paste', 'copy-pane', 'chat-view',
     ]);
   });
 });

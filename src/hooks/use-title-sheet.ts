@@ -15,7 +15,8 @@ import { lastAnswer } from '@/domain/host-listing';
 import { topicSections } from '@/domain/host-screen';
 import { titleSheetNotice } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
-import { sessionTitleRows, topicTitleRows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
+import { sessionTitleRows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
+import { openTopicRows } from '@/domain/topic-windows';
 import { windowPages, type WindowPage } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useHostEntry } from '@/hooks/use-host-entry';
@@ -139,6 +140,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
    */
   const live = useLiveListing(hostId ?? '');
   const served = live?.server.kind === 'live' ? live.received?.snapshot ?? null : null;
+  /** The Host declared `topic-windows`: an open Topic's Windows are one flat list, with no Session rows. */
+  const topicWindows = live?.server.kind === 'live' && live.server.topicWindows === true;
   const onHost = useMemo(
     () => new Map<string, SessionOnHost>(served?.sessions.map((session) => [session.name, { id: session.id, inTopic: session.topic !== null }])),
     [served],
@@ -278,11 +281,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     if (!state) return [];
     if (state.topic) {
       return topic
-        ? topicTitleRows(topic, { session: state.sessionName, topology: state.topology })
+        ? openTopicRows(topic, { session: state.sessionName, topology: state.topology }, topicWindows)
         : [{ kind: 'session', name: state.sessionName, current: true, windows: sessionTitleRows(state.topology) }];
     }
     return sessionTitleRows(state.topology);
-  }, [state, topic]);
+  }, [state, topic, topicWindows]);
 
   const chooserBusy = useRef(false);
   /** `then` runs in place of the move's own end once the Attach is there: a Tab opened in the Window it went to. */
@@ -456,7 +459,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     ? `${picking.session ?? state?.sessionName ?? ''}${picking.window === null ? '' : `:${picking.window}`}`
     : null;
   return {
-    going, pushed,
+    going, pushed, topicWindows,
     sheet, openTitleSheet, openSessionsOnly, closeChooser, topic, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,
     drawer: {

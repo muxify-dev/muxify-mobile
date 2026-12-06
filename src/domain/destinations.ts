@@ -58,7 +58,7 @@ export function destinationRows(input: DestinationInput): DestinationRow[] {
   if (input.topic !== null) rows.push({ kind: 'topic', key: 'topic', label: input.topic });
   for (const row of input.rows) {
     if (row.kind === 'window') {
-      pushWindow(rows, input, input.attachedSession, row);
+      pushWindow(rows, input, row.session ?? input.attachedSession, row);
       continue;
     }
     rows.push({ kind: 'session', key: `session:${row.name}`, name: row.name, current: row.current });

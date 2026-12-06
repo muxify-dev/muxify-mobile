@@ -15,13 +15,14 @@ const mockOpen = jest.fn();
 const mockBack = jest.fn();
 const mockDismiss = jest.fn();
 let mockCreated: string | undefined;
+let mockNewWindow: string | undefined;
 const mockRouter = { back: mockBack, dismissTo: mockDismiss };
 const mockHolder = { current: () => null };
 
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack,
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic', created: mockCreated }),
+  useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic', created: mockCreated, newWindow: mockNewWindow }),
 }));
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
@@ -47,6 +48,7 @@ let renderer: ReactTestRenderer;
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreated = undefined;
+  mockNewWindow = undefined;
   mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Host' }] });
   mockPaths.mockResolvedValue(listed);
   mockRead.mockImplementation((_host, read) => read({ exec: home }));
@@ -274,4 +276,55 @@ it('cancels the folder read on the Host when the sheet closes before the answer'
   await mount();
   await act(async () => { renderer.unmount(); });
   expect(mockServer.cancelled).toEqual([{ session_paths: { topic: 'topic' } }]);
+});
+
+describe('New Window in…', () => {
+  /** An Attach that shows `windows`, and records the Window it was told to select. */
+  function attachShowing(windows: { id: string; index: number; active: boolean }[]) {
+    return { state: () => ({ topology: { windows } }), subscribe: () => () => {}, refreshTopology: jest.fn(), selectWindow: jest.fn(async () => {}) };
+  }
+  async function openWindow(answer: unknown, attach: ReturnType<typeof attachShowing>) {
+    mockNewWindow = '1';
+    mockServer.answer = () => answer;
+    mockOpen.mockResolvedValue(attach);
+    await mount();
+    await act(async () => { row().props.onPress(); });
+  }
+
+  it('goes to the new Window of the Session the Topic already shows', async () => {
+    const attach = attachShowing([{ id: '@1', index: 0, active: true }, { id: '@7', index: 3, active: false }]);
+    await openWindow({ changed: { session_name: 'api/fix', window: '@7', pane: '%9' } }, attach);
+
+    expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
+    expect(attach.selectWindow).toHaveBeenCalledWith(3);
+    expect(mockDismiss).toHaveBeenCalledWith('/terminal');
+  });
+
+  it('goes to the Window of a Session that the Host added for the folder', async () => {
+    const attach = attachShowing([{ id: '@7', index: 0, active: true }]);
+    await openWindow({ changed: { session: '$5', session_name: 'web/fix', window: '@7' } }, attach);
+
+    expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('web/fix');
+    expect(attach.selectWindow).not.toHaveBeenCalled();
+    expect(mockDismiss).toHaveBeenCalledWith('/terminal');
+  });
+
+  it('shows the Session when an older Host names no Window', async () => {
+    const attach = attachShowing([{ id: '@1', index: 0, active: true }]);
+    await openWindow({ changed: { session_name: 'api/fix' } }, attach);
+
+    expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
+    expect(attach.selectWindow).not.toHaveBeenCalled();
+    expect(mockDismiss).toHaveBeenCalledWith('/terminal');
+  });
+
+  it('keeps the sheet open, with the Host’s reason, when the Host opens no Window', async () => {
+    mockNewWindow = '1';
+    mockServer.answer = () => { throw refused('no directory', 'session_path_unavailable'); };
+    await mount();
+    await act(async () => { row().props.onPress(); });
+
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockDismiss).not.toHaveBeenCalled();
+  });
 });
