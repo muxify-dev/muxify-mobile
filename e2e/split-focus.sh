@@ -118,7 +118,10 @@ wait_until 10 "a new active Pane" new_pane_active || fail "tmux did not make a n
 NEW=$(active_pane)
 # The first key reaches the new Pane only after the app has moved to it.
 wait_until 10 "the first key in the new Pane" pane_has "$NEW" "${MARKER:0:1}" \
-  || fail "the key typed before the paint did not reach the new Pane $NEW: $(pane_text "$NEW" | tail -3)"
+  || fail "the key typed before the paint did not reach the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
+# The keyboard drops and rises again when the new Pane's view comes. A key
+# pressed in that gap is lost to the test.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 keyboard_up || fail "the keyboard is not up on the new Pane after it painted"
 echo "     the keyboard is up and $NEW is the active Pane"
 
@@ -127,7 +130,7 @@ press_at "${MARKER:1:1}"
 press_at "${MARKER:2:1}"
 press_at return
 wait_until 10 "the marker to run in the new Pane" pane_has "$NEW" "$MARKER: command not found" \
-  || fail "the marker never ran in the new Pane $NEW: $(pane_text "$NEW" | tail -3)"
+  || fail "the marker never ran in the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
 pane_text "$OLD" | grep -qE "q|z|x" && fail "a key reached the old Pane $OLD: $(pane_text "$OLD" | tail -3)"
 echo "     $MARKER ran in $NEW, and $OLD shows none of its keys"
 
