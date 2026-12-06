@@ -269,8 +269,10 @@ describe('the Attach, against a real tmux', () => {
   });
 
   it('attaches in order, paints, types, scrolls and borrows nothing', async () => {
-    // Every later reading is compared against this.
-    const before = tmux(['show-options', '-t', SESSION]);
+    // Every later reading is compared against this. `window-size` is a Window option: plain `show-options` does not
+    // list it, and setting it would squeeze the Mac's Window to the phone's width.
+    const options = () => tmux(['show-options', '-t', SESSION]) + tmux(['show-options', '-w', '-t', SESSION]);
+    const before = options();
 
     const { attach, wrote } = attachTo();
     await reaches(attach, 'connected');
@@ -336,12 +338,12 @@ describe('the Attach, against a real tmux', () => {
     expect(tmux(['display-message', '-p', '-t', paneId, '#{pane_in_mode}']).trim()).toBe('0');
 
     // The whole point: nothing was set, and there is nothing to put back.
-    expect(tmux(['show-options', '-t', SESSION])).toBe(before);
+    expect(options()).toBe(before);
     expect(tmux(['show-hooks', '-t', SESSION]).trim()).toBe('');
 
     await attach.close();
     await wait(300);
-    expect(tmux(['show-options', '-t', SESSION])).toBe(before);
+    expect(options()).toBe(before);
   }, 40000);
 
   it('gives a Selection the rows on the Surface, and holds the Pane still for it', async () => {
