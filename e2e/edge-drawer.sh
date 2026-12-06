@@ -55,6 +55,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SESSION=0
 DEVICE_ARGS=()
@@ -71,7 +73,8 @@ on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-# Makes $1 Windows come after Window 1: more1, more2 and so on.
+# Makes $1 Windows come after Window 1: more1, more2 and so on. The next
+# probe waits until the drawer lists them.
 extra_windows() {
   local want=$1 have i
   have=$(on_host "tmux list-windows -t '$SESSION:' -F '#{window_name}'" | grep -c '^more')
@@ -81,7 +84,6 @@ extra_windows() {
   for ((i = have; i > want; i--)); do
     on_host "tmux kill-window -t '$SESSION:$((i + 1))'"
   done
-  sleep 1
 }
 
 attach() {
@@ -90,20 +92,21 @@ attach() {
   agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
   agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+  agent-device wait stable 500 8000 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
-  sleep 2
+  wait_until 10 "the Grip on screen" grip_shown || fail "the Grip is not in the accessibility tree"
 }
 
 # The active Window's index and its active Pane's, as `window.pane`.
 # `$SESSION:` and not `$SESSION`: tmux reads a bare `0` as Pane 0 of the current Window.
 now() { on_host "tmux display-message -p -t '$SESSION:' '#{window_index}.#{pane_index}'"; }
-expect_now() { [ "$(now)" = "$1" ] || fail "$2: tmux is at '$(now)', not '$1'"; }
+now_is() { [ "$(now)" = "$1" ]; }
+expect_now() { wait_until 10 "tmux at $1" now_is "$1" 2>/dev/null || fail "$2: tmux is at '$(now)', not '$1'"; }
 
 # The Grip's centre on screen, as `x y`, from the accessibility tree.
 grip_centre() {
@@ -117,6 +120,7 @@ for n in json.load(sys.stdin)['data']['nodes']:
         print(int(r['x'] + r['width'] / 2), int(r['y'] + r['height'] / 2)); break
 "
 }
+grip_shown() { [ -n "$(grip_centre)" ]; }
 
 # Reads the Grip's centre again. A screen whose tree does not show it, such as the page of
 # the Web View, keeps the centre of the last screen that did: it is in the same place.
@@ -130,26 +134,17 @@ refresh_grip() {
 said() { grep -rhF "\"text\":\"$1\"" "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
 # How many times the app's log says the drawer marked a row whose key starts with $1.
 marks() { grep -rhF "the Edge Drawer marks $1" "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
+said_over() { [ "$(said "$1")" -gt "$2" ]; }
 # Waits for `said "$1"` to pass $2, and says whether it did.
-said_more() {
-  local i
-  for i in $(seq 1 20); do
-    [ "$(said "$1")" -gt "$2" ] && return 0
-    sleep 0.5
-  done
-  return 1
-}
+said_more() { wait_until 10 "\"$1\" in the app's log" said_over "$1" "$2"; }
+marks_over() { [ "$(marks "$1")" -gt "$2" ]; }
 # Holds the Grip and lifts there, and waits for the log to say the drawer marked $1 once more, and no row with $2.
 # The drawer opens only from the Fan, so this slides straight up to Destinations and lifts in the Lift Lane.
 expect_mark() {
-  local before wrong i
+  local before wrong
   before=$(marks "$1"); wrong=$(marks "$2")
   slide_up
-  for i in $(seq 1 20); do
-    [ "$(marks "$1")" -gt "$before" ] && break
-    sleep 0.5
-  done
-  [ "$(marks "$1")" -gt "$before" ] || fail "$3: the drawer did not mark $1"
+  wait_until 10 "the drawer to mark $1" marks_over "$1" "$before" || fail "$3: the drawer did not mark $1"
   [ "$(marks "$2")" = "$wrong" ] || fail "$3: the drawer marked $2"
 }
 
@@ -163,7 +158,9 @@ no_windows() { grep -rhF '"text":"no Windows"' "$DATA/muxify-logs" 2>/dev/null |
 drawer_open() { agent-device is exists 'label="Close Destinations"' >/dev/null 2>&1; }
 # How many times the app's log says where the drawer's rows are.
 picks() { grep -rhF ' in the Edge Drawer"' "$DATA/muxify-logs" 2>/dev/null | grep -cF '"text":"picked ' | tr -d ' '; }
+picks_over() { [ "$(picks)" -gt "$1" ]; }
 rows_said() { grep -rhF 'the Edge Drawer shows ' "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
+rows_over() { [ "$(rows_said)" -gt "$1" ]; }
 # Where the finger last lit Destinations, as `x y`.
 opened_at() {
   grep -rhF '"the Edge Drawer opened at ' "$DATA/muxify-logs" 2>/dev/null | tail -1 \
@@ -180,6 +177,19 @@ last_batch() {
 row_at() {
   last_batch | grep -F "\"the Edge Drawer shows $1 at " | tail -1 | sed -E 's/.* at ([0-9]+),([0-9]+)".*/\1 \2/'
 }
+# The rows the drawer wrote when it last opened are those of what tmux has now: the Tab
+# of Window 1, each Window of the Session, and the Panes of the active Window when it has
+# more than one. A row that comes later moves the rows above it.
+rows_current() {
+  local batch panes
+  batch=$(last_batch)
+  grep -qF "shows Tab $TAB_URL at " <<<"$batch" || return 1
+  [ "$(grep -oE 'shows Window [0-9]+ ' <<<"$batch" | awk '{ print $3 }' | sort -n | tr '\n' ' ')" \
+    = "$(on_host "tmux list-windows -t '$SESSION:' -F '#{window_index}'" | sort -n | tr '\n' ' ')" ] || return 1
+  panes=$(on_host "tmux display-message -p -t '$SESSION:' '#{window_panes}'")
+  [ "${panes:-0}" -gt 1 ] || panes=0
+  [ "$(grep -c 'shows Pane ' <<<"$batch")" = "$panes" ]
+}
 
 # The Go to field's own Cancel, once the field has the keys. iOS draws it as an ✕ named "close".
 cancel_go_to() {
@@ -191,6 +201,8 @@ cancel_go_to() {
 # At least 1.5 seconds: a shorter one is not slow enough for the Fan to open in it.
 slide() {
   local ms
+  # A hold while a push, a pop, a sheet or the drawer still moves can be lost.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   ms=$(python3 -c "import math; print(max(1500, int(math.hypot($3 - $1, $4 - $2) / $SPEED * 1000)))")
   agent-device gesture pan "$1" "$2" "$((${3%.*} - ${1%.*}))" "$((${4%.*} - ${2%.*}))" "$ms" >/dev/null 2>&1
 }
@@ -215,22 +227,18 @@ slide_up() {
 }
 
 # A hold, a slide to Destinations and a lift there, which picks nothing, make the drawer
-# write where it opened and where its rows are. It goes again while the Tab of Window 1 is
-# not among them: a Tab that arrives later moves the rows above it up by one.
+# write where it opened and where its rows are. It goes again while its rows are not yet
+# those of what tmux has now: see rows_current.
 probe() {
-  local before i try
-  for try in 1 2 3; do
+  local before
+  for _ in 1 2 3; do
     before=$(rows_said)
     slide_up
-    for i in $(seq 1 10); do
-      [ "$(rows_said)" -gt "$before" ] && break
-      sleep 0.5
-    done
-    sleep 0.5  # the drawer writes its rows one after the other
-    [ "$(rows_said)" -gt "$before" ] && last_batch | grep -qF "shows Tab $TAB_URL at " && return 0
+    # The drawer writes its rows one after the other.
+    wait_until 5 "the drawer's rows in the app's log" rows_over "$before" 2>/dev/null \
+      && wait_until 3 "the rows of what tmux has now" rows_current 2>/dev/null && return 0
     # The drawer of that hold slides out after the lift.
     agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1
-    sleep 0.5
   done
   return 1
 }
@@ -240,15 +248,14 @@ probe() {
 # The row shows only once the drawer opens, so the slide is in two parts: the probe, and
 # then one slide along the same line, on to the row.
 slide_to() {
-  local x y ex ey before i
+  local x y ex ey before
   refresh_grip
-  probe || fail "$2: the Tab of Window 1 did not come into the drawer"
+  probe || fail "$2: the drawer did not list the Tab of Window 1 and the Windows and Panes of tmux"
   read -r x y <<<"$(row_at "$1")"
   [ -n "${x:-}" ] || fail "$2: the drawer has no row '$1'"
   # The drawer of that hold slides out after the lift. Over its scrim the
   # finger would close it, not hold the Grip.
   agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1
-  sleep 0.5
   # The line goes on to the row's height. Past the Lift Lane's edge at 358 it
   # lifts in the Lane, which picks nothing.
   read -r ex ey <<<"$(python3 -c "
@@ -263,12 +270,9 @@ print(int(sx + k * (lx - sx)), ry)
   slide "$((GX + 20))" "$((GY + 20))" "$ex" "$ey" \
     || fail "$2: no slide from the Grip onto '$1'"
   # agent-device can answer before a long drag ends: the pick says it did.
-  for i in $(seq 1 30); do
-    [ "$(picks)" -gt "$before" ] && break
-    sleep 0.5
-  done
-  [ "$(picks)" -gt "$before" ] || fail "$2: the slide onto '$1' picked nothing"
-  sleep 1.5
+  wait_until 15 "the pick of '$1'" picks_over "$before" || fail "$2: the slide onto '$1' picked nothing"
+  agent-device wait absent 'label="Close Destinations"' 5000 >/dev/null 2>&1 \
+    || fail "$2: the drawer stayed open after the pick of '$1'"
 }
 
 # Holds the Grip and slides from its centre to the slot at $1 degrees (90 is straight up, 180 is
@@ -309,6 +313,7 @@ read -r GX GY <<<"$(grip_centre)"
 OPENED=$(said "the Fan opened")
 agent-device longpress 'role=button label="Grip actions"' 900 >/dev/null 2>&1
 said_more "the Fan opened" "$OPENED" || fail "the hold did not open the Fan"
+# absence: a drawer or a switch from the lift on the Grip
 sleep 1
 drawer_open && fail "the lift on the Grip left the drawer open"
 expect_now "0.0" "a lift on the Grip"
@@ -317,10 +322,7 @@ echo "      the Fan opened, nothing ran, and still on Pane 0"
 echo "2/11  a slide up to Destinations opens the drawer where it lit, and a lift in the Lift Lane picks nothing"
 ROWS=$(rows_said)
 slide_up
-for i in $(seq 1 10); do
-  [ "$(rows_said)" -gt "$ROWS" ] && break
-  sleep 0.5
-done
+wait_until 5 "the drawer's rows in the app's log" rows_over "$ROWS" || fail "the slide did not open the drawer"
 read -r AX AY <<<"$(opened_at)"
 [ -n "${AX:-}" ] || fail "the slide did not open the drawer"
 # The finger lit Destinations between 44 and 62 points above the centre, in the Lift Lane.
@@ -350,11 +352,7 @@ said_more "the Fan ran options" "$RAN" || fail "the lift on the Options slot ran
 agent-device wait 'role=button label="Close Options"' 10000 >/dev/null 2>&1 || fail "Options did not open its sheet"
 # The button, not the first node with that label: that one is the dimmed area behind the sheet.
 agent-device press 'role=button label="Close Options"' >/dev/null 2>&1
-for i in $(seq 1 10); do
-  agent-device is exists 'label="Close Options"' >/dev/null 2>&1 || break
-  sleep 1
-done
-agent-device is exists 'label="Close Options"' >/dev/null 2>&1 && fail "the Options sheet did not close"
+agent-device wait absent 'label="Close Options"' 10000 >/dev/null 2>&1 || fail "the Options sheet did not close"
 echo "      the Options sheet opened and closed"
 
 echo "5/11  a slide up to Destinations and on to a Pane row goes to that Pane"
@@ -367,8 +365,10 @@ echo "      on Pane 1, the drawer closed, and the Topology kept its Windows"
 
 echo "6/11  a quick drag that starts on the Grip is still a Pane Swipe"
 FANS=$(said "the Fan opened")
+# A swipe while the screen still moves after the pick can be lost.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device gesture pan "$GX" "$GY" -220 0 300 >/dev/null 2>&1
-sleep 2
+# The Fan would open in the hold before the swipe ends, so its absence shows once the Pane changes.
 expect_now "0.0" "a drag left from the Grip"
 drawer_open && fail "a drag from the Grip opened the drawer"
 [ "$(said "the Fan opened")" = "$FANS" ] || fail "a drag from the Grip opened the Fan"
@@ -376,7 +376,6 @@ echo "      the drag went to the next Pane, and no Fan or drawer opened"
 # One Pane in Window 0 from here on, so the list has no Pane rows and stays short.
 on_host "tmux kill-pane -t '$SESSION:0.1'"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 1 ] || fail "Window 0 kept its two Panes"
-sleep 2  # the app reads the Topology again
 
 echo "7/11  a slide onto a Window row goes to that Window"
 extra_windows 1
