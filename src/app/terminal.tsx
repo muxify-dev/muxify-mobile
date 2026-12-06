@@ -54,6 +54,7 @@ import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
+import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -986,18 +987,7 @@ export default function TerminalScreen() {
     setPicker({ open: false });
   }, [attach, state]);
 
-  /** The tmux verbs that run from a tap, newest last, so the header says what runs from the tap until tmux answers. */
-  const [verbs, setVerbs] = useState<readonly { id: symbol; doing: string }[]>([]);
-  /** Runs `verb` with the header saying `doing` until it ends. */
-  const showVerb = useCallback(async (doing: string, verb: () => Promise<void>) => {
-    const id = Symbol(doing);
-    setVerbs((running) => [...running, { id, doing }]);
-    try {
-      await verb();
-    } finally {
-      setVerbs((running) => running.filter((each) => each.id !== id));
-    }
-  }, []);
+  const { doing: verbDoing, showVerb } = useShownVerbs();
   /** The Splits: the Panes sheet's bottom bar. */
   const runSheetAction = useCallback(
     (id: string) => {
@@ -1094,12 +1084,12 @@ export default function TerminalScreen() {
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
     const program = topology?.activePane?.command ?? null;
-    const doing = verbs.at(-1)?.doing ?? (chooser.going === null ? undefined : `Going to ${chooser.going}`);
+    const doing = verbDoing ?? (chooser.going === null ? undefined : `Going to ${chooser.going}`);
     const title: HeaderTitle = topic
       ? { kind: 'topic', topic: topic.label, program, session: state.sessionName }
       : { kind: 'session', session: state.sessionName, program };
     return doing === undefined ? title : { ...title, doing };
-  }, [state, topology, topic, verbs, chooser.going]);
+  }, [state, topology, topic, verbDoing, chooser.going]);
 
 
   /**
