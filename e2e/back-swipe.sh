@@ -117,9 +117,8 @@ expect_window() {
 runs() { [ "$(on_host "tmux display-message -p -t '$PANE' '#{pane_current_command}'")" = "$1" ]; }
 mouse_flag_is() { [ "$(on_host "tmux display-message -p -t '$PANE' '#{mouse_any_flag}'")" = "$1" ]; }
 
-SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
 on_host "tmux send-keys -t '$PANE' 'echo hello world' Enter; \
-    tmux split-window -h -t '$PANE' \"$SHELL_COMMAND\"; \
+    tmux split-window -h -t '$PANE'; \
     tmux select-pane -t '$PANE'"
 
 echo "1/7  on the Terminal Screen, a drag from the left edge goes back"

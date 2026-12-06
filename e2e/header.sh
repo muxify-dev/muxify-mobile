@@ -117,7 +117,7 @@ agent-device is text 'id="pane-command"' "bash" >/dev/null 2>&1 \
 echo "     $SESSION over bash"
 
 echo "2/6  a Window made on the Host is a row of the Title Sheet"
-on_host "tmux new-window -t '$SESSION:' -n logs 'exec bash'; tmux select-window -t '$SESSION:0'"
+on_host "tmux new-window -t '$SESSION:' -n logs; tmux select-window -t '$SESSION:0'"
 sleep 2
 agent-device press 'id="header-title"' >/dev/null 2>&1
 agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
