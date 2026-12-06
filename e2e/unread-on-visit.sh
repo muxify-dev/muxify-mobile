@@ -3,7 +3,7 @@
 #
 # Unread on visit, against a sandboxed Muxify on this Mac, the dev Host (see
 # e2e/sandbox.sh). Two Topics, Ship and Dock, each have a Session with a done
-# Agent that is Unread. Dock is Unread too, and so is Bay, an Empty Topic.
+# Agent that is Unread. Dock is Unread too.
 #
 # - Opening Ship's card shows its Session's Pane on the Terminal Screen, which
 #   sends `mark_read` for the Pane: the Mac makes the Agent read, and back on
@@ -11,8 +11,10 @@
 # - Picking Dock in the Title Sheet switches the Attach to Dock's Session,
 #   which makes its Agent read the same way. Dock's own Unread stays: a visit
 #   does not clear a Topic's Unread.
-# - A tap on Bay's card opens Add a Session, the phone's Empty Topic page,
-#   which clears Bay's Unread.
+#
+# That a tap on an Empty Topic's card reads it, Jest proves
+# (src/hooks/use-host-entry.test.tsx), and the Host Server contract sends
+# `mark_read` of a Topic to the real Host Server.
 #
 #   bash e2e/unread-on-visit.sh
 
@@ -123,10 +125,8 @@ for title in Ship Dock; do
   muxify topic mark-unread --topic "$id" --json >/dev/null || exit 1
   [ "$title" = Dock ] || muxify topic mark-read --topic-only --topic "$id" --json >/dev/null || exit 1
 done
-bay=$(muxify topic new Bay --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
-muxify topic mark-unread --topic-only --topic "$bay" --json >/dev/null || exit 1
-[ "$(mac_mark Ship)" = done ] && [ "$(agent_mark Dock)" = done ] && [ "$(mac_mark Dock)" = unread ] && [ "$(mac_mark Bay)" = unread ] \
-  || fail "the Mac has Ship $(mac_mark Ship), Dock $(mac_mark Dock) with its Agent $(agent_mark Dock), Bay $(mac_mark Bay)"
+[ "$(mac_mark Ship)" = done ] && [ "$(agent_mark Dock)" = done ] && [ "$(mac_mark Dock)" = unread ] \
+  || fail "the Mac has Ship $(mac_mark Ship), Dock $(mac_mark Dock) with its Agent $(agent_mark Dock)"
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
 agent-device wait 'label="Host Dev Host"' 25000 >/dev/null || fail "no Dev Host"
@@ -167,15 +167,6 @@ agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Dock did not
 back_to_host
 until_true '[ "$(card_mark Dock)" = unread ]' || fail "Dock's card shows $(card_mark Dock), not its Unread"
 echo "ok: Dock's Agent is read, and Dock stays Unread"
-
-echo "== a tap on the Empty Topic Bay"
-until_true '[ "$(card_mark Bay)" = unread ]' || fail "Bay's card shows $(card_mark Bay), not its Unread"
-agent-device press 'label="Topic Bay"' >/dev/null 2>&1
-agent-device wait 'label="Search folders"' 15000 >/dev/null 2>&1 || fail "a tap on Bay did not open Add a Session"
-until_true '[ "$(mac_mark Bay)" = none ]' || fail "the Mac still has Bay $(mac_mark Bay)"
-agent-device press 'label="Cancel"' >/dev/null 2>&1
-until_true '[ "$(card_mark Bay)" = none ]' || fail "Bay's card still shows $(card_mark Bay)"
-echo "ok: opening Bay's page cleared its Unread"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

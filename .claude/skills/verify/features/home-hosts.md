@@ -7,7 +7,7 @@ Guards: `src/app/index.tsx` `src/app/host-form.tsx` `src/app/settings.tsx` `src/
 
 ## Sub-features
 
-- `hosts` shows three Hosts on Home and changes the Host order in Settings (`hosts`).
+- `hosts` changes the Host order with a real drag in Settings, and offers Copy log (`hosts`).
 - `host-problem` shows one Host Problem per fault, once per screen, with one Try again (`host-problem`).
 - `reconnect` opens the Last Place at launch, or Home, by the setting (`reconnect-on-start`).
 - `logs` connects to the dev Host, relaunches, copies the previous launch's Log, and finds the connect summary and the connection id on the Connection's lines in it (`connect-log`).
