@@ -81,6 +81,8 @@ describe('the row on screen', () => {
 
   it('is the shown Tab on the Web View, and no Pane or Window', () => {
     expect(here({ ...base, onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual(['tab:@1:https://pr-812.example.ts.net']);
+    expect(here({ ...base, panes: [pane(0, true)], onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } }))
+      .toEqual(['tab:@1:https://pr-812.example.ts.net']);
   });
 
   it('is not a Tab of another Window with the same URL', () => {

@@ -308,6 +308,20 @@ describe('the Chat View reads from the Host', () => {
     expect(texts()).toContain('↓ 1 new');
   });
 
+  it('scrolls to the newest row from a tap on the pill, which goes once the list is there', async () => {
+    await mountScreen(newest(790));
+    const scrollTo = (y: number) => act(async () => {
+      renderer.root.findByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    });
+    await scrollTo(600);
+    await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
+    const toOffset = jest.spyOn(renderer.root.findByType(FlatList).instance as FlatList, 'scrollToOffset').mockImplementation(() => {});
+    await press('1 new');
+    expect(toOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+    await scrollTo(0);
+    expect(byTestID('chat-new')).toHaveLength(0);
+  });
+
   it('asks once while a page read runs', async () => {
     const fake = await mountScreen(newest(790));
     fake.on.conversation_entries = () => new Promise(() => {});

@@ -10,14 +10,16 @@
 # Topic Ship has Pane A, whose fake `claude` is `cat` in raw mode: every byte that
 # reaches the Pane lands in $KEYS, so the suite sees the Esc. The Status is working.
 #
-#   1  the round button of the empty field is Stop; text in the field turns it
-#      into Send, and it is Stop again once the text is sent
-#   2  a tap on Stop sends one Esc into the Pane and the button says Stopping…,
+#   1  a tap on Stop sends one Esc into the Pane and the button says Stopping…,
 #      off, with the Status still working
-#   3  an interrupt Entry in the Transcript (what Claude Code writes on Esc) takes
-#      Stopping… away, and Stop stays away while the Status stays working
-#   4  a new user Entry brings Stop back
-#   5  a Status other than working takes Stop away, and working brings it back
+#   2  an interrupt Entry in the Transcript (what Claude Code writes on Esc) takes
+#      Stopping… away
+#
+# Jest proves the rest of Stop: Stop and Send in the round button
+# (src/composer/composer-panel.test.tsx), Stop away after an interrupt Entry
+# while the Status stays working, Stop back after a new user Entry, and Stop
+# only while the Status is working (src/chat/stop.test.ts,
+# src/hooks/use-stop.test.tsx).
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -46,8 +48,6 @@ show() { agent-device wait "$1" "${2:-15000}" "${DEVICE_ARGS[@]}" >/dev/null 2>&
 # The bytes that reached the fake Agent so far, as hex.
 keys() { python3 -I -c 'import sys; print(open(sys.argv[1], "rb").read().hex())' "$KEYS" 2>/dev/null; }
 keys_are() { [ "$(keys)" = "$1" ]; }
-# Sets the Pane's Status, as the Host reads it from the Pane's option.
-status() { tmux set -p -t "$PANE_A" @muxify_agent_status "$1"; }
 
 # The app's Settings for this run: the Chat View on (it is off by default), and the Board tab, where Topic cards are.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
@@ -75,7 +75,7 @@ show 'id="chat-view"' 20000 || fail "Ship has no Chat View"
 STOP='role="button" label="Stop"'
 STOPPING='label="Stopping…"'
 
-echo "== 1  Stop is the round button of the empty field"
+echo "== 1  a tap sends one Esc and the button says Stopping…"
 show "$STOP" || fail "no Stop button while the Status is working"
 exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 # The debug build's warning toast covers the bar at the bottom.
@@ -83,16 +83,6 @@ exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 # absence: the keyboard takes about a second to come up, and no later step waits for it
 sleep 3
 exists 'label="space"' || agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device fill 'id="composer-input"' "hello" --delay-ms 80 "${DEVICE_ARGS[@]}" || fail "could not type into the docked Composer"
-show 'role="button" label="Send"' 10000 || fail "no Send once the field has text"
-wait_until 10 "Stop to go while the field has text" gone "$STOP" || fail "Stop shows beside Send"
-# Sending the text empties the field, so the round button is Stop again.
-agent-device press 'role="button" label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-wait_until 15 "the text in the Pane" keys_are 68656c6c6f0d || fail "the Pane did not get the text with one Enter: '$(keys)'"
-show "$STOP" 10000 || fail "Stop did not come back with the field empty"
-: >"$KEYS"
-
-echo "== 2  a tap sends one Esc and the button says Stopping…"
 agent-device press "$STOP" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 wait_until 15 "one Esc in the Pane" keys_are 1b || fail "the Pane did not get exactly one Esc: '$(keys)'"
 show "$STOPPING" 10000 || fail "no Stopping… after the tap"
@@ -101,22 +91,9 @@ agent-device press "$STOPPING" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 sleep 2
 [ "$(keys)" = 1b ] || fail "Stopping… sent another key: '$(keys)'"
 
-echo "== 3  an interrupt Entry ends the request, and Stop stays away"
+echo "== 2  an interrupt Entry ends the request"
 append_user "[Request interrupted by user]"
 wait_until 15 "Stopping… to go" gone "$STOPPING" || fail "Stopping… stayed after the interrupt Entry"
-# absence: the Status is still working, and Stop must not come back because of it
-sleep 2
-gone "$STOP" || fail "Stop came back on the stale working Status"
-
-echo "== 4  a new user Entry brings Stop back"
-append_user "keep going"
-show "$STOP" || fail "Stop did not come back after a new user Entry"
-
-echo "== 5  a Status other than working takes Stop away"
-status done
-wait_until 15 "Stop to go with the Status done" gone "$STOP" || fail "Stop stayed with the Status done"
-status working
-show "$STOP" || fail "Stop did not come back with the Status working"
 
 echo "ok"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1

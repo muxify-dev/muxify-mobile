@@ -20,26 +20,24 @@
 #
 #   1  Tool: the card shows within 2 s with its options; "Allow once" makes
 #      the hook print the allow decision and exit 0, and the card goes within 2 s
-#   2  Deny: "Deny…" opens the Answer sheet, and Send makes the hook print deny
-#      with the text
-#   3  Always: one tap leaves the hook waiting for 5 s, the second prints the
-#      suggestions as updatedPermissions; the card says what they change
-#   4  Question: a tap on a label answers one question; two questions take
-#      picks and "Other…" texts, and "Send answers" prints them in Claude
-#      Code's form
-#   5  Plan: "Change the plan…" prints deny with the text; a long plan stays in
+#   2  Questions: two questions take picks and "Other…" texts, and "Send
+#      answers" prints them in Claude Code's form
+#   3  Plan: "Change the plan…" prints deny with the text; a long plan stays in
 #      a box of at most 40% of the screen, and flings in the box scroll it to
 #      its last step while the chat list stays in place; "Approve in Terminal"
 #      ends the hook with no decision and shows the Terminal View
-#   6  Terminal first: the tool's result in the Transcript closes the card within
+#   4  Terminal first: the tool's result in the Transcript closes the card within
 #      2 s, and the hook ends with no decision
-#   7  Not watched: in the Terminal View, the hook ends at once with no decision
-#   8  Perf: ten runs of hook start to card, and of tap to decision
-#   9  Log: the Log holds the answers' lines, and no title, body or typed text
-#  10  No card: with the Status blocked and no hook, the Composer says "Answer
-#      the Approval first", then after the 2 s grace time "The Approval is in
-#      the terminal · Answer in Terminal", and Send stays off; a tap on the line
-#      shows the Terminal View
+#   5  Not watched: in the Terminal View, the hook ends at once with no decision
+#   6  Perf: ten runs of hook start to card, and of tap to decision
+#
+# Jest proves the rest of the card (src/components/approval-card.test.tsx):
+# "Deny…" opens the Answer sheet and Send sends its text, "Always allow…"
+# answers only on a second tap within 4 s, and a tap on a label answers a
+# question that takes one answer. It also proves that the Log names the
+# Approval and its option, and never its title, body or typed text. Jest proves
+# what the Composer says while the Status is blocked and no card comes
+# (src/chat/send-off.test.ts, src/hooks/use-send-off.test.tsx).
 #
 # Every check of the card is a snapshot of the screen, polled with wait_until
 # (e2e/wait.sh): the same poll as the baseline's.
@@ -49,11 +47,9 @@
 # blocked mark on Ship's card in the Title Sheet, over the same link and Host
 # Server.
 #
-# MUXIFY_E2E_SHOTS=<folder> saves approval-tool.png (the tool card with
-# "Always allow…" and its effects), approval-question.png (descriptions and
-# "Other…"), approval-plan-long.png, approval-plan-long-end.png (the long
-# plan scrolled to its last step), approval-text-sheet.png and
-# composer-in-terminal.png (the Composer's line with no card).
+# MUXIFY_E2E_SHOTS=<folder> saves approval-question.png (descriptions and
+# "Other…"), approval-plan-long.png and approval-plan-long-end.png (the long
+# plan scrolled to its last step).
 #
 # MUXIFY_E2E_TRACE=<folder> records the mount of the long plan's card and
 # three tool card mounts with Instruments (Time Profiler and Hangs), as
@@ -170,13 +166,6 @@ def inside(r):
     return box["y"] <= middle <= box["y"] + box["height"]
 words = lambda n: " ".join(str(n.get(k) or "") for k in ("label", "text", "value"))
 sys.exit(0 if any(sys.argv[2] in words(n) and n.get("rect") and inside(n["rect"]) for n in nodes) else 1)
-PY
-}
-# Whether the last snapshot has a node whose label holds $1.
-says() {
-  python3 - "$SNAPSHOT" "$1" <<'PY'
-import json, sys
-sys.exit(0 if any(sys.argv[2] in str(n.get("label") or "") for n in json.load(open(sys.argv[1]))["data"]["nodes"]) else 1)
 PY
 }
 # Snapshots until the shell test $1 holds, for up to $2 seconds. Prints the ms from $3 (now by default).
@@ -341,54 +330,7 @@ hook_ends tool 5 || fail "the hook did not end after Allow once"
 poll card_gone 2 >/dev/null || fail "the card stayed 2 s after its answer"
 echo "ok: card in $ms ms, allow printed, card gone"
 
-echo "== 2  Deny with text"
-hook deny "$(payload tool "touch $MUXIFY_E2E_ROOT/x-deny")"
-poll card_up 5 >/dev/null || fail "no card"
-press approval-option-deny
-poll 'has approval-text' 5 >/dev/null || fail "Deny… opened no text sheet"
-fill approval-text "SENTINEL-ANSWER, not here" || fail "could not type into the sheet"
-poll '[[ "$(words_of approval-text)" == *"SENTINEL-ANSWER, not here"* ]]' 5 >/dev/null || fail "the sheet holds '$(words_of approval-text)'"
-shot approval-text-sheet
-[ -f "$HOOKS/deny.exit" ] && fail "the hook ended before Send"
-press approval-text-send
-hook_ends deny 5 || fail "the hook did not end after Send"
-decided deny '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"SENTINEL-ANSWER, not here"}}}' \
-  || fail "the hook printed '$(hook_out deny)'"
-echo "ok: deny with the text"
-
-echo "== 3  Always: a second tap, and what it changes"
-SUGGESTIONS="[{\"type\":\"addDirectories\",\"directories\":[\"$MUXIFY_E2E_ROOT/Ship\"],\"destination\":\"session\"},{\"type\":\"setMode\",\"mode\":\"acceptEdits\",\"destination\":\"session\"}]"
-hook always "$(payload tool "touch $MUXIFY_E2E_ROOT/x-always" "$SUGGESTIONS")"
-poll 'has approval-effects-always' 5 >/dev/null || fail "the card does not say what Always changes"
-effects=$(words_of approval-effects-always)
-for words in "Allow Claude Code to use $MUXIFY_E2E_ROOT/Ship for this session" "Allow edits without asking for this session"; do
-  grep -qF "$words" <<<"$effects" || fail "the effects are '$effects'"
-done
-shot approval-tool
-press approval-option-always
-poll 'has approval-confirm-always' 3 >/dev/null || fail "Always did not ask for a second tap"
-# absence: one tap on Always does not end the hook in 5 s.
-sleep 5
-[ -f "$HOOKS/always.exit" ] && fail "one tap on Always answered the hook"
-# The arm lasts 4 s: after the wait, a tap arms it again.
-poll 'has approval-option-always' 2 >/dev/null || fail "Always stayed armed after 4 s"
-press approval-option-always
-poll 'has approval-confirm-always' 3 >/dev/null || fail "Always did not ask for a second tap again"
-press approval-confirm-always
-hook_ends always 5 || fail "the hook did not end after the second tap"
-decided always "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\",\"updatedPermissions\":$SUGGESTIONS}}}" \
-  || fail "the hook printed '$(hook_out always)'"
-echo "ok: the hook waited 5 s on one tap, and printed the suggestions on the second"
-
-echo "== 4  Questions"
-hook question "$(payload question '[["Which colour?", ["Red", "Green", "Blue"], false]]')"
-poll 'has approval-pick-0-1' 5 >/dev/null || fail "the question did not show as a card"
-words_of approval-pick-0-0 | grep -qF "Red paint" || fail "the label has no description: '$(words_of approval-pick-0-0)'"
-has approval-send-answers && fail "one question that takes one label waits for Send"
-press approval-pick-0-1
-hook_ends question 5 || fail "the hook did not end after the tap"
-answered question '{"Which colour?": "Green"}' || fail "the hook printed '$(hook_out question)'"
-poll card_gone 3 >/dev/null || fail "the question card stayed"
+echo "== 2  Questions"
 hook questions "$(payload question '[["Which colour?", ["Red", "Green", "Blue"], false], ["Which fruits?", ["Apple", "Plum", "Fig"], true]]')"
 poll 'has approval-other-1' 5 >/dev/null || fail "the questions did not show with Other…"
 shot approval-question
@@ -411,9 +353,9 @@ press approval-send-answers
 hook_ends questions 5 || fail "the hook did not end after Send answers"
 answered questions '{"Which colour?": "Purple, dark", "Which fruits?": "Apple, Plum, \"Kiwi, gold\""}' \
   || fail "the hook printed '$(hook_out questions)'"
-echo "ok: a tap answered one question; picks and Other… texts answered two"
+echo "ok: picks and Other… texts answered two questions"
 
-echo "== 5  Plans"
+echo "== 3  Plans"
 printf '# Plan\n\n1. Make the file **x**\n2. Check it with `ls`\n' >"$MUXIFY_E2E_ROOT/plan.md"
 hook plan "$(payload plan "$MUXIFY_E2E_ROOT/plan.md")"
 poll 'has approval-option-change' 5 >/dev/null || fail "the plan did not show as a card"
@@ -465,7 +407,7 @@ agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 poll 'has chat-view' 5 >/dev/null || fail "the Chat View did not come back"
 until_true watched 10 || fail "the Chat View holds no presence file again"
 
-echo "== 6  Terminal first"
+echo "== 4  Terminal first"
 CALL=toolu_suite$(date +%s)
 CMD="touch $MUXIFY_E2E_ROOT/x-first"
 record() {
@@ -493,7 +435,7 @@ hook_ends first 5 || fail "the hook did not end after the terminal answered"
 [ -z "$(hook_out first)" ] || fail "the hook decided after the terminal answered: '$(hook_out first)'"
 echo "ok: the card went $ms ms after the result, and the hook decided nothing"
 
-echo "== 7  Not watched"
+echo "== 5  Not watched"
 agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 poll '! has chat-view' 5 >/dev/null || fail "the Header did not show the Terminal View"
 until_true '! watched' 10 || fail "the Terminal View kept the presence file"
@@ -507,7 +449,7 @@ agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 poll 'has chat-view' 5 >/dev/null || fail "the Chat View did not come back"
 until_true watched 10 || fail "the Chat View holds no presence file again"
 
-echo "== 8  Perf: hook start to card, and tap to decision"
+echo "== 6  Perf: hook start to card, and tap to decision"
 # One snapshot's cost, the poll's step: the card times are at most this much late.
 a=$(now_ms); snap; b=$(now_ms); echo "a snapshot takes $(( b - a )) ms"
 cards= taps=
@@ -537,35 +479,5 @@ if [ -n "${MUXIFY_E2E_TRACE:-}" ]; then
   done
 fi
 
-echo "== 9  Log: the answers' lines, and no typed text"
-# The Log's own files in the app's container: the records that Copy log copies, read without the clipboard,
-# which the Simulator shares with the Mac.
-LOGS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs"
-# One launch writes its records in parts, <launch>.<n>.jsonl: read every part of the newest launch.
-LAUNCH=$(basename "$(ls -t "$LOGS"/*.jsonl | head -1)" | cut -d. -f1)
-LOG=$(cat "$LOGS/$LAUNCH".*.jsonl)
-printf '%s\n' "$LOG" >"$MUXIFY_E2E_ROOT/app.log"
-grep -q "answers Approval" <<<"$LOG" || fail "the Log has no answer line"
-echo "answer lines: $(grep -c "answers Approval" <<<"$LOG"), outcome lines: $(grep -c "answer to Approval" <<<"$LOG")"
-for secret in SENTINEL-ANSWER "Purple, dark" "Kiwi, gold" "add tests" "Which colour" "Step 0001" "x-tool"; do
-  grep -qF -- "$secret" <<<"$LOG" && fail "the Log holds '$secret'"
-done
-echo "ok: the Log names the Approvals and options, and holds no title, body or typed text"
-
-echo "== 10  No card: the Composer points to the terminal"
-# The Status says blocked and no hook runs, as when the hook fails: no card comes.
-from=$(now_ms)
-tmux set -p -t "$PANE_A" @muxify_agent_status blocked
-poll 'says "Answer the Approval first"' 5 >/dev/null || fail "the Composer did not say \"Answer the Approval first\" for the blocked Status"
-has composer-to-terminal && fail "the Composer pointed to the terminal before the grace time ended"
-ms=$(poll 'has composer-to-terminal' 5 "$from") || fail "the Composer did not point to the terminal 5 s after the blocked Status"
-words_of composer-to-terminal | grep -qF "The Approval is in the terminal · Answer in Terminal" || fail "the line is '$(words_of composer-to-terminal)'"
-has approval-card && fail "a card showed with no hook"
-shot composer-in-terminal
-press composer-to-terminal
-poll '! has chat-view' 3 >/dev/null || fail "a tap on the line did not show the Terminal View"
-tmux set -p -t "$PANE_A" @muxify_agent_status working
-echo "ok: the line pointed to the terminal $ms ms after the blocked Status, and its tap showed the Terminal View"
-
 echo
-echo "PASS: tool, deny, always, questions, plans, terminal first, not watched and no card answered the hook from the phone"
+echo "PASS: tool, questions, plans, terminal first and not watched answered the hook from the phone"

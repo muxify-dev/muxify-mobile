@@ -10,8 +10,11 @@
 #
 #   1  the Chat View shows the Adapter's Entries
 #   2  Send gives the text to the Adapter as a Say, not as a paste, and its Entry takes the Pending Message's place
-#   3  while the Adapter cannot start, the Chat View shows its reason in place of the chat, and Send is off
-#   4  when the Adapter starts again, the chat comes back
+#   3  while the Adapter cannot start, the Chat View shows the reason from the Host in place of the chat
+#   4  when the Host starts the Adapter again, the chat comes back
+#
+# Jest proves the Composer's side: the reason as the Composer's line and Send off while the Adapter cannot run,
+# and Send on once it runs (src/chat/send-off.test.ts, src/components/chat-view.test.tsx).
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -141,19 +144,14 @@ echo "== 3  the Adapter cannot start"
 echo "--die-after-hello 1" >"$MODE"
 pkill -f -- "--state $STATE" || fail "no Adapter process to stop"
 until_true 'exists "id=\"chat-adapter-failure\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
-# The reason shows twice: in place of the chat, and as the Composer's line where Send is off.
-[ "$(texts | grep -cxF "The Adapter exited with status 1: boom")" -ge 2 ] || { screen; fail "the Composer does not give the reason"; }
-agent-device fill 'id="composer-input"' "SUITE-HELD" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the Composer"
-until_true 'exists "label=\"Send\" enabled=false"' 5 || { screen; fail "Send is on while the Adapter cannot run"; }
 shows "entry 0" && { screen; fail "the chat still shows behind the failure"; }
 shot adapter-failure
 # The Host restarts the Adapter after a wait; "Restarting…" shows only during that wait.
-if shows "Restarting…"; then echo "ok: the reason, Restarting…, and Send off"; else echo "ok: the reason and Send off (no restart waited at the snapshot)"; fi
+if shows "Restarting…"; then echo "ok: the reason and Restarting…"; else echo "ok: the reason (no restart waited at the snapshot)"; fi
 
 echo "== 4  the Adapter starts again"
 : >"$MODE"
 until_true '! exists "id=\"chat-adapter-failure\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
-until_true 'exists "label=\"Send\" enabled=true"' 5 || { screen; fail "Send stays off after the Adapter came back"; }
 shot adapter-back
 echo "ok: the chat came back"
 
