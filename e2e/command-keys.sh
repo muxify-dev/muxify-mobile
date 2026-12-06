@@ -39,6 +39,7 @@ set -euo pipefail
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/wait.sh"
 PANE=0:0.0
 KEYS="$MUXIFY_E2E_ROOT/command-keys"
 mkdir -p "$KEYS"
@@ -70,49 +71,76 @@ cp "$HERE/command-keys/CommandKeysTests.swift" "$PROJECT/AgentDeviceRunnerUITest
 
 pane() { tmux capture-pane -p "$@" -t "$PANE" | grep -v '^[[:space:]]*$' || true; }
 typed_line() { pane | tail -1; }
+typed_is() { [ "$(typed_line)" = "$1" ]; }
+in_pane() { pane | grep -q "^$1\$"; }
 pane_count() { tmux list-panes -t 0:0 | wc -l | tr -d ' '; }
+panes_are() { [ "$(pane_count)" = "$1" ]; }
+cleared_all() { [ "$(pane -S -)" = '$' ]; }
 fresh() {
   tmux kill-pane -a -t "$PANE" 2>/dev/null || true
   tmux send-keys -t "$PANE" C-c
   tmux send-keys -t "$PANE" C-u
   tmux send-keys -t "$PANE" clear Enter
-  sleep 1
+  # The history is cleared only after clear has run.
+  wait_until 5 "a bare prompt" typed_is '$' 2>/dev/null || true
   tmux clear-history -t "$PANE"
 }
-panes_reach() { for _ in $(seq 30); do [ "$(pane_count)" = "$1" ] && return; sleep 0.2; done; }
 expect() { [ "$2" = "$3" ] && echo ok || echo "$1: wanted [$3], found [$2]"; }
+# Waits for the line to be $1, and says whether it is.
+expect_line() {
+  wait_until 5 "the line $1" typed_is "$1" 2>/dev/null
+  expect line "$(typed_line)" "$1"
+}
 
 check() {
   case "$1" in
     fresh) fresh; expect panes "$(pane_count)" 1 ;;
+    # absence: a split from ⌘D, which now goes to ghostty
     one-pane) sleep 3; expect panes "$(pane_count)" 1 ;;
-    two-panes) panes_reach 2; sleep 2; expect panes "$(pane_count)" 2 ;;
+    two-panes)
+      wait_until 5 "two Panes" panes_are 2 2>/dev/null
+      # absence: a third Pane from a chord that ran twice
+      sleep 2
+      expect panes "$(pane_count)" 2
+      ;;
     fresh-with-scrollback)
       fresh
       tmux send-keys -t "$PANE" 'seq 1 200' Enter
-      sleep 1
+      wait_until 5 "seq to print 200" in_pane 200 2>/dev/null
       [ "$(pane -S - | wc -l | tr -d ' ')" -gt 200 ] && echo ok || echo "no Scrollback to clear"
       ;;
-    cleared) sleep 3; expect "Pane and Scrollback" "$(pane -S -)" '$' ;;
+    cleared)
+      wait_until 5 "the Pane and its Scrollback to clear" cleared_all 2>/dev/null
+      expect "Pane and Scrollback" "$(pane -S -)" '$'
+      ;;
     typed)
       fresh
       tmux send-keys -t "$PANE" -l 'echo one two'
-      sleep 1
-      expect line "$(typed_line)" '$ echo one two'
+      expect_line '$ echo one two'
       ;;
-    line-removed) sleep 1; expect line "$(typed_line)" '$' ;;
-    x-at-line-start) sleep 1; expect line "$(typed_line)" '$ Xecho one two' ;;
-    x-before-last) sleep 1; expect line "$(typed_line)" '$ echo one twXo' ;;
+    line-removed) expect_line '$' ;;
+    x-at-line-start) expect_line '$ Xecho one two' ;;
+    x-before-last) expect_line '$ echo one twXo' ;;
     # fresh ran `clear` last.
-    history-recalled) sleep 1; expect line "$(typed_line)" '$ clear' ;;
+    history-recalled) expect_line '$ clear' ;;
     *) echo "no check named $1" ;;
   esac
+}
+
+# The test wrote a step after step $1, or test process $2 has ended.
+next_step() {
+  local number=0 name
+  kill -0 "$2" 2>/dev/null || return 0
+  [ -f "$KEYS/step" ] && { read -r number name < "$KEYS/step" || true; }
+  [ "${number:-0}" -gt "$1" ]
 }
 
 # Answers each step the test writes, until xcodebuild exits.
 answer() {
   local last=0 number name verdict
   while kill -0 "$1" 2>/dev/null; do
+    # The test waits for each answer, so a long gap between steps only loops here.
+    wait_until 600 "the next step of the test" next_step "$last" "$1" 2>/dev/null || continue
     number=0
     # The test writes no newline, so read reports end of file and still sets both.
     [ -f "$KEYS/step" ] && { read -r number name < "$KEYS/step" || true; }
@@ -122,7 +150,6 @@ answer() {
       printf '%s' "$verdict" > "$KEYS/ack-$number"
       last=$number
     fi
-    sleep 0.2
   done
 }
 
