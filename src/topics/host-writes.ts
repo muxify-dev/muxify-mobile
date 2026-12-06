@@ -168,6 +168,15 @@ export function addSessionCommand(
   };
 }
 
+/**
+ * `new_window` at a folder, for a Topic target: the Host opens a Window in the
+ * Topic's Session for the folder, and adds a Session when the Topic has none
+ * there. It needs a Host that declared `topic-windows`.
+ */
+export function newWindowInCommand(directory: string): EnvironmentCommand {
+  return { new_window: { directory } };
+}
+
 /** `new_session`: a Session in no Topic at the folder. A name that a Session has gets `+2`, and so on. */
 export function newSessionCommand(directory: string, name: string): EnvironmentCommand {
   return { new_session: { directory, name } };
@@ -283,6 +292,23 @@ export async function addSession(
   if ('error' in command) return { kind: 'failed', error: String(command.error) };
   const answer = await sendEnvironment(host, { command, target: { topic }, request }, sending);
   return answered(answer, (value) => ({ kind: 'added', session: parseAddedSession(value) }));
+}
+
+/**
+ * Opens a Window in a folder of a Topic. A folder that starts with `~` is the
+ * Host's home. The Request is the same on a second send, so the Host opens one
+ * Window. A refusal, such as a folder that is not there, fails with the
+ * Host's reason, and the Host opens nothing.
+ */
+export async function newWindowIn(
+  host: Host,
+  topic: TopicId,
+  directory: string,
+  request: RequestId,
+  sending?: () => void,
+): Promise<TopicWrite> {
+  const command = newWindowInCommand(await onHost(host, directory));
+  return changed(await sendEnvironment(host, { command, target: { topic }, request }, sending));
 }
 
 /** Makes a Session in no Topic at a folder on the Host, as a Go to pick does. */

@@ -13,6 +13,7 @@ import { ConnectionScreen } from '@/components/connection-screen';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
 import { HeaderBand } from '@/components/header-band';
+import { headerSessionName } from '@/domain/topic-windows';
 import { HeaderTitleButton, type HeaderTitle } from '@/components/terminal-header';
 import { TitleSheet } from '@/components/title-sheet';
 import { deviceLog } from '@/diagnostics/device-log';
@@ -285,9 +286,9 @@ export default function WebViewScreen() {
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
     return chooser.topic
-      ? { kind: 'topic', topic: chooser.topic.label, program: `🌐 ${pageTitle}`, session: state.sessionName }
+      ? { kind: 'topic', topic: chooser.topic.label, program: `🌐 ${pageTitle}`, session: headerSessionName(chooser.topic, state.sessionName, chooser.topicWindows) }
       : { kind: 'session', session: state.sessionName, program: pageTitle };
-  }, [state, chooser.topic, pageTitle]);
+  }, [state, chooser.topic, chooser.topicWindows, pageTitle]);
 
   const reload = () => view?.reload();
 

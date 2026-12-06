@@ -15,6 +15,10 @@ export interface TitleWindowRow {
   mark: Mark | null;
   /** Whether it is the Window on screen. */
   current: boolean;
+  /** The Session it belongs to. Set on a Topic Window, which sits in one flat list with no Session row above it. */
+  session?: string;
+  /** Its Folder label, on a Topic Window of a Topic with 2 or more live Sessions. */
+  folder?: string;
 }
 
 /**

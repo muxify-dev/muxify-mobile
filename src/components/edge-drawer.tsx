@@ -404,6 +404,8 @@ type DrawerItem =
  */
 function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; items: DrawerItem[] } {
   const topic = rows.find((row) => row.kind === 'topic');
+  // A Host that declared `topic-windows` gives Windows with no Session row: one list, under no header.
+  const grouped = rows.some((row) => row.kind === 'session');
   const sections: { key: string; name: string; current: boolean; rows: Extract<DrawerItem, { kind: 'row' }>['row'][] }[] = [];
   for (const row of rows) {
     if (row.kind === 'topic') continue;
@@ -421,7 +423,7 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
   const ordered = [...sections.filter((each) => !each.current).reverse(), ...sections.filter((each) => each.current)];
   const items = ordered.flatMap((section): DrawerItem[] => {
     // With no Topic the one Session is the title: a header would say it again.
-    const header: DrawerItem[] = topic ? [{ kind: 'header', key: section.key, name: section.name, current: section.current }] : [];
+    const header: DrawerItem[] = topic && grouped ? [{ kind: 'header', key: section.key, name: section.name, current: section.current }] : [];
     return [...header, ...section.rows.map((row, index) => ({
       kind: 'row' as const, key: row.key, row, first: index === 0, last: index === section.rows.length - 1,
     }))];
@@ -498,7 +500,9 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
   switch (row.kind) {
     case 'window':
       return {
-        name: `${row.window.index}  ${row.window.name}`, detail: row.window.program ?? undefined, icon: 'macwindow', indent: 0,
+        name: `${row.window.index}  ${row.window.name}`,
+        detail: [row.window.folder, row.window.program].filter((part) => part != null).join(' · ') || undefined,
+        icon: 'macwindow', indent: 0,
         label: `Window ${row.window.index} ${row.window.name}`,
       };
     case 'pane':

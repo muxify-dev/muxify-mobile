@@ -72,6 +72,18 @@ _Avoid_: tmux session (redundant here), workspace, screen
 **Window**:
 A tmux window inside a Session, addressed by index.
 
+**Topic Window**:
+A Window as an open Topic shows it, on a Host that declared `topic-windows`: a name, a Folder label and its Panes, in one list with no Session rows. It is a tmux Window of one of the Topic's Sessions. The list follows the order of the Topic's live Sessions as the Host gives them, then the tmux Window index in each. The Title Sheet and the Edge Drawer show this list. A pick of a Topic Window in another Session switches the client to that Session. On a Host that did not declare `topic-windows`, the Title Sheet and the Edge Drawer keep one section for each Session.
+_Avoid_: Session Window, tab, workspace
+
+**Folder label**:
+The short name on a Topic Window's row: the base name of its Session (the name before `/<topic-slug>`), such as `gs` or `client`. It names the folder where the Session started. A second Session of the Topic with the same base name shows as `gs 2`, for `gs+2`. A row shows it only when the Topic has 2 or more live Sessions. The Header's dim line shows it in place of the Session name.
+_Avoid_: Session name (on a row), path, current folder
+
+**New Window in…**:
+The Options item and Grip action that opens a Window in a folder that the user chooses, for the Topic the Attach holds. It is the Add a Session sheet with other rows: In this Topic (each folder once, with its Windows), Worktrees, Session Paths, then the home folder `~`. A tap on a row sends the Host's `new_window` request with that folder. The Host uses the Topic's Session for the folder, and adds one when the Topic has none there. A long press on a row with a checkout offers New Worktree…, which sends `add_session` with a new Worktree. Only on a Host that declared `topic-windows`. New Window, which opens a Window in the attached Session, stays as it is.
+_Avoid_: New Session, Add a Session (when you mean a new Window in a folder)
+
 **Pane**:
 A tmux pane inside a Window, addressed by index.
 
@@ -523,7 +535,7 @@ _Avoid_: Topic settings, Topic properties
 **Add a Session**:
 The sheet that an Empty Topic card or Options > Topic > Add a Session opens.
 It reads the Host's folder choices once and groups them as In this Topic,
-Session Paths and Worktrees. Search matches names, paths, branches and Also in
+Session Paths and Worktrees. New Window in… uses the same sheet and rows. Search matches names, paths, branches and Also in
 Topic labels. A tap selects a folder without a write. Create and open makes a Session at
 that folder and opens it in the Attach.
 The final row uses a typed folder, where a leading `~` is the Host's home folder.
@@ -881,7 +893,9 @@ white text in both appearances, that lists the Destinations of the place on scre
 Topics or Sessions; the Host Screen reaches those. It is the Title Sheet's
 second presentation: a pick in it does what the same pick in the Title
 Sheet does. Its title is the Topic the Attach holds, or the attached Session
-when it holds none. Each Session of the Topic is a header and its rows,
+when it holds none. On a Host that declared `topic-windows`, the Topic's Windows are
+one list with no header, and each row names its Folder label on its second line.
+Otherwise each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
 and the pages of each Window under that Window: first the pages open on the phone,
@@ -977,7 +991,7 @@ A single enabled list has no tab control. Configure chooser, in the Options
 of the Terminal and of the Host Screen, opens these settings. A Session pick uses the Attach's Topic membership rules.
 
 Windows shows the current Session's Windows. With a Topic, it shows the full
-title, Topic Note and Tags, then each live Session's Windows and Agent marks.
+title, Topic Note and Tags, then each live Session's Windows and Agent marks. On a Host that declared `topic-windows`, the Windows are one list of Topic Windows, each with its Folder label.
 The current Session uses its live Topology. While the Terminal Screen or the
 Web View shows the Topic, its Host Server pushes the Topic's detail, and the
 chooser draws each push. A Topic that is gone, or a failed push, keeps the

@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Form, Host, Section, Text, TextField, VStack, useNativeState } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, Form, Host, Section, Text, TextField, VStack, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -35,17 +35,24 @@ import { captureAttachOrigin } from '@/tmux/attach-holder';
 import { topicSeedFromParam } from '@/topics/topic-detail';
 import { freeSessionName } from '@/topics/add-session';
 import { topicSessionPaths } from '@/topics/host-session-paths';
-import { addSession, pushedListing, pushedTopic } from '@/topics/host-writes';
+import { addSession, newWindowIn, pushedListing, pushedTopic } from '@/topics/host-writes';
+import { newWindowSections, windowCount } from '@/topics/new-window';
 import { intentAfter, intentFor, type Intent } from '@/topics/request';
 import { sessionPathSections, type SessionPathChoice } from '@/topics/session-paths';
 
 const say = speakingAs(deviceLog(), 'add-session');
 
+/**
+ * The Add a Session sheet, and with `newWindow=1` New Window in…: the same
+ * folder groups and search, but a row opens a Window in the Topic's Session
+ * for that folder, and the sheet closes on the Terminal Screen.
+ */
 export default function TopicAddSessionScreen() {
   const router = useRouter();
-  const { hostId, topicId, seed: seedParam, fromAttach, created } = useLocalSearchParams<{
-    hostId: string; topicId: string; seed?: string; fromAttach?: string; created?: string;
+  const { hostId, topicId, seed: seedParam, fromAttach, created, newWindow } = useLocalSearchParams<{
+    hostId: string; topicId: string; seed?: string; fromAttach?: string; created?: string; newWindow?: string;
   }>();
+  const windowMode = newWindow === '1';
   const seed = useMemo(() => { const value = topicSeedFromParam(seedParam); return value?.id === topicId ? value : null; }, [seedParam, topicId]);
   const holder = useAttachHolder();
   const openSession = useOpenSession();
@@ -79,8 +86,15 @@ export default function TopicAddSessionScreen() {
   // The Request of the last Create and open, and the Session name picked for
   // it, so a second try at the same folder finds the Session of the first.
   const sent = useRef<{ intent: Intent; name: string } | null>(null);
-  const sections = folders.data ? sessionPathSections(folders.data, query) : [];
-  const choose = (directory: string) => { if (!closed.current && madeRef.current === null) setSelectedFolder(directory); };
+  const sections = folders.data
+    ? windowMode ? newWindowSections(folders.data, query, seed) : sessionPathSections(folders.data, query)
+    : [];
+  // Add a Session selects a folder, and Create and open sends it. New Window in… sends at the tap.
+  const choose = (directory: string) => {
+    if (closed.current || madeRef.current !== null) return;
+    if (windowMode) addFolder(directory);
+    else setSelectedFolder(directory);
+  };
 
   const attach = async (session: string, step: HostWriteRun['step']) => {
     madeRef.current = session;
@@ -92,19 +106,38 @@ export default function TopicAddSessionScreen() {
   };
   const opened = (done: true | undefined) => { if (done && !closed.current) router.dismissTo('/terminal'); };
 
-  const addFolder = (wanted: string) => {
+  const addFolder = (wanted: string, newWorktree = false) => {
     if (closed.current || madeRef.current !== null) return;
     if (wanted === '') {
       setFolderError('Give a folder on the Host.');
       return;
     }
     setFolderError(undefined);
+    if (windowMode && !newWorktree) {
+      void send(async ({ host, step, refuse, unsure }) => {
+        const intent = intentFor(sent.current?.intent ?? null, wanted);
+        sent.current = { intent, name: wanted };
+        const done = await newWindowIn(host, topicId as TopicId, wanted, intent.request, () => step('sending'));
+        if (intentAfter(intent, done) === null) sent.current = null;
+        if (done.kind === 'failed') {
+          say(`${host.displayName} opened no Window: ${done.error}`);
+          return refuse(done.error);
+        }
+        if (done.kind === 'unknown') {
+          say(`${host.displayName} did not confirm a Window: ${done.message}`);
+          return unsure(done.message);
+        }
+        say(`${host.displayName} opened a Window in ${wanted}`);
+        return true as const;
+      }).then(opened);
+      return;
+    }
     void send(async ({ host, step, refuse, unsure }) => {
-      const intent = intentFor(sent.current?.intent ?? null, wanted);
+      const intent = intentFor(sent.current?.intent ?? null, newWorktree ? `${wanted}\0new-worktree` : wanted);
       const choices = folders.data ?? [];
       if (sent.current?.intent !== intent) {
         // The Session's name in the Topic, as the Listing the Host Server pushes has it, so a second send finds it.
-        const name = freeSessionName(wanted, choices, await pushedListing(host), topicId as TopicId);
+        const name = newWorktree ? '' : freeSessionName(wanted, choices, await pushedListing(host), topicId as TopicId);
         sent.current = { intent, name };
       }
       const { name } = sent.current!;
@@ -113,7 +146,7 @@ export default function TopicAddSessionScreen() {
         host,
         topicId as TopicId,
         { directory: wanted, worktree: row?.worktree ?? null, name: row?.name },
-        { chosenName: name },
+        newWorktree ? { newWorktree } : { chosenName: name },
         intent.request,
         () => step('sending'),
       );
@@ -158,7 +191,7 @@ export default function TopicAddSessionScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'Add a Session', gestureEnabled: write.kind !== 'running' }} />
+      <Stack.Screen options={{ title: windowMode ? 'New Window in…' : 'Add a Session', gestureEnabled: write.kind !== 'running' }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={cancel}>
           {created === '1' && made === null ? 'Add later' : 'Cancel'}
@@ -170,7 +203,7 @@ export default function TopicAddSessionScreen() {
           tintColor={palette.controlAccent}
           disabled={locked || (made === null && selectedFolder === null && query.trim() === '')}
           onPress={create}>
-          {made === null ? 'Create and open' : 'Retry Attach'}
+          {made === null ? windowMode ? 'Open Window' : 'Create and open' : 'Retry Attach'}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
@@ -184,12 +217,12 @@ export default function TopicAddSessionScreen() {
           ]}>
           <HostWriteRow
             write={write}
-            words={{ host: hostName, sending: `Creating a Session in ${seed?.label ?? 'the Topic'}`,
-              attaching: made === null ? undefined : `Opening ${made}`, mayHaveHappened: 'The Session may exist.' }}
+            words={{ host: hostName, sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
+              attaching: made === null ? undefined : `Opening ${made}`, mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.' }}
             palette={palette}
             onRetry={create}
             retryLabel={made === null ? 'Retry' : 'Retry Attach'}
-            onCheck={checkMade}
+            onCheck={windowMode ? create : checkMade}
           />
           {created === '1' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
             <Text>{seed ? `${seed.label} was created.` : 'The Topic was created.'}</Text>
@@ -220,19 +253,30 @@ export default function TopicAddSessionScreen() {
             key={section.id}
             header={<SectionHeader palette={palette}>{section.title}</SectionHeader>}
             modifiers={[listRowBackground(palette.rowSurface)]}>
-            {section.choices.map((choice, index) => <Button
+            {section.choices.map((choice, index) => {
+              const count = 'windows' in choice ? windowCount(choice) : null;
+              const row = <Button
               key={`${choice.directory}:${index}`}
               onPress={() => choose(choice.directory)}
               modifiers={[disabled(!choosing), accessibilityLabel(`Select folder ${choice.directory}`)]}>
               <VStack alignment="leading" spacing={3}>
                 <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{selectedFolder === choice.directory ? `✓ ${choice.label}` : choice.label}</Text>
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{choice.directory}</Text>
+                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
                 {choice.worktree?.branch != null && <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
                 {choice.alsoIn.length > 0 && <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>
                   {`Also in ${choice.alsoIn.map((topic) => topic.label).join(', ')}`}
                 </Text>}
               </VStack>
-            </Button>)}
+            </Button>;
+              // A long press on a checkout offers a new Worktree from it, as Add a Session's New Worktree does.
+              return windowMode && choice.worktree !== null ? <ContextMenu key={`${choice.directory}:${index}`}>
+                <ContextMenu.Items>
+                  <Button label="New Worktree…" systemImage="plus" onPress={() => addFolder(choice.directory, true)}
+                    modifiers={[accessibilityLabel('New Worktree…')]} />
+                </ContextMenu.Items>
+                <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
+              </ContextMenu> : row;
+            })}
           </Section>)}
           {query.trim() !== '' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
             <Button label={`Use ${query.trim()}`} onPress={() => choose(query.trim())} modifiers={[disabled(!choosing)]} />

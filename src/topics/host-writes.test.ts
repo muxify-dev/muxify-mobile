@@ -11,6 +11,7 @@ import {
   changeTopic,
   createTopic,
   newSession,
+  newWindowIn,
   pushedListing,
   pushedTopic,
   wakeBoardSession,
@@ -99,6 +100,16 @@ describe('the writes of the sheets', () => {
 
     expect(mockExecs).toEqual(['printf %s "$HOME"']);
     expect(sent().command).toEqual({ add_session: { directory: '/Users/me/notes', working_copy: { directory: {} } } });
+  });
+
+  it('New Window in… sends `new_window` with the folder, on the Topic, and makes `~` the Host’s home', async () => {
+    await expect(newWindowIn(HOST, TOPIC, '/work/api', newRequestId())).resolves.toEqual({ kind: 'changed' });
+    expect(sent()).toEqual({ command: { new_window: { directory: '/work/api' } }, target: { topic: { id: 't1' } } });
+
+    mockServer = fakeHostServer();
+    await newWindowIn(HOST, TOPIC, '~', newRequestId());
+    expect(mockExecs).toEqual(['printf %s "$HOME"']);
+    expect(sent().command).toEqual({ new_window: { directory: '/Users/me' } });
   });
 
   it('a Go to pick sends `new_session` with no Topic', async () => {

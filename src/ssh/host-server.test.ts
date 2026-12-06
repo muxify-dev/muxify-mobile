@@ -221,9 +221,9 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toEqual({
         id: 0,
         kind: 'hello',
-        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans'] },
+        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows'] },
       });
-      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans']).toEqual([...PHONE_CAPABILITIES]);
+      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows']).toEqual([...PHONE_CAPABILITIES]);
     });
 
     it.each([
@@ -241,6 +241,7 @@ describe('the Host Server link', () => {
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol,
         ...(hello.includes('"go-to"') ? { goTo: true } : {}),
         ...(hello.includes('"conversation"') ? { conversation: true } : {}),
+        ...(hello.includes('"topic-windows"') ? { topicWindows: true } : {}),
       });
       expect(logged).toEqual([`live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);
     });
@@ -252,6 +253,17 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['conversation']) } });
       expect(server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 2, goTo: true, conversation: true });
       expect(logged).toEqual(['live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol 2, conversation']);
+    });
+
+    it('is live with topicWindows only when the Host’s hello declares `topic-windows`, and the phone declares it', async () => {
+      const declared = setup();
+      await declared.answer(withBoard(line(PHONE, 2)).replace('"capabilities":[', '"capabilities":["topic-windows",'));
+      expect(declared.channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['topic-windows']) } });
+      expect(declared.server.state()).toMatchObject({ kind: 'live', topicWindows: true });
+
+      const undeclared = setup();
+      await undeclared.answer(withBoard(line(PHONE, 2)));
+      expect(undeclared.server.state()).not.toHaveProperty('topicWindows');
     });
 
     it('declares approvals, which the pinned Approval hello of the phone carries, so the Host sends Approvals and takes answers', async () => {
