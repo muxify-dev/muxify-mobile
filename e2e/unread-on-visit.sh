@@ -125,7 +125,8 @@ for title in Ship Dock; do
   muxify topic mark-unread --topic "$id" --json >/dev/null || exit 1
   [ "$title" = Dock ] || muxify topic mark-read --topic-only --topic "$id" --json >/dev/null || exit 1
 done
-[ "$(mac_mark Ship)" = done ] && [ "$(agent_mark Dock)" = done ] && [ "$(mac_mark Dock)" = unread ] \
+# Right after the seed, the Mac can still read no marks: wait until it has them.
+until_true '[ "$(mac_mark Ship)" = done ] && [ "$(agent_mark Dock)" = done ] && [ "$(mac_mark Dock)" = unread ]' \
   || fail "the Mac has Ship $(mac_mark Ship), Dock $(mac_mark Dock) with its Agent $(agent_mark Dock)"
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
