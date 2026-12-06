@@ -76,7 +76,9 @@ above it: `// escape date:`, `bug:`, `found:` (full-run, review or user),
 e2e or live) and `state:` (open or fixed). While the bug is open, a Jest test
 is `it.failing(`, an expected failure and never a skip, so the fix must also
 set the record to fixed. An e2e suite takes `# escape` lines anywhere in its
-file, and gets XFAIL while open. A fixed record stays. `pnpm escapes` lists
+file. An open one also has `# escape fails:`, text of the `FAIL:` line that the
+bug gives: the suite gets XFAIL only when it fails with that line, and FAIL when
+it fails at another step. A fixed record stays. `pnpm escapes` lists
 them by layer, and `pnpm lint` checks them (`e2e/escapes.py`).
 
 **A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state

@@ -6,7 +6,8 @@
 #   FLAKY  it failed, then passed when it ran again: a timing or state bug to
 #          fix, not noise. It fails the run, unless a known-flake record at
 #          the suite excuses it (e2e/known_flakes.py).
-#   FAIL   it failed in every try, or it passed with an open escape record
+#   FAIL   it failed in every try, or it passed with an open escape record,
+#          or failed at another step than the record says
 #   XFAIL  it failed as its open escape record says (e2e/escapes.py): the
 #          bug it reproduces is not fixed yet. The run does not fail on it.
 #
@@ -182,8 +183,12 @@ for suite in "${selected[@]}"; do
     if attempt "$suite" "$RUN_DIR/$name.log"; then
       verdict=FAIL
       echo "$suite passes, but its escape record at $(field "$escape" where) is open: when the bug is fixed, set its state to fixed"
-    else
+    elif python3 -I "$HERE/escapes.py" expected "$suite" "$RUN_DIR/$name.log"; then
       verdict=XFAIL
+    else
+      keep_evidence "$RUN_DIR/$name.failure"
+      verdict=FAIL
+      echo "$suite fails, but not with the FAIL: line that its escape record at $(field "$escape" where) expects: \"$(field "$escape" fails)\""
     fi
   else
     if attempt "$suite" "$RUN_DIR/$name.log"; then

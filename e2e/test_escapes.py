@@ -60,12 +60,29 @@ class EscapesTest(unittest.TestCase):
 
     def test_an_e2e_suite_has_an_open_record_anywhere_in_its_file(self):
         record = OPEN.replace('  //', '#').replace('found: user', 'found: full-run').replace('layer: unit', 'layer: e2e')
+        record += '# escape fails: the closed Tab still shows\n'
         root = self.tree({'e2e/tabs.sh': '#!/bin/bash\n' + record + 'set -u\n', 'e2e/other.sh': '#!/bin/bash\n'})
         self.assertEqual(escapes.problems(root), [])
         self.assertEqual(escapes.open_record(root, 'tabs')['where'], 'e2e/tabs.sh:2')
         self.assertIsNone(escapes.open_record(root, 'other'))
         fixed = self.tree({'e2e/tabs.sh': record.replace('state: open', 'state: fixed')})
         self.assertIsNone(escapes.open_record(fixed, 'tabs'))
+
+    def test_an_open_e2e_record_needs_the_text_of_its_failure(self):
+        record = OPEN.replace('  //', '#').replace('found: user', 'found: full-run').replace('layer: unit', 'layer: e2e')
+        root = self.tree({'e2e/tabs.sh': record})
+        self.assertEqual(escapes.problems(root), ['The escape record at e2e/tabs.sh:1: it is open, so it needs `fails`: '
+                                                  'text of the FAIL: line that the bug gives.'])
+        self.assertEqual(escapes.problems(self.tree({'e2e/tabs.sh': record.replace('state: open', 'state: fixed')})), [])
+
+    def test_only_the_failure_that_the_record_names_is_expected(self):
+        record = OPEN.replace('  //', '#').replace('found: user', 'found: full-run').replace('layer: unit', 'layer: e2e')
+        root = self.tree({'e2e/tabs.sh': record + '# escape fails: the closed Tab still shows\n'})
+        self.assertEqual(escapes.problems(root), [])
+        found = escapes.open_record(root, 'tabs')
+        self.assertTrue(escapes.expected(found, '[  3s] == 2  close\n[ 25s] FAIL: the closed Tab still shows on the Sheet\n'))
+        self.assertFalse(escapes.expected(found, '[ 25s] FAIL: could not open the Title Sheet\n'))
+        self.assertFalse(escapes.expected(found, '[ 25s] note: the closed Tab still shows\n'))
 
     def test_the_report_groups_by_layer(self):
         root = self.tree({'src/a.test.ts': OPEN + "it.failing('x', () => {});\n",

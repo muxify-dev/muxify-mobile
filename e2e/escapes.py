@@ -3,6 +3,8 @@
     python3 -I e2e/escapes.py                 the lint of every record, which `pnpm lint` runs
     python3 -I e2e/escapes.py report          every record, by the layer that should have caught it
     python3 -I e2e/escapes.py open <check>    the open record of an e2e check (e2e/run.sh asks), if any
+    python3 -I e2e/escapes.py expected <check> <log>
+                                              holds when the log failed as the check's open record says
 
 An escape is a bug that a full run, a review or a user found after its change merged. Its record says which layer
 should have caught it, so the report shows which layer to make better. The fields, each required:
@@ -19,11 +21,14 @@ the field above:
 - At a Jest test: `// escape <field>: <value>` lines just above its `it(` or `test(`. An open record is on an
   expected failure, `it.failing(` or `test.failing(`, never a skip: a skip hides the test, and an expected failure
   fails when the test starts to pass, so the fix must also set the state to fixed and drop `.failing`.
-- At an e2e check: `# escape <field>: <value>` lines (`//` in a .ts) anywhere in its file. e2e/run.sh gives a check
-  with an open record the verdict XFAIL when it fails, and FAIL when it passes.
+- At an e2e check: `# escape <field>: <value>` lines (`//` in a .ts) anywhere in its file. An open one also has
+  `fails`: text of the `FAIL:` line that the bug gives. e2e/run.sh gives the check the verdict XFAIL when a `FAIL:`
+  line of its log has that text, and FAIL when it passes or fails at another step: a check that breaks before it
+  reaches the bug does not reproduce it.
 
 A fixed record stays, as the history of that layer's holes. The lint fails a record with a missing or bad field, an
-open Jest record that is not on `.failing`, a fixed one that is, and a `.failing` test with no open record.
+open Jest record that is not on `.failing`, a fixed one that is, a `.failing` test with no open record, and an
+open e2e record with no `fails`.
 """
 
 import datetime
@@ -47,7 +52,7 @@ E2E = ('e2e/*.sh', 'e2e/*.ad')
 
 def problems_of(fields):
     out = ['it has no %s' % name for name in FIELDS if not fields.get(name)]
-    out += ['%s is not a field' % name for name in fields if name not in FIELDS + ('where', 'test', 'line')]
+    out += ['%s is not a field' % name for name in fields if name not in FIELDS + ('fails', 'where', 'test', 'line')]
     for name, allowed in (('found', FOUND), ('layer', LAYERS), ('state', STATES)):
         if fields.get(name) and fields[name] not in allowed:
             out.append('its %s is %r, not one of %s' % (name, fields[name], ', '.join(allowed)))
@@ -114,7 +119,10 @@ def records(root=ROOT):
                              'the test pass']))
     for path in files(root, E2E):
         for record in blocks(path, root)[0]:
-            out.append((record, problems_of(record)))
+            found = problems_of(record)
+            if record.get('state') == 'open' and not record.get('fails'):
+                found.append('it is open, so it needs `fails`: text of the FAIL: line that the bug gives')
+            out.append((record, found))
     return out
 
 
@@ -133,6 +141,12 @@ def open_record(root, check):
                 if record.get('state') == 'open' and not problems_of(record):
                     return record
     return None
+
+
+def expected(record, log):
+    """Whether a `FAIL:` line of the log has the record's `fails` text: the check failed at its bug."""
+    return bool(record.get('fails')) and any(line.startswith('FAIL:') and record['fails'] in line
+               for line in (text.split('] ', 1)[-1] for text in log.splitlines()))
 
 
 def report(root=ROOT):
@@ -159,6 +173,9 @@ def main(argv):
             return 1
         print(json.dumps(record))
         return 0
+    if argv[:1] == ['expected'] and len(argv) == 3:
+        record = open_record(ROOT, argv[1])
+        return 0 if record is not None and expected(record, pathlib.Path(argv[2]).read_text(errors='replace')) else 1
     if argv:
         print(__doc__.split('\n\n')[1], file=sys.stderr)
         return 2
