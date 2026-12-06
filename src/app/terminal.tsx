@@ -94,6 +94,7 @@ import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickAc
 import { runQuickAction } from '@/keyboard/run-quick-action';
 import { requestGoTo } from '@/keyboard/go-to-request';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
+import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
 import type { Attach, Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
@@ -2497,24 +2498,6 @@ const PANE_ACTIONS: SheetAction[] = [
 ];
 
 const NOTHING_PAINTED: ReadonlySet<string> = new Set();
-
-/**
- * Asks before a paste that the program in the Pane will run line by line.
- * See `paste` on the Attach.
- */
-function confirmRunLines(): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      'Paste more than one line?',
-      'The program in this Pane did not ask for bracketed paste. It can run each line as the line arrives.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Paste', style: 'destructive', onPress: () => resolve(true) },
-      ],
-      { onDismiss: () => resolve(false) },
-    );
-  });
-}
 
 interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number; shown: boolean }
 
