@@ -814,8 +814,10 @@ button glows. A finger that moves 20 points before then is a drag. On the
 Terminal Screen a sideways drag is the Pane Swipe, as on a Pane that is not
 the active one. A tap on the button does nothing. The square takes every
 touch that lands in it, so a page does not scroll from there. The Grip is off
-while a Selection is open, while a sheet is open, and while keys cannot reach
-the active Pane (see Typing).
+while a Selection is open and while a sheet is open. It stays on while keys
+cannot reach the active Pane (see Typing), as after a lost link or a failed
+move, over the dimmed content: its Go to, Edge Drawer and Options are the
+way out, and a Grip action that needs the keys is dimmed.
 
 VoiceOver reads it as "Grip actions". Its activate opens the Edge Drawer at
 once, and the drawer stays open. Each other Grip action that the screen can

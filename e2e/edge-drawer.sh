@@ -25,6 +25,8 @@
 #      Screen on that Window
 #  10  the Web View has the Grip too: Go to runs there, and its Cancel goes
 #      back to the Web View
+#  11  after a lost link, with keys that cannot reach the Pane, a hold on the
+#      Grip still opens the Fan
 #
 # Jest proves which row the drawer marks as on screen: the Tab on the Web
 # View, and the active Pane or the Window on the Terminal Screen
@@ -300,7 +302,7 @@ settings["gripActions"] = ["go-to", "compose", "options"]
 json.dump(settings, open(path, "w"))
 PY
 
-echo "1/10  a hold on the Grip opens the Fan, and a lift there runs nothing"
+echo "1/11  a hold on the Grip opens the Fan, and a lift there runs nothing"
 attach
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
@@ -313,7 +315,7 @@ drawer_open && fail "the lift on the Grip left the drawer open"
 expect_now "0.0" "a lift on the Grip"
 echo "      the Fan opened, nothing ran, and still on Pane 0"
 
-echo "2/10  a slide up to Destinations opens the drawer where it lit, and a lift in the Lift Lane picks nothing"
+echo "2/11  a slide up to Destinations opens the drawer where it lit, and a lift in the Lift Lane picks nothing"
 ROWS=$(rows_said)
 slide_up
 wait_until 5 "the drawer's rows in the app's log" rows_over "$ROWS" || fail "the slide did not open the drawer"
@@ -327,7 +329,7 @@ agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1 || fa
 expect_now "0.0" "a lift in the Lift Lane"
 echo "      the drawer opened at $AX,$AY, closed at the lift, and picked nothing"
 
-echo "3/10  a slide to Go to runs it, goes to the Host Screen, and Cancel goes back"
+echo "3/11  a slide to Go to runs it, goes to the Host Screen, and Cancel goes back"
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to"
@@ -339,7 +341,7 @@ echo "      the Host Screen, and Cancel went back to the Terminal Screen"
 attach
 read -r GX GY <<<"$(grip_centre)"
 
-echo "4/10  a slide to Options runs it, and opens the Options sheet"
+echo "4/11  a slide to Options runs it, and opens the Options sheet"
 RAN=$(said "the Fan ran options")
 slide_to_slot 180
 said_more "the Fan ran options" "$RAN" || fail "the lift on the Options slot ran no Options"
@@ -349,7 +351,7 @@ agent-device press 'role=button label="Close Options"' >/dev/null 2>&1
 agent-device wait absent 'label="Close Options"' 10000 >/dev/null 2>&1 || fail "the Options sheet did not close"
 echo "      the Options sheet opened and closed"
 
-echo "5/10  a slide up to Destinations and on to a Pane row goes to that Pane"
+echo "5/11  a slide up to Destinations and on to a Pane row goes to that Pane"
 BLANK=$(no_windows)
 slide_to "Pane 1 bash" "a Pane"
 expect_now "0.1" "a slide onto Pane 1"
@@ -357,7 +359,7 @@ drawer_open && fail "the drawer stayed open after the pick"
 [ "$(no_windows)" = "$BLANK" ] || fail "after the pick, the app's log says the Topology has no Windows"
 echo "      on Pane 1, the drawer closed, and the Topology kept its Windows"
 
-echo "6/10  a quick drag that starts on the Grip is still a Pane Swipe"
+echo "6/11  a quick drag that starts on the Grip is still a Pane Swipe"
 FANS=$(said "the Fan opened")
 # A swipe while the screen still moves after the pick can be lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -371,13 +373,13 @@ echo "      the drag went to the next Pane, and no Fan or drawer opened"
 on_host "tmux kill-pane -t '$SESSION:0.1'"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 1 ] || fail "Window 0 kept its two Panes"
 
-echo "7/10  a slide onto a Window row goes to that Window"
+echo "7/11  a slide onto a Window row goes to that Window"
 extra_windows 1
 slide_to "Window 1 logs" "a Window"
 expect_now "1.0" "a slide onto Window 1"
 echo "      on Window 1"
 
-echo "8/10  a Tab of another Window: its Window first, then the Web View"
+echo "8/11  a Tab of another Window: its Window first, then the Web View"
 slide_to "Window 0 bash" "back to Window 0"
 expect_now "0.0" "back to Window 0"
 extra_windows 2
@@ -386,7 +388,7 @@ agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab d
 expect_now "1.0" "a Tab of Window 1"
 echo "      Window 1, then the Tab in the Web View"
 
-echo "9/10  on the Web View, a slide onto a Window goes back to the Terminal Screen"
+echo "9/11  on the Web View, a slide onto a Window goes back to the Terminal Screen"
 extra_windows 1
 slide_to "Window 0 bash" "on the Web View"
 agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
@@ -394,7 +396,7 @@ agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 
 expect_now "0.0" "a Window pick on the Web View"
 echo "      the Terminal Screen, on Window 0"
 
-echo "10/10  the Web View has the Grip too: Go to runs there"
+echo "10/11  the Web View has the Grip too: Go to runs there"
 extra_windows 2
 slide_to "Tab $TAB_URL" "the Tab for the last check"
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab did not open the Web View for the last check"
@@ -405,6 +407,30 @@ agent-device wait 'label="Host Options"' 10000 >/dev/null 2>&1 || fail "Go to on
 cancel_go_to
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "Cancel of Go to did not go back to the Web View"
 echo "      Go to from the Web View reached the Host Screen, and Cancel went back to the page"
+
+# escape date: 2026-12-06
+# escape bug: after a failed move or a lost link, a hold on the Grip does nothing for every Grip action
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+echo "11/11  after a lost link, a hold on the Grip still opens the Fan"
+# Check 10 left the page on screen. The Session opens on it again after a relaunch, so the Grip goes back.
+extra_windows 1
+slide_to "Window 0 bash" "back to the Terminal Screen"
+agent-device wait 'role="text-view" editable=true' 10000 >/dev/null 2>&1 \
+  || fail "a Window pick on the Web View did not go back to the Terminal Screen"
+# The sandbox's sshd and its connections stop, so the link cannot come back: Typing stops.
+stops() { grep -rhF '"text":"phase disconnected: ' "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
+stopped_over() { [ "$(stops)" -gt "$1" ]; }
+STOPS=$(stops)
+SSHD=$(cat "$MUXIFY_E2E_ROOT/sshd.pid")
+pkill -P "$SSHD"
+kill "$SSHD"
+wait_until 20 "the Attach to stop on the lost link" stopped_over "$STOPS" || fail "the Attach did not stop when the sshd stopped"
+OPENED=$(said "the Fan opened")
+agent-device longpress 'role=button label="Grip actions"' 900 >/dev/null 2>&1
+said_more "the Fan opened" "$OPENED" || fail "after the lost link, the hold on the Grip did not open the Fan"
+echo "      the Fan opened with the link lost"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"
