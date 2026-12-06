@@ -26,8 +26,6 @@ terminal_up() {
   return 1
 }
 wait_until 30 "the Terminal Screen after the link" terminal_up
-ad back --settle
-ad wait 'label="Host Options"' 8000
-ad back --settle
-ad wait 'label="Host Dev Host"' 8000
-echo 'Cold direct entry returns through Host Screen to Hosts.'
+# Back to the Host Screen and then Home is proved by
+# src/navigation/direct-terminal-journey.test.tsx.
+echo 'Cold direct entry opens the Terminal Screen past the iOS alert.'
