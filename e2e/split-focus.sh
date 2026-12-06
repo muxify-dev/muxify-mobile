@@ -30,6 +30,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SESSION=0
 WINDOW="$SESSION:0"
@@ -70,6 +72,12 @@ press_at() {
 }
 
 keyboard_up() { [ -n "$(frame_of return)" ]; }
+keyboard_down() { ! keyboard_up; }
+# The Pane holds the prompt and nothing else.
+bare_prompt() { [ "$(pane_text "$1" | grep -v '^$')" = '$' ]; }
+pane_has() { pane_text "$1" | grep -q "$2"; }
+new_pane_active() { [ "$(active_pane)" != "$OLD" ]; }
+active_is() { [ "$(active_pane)" = "$1" ]; }
 
 attach() {
   agent-device close >/dev/null 2>&1
@@ -85,13 +93,16 @@ attach() {
 echo "0/3  a Session with one Window and one Pane at a prompt, the keyboard up"
 on_host "tmux kill-window -a -t '$WINDOW' 2>/dev/null; tmux kill-pane -a -t '$WINDOW' 2>/dev/null; true"
 on_host "tmux send-keys -t '$WINDOW' C-c; tmux send-keys -t '$WINDOW' 'clear' Enter"
-sleep 1
 OLD=$(active_pane)
+# Step 2 reads the old Pane for the marker's keys, so the old text must go first.
+wait_until 5 "a bare prompt in the Pane" bare_prompt "$OLD" || fail "the Pane did not clear: $(pane_text "$OLD" | tail -3)"
 attach
 for _ in 1 2 3; do
   keyboard_up && break
+  # The React Native warning toast covers the Keyboard button and takes the press.
+  agent-device react-native dismiss-overlay >/dev/null 2>&1
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
-  sleep 3
+  wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
 
@@ -103,15 +114,16 @@ agent-device wait 'label="Split →"' 8000 >/dev/null 2>&1 || fail "no Split →
 agent-device press 'label="Split →"' >/dev/null 2>&1
 # At once, before the new Pane is painted. A key that finds the keyboard gone
 # is lost to the test, not to the app, so the wait is for the keyboard.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  keyboard_up && break
-  sleep 0.3
-done
-keyboard_up || fail "the keyboard did not stay up for the new Pane"
+wait_until 3 "the keyboard for the new Pane" keyboard_up || fail "the keyboard did not stay up for the new Pane"
 press_at "${MARKER:0:1}"
-sleep 3
+wait_until 10 "a new active Pane" new_pane_active || fail "tmux did not make a new active Pane"
 NEW=$(active_pane)
-[ "$NEW" != "$OLD" ] || fail "tmux did not make a new active Pane"
+# The first key reaches the new Pane only after the app has moved to it.
+wait_until 10 "the first key in the new Pane" pane_has "$NEW" "${MARKER:0:1}" \
+  || fail "the key typed before the paint did not reach the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
+# The keyboard drops and rises again when the new Pane's view comes. A key
+# pressed in that gap is lost to the test.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 keyboard_up || fail "the keyboard is not up on the new Pane after it painted"
 echo "     the keyboard is up and $NEW is the active Pane"
 
@@ -119,18 +131,18 @@ echo "2/3  the keys typed meanwhile run in the new Pane and not in the old one"
 press_at "${MARKER:1:1}"
 press_at "${MARKER:2:1}"
 press_at return
-sleep 2
-pane_text "$NEW" | grep -q "$MARKER" || fail "the marker never ran in the new Pane $NEW: $(pane_text "$NEW" | tail -3)"
+wait_until 10 "the marker in the new Pane" pane_has "$NEW" "$MARKER" \
+  || fail "the marker never reached the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
 pane_text "$OLD" | grep -qE "q|z|x" && fail "a key reached the old Pane $OLD: $(pane_text "$OLD" | tail -3)"
 echo "     $MARKER ran in $NEW, and $OLD shows none of its keys"
 
 echo "3/3  with the keyboard down, a Pane swipe leaves it down"
 agent-device press 'label="Keyboard"' >/dev/null 2>&1
-sleep 2
-keyboard_up && fail "the Keyboard button did not dismiss the keyboard"
+wait_until 5 "the keyboard to go down" keyboard_down || fail "the Keyboard button did not dismiss the keyboard"
 agent-device gesture pan 320 400 -220 0 300 >/dev/null 2>&1
-sleep 3
-[ "$(active_pane)" = "$OLD" ] || fail "the swipe did not go to the other Pane"
+wait_until 10 "the old Pane to be active" active_is "$OLD" || fail "the swipe did not go to the other Pane"
+# absence: the keyboard that a Pane swipe must not raise
+sleep 2
 keyboard_up && fail "a Pane swipe raised the keyboard that the user had dismissed"
 echo "     the swipe moved to $OLD and the keyboard stayed down"
 
@@ -141,7 +153,7 @@ xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 MUXIFY_E2E_SLOW_LINK_SECONDS=0 slow_link
 attach
 # The Header takes a press once the push onto the Terminal Screen has ended.
-sleep 1.5
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Options"' >/dev/null 2>&1
 agent-device wait 'label="Split Pane"' 8000 >/dev/null 2>&1 || fail "no Split Pane in Options"
 agent-device press 'label="Split Pane"' >/dev/null 2>&1
