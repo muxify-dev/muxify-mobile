@@ -140,6 +140,14 @@ class FullRunTest(unittest.TestCase):
         self.assertIn('one more run, on the newest master', output)
         self.assertEqual(self.calls().count('ios-sim run iphone -- bash e2e/run.sh'), 2)
 
+    def test_a_copy_of_the_script_outside_the_checkout_runs_the_checkouts_origin(self):
+        copy = self.tmp/'copy.sh'
+        copy.write_text(SCRIPT.read_text())
+        result = subprocess.run(['bash', str(copy)], capture_output=True, text=True,
+                                env={**self.env, 'MUXIFY_FULL_RUN_REPO': str(self.checkout)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('ios-sim run iphone -- bash e2e/run.sh', self.calls())
+
     def test_a_metro_of_another_checkout_stops_the_run(self):
         (self.tmp/'bin/lsof').write_text('#!/bin/bash\n[ "$1" = -a ] && echo n/somewhere/else || echo 4242\n')
         result = self.run_script()

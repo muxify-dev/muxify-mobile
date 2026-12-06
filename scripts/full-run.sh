@@ -17,6 +17,12 @@
 #
 #   bash scripts/full-run.sh
 #
+# A scheduled run starts a copy of this script from origin/master, so a
+# checkout that is behind does not run an old one:
+#
+#   git show origin/master:scripts/full-run.sh >"$copy"
+#   MUXIFY_FULL_RUN_REPO=<checkout> bash "$copy"
+#
 # It needs what a run of e2e/run.sh needs (the verify skill, "Launch"): the
 # Debug app on the iPhone simulator, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
@@ -24,6 +30,8 @@
 # with 75. After a native change on master, it builds the Debug app again
 # before the suites (e2e/native_build.py, scripts/build-app.sh).
 #
+#   MUXIFY_FULL_RUN_REPO  the checkout whose origin it runs (default: the one
+#                         that has this script)
 #   MUXIFY_FULL_RUN_DIR   its lock, worktree and logs
 #                         (default ~/.local/state/muxify-mobile/full-run)
 #   MUXIFY_HOST_CLI_DIR   as in e2e/sandbox.sh; the default is the Host CLI of
@@ -31,7 +39,7 @@
 
 set -uo pipefail
 
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=${MUXIFY_FULL_RUN_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 STATE=${MUXIFY_FULL_RUN_DIR:-$HOME/.local/state/muxify-mobile/full-run}
 TREE=$STATE/worktree
 TITLE='Full verify failed on master'
