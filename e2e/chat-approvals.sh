@@ -456,13 +456,7 @@ done
 has chat-status || fail "the flings pushed the Status row off the screen"
 shot approval-plan-long-end
 echo "ok: $flings flings in the box showed the plan's last step, and the chat list stayed in place"
-# With the long plan on screen, XCUI's search for a node by id ran past the runner's 30 s watchdog ("main thread
-# execution timed out") and the tap never came. The tap goes to where the last snapshot has the option: the flings
-# above prove that the chat list, and so the card, stays in place.
-has approval-option-terminal || fail "the long plan's card has no Approve in Terminal"
-read -r ox oy ow oh <<<"$(rect_of approval-option-terminal)"
-agent-device press $(( ox + ow / 2 )) $(( oy + oh / 2 )) "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/press.log" 2>&1 \
-  || { cat "$MUXIFY_E2E_ROOT/press.log"; fail "could not tap Approve in Terminal"; }
+press approval-option-terminal
 hook_ends long 5 || fail "the hook did not end after Approve in Terminal"
 [ -z "$(hook_out long)" ] || fail "Approve in Terminal made the decision '$(hook_out long)'"
 poll '! has chat-view' 3 >/dev/null || fail "Approve in Terminal did not show the Terminal View"
