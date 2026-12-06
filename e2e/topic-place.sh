@@ -43,6 +43,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -82,13 +84,19 @@ tabs() {
   done
 }
 
+# A press during a push or a pop can be lost, so the screen stands still
+# first, and a lost press is pressed again.
 open_title_sheet() {
-  # A press within about a second of a push or a pop can be lost.
-  sleep 1.5
-  agent-device press "id=\"$1\"" >/dev/null 2>&1
-  agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened from $1"
-  # A press on a sheet that still moves lands nowhere.
-  sleep 1
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press "id=\"$1\"" >/dev/null 2>&1
+    if agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1; then
+      # A press on a sheet that still moves lands nowhere.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
+  done
+  fail "the Title Sheet never opened from $1"
 }
 
 # Opens a Topic card on the Host Screen and waits for its Session.
@@ -109,7 +117,9 @@ page_on_top() {
 # manual, so that is unset again.
 MAC_SIZE=123x41
 window_now() { on_host "tmux display-message -p -t '$TOPIC_SESSION' '#{window_index}'"; }
+in_window() { [ "$(window_now)" = "$1" ]; }
 window_size() { on_host "tmux display-message -p -t '$TOPIC_SESSION:$1' '#{window_width}x#{window_height}'"; }
+phone_sized() { [ "$(window_size "$1")" != "$MAC_SIZE" ]; }
 mac_sized() {
   for window in 0 1; do
     on_host "tmux resize-window -t '$TOPIC_SESSION:$window' -x 123 -y 41 && tmux set-option -w -t '$TOPIC_SESSION:$window' -u window-size" \
@@ -120,18 +130,21 @@ mac_sized() {
 # The phone's Clients on the Session. A Listener, such as the Host Server's,
 # asks for ignore-size and is no one's Client, as tmux-client.ts counts them.
 clients() { on_host "tmux list-clients -t '$TOPIC_SESSION' -F '#{client_flags}'" | grep -vc ignore-size; }
+one_client() { [ "$(clients)" = 1 ]; }
 
 # The page is on top of a fresh Attach of the Topic, and no Terminal Screen has
 # been under it: one Client, Window 0, and Window 0 at the size it had.
 fresh_page() {
   page_on_top "$1"
   agent-device is exists 'id="pane-command"' >/dev/null 2>&1 && fail "a Terminal Screen is on screen under the page"
-  for _ in $(seq 20); do [ "$(clients)" = 1 ] && break; sleep 0.5; done
-  [ "$(clients)" = 1 ] || fail "the Topic's Session has $(clients) Clients, not 1, with the page on top"
-  # The Attach restores the Place after it attaches; give it a moment.
+  wait_until 10 "one Client on the Topic's Session" one_client \
+    || fail "the Topic's Session has $(clients) Clients, not 1, with the page on top"
+  # The Attach restores the Place after it attaches.
+  wait_until 10 "Window 0 of the Place" in_window 0 \
+    || fail "the Topic is in Window $(window_now), not in Window 0 of its Place"
+  # absence: no Terminal Screen under the page sizes the Window once the Attach is up
   sleep 3
   page_first "the app's log says the phone showed a Terminal Screen or sized the Window with only the page on top"
-  [ "$(window_now)" = 0 ] || fail "the Topic is in Window $(window_now), not in Window 0 of its Place"
   [ "$(window_size 0)" = "$MAC_SIZE" ] || fail "Window 0 is $(window_size 0): the phone sized it with only the page on top"
   [ "$(relayed)" -gt "$RELAYED_BEFORE" ] || fail "no Connection went through the slow relay"
 }
@@ -141,9 +154,14 @@ back_to_host() {
   for _ in 1 2; do
     agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
     agent-device press 'id="BackButton"' >/dev/null 2>&1
-    sleep 1
+    # A second press too soon lands on the Host Screen and goes on to Home.
+    if agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1; then
+      # The next press on the Host Screen is lost while the pop still moves.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
   done
-  agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back did not reach the Host Screen"
+  fail "Back did not reach the Host Screen"
 }
 
 echo "0/8  two Topics, the first with two Windows, and a page at this Mac's Tailscale address"
@@ -155,8 +173,8 @@ mkdir -p "$ROOT/www"
 printf '<!doctype html><title>%s</title><h1>%s</h1>\n' "$PAGE_TITLE" "$MARKER" >"$ROOT/www/index.html"
 python3 -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >/dev/null 2>&1 &
 SERVER=$!
-for _ in $(seq 50); do curl -s -o /dev/null "$URL" && break; sleep 0.1; done
-curl -s -o /dev/null "$URL" || fail "the page is not up at the Tailscale address"
+wait_until 5 "the page at the Tailscale address" curl -s -o /dev/null "$URL" \
+  || fail "the page is not up at the Tailscale address"
 
 python3 - "$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
@@ -195,7 +213,8 @@ echo "2/8  the Web View's title reaches the Topics list"
 open_title_sheet web-view-title
 agent-device press 'label="Topics"' >/dev/null 2>&1
 agent-device wait "label=\"Topic $OTHER\"" 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Topics"
-sleep 1
+# A press on a list that still changes lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "label=\"Topic $OTHER\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic pick did not go to the Terminal Screen"
 agent-device is text 'id="topic-title"' "$OTHER" >/dev/null 2>&1 || fail "the Topic pick did not open $OTHER"
@@ -207,9 +226,8 @@ on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 back_to_host
 open_topic "$TOPIC"
 page_on_top "the reopened Topic did not show its page"
-sleep 1
-WINDOW=$(on_host "tmux display-message -p -t '$TOPIC_SESSION' '#{window_index}'")
-[ "$WINDOW" = 0 ] || fail "the reopened Topic is in Window $WINDOW, not in Window 0 where the phone left it"
+wait_until 10 "Window 0 of the Place" in_window 0 \
+  || fail "the reopened Topic is in Window $(window_now), not in Window 0 where the phone left it"
 echo "     the page, and Window 0 under it"
 
 echo "4/8  Back from the page goes to the Host Screen, and $TOPIC opens on its page again"
@@ -262,18 +280,20 @@ echo "7/8  a Window picked from the page goes to the terminal, which sizes the W
 open_title_sheet web-view-title
 agent-device press 'label="Windows"' >/dev/null 2>&1
 agent-device wait 'label="second"' 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Windows"
-sleep 1
+# A press on a list that still changes lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="second"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Window pick"
-sleep 2
-[ "$(window_size 1)" != "$MAC_SIZE" ] || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
+wait_until 10 "the terminal to size Window 1" phone_sized 1 \
+  || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
 back_to_host
 open_topic "$TOPIC"
+# The Window is already the picked one, so only time shows that no restore moves it.
+# absence: the forgotten page over the terminal, and a move off Window 1
 sleep 3
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened its page again after a Window pick"
-WINDOW=$(on_host "tmux display-message -p -t '$TOPIC_SESSION' '#{window_index}'")
-[ "$WINDOW" = 1 ] || fail "the reopened Topic is in Window $WINDOW, not in Window 1 that was picked"
+in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
 echo "8/8  a Tab the Host lists no more leaves the Topic on its Pane"
@@ -284,7 +304,9 @@ page_on_top "the Web View did not show the page again"
 tabs ""
 back_to_host
 open_topic "$TOPIC"
+agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "$TOPIC did not attach on its Pane"
 # The restore reads the Window's Tabs once; the Web View would be up by now.
+# absence: the Web View of a Tab the Host lists no more
 sleep 4
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View opened a Tab the Host lists no more"
 agent-device is text 'id="topic-title"' "$TOPIC" >/dev/null 2>&1 || fail "the Terminal Screen is not on $TOPIC"
