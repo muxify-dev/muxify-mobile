@@ -241,6 +241,9 @@ toggle_keyboard() {
   # an attach does nothing at all, and one swallowed press here leaves every
   # later step off by one.
   for _ in 1 2 3; do
+    # A press while the screen is laid out again (after the alternate screen
+    # ends, or an attach) does nothing, so each press waits for a still screen.
+    agent-device wait stable 500 8000 >/dev/null 2>&1
     agent-device press 'label="Keyboard"' >/dev/null 2>&1
     if wait_until 8 "the keyboard to move" keyboard_moved "$before" 2>/dev/null; then
       agent-device wait stable 500 8000 >/dev/null 2>&1
