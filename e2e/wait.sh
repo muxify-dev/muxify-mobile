@@ -3,7 +3,12 @@
 # A suite waits for what it asserts, never for a fixed time. Source this file:
 #
 #   . "$(dirname "$0")/wait.sh"
-#   wait_until 10 "the Window is 0 1" [ "$(window_now)" = "0 1" ]
+#   window_is() { [ "$(window_now)" = "$1" ]; }
+#   wait_until 10 "the Window is 0 1" window_is "0 1"
+#
+# The command must read the state itself. In `wait_until 10 "…" [ "$(window_now)" = "0 1" ]`
+# the shell runs window_now once, before the wait, so every try compares that
+# first value. e2e/check-sleeps.sh fails on that shape.
 #
 # wait_until runs the command every 0.2 s until it succeeds, for up to
 # <seconds> × MUXIFY_E2E_TIME_SCALE. On a timeout it prints what it waited for

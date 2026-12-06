@@ -45,6 +45,7 @@ gone() { ! exists "$1"; }
 show() { agent-device wait "$1" "${2:-15000}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 # The bytes that reached the fake Agent so far, as hex.
 keys() { python3 -I -c 'import sys; print(open(sys.argv[1], "rb").read().hex())' "$KEYS" 2>/dev/null; }
+keys_are() { [ "$(keys)" = "$1" ]; }
 # Sets the Pane's Status, as the Host reads it from the Pane's option.
 status() { tmux set -p -t "$PANE_A" @muxify_agent_status "$1"; }
 
@@ -87,13 +88,13 @@ show 'role="button" label="Send"' 10000 || fail "no Send once the field has text
 wait_until 10 "Stop to go while the field has text" gone "$STOP" || fail "Stop shows beside Send"
 # Sending the text empties the field, so the round button is Stop again.
 agent-device press 'role="button" label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-wait_until 15 "the text in the Pane" test "$(keys)" = 68656c6c6f0d || fail "the Pane did not get the text with one Enter: '$(keys)'"
+wait_until 15 "the text in the Pane" keys_are 68656c6c6f0d || fail "the Pane did not get the text with one Enter: '$(keys)'"
 show "$STOP" 10000 || fail "Stop did not come back with the field empty"
 : >"$KEYS"
 
 echo "== 2  a tap sends one Esc and the button says Stopping…"
 agent-device press "$STOP" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-wait_until 15 "one Esc in the Pane" test "$(keys)" = 1b || fail "the Pane did not get exactly one Esc: '$(keys)'"
+wait_until 15 "one Esc in the Pane" keys_are 1b || fail "the Pane did not get exactly one Esc: '$(keys)'"
 show "$STOPPING" 10000 || fail "no Stopping… after the tap"
 agent-device press "$STOPPING" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 # absence: a tap on the off button must send no second Esc
