@@ -127,9 +127,27 @@ final class CommandKeysTests: XCTestCase {
     // before ⌘ is armed, so the sticky ⌘ goes with the key, not with the layer key.
     if !app.keys[key].exists && app.keys["numbers"].exists { app.keys["numbers"].tap() }
     XCTAssert(app.keys[key].waitForExistence(timeout: 10), "no \(key) key on the software keyboard")
-    app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch.tap()
+    let command = app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch
+    XCTAssert(settled(command), "the Key Row's command key did not settle")
+    command.tap()
     app.keys[key].tap()
     sleep(1)
+  }
+
+  /// The Key Row comes after the software keyboard and moves while the screen
+  /// resizes, and a tap on it then is lost: wait until it is hittable and its
+  /// frame has not changed for half a second.
+  private func settled(_ element: XCUIElement) -> Bool {
+    let deadline = Date().addingTimeInterval(10)
+    var last = CGRect.null
+    var since = Date()
+    while Date() < deadline {
+      let frame = element.exists && element.isHittable ? element.frame : CGRect.null
+      if frame != last { last = frame; since = Date() }
+      else if !frame.isNull && Date().timeIntervalSince(since) >= 0.5 { return true }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    return false
   }
 
   private func hardware(_ key: String) {
