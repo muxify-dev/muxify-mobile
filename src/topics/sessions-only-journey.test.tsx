@@ -1,10 +1,9 @@
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * A Host whose Host CLI has no Host Server, as `e2e/plus-without-topics.ad`
- * walks it on the simulator: the Host Screen shows Sessions only, with no ＋
- * menu and no New Topic, and Options offers New Session, which opens the New
- * Session sheet.
+ * A Host whose Host CLI has no Host Server: the Host Screen shows Sessions
+ * only, with no ＋ menu and no New Topic, and Options offers New Session,
+ * which opens the New Session sheet.
  */
 
 it('offers New Session in Options when the Host has no Host Server, and opens its sheet', async () => {

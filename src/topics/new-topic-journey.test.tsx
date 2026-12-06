@@ -2,10 +2,9 @@ import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
- * New Topic across the screens, as `e2e/new-topic.ad` walks it on the
- * simulator: Home, the Host Screen, the New Topic sheet and its folder step,
- * back to the Host Screen with the new Topic's card, and Add a Session from
- * that card.
+ * New Topic across the screens: Home, the Host Screen, the New Topic sheet
+ * and its folder step, back to the Host Screen with the new Topic's card,
+ * and Add a Session from that card.
  */
 
 const TITLE = "e2e New Topic it's";
