@@ -95,8 +95,6 @@ wait_until 5 "a bare prompt in the Pane" bare_prompt "$OLD" || fail "the Pane di
 attach
 for _ in 1 2 3; do
   keyboard_up && break
-  # The React Native warning toast covers the Keyboard button and takes the press.
-  agent-device react-native dismiss-overlay >/dev/null 2>&1
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
   wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done

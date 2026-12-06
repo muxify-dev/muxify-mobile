@@ -159,21 +159,9 @@ final class ChatViewKeysTests: XCTestCase {
     let composer = app.textViews["composer-input"]
     XCTAssert(composer.waitForExistence(timeout: 10), "the Chat View has no docked Composer")
     guard tapping else { return composer }
-    dismissDevWarning(over: composer)
     composer.tap()
     waitFor(composer, "hasKeyboardFocus == true", "a tap on the docked Composer did not give it the keys")
     return composer
-  }
-
-  /// The Debug build's yellow warning toast (React Native's LogBox) sits over the Composer and takes the tap
-  /// that is meant for it. Its × is at the toast's right end, and a tap on it removes the toast.
-  private func dismissDevWarning(over composer: XCUIElement) {
-    guard !composer.isHittable else { return }
-    let window = app.windows.firstMatch.frame
-    let cross = app.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: window.width * 0.918, dy: composer.frame.midY + 15))
-    cross.tap()
-    XCTAssert(composer.isHittable, "something still covers the docked Composer")
   }
 
   private func typeKeys(_ text: String) {

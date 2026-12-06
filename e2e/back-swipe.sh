@@ -187,8 +187,6 @@ expect_tab board "a drag right on the tab control on Sessions"
 # A pop that the drag began would be over once the screen stands still.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 on_host_screen || fail "a drag right on the tab control left the Host Screen"
-# A debug build's warning toast lies over the bar and takes the drag.
-agent-device react-native dismiss-overlay >/dev/null 2>&1
 drag 280 "$BAR_Y" -200 0
 expect_tab sessions "a drag left on the Go to field on Board"
 agent-device press 'label="Board"' >/dev/null 2>&1

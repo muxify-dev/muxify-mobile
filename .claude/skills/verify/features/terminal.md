@@ -38,5 +38,4 @@ Preconditions:
 ## Gotchas
 
 - `src/app/terminal.tsx` and `src/tmux/` touch most suites. Pick the suite whose subject you changed, and let the full run on `master` catch the rest.
-- The debug build's warning toast covers the bar at the bottom. Run `agent-device react-native dismiss-overlay` before you press there.
 - `regressions` failed 8 of 10 runs in the history (measured). Read which numbered check failed in its log.

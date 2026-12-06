@@ -91,12 +91,6 @@ press 'label="Host Dev Host"'
 show 'label="Topic Ship"' || fail "no Topic Ship on the Host Screen"
 press 'label="Topic Ship"'
 show 'id="composer-input"' 20000 || fail "Ship has no docked Composer"
-# The debug build's warning toast covers the bar at the bottom.
-# Over the keyboard it would tap a key: the keyboard is up when a physical keyboard is in use.
-# absence: the keyboard takes about a second to come up, and no later step waits for it
-sleep 3
-exists 'label="space"' || agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-
 echo "== 1  the Chat View opens with no keyboard, unless a physical keyboard is in use"
 # The simulator reports the Mac's keyboard as a physical keyboard at launch, and
 # then the Composer takes the keyboard, as the Pane does. Either way the run goes
@@ -111,9 +105,6 @@ if exists "$KEYBOARD"; then
 fi
 
 echo "== 2  a tap on the docked Composer raises the keyboard"
-# A warning toast of the debug build can come back over the bar and take the tap.
-# Over the keyboard it would tap a key: the keyboard is up when a physical keyboard is in use.
-exists 'label="space"' || agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 press 'id="composer-input"'
 show "$KEYBOARD" 10000 || fail "no keyboard after a tap on the Composer"
 

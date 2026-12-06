@@ -20,9 +20,7 @@ ad open "$APP" --platform ios --relaunch "${device[@]}"
 ad wait 'label="Host Dev Host"' 15000
 ad press 'label="Host Dev Host"' --settle
 ad wait 'label="Host Options"' 8000
-# A Host Server serves Go to, so New Topic is in the ＋ menu of its bar. A
-# debug build's warning toast lies over the bar and takes the tap.
-ad react-native dismiss-overlay
+# A Host Server serves Go to, so New Topic is in the ＋ menu of its bar.
 ad press 'role=button label="New"' --settle
 ad wait 'role=button label="New Topic"' 8000
 ad press 'role=button label="New Topic"' --settle
