@@ -58,6 +58,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -118,6 +120,16 @@ for n in json.load(sys.stdin)['data']['nodes']:
 type_into_pane() { on_host "tmux send-keys -t '$SESSION:' -l '$1'"; }
 # The last line the Pane is showing, which is the one being typed on.
 typed_line() { on_host "tmux capture-pane -t '$SESSION' -p" | grep -v '^$' | tail -1; }
+typed_is() { [ "$(typed_line)" = "$1" ]; }
+# The program in the Pane's foreground.
+runs() { [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_current_command}'")" = "$1" ]; }
+# The Pane holds the prompt and nothing else, and the shell is back at it.
+bare_prompt() { [ "$(on_host "tmux capture-pane -t '$SESSION' -p" | grep -v '^$')" = '$' ] && runs bash; }
+# Interrupts what the Pane runs and clears it.
+clear_pane() {
+  on_host "tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter"
+  wait_until 5 "a bare prompt" bare_prompt || fail "the Pane did not come back to a bare prompt"
+}
 
 # Two heights on the screen inside the Pane's last row, as `low high`, from
 # where the Surface is and the cell height the Log says it measured.
@@ -150,6 +162,7 @@ print(round(area['y'] + rows * cell - 2), round(area['y'] + (by_cell + by_grid) 
 clicked_row() {
   on_host "tmux capture-pane -t '$SESSION' -p" | tr -d '\n' | sed -n 's/.*<0;[0-9]*;\([0-9]*\)M.*/\1/p'
 }
+clicked() { [ -n "$(clicked_row)" ]; }
 # The app's Log of this launch, as the app writes it: one file per 256 KB
 # segment, the newest file being the launch now running.
 LOGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-logs"
@@ -185,9 +198,11 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
   agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
   agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
   agent-device press 'label="OK"' >/dev/null 2>&1
-  sleep 1
+  agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1
+  wait_until 5 "the copied log" log_copied 2>/dev/null
   xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -oE 'row in sight [0-9]+' | tail -1 | grep -oE '[0-9]+$'
 }
+log_copied() { xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -qE 'row in sight [0-9]+'; }
 window()  { on_host "tmux display-message -p -t '$SESSION' '#{window_width}x#{window_height}'"; }
 # Everything the Session and its Window carry, sorted so two readings can be
 # compared. `-w` is not optional: window-size lives there and nowhere else.
@@ -211,27 +226,36 @@ agree() {
 # later step off by one. That is how check 6 once failed for a reason that had
 # nothing to do with Enter: the keyboard was simply down, and typing went
 # nowhere.
+#
+# The keyboard is only the start of it. The container is laid out again, so
+# this waits for the screen to stand still too. A check that asserts the
+# keyboard did NOT resize the Window waits for that on its own: the resize
+# would be a round trip to the Host, with nothing on the screen to wait for,
+# and reading before it could land is how check 4 once compared two stale
+# numbers and agreed with itself.
 toggle_keyboard() {
-  local before after
+  local before
   before=$(keyboard_up)
   # Pressed again rather than once, for the same reason e2e/pickers.sh opens a
   # sheet in a loop: a press landing while the screen is still settling after
   # an attach does nothing at all, and one swallowed press here leaves every
   # later step off by one.
   for _ in 1 2 3; do
+    # A press while the screen is laid out again (after the alternate screen
+    # ends, or an attach) does nothing, so each press waits for a still screen.
+    agent-device wait stable 500 8000 >/dev/null 2>&1
     agent-device press 'label="Keyboard"' >/dev/null 2>&1
-    for _ in $(seq 1 6); do
-      sleep 1
-      after=$(keyboard_up)
-      # Three seconds after the keyboard has moved, not one: the keyboard is
-      # only the start of it. The container is laid out again, the Surface
-      # reports a grid, the grid has to stand still to be believed, and the
-      # resize is a round trip to the Host. Reading before all that lands is
-      # how check 4 came to compare two stale numbers and agree with itself.
-      [ "$after" != "$before" ] && sleep 3 && return 0
-    done
+    if wait_until 8 "the keyboard to move" keyboard_moved "$before" 2>/dev/null; then
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
   done
   fail "the Keyboard button did not move the keyboard (still up=$before)"
+}
+keyboard_moved() {
+  local now
+  now=$(keyboard_up)
+  [ -n "$now" ] && [ "$now" != "$1" ]
 }
 
 # Puts the keyboard where a check needs it, whatever it was doing.
@@ -261,8 +285,11 @@ attach() {
   # The debug build's warning toast covers the Key Row, and a press on the
   # Keyboard button then lands on the toast.
   agent-device react-native dismiss-overlay >/dev/null 2>&1
-  sleep 3
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  # The Surface reports its grid, and the Window takes it over a round trip to the Host.
+  wait_until 15 "the Window at the Surface's grid" window_at_surface
 }
+window_at_surface() { local s; s=$(surface); [ -n "$s" ] && [ "$s" = "$(window)" ]; }
 
 # Font size 10, the size the app offers once the default is turned off. At the
 # default size an iPhone 17 Pane is 30 rows, under what check 7 needs; at 10 it
@@ -279,7 +306,7 @@ PY
 echo "0/10  putting the Session somewhere known"
 on_host "tmux send-keys -t '$SESSION' C-c; tmux send-keys -t '$SESSION' 'clear' Enter" \
   || fail "could not reach the dev Host"
-sleep 1
+wait_until 5 "a bare prompt" bare_prompt || fail "the Pane did not come back to a bare prompt"
 # The baseline every later reading is compared against. Taken before Muxify has
 # been anywhere near this Session.
 BEFORE=$(options)
@@ -324,6 +351,8 @@ echo "4/10  sizes agree with the keyboard down, and do not change with it up"
 agree "keyboard down"
 DOWN=$(surface)
 toggle_keyboard
+# absence: no resize of the Window lands from the keyboard, over the round trip to the Host
+sleep 3
 agree "keyboard up"
 [ "$(surface)" = "$DOWN" ] || fail "the keyboard resized the Window from $DOWN to $(surface); see ADR 0008"
 
@@ -335,14 +364,14 @@ echo "5/10  Enter on the device runs the command"
 # a line still holding what a previous check typed would match for the wrong
 # reason, or not match at all. The command goes in through tmux and only Enter
 # is pressed on the device, because Enter is what this is about — see key_at.
-on_host "tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter"
-sleep 1
+clear_pane
 type_into_pane "echo $MARKER"
-sleep 1
+wait_until 5 "the command on the prompt" typed_is "\$ echo $MARKER" || fail "the command never reached the Pane"
 read -r RETURN_X RETURN_Y <<<"$(key_at return)"
 [ -n "$RETURN_X" ] || fail "no Return key on screen; the keyboard is down"
 agent-device press "$RETURN_X" "$RETURN_Y" >/dev/null 2>&1
-sleep 3
+marker_ran() { on_host "tmux capture-pane -t '$SESSION' -p" | grep -qE "^$MARKER$"; }
+wait_until 5 "the command's output" marker_ran
 on_host "tmux capture-pane -t '$SESSION' -p" | grep -qE "^$MARKER$" \
   || fail "Enter did not run the command; the shell only saw a new line"
 
@@ -357,15 +386,17 @@ echo "6/10  holding the delete key removes more than one character"
 # Twenty characters, of which a single delete leaves nineteen and a working
 # repeat leaves none. Requiring the first ten to be gone is a margin wide
 # enough that neither answer can be mistaken for the other.
-on_host "tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter"
-sleep 1
+clear_pane
 type_into_pane "$HELD"
-sleep 2
+held_typed() { typed_line | grep -q "$HELD"; }
+wait_until 5 "the marker on the prompt" held_typed
 typed_line | grep -q "$HELD" || fail "the marker never reached the Pane"
 read -r DELETE_X DELETE_Y <<<"$(key_at delete)"
 [ -n "$DELETE_X" ] || fail "no delete key on screen; the keyboard is down"
 agent-device longpress "$DELETE_X" "$DELETE_Y" 3000 >/dev/null 2>&1
-sleep 2
+# The line is still read, and no longer holds the first ten characters.
+held_cut() { local line; line=$(typed_line); [ -n "$line" ] && ! grep -q "${HELD:0:10}" <<<"$line"; }
+wait_until 5 "ten characters deleted" held_cut
 typed_line | grep -q "${HELD:0:10}" \
   && fail "a three-second hold on delete removed fewer than ten characters: $(typed_line)"
 echo "     three seconds of delete took the line back past ten characters"
@@ -396,13 +427,15 @@ for TARGET in low high; do
   # keyboard — that is what makes an application listening for the mouse
   # typeable at all — so the tap before this one took half the Pane away.
   ensure_keyboard away
-  on_host "tmux send-keys -t '$SESSION:' C-c; sleep 1; \
-      tmux send-keys -t '$SESSION:' 'clear; printf \"\\033[?1000h\\033[?1006h\"; cat -v' Enter"
-  sleep 2
+  # The shell, not a cat -v of the round before, must read the next command.
+  on_host "tmux send-keys -t '$SESSION:' C-c"
+  wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop cat -v"
+  on_host "tmux send-keys -t '$SESSION:' 'clear; printf \"\\033[?1000h\\033[?1006h\"; cat -v' Enter"
+  wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
   # A paint, so the mouse flag is read again: nothing in the control protocol
   # announces it, so it is noticed with the rest of the Pane's state.
   on_host "tmux send-keys -t '$SESSION:' 'x'"
-  sleep 2
+  wait_until 5 "cat to echo the x" typed_is x
   [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{mouse_any_flag}'")" = 1 ] \
     || fail "the Pane never asked for the mouse; nothing below this means anything"
   # Read here rather than once outside: check 4 has just shown the keyboard
@@ -413,14 +446,16 @@ for TARGET in low high; do
   [ -n "$HIGH" ] || fail "could not place a tap where the two readings of a touch disagree"
   if [ "$TARGET" = low ]; then Y=$LOW; else Y=$HIGH; fi
   agent-device press 200 "$Y" >/dev/null 2>&1
-  sleep 2
+  wait_until 5 "a click in the Pane" clicked
   CLICKED=$(clicked_row)
   [ -n "$CLICKED" ] || fail "a tap $TARGET in the last row, at y $Y, sent no click at all"
   [ "$CLICKED" = "$ROWS" ] \
     || fail "a tap $TARGET in the last row, at y $Y, reported row $CLICKED of $ROWS"
 done
 echo "     the bottom row answers to its own row, $CLICKED of $ROWS"
-on_host "tmux send-keys -t '$SESSION:' C-c; sleep 1; tmux send-keys -t '$SESSION:' 'clear' Enter"
+on_host "tmux send-keys -t '$SESSION:' C-c"
+wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop cat -v"
+on_host "tmux send-keys -t '$SESSION:' 'clear' Enter"
 
 echo "8/10  the keyboard covers the Window without resizing it, and stays off the cursor"
 # ADR 0008. The Window keeps the height it has with the keyboard down and is
@@ -437,8 +472,10 @@ echo "8/10  the keyboard covers the Window without resizing it, and stays off th
 FULL=$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")
 ensure_keyboard away
 on_host "tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear; seq 1 100' Enter"
-sleep 2
+seq_done() { on_host "tmux capture-pane -t '$SESSION' -p" | grep -v '^$' | tail -2 | head -1 | grep -qx "$1"; }
+wait_until 5 "seq to print 100" seq_done 100
 ensure_keyboard up
+# absence: the keyboard shrinks no Window, over the round trip to the Host
 sleep 2
 [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] \
   || fail "the keyboard shrank the Window from $FULL to $(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")"
@@ -466,7 +503,10 @@ read -r SHOWN BOTTOM DOCK <<<"$(cursor_on_screen)"
 echo "     full Pane: Window still $FULL rows, cursor row ends at $BOTTOM above the Key Row at $DOCK"
 
 on_host "tmux send-keys -t '$SESSION:' 'clear; seq 1 3' Enter"
-sleep 3
+three_lines() { [ "$(on_host "tmux capture-pane -t '$SESSION' -p" | grep -v '^$')" = "$(printf '1\n2\n3\n$')" ]; }
+wait_until 5 "three lines and the prompt" three_lines
+# The Surface slides back down once the Pane is short.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 read -r SHOWN BOTTOM DOCK <<<"$(cursor_on_screen)"
 [ "$SHOWN" = yes ] || fail "with three lines the cursor's row ends at $BOTTOM but the Key Row starts at $DOCK"
 # Not slid: the Surface's top is where the container's is. Read as the frame's
@@ -503,7 +543,12 @@ finally:
     sys.stdout.flush()
 PYTHON
 on_host "tmux send-keys -t '$SESSION:' \"python3 '$FOOTER_PROGRAM'\" Enter"
-sleep 3
+footer_fits() {
+  [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_height}'")" -lt "$FULL" ] \
+    && on_host "tmux capture-pane -t '$SESSION:' -p" | tail -1 | grep -q FOOTER
+}
+wait_until 10 "the footer on the last row of a resized alternate screen" footer_fits
+agent-device wait stable 500 8000 >/dev/null 2>&1
 ALTERNATE_ROWS=$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_height}'")
 [ "$ALTERNATE_ROWS" -lt "$FULL" ] \
   || fail "the alternate screen did not fit above the keyboard"
@@ -515,10 +560,13 @@ IN_SIGHT=$(row_in_sight)
   || fail "on the alternate screen the row kept in sight is ${IN_SIGHT:-unread}, not the last row $((ALTERNATE_ROWS - 1))"
 echo "     full-screen program: row $IN_SIGHT, the last, is kept above the keys"
 on_host "tmux send-keys -t '$SESSION:' C-c"
-sleep 2
+window_full() { [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] && runs bash; }
+wait_until 10 "the full Window height back" window_full
 [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] \
   || fail "leaving the alternate screen did not restore the full Window height"
 ensure_keyboard away
+# absence: the keyboard going down resizes no Window, over the round trip to the Host
+sleep 3
 [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] \
   || fail "the keyboard changed the Window on the way down"
 
@@ -545,7 +593,10 @@ agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
   || fail "the second Session never reached Connected"
 agent-device is text 'id="attached-session"' "$SECOND" >/dev/null 2>&1 \
   || fail "the screen is not showing the second Session"
-sleep 2
+SECOND_PANE=$(on_host "tmux display-message -p -t '$SECOND:' '#{pane_id}'")
+second_reported() { launch_log | grep -qF "Surface for $SECOND_PANE reported"; }
+wait_until 10 "a grid from the second Session's Surface" second_reported
+agent-device wait stable 500 8000 >/dev/null 2>&1
 [ -n "$(surface)" ] || fail "the second Session's Surface never reported a grid"
 # The keyboard is the Pane view's word that it holds the Surface: a view with
 # a Surface it was never introduced to raises nothing.
@@ -562,13 +613,14 @@ agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
   || fail "the first Session did not come back"
 on_host "tmux kill-session -t '$SECOND'" >/dev/null 2>&1
-sleep 2
+agent-device wait stable 500 8000 >/dev/null 2>&1
 
 echo "10/10 leaving finds the Session exactly as it was, bar the zoom"
 # The keyboard is already away: check 8 put it there, and toggling it again
 # here would only raise it on the way out.
 agent-device back >/dev/null 2>&1
 agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1
+# absence: no option or hook changes on the Host after the screen is left
 sleep 2
 [ "$(options)" = "$BEFORE" ] || {
   diff <(echo "$BEFORE") <(options)

@@ -55,10 +55,16 @@ typed_line() { pane "" | tail -1; }
 # The prompt holds exactly this typed text, or the Pane has this whole line.
 on_prompt() { [ "$(typed_line)" = "\$ $1" ]; }
 in_pane() { pane "" | grep -q "^$1\$"; }
+# The line being typed on is exactly this, prompt included.
+typed_is() { [ "$(typed_line)" = "$1" ]; }
+# The program in the Pane's foreground.
+runs() { [ "$(on_host "tmux display-message -p -t '$PANE' '#{pane_current_command}'")" = "$1" ]; }
+# The Pane holds the prompt and nothing else, and the shell is back at it.
+bare_prompt() { [ "$(pane "")" = '$' ] && runs bash; }
 # A prompt with nothing typed on it, and a Pane with nothing else in it.
 fresh_prompt() {
   on_host "tmux send-keys -t '$PANE' C-c; tmux send-keys -t '$PANE' C-u; tmux send-keys -t '$PANE' 'clear' Enter"
-  sleep 1
+  wait_until 5 "a bare prompt" bare_prompt || fail "the Pane did not come back to a bare prompt: $(pane "")"
 }
 
 # The frame of a button, as `x y width height`, or nothing when it is not on screen.
@@ -95,10 +101,16 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
      VALUES ('kTCCServicePasteboard', '$APP', 0, 2, 2, 2, 0, 0);"
 }
 
+# Arms a sticky modifier of the Key Row. The next key reads what the last
+# render armed, so this waits for the key to show as held.
+arm() {
+  agent-device press "label=\"$1\"" >/dev/null 2>&1
+  agent-device wait "label=\"$1\" selected=true" 5000 >/dev/null 2>&1 || fail "$1 did not show as armed"
+}
+
 # A sticky modifier from the Key Row, then one letter on the software keyboard.
 chord() {
-  agent-device press "label=\"$1\"" >/dev/null 2>&1
-  sleep 0.5
+  arm "$1"
   press_at "$2"
 }
 
@@ -133,13 +145,13 @@ attach
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
-  sleep 3
+  wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
 
 echo "1/9  a tap on a pair types its main symbol"
 agent-device press 'label="minus underscore"' >/dev/null 2>&1
-sleep 1
+wait_until 5 "- on the prompt" on_prompt -
 [ "$(typed_line)" = '$ -' ] || fail "a tap on - _ typed: $(typed_line)"
 echo "     - is on the prompt"
 
@@ -147,23 +159,26 @@ echo "2/9  a drag down types the alternate symbol, and a sideways drag scrolls"
 read -r X Y W H <<<"$(frame_of 'minus underscore')"
 [ -n "${X:-}" ] || fail "no - _ pair on screen"
 agent-device gesture pan "$((X + W / 2))" "$((Y + H / 2))" 0 30 600 >/dev/null 2>&1
-sleep 1
+wait_until 5 "_ after - on the prompt" on_prompt -_
 [ "$(typed_line)" = '$ -_' ] || fail "a drag down on - _ typed: $(typed_line)"
 echo "     _ follows it"
 agent-device gesture pan "$((X + W / 2))" "$((Y + H / 2))" -120 0 400 >/dev/null 2>&1
-sleep 2
 # The pairs snap, so the pair that was past the edge is now whole and on screen.
-read -r _ _ SHOWN _ <<<"$(frame_of 'tilde quote')"
-[ "${SHOWN:-0}" -gt 20 ] || fail "a sideways drag on the pairs did not scroll them"
+pairs_scrolled() {
+  local shown
+  read -r _ _ shown _ <<<"$(frame_of 'tilde quote')"
+  [ "${shown:-0}" -gt 20 ]
+}
+wait_until 5 "the pairs to scroll" pairs_scrolled || fail "a sideways drag on the pairs did not scroll them"
 [ "$(typed_line)" = '$ -_' ] || fail "a sideways drag on the pairs typed: $(typed_line)"
 echo "     the pairs scrolled, and nothing was typed"
 
 echo "3/9  ⌃ then c interrupts the program"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'sleep 30' Enter"
-sleep 1
+wait_until 5 "sleep to run in the Pane" runs sleep || fail "sleep 30 did not start"
 chord control c
-sleep 2
+wait_until 5 "a new prompt after ⌃c" typed_is '$'
 [ "$(on_host "tmux display-message -p -t '$PANE' '#{pane_current_command}'")" = bash ] \
   || fail "⌃c did not interrupt sleep"
 [ "$(typed_line)" = '$' ] || fail "no new prompt after ⌃c: $(typed_line)"
@@ -172,46 +187,45 @@ echo "     sleep is gone, and the prompt is back"
 echo "4/9  ⌥ then b reaches the Pane as Meta-b"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-sleep 1
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
 chord option b
-sleep 2
+wait_until 5 "Meta-b in cat" typed_is '^[b'
 typed_line | grep -qi '^\^\[b$' || fail "⌥b reached cat as: $(typed_line)"
 echo "     cat -v read $(typed_line)"
 # A symbol that needs shift on a hardware keyboard is one key on the Key Row.
-agent-device press 'label="option"' >/dev/null 2>&1
-sleep 0.5
+arm option
 agent-device press 'label="tilde quote"' >/dev/null 2>&1
-sleep 2
+wait_until 5 "Meta-tilde in cat" typed_is '^[b^[~'
 [ "$(typed_line)" = '^[b^[~' ] || fail "⌥b and ⌥~ reached cat as: $(typed_line)"
 echo "     and ⌥ then ~ is Meta-tilde: cat -v read $(typed_line)"
 
 echo "5/9  the arrow key sends the arrow it is dragged towards"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'true key-row-recall' Enter; tmux send-keys -t '$PANE' 'clear' Enter"
-sleep 1
+wait_until 5 "a bare prompt after clear" bare_prompt
 # Lifted before the arrow repeats, so each drag is one Up.
 stick 0 -30 250
-sleep 1
+wait_until 5 "one Up to recall clear" on_prompt clear
 stick 0 -30 250
-sleep 1
+wait_until 5 "a second Up to recall the command before clear" on_prompt 'true key-row-recall'
 [ "$(typed_line)" = '$ true key-row-recall' ] || fail "two drags up put this on the prompt: $(typed_line)"
 echo "     two drags up recalled the command before clear"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-sleep 1
-agent-device press 'label="control"' >/dev/null 2>&1
-sleep 0.5
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
+arm control
 stick 0 -30 250
-sleep 1
+wait_until 5 "⌃Up in cat" typed_is '^[[1;5A'
 stick 0 -30 250
-sleep 1
+wait_until 5 "a plain Up after ⌃Up in cat" typed_is '^[[1;5A^[[A'
 [ "$(typed_line)" = '^[[1;5A^[[A' ] || fail "⌃ and two drags up reached cat as: $(typed_line)"
 echo "     ⌃ went with the first Up only: cat -v read $(typed_line)"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-sleep 1
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
 stick -30 0 1500
-sleep 1
+three_lefts() { [ "$(typed_line | grep -o '\^\[\[D' | wc -l | tr -d ' ')" -ge 3 ]; }
+wait_until 5 "three Lefts in cat" three_lefts
 LEFTS=$(typed_line | grep -o '\^\[\[D' | wc -l | tr -d ' ')
 [ "$LEFTS" -ge 3 ] || fail "a held drag left sent $LEFTS arrows: $(typed_line)"
 [ "$(typed_line | tr -d '^[D')" = '' ] || fail "a held drag left sent more than Left: $(typed_line)"
@@ -220,11 +234,13 @@ echo "     a held drag left repeated Left $LEFTS times"
 echo "6/9  ⌘ then c copies the Pane's text"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'echo key-row-copy' Enter"
-sleep 1
+wait_until 5 "the echo in the Pane" in_pane key-row-copy || fail "echo key-row-copy did not run"
 chord command c
 agent-device wait 'label="OK"' 8000 >/dev/null 2>&1 || fail "⌘c showed no alert"
 agent-device press 'label="OK"' >/dev/null 2>&1
-sleep 1
+agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1 || fail "the alert of ⌘c did not close"
+clipboard_has() { xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "^$1\$"; }
+wait_until 5 "the Pane's text on the clipboard" clipboard_has key-row-copy
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q '^key-row-copy$' || fail "the clipboard does not hold the Pane's text"
 echo "     the Pane's text is on the clipboard"
 
@@ -247,11 +263,12 @@ echo "     two lines are on the prompt, and neither ran"
 # A bash that takes a paste as typing: each line break is an Enter.
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste off'\" Enter; tmux send-keys -t '$PANE' 'clear' Enter"
-sleep 1
+wait_until 5 "a bare prompt after clear" bare_prompt
 chord command v
 agent-device wait 'label="Paste more than one line?"' 8000 >/dev/null 2>&1 \
   || fail "⌘v of two lines did not ask before a program that runs each line"
 agent-device press 'label="Cancel"' >/dev/null 2>&1
+# absence: a cancelled paste puts nothing in the Pane
 sleep 2
 [ "$(pane "")" = '$' ] || fail "a cancelled ⌘v left this in the Pane: $(pane "")"
 on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste on'\" Enter"
@@ -260,35 +277,35 @@ echo "     with bracketed paste off the phone asked, and Cancel pasted nothing"
 echo "8/9  ⌘ then k leaves the prompt and no Scrollback"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'seq 1 200' Enter"
-sleep 1
+wait_until 5 "seq to print 200" in_pane 200
 [ "$(pane '-S -' | wc -l | tr -d ' ')" -gt 200 ] || fail "the Pane has no Scrollback to clear"
 chord command k
-sleep 3
+cleared_all() { [ "$(pane '-S -')" = '$' ]; }
+wait_until 5 "the Pane and its Scrollback to clear" cleared_all
 [ "$(pane '-S -')" = '$' ] || fail "after ⌘k the Pane and its Scrollback hold: $(pane '-S -' | head -5)"
 echo "     the prompt, and nothing above it"
 
 echo "9/9  ⌘ and ⌥ edit the line as they do on a hardware keyboard"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' -l 'echo one two'"
-sleep 1
+wait_until 5 "the line on the prompt" on_prompt 'echo one two' || fail "the line never reached the prompt"
 chord option delete
-sleep 2
+wait_until 5 "one word gone" on_prompt 'echo one'
 [ "$(typed_line)" = '$ echo one' ] || fail "⌥ and delete left: $(typed_line)"
 echo "     ⌥ and delete removed one word"
 chord command delete
-sleep 2
+wait_until 5 "the line gone" typed_is '$'
 [ "$(typed_line)" = '$' ] || fail "⌘ and delete left: $(typed_line)"
 echo "     ⌘ and delete removed the line"
 on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-sleep 1
-for modifier in command option; do
-  for way in "-30 0" "30 0"; do
-    agent-device press "label=\"$modifier\"" >/dev/null 2>&1
-    sleep 0.5
-    # shellcheck disable=SC2086
-    stick $way 250
-    sleep 1
-  done
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
+SENT=''
+for move in 'command -30 ^A' 'command 30 ^E' 'option -30 ^[b' 'option 30 ^[f'; do
+  read -r modifier dx keys <<<"$move"
+  arm "$modifier"
+  stick "$dx" 0 250
+  SENT+=$keys
+  wait_until 5 "$SENT in cat" typed_is "$SENT"
 done
 [ "$(typed_line)" = '^A^E^[b^[f' ] || fail "⌘←, ⌘→, ⌥← and ⌥→ reached cat as: $(typed_line)"
 echo "     ⌘←, ⌘→, ⌥← and ⌥→ reached cat -v as $(typed_line)"

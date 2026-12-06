@@ -6,13 +6,11 @@ edge-drawer.sh 15
 go-to.sh 7
 header.sh 8
 host-problem.sh 2
-key-row.sh 33
 keyboard-latch.sh 7
 live-pages.sh 6
 ls-round-trip.sh 4
 pane-swipes.sh 10
 pickers.sh 7
-regressions.sh 24
 request-resend.sh 1
 sandbox.sh 1
 selection.sh 22
