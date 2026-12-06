@@ -13,10 +13,9 @@
 #
 # MUXIFY_E2E_ONLY=<test name> runs that one test of the first group and stops.
 #
-# The UI half is e2e/chat-view-keys/ChatViewKeysTests.swift. XCUITest's
-# `typeKey` is the only way to send a hardware key to the simulator, so the
-# test is compiled into a copy of agent-device's runner, as e2e/command-keys.sh
-# does.
+# The UI half is e2e/chat-view-keys/ChatViewKeysTests.swift, run through
+# e2e/lib/xcui.sh: XCUITest's `typeKey` is the only way to send a hardware key
+# to the simulator.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
@@ -24,6 +23,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
+. "$HERE/lib/xcui.sh"
 
 python3 - "$(xcrun simctl get_app_container "$MUXIFY_E2E_DEVICE" dev.muxify.app data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
@@ -35,34 +35,13 @@ json.dump(settings, open(path, "w"))
 PY
 seed_ship
 
-AGENT_DEVICE="$(npm root -g)/agent-device"
-VERSION=$(node -p "require('$AGENT_DEVICE/package.json').version")
-RUNNER="${TMPDIR:-/tmp}/muxify-command-keys-runner-$VERSION"
-if [ ! -d "$RUNNER/apple" ]; then
-  mkdir -p "$RUNNER"
-  cp -R "$AGENT_DEVICE/dist/apple" "$RUNNER/apple"
-  cp -R "$AGENT_DEVICE/apple/snapshot-bridge" "$RUNNER/apple/snapshot-bridge"
-fi
-PROJECT="$RUNNER/apple/runner/AgentDeviceRunner"
-cp "$HERE/chat-view-keys/ChatViewKeysTests.swift" "$PROJECT/AgentDeviceRunnerUITests/"
 LOGS="$MUXIFY_E2E_ROOT/chat-view-keys"
-mkdir -p "$LOGS"
-
-# A bundle id of its own, as in command-keys.sh: with agent-device's id, iOS
-# kills one of the two runners, because the agent-device daemon keeps its
-# runner on the simulator after `agent-device close`.
-RUNNER_ID=(AGENT_DEVICE_IOS_RUNNER_APP_BUNDLE_ID=dev.muxify.e2e.chat-view-keys)
-
-echo "Building the runner with the chat-view-keys test"
-xcodebuild build-for-testing -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" > "$LOGS/build.log" 2>&1 \
-  || { grep -E "error:" "$LOGS/build.log" | head -20; exit 1; }
+xcui_build "$HERE/chat-view-keys/ChatViewKeysTests.swift" chat-view-keys "$LOGS"
 
 # Runs the tests named by the xcodebuild options in "$@", and stops the suite with their failures.
 run_tests() {
-  if ! xcodebuild test-without-building -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-    -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" "$@" > "$LOGS/test.log" 2>&1; then
-    grep -E "error|failed|XCTAssert|crashed" "$LOGS/test.log" | grep -v "^Test Suite" | head -20
+  if ! xcui_test "$@"; then
+    xcui_failures
     KEPT="${MUXIFY_E2E_KEEP:-${TMPDIR:-/tmp}}/muxify-chat-view-keys-test.log"
     cp "$LOGS/test.log" "$KEPT" && echo "The whole test log: $KEPT"
     echo "FAIL: see the lines above"

@@ -6,10 +6,9 @@
 #
 #   MUXIFY_E2E_DEVICE=<simulator UDID> bash e2e/command-keys.sh
 #
-# The UI half is e2e/command-keys/CommandKeysTests.swift. XCUITest's
-# `typeKey` is the only way to send a hardware key to the simulator, so the
-# test is compiled into a copy of agent-device's runner, whose project takes
-# every Swift file in its test folder. The test hands each tmux check to this
+# The UI half is e2e/command-keys/CommandKeysTests.swift, run through
+# e2e/lib/xcui.sh: XCUITest's `typeKey` is the only way to send a hardware key
+# to the simulator. The test hands each tmux check to this
 # script through files in $MUXIFY_KEYS_DIR, and this script answers "ok" or
 # what it found instead.
 #
@@ -39,6 +38,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/wait.sh"
+. "$HERE/lib/xcui.sh"
 PANE=0:0.0
 KEYS="$MUXIFY_E2E_ROOT/command-keys"
 mkdir -p "$KEYS"
@@ -54,19 +54,6 @@ settings = json.load(open(path))
 settings.pop('keyboardShortcuts', None)
 json.dump(settings, open(path, 'w'))
 PY
-
-# The runner copy and its build outlive the sandbox, so a second run only
-# rebuilds what changed. Keyed by agent-device's version.
-AGENT_DEVICE="$(npm root -g)/agent-device"
-VERSION=$(node -p "require('$AGENT_DEVICE/package.json').version")
-RUNNER="${TMPDIR:-/tmp}/muxify-command-keys-runner-$VERSION"
-if [ ! -d "$RUNNER/apple" ]; then
-  mkdir -p "$RUNNER"
-  cp -R "$AGENT_DEVICE/dist/apple" "$RUNNER/apple"
-  cp -R "$AGENT_DEVICE/apple/snapshot-bridge" "$RUNNER/apple/snapshot-bridge"
-fi
-PROJECT="$RUNNER/apple/runner/AgentDeviceRunner"
-cp "$HERE/command-keys/CommandKeysTests.swift" "$PROJECT/AgentDeviceRunnerUITests/"
 
 pane() { tmux capture-pane -p "$@" -t "$PANE" | grep -v '^[[:space:]]*$' || true; }
 typed_line() { pane | tail -1; }
@@ -151,27 +138,16 @@ answer() {
   done
 }
 
-# A bundle id of its own: with agent-device's id, iOS kills one of the two
-# runners, because the agent-device daemon keeps its runner on the simulator
-# after `agent-device close`.
-RUNNER_ID=(AGENT_DEVICE_IOS_RUNNER_APP_BUNDLE_ID=dev.muxify.e2e.command-keys)
-
-echo "Building the runner with the command-keys test"
-xcodebuild build-for-testing -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" > "$KEYS/build.log" 2>&1 \
-  || { grep -E "error:" "$KEYS/build.log" | head -20; exit 1; }
+xcui_build "$HERE/command-keys/CommandKeysTests.swift" command-keys "$KEYS"
 
 echo "Pressing the chords"
-TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" xcodebuild test-without-building \
-  -project "$PROJECT/AgentDeviceRunner.xcodeproj" -scheme AgentDeviceRunner \
-  -destination "id=$MUXIFY_E2E_DEVICE" -derivedDataPath "$RUNNER/dd" "${RUNNER_ID[@]}" \
-  -only-testing AgentDeviceRunnerUITests/CommandKeysTests > "$KEYS/test.log" 2>&1 &
+TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" xcui_test -only-testing AgentDeviceRunnerUITests/CommandKeysTests &
 TEST=$!
 answer "$TEST"
 if wait "$TEST"; then
   echo "PASS: every chord did what its Keyboard Shortcut or ghostty does"
 else
-  grep -E "error|failed|XCTAssert|Skipped" "$KEYS/test.log" | grep -v "^Test Suite" | head -20
+  xcui_failures
   [ -f "$KEYS/screen.txt" ] && cp "$KEYS/screen.txt" "${TMPDIR:-/tmp}/muxify-command-keys-screen.txt" \
     && echo "The screen at the failure: ${TMPDIR:-/tmp}/muxify-command-keys-screen.txt"
   echo "FAIL: see the lines above"
