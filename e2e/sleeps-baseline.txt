@@ -1,5 +1,4 @@
 back-swipe.sh 10
-board-sessions.sh 17
 browser-tabs.sh 7
 command-keys.sh 12
 edge-drawer.sh 15
@@ -13,7 +12,6 @@ pane-swipes.sh 10
 pickers.sh 7
 request-resend.sh 1
 sandbox.sh 1
-selection.sh 22
 session-place.sh 14
 session-window-actions.sh 2
 slow-launch.sh 1

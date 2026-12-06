@@ -62,12 +62,17 @@ fail() {
   exit 1
 }
 
+gone() { ! kill -0 "$1" 2>/dev/null; }
+
 # Stops the sandbox's tmux server and starts it again with Session 0, as a
 # restart of tmux on the Host does.
 restart_tmux() {
   sandbox_server || fail "tmux is not the sandbox's server"
+  local old
+  old=$(tmux display-message -p '#{pid}')
   tmux kill-server
-  sleep 1
+  # The new server takes the same socket, so the old one must have gone.
+  wait_until 5 "the old tmux server to stop" gone "$old" || fail "the old tmux server did not stop"
   tmux -f /dev/null new-session -d -s 0 -c "$MUXIFY_E2E_ROOT" \
     "env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc" || exit 1
   sandbox_server || fail "the new tmux server is not the sandbox's"
@@ -94,11 +99,11 @@ new_topic() {
 snap() {
   local only=-i
   [ "${1:-}" = whole ] && only=
-  for _ in $(seq 10); do
-    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
-    sleep 0.5
-  done
-  return 1
+  wait_until 15 "a snapshot of the screen" snap_once $only 2>/dev/null
+}
+snap_once() {
+  agent-device snapshot "$@" --json >"$SNAPSHOT" 2>/dev/null \
+    && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
 }
 
 # The cards on screen, top to bottom: a Topic or a Board Session by its name.
@@ -122,7 +127,8 @@ PY
 scroll_to() {
   if [ "$1" = top ]; then
     agent-device gesture pan 200 300 0 400 300 >/dev/null 2>&1
-    sleep 1
+    # The list reads from its top once it stops scrolling.
+    agent-device wait stable 500 8000 >/dev/null 2>&1
   else
     agent-device scroll bottom --settle >/dev/null 2>&1
   fi
@@ -165,32 +171,26 @@ as_screen() {
   python3 -c 'import sys; print(" ".join(w.rstrip("~") for w in sys.argv[1].split() if w != "|"))' "$1"
 }
 
+mac_is() { [ "$(mac_listing)" = "$1" ]; }
+screen_is() { [ "$(screen_order)" = "$1" ]; }
+
+# Waits until the Mac's listing is $1.
+expect_mac() {
+  wait_until 15 "the Mac's listing '$1'" mac_is "$1" 2>/dev/null || fail "the Mac has '$(mac_listing)', not '$1'"
+}
+
 # Waits until the Mac's listing is $1, then until the screen shows its cards in that order.
 expect() {
-  local want=$1 have screen
-  for _ in $(seq 60); do
-    have=$(mac_listing)
-    [ "$have" = "$want" ] && break
-    sleep 0.25
-  done
-  [ "$have" = "$want" ] || fail "the Mac has '$have', not '$want'"
-  for _ in $(seq 20); do
-    screen=$(screen_order)
-    [ "$screen" = "$(as_screen "$want")" ] && { echo "ok: $want"; return 0; }
-    sleep 0.5
-  done
-  fail "the screen shows '$screen', the Mac '$(as_screen "$want")'"
+  expect_mac "$1"
+  wait_until 60 "the screen in the Mac's order" screen_is "$(as_screen "$1")" 2>/dev/null \
+    || fail "the screen shows '$(screen_order)', the Mac '$(as_screen "$1")'"
+  echo "ok: $1"
 }
 
 # Relaunches the app on the Host Screen, waits for $1, and opens the Bench.
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-  for _ in $(seq 30); do
-    agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1 && break
-    agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && break
-    agent-device is exists 'id="pane-command"' >/dev/null 2>&1 && { sleep 1.5; agent-device back >/dev/null 2>&1; }
-    sleep 0.5
-  done
+  wait_until 30 "Home or the Host Screen" home_or_host_screen 2>/dev/null
   if agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1; then
     agent-device press 'label="Host Dev Host"' --settle >/dev/null
   fi
@@ -198,7 +198,19 @@ open_host_screen() {
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1 on the Host Screen"
   reveal "Bench" || fail "no Bench row"
   agent-device press 'label="Bench"' --settle >/dev/null
-  sleep 1
+  # The Bench's cards slide in under the row before the list can be read.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+}
+# The app opens on the screen it was on last. From a Terminal it goes Back,
+# once the Terminal has stopped moving: a Back while it slides in is lost.
+home_or_host_screen() {
+  agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1 && return 0
+  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
+  if agent-device is exists 'id="pane-command"' >/dev/null 2>&1; then
+    agent-device wait stable 500 8000 >/dev/null 2>&1
+    agent-device back >/dev/null 2>&1
+  fi
+  return 1
 }
 
 # The labels of the open long-press menu's buttons that are in the words $1, joined by |.
@@ -281,10 +293,12 @@ attaches() {
   agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "no Terminal after $1"
   agent-device is text 'id="attached-session"' "$2" >/dev/null 2>&1 || fail "$1 attached to '$(agent-device get text 'id="attached-session"' 2>/dev/null)', not $2"
   echo "ok: $1 attached to $2"
-  sleep 1.5
+  # A Back while the Terminal slides in is lost, and the list is read once the
+  # Host Screen has slid back.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device back >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not reach the Host Screen"
-  sleep 1
+  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # Taps Dormant card $1, and checks the action sheet: Reopen, Start Fresh, Cancel. Then presses $2.
@@ -301,10 +315,17 @@ wake_by_tap() {
 # Checks that the row of card $2 shows the word Dormant when $1 is yes, and does not when $1 is no.
 dormant_mark() {
   reveal "$2" || fail "no card $2"
-  local found=
-  for _ in $(seq 10); do
-    agent-device snapshot --json >"$SNAPSHOT" 2>/dev/null || { sleep 0.5; continue; }
-    python3 - "$SNAPSHOT" "$2" "$1" <<'PY'
+  wait_until 10 "the row of $2 to show Dormant: $1" row_marked "$1" "$2" 2>/dev/null && return 0
+  row_marked "$1" "$2"
+  [ $? = 1 ] || fail "no row of $2 in the full tree"
+  [ "$1" = yes ] && fail "the row of $2 does not say Dormant"
+  fail "the row of live $2 says Dormant"
+}
+# Whether the row of card $2 shows Dormant as $1 asks: 0 yes, 1 no, 2 no row of
+# $2 on screen, 3 no snapshot.
+row_marked() {
+  agent-device snapshot --json >"$SNAPSHOT" 2>/dev/null || return 3
+  python3 - "$SNAPSHOT" "$2" "$1" <<'PY'
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 card = next((n["rect"] for n in nodes if n.get("label") == sys.argv[2]), None)
@@ -314,15 +335,6 @@ inside = lambda r: card["y"] <= r["y"] + r["height"] / 2 <= card["y"] + card["he
 marked = any(n.get("label") == "Dormant" and "StaticText" in n.get("type", "") and inside(n["rect"]) for n in nodes)
 sys.exit(marked != (sys.argv[3] == "yes"))
 PY
-    case $? in
-      0) return 0 ;;
-      1) found=1 ;;
-    esac
-    sleep 0.5
-  done
-  [ -n "$found" ] || fail "no row of $2 in the full tree"
-  [ "$1" = yes ] && fail "the row of $2 does not say Dormant"
-  fail "the row of live $2 says Dormant"
 }
 
 windows_of() { tmux list-windows -t "=$1" -F '#{window_id}' 2>/dev/null | wc -l | tr -d ' '; }
@@ -338,11 +350,6 @@ muxify topic pin --session bspin --json >/dev/null || exit 1
 new_topic TopB
 muxify topic bench --topic TopB --json >/dev/null || exit 1
 new_board_session bsextra
-expect_mac() {
-  local have
-  for _ in $(seq 60); do have=$(mac_listing); [ "$have" = "$1" ] && return 0; sleep 0.25; done
-  fail "the Mac has '$have', not '$1'"
-}
 expect_mac "TopA bspin | bsplace bsguest bsextra | TopB"
 echo "Mac: $(mac_listing)"
 
@@ -429,6 +436,8 @@ menu "Session bsextra" "Reopen|Start Fresh|Pin|Bench|Move" "Move>Move…" "Move 
 agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 wake_by_tap bsextra Cancel
+agent-device wait absent 'label="Start Fresh" hittable=true' 5000 >/dev/null 2>&1 || fail "Cancel did not close the sheet of bsextra"
+# absence: no Terminal opens after Cancel
 sleep 2
 agent-device is exists 'id="pane-command"' >/dev/null 2>&1 && fail "Cancel opened a Terminal"
 expect "bspin~ TopA~ | bsextra~ bsplace~ | TopB~"
@@ -466,12 +475,8 @@ expect_mac "TopA~ | bsextra bsplace | TopB~"
 # The app is still attached to bspin, which is now in No Topic: the Bench
 # shows it as the Attach's peek, above the Benched cards.
 want_screen="$(as_screen "TopA~ | bsextra bsplace |") bspin TopB"
-for _ in $(seq 20); do
-  screen=$(screen_order)
-  [ "$screen" = "$want_screen" ] && break
-  sleep 0.5
-done
-[ "$screen" = "$want_screen" ] || fail "the screen shows '$screen', not '$want_screen'"
+wait_until 60 "the screen with bspin as the Bench peek" screen_is "$want_screen" 2>/dev/null \
+  || fail "the screen shows '$(screen_order)', not '$want_screen'"
 echo "ok: TopA~ | bsextra bsplace | TopB~, and the attached bspin shows as the Bench peek"
 tmux has-session -t '=bspin' || fail "Bench of a live Board Session stopped its Session"
 echo "ok: bspin left the Board and its Session runs"
@@ -498,7 +503,8 @@ new_board_session bsmove
 reveal "Session bsmove" || fail "no card bsmove"
 agent-device press 'label="Session bsmove"' --settle >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsmove did not attach"
-sleep 1.5
+# A press on Options while the Terminal slides in is lost.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Options"' >/dev/null
 agent-device wait 'label="Session" role=button' 8000 >/dev/null || fail "Options has no Session menu on a Board Session"
 agent-device press 'label="Session" role=button' >/dev/null
@@ -519,8 +525,8 @@ u = e["bench_line_board"]
 labels = {c["topic"]["id"]: c["topic"]["label"] for c in e["pinned"] + u["above"] + u["below"] if c["kind"] == "topic"}
 print(next((labels.get(s["topic"], "none") for s in e["sessions"] if s["name"].startswith("bsmove")), "gone"))'
 }
-for _ in $(seq 40); do [ "$(moved_topic)" = Moved ] && break; sleep 0.25; done
-[ "$(moved_topic)" = Moved ] || fail "the Mac has bsmove in '$(moved_topic)', not in Moved"
+moved_to() { [ "$(moved_topic)" = "$1" ]; }
+wait_until 10 "bsmove in the Topic Moved" moved_to Moved 2>/dev/null || fail "the Mac has bsmove in '$(moved_topic)', not in Moved"
 agent-device wait 'id="topic-title"' 15000 >/dev/null || fail "the Terminal does not show the Topic bsmove moved into"
 echo "ok: bsmove is in the new Topic Moved, and the Terminal shows the Topic"
 agent-device back >/dev/null 2>&1
