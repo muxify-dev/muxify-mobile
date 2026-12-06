@@ -1,5 +1,6 @@
 """Tests of e2e/timing.py: python3 -I -m unittest discover -s e2e -p 'test_*.py'"""
 
+import io
 import json
 import os
 import pathlib
@@ -31,6 +32,16 @@ class TimingTest(unittest.TestCase):
         self.assertEqual(timing.passes([runs]), {'tabs': [40, 50, 61], 'feed': [10, 12]})
         self.assertEqual(timing.computed(timing.passes([runs]), {'feed': 30, 'gone': 5}),
                          {'feed': 30, 'gone': 5, 'tabs': 75})
+
+    def test_each_line_of_a_suite_gets_the_seconds_since_its_start(self):
+        source, sink, ticks = io.BytesIO(b'1/2  first\nok: one\n2/2  last'), io.BytesIO(), iter([100, 100.4, 103.9, 162])
+        timing.stamp(source, sink, clock=lambda: next(ticks))
+        self.assertEqual(sink.getvalue(), b'[  0s] 1/2  first\n[  3s] ok: one\n[ 62s] 2/2  last')
+
+    def test_the_slowest_steps_are_the_longest_gaps_and_the_line_that_ended_each(self):
+        log = '[  0s] 1/3  open\n[  2s] ok: open\nan unstamped line\n[ 50s] ok: restart\n[ 51s] 3/3  close\n[ 60s] ok: closed\n'
+        self.assertEqual(timing.slowest(log, 2), [(48, 'ok: open', 'ok: restart'), (9, '3/3  close', 'ok: closed')])
+        self.assertEqual(timing.slowest(''), [])
 
     def pace_cli(self, *args, scale=''):
         env = {**os.environ, 'MUXIFY_E2E_TIME_SCALE': scale}
