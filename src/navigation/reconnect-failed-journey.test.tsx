@@ -1,12 +1,11 @@
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * A cold start whose Last Place names a Session the Host does not have, as
- * `e2e/reconnect-failed.ad` and `e2e/reconnect-choose-session.ad` walk it on
- * the simulator: the reconnect stops at "Looking for the Session" and stays
- * there, with Choose a Session and Go to Host and no Try again, as a retry
- * would fail the same way. Choose a Session reads the Host's Sessions again,
- * so it lists one that the Host made since.
+ * A cold start whose Last Place names a Session the Host does not have: the
+ * reconnect stops at "Looking for the Session" and stays there, with Choose
+ * a Session and Go to Host and no Try again, as a retry would fail the same
+ * way. Choose a Session reads the Host's Sessions again, so it lists one
+ * that the Host made since.
  */
 
 const LIST_SESSIONS = /^tmux -u 'list-sessions'/;

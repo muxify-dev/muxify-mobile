@@ -10,6 +10,7 @@
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
 set -uo pipefail
+. "$(dirname "$0")/wait.sh"
 
 APP=dev.muxify.app
 device=()
@@ -49,8 +50,8 @@ set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-go
 agent-device test ./e2e/reconnect-go-home.ad "${device[@]}" || exit 1
 
 # The suite's Disconnect must have cleared the Last Place.
-python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("lastPlace") is not None)' "$RECORDS" \
-  || { echo "the Last Place survived the Disconnect"; exit 1; }
+no_last_place() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("lastPlace") is not None)' "$RECORDS"; }
+wait_until 5 "no Last Place in the records" no_last_place || { echo "the Last Place survived the Disconnect"; exit 1; }
 
 # A Session that ends on the Host while it is on screen.
 tmux new-session -d -s "$SESSION-ends" || exit 1

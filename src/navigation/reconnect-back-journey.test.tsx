@@ -2,11 +2,10 @@ import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
- * Back from a cold start's Terminal Screen, as the end of
- * `e2e/reconnect-on-start.ad` walks it on the simulator: the cold start puts
- * the Host Screen and then Home under the Terminal Screen, as if the user had
- * tapped there, so Back comes to the Host Screen and then to Home. The
- * Session here is gone, as the harness has no Attach.
+ * Back from a cold start's Terminal Screen: the cold start puts the Host
+ * Screen and then Home under the Terminal Screen, as if the user had tapped
+ * there, so Back comes to the Host Screen and then to Home. The Session here
+ * is gone, as the harness has no Attach.
  */
 
 it('goes Back from a cold start\'s Terminal Screen to the Host Screen, then Home', async () => {

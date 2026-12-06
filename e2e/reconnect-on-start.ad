@@ -4,7 +4,8 @@ context platform=ios kind=simulator
 #
 # Attaching to e2e-reconnect, a Session the script makes, writes the Last
 # Place. A relaunch then shows "Trying to reconnect" with Go to Host, and ends on
-# that Session, Connected, with its Host Screen under it.
+# that Session, Connected. Back from there to the Host Screen and Home, Jest
+# proves (src/navigation/reconnect-back-journey.test.tsx).
 #
 # Run with:  bash e2e/reconnect-on-start.sh
 
@@ -25,9 +26,5 @@ wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 is "absent" "id=\"connection-screen\""
 
-# Back returns to the Host Screen.
-back
-wait "label=\"Host Options\"" 8000
-is "visible" "label=\"Session e2e-reconnect\""
 
 close
