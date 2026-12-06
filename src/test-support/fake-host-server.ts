@@ -218,10 +218,10 @@ export function snapshotPush(options: {
   };
 }
 
-/** A `topic` push: the Topic with these Sessions, each with one Window. */
-export function topicPush(id: string, label: string, sessions: { id: string; name: string }[] = []): object {
+/** A `topic` push: the Topic with these Sessions, each with one Window, and these Tags. */
+export function topicPush(id: string, label: string, sessions: { id: string; name: string }[] = [], tags: string[] = []): object {
   return { topic: {
-    created_at: null, id, label, note: null, slug: label.toLowerCase(), state: sessions.length > 0 ? 'live' : 'empty', tags: [], title: label,
+    created_at: null, id, label, note: null, slug: label.toLowerCase(), state: sessions.length > 0 ? 'live' : 'empty', tags, title: label,
     sessions: sessions.map((session) => ({
       base_name: session.name, directory: '/work', id: session.id, name: session.name, worktree: null,
       windows: [{ active: true, browser_tabs: [], id: '@1', index: 0, mark: null, name: 'shell', panes: [] }],
