@@ -2,4 +2,3 @@ go-to.sh 7
 header.sh 8
 keyboard-latch.sh 7
 pickers.sh 7
-split-focus.sh 8
