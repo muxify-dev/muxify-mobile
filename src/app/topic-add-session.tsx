@@ -36,6 +36,7 @@ import { topicSeedFromParam } from '@/topics/topic-detail';
 import { freeSessionName } from '@/topics/add-session';
 import { topicSessionPaths } from '@/topics/host-session-paths';
 import { addSession, newWindowIn, pushedListing, pushedTopic } from '@/topics/host-writes';
+import { showWindow } from '@/tmux/show-window';
 import { newWindowSections, windowCount } from '@/topics/new-window';
 import { intentAfter, intentFor, type Intent } from '@/topics/request';
 import { sessionPathSections, type SessionPathChoice } from '@/topics/session-paths';
@@ -45,7 +46,7 @@ const say = speakingAs(deviceLog(), 'add-session');
 /**
  * The Add a Session sheet, and with `newWindow=1` New Window in…: the same
  * folder groups and search, but a row opens a Window in the Topic's Session
- * for that folder, and the sheet closes on the Terminal Screen.
+ * for that folder, and the sheet closes on the Terminal Screen, on that Window.
  */
 export default function TopicAddSessionScreen() {
   const router = useRouter();
@@ -65,6 +66,8 @@ export default function TopicAddSessionScreen() {
   /** The Session this sheet made. Once there is one, the folder choices stay off and Retry Attach sends no second write. */
   const [made, setMade] = useState<string | null>(null);
   const madeRef = useRef<string | null>(null);
+  /** The Window the Host made in `made`, which Retry Attach goes to again. Null for a Host that named none. */
+  const madeWindow = useRef<string | null>(null);
   /** Cancel was tapped: callbacks that were already on their way do nothing. */
   const closed = useRef(false);
   const { appearance, palette } = useSettings();
@@ -96,12 +99,14 @@ export default function TopicAddSessionScreen() {
     else setSelectedFolder(directory);
   };
 
-  const attach = async (session: string, step: HostWriteRun['step']) => {
+  const attach = async (session: string, step: HostWriteRun['step'], window: string | null = madeWindow.current) => {
     madeRef.current = session;
+    madeWindow.current = window;
     setMade(session);
     step('attaching');
     if (origin && !origin.attach) throw new Error('The Attach has ended. Open the Session from Home.');
-    await openSession({ hostId, destination: { sessionName: session, topic: { id: topicId as TopicId, seed } }, origin, keyboard: 'up' });
+    const attached = await openSession({ hostId, destination: { sessionName: session, topic: { id: topicId as TopicId, seed } }, origin, keyboard: 'up' });
+    if (window !== null && !(await showWindow(attached, window))) say(`Window ${window} is not in ${session}; showing the Session`);
     return true as const;
   };
   const opened = (done: true | undefined) => { if (done && !closed.current) router.dismissTo('/terminal'); };
@@ -127,8 +132,8 @@ export default function TopicAddSessionScreen() {
           say(`${host.displayName} did not confirm a Window: ${done.message}`);
           return unsure(done.message);
         }
-        say(`${host.displayName} opened a Window in ${wanted}`);
-        return true as const;
+        say(`${host.displayName} opened a Window in ${done.session}`);
+        return attach(done.session, step, done.window);
       }).then(opened);
       return;
     }

@@ -103,11 +103,13 @@ describe('the writes of the sheets', () => {
   });
 
   it('New Window in… sends `new_window` with the folder, on the Topic, and makes `~` the Host’s home', async () => {
-    await expect(newWindowIn(HOST, TOPIC, '/work/api', newRequestId())).resolves.toEqual({ kind: 'changed' });
+    mockServer.answer = () => ({ changed: { session_name: 'api/fix', window: '@7', pane: '%9' } });
+    await expect(newWindowIn(HOST, TOPIC, '/work/api', newRequestId())).resolves.toEqual({ kind: 'opened', session: 'api/fix', window: '@7' });
     expect(sent()).toEqual({ command: { new_window: { directory: '/work/api' } }, target: { topic: { id: 't1' } } });
 
     mockServer = fakeHostServer();
-    await newWindowIn(HOST, TOPIC, '~', newRequestId());
+    mockServer.answer = () => ({ changed: { session_name: 'api/fix' } });
+    await expect(newWindowIn(HOST, TOPIC, '~', newRequestId())).resolves.toEqual({ kind: 'opened', session: 'api/fix', window: null });
     expect(mockExecs).toEqual(['printf %s "$HOME"']);
     expect(sent().command).toEqual({ new_window: { directory: '/Users/me' } });
   });

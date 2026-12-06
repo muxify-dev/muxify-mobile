@@ -1,4 +1,6 @@
 import { sessionBaseName, sessionStem } from './add-session';
+import { object, string } from './json-shape';
+import type { UnknownOutcome } from './request';
 import { searchFields, type SessionPathChoice } from './session-paths';
 import type { TopicDetail } from './topic-detail';
 
@@ -54,4 +56,20 @@ export function newWindowSections(choices: readonly SessionPathChoice[], query: 
 /** "3 Windows" for a folder of the Topic that has Windows, else nothing. */
 export function windowCount(choice: NewWindowChoice): string | null {
   return choice.windows === null ? null : `${choice.windows} ${choice.windows === 1 ? 'Window' : 'Windows'}`;
+}
+
+/**
+ * What one `new_window` came to: the Session and the Window the Host made it
+ * in, the Host's reason it made none, or a Request in doubt. `window` is null
+ * for a Host whose answer names no Window: the phone then shows the Session.
+ */
+export type NewWindowRead = { kind: 'opened'; session: string; window: string | null } | { kind: 'failed'; error: string } | UnknownOutcome;
+
+/** The Session and Window in the answer of `new_window`: `{"changed":{"session_name":…,"window":"@3"}}`. */
+export function parseNewWindow(json: unknown): { session: string; window: string | null } {
+  const changed = object(object(json, 'answer').changed, 'changed');
+  return {
+    session: string(changed.session_name, 'changed.session_name'),
+    window: changed.window === undefined || changed.window === null ? null : string(changed.window, 'changed.window'),
+  };
 }
