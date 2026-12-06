@@ -79,7 +79,7 @@ extra_windows() {
   local want=$1 have i
   have=$(on_host "tmux list-windows -t '$SESSION:' -F '#{window_name}'" | grep -c '^more')
   for ((i = have + 1; i <= want; i++)); do
-    on_host "tmux new-window -d -t '$SESSION:$((i + 1))' -n more$i \"$SHELL_COMMAND\""
+    on_host "tmux new-window -d -t '$SESSION:$((i + 1))' -n more$i"
   done
   for ((i = have; i > want; i--)); do
     on_host "tmux kill-window -t '$SESSION:$((i + 1))'"
@@ -288,10 +288,9 @@ print(int($GX + 120 * math.cos(a)), int($GY - 120 * math.sin(a)))
   slide "$GX" "$GY" "$x" "$y"
 }
 
-SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
-on_host "tmux split-window -h -t '$SESSION:0.0' \"$SHELL_COMMAND\"; \
+on_host "tmux split-window -h -t '$SESSION:0.0'; \
     tmux select-pane -t '$SESSION:0.0'; \
-    tmux new-window -d -t '$SESSION:1' -n logs \"$SHELL_COMMAND\""
+    tmux new-window -d -t '$SESSION:1' -n logs"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 2 ] || fail "Window 0 did not get its two Panes"
 stored-tabs "$SESSION:1" 0 "$TAB_URL" || fail "could not store the Tab of Window 1"
 LOGS_WINDOW=$(on_host "tmux display-message -p -t '$SESSION:1' '#{window_id}'")

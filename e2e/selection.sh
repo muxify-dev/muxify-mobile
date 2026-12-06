@@ -337,8 +337,7 @@ echo "     hello is on the clipboard, and the program got nothing"
 
 echo "8/9  no Pane Swipe under a Selection, and a change of Pane ends it"
 show "echo hello world" "hello world"
-SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
-on_host "tmux split-window -h -t '$PANE' \"$SHELL_COMMAND\"; tmux select-pane -t '$PANE'"
+on_host "tmux split-window -h -t '$PANE'; tmux select-pane -t '$PANE'"
 attach
 # measure reads the zoomed Pane's grid.
 wait_until 10 "the Window zoomed on Pane 0" window_is "0 1" \

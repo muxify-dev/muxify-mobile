@@ -188,8 +188,8 @@ offers_new_window
 echo "     and ⋯ offers New Window with one Window"
 
 echo "2/5  three Windows: the Title Sheet lists them"
-on_host "tmux new-window -t '$SESSION:' -n logs 'exec bash'; \
-    tmux new-window -t '$SESSION:' -n notes 'exec bash'; \
+on_host "tmux new-window -t '$SESSION:' -n logs; \
+    tmux new-window -t '$SESSION:' -n notes; \
     tmux select-window -t '$SESSION:0'"
 attach
 open_title_sheet
@@ -201,7 +201,7 @@ offers_new_window
 echo "     logs and notes listed, and ⋯ offers New Window"
 
 echo "3/5  two Panes: the Session arrives zoomed, and unzooming shows the split"
-on_host "tmux split-window -t '$SESSION:0' 'exec bash'; tmux select-pane -t '$SESSION:0.0'; \
+on_host "tmux split-window -t '$SESSION:0'; tmux select-pane -t '$SESSION:0.0'; \
     tmux resize-pane -t '$SESSION:0' 2>/dev/null; true"
 attach
 # A phone is too narrow for side-by-side Panes, so a split Session is zoomed on

@@ -133,10 +133,9 @@ echo "     no map, and a swipe goes nowhere"
 echo "2/8  a swipe goes to the next or the previous Pane, and keeps the Zoom"
 # Before the Attach, which then zooms the Window, as it does on a phone.
 # Each new Pane runs the sandbox's own plain bash, not the user's shell.
-SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
 on_host "tmux send-keys -t '$WINDOW.0' 'seq 1 300' Enter; \
-    tmux split-window -h -t '$WINDOW.0' \"$SHELL_COMMAND\"; \
-    tmux split-window -v -t '$WINDOW.1' \"$SHELL_COMMAND\"; \
+    tmux split-window -h -t '$WINDOW.0'; \
+    tmux split-window -v -t '$WINDOW.1'; \
     tmux select-pane -t '$WINDOW.0'"
 [ "$(on_host "tmux display-message -p -t '$WINDOW' '#{window_panes}'")" = 3 ] \
   || fail "the Window did not get its three Panes"

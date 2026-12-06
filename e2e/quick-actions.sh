@@ -151,7 +151,6 @@ settings.pop("gripQuickTiles", None)
 json.dump(settings, open(path, "w"))
 PY
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
-SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
 [ "$(panes)" = 1 ] || fail "Window 0 does not start with one Pane"
 
 echo "1/3  a slide to Quick actions opens the grid, and a lift outside the tiles runs nothing"

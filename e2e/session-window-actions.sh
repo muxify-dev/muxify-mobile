@@ -91,7 +91,7 @@ in_topic_id=$(tmux list-sessions -F '#{session_id} #{session_name}' | awk '$2 !=
 [ -n "$in_topic_id" ] || fail "no Session in the Topic"
 in_topic=$(tmux display-message -p -t "$in_topic_id" '#{session_name}')
 tmux new-session -d -s scratch -c "$MUXIFY_E2E_ROOT" || exit 1
-tmux new-window -d -t '=0:' -n logs 'exec bash' || exit 1
+tmux new-window -d -t '=0:' -n logs || exit 1
 [ "$(unread_topics)" = 1 ] || fail "the Topic is not Unread on the Mac"
 
 # Long-presses the row labelled $1, checks that its menu is exactly $2, and presses $3.
