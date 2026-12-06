@@ -23,6 +23,10 @@ here, mode = pathlib.Path(sys.argv[1]), sys.argv[2]
 baseline_file = here / 'sleeps-baseline.txt'
 fixed = {'.sh': re.compile(r'(^|[\s;&|(])sleep\s+[0-9.]+'), '.ad': re.compile(r'^\s*wait\s+[0-9]+\s*$')}
 
+# `wait_until <s> "<what>" test "$(read)" = x` runs read once, before the wait.
+frozen = re.compile(r'wait_until\s+\S+\s+"[^"]*"\s+(test|\[)\s[^|]*\$\(')
+frozen_waits = []
+
 counts = {}
 for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')):
     if path.name in ('wait.sh', 'check-sleeps.sh'):
@@ -31,6 +35,8 @@ for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')):
     count = 0
     for i, line in enumerate(lines):
         code = line.split('#', 1)[0] if path.suffix == '.sh' else line
+        if path.suffix == '.sh' and frozen.search(code):
+            frozen_waits.append(f'{path.name}:{i + 1}')
         if not fixed[path.suffix].search(code):
             continue
         if '# absence:' in line or (i > 0 and lines[i - 1].strip().startswith('# absence:')):
@@ -51,6 +57,9 @@ if baseline_file.exists():
         baseline[name] = int(count)
 
 failed = False
+for where in frozen_waits:
+    failed = True
+    print(f'{where}: the shell runs each $(...) once, before wait_until starts, so every try sees that first value. Put the read in a function, e.g. keys_are() {{ [ "$(keys)" = "$1" ]; }}, and wait on it.')
 for name in sorted(set(counts) | set(baseline)):
     now, allowed = counts.get(name, 0), baseline.get(name, 0)
     if now > allowed:
