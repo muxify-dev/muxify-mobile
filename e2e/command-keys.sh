@@ -1,8 +1,8 @@
 #!/bin/bash
 # e2e: seam:ios-keyboard
 #
-# A ⌘ chord does the same from the Key Row and from a hardware keyboard: a
-# Keyboard Shortcut runs, and any other chord reaches ghostty.
+# A ⌘ chord from a hardware keyboard: a Keyboard Shortcut runs, and any
+# other chord reaches ghostty.
 #
 #   MUXIFY_E2E_DEVICE=<simulator UDID> bash e2e/command-keys.sh
 #
@@ -13,26 +13,25 @@
 # script through files in $MUXIFY_KEYS_DIR, and this script answers "ok" or
 # what it found instead.
 #
-# Covered, from each keyboard: ⌘D splits once (twice would mean the chord ran
-# twice), ⌘, opens Settings, the chord the user recorded for Split right runs
-# and ⌘D then reaches ghostty, ⌘K clears the Pane and its Scrollback, and a
-# chord no Keyboard Shortcut claims reaches ghostty's keybind for the line:
-# ⌘⌫ from the Key Row, ⌘← from the hardware keyboard. The recorder gets ⌘,
-# although ⌘, is Open Settings. From the hardware keyboard, ← and ↑ with no
-# modifier reach the Pane: UIKit names these keys, and the name is not text
-# for UIKit to type.
+# Covered: ⌘D splits once (twice would mean the chord ran twice), ⌘, opens
+# Settings, the chord the user recorded for Split right runs and ⌘D then
+# reaches ghostty, ⌘K clears the Pane and its Scrollback, and ⌘←, a chord no
+# Keyboard Shortcut claims, reaches ghostty's keybind for the line. The
+# recorder gets ⌘, although ⌘, is Open Settings. ← and ↑ with no modifier
+# reach the Pane: UIKit names these keys, and the name is not text for UIKit
+# to type.
 #
 # The hardware ⌘⌫ is not checked: XCUITest's ⌘ and delete never reaches the
 # app on the simulator (UIApplication.sendEvent gets no event for it), while
 # on a real iPad keyboard it removes the line. ⌘← is the hardware check
 # instead.
 #
-# The Key Row half is left out, and the script says so, when the row is
-# hidden. The app hides the row while iOS reports a hardware keyboard. On the
-# iOS 26 simulator, iOS reports one from the first XCUITest launch, and it
-# also keeps the software keyboard down, so the Key Row half runs only where
-# no hardware keyboard is reported. e2e/key-row.sh covers the same Key Row
-# chords with agent-device, with the same condition.
+# The Key Row's ⌘ chords go through the same native module as a hardware
+# keyboard's. e2e/key-row.sh presses ⌘ and k, a Keyboard Shortcut, and ⌘ and
+# delete, which reaches ghostty. src/lib/modifier-keys.test.ts proves that the
+# Key Row makes the chord a hardware keyboard makes, and
+# src/keyboard/keyboard-shortcuts.test.ts that a recorded chord takes the
+# place of the default.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
@@ -118,7 +117,6 @@ check() {
       tmux send-keys -t "$PANE" -l 'echo one two'
       expect_line '$ echo one two'
       ;;
-    line-removed) expect_line '$' ;;
     x-at-line-start) expect_line '$ Xecho one two' ;;
     x-before-last) expect_line '$ echo one twXo' ;;
     # fresh ran `clear` last.
@@ -171,9 +169,7 @@ TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" xcodebuild test-without-building \
 TEST=$!
 answer "$TEST"
 if wait "$TEST"; then
-  [ ! -f "$KEYS/no-key-row" ] \
-    || echo "NOT CHECKED: the Key Row half. The app reported a hardware keyboard and hid the row."
-  echo "PASS: every chord that ran did what its Keyboard Shortcut or ghostty does"
+  echo "PASS: every chord did what its Keyboard Shortcut or ghostty does"
 else
   grep -E "error|failed|XCTAssert|Skipped" "$KEYS/test.log" | grep -v "^Test Suite" | head -20
   [ -f "$KEYS/screen.txt" ] && cp "$KEYS/screen.txt" "${TMPDIR:-/tmp}/muxify-command-keys-screen.txt" \

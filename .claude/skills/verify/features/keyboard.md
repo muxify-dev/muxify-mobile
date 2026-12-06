@@ -8,7 +8,7 @@ Guards: `src/components/key-row.tsx` `src/keyboard/*` `src/app/keyboard-shortcut
 ## Sub-features
 
 - `key-row` presses pairs, sticky modifiers, arrows, Clear Pane and Paste (`key-row`).
-- `command-keys` runs a ⌘ chord the same from the Key Row and from a hardware keyboard (`command-keys`).
+- `command-keys` runs a ⌘ chord from a hardware keyboard (`command-keys`).
 - `physical-keyboard` keeps the Key Row with a connected keyboard (`physical-keyboard`).
 - `keyboard-latch` makes the Key Row follow one keyboard snapshot, on the iPad (`keyboard-latch`).
 - `tmux-keys` sends every hardware key through the app's path into tmux 3.0a to the latest, with no simulator (`jest:tmux-keys`).

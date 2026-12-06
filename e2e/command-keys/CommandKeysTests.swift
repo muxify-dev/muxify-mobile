@@ -2,10 +2,10 @@ import XCTest
 
 /// The UI half of e2e/command-keys.sh, compiled into agent-device's runner.
 ///
-/// The same chords go in from a hardware keyboard (`typeKey`) and from the
-/// Key Row, and must do the same. One test, one launch: under XCUITest a
-/// second launch of the app can hang. The hardware half leaves Split right
-/// on ⌘E, which the Key Row checks last. What only tmux can
+/// The chords go in from a hardware keyboard (`typeKey`), the one way to send
+/// a hardware key to the simulator. The Key Row sends its ⌘ chords through the
+/// same native module, and e2e/key-row.sh presses them. One test, one launch:
+/// under XCUITest a second launch of the app can hang. What only tmux can
 /// tell, the shell checks: `host(step)` writes "<number> <step>" to
 /// $MUXIFY_KEYS_DIR/step and waits for the shell's verdict in
 /// $MUXIFY_KEYS_DIR/ack-<number>.
@@ -17,36 +17,15 @@ final class CommandKeysTests: XCTestCase {
     continueAfterFailure = false
   }
 
-  func testChordsFromBothKeyboards() throws {
+  func testChordsFromAHardwareKeyboard() throws {
     attach()
+    // `typeKey` needs the Pane to have the focus. Where iOS reports no
+    // hardware keyboard the Key Row shows, and its Keyboard button raises the
+    // software keyboard on the Pane.
     let keyRowShown = app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch
       .waitForExistence(timeout: 5)
-    if !keyRowShown {
-      try? "".write(toFile: "\(dir)/no-key-row", atomically: true, encoding: .utf8)
-    }
-    // The Key Row goes first: it raises the software keyboard, and so gives
-    // the Pane the focus that `typeKey` needs.
-    if keyRowShown { keyRowDefaults() }
+    if keyRowShown { focusPane() }
     hardwareKeyboard()
-    if keyRowShown { keyRowRecordedChord() }
-  }
-
-  private func keyRowDefaults() {
-    host("fresh")
-    keyRow("d")
-    host("two-panes")
-
-    keyRow(",")
-    XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Key Row ⌘, opened no Settings")
-    back()
-
-    host("fresh-with-scrollback")
-    keyRow("k")
-    host("cleared")
-
-    host("typed")
-    keyRow("delete")
-    host("line-removed")
   }
 
   private func hardwareKeyboard() {
@@ -85,15 +64,6 @@ final class CommandKeysTests: XCTestCase {
     host("history-recalled")
   }
 
-  /// Split right is on ⌘E now, from the hardware half.
-  private func keyRowRecordedChord() {
-    host("fresh")
-    keyRow("e")
-    host("two-panes")
-    keyRow("d")
-    host("two-panes")
-  }
-
   private var steps: Int {
     get { Int((try? String(contentsOfFile: "\(dir)/count", encoding: .utf8)) ?? "0") ?? 0 }
     set { try? String(newValue).write(toFile: "\(dir)/count", atomically: true, encoding: .utf8) }
@@ -117,39 +87,6 @@ final class CommandKeysTests: XCTestCase {
     XCTAssert(app.descendants(matching: .any)["pane-command"].waitForExistence(timeout: 20), "the Attach never connected")
   }
 
-  /// ⌘ from the Key Row, then the key from the software keyboard.
-  private func keyRow(_ key: String) {
-    if !app.keys["numbers"].exists && !app.keys["letters"].exists {
-      app.buttons.matching(NSPredicate(format: "label == 'Keyboard'")).firstMatch.tap()
-      _ = app.keys["numbers"].waitForExistence(timeout: 10)
-    }
-    // The iPhone keyboard has "," on its numbers layer only. The layer changes
-    // before ⌘ is armed, so the sticky ⌘ goes with the key, not with the layer key.
-    if !app.keys[key].exists && app.keys["numbers"].exists { app.keys["numbers"].tap() }
-    XCTAssert(app.keys[key].waitForExistence(timeout: 10), "no \(key) key on the software keyboard")
-    let command = app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch
-    XCTAssert(settled(command), "the Key Row's command key did not settle")
-    command.tap()
-    app.keys[key].tap()
-    sleep(1)
-  }
-
-  /// The Key Row comes after the software keyboard and moves while the screen
-  /// resizes, and a tap on it then is lost: wait until it is hittable and its
-  /// frame has not changed for half a second.
-  private func settled(_ element: XCUIElement) -> Bool {
-    let deadline = Date().addingTimeInterval(10)
-    var last = CGRect.null
-    var since = Date()
-    while Date() < deadline {
-      let frame = element.exists && element.isHittable ? element.frame : CGRect.null
-      if frame != last { last = frame; since = Date() }
-      else if !frame.isNull && Date().timeIntervalSince(since) >= 0.5 { return true }
-      Thread.sleep(forTimeInterval: 0.1)
-    }
-    return false
-  }
-
   private func hardware(_ key: String) {
     app.typeKey(key, modifierFlags: .command)
     sleep(1)
@@ -159,7 +96,7 @@ final class CommandKeysTests: XCTestCase {
   private func focusPane() {
     if app.keyboards.count == 0 {
       app.buttons.matching(NSPredicate(format: "label == 'Keyboard'")).firstMatch.tap()
-      sleep(1)
+      XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the Keyboard button raised no keyboard")
     }
   }
 
