@@ -321,7 +321,7 @@ export default function WebViewScreen() {
         )}
         {/* Over the page at the right edge: the page scrolls under the rest. */}
         <EdgeGrip
-          enabled={state?.typing.kind === 'open' && !chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
+          enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
           actions={gripActions}
           {...switcher.grip}
         />

@@ -1612,18 +1612,6 @@ export default function TerminalScreen() {
             </Presence>
           </View>
 
-          {/* Under the cover's dim, which takes its touches with the rest. Off
-              while a Selection is open, as the back swipe is: a handle can be
-              at the edge. */}
-          <EdgeGrip
-            enabled={open && !selecting && !sheetOpen}
-            actions={gripActions}
-            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
-            onFanChange={setFanOpen}
-            {...switcher.grip}
-            swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
-          />
-
           {/* The last content, dimmed, and every touch with it: nothing on it
               can be typed into, scrolled or tapped until Typing opens. */}
           {cover.kind === 'content' ? (
@@ -1643,6 +1631,19 @@ export default function TerminalScreen() {
               />
             </View>
           ) : null}
+
+          {/* Over the cover's dim: while keys cannot reach the Pane, as after a
+              lost link, Go to, the Edge Drawer and Options are the way out, and
+              a Grip action that needs the keys is dimmed. Off while a Selection
+              is open, as the back swipe is: a handle can be at the edge. */}
+          <EdgeGrip
+            enabled={!selecting && !sheetOpen}
+            actions={gripActions}
+            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
+            onFanChange={setFanOpen}
+            {...switcher.grip}
+            swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
+          />
         </View>
 
         <PickerSheet
