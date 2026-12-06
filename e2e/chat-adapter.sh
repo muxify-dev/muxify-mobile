@@ -131,7 +131,8 @@ wait_until 10 "a press on Send" press_send || fail "could not press Send: $(cat 
 until_true 'said "$TEXT"' 10 || { shot say-fail; screen; fail "the Adapter got no say: $(cat "$REQUESTS" 2>/dev/null); the Pane got: $(cat "$OUT")"; }
 until_true 'shows "$TEXT" && ! exists "id=\"chat-pending\""' 10 || { screen; fail "the Entry of the Say did not take the Pending Message's place"; }
 # A row gives its text as its label and as its text, so one row of the Say shows as many times as one other Entry.
-[ "$(texts | grep -cxF -- "$TEXT")" = "$(texts | grep -cxF -- "entry 0")" ] || { screen; fail "the message shows more than once"; }
+# Not as "entry 0": the list's content view, which holds every row, takes the label of its first row too.
+[ "$(texts | grep -cxF -- "$TEXT")" = "$(texts | grep -cxF -- "entry 1")" ] || { screen; fail "the message shows more than once"; }
 grep -qF -- "$TEXT" "$OUT" && fail "the text was pasted into the Pane: $(cat "$OUT")"
 shot adapter-said
 echo "ok: the Adapter got the Say, the Pane got no paste, and the Entry shows once"
