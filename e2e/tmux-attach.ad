@@ -21,7 +21,8 @@ wait "text" "Dev Host" 15000
 # Through the real flow now: a saved Host, its Sessions, then one of them.
 press "label=\"Host Dev Host\""
 wait "label=\"Host Options\"" 15000
-wait 1500
+# Home is under the Host Screen until the push ends, with the same rows.
+wait stable 500 10000
 wait "label=\"Session 0\"" 15000
 press "label=\"Session 0\""
 # The header's program line renders once the Topology has an active Pane,
@@ -42,7 +43,9 @@ wait "label=\"q\"" 5000
 is "visible" "label=\"q\""
 
 press "label=\"Keyboard\""
-wait 2500
+wait absent "label=\"q\"" 5000
+# Back takes once the keyboard has gone down.
+wait stable 500 10000
 
 # Back returns to the Host Screen and keeps the Attach.
 back

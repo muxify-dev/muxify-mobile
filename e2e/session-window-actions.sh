@@ -20,6 +20,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
@@ -34,14 +36,13 @@ esac
 # `snap whole` writes the whole tree in place of the `-i` one. Read Buttons from
 # it: `-i` can fold a Button into the Cell around it when the two have one label.
 # A menu item's Cell and Button have one label, and so does the Bench row's.
+snap_once() {
+  agent-device snapshot $1 --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
+}
 snap() {
   local only=-i
   [ "${1:-}" = whole ] && only=
-  for _ in $(seq 10); do
-    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
-    sleep 0.5
-  done
-  return 1
+  wait_until 10 "a snapshot of the screen" snap_once "$only"
 }
 
 # The labels of the menu items in $1 (joined by |) that are on screen now, in their order.
@@ -59,17 +60,11 @@ print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("t
 PY
 }
 
-# Waits up to 10 s for the shell test $1 to hold.
-until_true() {
-  for _ in $(seq 40); do
-    eval "$1" && return 0
-    sleep 0.25
-  done
-  return 1
-}
-
 has_session() { tmux has-session -t "=$1" 2>/dev/null; }
+no_session() { ! has_session "$1"; }
 window_names() { tmux list-windows -t '=0' -F '#{window_name}' | tr '\n' ' '; }
+has_window() { [[ " $(window_names)" == *" $1 "* ]]; }
+no_window() { ! has_window "$1"; }
 # The Topic of the Session with tmux id $1, or none.
 topic_of() {
   muxify environment show --json | python3 -c '
@@ -77,6 +72,7 @@ import json, sys
 e = json.load(sys.stdin)
 print(next((s["topic"] or "none") for s in e["sessions"] if s["id"] == sys.argv[1]))' "$1"
 }
+in_no_topic() { [ "$(topic_of "$1")" = none ]; }
 unread_topics() {
   muxify environment show --json | python3 -c '
 import json, sys
@@ -84,6 +80,7 @@ e = json.load(sys.stdin)
 u = e["bench_line_board"]
 print(sum(1 for c in e["pinned"] + u["above"] + u["below"] if c.get("mark") == "unread"))'
 }
+unread_topics_are() { [ "$(unread_topics)" = "$1" ]; }
 
 # A Topic with one Session, which is Unread; a Session in no Topic; and a second Window in Session 0.
 topic=$(muxify topic new Ship --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
@@ -122,17 +119,18 @@ agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
 agent-device wait 'label="Host Dev Host"' 25000 >/dev/null || fail "no Dev Host"
 agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
 agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
-agent-device wait 1500 >/dev/null 2>&1
+# A long-press while the push onto the Host Screen still moves opens no menu.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 
 echo "== Sessions tab"
 menu "Session scratch" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
 rename_to "Session name" "renamed"
-until_true 'has_session renamed' || fail "tmux has no Session renamed"
+wait_until 10 "tmux Session renamed" has_session renamed || fail "tmux has no Session renamed"
 agent-device wait 'label="Session renamed"' 10000 >/dev/null || fail "the Sessions tab does not show renamed"
 echo "ok: Rename Session"
 
 menu "Session $in_topic" "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…" "Remove from Topic"
-until_true '[ "$(topic_of "$in_topic_id")" = none ]' || fail "the Mac still has $in_topic in the Topic"
+wait_until 10 "$in_topic in no Topic" in_no_topic "$in_topic_id" || fail "the Mac still has $in_topic in the Topic"
 # That the row then offers no Remove from Topic is proved in Jest, in
 # src/components/host-screen-live.test.tsx. The push of the change redraws the
 # rows: wait for them to settle before the next long-press.
@@ -143,24 +141,25 @@ menu "Session renamed" "Rename Session…|Move to Topic…|Kill Session…" "Kil
 agent-device wait 'role=button label="Kill Session"' 5000 >/dev/null || fail "Kill Session… did not ask first"
 has_session renamed || fail "tmux stopped the Session before the confirm"
 agent-device press 'role=button label="Kill Session"' --settle >/dev/null
-until_true '! has_session renamed' || fail "tmux still has the Session renamed"
+wait_until 10 "no tmux Session renamed" no_session renamed || fail "tmux still has the Session renamed"
 agent-device wait absent 'label="Session renamed"' 10000 >/dev/null || fail "the Sessions tab still shows renamed"
 echo "ok: Kill Session"
 
 echo "== Mark All as Read"
 agent-device press 'label="Host Options"' --settle >/dev/null
 agent-device press 'label="Mark All as Read"' --settle >/dev/null || fail "no Mark All as Read in Host Options"
-until_true '[ "$(unread_topics)" = 0 ]' || fail "the Mac still has an Unread Topic"
+wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 menu "Topic Ship" "Mark as Unread" "Mark as Unread"
-until_true '[ "$(unread_topics)" = 1 ]' || fail "Mark as Unread did not reach the Mac"
+wait_until 10 "one Unread Topic on the Mac" unread_topics_are 1 || fail "Mark as Unread did not reach the Mac"
 echo "ok: Mark All as Read, and the card's menu follows"
 
 echo "== Title Sheet Windows"
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
 agent-device press 'label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "never reached Connected"
-agent-device wait 1500 >/dev/null 2>&1
+# A press on the Header while the push onto the Terminal Screen still moves is lost.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 open_title_sheet() {
   for _ in 1 2 3; do
     agent-device press 'id="header-title"' >/dev/null 2>&1
@@ -171,7 +170,7 @@ open_title_sheet() {
 open_title_sheet
 menu "logs" "Rename Window…|Close Window…" "Rename Window…"
 rename_to "Window name" "tail"
-until_true '[[ " $(window_names)" == *" tail "* ]]' || fail "tmux has no Window tail: $(window_names)"
+wait_until 10 "tmux Window tail" has_window tail || fail "tmux has no Window tail: $(window_names)"
 open_title_sheet
 agent-device wait 'label="tail"' 10000 >/dev/null || fail "the Title Sheet does not show tail"
 echo "ok: Rename Window"
@@ -179,7 +178,7 @@ echo "ok: Rename Window"
 menu "tail" "Rename Window…|Close Window…" "Close Window…"
 agent-device wait 'role=button label="Close Window"' 5000 >/dev/null || fail "Close Window… did not ask first"
 agent-device press 'role=button label="Close Window"' --settle >/dev/null
-until_true '[[ " $(window_names)" != *" tail "* ]]' || fail "tmux still has the Window tail"
+wait_until 10 "no tmux Window tail" no_window tail || fail "tmux still has the Window tail"
 agent-device wait absent 'label="tail"' 10000 >/dev/null || fail "the Title Sheet still shows tail"
 echo "ok: Close Window"
 

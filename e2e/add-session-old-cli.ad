@@ -4,7 +4,8 @@ open "dev.muxify.app" --relaunch
 wait "text" "Dev Host" 15000
 press "label=\"Host Dev Host\""
 wait "label=\"Host Options\"" 15000
-wait 1500
+# Home is under the Host Screen until the push ends, with the same rows.
+wait stable 500 10000
 
 wait "label=\"Topic e2e Add Session\"" 15000
 press "label=\"Topic e2e Add Session\""

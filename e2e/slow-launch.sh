@@ -16,6 +16,8 @@
 # shown, and no Terminal Screen opened, no Surface reported a grid and no
 # size went to tmux. It is for a step where the Terminal Screen is never shown.
 
+. "$(dirname "${BASH_SOURCE[0]}")/wait.sh"
+
 RELAY=
 
 slow_link() {
@@ -26,8 +28,8 @@ slow_link() {
     python3 "$(dirname "${BASH_SOURCE[0]}")/slow-relay.py" "$ROOT" "$sshd_port" "${MUXIFY_E2E_SLOW_LINK_SECONDS:-2}" \
       >>"$ROOT/relay.log" 2>&1 &
     RELAY=$!
-    for _ in $(seq 50); do [ -f "$ROOT/relay.port" ] && break; sleep 0.1; done
-    [ -f "$ROOT/relay.port" ] || fail "the slow relay did not start"
+    # The relay writes its port once it listens.
+    wait_until 5 "the slow relay's port file" test -f "$ROOT/relay.port" || fail "the slow relay did not start"
   fi
   python3 - "$DATA/muxify-records.json" "$sshd_port" "$(cat "$ROOT/relay.port")" <<'PY' || fail "could not point the Dev Host at the slow relay"
 import json, sys

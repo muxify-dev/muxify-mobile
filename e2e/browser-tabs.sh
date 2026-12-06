@@ -43,6 +43,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -68,11 +70,8 @@ free_port() {
 serve() {
   python3 -m http.server "$1" --bind "$ADDRESS" --directory "$ROOT/www" >/dev/null 2>&1 &
   SERVERS="$SERVERS $!"
-  for _ in $(seq 50); do
-    curl -s -o /dev/null "http://$ADDRESS:$1/" && return 0
-    sleep 0.1
-  done
-  fail "the page is not up at the Tailscale address"
+  wait_until 5 "the page at the Tailscale address" curl -s -o /dev/null "http://$ADDRESS:$1/" \
+    || fail "the page is not up at the Tailscale address"
 }
 
 attach() {
@@ -86,11 +85,15 @@ attach() {
     || fail "the header never showed a program, so the Attach never connected"
 }
 
+# A press during a push or a pop can be lost, so the screen stands still
+# first, and a lost press is pressed again.
 open_title_sheet() {
-  # A press within about a second of a push or a pop can be lost.
-  sleep 1.5
-  agent-device press 'id="header-title"' >/dev/null 2>&1
-  agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press 'id="header-title"' >/dev/null 2>&1
+    agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1 && return 0
+  done
+  fail "the Title Sheet never opened"
 }
 
 # The phone's Clients on the Session. A Listener, such as the Host Server's,
@@ -106,10 +109,12 @@ back() {
   [ "$(clients)" = 1 ] || fail "the Session is not attached under the Host Screen after Back from the Web View"
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "the Session opened again did not show its page"
-  sleep 1.5
+  # A press on the Header while the push still moves is lost.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device press 'id="web-view-title"' >/dev/null 2>&1
   agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Web View's Title Sheet never opened"
-  sleep 1
+  # A press on a sheet that still moves lands nowhere.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   # The list around the rows has the first Window's name too.
   agent-device press "role=button label=\"$WINDOW_NAME\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
@@ -118,7 +123,7 @@ back() {
 # Presses a Tab's row and waits for its page, then goes Back to the Session.
 open_tab() {
   # A press on a sheet that still moves lands nowhere.
-  sleep 1
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device press "label=\"Tab $1\"" >/dev/null 2>&1
   agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "the Web View did not show the page of $1"
   agent-device wait "text=\"$PAGE_TITLE\"" 5000 >/dev/null 2>&1 \
@@ -193,7 +198,8 @@ echo "     one Client on the Host, as before"
 echo "5/7  a page that does not answer shows the reason, and Try again loads it"
 open_title_sheet
 agent-device wait "label=\"Tab $DOWN\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the page that is down"
-sleep 1
+# A press on a sheet that still moves lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "label=\"Tab $DOWN\"" >/dev/null 2>&1
 agent-device wait 'label="Try again"' 20000 >/dev/null 2>&1 || fail "the Web View did not say that the page is down"
 agent-device is exists 'label="Could not connect to the server."' >/dev/null 2>&1 \
@@ -208,8 +214,8 @@ echo "     Could not connect to the server, then the page"
 echo "6/7  a Window with no Browser shows no Browser tabs"
 stored-tabs "$WINDOW" || fail "could not remove the Tabs of $WINDOW"
 open_title_sheet
-sleep 3
-agent-device is exists 'text="Browser tabs"' >/dev/null 2>&1 && fail "the Title Sheet still shows Browser tabs"
+# The sheet can open on the Tabs it last had, until the Host Server's push of none comes.
+agent-device wait absent 'text="Browser tabs"' 15000 >/dev/null 2>&1 || fail "the Title Sheet still shows Browser tabs"
 agent-device is exists "label=\"Tab $BY_ADDRESS\"" >/dev/null 2>&1 && fail "the Title Sheet still lists a Tab"
 agent-device is exists 'label="Close Choose"' >/dev/null 2>&1 || fail "the Title Sheet closed"
 

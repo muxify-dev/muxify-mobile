@@ -31,6 +31,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
@@ -38,13 +40,13 @@ SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 # `snap whole` writes the whole tree in place of the `-i` one. Read Buttons from
 # it: `-i` can fold a Button into the Cell around it when the two have one label.
 # A menu item's Cell and Button have one label, and so does the Bench row's.
+snap_once() {
+  agent-device snapshot $1 --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
+}
 snap() {
   local only=-i
   [ "${1:-}" = whole ] && only=
-  for _ in $(seq 10); do
-    agent-device snapshot $only --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null && return 0
-    sleep 0.5
-  done
+  wait_until 10 "a snapshot of the screen" snap_once "$only" && return 0
   python3 -c "import json, sys; e = json.load(open(sys.argv[1])); print(json.dumps(e)[:900])" "$SNAPSHOT"
   return 1
 }
@@ -68,7 +70,8 @@ PY
 scroll_to() {
   if [ "$1" = top ]; then
     agent-device gesture pan 200 300 0 400 300 >/dev/null 2>&1
-    sleep 1
+    # The list goes on to move after the drag.
+    agent-device wait stable 500 8000 >/dev/null 2>&1
   else
     agent-device scroll bottom --settle >/dev/null 2>&1
   fi
@@ -121,7 +124,9 @@ muxify topic mark-unread --topic-only --topic B1 --json >/dev/null || exit 1
 ln -s /bin/sleep "$MUXIFY_E2E_ROOT/claude"
 agent_pane=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^AG\// { print $2 }')
 tmux send-keys -t "$agent_pane" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
-sleep 1
+# The Pane's shell has exec'd the fake Agent: its process runs claude.
+runs_claude() { [[ "$(ps -o comm= -p "$(tmux display-message -p -t "$1" '#{pane_pid}')")" == */claude ]]; }
+wait_until 10 "the fake Agent in the Pane of AG" runs_claude "$agent_pane" || fail "the Pane of AG does not run claude"
 tmux set -p -t "$agent_pane" @muxify_agent claude
 tmux set -p -t "$agent_pane" @muxify_agent_status blocked
 
@@ -136,33 +141,34 @@ u = e["bench_line_board"]
 print(" | ".join([cards(e["pinned"]), cards(u["above"]), cards(u["below"])]))'
 }
 
-# Waits until the Mac's Listing is $1, then until the screen shows its cards in that order.
-expect() {
-  local want=$1 have screen mac_order
-  for _ in $(seq 40); do
-    have=$(mac_listing)
-    [ "$have" = "$want" ] && break
-    sleep 0.25
-  done
-  [ "$have" = "$want" ] || fail "the Mac has '$have', not '$want'"
-  mac_order=$(python3 -c 'import re, sys; print(" ".join(re.sub(r"\(.*\)", "", w) for w in sys.argv[1].split() if w != "|"))' "$want")
-  for _ in $(seq 20); do
-    scroll_to top
-    top=$(cards_on_screen)
-    scroll_to bottom
-    bottom=$(cards_on_screen)
-    # The bottom view goes on from the last card that the top view shows.
-    screen=$(python3 - "$top" "$bottom" <<'PY'
+mac_listing_is() { [ "$(mac_listing)" = "$1" ]; }
+
+# The cards on the whole list, top to bottom, on one line. The list is taller
+# than the screen: the bottom view goes on from the last card that the top view shows.
+screen_order() {
+  local top bottom
+  scroll_to top
+  top=$(cards_on_screen)
+  scroll_to bottom
+  bottom=$(cards_on_screen)
+  python3 - "$top" "$bottom" <<'PY'
 import sys
 top, bottom = sys.argv[1].split("\n"), sys.argv[2].split("\n")
 top, bottom = [c for c in top if c], [c for c in bottom if c]
 print(" ".join(top + bottom[bottom.index(top[-1]) + 1:] if top and top[-1] in bottom else top + bottom))
 PY
-)
-    [ "$screen" = "$mac_order" ] && { echo "ok: $want"; return 0; }
-    sleep 0.5
-  done
-  fail "the screen shows '$screen', the Mac '$mac_order'"
+}
+screen_shows() { [ "$(screen_order)" = "$1" ]; }
+
+# Waits until the Mac's Listing is $1, then until the screen shows its cards in that order.
+expect() {
+  local want=$1 mac_order
+  wait_until 10 "the Mac's Listing '$want'" mac_listing_is "$want" \
+    || fail "the Mac has '$(mac_listing)', not '$want'"
+  mac_order=$(python3 -c 'import re, sys; print(" ".join(re.sub(r"\(.*\)", "", w) for w in sys.argv[1].split() if w != "|"))' "$want")
+  wait_until 60 "the cards '$mac_order' on screen" screen_shows "$mac_order" \
+    || fail "the screen shows '$(screen_order)', the Mac '$mac_order'"
+  echo "ok: $want"
 }
 
 # The vertical middle of the node labelled $1.
@@ -182,7 +188,8 @@ open_host_screen() {
   agent-device press 'label="Host Dev Host"' --settle >/dev/null
   agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on the Host Screen"
   agent-device press 'label="Bench"' --settle >/dev/null
-  sleep 1
+  # The Bench's cards move in under it.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
 }
 

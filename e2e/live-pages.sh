@@ -33,6 +33,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -59,13 +61,19 @@ add_session() {
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["session_name"])'
 }
 
+# A press during a push or a pop can be lost, so the screen stands still
+# first, and a lost press is pressed again.
 open_title_sheet() {
-  # A press within about a second of a push or a pop can be lost.
-  sleep 1.5
-  agent-device press "id=\"$1\"" >/dev/null 2>&1
-  agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened from $1"
-  # A press on a sheet that still moves lands nowhere.
-  sleep 1
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press "id=\"$1\"" >/dev/null 2>&1
+    if agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1; then
+      # A press on a sheet that still moves lands nowhere.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
+  done
+  fail "the Title Sheet never opened from $1"
 }
 
 open_topic() {
@@ -76,12 +84,19 @@ open_topic() {
 }
 
 back_to_host() {
+  # Back while a push or the keyboard still moves is lost.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   for _ in 1 2; do
     agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
     agent-device press 'id="BackButton"' >/dev/null 2>&1
-    sleep 1
+    # A second press too soon lands on the Host Screen and goes on to Home.
+    if agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1; then
+      # The next press on the Host Screen is lost while the pop still moves.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
   done
-  agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back did not reach the Host Screen"
+  fail "Back did not reach the Host Screen"
 }
 
 # The Tab, from the Title Sheet of the Terminal Screen.
@@ -141,8 +156,8 @@ cat >"$ROOT/www/index.html" <<HTML
 HTML
 python3 -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >/dev/null 2>&1 &
 SERVER=$!
-for _ in $(seq 50); do curl -s -o /dev/null "$URL" && break; sleep 0.1; done
-curl -s -o /dev/null "$URL" || fail "the page is not up at the Tailscale address"
+wait_until 5 "the page at the Tailscale address" curl -s -o /dev/null "$URL" \
+  || fail "the page is not up at the Tailscale address"
 
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)
 python3 - "$DATA/Documents/muxify-settings.json" <<'PY'
@@ -219,7 +234,8 @@ no_draft draft-b "$TOPIC_A shows the text typed in $TOPIC_B"
 echo "     $LOAD_A, draft-a, and no draft-b"
 
 echo "6/7  Close Page goes to the terminal, and the Tab opens a new page"
-sleep 1
+# A press on the Header while the push onto the page still moves is lost.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Close Page"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not go to the Terminal Screen"
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the page is still on screen after Close Page"
@@ -233,12 +249,9 @@ echo "7/7  $TOPIC_B settled on the Mac releases its page"
 back_to_host
 muxify topic settle --topic "$B_ID" --json >/dev/null || fail "could not settle $TOPIC_B"
 agent-device wait absent "label=\"Topic $TOPIC_B\"" 20000 >/dev/null 2>&1 || fail "the Host Screen still lists $TOPIC_B"
-released=
-for _ in $(seq 20); do
-  if grep -rqsF "releasing the page of $URL (its owner is gone from the Host)" "$DATA/Documents/muxify-logs"; then released=1; break; fi
-  sleep 0.5
-done
-[ -n "$released" ] || fail "the app's log does not say that $TOPIC_B's page was released"
+wait_until 10 "the log line of the released page" \
+  grep -rqsF "releasing the page of $URL (its owner is gone from the Host)" "$DATA/Documents/muxify-logs" \
+  || fail "the app's log does not say that $TOPIC_B's page was released"
 open_topic "$TOPIC_A"
 page_on_top "$TOPIC_A lost its page when $TOPIC_B was settled"
 no_draft draft-a "$TOPIC_A's page is the closed one"
