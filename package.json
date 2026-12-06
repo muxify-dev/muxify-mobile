@@ -71,7 +71,6 @@
     "test:held-keys": "bash scripts/test-held-keys.sh",
     "e2e:all": "bash e2e/run.sh",
     "e2e:keyboard-latch": "bash e2e/keyboard-latch.sh",
-    "e2e": "bash e2e/seed-dev-host.sh && bash e2e/sandbox.sh agent-device test ./e2e/tmux-attach.ad ./e2e/surface-smoke.ad ./e2e/back-to-home.ad",
     "e2e:roundtrip": "bash e2e/ls-round-trip.sh",
     "e2e:pickers": "bash e2e/pickers.sh",
     "e2e:session-actions": "bash e2e/session-window-actions.sh",

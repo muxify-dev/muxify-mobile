@@ -15,7 +15,6 @@ class BudgetTest(unittest.TestCase):
     def tree(self, files, catalogue=ENTRY, checks=None, backlog=()):
         root = pathlib.Path(tempfile.mkdtemp())
         (root/'e2e').mkdir()
-        (root/'package.json').write_text(json.dumps({'scripts': {'e2e': 'bash e2e/sandbox.sh agent-device test ./e2e/a.ad'}}))
         for name, text in files.items():
             (root/'e2e'/name).write_text(text)
         (root/'e2e/catalogue.json').write_text(json.dumps(catalogue))
@@ -25,14 +24,13 @@ class BudgetTest(unittest.TestCase):
 
     def test_a_check_of_each_kind_that_names_its_entry_passes(self):
         catalogue = {**ENTRY, 'journey:phone': {'limit': 2, 'proves': 'A link opens on the phone'}}
-        root = self.tree({'tmux.sh': SUITE % '# e2e: seam:tmux', 'feed.test.ts': '// e2e: journey:phone\n',
-                          'a.ad': '# e2e: journey:phone\n'}, catalogue)
-        self.assertEqual(budget.checks(root), ['tmux.sh', 'feed.test.ts', 'a.ad'])
+        root = self.tree({'tmux.sh': SUITE % '# e2e: seam:tmux', 'feed.test.ts': '// e2e: journey:phone\n'}, catalogue)
+        self.assertEqual(budget.checks(root), ['tmux.sh', 'feed.test.ts'])
         self.assertEqual(budget.problems(root), [])
 
     def test_a_script_that_is_no_suite_and_a_test_that_its_suite_runs_are_no_checks(self):
         root = self.tree({'tmux.sh': SUITE % '# e2e: seam:tmux', 'wait.sh': '# e2e: seam:tmux\n',
-                          'tmux.test.ts': '', 'b.ad': ''}, checks=1)
+                          'tmux.test.ts': '', 'b.ad': '# e2e: seam:tmux\n'}, checks=1)
         self.assertEqual(budget.checks(root), ['tmux.sh'])
 
     def test_a_check_with_no_entry_fails_and_names_the_fix(self):
@@ -77,10 +75,9 @@ class BudgetTest(unittest.TestCase):
         catalogue = {**ENTRY, 'perf:scroll': {'limit': 1, 'proves': 'A long list scrolls at 60 fps'},
                      'journey:phone': {'limit': 2, 'proves': 'x'}}
         files = {name + '.sh': SUITE % '# e2e: seam:tmux' for name in 'abcdefgh'}
-        files.update({'scroll.sh': SUITE % '# e2e: perf:scroll', 'feed.test.ts': '// e2e: journey:phone\n',
-                      'a.ad': '# e2e: journey:phone\n'})
+        files.update({'scroll.sh': SUITE % '# e2e: perf:scroll', 'feed.test.ts': '// e2e: journey:phone\n'})
         root = self.tree(files, catalogue)
-        suites = list('abcdefgh') + ['scroll', 'jest:feed', 'ad-bundle']
+        suites = list('abcdefgh') + ['scroll', 'jest:feed']
         first = budget.order(root, suites, '1')
         self.assertEqual(first, budget.order(root, suites, '1'))
         self.assertNotEqual(first, budget.order(root, suites, '2'))

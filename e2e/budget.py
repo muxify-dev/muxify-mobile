@@ -5,8 +5,7 @@
 
 `pnpm lint` runs the lint, so CI fails a change that breaks it. It reads the checks as source and launches nothing.
 
-A check is a suite of `bash e2e/run.sh --list`, except that `ad-bundle` counts as each .ad replay that `pnpm e2e`
-runs. The rules:
+A check is a suite of `bash e2e/run.sh --list`. The rules:
 
 1. Each check names the catalogue entry that it proves, with one `# e2e: <kind>:<name>` line (`// e2e:` in a .ts).
    An entry of e2e/catalogue.json says what only the running app can show there: a seam with another program, a
@@ -49,8 +48,6 @@ def checks(root):
     found = [path.name for path in sorted(e2e.glob('*.sh')) if any(line.startswith(SUITE_LINE) for line in
                                                                      path.read_text().splitlines())]
     found += [path.name for path in sorted(e2e.glob('*.test.ts')) if not (e2e/path.name.replace('.test.ts', '.sh')).exists()]
-    script = json.loads((root/'package.json').read_text())['scripts'].get('e2e', '')
-    found += [path.name for path in (root/name for name in re.findall(r'\S+\.ad\b', script)) if path.exists()]
     return found
 
 
@@ -110,10 +107,8 @@ def problems(root=ROOT):
 
 
 def kinds_of(root, suite):
-    """The kinds of the entries that a suite of e2e/run.sh proves: `ad-bundle` proves those of its .ad replays."""
-    if suite == 'ad-bundle':
-        files = [name for name in checks(root) if name.endswith('.ad')]
-    elif suite.startswith('jest:'):
+    """The kinds of the entries that a suite of e2e/run.sh proves."""
+    if suite.startswith('jest:'):
         files = [suite[len('jest:'):] + '.test.ts']
     else:
         files = [suite + '.sh']

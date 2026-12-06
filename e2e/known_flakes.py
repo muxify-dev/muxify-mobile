@@ -34,10 +34,6 @@ import pathlib
 import re
 import sys
 
-# `python3 -I` leaves this folder out of the import path.
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import budget  # noqa: E402
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIELDS = ('symptom', 'cause', 'certainty', 'remedy', 'reruns', 'seen')
 CERTAINTY = ('known', 'likely', 'guess')
@@ -111,9 +107,7 @@ def harness_records(root):
 
 
 def check_files(root, check):
-    """The files of a check, by its e2e/run.sh name: `header`, `jest:control-mode` or `ad-bundle`."""
-    if check == 'ad-bundle':
-        return [name for name in budget.checks(root) if name.endswith('.ad')]
+    """The files of a check, by its e2e/run.sh name: `header` or `jest:control-mode`."""
     if check.startswith('jest:'):
         return [check[len('jest:'):] + '.test.ts']
     return [check + '.sh']
