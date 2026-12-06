@@ -6,29 +6,19 @@
 # Each check here stands for a bug that actually happened:
 #
 #   2  the library's own Accessory Bar, hidden by a local patch
-#   3  the Session's options, which Muxify used to borrow and now never touches
-#   4  the resize, which has broken four separate ways — and the keyboard,
+#   3  the resize, which has broken four separate ways — and the keyboard,
 #      which used to be one of them
-#   5  Enter, which for a long time only made a new line
-#   6  the Session left as it was found, with nothing to put back
-#   7  the delete key, which removed one character however long it was held
-#   8  the bottom row, which a tap could not reach at all
-#   9  the row being typed on, which the keyboard has to stay off
-#  10  a second Session opened from the Host Screen, which used to be handed
+#   4  the delete key, which removed one character however long it was held
+#   5  the bottom row, which a tap could not reach at all
+#   6  the row being typed on, which the keyboard has to stay off
+#   7  a second Session opened from the Host Screen, which used to be handed
 #      a Surface that had already spoken and so could wait for it forever
 #
-# Checks 3 and 7 changed shape with control mode. They used to assert that the
-# status line was hidden on attach and restored on the way out — the borrowing
-# ADR 0006 removed. What they assert now is stronger and simpler: every option
-# the Session and its Window carry says exactly the same thing before, during
-# and after, because a control client sets none of them.
-#
-# All three readings are needed, which is not obvious. `status` and `mouse` are
-# session options and show up in `show-options`; `window-size` is a *window*
-# option and appears only under `show-options -w` — measured, on tmux 3.6, by
-# setting it and watching plain `show-options` not mention it. A check that
-# read only the session options would have missed the very borrow that squeezed
-# somebody's laptop to phone width.
+# Two bugs have no check here. The Session's options, which Muxify used to
+# borrow, are proved by "the options of the Session and its Window" in
+# src/tmux/attach.test.ts and, against a real tmux, by e2e/control-mode.test.ts.
+# Enter, which for a long time only made a new line, is proved by toShellInput's
+# tests and typed on the device by e2e/ls-round-trip.sh.
 #
 # The resize checks are the ones worth explaining. `surface` and `window` must
 # agree: the Surface tells tmux its size with `refresh-client -C`, and under
@@ -48,7 +38,7 @@
 # cannot tell a row of dots from a light terminal: under the Solarized Theme the
 # background itself is bright and the check reported padding everywhere. A
 # check that fails on one Theme and passes on another is measuring the Theme.
-# Check 4 carries what it was really protecting — the Surface and the Window
+# Check 3 carries what it was really protecting — the Surface and the Window
 # agreeing — and reads both rather than looking at pixels.
 #
 # Requires a configured .env.local and a booted simulator.
@@ -64,7 +54,6 @@ APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 SESSION=0
-MARKER=MUXIFY_ENTER_RUNS
 # Twenty characters for the held-delete check. Plain letters: what is asserted
 # is how many of them survive, so anything the shell might expand is out.
 HELD=abcdefghijklmnopqrst
@@ -110,8 +99,8 @@ for n in json.load(sys.stdin)['data']['nodes']:
         break
 "
 }
-# Text the Pane needs goes in through tmux, and only the keys under test —
-# Return, delete — are pressed on the glass. Typing with `agent-device type`
+# Text the Pane needs goes in through tmux, and only the key under test —
+# delete — is pressed on the glass. Typing with `agent-device type`
 # sends hardware key events, and while iOS believes a hardware keyboard is
 # attached it minimizes every software keyboard in the app to a bar at the
 # bottom edge, which covers nothing and lifts nothing. e2e/sandbox.sh turns
@@ -204,12 +193,6 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 log_copied() { xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -qE 'row in sight [0-9]+'; }
 window()  { on_host "tmux display-message -p -t '$SESSION' '#{window_width}x#{window_height}'"; }
-# Everything the Session and its Window carry, sorted so two readings can be
-# compared. `-w` is not optional: window-size lives there and nowhere else.
-options() {
-  on_host "tmux show-options -t '$SESSION:'; tmux show-options -w -t '$SESSION:'" | sort
-}
-hooks() { on_host "tmux show-hooks -t '$SESSION:'" | sort; }
 
 agree() {
   local what=$1 s w
@@ -223,15 +206,15 @@ agree() {
 #
 # The button toggles, so pressing it blindly is only correct if you already
 # know the state — and a press that silently does not register leaves every
-# later step off by one. That is how check 6 once failed for a reason that had
-# nothing to do with Enter: the keyboard was simply down, and typing went
-# nowhere.
+# later step off by one. That is how a check of Enter once failed for a reason
+# that had nothing to do with Enter: the keyboard was simply down, and typing
+# went nowhere.
 #
 # The keyboard is only the start of it. The container is laid out again, so
 # this waits for the screen to stand still too. A check that asserts the
 # keyboard did NOT resize the Window waits for that on its own: the resize
 # would be a round trip to the Host, with nothing on the screen to wait for,
-# and reading before it could land is how check 4 once compared two stale
+# and reading before it could land is how check 3 once compared two stale
 # numbers and agreed with itself.
 toggle_keyboard() {
   local before
@@ -292,7 +275,7 @@ attach() {
 window_at_surface() { local s; s=$(surface); [ -n "$s" ] && [ "$s" = "$(window)" ]; }
 
 # Font size 10, the size the app offers once the default is turned off. At the
-# default size an iPhone 17 Pane is 30 rows, under what check 7 needs; at 10 it
+# default size an iPhone 17 Pane is 30 rows, under what check 5 needs; at 10 it
 # is 40. The sandbox puts the settings file back afterwards.
 SETTINGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json"
 python3 - "$SETTINGS" <<'PY' || fail "could not set the font size"
@@ -303,17 +286,13 @@ settings["fontSize"] = 10
 json.dump(settings, open(path, "w"))
 PY
 
-echo "0/10  putting the Session somewhere known"
+echo "0/7  putting the Session somewhere known"
 on_host "tmux send-keys -t '$SESSION' C-c; tmux send-keys -t '$SESSION' 'clear' Enter" \
   || fail "could not reach the dev Host"
 wait_until 5 "a bare prompt" bare_prompt || fail "the Pane did not come back to a bare prompt"
-# The baseline every later reading is compared against. Taken before Muxify has
-# been anywhere near this Session.
-BEFORE=$(options)
-BEFORE_HOOKS=$(hooks)
 attach
 
-echo "1/10  the native Header leaves the Surface below it"
+echo "1/7  the native Header leaves the Surface below it"
 agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
@@ -328,7 +307,7 @@ assert any(n.get("type") == "Button" and n.get("identifier") == "BackButton" for
 print("     the Surface starts below the native Header")
 ' || fail "the Header covers the Surface"
 
-echo "2/10  the library's Accessory Bar stays hidden"
+echo "2/7  the library's Accessory Bar stays hidden"
 # Capitalised, every one of them. Muxify's own Key Row calls its keys control,
 # escape and tab — lowercase, which is what keeps this check able to tell the
 # two apart. The library's bar spells them `Control`, `Escape` and `Tab`.
@@ -336,18 +315,7 @@ snap | grep -qE '\[button\] "(Control|Escape|Tab|Command|Option)"' \
   && fail "the Accessory Bar is back; the accessoryBar prop or its patch is gone"
 echo "     no ctrl/esc/tab bar"
 
-echo "3/10  attaching changes no option, on the Session or its Window"
-# The whole of ADR 0006. A control client renders nothing, so `status` is not
-# its business; it is sized with `refresh-client -C`, so `window-size` is not
-# either; and scrolling is a capture, so neither is `mouse`.
-[ "$(options)" = "$BEFORE" ] || {
-  diff <(echo "$BEFORE") <(options)
-  fail "attaching changed a Session option"
-}
-[ "$(hooks)" = "$BEFORE_HOOKS" ] || fail "attaching left a hook on the Session"
-echo "     session and window options byte-identical while attached"
-
-echo "4/10  sizes agree with the keyboard down, and do not change with it up"
+echo "3/7  sizes agree with the keyboard down, and do not change with it up"
 agree "keyboard down"
 DOWN=$(surface)
 toggle_keyboard
@@ -356,26 +324,7 @@ sleep 3
 agree "keyboard up"
 [ "$(surface)" = "$DOWN" ] || fail "the keyboard resized the Window from $DOWN to $(surface); see ADR 0008"
 
-echo "5/10  Enter on the device runs the command"
-# Every keystroke arrives from iOS as a bracketed paste, Enter included, which
-# is why this once inserted a newline and ran nothing. See toShellInput.
-#
-# The Pane is cleared first so the marker can be required on a line of its own:
-# a line still holding what a previous check typed would match for the wrong
-# reason, or not match at all. The command goes in through tmux and only Enter
-# is pressed on the device, because Enter is what this is about — see key_at.
-clear_pane
-type_into_pane "echo $MARKER"
-wait_until 5 "the command on the prompt" typed_is "\$ echo $MARKER" || fail "the command never reached the Pane"
-read -r RETURN_X RETURN_Y <<<"$(key_at return)"
-[ -n "$RETURN_X" ] || fail "no Return key on screen; the keyboard is down"
-agent-device press "$RETURN_X" "$RETURN_Y" >/dev/null 2>&1
-marker_ran() { on_host "tmux capture-pane -t '$SESSION' -p" | grep -qE "^$MARKER$"; }
-wait_until 5 "the command's output" marker_ran
-on_host "tmux capture-pane -t '$SESSION' -p" | grep -qE "^$MARKER$" \
-  || fail "Enter did not run the command; the shell only saw a new line"
-
-echo "6/10  holding the delete key removes more than one character"
+echo "4/7  holding the delete key removes more than one character"
 # The other half of the local patch, and the same kind of check as 2. iOS
 # repeats the delete key only while it believes there is something behind the
 # caret to delete, and the terminal's document is the IME's composition buffer
@@ -402,7 +351,7 @@ typed_line | grep -q "${HELD:0:10}" \
 echo "     three seconds of delete took the line back past ten characters"
 on_host "tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter"
 
-echo "7/10  a tap on the bottom row lands on the bottom row"
+echo "5/7  a tap on the bottom row lands on the bottom row"
 # Where a terminal application draws its buttons, and where they could not be
 # pressed. The layer that turns a touch into a cell used to divide the Pane by
 # its grid, which is out by the strip the whole cells do not fill — a quarter
@@ -438,7 +387,7 @@ for TARGET in low high; do
   wait_until 5 "cat to echo the x" typed_is x
   [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{mouse_any_flag}'")" = 1 ] \
     || fail "the Pane never asked for the mouse; nothing below this means anything"
-  # Read here rather than once outside: check 4 has just shown the keyboard
+  # Read here rather than once outside: check 3 has just shown the keyboard
   # leaves it alone, and this is what makes that matter.
   ROWS=$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_height}'")
   [ "$ROWS" -ge 32 ] || fail "the Pane is only $ROWS rows; this check proves nothing that short"
@@ -457,7 +406,7 @@ on_host "tmux send-keys -t '$SESSION:' C-c"
 wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop cat -v"
 on_host "tmux send-keys -t '$SESSION:' 'clear' Enter"
 
-echo "8/10  the keyboard covers the Window without resizing it, and stays off the cursor"
+echo "6/7  the keyboard covers the Window without resizing it, and stays off the cursor"
 # ADR 0008. The Window keeps the height it has with the keyboard down and is
 # slid up under the keys just far enough for the row being typed on to clear
 # them. Two readings prove it. tmux's Window height, which must not move — the
@@ -570,7 +519,7 @@ sleep 3
 [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] \
   || fail "the keyboard changed the Window on the way down"
 
-echo "9/10  a second Session, opened from the Host Screen over the first, connects and paints"
+echo "7/7  a second Session, opened from the Host Screen over the first, connects and paints"
 # The Attach is replaced under a Terminal Screen that stays up, and the Surface
 # it measures with is mounted in the beat between the old Attach going and the
 # new one arriving. It reports its grid once, into that beat. The screen used to
@@ -604,7 +553,7 @@ toggle_keyboard
 [ "$(keyboard_up)" = yes ] || fail "the keyboard did not rise on the second Session"
 ensure_keyboard away
 echo "     second Session connected at $(surface), keyboard rose and fell"
-# Back to the first, the same way round, so what follows leaves it as found.
+# Back to the first, the same way round, so the Session is left as found.
 agent-device back >/dev/null 2>&1
 agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
 agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
@@ -613,35 +562,11 @@ agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
   || fail "the first Session did not come back"
 on_host "tmux kill-session -t '$SECOND'" >/dev/null 2>&1
-agent-device wait stable 500 8000 >/dev/null 2>&1
-
-echo "10/10 leaving finds the Session exactly as it was, bar the zoom"
-# The keyboard is already away: check 8 put it there, and toggling it again
-# here would only raise it on the way out.
-agent-device back >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1
-# absence: no option or hook changes on the Host after the screen is left
-sleep 2
-[ "$(options)" = "$BEFORE" ] || {
-  diff <(echo "$BEFORE") <(options)
-  fail "Muxify changed the Host and did not put it back"
-}
-[ "$(hooks)" = "$BEFORE_HOOKS" ] || fail "Muxify left a hook on the Session"
-# The one exception, named rather than hidden. Muxify zooms the active Pane on
-# Attach because a phone is too narrow for two side by side — see CONTEXT.md,
-# **Zoom** — and `resize-pane -Z` is a Window flag every other Client sees, not
-# a Session option. It is not restored: the user can turn it off in the Panes
-# picker, and undoing their choice on the way out would be its own surprise.
-# Reported so a reader knows it changed, and so that anything *else* appearing
-# here is a regression.
-echo "     session options, window options and hooks unchanged from before"
-echo "     zoom is left as Muxify set it: $(on_host "tmux display-message -p -t '$SESSION' '#{window_zoomed_flag}'")"
 
 agent-device close >/dev/null 2>&1
 echo
-echo "PASS: Back in the Header, no Accessory Bar, the Session's and Window's options"
-echo "      untouched throughout, sizes agree in both keyboard states, Enter"
-echo "      runs commands, a held delete key keeps deleting, a tap on the"
-echo "      bottom row lands on the bottom row, the keyboard covers the"
-echo "      Window without resizing it or the row being typed on, and a"
-echo "      second Session opened over the first connects and paints."
+echo "PASS: Back in the Header, no Accessory Bar, sizes agree in both keyboard"
+echo "      states, a held delete key keeps deleting, a tap on the bottom row"
+echo "      lands on the bottom row, the keyboard covers the Window without"
+echo "      resizing it or the row being typed on, and a second Session opened"
+echo "      over the first connects and paints."

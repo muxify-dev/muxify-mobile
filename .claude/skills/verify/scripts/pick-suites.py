@@ -67,10 +67,7 @@ def own_suites(path, suites):
     if 'jest:' + stem in suites:
         return ['jest:' + stem]
     if name.endswith('.ad'):
-        users = [p.stem for p in E2E.glob('*.sh') if name in p.read_text() and p.stem in suites]
-        if name in (REPO/'package.json').read_text():
-            users.append('ad-bundle')
-        return users
+        return [p.stem for p in E2E.glob('*.sh') if name in p.read_text() and p.stem in suites]
     return []
 
 

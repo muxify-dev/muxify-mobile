@@ -66,8 +66,10 @@ function mockModifiers(): object {
 jest.mock('expo', () => {
   // The app's own native modules (modules/*): calls do nothing, events never come.
   // The Tailscale node answers that it is off, as on a phone never signed in.
+  // expo-observe has no integrations on, so expo-image reports no image.
   const fakes: Record<string, object> = {
     Tailnet: { status: async () => ({ state: 'Off', signedInBefore: false }) },
+    ExpoObserve: { getIntegrations: () => ({}) },
   };
   const module = (name: string) => new Proxy(fakes[name] ?? {}, {
     get: (target, key) => (key in target ? Reflect.get(target, key)
@@ -195,8 +197,8 @@ export interface HostSeed {
 }
 
 export interface MountOptions {
-  /** The route the app opens at. Home by default. */
-  at?: string;
+  /** The route the app opens at, or the route made from the saved Hosts, as a link names a Host by its id. Home by default. */
+  at?: string | ((hosts: Host[]) => string);
   /** The Hosts saved on the phone before the app starts. */
   hosts?: HostSeed[];
   /** The settings saved before the app starts; the rest are the defaults. */
@@ -344,7 +346,8 @@ export async function mountApp(options: MountOptions = {}) {
     await deviceHostStore().rememberLastPlace({ hostId: host.id, session, topicId: topicId ?? null });
   }
 
-  const rendered = renderRouter('src/app', { initialUrl: options.at ?? '/' });
+  const at = typeof options.at === 'function' ? options.at(hosts) : options.at;
+  const rendered = renderRouter('src/app', { initialUrl: at ?? '/' });
 
   /** Runs the timers and promises that are due, as the app idles between taps. */
   const settle = () => act(async () => { await jest.runOnlyPendingTimersAsync(); });

@@ -1,7 +1,6 @@
 """Tests of e2e/known_flakes.py: python3 -I -m unittest discover -s e2e -p 'test_*.py'"""
 
 import datetime
-import json
 import pathlib
 import tempfile
 import unittest
@@ -27,7 +26,6 @@ class KnownFlakesTest(unittest.TestCase):
     def tree(self, files):
         root = pathlib.Path(tempfile.mkdtemp())
         (root/'e2e/lib').mkdir(parents=True)
-        (root/'package.json').write_text(json.dumps({'scripts': {'e2e': 'agent-device test ./e2e/a.ad'}}))
         for name, text in files.items():
             (root/'e2e'/name).write_text(text)
         return root
@@ -75,11 +73,10 @@ class KnownFlakesTest(unittest.TestCase):
         self.assertIsNone(known_flakes.match(root, 'other', log))
         self.assertEqual(known_flakes.match(root, 'other', 'FAIL: the app never launched')['where'], 'e2e/sandbox.sh:1')
 
-    def test_a_jest_check_and_the_ad_bundle_find_their_files(self):
-        root = self.tree({'feed.test.ts': RECORD.replace('#', '//'), 'a.ad': RECORD})
+    def test_a_jest_check_finds_its_file(self):
+        root = self.tree({'feed.test.ts': RECORD.replace('#', '//')})
         log = 'no "the sheet\'s rows"'
         self.assertEqual(known_flakes.match(root, 'jest:feed', log)['where'], 'e2e/feed.test.ts:1')
-        self.assertEqual(known_flakes.match(root, 'ad-bundle', log)['where'], 'e2e/a.ad:1')
 
     def test_a_record_with_a_bad_field_excuses_nothing(self):
         root = self.tree({'tabs.sh': RECORD.replace('reruns: 1', 'reruns: 5')})

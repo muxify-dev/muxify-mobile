@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Makes sure a Host is saved before the .ad suites run.
+# Makes sure a Host is saved before the e2e suites run.
 #
 # The suites start from Home, which is empty on a fresh install. The
 # app offers a one-press way to save the Host described by .env.local, which is

@@ -2,12 +2,12 @@
 
 The Terminal Screen shows one Pane in the Surface over an Attach to tmux. The Header shows the Session and the program. Its Title Sheet lists Windows, Topics and Sessions, and Options. The user types into the Pane, selects and copies text, splits a Window, and opens a Pane from a link.
 
-Suites: `ls-round-trip` `header` `pickers` `selection` `open-links` `split-focus` `regressions` `direct-terminal` `ad-bundle` `jest:control-mode`
+Suites: `ls-round-trip` `header` `pickers` `selection` `open-links` `split-focus` `regressions` `direct-terminal` `jest:control-mode`
 Guards: `src/app/terminal.tsx` `src/tmux/*` `src/components/terminal-header.tsx` `src/components/title-sheet.tsx` `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/components/sheet-*` `src/components/header-band.tsx` `src/components/trackpad-scroll.tsx` `src/hooks/use-pane-view.ts` `src/hooks/use-title-sheet.ts` `src/hooks/use-tmux-writes.ts` `src/hooks/use-route-session.ts` `src/domain/title-*.ts` `src/lib/options-table.ts` `src/lib/terminal-*.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `src/navigation/use-push-ended.ts` `modules/trackpad-scroll/*` `patches/*`
 
 ## Sub-features
 
-- `round-trip` types `ls` and Enter, and reads the bytes back on the Surface (`ls-round-trip`).
+- `round-trip` opens Session 0, types `ls` and Enter, reads the bytes back on the Surface, and opens the Session again after Back (`ls-round-trip`).
 - `header` shows the Title Sheet and the Options (`header`).
 - `pickers` opens the Panes sheet and turns the Zoom off (`pickers`).
 - `selection` selects text with a long press, copies it, and pastes into the Pane (`selection`).
@@ -15,7 +15,6 @@ Guards: `src/app/terminal.tsx` `src/tmux/*` `src/components/terminal-header.tsx`
 - `split-focus` gives the keyboard to the new Pane after a split (`split-focus`).
 - `direct-terminal` opens a Pane from a link, past the iOS alert (`direct-terminal`).
 - `regressions` keeps every fixed bug fixed (`regressions`).
-- `ad-bundle` replays tmux attach, the Surface and back to Home (`ad-bundle`).
 - `attach` drives the Attach against a real tmux, with no simulator (`jest:control-mode`).
 
 ## How to get to it (user POV)

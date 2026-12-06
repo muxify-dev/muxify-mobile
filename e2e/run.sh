@@ -24,9 +24,8 @@
 # app's logs, which the app replaces after 5 launches. summary.txt and
 # results.json list the verdicts.
 #
-# A suite is an e2e/*.sh that runs itself in e2e/sandbox.sh, an e2e/*.test.ts
-# with no e2e/*.sh of the same name (that one runs it), and `ad-bundle`, the
-# .ad replays of `pnpm e2e`.
+# A suite is an e2e/*.sh that runs itself in e2e/sandbox.sh, or an
+# e2e/*.test.ts with no e2e/*.sh of the same name (that one runs it).
 #
 # Usage, from the repo, with a booted simulator:
 #
@@ -60,7 +59,6 @@ suites() {
     name=$(basename "$file" .test.ts)
     [ -e "$HERE/$name.sh" ] || echo "jest:$name"
   done
-  echo ad-bundle
 }
 
 if [ "${1:-}" = --list ]; then suites; exit 0; fi
@@ -147,7 +145,6 @@ keep_evidence() {  # $1 = folder
 attempt() {  # $1 = suite, $2 = log file
   case "$1" in
     jest:*) cmd=(pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath "e2e/${1#jest:}.test.ts") ;;
-    ad-bundle) cmd=(pnpm --silent e2e) ;;
     *) cmd=(bash "e2e/$1.sh") ;;
   esac
   (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") >"$2" 2>&1

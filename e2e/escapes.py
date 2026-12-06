@@ -125,7 +125,7 @@ def problems(root=ROOT):
 
 def open_record(root, check):
     """The open record of an e2e check, by its e2e/run.sh name, or None."""
-    names = [check + '.sh'] if not check.startswith('jest:') and check != 'ad-bundle' else []
+    names = [check + '.sh'] if not check.startswith('jest:') else []
     for name in names:
         path = root/'e2e'/name
         if path.exists():

@@ -1207,6 +1207,39 @@ describe('the order an Attach happens in', () => {
   });
 });
 
+describe('the options of the Session and its Window', () => {
+  /** The tmux verbs that change an option or a hook. */
+  const SETS = ['set', 'set-option', 'setw', 'set-window-option', 'set-hook'];
+
+  /** Every command of a line, the ones that `if-shell` runs too. */
+  function everyCommand(line: string): string[][] {
+    return commandsOf(line).flatMap((command) => command[0] === 'if-shell'
+      ? [command, ...command.slice(command.findIndex((arg) => arg.includes('#{')) + 1).flatMap(everyCommand)]
+      : [command]);
+  }
+
+  it('stay as they were from the attach to the close, with no hook set', async () => {
+    const server = fakeServer();
+    const kit = attachOn({ hosts: [fakeHost(server)] });
+    await connected(kit);
+    await painted(kit);
+    kit.attach.view('%0').type(new TextEncoder().encode('echo hi'));
+    kit.attach.view('%0').press('Enter');
+    kit.attach.view('%0').scroll(3, GRID);
+    kit.attach.setZoom(false);
+    await settle();
+    await kit.attach.close();
+
+    expect(server.typed()).toBe('echo hi<Enter>');
+    const attachWords = kit.hosts[0].attachCommand.split(/\s+/).map((word) => word.replace(/['"]/g, ''));
+    expect(attachWords.filter((word) => SETS.includes(word))).toEqual([]);
+    // A Pane's own option (`-p`) is the record of its typed keys, which no other Client reads.
+    const sets = kit.hosts[0].commands.flatMap(everyCommand)
+      .filter(([verb, ...args]) => SETS.includes(verb) && !args.includes('-p'));
+    expect(sets).toEqual([]);
+  });
+});
+
 describe('the verbs', () => {
   it.each([
     ['selecting a Pane in another Window', (attach: Attach) => attach.selectWindow(3)],
