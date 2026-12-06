@@ -1,9 +1,8 @@
 context platform=ios kind=simulator
 
-# Choose a Session on the failed reconnect that the script left on screen. The
-# Title Sheet opens with the Host's Sessions, read again; the script has made
-# the Session since, so picking it attaches. What the failed screen shows, and
-# that it stays, Jest proves (src/navigation/reconnect-failed-journey.test.tsx).
+# Choose a Session on the failed reconnect that reconnect-failed.ad left on
+# screen. The Title Sheet opens with the Host's Sessions, read again; the
+# script has made the Session since, so picking it attaches.
 #
 # Run with:  bash e2e/reconnect-on-start.sh
 

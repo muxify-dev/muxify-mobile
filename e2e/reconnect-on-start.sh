@@ -42,9 +42,7 @@ agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 set_key "$SETTINGS" reconnectOnStart true
 host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPlace"]["hostId"])' "$RECORDS")
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-later\", \"topicId\": null}"
-# A Last Place that names a Session the Host does not have: the reconnect fails and stays on screen.
-agent-device open "$APP" --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait 'id="connection-failure"' 15000 "${device[@]}" >/dev/null 2>&1 || { echo "the reconnect to a missing Session did not fail"; exit 1; }
+agent-device test ./e2e/reconnect-failed.ad "${device[@]}" || exit 1
 tmux new-session -d -s "$SESSION-later" || exit 1
 agent-device test ./e2e/reconnect-choose-session.ad "${device[@]}" || exit 1
 
