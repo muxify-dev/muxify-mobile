@@ -488,25 +488,10 @@ expect_mac "TopA~ | bsextra bsplace TopB~ |"
 tmux has-session -t '=bstrade' || fail "the Trade stopped the Session of bstrade"
 echo "ok: the Trade put TopB above the Bench line, and bstrade left the Board but its Session runs"
 
-echo "== Rename Session… and Kill Session… on a live Board Session's card"
-scroll_to top
-menu "Session bsextra" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Rename Session…"
-agent-device wait 'label="Session name" editable=true' 8000 >/dev/null || fail "the name sheet did not open"
-agent-device fill 'label="Session name" editable=true' "bsrenamed" >/dev/null || fail "could not type the name"
-# A press while the keyboard lifts the sheet lands on a key, not on Save.
-agent-device wait stable 500 8000 >/dev/null
-agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the name sheet"
-for _ in $(seq 40); do tmux has-session -t '=bsrenamed' 2>/dev/null && break; sleep 0.25; done
-tmux has-session -t '=bsrenamed' 2>/dev/null || fail "tmux has no Session bsrenamed"
-reveal "Session bsrenamed" || fail "the card does not show the new name"
-echo "ok: Rename Session renamed bsextra's Session, and its card shows bsrenamed"
-menu "Session bsrenamed" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Kill Session…"
-agent-device wait 'role=button label="Kill Session"' 5000 >/dev/null || fail "Kill Session… did not ask first"
-tmux has-session -t '=bsrenamed' 2>/dev/null || fail "tmux killed the Session before the confirm"
-agent-device press 'role=button label="Kill Session"' --settle >/dev/null
-for _ in $(seq 40); do tmux has-session -t '=bsrenamed' 2>/dev/null || break; sleep 0.25; done
-tmux has-session -t '=bsrenamed' 2>/dev/null && fail "tmux still has the Session bsrenamed"
-echo "ok: Kill Session asked first, then ended the Session"
+# Rename Session… and Kill Session… on a live Board Session's card go to the
+# name sheet and ask first, then reach tmux as from the Sessions tab: Jest
+# proves the card's menu (src/components/host-screen-live.test.tsx), and
+# e2e/session-window-actions.sh proves the round trip to tmux.
 
 echo "== Move to Topic… from the Terminal's Session menu: the Attach holds the new Topic"
 new_board_session bsmove

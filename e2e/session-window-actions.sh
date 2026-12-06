@@ -133,12 +133,10 @@ echo "ok: Rename Session"
 
 menu "Session $in_topic" "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…" "Remove from Topic"
 until_true '[ "$(topic_of "$in_topic_id")" = none ]' || fail "the Mac still has $in_topic in the Topic"
-# The Host may give the Session its name with no Topic; its row no longer offers Remove from Topic.
-removed=$(tmux display-message -p -t "$in_topic_id" '#{session_name}')
-sleep 1
-menu "Session $removed" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
-agent-device press 'label="Cancel"' --settle >/dev/null || fail "no Cancel on the name sheet"
-agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "Cancel did not close the name sheet"
+# That the row then offers no Remove from Topic is proved in Jest, in
+# src/components/host-screen-live.test.tsx. The push of the change redraws the
+# rows: wait for them to settle before the next long-press.
+agent-device wait stable 500 8000 >/dev/null
 echo "ok: Remove from Topic"
 
 menu "Session renamed" "Rename Session…|Move to Topic…|Kill Session…" "Kill Session…"

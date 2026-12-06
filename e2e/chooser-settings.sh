@@ -47,18 +47,11 @@ ad back --settle
 ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"' --settle
 ad wait 'id="pane-command"' 20000
-ad press 'id="header-title"' --settle
-ad wait 'label="Close Choose"' 8000
-ad snapshot --json > "$MUXIFY_E2E_ROOT/chooser.json"
-python3 - "$MUXIFY_E2E_ROOT/chooser.json" <<'PY'
-import json, sys
-nodes = json.load(open(sys.argv[1]))['data']['nodes']
-labels = [node.get('label') for node in nodes]
-assert 'Terminal chooser' not in labels, labels
-assert 'Sessions' not in labels and 'Topics' not in labels, labels
-print('Windows opens directly with no list selector.')
-PY
-ad press 'label="Close Choose"' --settle
+# With no saved choice, Windows opens directly with no list selector: Jest
+# proves it, in src/settings/chooser-preferences.test.ts and
+# src/components/title-sheet.test.tsx. A press while the push still moves can
+# be lost.
+ad wait stable 500 10000
 ad press 'label="Options"' --settle
 ad wait 'role=button label="Configure chooser"' 8000
 ad press 'role=button label="Configure chooser"' --settle

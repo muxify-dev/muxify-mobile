@@ -13,10 +13,6 @@
 # it. A pick of a Session Path makes a Session in no Topic there and opens it,
 # and the running Session then takes the place of its Session Path.
 #
-# On a slow link (e2e/slow-launch.sh), the rows on screen stay while the Host
-# reads the text typed, and a line above them says that Go to reads. Each
-# open of Go to is a new search, with no rows until its answer.
-#
 # Go to opens at the top, also after a scroll down on the Board.
 #
 # The Go to field is on the Host Screen from its first frame, before the Topics
@@ -243,43 +239,15 @@ done
 [ "$(grep '^Session ' <<<"$after" | head -1)" = "$picked" ] || fail "the phone visit did not move $picked up on the Host"
 echo "ok: the phone shows the Host order, and a visit on the phone moves $picked above the other Session on the Host"
 
-echo "== Go to on a slow link"
-DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
-agent-device close >/dev/null 2>&1
-xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
-MUXIFY_E2E_SLOW_LINK_SECONDS=0 slow_link
-agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host after the relaunch"
-agent-device press 'label="Host Dev Host"' --settle >/dev/null
-agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen over the slow link"
-open_go_to "over the slow link"
-agent-device wait "label=\"Folder $PROJECTS/alpha\"" 15000 >/dev/null || fail "no alpha in the Go to list over the slow link"
-slow_each
-agent-device type gam >/dev/null 2>&1
-shown=$(agent-device snapshot -i 2>/dev/null)
-grep -qF '"Reading Go to"' <<<"$shown" || fail "no Reading Go to line while the Host reads gam"
-grep -qF "\"Folder $PROJECTS/alpha\"" <<<"$shown" || fail "the rows went while the Host reads gam"
-grep -qF '"Nothing matches."' <<<"$shown" && fail "Go to says Nothing matches while the Host reads gam"
-agent-device wait absent "label=\"Folder $PROJECTS/alpha\"" 20000 >/dev/null || fail "the answer to gam never came over the slow link"
-on_screen "Reading Go to" && fail "the Reading Go to line stays after the answer"
-fast_each
-echo "ok: on a slow link the rows stay and Go to says it reads, until the answer replaces them"
-
-# Each open of Go to is a new search: the rows of the last search do not show.
-agent-device press 'role=button label="close"' --settle >/dev/null
-slow_each
-open_go_to "a second time over the slow link"
-agent-device wait 'label="Reading Go to"' 5000 >/dev/null || fail "no Reading Go to line when Go to opens again"
-on_screen "Topic One" && fail "Go to opened again with the rows of the last search"
-agent-device wait 'label="Topic One"' 20000 >/dev/null || fail "the answer to the new search never came over the slow link"
-fast_each
-echo "ok: each open of Go to is a new search, with no rows until its answer"
+# On a slow link the rows stay while the Host reads, a line says that Go to
+# reads, and each open of Go to is a new search with no rows until its answer.
+# Jest proves both, in src/components/host-screen.test.tsx.
+back_to_host_screen
 
 echo "== Go to after a scroll"
 # Enough Topics that the Board scrolls, and enough folders that the Go to list
 # is longer than the Board's scroll offset. Go to opens at the top, not at the
 # Board's offset. A new visit to the Host Screen reads the new folders.
-agent-device press 'role=button label="close"' --settle >/dev/null
 for i in $(seq 60); do mkdir -p "$PROJECTS/folder-$i"; done
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
@@ -305,8 +273,10 @@ echo "== The Go to field before the Host is ready"
 # Every chunk on the link waits, so the Host Screen shows long before its
 # Topics. The field is there from its first frame, and a Go to typed into then
 # reads once the Host is ready.
+DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+MUXIFY_E2E_SLOW_LINK_SECONDS=0 slow_link
 slow_each
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host after the relaunch"

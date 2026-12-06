@@ -9,14 +9,17 @@
 #
 #   1  a link tapped in the Pane opens a Phone Tab, which the Title Sheet lists
 #      first, marked "on this phone", ahead of the Mac's Browser Tabs
-#   2  the same URL stored as a Mac Browser Tab shows once: as the Phone Tab,
-#      marked "on this phone, also on the Mac", and not again below
-#   3  a Mac Browser Tab opened on the phone moves up, behind the Phone Tab
-#      and marked "also on the Mac", and goes back down after Close Page
-#   4  after an app restart the Phone Tab row is still there, and a tap on it
+#   2  a Mac Browser Tab opened on the phone moves up, behind the Phone Tab
+#      and marked "also on the Mac", and goes back down after Close Page. The
+#      Phone Tab's URL is a Mac Tab now too, so its row shows both marks
+#   3  after an app restart the Phone Tab row is still there, and a tap on it
 #      loads the page
-#   5  Close Page on the Phone Tab takes the mark off: its URL is a Mac Tab
+#   4  Close Page on the Phone Tab takes the mark off: its URL is a Mac Tab
 #      again, last among them
+#
+# That a Phone Tab whose URL is also a Mac Tab is one row, with both marks, is
+# proved in Jest: src/domain/window-pages.test.ts and
+# src/hooks/use-title-sheet-drawer.test.tsx.
 #
 # A row of a page is `Tab <title or address>`. Where the page is open is the
 # row's value: "on this phone", and "also on the Mac". No value: a Mac Tab
@@ -106,7 +109,7 @@ $(tab_rows)"
 # Prints the rows when they differ, so wait_until can show them.
 rows_are() { local got; got=$(tab_rows); [ "$got" = "$1" ] || { echo "$got"; return 1; }; }
 
-echo "0/5  pages at this Mac's Tailscale address, two Mac Tabs and a Pane with a link"
+echo "0/4  pages at this Mac's Tailscale address, two Mac Tabs and a Pane with a link"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -145,7 +148,7 @@ x0, y0, w, h, cols, rows, col, row = map(float, sys.argv[1:])
 print(round(x0 + (col + 0.5) * w / cols), round(y0 + (row + 0.5) * h / rows))
 " "$X0" "$Y0" "$WIDTH" "$HEIGHT" "$COLS" "$ROWS" 10 0)
 
-echo "1/5  a tapped link is a Phone Tab, listed first, ahead of the Mac's Tabs"
+echo "1/4  a tapped link is a Phone Tab, listed first, ahead of the Mac's Tabs"
 # shellcheck disable=SC2086
 agent-device press $TAP >/dev/null 2>&1
 page_on_top "link-a-marker" "a tap on the link did not open its page"
@@ -155,14 +158,9 @@ Tab $OTHER_TAB|
 Tab $MAC_TAB|" "the Phone Tab is not first, or a Mac Tab says it is open on the phone"
 echo "     $LINK first, on this phone, then the two Mac Tabs"
 
-echo "2/5  the same URL as a Mac Tab shows once, also on the Mac"
+echo "2/4  a Mac Tab opened on the phone moves up, and goes back down after Close Page"
+# The Phone Tab's URL becomes a Mac Tab too, which the rows below show.
 stored-tabs "$WINDOW" 0 "$OTHER_TAB" "$MAC_TAB" "$LINK" || fail "could not store the Tab $LINK"
-expect_rows "Tab $LINK|on this phone, also on the Mac
-Tab $OTHER_TAB|
-Tab $MAC_TAB|" "the URL of the Phone Tab is not one row, also on the Mac"
-echo "     one row for $LINK, with both marks"
-
-echo "3/5  a Mac Tab opened on the phone moves up, and goes back down after Close Page"
 agent-device press "label=\"Tab $MAC_TAB\"" >/dev/null 2>&1
 page_on_top "link-mac-marker" "a tap on the Mac Tab did not open its page"
 open_sheet web-view-title
@@ -179,7 +177,7 @@ Tab $MAC_TAB|" "the Mac Tab did not go back down after Close Page"
 close_sheet
 echo "     $MAC_TAB went up with Tab $LINK, and back down"
 
-echo "4/5  after an app restart the Phone Tab row is there, and a tap loads the page"
+echo "3/4  after an app restart the Phone Tab row is there, and a tap loads the page"
 attach
 open_sheet header-title
 expect_rows "Tab $LINK|on this phone, also on the Mac
@@ -189,7 +187,7 @@ agent-device press "label=\"Tab $LINK\"" >/dev/null 2>&1
 page_on_top "link-a-marker" "a tap on the Phone Tab after the restart did not load its page"
 echo "     the row stayed, and its page loaded again"
 
-echo "5/5  Close Page on the Phone Tab: its URL is a Mac Tab again, last among them"
+echo "4/4  Close Page on the Phone Tab: its URL is a Mac Tab again, last among them"
 agent-device press 'label="Close Page"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not go to the Terminal Screen"
 open_sheet header-title
