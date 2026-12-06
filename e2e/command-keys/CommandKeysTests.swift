@@ -171,12 +171,18 @@ final class CommandKeysTests: XCTestCase {
     // ⌘, is Open Settings everywhere, so the recorder only gets it if the
     // Keyboard Shortcuts step aside while it listens.
     app.typeKey(",", modifierFlags: .command)
+    // The note is in the list's footer, below the screen since the list got the
+    // Chat View row (9393ed1), and the Form makes no row that is off screen.
+    app.swipeUp()
     XCTAssert(
       app.staticTexts["⌘, is Open Settings."].waitForExistence(timeout: 10),
       "the recorder did not get ⌘,"
     )
     XCTAssert(app.navigationBars["Keyboard Shortcuts"].exists, "⌘, left the recorder")
     app.typeKey(key, modifierFlags: .command)
+    // Back up to the Split right row: the swipe to the footer put it off screen,
+    // where the Form has no row to find.
+    app.swipeDown()
     let rebound = app.buttons["Split right, ⌘\(key.uppercased())"]
     XCTAssert(rebound.waitForExistence(timeout: 10), "the recorder did not take ⌘\(key)")
   }

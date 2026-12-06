@@ -292,6 +292,15 @@ on_host "tmux split-window -h -t '$SESSION:0.0' \"$SHELL_COMMAND\"; \
 stored-tabs "$SESSION:1" 0 "$TAB_URL" || fail "could not store the Tab of Window 1"
 LOGS_WINDOW=$(on_host "tmux display-message -p -t '$SESSION:1' '#{window_id}'")
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
+# The Fan of these steps: Go to, Compose and Options. Since 0ccb67f the default puts Quick actions where Options was.
+# The sandbox puts the Settings back after the run.
+python3 - "$DATA/muxify-settings.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+settings = json.load(open(path)) if os.path.exists(path) else {}
+settings["gripActions"] = ["go-to", "compose", "options"]
+json.dump(settings, open(path, "w"))
+PY
 
 echo "1/11  a hold on the Grip opens the Fan, and a lift there runs nothing"
 attach
