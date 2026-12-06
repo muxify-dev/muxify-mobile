@@ -29,6 +29,8 @@
 #      drag lines and the scroll that the Send asked for, and no row text
 #   6  a long press on a word opens the system Copy menu, and a markdown link
 #      opens its app
+#   7  on a screen wider than the reading column (the phone on its side), a
+#      drag at the side scrolls the Chat View
 #
 # Jest proves the rest of the Chat View: the "↓ 3 new" pill, the switch to the
 # Terminal View and back, the Options toggle and the Grip action, the Draft
@@ -43,16 +45,16 @@
 # Topic Long has one Pane with a Transcript of 1,000 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
 #
-#   7  a scroll to the top brings the older pages in above until Entry 0 shows,
+#   8  a scroll to the top brings the older pages in above until Entry 0 shows,
 #      and the row in view when a page comes does not move by more than a row
 #
-# KNOWN BROKEN: step 7 is skipped unless MUXIFY_E2E_KNOWN_BROKEN=1. Fix or
+# KNOWN BROKEN: step 8 is skipped unless MUXIFY_E2E_KNOWN_BROKEN=1. Fix or
 # delete it when the project's test strategy is revamped. On 2026-12-04 it
 # was flaky. It passed 2 of 4 runs. In a failed run the page read ends in
 # "Try again" while the suite holds the Host Server stopped, and the app's log
 # lost the error.
 #
-# MUXIFY_E2E_LONG=1 runs step 7 only.
+# MUXIFY_E2E_LONG=1 runs step 8 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
 # without `conversation` (the one in /Applications/Muxify.app, run as a separate
@@ -61,10 +63,10 @@
 # ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
 #
 # MUXIFY_E2E_SHOTS=<folder> saves a screenshot of step 4, the docked Composer
-# with the keyboard up, as <folder>/chat-composer.png, and of step 7 as
+# with the keyboard up, as <folder>/chat-composer.png, and of step 8 as
 # <folder>/chat-older.png (the progress line at the top, when a look caught it).
 #
-# With MUXIFY_E2E_TRACE, step 7 records page.trace (60 s from the answer of the
+# With MUXIFY_E2E_TRACE, step 8 records page.trace (60 s from the answer of the
 # first older page, on the scroll to Entry 0).
 #
 # MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row)
@@ -249,7 +251,7 @@ long_steps() {
   if [ "$BASELINE" = 1 ]; then
     # The baseline for page.trace, on an app from before the Chat View: Long in its Terminal View, the same
     # 60 seconds of trace with a scroll up the Scrollback.
-    echo "== 7  baseline: a scroll up Long's Scrollback in the Terminal View"
+    echo "== 8  baseline: a scroll up Long's Scrollback in the Terminal View"
     open_ship Long
     agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Terminal View"
     wait_until 10 "Long's Terminal View to stop moving" settled || fail "Long's Terminal View did not stop moving"
@@ -263,7 +265,7 @@ long_steps() {
     echo "skip: 6  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
     return
   fi
-  echo "== 7  older Entries come in above on a scroll to the top"
+  echo "== 8  older Entries come in above on a scroll to the top"
   open_ship Long
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
@@ -557,6 +559,36 @@ agent-device press "$link_x" "$link_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fa
 wait_until 8 "iOS Settings opened from the link" settings_started || fail "the markdown link did not open iOS Settings"
 xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return to the Chat View"
 echo "ok: the labeled link opened iOS Settings"
+
+# escape date: 2026-12-06
+# escape bug: on a screen wider than the reading column, a drag at the side does not scroll the Chat View
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+echo "== 7  a drag at the side of a wide screen scrolls the Chat View"
+agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+open_ship
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for the wide screen"
+# Landscape right: the Dynamic Island is then at the right edge. At the left edge it takes the drag's touch.
+agent-device orientation landscape-right "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not turn the phone on its side"
+wait_until 10 "the Chat View to stop moving on its side" settled || fail "the Chat View did not stop moving on its side"
+# The scroll area's frame, as `x y width height`.
+read -r sx sy sw sh <<<"$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    if n.get("type") == "ScrollView" or n.get("role") == "scroll-area":
+        print(int(r["x"]), int(r["y"]), int(r["width"]), int(r["height"])); break
+PY
+)"
+[ -n "${sh:-}" ] || fail "no scroll area in the Chat View on its side"
+before=$(layout)
+# 30 points from the left edge: outside the 720 point reading column, and outside the 24 point band of the Back Swipe.
+drag 30 "$((sy + sh / 4))" 0 "$((sh / 2))" 500
+after=$(layout)
+agent-device orientation portrait "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+[ "$before" != "$after" ] || fail "a drag at x=30 did not scroll the Chat View; its scroll area is $sw points wide at x=$sx"
+echo "ok: a drag 30 points from the left edge scrolled the Chat View, whose scroll area is $sw points wide"
 
 long_steps
 

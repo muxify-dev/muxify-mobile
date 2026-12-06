@@ -261,8 +261,9 @@ export function ChatView({
         </View>
       ) : <RowMeasure.Provider value={watch.rowHeight}><FlatList
         ref={list}
-        style={styles.column}
-        contentContainerStyle={styles.content}
+        // The column is padding inside a content as wide as the list: a drag that lands outside the content does
+        // not scroll it, so a narrower content would leave the sides of a wide screen still.
+        contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) }]}
         inverted
         data={data}
         keyExtractor={(row) => row.key}
@@ -366,7 +367,6 @@ const styles = StyleSheet.create({
   readSpace: { minHeight: 44 },
   fill: StyleSheet.absoluteFill,
   unseen: { opacity: 0 },
-  column: { width: '100%', maxWidth: READING_COLUMN, alignSelf: 'center' },
   content: { paddingVertical: 8, flexGrow: 1 },
   // The list is inverted, so its header is at the bottom of the screen. It takes the space that rows which do not
   // fill the view leave, so they start at the top, and keeps the Status Row and the cards next to the newest row.
