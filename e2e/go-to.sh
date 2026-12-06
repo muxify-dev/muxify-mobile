@@ -28,6 +28,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 
 fail() { echo "FAIL: $*"; agent-device snapshot -i; agent-device close >/dev/null 2>&1; exit 1; }
@@ -56,15 +58,20 @@ muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || ex
 on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
 bar_on_screen() { on_screen "Go to" || on_screen "New"; }
 
-# A tap on the Go to field gives it the keys. A tap within about a second of a
-# push or a pop can be lost, so it waits that out first.
+# The field is a search field at all times, so only its focus shows that a tap took.
+go_to_focused() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
+
+# A tap on the Go to field gives it the keys. A tap during a push or a pop can
+# be lost, so the screen stands still first, and a lost tap is tapped again.
 open_go_to() {
-  sleep 1.5
-  # A debug build's warning toast lies over the bar and takes the tap.
-  agent-device react-native dismiss-overlay >/dev/null 2>&1
-  agent-device press 'label="Go to"' >/dev/null 2>&1
-  agent-device wait 'role=search' 8000 >/dev/null
-  agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]' || fail "a tap on Go to did not give it the keys ($1)"
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    # A debug build's warning toast lies over the bar and takes the tap.
+    agent-device react-native dismiss-overlay >/dev/null 2>&1
+    agent-device press 'label="Go to"' >/dev/null 2>&1
+    wait_until 3 "Go to to have the keys" go_to_focused 2>/dev/null && return 0
+  done
+  fail "a tap on Go to did not give it the keys ($1)"
 }
 
 back_to_host_screen() {
@@ -86,7 +93,8 @@ echo "ok: the Host Screen has Go to and ＋"
 
 agent-device press 'label="Topic One"' --settle >/dev/null
 agent-device wait absent 'label="Host Options"' 8000 >/dev/null || fail "the Topic Screen did not open"
-sleep 1
+# The Host Screen stays in the tree until the push ends.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 bar_on_screen && fail "the bar shows on the Topic Screen"
 back_to_host_screen
 open_go_to "after the Topic Screen"
@@ -110,6 +118,7 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
 LAYOUT=(Back "Host Screen view" "Unbenched" "Topic One")
 first=$(rects "${LAYOUT[@]}")
+layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
 bar=$(edge "$first" bottom Back)
 control=$(edge "$first" top "Host Screen view")
 under_control=$(edge "$first" bottom "Host Screen view")
@@ -126,9 +135,8 @@ for k in 1 2 3; do
   [ -n "$go_to_top" ] && [ "$go_to_top" -le "$bar" ] || fail "the Topics section starts at $go_to_top (time $k)"
   agent-device press 'role=button label="close"' --settle >/dev/null
   agent-device wait 'label="Host Screen view"' 5000 >/dev/null || fail "no tab control after Go to closed (time $k)"
-  sleep 1
-  now=$(rects "${LAYOUT[@]}")
-  [ "$now" = "$first" ] || fail "after Go to closed (time $k), the layout is $(echo $now), not $(echo $first)"
+  wait_until 5 "the layout from before Go to" layout_is_first \
+    || fail "after Go to closed (time $k), the layout is $(echo $(rects "${LAYOUT[@]}")), not $(echo $first)"
 done
 agent-device press 'label="Sessions"' --settle >/dev/null
 agent-device wait 'label="Session 0"' 5000 >/dev/null || fail "a tap on Sessions did not change the tab"
@@ -141,7 +149,8 @@ agent-device press 'label="Sessions"' --settle >/dev/null
 agent-device wait 'label="Session 0"' 8000 >/dev/null || fail "no Session 0 on the Sessions tab"
 agent-device press 'label="Session 0"' --settle >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "Session 0 did not open"
-sleep 1
+# The Host Screen stays in the tree until the push ends.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 bar_on_screen && fail "the bar shows on the Terminal"
 back_to_host_screen
 open_go_to "after the Terminal"
@@ -161,7 +170,8 @@ echo "ok: the bar goes away while a Topic card moves"
 
 agent-device press 'id="BackButton"' --settle >/dev/null
 agent-device wait 'label="Host Dev Host"' 8000 >/dev/null || fail "Back did not return to the Hosts"
-sleep 1
+# The Host Screen stays in the tree until the pop ends.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 bar_on_screen && fail "the bar shows on the Hosts"
 echo "ok: the bar is not on the Hosts"
 
@@ -231,12 +241,8 @@ for row in sorted(rows, key=lambda n: n["rect"]["y"]):
 picked=$(grep '^Session ' <<<"$before" | tail -1)
 agent-device press "label=\"$picked\"" --settle >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the lower ranked Session did not open"
-for _ in {1..20}; do
-  after=$(ranked_rows) || exit 1
-  [ "$(grep '^Session ' <<<"$after" | head -1)" = "$picked" ] && break
-  sleep 0.25
-done
-[ "$(grep '^Session ' <<<"$after" | head -1)" = "$picked" ] || fail "the phone visit did not move $picked up on the Host"
+picked_first() { [ "$(ranked_rows | grep '^Session ' | head -1)" = "$picked" ]; }
+wait_until 5 "$picked first on the Host" picked_first || fail "the phone visit did not move $picked up on the Host"
 echo "ok: the phone shows the Host order, and a visit on the phone moves $picked above the other Session on the Host"
 
 # On a slow link the rows stay while the Host reads, a line says that Go to
@@ -257,7 +263,8 @@ agent-device press 'label="Host Dev Host"' --settle >/dev/null
 agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen after the new Topics"
 agent-device press 'label="Board"' --settle >/dev/null
 agent-device wait 'label="Topic Fill 1"' 15000 >/dev/null || fail "no Fill Topics on the Board"
-sleep 2
+# A scroll on a Board that still fills or moves stops short of its end.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device scroll bottom --settle >/dev/null
 on_screen "Topic One" && fail "the Board did not scroll down"
 open_go_to "after a scroll down on the Board"
