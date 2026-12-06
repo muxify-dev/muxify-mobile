@@ -5,7 +5,9 @@
 # Muxify on this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a
 # Second Host that reaches the same sandbox, and a Down Host on a closed port.
 #
-# Checks saved Host order on Home and changes in Settings.
+# A real drag in Settings → Hosts writes the new order to the records, and a
+# long press offers Copy log. Home's order before and after the drop, and ＋ Add,
+# Jest proves with the whole app (src/settings/host-order-journey.test.tsx).
 #
 #   bash e2e/hosts.sh
 
@@ -21,14 +23,6 @@ fail() { echo "FAIL: $1"; exit 1; }
 # The Host names in the order the records hold them.
 saved_order() {
   python3 -c 'import json, sys; print(" ".join(h["displayName"] for h in json.load(open(sys.argv[1]))["hosts"]))' "$RECORDS"
-}
-
-# Read the vertical position of each Host row.
-home_order() {
-  for name in "Dev Host" "Second Host" "Down Host"; do
-    y=$(agent-device get attrs "label=\"Host $name\"" 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin)["rect"]["y"])')
-    echo "$y $name"
-  done | sort -n | cut -d' ' -f2- | paste -sd, - | sed 's/,/, /g'
 }
 
 open_settings() {
@@ -52,11 +46,7 @@ PY
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait text "Down Host" 25000 >/dev/null 2>&1
-
-[ "$(home_order)" = "Dev Host, Second Host, Down Host" ] || fail "Home order is '$(home_order)'"
-agent-device is absent 'label="Session 0"' >/dev/null 2>&1 || fail "Home shows a Session"
-echo "ok: Home shows the saved Hosts in order"
+agent-device wait text "Down Host" 25000 >/dev/null 2>&1 || fail "Home does not show the saved Hosts"
 
 open_settings
 
@@ -78,15 +68,4 @@ echo "ok: the drag wrote the order to the records"
 agent-device longpress 'label="Second Host"' >/dev/null 2>&1
 agent-device wait 'label="Copy log"' 5000 >/dev/null 2>&1 || fail "no Copy log on a long press"
 echo "ok: a long press offers Copy log"
-agent-device close >/dev/null 2>&1
-
-agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait text "Down Host" 25000 >/dev/null 2>&1
-[ "$(home_order)" = "Second Host, Down Host, Dev Host" ] || fail "Home order after the drag is '$(home_order)'"
-echo "ok: Home follows the new order"
-
-open_settings
-agent-device press 'label="Add Host"' >/dev/null 2>&1
-agent-device wait text "New Host" 8000 >/dev/null 2>&1 || fail "＋ Add did not open the Host form"
-echo "ok: ＋ Add opens the Host form"
 agent-device close >/dev/null 2>&1

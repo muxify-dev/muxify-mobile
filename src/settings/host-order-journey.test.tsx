@@ -1,10 +1,10 @@
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * The Host order across Home and Settings, as `e2e/hosts.sh` walks it on the
- * simulator, but for the drag itself: Home lists the saved Hosts in their
- * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋ Add
- * opens the Host form.
+ * The Host order across Home and Settings, but for the drag itself, which
+ * `e2e/hosts.sh` makes on the simulator: Home lists the saved Hosts in their
+ * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋
+ * Add opens the Host form.
  */
 
 const HOSTS = ['Dev Host', 'Second Host', 'Down Host'];
