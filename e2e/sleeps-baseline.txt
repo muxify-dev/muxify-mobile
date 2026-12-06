@@ -1,11 +1,9 @@
 back-swipe.sh 10
-browser-tabs.sh 7
 command-keys.sh 12
 edge-drawer.sh 15
 go-to.sh 7
 header.sh 8
 keyboard-latch.sh 7
-live-pages.sh 6
 ls-round-trip.sh 4
 pane-swipes.sh 10
 pickers.sh 7
