@@ -33,6 +33,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 SESSION=0
 WINDOW="$SESSION:0"
@@ -50,7 +52,8 @@ attach() {
   agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
   agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+  # Home is under the Host Screen until the push settles, with a Session row of its own.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
@@ -59,11 +62,12 @@ attach() {
     || fail "the Header never reported the sandbox Pane program"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
-  sleep 2
+  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { on_host "tmux display-message -p -t '$WINDOW' '#{pane_index} #{window_zoomed_flag}'"; }
+window_is() { [ "$(window_now)" = "$1" ]; }
 
 # What the Layout map says, or nothing when there is no map.
 map_label() {
@@ -74,21 +78,38 @@ for n in json.load(sys.stdin)['data']['nodes']:
         print(n['label']); break
 "
 }
+map_is() { [ "$(map_label)" = "$1" ]; }
 
 # A one-finger drag on the Surface: where it starts, how far it goes, how long.
+# A drag while the screen still moves to another Pane can be lost, so the
+# screen stands still first.
 drag() {
+  agent-device wait stable 500 8000 >/dev/null 2>&1
   agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" >/dev/null 2>&1
-  sleep 1.5
 }
 # Past the commit point, a quarter of the Surface's width: 100 points here.
 swipe_left() { drag 320 "${1:-400}" -220 0; }
 swipe_right() { drag 80 "${1:-400}" 220 0; }
 
 expect_window() {
-  [ "$(window_now)" = "$1" ] || fail "$2: the Window is at '$(window_now)', not '$1'"
+  wait_until 8 "the Window at $1" window_is "$1" || fail "$2: the Window is at '$(window_now)', not '$1'"
+}
+# For a drag that must change no Pane: nothing shows that the drag is over.
+keeps_window() {
+  # absence: no change of Pane comes from the drag
+  sleep 1.5
+  window_is "$1" || fail "$2: the Window is at '$(window_now)', not '$1'"
 }
 
 scrolled_back() { agent-device is exists 'id="scroll-position"' >/dev/null 2>&1; }
+jump_to_latest() {
+  agent-device press 'label="Jump to latest"' >/dev/null 2>&1
+  agent-device wait absent 'id="scroll-position"' 5000 >/dev/null 2>&1 || fail "Jump to latest did not leave the Scrollback"
+}
+# The Pane's program, and whether it asks for the mouse.
+runs() { [ "$(on_host "tmux display-message -p -t '$WINDOW.0' '#{pane_current_command}'")" = "$1" ]; }
+mouse_flag_is() { [ "$(on_host "tmux display-message -p -t '$WINDOW.0' '#{mouse_any_flag}'")" = "$1" ]; }
+in_pane() { on_host "tmux capture-pane -p -t '$WINDOW.0'" | grep -q "^$1\$"; }
 
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
 # How many times the app's log says the Topology has no Windows. After a Pane
@@ -106,7 +127,7 @@ echo "1/8  a Window with one Pane shows no Layout map"
 attach
 [ -z "$(map_label)" ] || fail "one Pane, and there is a Layout map: $(map_label)"
 swipe_left
-expect_window "0 0" "a swipe with one Pane"
+keeps_window "0 0" "a swipe with one Pane"
 echo "     no map, and a swipe goes nowhere"
 
 echo "2/8  a swipe goes to the next or the previous Pane, and keeps the Zoom"
@@ -131,28 +152,35 @@ swipe_right; expect_window "1 1" "a swipe right from Pane 2"
 # take. The app lets it begin only in the edge band (ADR 0034).
 drag 60 400 280 0
 expect_window "0 1" "a swipe right across the Surface"
+# A pop that the drag began would be over once the screen stands still.
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device is exists 'label="Open Terminal chooser" enabled=true' >/dev/null 2>&1 \
   || fail "a swipe right across the Surface left the Terminal Screen"
 swipe_left
+expect_window "1 1" "a swipe left from Pane 0 again"
+# The map names Pane 1 once the app has the Topology after the swipe.
+wait_until 8 "the map on Pane 1" map_is "Layout map, Pane 1 of 3" \
+  || fail "the map says '$(map_label)' on Pane 1 of 3"
 [ "$(no_windows)" = "$BLANK" ] || fail "after the swipes, the app's log says the Topology has no Windows"
 echo "     0 → 1 → 2 → 0, then back 0 → 2 → 1 → 0, zoomed throughout, and the Topology kept its Windows"
 
 echo "3/8  the Layout map names the active Pane and opens the Panes picker"
 [ "$(map_label)" = "Layout map, Pane 1 of 3" ] || fail "the map says '$(map_label)' on Pane 1 of 3"
 swipe_right
-[ "$(map_label)" = "Layout map, Pane 0 of 3" ] || fail "the map says '$(map_label)' on Pane 0 of 3"
+wait_until 8 "the map on Pane 0" map_is "Layout map, Pane 0 of 3" || fail "the map says '$(map_label)' on Pane 0 of 3"
 agent-device press 'id="layout-map"' >/dev/null 2>&1
 agent-device wait 'role=button label="Close Panes"' 5000 >/dev/null 2>&1 \
   || fail "a tap on the Layout map did not open the Panes picker"
 agent-device press 'role=button label="Close Panes"' >/dev/null 2>&1
-agent-device wait 1500 >/dev/null 2>&1
+agent-device wait absent 'role=button label="Close Panes"' 5000 >/dev/null 2>&1 \
+  || fail "the Panes picker did not close"
 echo "     it follows the swipe, and a tap opens the picker"
 
 echo "4/8  a drag changes the Pane past a quarter of the width, or on a flick"
 # Slow, so that the speed of the finger makes no swipe of it, and fast enough
 # to leave the long press's 20 points before 0.35 s, so it is no Selection.
 drag 300 400 -80 0 1000
-expect_window "0 1" "a slow 80 point drag"
+keeps_window "0 1" "a slow 80 point drag"
 drag 300 400 -160 0 1500
 expect_window "1 1" "a slow 160 point drag"
 drag 100 400 160 0 1500
@@ -164,18 +192,17 @@ expect_window "1 1" "an 80 point flick"
 drag 100 400 80 0 100
 expect_window "0 1" "an 80 point flick back"
 drag 300 400 -120 100
-expect_window "0 1" "a diagonal drag"
-agent-device press 'label="Jump to latest"' >/dev/null 2>&1
-sleep 1
+keeps_window "0 1" "a diagonal drag"
+jump_to_latest
 echo "     the short slow drag and the diagonal one left Pane 0, the others did not"
 
 echo "5/8  a vertical drag moves the Scrollback, and a swipe moves none"
 scrolled_back && fail "the Pane is in its Scrollback before the drag"
 drag 200 300 0 200
-scrolled_back || fail "a vertical drag did not move the Scrollback"
-expect_window "0 1" "a vertical drag"
-agent-device press 'label="Jump to latest"' >/dev/null 2>&1
-sleep 1
+agent-device wait 'id="scroll-position"' 5000 >/dev/null 2>&1 || fail "a vertical drag did not move the Scrollback"
+# The drag is over once the Scrollback moved, so the Pane reads at once.
+window_is "0 1" || fail "a vertical drag: the Window is at '$(window_now)', not '0 1'"
+jump_to_latest
 swipe_left
 expect_window "1 1" "a swipe after the scroll"
 scrolled_back && fail "a swipe moved the Scrollback"
@@ -187,20 +214,19 @@ echo "6/8  a program that listens for the mouse: a swipe is the Pane's, a drag i
 # On the alternate screen, as a full-screen program is: there a drag is the
 # program's to scroll, and on the normal screen it is the Scrollback.
 on_host "tmux send-keys -t '$WINDOW.0' 'clear; printf \"\\033[?1049h\\033[?1000h\\033[?1006h\"; cat -v' Enter"
-sleep 2
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
 on_host "tmux send-keys -t '$WINDOW.0' 'x'"
-sleep 2
-[ "$(on_host "tmux display-message -p -t '$WINDOW.0' '#{mouse_any_flag}'")" = 1 ] \
+wait_until 5 "the Pane to ask for the mouse" mouse_flag_is 1 \
   || fail "the Pane never asked for the mouse; nothing below this means anything"
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 || fail "no mouse layer over the Pane"
+agent-device wait 'id="mouse-layer"' 5000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
 received() { on_host "tmux capture-pane -p -t '$WINDOW.0'" | grep -c '\[<'; }
 swipe_left
 expect_window "1 1" "a swipe left on the mouse layer"
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 \
-  && fail "the mouse layer followed the swipe to a Pane that does not ask for the mouse"
+agent-device wait absent 'id="mouse-layer"' 5000 >/dev/null 2>&1 \
+  || fail "the mouse layer followed the swipe to a Pane that does not ask for the mouse"
 swipe_right
 expect_window "0 1" "a swipe back to the Pane with the mouse"
-agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 \
+agent-device wait 'id="mouse-layer"' 5000 >/dev/null 2>&1 \
   || fail "no mouse layer after the swipe back to the Pane that asks for the mouse"
 swipe_right
 expect_window "2 1" "a swipe right on the mouse layer"
@@ -208,22 +234,29 @@ swipe_left
 expect_window "0 1" "a swipe back from the last Pane"
 [ "$(received)" = 0 ] || fail "the program got mouse events from a swipe"
 drag 200 300 0 200
-[ "$(received)" -gt 0 ] || fail "a vertical drag sent the program no wheel"
+got_wheel() { [ "$(received)" -gt 0 ]; }
+wait_until 5 "the wheel in the program" got_wheel || fail "a vertical drag sent the program no wheel"
 on_host "tmux capture-pane -p -t '$WINDOW.0'" | grep -q '\[<6[45];' \
   || fail "what the program got from a vertical drag is not a wheel"
-expect_window "0 1" "a vertical drag on the mouse layer"
-on_host "tmux send-keys -t '$WINDOW.0' C-c; sleep 1; \
-    tmux send-keys -t '$WINDOW.0' 'printf \"\\033[?1006l\\033[?1000l\\033[?1049l\"; clear' Enter"
+# The drag is over once the program has the wheel, so the Pane reads at once.
+window_is "0 1" || fail "a vertical drag on the mouse layer: the Window is at '$(window_now)', not '0 1'"
+on_host "tmux send-keys -t '$WINDOW.0' C-c"
+wait_until 5 "bash back in the Pane" runs bash || fail "C-c did not stop cat -v"
+on_host "tmux send-keys -t '$WINDOW.0' 'printf \"\\033[?1006l\\033[?1000l\\033[?1049l\"; clear' Enter"
+wait_until 5 "the Pane to stop asking for the mouse" mouse_flag_is 0 || fail "the Pane still asks for the mouse"
 echo "     the swipes sent the program nothing, the drag sent it the wheel"
 
 echo "7/8  a Window that is not zoomed keeps its split across a swipe"
 # Two Panes side by side, so each one is a known half of the Surface.
 on_host "tmux kill-pane -t '$WINDOW.2'; tmux select-pane -t '$WINDOW.0'"
-sleep 2
+# The app zooms the Window again after the split changed.
+wait_until 10 "the map on Pane 0 of 2" map_is "Layout map, Pane 0 of 2" \
+  || fail "the map says '$(map_label)' after the kill of Pane 2"
+expect_window "0 1" "after the kill of Pane 2"
+agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Options"' >/dev/null 2>&1
 agent-device wait 'label="Zoom Pane" role="button"' 5000 >/dev/null 2>&1 || fail "no Zoom option"
 agent-device press 'label="Zoom Pane" role="button"' >/dev/null 2>&1
-sleep 2
 expect_window "0 0" "after turning Zoom off"
 # From the active Pane, on the left: the Surface's own gesture.
 drag 180 400 -150 0
@@ -238,7 +271,7 @@ echo "     0 → 1 → 0, never zoomed, and every Surface drew the same cell"
 echo "8/8  a press that drifts a little opens a Selection, not a swipe or a scroll"
 # Rows of text wide enough that the press and its drift both land on a word.
 on_host "tmux send-keys -t '$WINDOW.0' 'clear; seq -f \"selectable-text-%g\" 1 300' Enter"
-sleep 2
+wait_until 5 "the last row of seq" in_pane selectable-text-300 || fail "seq did not print its rows"
 # 18 points in half a second: past the 10 points of an iOS long press, inside
 # the 20 of the Selection's. Before ADR 0035 this drift was a drag.
 close_selection() {
@@ -247,7 +280,8 @@ close_selection() {
 }
 drag 40 400 18 0 500
 agent-device wait 'label="Copy"' 3000 >/dev/null 2>&1 || fail "a press that drifted sideways opened no Selection"
-expect_window "0 0" "a press that drifted sideways"
+# The press is over once the Selection is open, so the Pane reads at once.
+window_is "0 0" || fail "a press that drifted sideways: the Window is at '$(window_now)', not '0 0'"
 close_selection
 drag 40 400 0 18 500
 agent-device wait 'label="Copy"' 3000 >/dev/null 2>&1 || fail "a press that drifted down opened no Selection"
