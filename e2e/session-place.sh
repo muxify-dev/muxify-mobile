@@ -170,6 +170,19 @@ back_to_host() {
   fail "Back did not reach the Host Screen"
 }
 
+# The Go to bar is a search field on the Host Screen at all times, so only its
+# focus shows that a tap opened it. A debug build's warning toast lies over the
+# bar and takes the tap, so a lost tap gets one more try.
+go_to_has_keys() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
+open_go_to() {
+  for _ in 1 2; do
+    agent-device react-native dismiss-overlay >/dev/null 2>&1
+    agent-device press 'label="Go to"' >/dev/null 2>&1
+    wait_until 5 "the Go to field has the keys" go_to_has_keys && return 0
+  done
+  fail "a tap on Go to did not give it the keys"
+}
+
 # The Session Place the app saved for $SESSION, as "<window index> <tab url or none>".
 saved_place() {
   python3 - "$DATA/muxify-records.json" "$SESSION" <<'PY'
@@ -239,8 +252,7 @@ echo "     the page, and Window 0 under it"
 echo "3/8  $SESSION opened from Go to has its page on top"
 elsewhere
 on_host "tmux select-window -t '$SESSION:1'"
-agent-device press 'label="Go to"' >/dev/null 2>&1
-agent-device wait 'role=search' 5000 >/dev/null 2>&1 || fail "Go to did not open"
+open_go_to
 agent-device type "$SESSION" >/dev/null 2>&1
 # The press goes to the filtered list, which no longer has $OTHER.
 agent-device wait absent "label=\"Session $OTHER\"" 8000 >/dev/null 2>&1 || fail "Go to did not filter the list by $SESSION"
