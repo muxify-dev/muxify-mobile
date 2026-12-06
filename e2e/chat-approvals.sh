@@ -63,6 +63,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
 . "$HERE/wait.sh"
+. "$HERE/lib/xcui.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -301,6 +302,12 @@ PY
   exit 0
 fi
 
+# Step 3 taps Approve in Terminal through XCUITest (e2e/chat-approvals/ChatApprovalsTests.swift), so its runner is
+# built before the steps.
+: "${MUXIFY_E2E_DEVICE:=${SIMULATOR_UDID:?Run this through ios-sim run iphone, or set MUXIFY_E2E_DEVICE}}"
+xcui_build "$HERE/chat-approvals/ChatApprovalsTests.swift" chat-approvals "$MUXIFY_E2E_ROOT/xcui" \
+  || fail "the XCUITest runner did not build"
+
 agent-device wait 'id="chat-view"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "Ship did not open in the Chat View"
 # The app installs the published Host CLI in the sandbox's ~/.local/bin once it connects, and then starts its Host
 # Server again: a hook that waits across that restart loses its watcher, so the steps start after it.
@@ -398,7 +405,11 @@ done
 has chat-status || fail "the flings pushed the Status row off the screen"
 shot approval-plan-long-end
 echo "ok: $flings flings in the box showed the plan's last step, and the chat list stayed in place"
-press approval-option-terminal
+# Not `press`: agent-device probes each of the chat's text views before a tap, and with this plan up that runs out of
+# time. XCUITest finds the button in one query.
+xcui_test -only-testing AgentDeviceRunnerUITests/ChatApprovalsTests/testApproveInTerminal \
+  || { xcui_failures; fail "XCUITest could not tap Approve in Terminal"; }
+echo "ok: XCUITest tapped Approve in Terminal: $(grep -o "passed ([0-9.]* seconds)" "$XCUI_LOGS/test.log")"
 hook_ends long 5 || fail "the hook did not end after Approve in Terminal"
 [ -z "$(hook_out long)" ] || fail "Approve in Terminal made the decision '$(hook_out long)'"
 poll '! has chat-view' 3 >/dev/null || fail "Approve in Terminal did not show the Terminal View"
