@@ -115,7 +115,7 @@ def main(args):
         print('unit: pnpm exec jest --findRelatedTests %s' % ' '.join(code))
     native = [path for path in paths if path.startswith(NATIVE)]
     if native:
-        print('native change (%s): build and install the Debug app before a suite (SKILL.md, Launch)' % ' '.join(native))
+        print('native change (%s): build and install the Debug app before a suite: ios-sim run iphone -- bash scripts/build-app.sh' % ' '.join(native))
     for path in unguarded:
         print('no feature guards %s' % path, file=sys.stderr)
     return 0

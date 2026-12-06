@@ -77,6 +77,9 @@ sys.exit(not any(h["address"] in ("127.0.0.1", "localhost") for h in records["ho
     else
       bad "the app has no saved Host on this Mac: ios-sim run iphone -- bash e2e/seed-dev-host.sh"
     fi
+    if [ -n "$data" ]; then
+      stale=$(cd "$repo" && python3 -I e2e/native_build.py check "$udid") && ok "the Debug app is a build of this checkout's native code" || bad "$stale"
+    fi
   else
     note "the iPhone simulator is not booted: ios-sim run boots it. The app and the Dev Host are not checked"
   fi

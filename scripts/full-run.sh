@@ -21,8 +21,8 @@
 # Debug app on the iPhone simulator, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
 # When a Metro of another checkout holds the port, it does not run, and exits
-# with 75. A native change on master needs a new build of the Debug app, which
-# this script does not make.
+# with 75. After a native change on master, it builds the Debug app again
+# before the suites (e2e/native_build.py, scripts/build-app.sh).
 #
 #   MUXIFY_FULL_RUN_DIR   its lock, worktree and logs
 #                         (default ~/.local/state/muxify-mobile/full-run)
@@ -93,20 +93,23 @@ prepare() {
 # to start: the commit, the run and its seed, the failed checks, and the
 # commits since the last full run that passed.
 report_failure() {
-  local commit=$1 run=$2 tailnet=$3 body number since
+  local commit=$1 run=$2 tailnet=$3 build=$4 body number since
   since=$(cat "$STATE/last-pass" 2>/dev/null)
-  body=$(python3 -I - "$TREE" "$run" "$commit" "$tailnet" "$since" <<'EOF'
+  body=$(python3 -I - "$TREE" "$run" "$commit" "$tailnet" "$since" "$build" "$STATE" <<'EOF'
 import json, pathlib, subprocess, sys
-tree, run, commit, tailnet, since = sys.argv[1:]
+tree, run, commit, tailnet, since, build, state = sys.argv[1:]
 folder = pathlib.Path(tree, 'build/e2e/runs', run)
 lines = ['The full run on `%s` failed.' % commit[:12], '']
-try:
-    rows = json.loads((folder/'results.json').read_text())
-    seed = (folder/'seed').read_text().strip() if (folder/'seed').exists() else '?'
-    lines.append('Run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.' % (run, seed, run))
-    lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL')]
-except (OSError, ValueError):
-    lines.append('The e2e run `%s` wrote no results.json.' % run)
+if build != '0':
+    lines.append('- FAIL the build of the Debug app (exit %s), so no suite ran: `%s/build.log`' % (build, state))
+else:
+    try:
+        rows = json.loads((folder/'results.json').read_text())
+        seed = (folder/'seed').read_text().strip() if (folder/'seed').exists() else '?'
+        lines.append('Run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.' % (run, seed, run))
+        lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL')]
+    except (OSError, ValueError):
+        lines.append('The e2e run `%s` wrote no results.json.' % run)
 if tailnet != '0':
     lines.append('- FAIL `pnpm test:tailnet` (exit %s)' % tailnet)
 if since:
@@ -144,8 +147,16 @@ while :; do
   commit=$(git -C "$TREE" rev-parse HEAD)
   echo "full run of master at ${commit:0:12}"
   before=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
-  (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run iphone -- bash e2e/run.sh)
-  e2e=$?
+  (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run iphone -- sh -c \
+    'python3 -I e2e/native_build.py check "$SIMULATOR_UDID" || bash scripts/build-app.sh' >"$STATE/build.log" 2>&1)
+  build=$?
+  if [ "$build" = 0 ]; then
+    (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run iphone -- bash e2e/run.sh)
+    e2e=$?
+  else
+    echo "The build of the Debug app failed: $STATE/build.log"
+    e2e=1
+  fi
   run=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
   [ "$run" != "$before" ] || run=none
   (cd "$TREE" && pnpm test:tailnet)
@@ -154,7 +165,7 @@ while :; do
     report_pass "$commit"
     status=0
   else
-    report_failure "$commit" "$run" "$tailnet"
+    report_failure "$commit" "$run" "$tailnet" "$build"
     status=1
   fi
   [ -e "$STATE/again" ] || break

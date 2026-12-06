@@ -78,6 +78,9 @@ fi
 
 DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
 [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
+# An app built from other native code fails suites far from the cause, so a run
+# on one does not start (e2e/native_build.py).
+python3 -I "$HERE/native_build.py" check "$DEVICE" || exit 2
 export MUXIFY_E2E_DEVICE=$DEVICE
 # agent-device reads each of its flags from AGENT_DEVICE_<FLAG>: every command
 # a suite runs goes to this simulator, also when another one is booted.
