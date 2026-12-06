@@ -147,7 +147,10 @@ attempt() {  # $1 = suite, $2 = log file
     jest:*) cmd=(pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath "e2e/${1#jest:}.test.ts") ;;
     *) cmd=(bash "e2e/$1.sh") ;;
   esac
-  (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") >"$2" 2>&1
+  # The stamps say which step of a slow suite took the time (python3 -I e2e/timing.py steps).
+  (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") 2>&1 \
+    | python3 -I "$HERE/timing.py" stamp >"$2"
+  return "${PIPESTATUS[0]}"
 }
 
 load() {

@@ -54,7 +54,10 @@ limit is 1.5 times the median of the suite's passes. When the 1-minute load at
 the suite's start or end is above the CPU count, the run does not judge its
 time. When a suite becomes slower on purpose, run
 `python3 -I e2e/timing.py update` after a run and commit the new limit with
-the change. `e2e/timing.py` has the details.
+the change. To find which steps of a suite take the time, run
+`python3 -I e2e/timing.py steps [<run>]`: each line of a suite's log starts
+with the seconds since the suite's start, and `steps` lists the longest gaps.
+`e2e/timing.py` has the details.
 
 **A known-flake record is a debt, not a permission.** When you cannot fix a
 flake yet, write its record at the suite, in comment lines:

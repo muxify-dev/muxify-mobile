@@ -3,6 +3,10 @@
     python3 -I e2e/timing.py pace <suite> <seconds> <load-at-start> <load-at-end>   (e2e/run.sh asks)
     python3 -I e2e/timing.py update [<runs>...]   set each limit from the passed suites of the runs in <runs>
                                                  (default build/e2e/runs/; a worktree's runs are in its own build/)
+    <suite command> | python3 -I e2e/timing.py stamp   (e2e/run.sh does this) put the seconds since the suite's start
+                                                 before each line of its log: "[ 12s] ok: ..."
+    python3 -I e2e/timing.py steps [<run>]       the steps that took longest in each suite of a run (default: the
+                                                 newest in build/e2e/runs/), slowest suite first
 
 e2e/timing.json maps a suite, by its e2e/run.sh name, to its limit in seconds. A suite that passes and takes longer
 than its limit gets SLOW: a warning, and the run does not fail. A suite that becomes slow is a regression in the app or
@@ -13,6 +17,10 @@ after a full run, when a suite changed on purpose, and commit the limits that ch
 
 A loaded Mac makes every suite slower. When the 1-minute load average at the suite's start or end is above the CPU
 count, `pace` does not judge the time. MUXIFY_E2E_TIME_SCALE, which a loaded or slow Mac sets, multiplies each limit.
+
+A limit says that a suite became slow, not where. The stamps in its log say where: `steps` gives the longest gaps
+between two lines of each suite, and the line that ended a gap is the work that took the time. A command whose output
+is buffered (xcodebuild, Jest) prints in bursts, so its gaps are of the bursts, not of its tests.
 """
 
 import json
@@ -20,7 +28,9 @@ import math
 import os
 import pathlib
 import statistics
+import re
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The same as the desktop's: a suite that takes half again its median time is slower than any normal run makes it.
@@ -67,6 +77,38 @@ def computed(times, old=None):
     return dict(sorted(out.items()))
 
 
+STAMP = re.compile(r'^\[ *(\d+)s\] (.*)$')
+SLOWEST_STEPS = 3
+
+
+def stamped(seconds, line):
+    """A log line with the seconds since the suite's start before it."""
+    return b'[%3ds] ' % seconds + line
+
+
+def slowest(log, count=SLOWEST_STEPS):
+    """The longest gaps between two stamped lines of a log, longest first: (seconds, the line before, the line after)."""
+    lines = [(int(match[1]), match[2]) for match in map(STAMP.match, log.splitlines()) if match]
+    gaps = [(after[0] - before[0], before[1], after[1]) for before, after in zip(lines, lines[1:])]
+    return sorted(gaps, key=lambda gap: -gap[0])[:count]
+
+
+def stamp(source, sink, clock=time.monotonic):
+    start = clock()
+    for line in iter(source.readline, b''):
+        sink.write(stamped(int(clock() - start), line))
+        sink.flush()
+
+
+def steps(run):
+    rows = json.loads((run/'results.json').read_text())
+    for row in sorted(rows, key=lambda row: -int(row['seconds'])):
+        log = run/('%s.log' % row['suite'].replace(':', '-'))
+        print('%-7s %-26s %5ss' % (row['verdict'], row['suite'], row['seconds']))
+        for seconds, before, after in slowest(log.read_text(errors='replace') if log.exists() else ''):
+            print('    %4ds  %s\n           -> %s' % (seconds, before[:100], after[:100]))
+
+
 def main(argv):
     if argv[:1] == ['pace'] and len(argv) == 5:
         suite, seconds, start, end = argv[1], int(argv[2]), float(argv[3]), float(argv[4])
@@ -84,6 +126,13 @@ def main(argv):
     if argv[:1] == ['update']:
         folders = argv[1:] or [ROOT/'build/e2e/runs']
         (ROOT/'e2e/timing.json').write_text(json.dumps(computed(passes(folders), limits()), indent=1) + '\n')
+        return 0
+    if argv[:1] == ['stamp'] and len(argv) == 1:
+        stamp(sys.stdin.buffer, sys.stdout.buffer)
+        return 0
+    if argv[:1] == ['steps'] and len(argv) <= 2:
+        runs = sorted(path.parent for path in (ROOT/'build/e2e/runs').glob('*/results.json'))
+        steps(pathlib.Path(argv[1]) if len(argv) == 2 else runs[-1])
         return 0
     print(__doc__.split('\n\n')[1], file=sys.stderr)
     return 2
