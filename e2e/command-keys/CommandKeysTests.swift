@@ -180,6 +180,9 @@ final class CommandKeysTests: XCTestCase {
     )
     XCTAssert(app.navigationBars["Keyboard Shortcuts"].exists, "⌘, left the recorder")
     app.typeKey(key, modifierFlags: .command)
+    // Back up to the Split right row: the swipe to the footer put it off screen,
+    // where the Form has no row to find.
+    app.swipeDown()
     let rebound = app.buttons["Split right, ⌘\(key.uppercased())"]
     XCTAssert(rebound.waitForExistence(timeout: 10), "the recorder did not take ⌘\(key)")
   }
