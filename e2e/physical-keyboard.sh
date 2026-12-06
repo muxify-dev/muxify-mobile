@@ -5,6 +5,18 @@ set -euo pipefail
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"
 ad() { agent-device "$@" --session muxify-keyboard-check; }
 trap 'ad close >/dev/null 2>&1 || true' EXIT
+# Presses an item of the open Options menu. The Key Row has a Panes and a
+# Keyboard button too, under the menu. Some trees list them, and the label of
+# the menu's cell comes and goes, so no selector picks the item alone: the
+# item's button is the one whose parent is a cell.
+press_menu_item() {
+  local ref
+  ref=$(ad snapshot --json | python3 -I -c 'import json, sys
+nodes = json.load(sys.stdin)["data"]["nodes"]
+kind = {n["index"]: n.get("kind") for n in nodes}
+print(next(n["ref"] for n in nodes if n.get("label") == sys.argv[1] and kind.get(n.get("parentIndex")) == "cell"))' "$1")
+  ad press "@$ref" --settle
+}
 # The sandbox turns minimization off, which makes iOS show the full keyboard over a connected one and
 # the Key Row come back (e2e/keyboard-latch.sh). Here the keyboard is the one in use.
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true
@@ -43,11 +55,11 @@ print('The active Pane takes the keyboard on Attach only with a physical keyboar
       else 'Without a physical keyboard, Attach leaves the on-screen keyboard down.')
 PY
 ad press 'label="Options"' --settle
-ad press 'label="Panes"' --settle
+press_menu_item Panes
 ad wait 'role=button label="Close Panes"' 8000
 ad press 'role=button label="Close Panes"' --settle
 ad press 'label="Options"' --settle
-ad press 'label="Keyboard"' --settle
+press_menu_item Keyboard
 ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-after.json"
 echo "Panes and Keyboard are available through Options."
 ad close
