@@ -1,4 +1,3 @@
-back-swipe.sh 10
 command-keys.sh 12
 edge-drawer.sh 15
 go-to.sh 7
