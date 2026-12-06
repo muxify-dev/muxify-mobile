@@ -121,7 +121,6 @@ agent-device press 'label="Topic Crew"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "== 1  the Status row counts the sub-agents that work"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Crew has no Chat View"
 until_true 'shows "Look at the parser from four sides"' 10 || fail "the first Entry of Crew is not on screen"
-agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'snap && texts | grep -q "3 sub-agents active$"' 10 || { shot status-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the Status row does not say 3 sub-agents active"; }
 # The row's button role is proved in src/components/chat-view.test.tsx: agent-device's snapshot gives its node the
 # type Button in one snapshot and Other in the next. Step 2 taps it.

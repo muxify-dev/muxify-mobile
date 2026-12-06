@@ -1,3 +1,5 @@
+import type { ErrorUtils } from 'react-native';
+
 export interface NativeException {
   message: string;
   name?: string | null;
@@ -7,26 +9,28 @@ export interface NativeException {
 }
 export interface ErrorRuntime {
   RN$registerExceptionListener?: (listener: (error: NativeException) => void) => void;
-}
-export interface ExceptionReports {
-  unstable_setExceptionDecorator(decorate: (report: NativeException) => NativeException): void;
+  ErrorUtils: ErrorUtils;
 }
 
-export function installErrorHandlers(runtime: ErrorRuntime, reports: ExceptionReports, record: (error: unknown, fatal: boolean) => void) {
-  const capture = (report: NativeException) => {
-    if (!report.isFatal) return;
+export function installErrorHandlers(runtime: ErrorRuntime, record: (error: unknown, fatal: boolean) => void) {
+  const keep = (error: unknown) => {
     try {
-      const error = new Error(report.message);
-      error.name = report.name ?? 'Error';
-      error.stack = report.stack.map((frame) => `${frame.methodName} (${frame.file ?? 'unknown'}:${frame.lineNumber ?? '?'}:${frame.column ?? '?'})`).join('\n');
-      Object.assign(error, { componentStack: report.componentStack });
       record(error, true);
     } catch { /* Reporting must not replace the original failure. */ }
   };
-  // React Native can use its JavaScript pipeline even when the native listener exists.
-  runtime.RN$registerExceptionListener?.(capture);
-  reports.unstable_setExceptionDecorator((report) => {
-    capture(report);
-    return report;
+  runtime.RN$registerExceptionListener?.((report) => {
+    if (!report.isFatal) return;
+    const error = new Error(report.message);
+    error.name = report.name ?? 'Error';
+    error.stack = report.stack.map((frame) => `${frame.methodName} (${frame.file ?? 'unknown'}:${frame.lineNumber ?? '?'}:${frame.column ?? '?'})`).join('\n');
+    Object.assign(error, { componentStack: report.componentStack });
+    keep(error);
+  });
+  // React Native can use its JavaScript pipeline even when the native listener exists. Its global handler is the
+  // public way into that pipeline: this one records, then hands the error on.
+  const next = runtime.ErrorUtils.getGlobalHandler();
+  runtime.ErrorUtils.setGlobalHandler((error, isFatal) => {
+    if (isFatal) keep(error);
+    next(error, isFatal);
   });
 }

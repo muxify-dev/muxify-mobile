@@ -177,8 +177,6 @@ echo "     ok: Key Row shown after the return"
 
 echo "5/5  the Keyboard button after the hide key: what the Surface says"
 if wait_row shown 8; then
-  # A development build's warning badge sits over the Keyboard button, and a tap on it only closes the badge.
-  ad react-native dismiss-overlay >/dev/null 2>&1
   ad press 'label="Keyboard"' --settle >/dev/null 2>&1
   sleep 2
   answer=$(launch_log | grep -E '^pane %[0-9]+ keyboard: toggle, Surface' | tail -1)

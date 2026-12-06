@@ -78,11 +78,6 @@ STOPPING='label="Stopping…"'
 echo "== 1  a tap sends one Esc and the button says Stopping…"
 show "$STOP" || fail "no Stop button while the Status is working"
 exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
-# The debug build's warning toast covers the bar at the bottom.
-# Over the keyboard it would tap a key: the keyboard is up when a physical keyboard is in use.
-# absence: the keyboard takes about a second to come up, and no later step waits for it
-sleep 3
-exists 'label="space"' || agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device press "$STOP" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 wait_until 15 "one Esc in the Pane" keys_are 1b || fail "the Pane did not get exactly one Esc: '$(keys)'"
 show "$STOPPING" 10000 || fail "no Stopping… after the tap"

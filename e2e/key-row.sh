@@ -138,9 +138,6 @@ attach() {
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
-  # The debug build's warning toast covers the Key Row, and a press on the
-  # Keyboard button then lands on the toast.
-  agent-device react-native dismiss-overlay >/dev/null 2>&1
 }
 
 echo "0/6  a Session with one Window, the Pane at a prompt, the keyboard up"

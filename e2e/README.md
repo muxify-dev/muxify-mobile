@@ -112,8 +112,10 @@ row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
 - **Leave nothing behind, and expect nothing left.** Dismiss a system alert
   that your suite causes, close your agent-device session, and let the runner
   reset the rest. A suite must pass alone and in any order.
-- **The debug build's warning toast covers the bar at the bottom.** Run
-  `agent-device react-native dismiss-overlay` before you press or drag there.
+- **The Debug app shows no warning toast.** React Native shows one over the
+  bar at the bottom for each warning in development, and it takes the presses
+  there. When a suite finds a toast, find the warning in Metro's log and
+  remove its cause. Do not close the toast in the suite.
 - **Name the simulator.** `e2e/run.sh` sets `MUXIFY_E2E_DEVICE` and
   `AGENT_DEVICE_UDID`. A suite that you run directly needs
   `MUXIFY_E2E_DEVICE`, and passes `--udid "$MUXIFY_E2E_DEVICE"` to

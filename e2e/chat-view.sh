@@ -364,7 +364,6 @@ if [ "${MUXIFY_E2E_PERF:-0}" = 1 ]; then
 fi
 
 echo "== 2  Pane Swipe and the held Pane's Status"
-agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || true
 until_true 'shows "Claude Code · working · "' 5 || fail "Pane A does not show working before the swipe"
 drag 320 400 -220 0
 until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"

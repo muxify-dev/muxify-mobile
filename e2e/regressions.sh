@@ -273,9 +273,6 @@ attach() {
   # The program line renders once the Topology is in, which is after Connected.
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
-  # The debug build's warning toast covers the Key Row, and a press on the
-  # Keyboard button then lands on the toast.
-  agent-device react-native dismiss-overlay >/dev/null 2>&1
   agent-device wait stable 500 8000 >/dev/null 2>&1
   # The Surface reports its grid, and the Window takes it over a round trip to the Host.
   wait_until 15 "the Window at the Surface's grid" window_at_surface

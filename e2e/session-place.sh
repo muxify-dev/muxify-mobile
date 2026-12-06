@@ -158,12 +158,11 @@ page_on_top() {
 }
 
 # The Go to bar is a search field on the Host Screen at all times, so only its
-# focus shows that a tap opened it. A debug build's warning toast lies over the
-# bar and takes the tap, so a lost tap gets one more try.
+# focus shows that a tap opened it. A tap during a push or a pop can be lost,
+# so a lost tap gets one more try.
 go_to_has_keys() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
 open_go_to() {
   for _ in 1 2; do
-    agent-device react-native dismiss-overlay >/dev/null 2>&1
     agent-device press 'label="Go to"' >/dev/null 2>&1
     wait_until 5 "the Go to field has the keys" go_to_has_keys && return 0
   done

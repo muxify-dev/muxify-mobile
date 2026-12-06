@@ -120,7 +120,6 @@ agent-device press 'label="Topic Adapter"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 echo "== 1  the Chat View shows the Adapter's Entries"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Pane has no Chat View"
-agent-device react-native dismiss-overlay "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'shows "entry 0" && shows "entry 2"' 15 || { screen; fail "the Adapter's Entries are not on screen"; }
 shot adapter-entries
 echo "ok: the Adapter's Entries show"

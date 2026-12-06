@@ -66,8 +66,6 @@ go_to_focused() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focu
 open_go_to() {
   agent-device wait stable 500 8000 >/dev/null 2>&1
   for _ in 1 2 3; do
-    # A debug build's warning toast lies over the bar and takes the tap.
-    agent-device react-native dismiss-overlay >/dev/null 2>&1
     agent-device press 'label="Go to"' >/dev/null 2>&1
     wait_until 3 "Go to to have the keys" go_to_focused 2>/dev/null && return 0
   done
