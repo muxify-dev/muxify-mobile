@@ -1,23 +1,22 @@
 #!/bin/bash
 # e2e: seam:tmux-control
 #
-# The Title Sheet's Windows and the Panes picker (ticket 09, redrawn for the
-# Header).
+# The Panes picker and the Zoom (ticket 09, redrawn for the Header).
 #
-# Covers the two things the .ad suites cannot: whether a Key Row button is
-# genuinely disabled — `agent-device is` has no `enabled` predicate, so this
-# reads the flag out of the snapshot JSON — and the Title Sheet and the Panes
-# sheet, which cannot both be exercised in one .ad run because a presented
-# sheet cannot be dismissed from automation.
+# What this proves, against the sandbox's Session 0:
 #
-# What this proves is that the Host's real Topology reaches both sheets, that
-# the Panes sheet carries its own actions and ⋯ carries New Window, and that
-# the Key Row reads its three groups from left to right.
+#   1  one Window, one Pane: the Key Row's Panes button is enabled once
+#      Connected (`agent-device is` has no `enabled` predicate, so this reads
+#      the flag out of the snapshot JSON), the Panes sheet still offers
+#      Split → and Zoom, and ⋯ still offers New Window
+#   2  two Panes: the Session arrives zoomed, and the Zoom switch of the
+#      Panes sheet unzooms tmux's Window and shows both Panes
+#   3  a Pane picked in the Panes sheet is active, and the Window is zoomed
+#      again: tmux unzooms on the pick, and Muxify puts the Zoom back
 #
-# A Pane card carries its directory rather than a name of its own, so two Panes
-# in one directory are two buttons with the same label and cannot be told apart
-# by one. They are pressed by ref instead, in the order the sheet lists them,
-# which is tmux's Pane order — see `pane_card`.
+# Not here: the Title Sheet's Windows are e2e/header.sh and
+# src/domain/title-rows.test.ts, the order of the Key Row is
+# src/components/key-row.test.tsx.
 #
 # Drives the Host's Topology itself, so it does not depend on how the dev Host was
 # left. Requires a configured .env.local and a booted simulator.
@@ -77,44 +76,7 @@ else: print('missing')
 enabled_is() { [ "$(enabled "$1")" = "$2" ]; }
 
 # Whether the Window of Session 0 is zoomed, as 1 or 0.
-zoomed_is() { [ "$(on_host "tmux display-message -p -t '$SESSION' '#{window_zoomed_flag}'")" = "$1" ]; }
 active_pane_is() { [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{pane_index}'")" = "$1" ]; }
-
-# Each row or card is a Button carrying its Window name or its Pane's directory.
-named() { agent-device snapshot -i 2>/dev/null | grep -cE "^@e[0-9]+ \[button\] \"$1\""; }
-
-# The Key Row, left to right, as the accessibility tree orders it. The pairs
-# are the scroll view; the fixed groups are buttons.
-key_row_order() {
-  agent-device snapshot --json 2>/dev/null | python3 -c "
-import json, sys
-FIXED = ('escape', 'control', 'option', 'tab', 'arrows', 'Panes', 'command', 'Keyboard')
-across = []
-for n in json.load(sys.stdin)['data']['nodes']:
-    if n['type'] == 'Button' and n.get('label') in FIXED:
-        across.append(n['label'])
-    elif n['type'] == 'ScrollView':
-        across.append('pairs')
-print(' '.join(across))
-"
-}
-
-# Opens ⋯ and checks that it offers New Window. The menu is left up: the
-# next step relaunches the app, and nothing else is read before then.
-offers_new_window() {
-  for _ in 1 2 3; do
-    agent-device press 'label="Options"' >/dev/null 2>&1
-    agent-device wait 'label="New Window"' 3000 >/dev/null 2>&1 && return 0
-  done
-  fail "the Options menu does not offer New Window"
-}
-
-# The ref of the nth Pane card in an open Panes sheet, in tmux's Pane order.
-# Everything else in the sheet is an action with a name of its own.
-#
-# Empty unless the sheet is actually up. Without that guard the buttons it
-# finds are the Key Row's own, still there behind a sheet that never opened,
-# and pressing one of those is a check that quietly tests nothing.
 pane_card() {
   agent-device snapshot --json 2>/dev/null | python3 -c "
 import json, sys
@@ -127,6 +89,20 @@ else:
              if not (n.get('label') or '').startswith(('Close', 'Split', 'Zoom'))]
     print('@' + cards[want - 1]['ref'] if len(cards) >= want else '')
 " "$1"
+}
+zoomed_is() { [ "$(on_host "tmux display-message -p -t '$SESSION' '#{window_zoomed_flag}'")" = "$1" ]; }
+
+# Each action of a sheet is a Button with its name.
+named() { agent-device snapshot -i 2>/dev/null | grep -cE "^@e[0-9]+ \[button\] \"$1\""; }
+
+# Opens ⋯ and checks that it offers New Window. The menu is left up: the
+# next step relaunches the app, and nothing else is read before then.
+offers_new_window() {
+  for _ in 1 2 3; do
+    agent-device press 'label="Options"' >/dev/null 2>&1
+    agent-device wait 'label="New Window"' 3000 >/dev/null 2>&1 && return 0
+  done
+  fail "the Options menu does not offer New Window"
 }
 
 # Waits for a sheet to actually be up.
@@ -150,18 +126,7 @@ open_sheet() {
   fail "the $1 sheet never opened"
 }
 
-# Taps the header's title until the Title Sheet is up, for the same reason.
-open_title_sheet() {
-  for _ in 1 2 3; do
-    agent-device press 'id="header-title"' >/dev/null 2>&1
-    if sheet Choose; then
-      return 0
-    fi
-  done
-  fail "the Title Sheet never opened"
-}
-
-echo "1/5  one Window, one Pane: the sheets still open, and ⋯ still offers New Window"
+echo "1/4  one Window, one Pane: the Panes sheet still opens, and ⋯ still offers New Window"
 # Deliberately not disabled. The Panes sheet is the only way to a split, and
 # one of something is exactly when that is wanted — an earlier version
 # disabled the buttons here and locked the user out of the action.
@@ -169,10 +134,6 @@ on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; \
     tmux kill-pane -a -t '$SESSION:0.0' 2>/dev/null; true" || fail "could not reach the dev Host"
 attach
 expect_enabled Panes yes
-open_title_sheet
-[ "$(named 'bash')" -eq 1 ] || fail "the one Window is missing from the Title Sheet"
-agent-device press 'label="Close Choose"' >/dev/null 2>&1
-agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
 open_sheet Panes
 [ "$(named 'Split →')" -eq 1 ] || fail "a Window with one Pane must still offer Split →"
 # Offered with one Pane as well. There is nothing to zoom out of yet, but the
@@ -182,31 +143,12 @@ open_sheet Panes
 agent-device is exists 'label="Zoom"' >/dev/null 2>&1 \
   || fail "the Zoom switch should be offered whatever the Pane count"
 agent-device press 'label="Close Panes"' >/dev/null 2>&1
-# The Key Row is read next, and the sheet's own buttons must be gone by then.
 agent-device wait absent 'label="Close Panes"' 8000 >/dev/null 2>&1 || fail "the Panes sheet did not close"
-
-# Left to right: the fixed modifiers, the pairs, then the arrow key, Panes, ⌘
-# and the keyboard.
-[ "$(key_row_order)" = "escape control option tab pairs arrows Panes command Keyboard" ] \
-  || fail "the Key Row is out of order: $(key_row_order)"
-echo "     and the Key Row reads modifiers, pairs, arrow key, Panes, ⌘, Keyboard"
+echo "     the Panes sheet offers Split → and Zoom"
 offers_new_window
 echo "     and ⋯ offers New Window with one Window"
 
-echo "2/5  three Windows: the Title Sheet lists them"
-on_host "tmux new-window -t '$SESSION:' -n logs; \
-    tmux new-window -t '$SESSION:' -n notes; \
-    tmux select-window -t '$SESSION:0'"
-attach
-open_title_sheet
-[ "$(named 'logs')" -eq 1 ] || fail "the logs Window is missing from the Title Sheet"
-[ "$(named 'notes')" -eq 1 ] || fail "the notes Window is missing from the Title Sheet"
-agent-device press 'label="Close Choose"' >/dev/null 2>&1
-agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
-offers_new_window
-echo "     logs and notes listed, and ⋯ offers New Window"
-
-echo "3/5  two Panes: the Session arrives zoomed, and unzooming shows the split"
+echo "2/4  two Panes: the Session arrives zoomed, and unzooming shows the split"
 on_host "tmux split-window -t '$SESSION:0'; tmux select-pane -t '$SESSION:0.0'; \
     tmux resize-pane -t '$SESSION:0' 2>/dev/null; true"
 attach
@@ -218,7 +160,7 @@ echo "     arrived zoomed"
 # Waited for, not assumed. The Key Row's Panes button is disabled until
 # Connected, and a press that arrives before that does nothing at all — which
 # shows up here as a sheet that never opened and an action that is "missing"
-# from it. Check 1 waits; this one did not, and failed exactly once that way.
+# from it. Step 1 waits; this one did not, and failed exactly once that way.
 expect_enabled Panes yes
 open_sheet Panes
 [ "$(named 'Split →')" -eq 1 ] || fail "the Panes sheet has no Split → action"
@@ -241,7 +183,7 @@ agent-device wait 'label="Pane 1"' 8000 >/dev/null 2>&1 \
   || fail "unzooming should show the other Pane, not one stretched across the split"
 echo "     unzoomed, and both Panes are on screen"
 
-echo "4/5  picking a Pane keeps the Zoom the switch is still asking for"
+echo "3/4  picking a Pane keeps the Zoom the switch is still asking for"
 # tmux drops a Window out of zoom the moment another of its Panes is selected,
 # so Muxify has to put the preference back — every other verb already did. It
 # did not, and the Session came back drawn as a split with the Zoom switch
@@ -262,13 +204,12 @@ wait_until 10 "the Window zoomed again" zoomed_is 1 \
   || fail "picking a Pane left the Window unzoomed while Zoom was still asked for"
 echo "     the picked Pane is active, and it is the one filling the Window"
 
-echo "5/5  putting the Host back the way it was found"
+echo "4/4  putting the Host back the way it was found"
 agent-device close >/dev/null 2>&1
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; \
     tmux kill-pane -a -t '$SESSION:0.0' 2>/dev/null; true"
 
 echo
 echo "PASS: a split Session arrives zoomed, unzooming shows a Surface per Pane,"
-echo "      picking a Pane keeps it zoomed, Topology reaches the Title Sheet and"
-echo "      the Panes sheet, the Key Row is in order, and the sheets and New"
-echo "      Window stay reachable with one of something so more can be made."
+echo "      and the Panes sheet, its Splits and New Window stay reachable with"
+echo "      one of something so more can be made."

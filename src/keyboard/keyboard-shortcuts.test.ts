@@ -1,15 +1,27 @@
 import { parseSettings } from '@/settings/settings';
-import { chordFor, chordLabel, LIST_KEYS, listKeyLabel, rebind, type RecordedKey } from './keyboard-shortcuts';
+import {
+  chordFor, chordLabel, KEYBOARD_ACTIONS, LIST_KEYS, listKeyLabel, rebind, sameChord, type KeyboardShortcuts, type RecordedKey,
+} from './keyboard-shortcuts';
 
 const press = (key: string, held: Partial<Omit<RecordedKey, 'key'>> = {}): RecordedKey => ({
   key, command: true, shift: false, option: false, control: false, ...held,
 });
+
+/** The action a chord runs, or undefined when the chord is for the Pane. */
+const actionOf = (shortcuts: KeyboardShortcuts | undefined, { command: _, ...chord }: RecordedKey) =>
+  KEYBOARD_ACTIONS.find((action) => sameChord(chordFor(shortcuts, action), chord));
 
 describe('Keyboard Shortcuts', () => {
   it('starts with the defaults', () => {
     expect(chordLabel(chordFor(undefined, 'open-settings'))).toBe('⌘,');
     expect(chordLabel(chordFor(undefined, 'split-down'))).toBe('⇧⌘D');
     expect(chordLabel(chordFor(undefined, 'pane-left'))).toBe('⇧⌘H');
+  });
+
+  it('has the keys of the Mac for Split right, Copy Pane text and Clear Pane', () => {
+    expect(chordLabel(chordFor(undefined, 'split-right'))).toBe('⌘D');
+    expect(chordLabel(chordFor(undefined, 'copy-pane'))).toBe('⌘C');
+    expect(chordLabel(chordFor(undefined, 'clear-pane'))).toBe('⌘K');
   });
 
   it('has the keys of the Mac for Go to, New Topic, the tabs and one more Session', () => {
@@ -29,6 +41,14 @@ describe('Keyboard Shortcuts', () => {
     const saved = parseSettings(JSON.parse(JSON.stringify({ keyboardShortcuts: result.shortcuts })));
     expect(chordLabel(chordFor(saved.keyboardShortcuts, 'pane-left'))).toBe('⌘H');
     expect(chordLabel(chordFor(saved.keyboardShortcuts, 'pane-right'))).toBe('⇧⌘L');
+  });
+
+  it('runs Split right from the recorded key, and leaves its old key to the Pane', () => {
+    const result = rebind(undefined, 'split-right', press('e'));
+    if (result.kind !== 'bound') throw new Error(result.kind);
+    expect(actionOf(result.shortcuts, press('e'))).toBe('split-right');
+    expect(actionOf(result.shortcuts, press('d'))).toBeUndefined();
+    expect(actionOf(undefined, press('d'))).toBe('split-right');
   });
 
   it('refuses a key without ⌘, which would be the Pane’s', () => {

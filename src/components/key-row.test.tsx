@@ -229,3 +229,13 @@ it('discards an open grid when input closes', async () => {
     jest.useRealTimers();
   }
 });
+
+it('reads left to right: escape and the modifiers, the pairs, the arrow key, Panes, ⌘ and Keyboard', async () => {
+  await showRow();
+  const fixed = ['escape', 'control', 'option', 'tab', 'arrows', 'Panes', 'command', 'Keyboard'];
+  const across = renderer.root
+    .findAll((node) => typeof node.type === 'string' && typeof node.props.accessibilityLabel === 'string')
+    .map((node) => (fixed.includes(node.props.accessibilityLabel) ? node.props.accessibilityLabel as string : 'pairs'))
+    .filter((label, at, all) => label !== all[at - 1]);
+  expect(across).toEqual(['escape', 'control', 'option', 'tab', 'pairs', 'arrows', 'Panes', 'command', 'Keyboard']);
+});

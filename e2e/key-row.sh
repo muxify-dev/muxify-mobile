@@ -1,29 +1,34 @@
 #!/bin/bash
 # e2e: gesture:key-row
 #
-# The Terminal Screen's Key Row: the pairs, the sticky modifiers, the arrows
-# and ⌘: Copy Pane text and Clear Pane as Keyboard Shortcuts, and Paste.
+# The Terminal Screen's Key Row: the pairs, the arrow key, and a modifier
+# armed for the next key, with ⌘ for Paste and a Keyboard Shortcut.
 #
 # What this proves, against the sandbox's Session 0:
 #
 #   1  a tap on a pair key types its main symbol
 #   2  a touch dragged down types the alternate symbol, and a sideways drag
 #      scrolls the pairs and types nothing
-#   3  ⌃ and then c on the system keyboard interrupts the program
-#   4  ⌥ and then b reaches the Pane as Meta-b, and ⌥ and then ~ as Meta-tilde
-#   5  the arrow key: a drag up is Up once and recalls the last command, an
+#   3  the arrow key: a drag up is Up once and recalls the last command, an
 #      armed ⌃ goes with the first arrow only, and a hold repeats the arrow
-#   6  ⌘ and then c puts the Pane's text on the clipboard
-#   7  ⌘ and then v pastes the clipboard and runs nothing, two lines too. For
-#      a program that runs each line of a paste, the phone asks first
-#   8  ⌘ and then k leaves the prompt and no Scrollback
-#   9  ⌘ and ⌥ edit the line as they do on a hardware keyboard: ⌘ and delete
-#      removes the line, ⌘ and an arrow goes to its start or end, ⌥ and an
-#      arrow goes one word, and ⌥ and delete removes one word
+#   4  a modifier armed on the Key Row goes with the next key as a hardware
+#      keyboard sends it, from the system keyboard, a pair or the arrow key:
+#      ⌥ and delete removes one word and ⌘ and delete the line, ⌥b and ⌥ with
+#      the ~ pair reach the Pane as Meta-b and Meta-tilde, ⌘ and an arrow go
+#      to the line's start or end and ⌥ and an arrow one word, and ⌃ and then
+#      c interrupts the program
+#   5  ⌘ and then v pastes the clipboard and runs nothing
+#   6  ⌘ and then k runs the Keyboard Shortcut Clear Pane: the prompt and no
+#      Scrollback
+#
+# Not here: Copy Pane text is e2e/header.sh, and its ⌘C is in
+# src/keyboard/keyboard-shortcuts.test.ts. A paste of two lines, and the
+# question before a program that runs each line, are e2e/selection.sh and
+# src/tmux/attach.test.ts.
 #
 # The Surface renders with Metal, so what it shows is never in the
-# accessibility tree. Each check reads the Host instead: the Pane with
-# `capture-pane`, and the clipboard for the copy.
+# accessibility tree. Each check reads the Pane on the Host instead, with
+# `capture-pane`.
 #
 # Letters go in on the software keyboard, key by key at its frame, because a
 # sticky modifier is spent on what the keyboard types. See `key_at` in
@@ -138,7 +143,7 @@ attach() {
   agent-device react-native dismiss-overlay >/dev/null 2>&1
 }
 
-echo "0/9  a Session with one Window, the Pane at a prompt, the keyboard up"
+echo "0/6  a Session with one Window, the Pane at a prompt, the keyboard up"
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true"
 fresh_prompt
 attach
@@ -149,13 +154,13 @@ for _ in 1 2 3; do
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
 
-echo "1/9  a tap on a pair types its main symbol"
+echo "1/6  a tap on a pair types its main symbol"
 agent-device press 'label="minus underscore"' >/dev/null 2>&1
 wait_until 5 "- on the prompt" on_prompt -
 [ "$(typed_line)" = '$ -' ] || fail "a tap on - _ typed: $(typed_line)"
 echo "     - is on the prompt"
 
-echo "2/9  a drag down types the alternate symbol, and a sideways drag scrolls"
+echo "2/6  a drag down types the alternate symbol, and a sideways drag scrolls"
 read -r X Y W H <<<"$(frame_of 'minus underscore')"
 [ -n "${X:-}" ] || fail "no - _ pair on screen"
 agent-device gesture pan "$((X + W / 2))" "$((Y + H / 2))" 0 30 600 >/dev/null 2>&1
@@ -173,33 +178,7 @@ wait_until 5 "the pairs to scroll" pairs_scrolled || fail "a sideways drag on th
 [ "$(typed_line)" = '$ -_' ] || fail "a sideways drag on the pairs typed: $(typed_line)"
 echo "     the pairs scrolled, and nothing was typed"
 
-echo "3/9  ⌃ then c interrupts the program"
-fresh_prompt
-on_host "tmux send-keys -t '$PANE' 'sleep 30' Enter"
-wait_until 5 "sleep to run in the Pane" runs sleep || fail "sleep 30 did not start"
-chord control c
-wait_until 5 "a new prompt after ⌃c" typed_is '$'
-[ "$(on_host "tmux display-message -p -t '$PANE' '#{pane_current_command}'")" = bash ] \
-  || fail "⌃c did not interrupt sleep"
-[ "$(typed_line)" = '$' ] || fail "no new prompt after ⌃c: $(typed_line)"
-echo "     sleep is gone, and the prompt is back"
-
-echo "4/9  ⌥ then b reaches the Pane as Meta-b"
-fresh_prompt
-on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
-chord option b
-wait_until 5 "Meta-b in cat" typed_is '^[b'
-typed_line | grep -qi '^\^\[b$' || fail "⌥b reached cat as: $(typed_line)"
-echo "     cat -v read $(typed_line)"
-# A symbol that needs shift on a hardware keyboard is one key on the Key Row.
-arm option
-agent-device press 'label="tilde quote"' >/dev/null 2>&1
-wait_until 5 "Meta-tilde in cat" typed_is '^[b^[~'
-[ "$(typed_line)" = '^[b^[~' ] || fail "⌥b and ⌥~ reached cat as: $(typed_line)"
-echo "     and ⌥ then ~ is Meta-tilde: cat -v read $(typed_line)"
-
-echo "5/9  the arrow key sends the arrow it is dragged towards"
+echo "3/6  the arrow key sends the arrow it is dragged towards"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'true key-row-recall' Enter; tmux send-keys -t '$PANE' 'clear' Enter"
 wait_until 5 "a bare prompt after clear" bare_prompt
@@ -231,20 +210,45 @@ LEFTS=$(typed_line | grep -o '\^\[\[D' | wc -l | tr -d ' ')
 [ "$(typed_line | tr -d '^[D')" = '' ] || fail "a held drag left sent more than Left: $(typed_line)"
 echo "     a held drag left repeated Left $LEFTS times"
 
-echo "6/9  ⌘ then c copies the Pane's text"
+echo "4/6  a modifier armed on the Key Row goes with the next key"
 fresh_prompt
-on_host "tmux send-keys -t '$PANE' 'echo key-row-copy' Enter"
-wait_until 5 "the echo in the Pane" in_pane key-row-copy || fail "echo key-row-copy did not run"
-chord command c
-agent-device wait 'label="OK"' 8000 >/dev/null 2>&1 || fail "⌘c showed no alert"
-agent-device press 'label="OK"' >/dev/null 2>&1
-agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1 || fail "the alert of ⌘c did not close"
-clipboard_has() { xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "^$1\$"; }
-wait_until 5 "the Pane's text on the clipboard" clipboard_has key-row-copy
-xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q '^key-row-copy$' || fail "the clipboard does not hold the Pane's text"
-echo "     the Pane's text is on the clipboard"
+on_host "tmux send-keys -t '$PANE' -l 'echo one two'"
+wait_until 5 "the line on the prompt" on_prompt 'echo one two' || fail "the line never reached the prompt"
+chord option delete
+wait_until 5 "one word gone" on_prompt 'echo one' || fail "⌥ and delete left: $(typed_line)"
+chord command delete
+wait_until 5 "the line gone" typed_is '$' || fail "⌘ and delete left: $(typed_line)"
+echo "     ⌥ and delete removed one word, and ⌘ and delete the line"
+on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
+# Each row: the modifier, where the next key comes from, the key, and what cat -v shows for the two.
+KEYS=(
+  'option|keyboard|b|^[b'
+  'option|pair|tilde quote|^[~'
+  'command|arrow|-30|^A'
+  'command|arrow|30|^E'
+  'option|arrow|-30|^[b'
+  'option|arrow|30|^[f'
+)
+SENT=''
+for row in "${KEYS[@]}"; do
+  IFS='|' read -r modifier from key shown <<<"$row"
+  arm "$modifier"
+  case $from in
+    keyboard) press_at "$key" ;;
+    pair) agent-device press "label=\"$key\"" >/dev/null 2>&1 ;;
+    arrow) stick "$key" 0 250 ;;
+  esac
+  SENT+=$shown
+  wait_until 5 "$SENT in cat" typed_is "$SENT" || fail "$modifier and $from $key reached cat as: $(typed_line)"
+done
+echo "     cat -v read $(typed_line)"
+chord control c
+wait_until 5 "⌃c to interrupt cat" runs bash || fail "⌃c did not interrupt cat"
+wait_until 5 "a new prompt after ⌃c" typed_is '$' || fail "no new prompt after ⌃c: $(typed_line)"
+echo "     and ⌃ then c interrupted cat"
 
-echo "7/9  ⌘ then v pastes the clipboard and runs nothing"
+echo "5/6  ⌘ then v pastes the clipboard and runs nothing"
 fresh_prompt
 allow_paste || fail "could not allow the app to paste"
 agent-device clipboard write 'echo key-row-paste' >/dev/null 2>&1
@@ -253,28 +257,8 @@ wait_until 5 "the pasted text on the prompt" on_prompt 'echo key-row-paste'
 [ "$(typed_line)" = '$ echo key-row-paste' ] || fail "⌘v left this on the prompt: $(typed_line)"
 pane "" | grep -q '^key-row-paste$' && fail "⌘v ran what it pasted"
 echo "     the text is on the prompt, and it did not run"
-fresh_prompt
-agent-device clipboard write "$(printf 'echo key-row-one\necho key-row-two')" >/dev/null 2>&1
-chord command v
-wait_until 5 "the second pasted line" in_pane 'echo key-row-two'
-[ "$(pane "")" = "$(printf '$ echo key-row-one\necho key-row-two')" ] \
-  || fail "⌘v of two lines left this in the Pane: $(pane "")"
-echo "     two lines are on the prompt, and neither ran"
-# A bash that takes a paste as typing: each line break is an Enter.
-fresh_prompt
-on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste off'\" Enter; tmux send-keys -t '$PANE' 'clear' Enter"
-wait_until 5 "a bare prompt after clear" bare_prompt
-chord command v
-agent-device wait 'label="Paste more than one line?"' 8000 >/dev/null 2>&1 \
-  || fail "⌘v of two lines did not ask before a program that runs each line"
-agent-device press 'label="Cancel"' >/dev/null 2>&1
-# absence: a cancelled paste puts nothing in the Pane
-sleep 2
-[ "$(pane "")" = '$' ] || fail "a cancelled ⌘v left this in the Pane: $(pane "")"
-on_host "tmux send-keys -t '$PANE' \"bind 'set enable-bracketed-paste on'\" Enter"
-echo "     with bracketed paste off the phone asked, and Cancel pasted nothing"
 
-echo "8/9  ⌘ then k leaves the prompt and no Scrollback"
+echo "6/6  ⌘ then k runs Clear Pane: the prompt, and no Scrollback"
 fresh_prompt
 on_host "tmux send-keys -t '$PANE' 'seq 1 200' Enter"
 wait_until 5 "seq to print 200" in_pane 200
@@ -285,37 +269,11 @@ wait_until 5 "the Pane and its Scrollback to clear" cleared_all
 [ "$(pane '-S -')" = '$' ] || fail "after ⌘k the Pane and its Scrollback hold: $(pane '-S -' | head -5)"
 echo "     the prompt, and nothing above it"
 
-echo "9/9  ⌘ and ⌥ edit the line as they do on a hardware keyboard"
-fresh_prompt
-on_host "tmux send-keys -t '$PANE' -l 'echo one two'"
-wait_until 5 "the line on the prompt" on_prompt 'echo one two' || fail "the line never reached the prompt"
-chord option delete
-wait_until 5 "one word gone" on_prompt 'echo one'
-[ "$(typed_line)" = '$ echo one' ] || fail "⌥ and delete left: $(typed_line)"
-echo "     ⌥ and delete removed one word"
-chord command delete
-wait_until 5 "the line gone" typed_is '$'
-[ "$(typed_line)" = '$' ] || fail "⌘ and delete left: $(typed_line)"
-echo "     ⌘ and delete removed the line"
-on_host "tmux send-keys -t '$PANE' 'cat -v' Enter"
-wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
-SENT=''
-for move in 'command -30 ^A' 'command 30 ^E' 'option -30 ^[b' 'option 30 ^[f'; do
-  read -r modifier dx keys <<<"$move"
-  arm "$modifier"
-  stick "$dx" 0 250
-  SENT+=$keys
-  wait_until 5 "$SENT in cat" typed_is "$SENT"
-done
-[ "$(typed_line)" = '^A^E^[b^[f' ] || fail "⌘←, ⌘→, ⌥← and ⌥→ reached cat as: $(typed_line)"
-echo "     ⌘←, ⌘→, ⌥← and ⌥→ reached cat -v as $(typed_line)"
-
 agent-device close >/dev/null 2>&1
 fresh_prompt
 echo
 echo "PASS: a pair types its main symbol on a tap and its alternate one on a drag"
-echo "      down, the pairs scroll sideways, ⌃ and ⌥ apply to the next key of"
-echo "      the system keyboard, the arrow key sends the arrow it is dragged"
-echo "      towards and repeats it while held, ⌘ c, v and k copy, paste"
-echo "      without running, one line or two, and clear, and ⌘ and ⌥ edit the"
-echo "      line with delete and the arrows."
+echo "      down, the pairs scroll sideways, the arrow key sends the arrow it is"
+echo "      dragged towards and repeats it while held, ⌃, ⌥ and ⌘ go with the"
+echo "      next key as a hardware keyboard sends it, and ⌘ v and k paste"
+echo "      without running and clear."
