@@ -4,7 +4,8 @@ open "dev.muxify.app" --relaunch
 wait "text" "Dev Host" 15000
 press "label=\"Host Dev Host\""
 wait "label=\"Host Options\"" 15000
-wait 1500
+# Home is under the Host Screen until the push ends, with the same rows.
+wait stable 500 10000
 
 wait "label=\"Topic e2e Edit Topic\"" 15000
 press "label=\"Topic e2e Edit Topic\""
@@ -13,7 +14,7 @@ is "text" "id=\"attached-session\"" "edit-topic/e2e-edit-topic"
 wait "id=\"topic-title\"" 15000
 is "text" "id=\"topic-title\"" "e2e Edit Topic"
 # The Header takes a press once the push onto the Topic Screen has ended.
-wait 1500
+wait stable 500 10000
 press "label=\"Options\""
 wait "label=\"Topic\" role=button" 8000
 press "label=\"Topic\" role=button"
@@ -35,7 +36,8 @@ press "role=button label=\"Tag #e2eold\""
 press "role=button label=\"Tag #personal\""
 press "label=\"Save\""
 wait "id=\"pane-command\"" 15000
-wait 1500
+# The Header takes a press once the sheet has gone down.
+wait stable 500 10000
 press "id=\"header-title\""
 wait "label=\"Close Choose\"" 8000
 wait "label=\"Note -x e2e second note\"" 15000

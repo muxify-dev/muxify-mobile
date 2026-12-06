@@ -23,7 +23,7 @@ press "label=\"Host Dev Host\""
 wait "label=\"Host Options\"" 15000
 # Home is still under the Host Screen until the push settles, and has the
 # same Session and Topic rows.
-wait 1500
+wait stable 500 10000
 wait "label=\"Session 0\"" 15000
 press "label=\"Session 0\""
 # The header's program line renders once the Topology has an active Pane,
@@ -36,8 +36,7 @@ wait "id=\"pane-command\"" 20000
 # Connection Screen covers a Surface nobody can see: the ruler, at opacity 0,
 # still measured the grid the Attach waited for, or nothing above would have
 # connected.
-wait 2000
-is "absent" "id=\"connection-screen\""
-is "absent" "id=\"cover-dimmed\""
+wait absent "id=\"connection-screen\"" 5000
+wait absent "id=\"cover-dimmed\"" 5000
 
 close
