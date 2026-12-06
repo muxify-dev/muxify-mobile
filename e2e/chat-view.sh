@@ -19,42 +19,36 @@
 #   3  a user line and an assistant line that the suite appends show within 3 s,
 #      and the view stays at the bottom. An assistant line of 5 KB, which the
 #      Host cuts at 4 KiB, shows whole, to its last word, with no "Show all"
-#   4  scrolled up, three more lines raise "↓ 3 new", and a tap on it brings the
-#      last line on screen
-#   5  the Header icon shows the Terminal View at once, with no Connection
-#      Screen, and back shows the chat at the same place
-#   6  the Options toggle and the Grip action each switch the view
-#   7  the Composer docked under the Chat View sends its text into Pane A with
+#   4  the Composer docked under the Chat View sends its text into Pane A with
 #      one Enter, the text shows at once as a Pending Message until the
-#      Transcript has it, the Draft is the same one the Terminal View's Composer shows,
-#      Send is off while the Status is blocked, and the keyboard covers neither
-#      the Composer nor the last row
-#   8  with Pane A done and Unread on the Mac, opening Ship makes it read
+#      Transcript has it, and the keyboard covers neither the Composer nor the
+#      last row
+#   5  a long press on a word opens the system Copy menu, and a markdown link
+#      opens its app
+#
+# Jest proves the rest of the Chat View: the "↓ 3 new" pill, the switch to the
+# Terminal View and back, the Options toggle and the Grip action, the Draft
+# that both views share, Send off while the Status is blocked
+# (src/components/chat-view.test.tsx, src/hooks/use-pane-view.test.tsx,
+# src/lib/chat-view-option.test.ts, src/composer/composer-panel.test.tsx,
+# src/chat/send-off.test.ts), Unread on visit in the Chat View
+# (src/tmux/attach.test.ts), Show all and a sub-agent's row
+# (src/components/chat-view.test.tsx). e2e/unread-on-visit.sh takes a visit to
+# the Mac, and e2e/sub-agents.sh opens a sub-agent's chat from a real Host.
 #
 # Topic Long has one Pane with a Transcript of 1,000 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
 #
-#   9  a scroll to the top brings the older pages in above until Entry 0 shows,
+#   6  a scroll to the top brings the older pages in above until Entry 0 shows,
 #      and the row in view when a page comes does not move by more than a row
-#  10  "Show all" on the 400 KB and the 1 MB tool results opens a sheet whose
-#      last line is the result's last line
-#  11  the sub-agent's row opens its own chat, with its own rows, the
-#      sub-agent's name as the title, the Pane in the dim line and no view icon
-#      or Composer, and a drag from the left edge comes back to the Chat View at
-#      the same place
 #
-# KNOWN BROKEN: steps 9 to 11 are skipped unless MUXIFY_E2E_KNOWN_BROKEN=1.
-# Fix or delete them when the project's test strategy is revamped. On 2026-12-04:
-#   9  is flaky. It passed 2 of 4 runs. In a failed run the page read ends in
-#      "Try again" while the suite holds the Host Server stopped, and the
-#      app's log lost the error.
-#  10  is flaky. A tap on "Show all · 400 KB" opened the sheet in one run and
-#      did nothing in the next, on the same build.
-#  11  fails. Run alone, it fails 2 of 2 with "no thread row". After steps 9
-#      and 10 were skipped, it failed because the chat was not at the same
-#      place after the left-edge drag.
+# KNOWN BROKEN: step 6 is skipped unless MUXIFY_E2E_KNOWN_BROKEN=1. Fix or
+# delete it when the project's test strategy is revamped. On 2026-12-04 it
+# was flaky. It passed 2 of 4 runs. In a failed run the page read ends in
+# "Try again" while the suite holds the Host Server stopped, and the app's log
+# lost the error.
 #
-# MUXIFY_E2E_LONG=1 runs steps 9 to 11 only, MUXIFY_E2E_LONG=10 steps 10 and 11, and =11 step 11.
+# MUXIFY_E2E_LONG=1 runs step 6 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
 # without `conversation` (the one in /Applications/Muxify.app, run as a separate
@@ -62,23 +56,21 @@
 #
 # ⇧⌘C is checked on the iPad by e2e/chat-view-keys.sh.
 #
-# MUXIFY_E2E_SHOTS=<folder> saves a screenshot of step 7, the docked Composer
-# with the keyboard up, as <folder>/chat-composer.png, and of steps 9 to 11 as
-# <folder>/chat-older.png (the progress line at the top, when a look caught
-# it), chat-whole.png and chat-thread.png.
+# MUXIFY_E2E_SHOTS=<folder> saves a screenshot of step 4, the docked Composer
+# with the keyboard up, as <folder>/chat-composer.png, and of step 6 as
+# <folder>/chat-older.png (the progress line at the top, when a look caught it).
 #
-# With MUXIFY_E2E_TRACE, steps 9 and 10 record page.trace (60 s from the answer
-# of the first older page, on the scroll to Entry
-# 0) and sheet-big-400k.trace and sheet-big-1m.trace (each sheet, from the tap).
+# With MUXIFY_E2E_TRACE, step 6 records page.trace (60 s from the answer of the
+# first older page, on the scroll to Entry 0).
 #
-# MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row) and
-# the two switches of step 5 with Instruments (Time Profiler and Hangs, as ADR 0041
-# measured) into <folder>/open.trace and <folder>/switch.trace, and prints what
-# e2e/lib/trace-summary.py says about each. With MUXIFY_E2E_BASELINE=1 the suite
-# opens Ship and ends after step 1: run it on an app from the commit before the
-# Chat View (it has none), where Pane A shows its Terminal View, for the baseline.
-# With MUXIFY_E2E_PERF=1 it opens Ship and makes the two switches of step 5, and
-# nothing else, so that one run costs the time of its two traces.
+# MUXIFY_E2E_TRACE=<folder> records step 1 (the tap on Ship to its first row)
+# with Instruments (Time Profiler and Hangs, as ADR 0041 measured) into
+# <folder>/open.trace, and prints what e2e/lib/trace-summary.py says about it.
+# With MUXIFY_E2E_BASELINE=1 the suite opens Ship and ends after step 1: run it
+# on an app from the commit before the Chat View (it has none), where Pane A
+# shows its Terminal View, for the baseline. With MUXIFY_E2E_PERF=1 it opens
+# Ship and makes a switch to the Terminal View and back, and nothing else, and
+# MUXIFY_E2E_TRACE records the two switches into <folder>/switch.trace.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -144,24 +136,6 @@ settled() {
   snap && [ "$(layout)" = "$before" ]
 }
 
-mac_mark() {
-  muxify environment show --json | python3 -c '
-import json, sys
-e = json.load(sys.stdin)
-u = e["unpinned"]
-cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
-print(next((c.get("mark") or "none") for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1]))' "$1"
-}
-agent_mark() {
-  muxify environment show --json | python3 -c '
-import json, sys
-e = json.load(sys.stdin)
-u = e["unpinned"]
-cards = e["pinned"] + u.get("places", []) + u.get("guests", []) + u.get("bench", [])
-card = next(c for c in cards if c["kind"] == "topic" and c["topic"]["label"] == sys.argv[1])
-print(next((s.get("mark") or "none") for s in e["sessions"] if s["id"] == card["sessions"][0]))' "$1"
-}
-
 # Home to the Terminal Screen of Topic $1, Ship by default.
 open_ship() {
   local topic=${1:-Ship}
@@ -211,36 +185,12 @@ drag() {
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
 
-# The Grip's centre on screen, as `x y`.
-grip_centre() {
-  snap && python3 - "$SNAPSHOT" <<'PY'
-import json, sys
-for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    r = n.get("rect") or n.get("frame") or {}
-    if n.get("label") == "Grip actions" and r.get("width", 0) < 100:
-        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break
-PY
-}
-
-# Holds the Grip and slides to the slot at $1 degrees (120 is the first slot), 120 points out, and lifts there.
-slide_to_slot() {
-  local gx gy x y
-  read -r gx gy <<<"$(grip_centre)"
-  [ -n "${gx:-}" ] || fail "the Grip is not in the accessibility tree"
-  read -r x y <<<"$(python3 -c "
-import math
-a = math.radians($1)
-print(int($gx + 120 * math.cos(a)), int($gy - 120 * math.sin(a)))")"
-  agent-device gesture pan "$gx" "$gy" "$((x - gx))" "$((y - gy))" 2400 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-}
-
-# The app's Settings for this run: the Chat View on (it is off by default), the Board tab, and Chat View in the first slot of the Grip.
+# The app's Settings for this run: the Chat View on (it is off by default), and the Board tab.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
-settings["gripActions"] = ["chat-view", "compose", "options"]
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY
@@ -291,11 +241,10 @@ shot() {
 
 long_steps() {
   seed_long || fail "could not seed Long"
-  case "${MUXIFY_E2E_LONG:-}" in 10|11) long_sheets_and_thread; return ;; esac
   if [ "$BASELINE" = 1 ]; then
     # The baseline for page.trace, on an app from before the Chat View: Long in its Terminal View, the same
     # 60 seconds of trace with a scroll up the Scrollback.
-    echo "== 9  baseline: a scroll up Long's Scrollback in the Terminal View"
+    echo "== 6  baseline: a scroll up Long's Scrollback in the Terminal View"
     open_ship Long
     agent-device wait 'role="text-view" editable=true' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Terminal View"
     wait_until 10 "Long's Terminal View to stop moving" settled || fail "Long's Terminal View did not stop moving"
@@ -306,11 +255,10 @@ long_steps() {
     return
   fi
   if [ "${MUXIFY_E2E_KNOWN_BROKEN:-0}" != 1 ]; then
-    echo "skip: 9  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
-    long_sheets_and_thread
+    echo "skip: 6  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
     return
   fi
-  echo "== 9  older Entries come in above on a scroll to the top"
+  echo "== 6  older Entries come in above on a scroll to the top"
   open_ship Long
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
@@ -355,88 +303,6 @@ long_steps() {
   shows "LONG-0 the first message" || fail "Entry 0 is not on screen after a scroll to the top"
   trace_stop
   echo "ok: Entry 0 is on screen, and the row in view stayed when its page came"
-
-  long_sheets_and_thread
-}
-
-long_sheets_and_thread() {
-  [ "${MUXIFY_E2E_LONG:-}" != 11 ] || { long_thread; return; }
-  if [ "${MUXIFY_E2E_KNOWN_BROKEN:-0}" != 1 ]; then
-    echo "skip: 10 known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
-    MUXIFY_E2E_LONG=11 long_thread
-    return
-  fi
-  echo "== 10  Show all opens the whole Entry"
-  # A new launch opens Long at its newest row: 800 rows down by drags is not what this step checks.
-  open_ship Long
-  agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
-  until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
-  local each words last file first
-  # The 400 KB and the 1 MB calls follow a third Bash call, so the three fold into one Tool group row.
-  agent-device press 'id="chat-tool-group"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Tool group row of the three Bash calls"
-  for each in "400 KB:LONG-400K-END:big-400k" "1.0 MB:LONG-1M-END:big-1m"; do
-    IFS=: read -r words last file <<<"$each"
-    agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no tool row for $file"
-    agent-device wait "label=\"Show all · $words\"" 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the $words result has no Show all"
-    trace_start "sheet-$file" 14
-    agent-device press "label=\"Show all · $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    # The sheet's own id is not in the accessibility tree of a page sheet: its Done button is.
-    agent-device wait 'label="Done"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Show all opened no sheet"
-    until_true '! exists "id=\"whole-entry-read\""' 15 || fail "the whole $words Entry did not come"
-    # The list mounts its pieces as the user's own scroll comes near them. `scroll bottom` moves the
-    # offset with no scroll events, so the list never mounts more: flings do what a thumb does.
-    local pass passes=150
-    [ "$file" = big-400k ] || { last=; passes=10; }
-    for pass in $(seq $passes); do
-      agent-device gesture fling up 200 760 620 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-      [ -n "$last" ] && [ $((pass % 10)) = 0 ] && { shows "$last" && break; echo "fling $pass: $(texts | grep -o 'line [0-9]*' | tail -1)"; }
-    done
-    [ -z "$last" ] || shows "$last" || { shot "sheet-fail-$file"; snap; texts | tail -c 600; echo; fail "the sheet's last line is not $last after $pass flings"; }
-    [ -z "$last" ] || echo "ok: $pass flings reach the end of the $words sheet"
-    # Copy gives the whole Entry, to its last line.
-    agent-device press 'label="Copy"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    until_true 'exists "label=\"Copied\""' 5 || fail "Copy did not say Copied"
-    [ -z "$last" ] || [ "$(xcrun simctl pbpaste "$DEVICE" | tail -n 1)" = "$last" ] || fail "Copy did not give the whole $words text"
-    trace_stop
-    [ "$file" != big-400k ] || shot chat-whole
-    agent-device press 'label="Done"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    until_true '! exists "label=\"Done\""' 5 || fail "Done did not close the sheet"
-    agent-device press "label=\"Bash cat $file.log, $words\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    if [ -n "$last" ]; then echo "ok: the $words sheet ends with $last"; else echo "ok: the $words sheet opened and drew its text"; fi
-  done
-
-  long_thread
-}
-
-long_thread() {
-  if [ "${MUXIFY_E2E_KNOWN_BROKEN:-0}" != 1 ]; then
-    echo "skip: 11 known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
-    return
-  fi
-  echo "== 11  the sub-agent's chat"
-  if [ "${MUXIFY_E2E_LONG:-}" = 11 ]; then
-    open_ship Long
-    agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
-    until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
-  fi
-  local first
-  snap; first=$(texts | grep "^LONG-" | head -1)
-  agent-device press 'id="chat-thread-row"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no thread row"
-  agent-device wait 'id="chat-thread"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread row opened no screen"
-  until_true 'shows "SUB-LAST found it in parser_test.go" && shows "SUB-0 find the flaky test"' 10 || { shot thread-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the thread screen does not show the sub-agent's rows"; }
-  snap
-  texts | grep -q "^LONG-" && fail "the thread screen shows the Pane's rows"
-  agent-device is text 'id="thread-name"' "Find the flaky test" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread screen's title is not the sub-agent's name"
-  agent-device is text 'id="thread-topic"' "Long" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the thread screen's dim line does not have the Pane's Topic"
-  exists 'label="Terminal View"' && fail "the thread screen has a view icon"
-  exists 'id="composer-input"' && fail "the thread screen has a Composer"
-  shot chat-thread
-  drag 2 400 220 0
-  until_true '! exists "id=\"chat-thread\""' 5 || fail "a drag from the left edge did not go back"
-  exists 'id="chat-view"' || fail "the left edge did not come back to the Chat View"
-  snap
-  [ "$(texts | grep "^LONG-" | head -1)" = "$first" ] || fail "the chat is not at the same place: '$first' was first, now '$(texts | grep "^LONG-" | head -1)'"
-  echo "ok: the sub-agent's rows on their own screen, and the left edge back to the same place"
 }
 
 if [ "${MUXIFY_E2E_LONG:-0}" != 0 ]; then
@@ -526,53 +392,7 @@ until_true 'shows SUITE-WHOLE-END' 5 || { snap; texts | tail -c 400; echo; fail 
 texts | grep -qF "Show all" && fail "the 5 KB answer still has Show all"
 echo "ok: the 5 KB answer shows whole, with no Show all"
 
-echo "== 4  scrolled up, new lines raise the pill"
-# Enough rows for more than two screens, so the drags below leave the bottom.
-for line in $(seq 1 14); do append_assistant "SUITE-FILL-$line $(printf 'filler text %.0s' $(seq 20))"; done
-until_true 'shows SUITE-FILL-14' 5 || fail "the filler rows did not show"
-drag 200 250 0 500 400
-drag 200 250 0 500 400
-snap
-texts | grep -qF SUITE-FILL-14 && fail "two drags down left the newest row on screen: the chat did not scroll"
-append_assistant "SUITE-LATE-1"
-append_assistant "SUITE-LATE-2"
-append_assistant "SUITE-LATE-3"
-agent-device wait 'label="3 new"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || { snap; texts | tr '\n' '|' | cut -c1-600; echo; fail "no '3 new' pill after three lines while scrolled up"; }
-agent-device press 'label="3 new"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-until_true 'shows SUITE-LATE-3' 5 || fail "the pill did not bring the last row on screen"
-exists 'label="3 new"' && fail "the pill stays after the tap"
-echo "ok: '3 new' showed, and the tap brought SUITE-LATE-3 on screen"
-
-echo "== 5  the Header icon switches to the Terminal View and back"
-drag 200 250 0 500 400
-snap; BEFORE=$(texts | grep -c "SUITE-" || true); FIRST_SEEN=$(texts | grep "SUITE-" | head -1)
-trace_start switch 14
-agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
-snap
-texts | grep -qF "Connecting" && fail "a Connection Screen shows after the switch"
-exists 'role="text-view" editable=true' || fail "the Surface is not there in the Terminal View"
-texts | grep -q "SUITE-" && fail "the Chat View's rows still show in the Terminal View"
-agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View again"
-trace_stop
-snap
-[ "$(texts | grep "SUITE-" | head -1)" = "$FIRST_SEEN" ] || fail "the chat is not at the same place: '$FIRST_SEEN' was first, now '$(texts | grep "SUITE-" | head -1)'"
-echo "ok: the Terminal View at once, and the chat back at the same place"
-
-echo "== 6  the Options toggle and the Grip action switch the view"
-agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Chat View"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Chat View toggle"
-agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Chat View" hittable=true' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-until_true '! exists "id=\"chat-view\""' 5 || fail "the Options toggle did not switch to the Terminal View"
-exists 'label="Chat View"' || fail "the Header does not offer the Chat View after the toggle"
-slide_to_slot 120
-until_true 'exists "id=\"chat-view\""' 5 || fail "the Grip action did not switch back to the Chat View"
-exists 'label="Terminal View"' || fail "the Header does not offer the Terminal View after the Grip action"
-echo "ok: the Options toggle went to the Terminal View, and the Grip action came back"
-
-echo "== 7  the docked Composer"
+echo "== 4  the docked Composer"
 OUT="$MUXIFY_E2E_ROOT/pane-a.out"
 : >"$OUT"
 # Pane A's tty echoes what reaches it: each line that the Composer sends, and its one Enter as \r\n.
@@ -609,40 +429,6 @@ append_user "SUITE-TYPED one"
 until_true '! exists "id=\"chat-pending\"" && shows "SUITE-TYPED one"' 5 || fail "the user bubble did not take the Pending Message's place when the Transcript got the text"
 echo "ok: the text reached Pane A with one Enter, showed at once as a Pending Message, and is a bubble when the Transcript has it"
 
-agent-device fill 'id="composer-input"' "SUITE-DRAFT two" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
-agent-device press 'label="Terminal View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Chat View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Chat View"
-exists 'id="composer-input"' && fail "the Composer stays docked in the Terminal View"
-agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'role=button label="Compose" hittable=true' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Compose"
-agent-device press 'role=button label="Compose" hittable=true' "${DEVICE_ARGS[@]}" >/dev/null || fail "could not open the Composer"
-until_true 'exists "id=\"composer-input\"" && shows "SUITE-DRAFT two"' 5 || fail "the Terminal View's Composer does not have the Draft from the Chat View"
-agent-device press 'label="Options"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'role=button label="Close composer" hittable=true' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Options has no Close composer"
-agent-device press 'role=button label="Close composer" hittable=true' "${DEVICE_ARGS[@]}" >/dev/null || fail "could not close the Composer"
-until_true '! exists "id=\"composer-input\""' 5 || fail "the Composer did not close"
-agent-device press 'label="Chat View"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Terminal View"' 3000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Header did not offer the Terminal View"
-until_true 'exists "id=\"composer-input\"" && shows "SUITE-DRAFT two"' 5 || fail "the docked Composer lost the Draft"
-echo "ok: the Draft started in the Chat View is in the Terminal View's Composer, and back"
-
-tmux set -p -t "$PANE_A" @muxify_agent_status blocked
-until_true 'shows "Answer the Approval first"' 5 || fail "no 'Answer the Approval first' while the Status is blocked"
-exists 'label="Send" enabled=false' || fail "Send is on while the Status is blocked"
-agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-# absence: the Draft does not reach Pane A in the 2 s after a tap on the Send that is off.
-sleep 2
-pane_got "SUITE-TYPED one" || fail "a Send reached Pane A while the Status is blocked: $(pane_text)"
-shows "SUITE-DRAFT two" || fail "the Draft went while Send was off"
-tmux set -p -t "$PANE_A" @muxify_agent_status working
-until_true '! shows "Answer the Approval first"' 5 || fail "Send stays off after the Status is working again"
-agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-until_true 'pane_got "SUITE-TYPED one" "SUITE-DRAFT two"' 5 || fail "the kept Draft did not reach Pane A after the Approval: $(pane_text)"
-until_true 'exists "id=\"chat-pending\""' 5 || fail "the second Send is not a Pending Message"
-append_user "SUITE-DRAFT two"
-until_true '! exists "id=\"chat-pending\""' 5 || fail "the second Pending Message stays after the Transcript got the text"
-echo "ok: Send is off with 'Answer the Approval first' while blocked, the Draft stays, and it sends after"
-
 agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 # The keyboard is up, and it and the Composer on it stopped moving.
 keyboard_still() {
@@ -670,18 +456,10 @@ fi
 tmux pipe-pane -t "$PANE_A"
 echo "ok: with the keyboard up, the docked Composer and the last row are above it"
 
-echo "== 8  Unread on visit"
+echo "== 5  select and copy text, and open a markdown link"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-tmux set -p -t "$PANE_A" @muxify_agent_status done
-muxify topic mark-unread --topic "$SHIP" --json >/dev/null || fail "no Unread"
-muxify topic mark-read --topic-only --topic "$SHIP" --json >/dev/null || fail "could not clear the Topic's own Unread"
-until_true '[ "$(agent_mark Ship)" = done ]' 5 || fail "the Mac has Ship's Agent $(agent_mark Ship), not done"
 open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View on the second visit"
-until_true '[ "$(mac_mark Ship)" = none ]' 10 || fail "the Mac still has Ship $(mac_mark Ship) after the visit in the Chat View"
-echo "ok: the visit in the Chat View made Ship read"
-
-echo "== 8a select and copy text, and open a markdown link"
 append_assistant "Amber violet"
 append_assistant "[Open test Settings](app-settings:)"
 until_true 'shows "Open test Settings"' 10 || fail "the labeled link did not appear"
