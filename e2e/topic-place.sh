@@ -154,7 +154,8 @@ back_to_host() {
   for _ in 1 2; do
     agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
     agent-device press 'id="BackButton"' >/dev/null 2>&1
-    if agent-device wait 'label="Host Options"' 4000 >/dev/null 2>&1; then
+    # A second press too soon lands on the Host Screen and goes on to Home.
+    if agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1; then
       # The next press on the Host Screen is lost while the pop still moves.
       agent-device wait stable 500 8000 >/dev/null 2>&1
       return 0
