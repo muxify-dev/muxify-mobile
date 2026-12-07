@@ -304,9 +304,8 @@ _Avoid_: sessions (which are the Sessions themselves), fetch, cache
 Why the phone could not use a Host the last time it tried: the Host did not
 answer, refused the Identity, or presented a key that was refused. One per
 Host. The Connections keep it, because every use of a Host goes through them.
-Any use that reaches the Host clears it, even one the Host refuses. A screen
-shows it in one place with one Try again: a row in the status section of the Host Screen,
-and the notice of the Title Sheet. Try again reads the Host again, and the
+Any use that reaches the Host clears it, even one the Host refuses. A screen shows it in one place with one Try again: a Blocker on the Host
+Screen and on the Title Sheet. Try again reads the Host again, and the
 reads that met the Host Problem do not show it a second time. On the Terminal
 Screen the Cover says why the Attach stopped. A refusal from a Host that
 answered is not a Host Problem: the screen that asked shows it.
@@ -324,23 +323,24 @@ unsure. Failed means that nothing reached the Host or the Host refused, and
 the user can send it again. Unsure means that a command may have reached the
 Host and no answer came, or that the Host has the Request in doubt, so the
 user checks before sending again: a sheet offers Check, which reads the Host,
-and a card reads the Listing again. A sheet reports it in a row at the top of
-its form, and a Topic card with a spinner and an alert. See ADR 0020 and ADR 0021.
+and a card reads the Listing again. A sheet reports it in its Banner: a Wait
+while it runs, an Event when it failed, and a Blocker with Check when it is
+unsure. A Topic card reports it with a spinner and an Event. See ADR 0020 and ADR 0021.
 _Avoid_: request (a Request is the Host CLI command of a Host Write, with its id), save (for the general idea), mutation
 
 **Host Read**:
 One question the user asks of a Host, from the tap or keystroke until its
 answer, its failure or a newer question: the Go to list, the hold of the Host
 Screen, and the reads of Tags, folders and Topics that a sheet makes before
-the user can act. A screen owns each Host Read separately, and each one shows
-that it runs in the render of the tap: a progress line, or the reason with
-Try again. The last answer stays on screen, and the user can tap its rows,
+the user can act. A screen owns each Host Read separately, and each one is pending in the render
+of the tap. A Wait shows after 0.5 s, and a failure shows the reason with Try
+again in a Blocker. The last answer stays on screen, and the user can tap its rows,
 until a newer answer replaces it. Each open of Go to is a new search, with
 no rows until its first answer. A newer question cancels the older one on
 the Host Server, and a late answer to the older one changes nothing. Try
 again asks the same question again at once, and a second tap while it runs
 does nothing. A read that meets the Host Problem says it only on a screen
-with no Host Problem row, such as a sheet. A Host Read changes nothing on
+that does not show the Host Problem itself, such as a sheet. A Host Read changes nothing on
 the Host, so the phone can cancel it and ask it again freely. The Listing is a feed that the Host pushes, not a Host Read.
 See ADR 0040.
 _Avoid_: query, fetch, load, request (a Request belongs to a Host Write)
@@ -1278,15 +1278,67 @@ removed, or retried when preparation fails. Send copies it to the Host and
 includes its remote path in the message delivered to the Pane.
 
 **Banner**:
-The Terminal Screen's one kind of notice: a Liquid Glass card that slides in
-under the Header, the way iOS delivers a notification over whatever is on
-screen. It says what the Attach waits for over content already painted —
-Connecting, Reconnecting, Restoring. A failure is not a Banner: it is a card
-in the middle of the dimmed content, with the actions for it (see Cover).
-Drawn in the Appearance of the Theme in use, so a light card never sits over
-a Dracula terminal. Not a toast: it stays while the thing it
-reports is true and leaves when it stops, rather than timing out.
+The form of every Screen Notice but the Pointer: a Liquid Glass card that
+slides in at the top, under the Header, the way iOS delivers a notification
+over whatever is on screen. One at a time: a Blocker first, then an Event, a
+Wait and a Note, and the newest of one kind. It takes only the touches on
+itself. At most three controls. Drawn in the Appearance of the Theme in use,
+so a light card never sits over a Dracula terminal. Only NoticeLayer draws
+it; the Approval bar is not a Banner. See ADR 0060.
 _Avoid_: toast, notification, snackbar, alert (that is the system's modal)
+
+**Screen Notice**:
+What a screen tells the user about a wait or a problem, outside the content
+itself. Its kind (Wait, Blocker, Event, Note or Pointer) sets its form, its
+place, how long it stays, its controls, and what the content under it can do.
+The screen picks the kind and nothing else. A source keeps its own state (a
+Host Read, a Host Write, the Host Problem, the Cover), and the screen turns it
+into a Screen Notice. A notice drawn in place, such as a row's spinner or a
+field's error, is not a Screen Notice. See ADR 0060.
+_Avoid_: notice (that is the Chat View's line for a finished task), toast, status
+
+**Wait**:
+A Screen Notice for work the user waits for: a Banner with a spinner and what
+runs, such as "Reading Dev Host…". It shows 0.5 s after the wait starts, so a
+quick answer shows nothing; a Banner already on screen changes to it at once.
+It goes when the wait ends. No controls. The content under it works. The layer
+that draws it counts the 0.5 s from the first time it saw the wait.
+_Avoid_: loading, progress row
+
+**Blocker**:
+A Screen Notice for a fault that stops the screen: a Banner with what is wrong,
+the reason, and the fix (Try again, Reconnect, Check, Edit Host, Go to Host).
+It shows at once and goes when the fault clears; the user cannot close it.
+A failure is a Blocker only over content that needs the failed source; when the
+content works without it, the failure is an Event.
+While its fix runs, it shows a spinner and "Trying again…" over the reason.
+The content under it is dimmed and takes no touch; the Header stays live.
+_Avoid_: error screen, failure card
+
+**Event**:
+A Screen Notice for something that failed or happened once, while the screen
+can still do its work, such as "Could not open Session". A Banner that stays
+until the user closes it with ✕, a swipe up or an action that closes it, or
+until a newer Event of the same source replaces it. Never on a timer. The
+content under it works.
+_Avoid_: toast, error alert
+
+**Note**:
+A Screen Notice that reports a done thing, such as "Pane text copied": a Banner
+with no controls that goes after 4 s or on a swipe up. The content under it
+works.
+_Avoid_: toast, snackbar
+
+**Pointer**:
+A Screen Notice that points to content out of view, such as "↓ 3 new",
+"Approval waiting ↓" or "40 lines back". It is a Pill at the bottom, not a
+Banner, and is not part of the pick of one Banner. A tap goes to the content.
+_Avoid_: new-messages banner
+
+**Pill**:
+The form of a Pointer: a small round-ended button at the bottom of the content,
+above the Composer or the Key Row.
+_Avoid_: chip, badge, toast
 
 **Typing**:
 Whether keys reach the active Pane now. Open, waiting (connecting,
@@ -1348,9 +1400,8 @@ _Avoid_: presence, keyboard frame
 What the Terminal Screen draws over the Window while Typing is not open, and
 before the Attach has painted anything. With nothing painted yet, it is the
 Connection Screen: the steps of the connect,
-the failure if there is one, and Go to Host. With content painted, it is that
-content dimmed, which takes no touch, with a Banner for a wait or a card for a
-failure. Each failure has its actions: Try again (Reconnect for a lost link)
+the failure if there is one, and Go to Host. With content painted, it is a Wait
+for a wait, and a Blocker over that content, dimmed, for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
 where a retry by the user could work, Edit Host where the Host record could be
 the cause, Choose a Session for a Session that ended, Accept new key for a
 changed key, and always Go to Host. A Session switch dims and says nothing:

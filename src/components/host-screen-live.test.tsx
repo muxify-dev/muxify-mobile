@@ -8,6 +8,7 @@ import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
+import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import type { HostCliState } from '@/topics/host-cli-install';
@@ -26,6 +27,7 @@ let mockFocused = true;
 let mockConnections: Record<string, unknown>;
 
 // The push of the screen has ended, so its rows mount.
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('@/navigation/use-push-ended', () => ({ usePushEnded: () => true }));
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -233,17 +235,25 @@ beforeEach(() => {
   };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  jest.useRealTimers();
+});
 
 /** What the user sees: the Go to list while it is open, which hides the tab under it from VoiceOver. */
 const shownRoot = () => renderer.root.findAll((node) => node.props.testID === 'go-to-list')[0] ?? renderer.root;
-const labels = () => shownRoot().findAllByType(Button).flatMap((node) =>
-  (node.props.modifiers ?? []).flatMap((modifier: { name: string; value: unknown }) => (modifier.name === 'accessibilityLabel' ? [modifier.value as string] : [])));
+const labels = () => [
+  ...shownRoot().findAllByType(Button).flatMap((node) =>
+    (node.props.modifiers ?? []).flatMap((modifier: { name: string; value: unknown }) => (modifier.name === 'accessibilityLabel' ? [modifier.value as string] : []))),
+  ...noticeLabels(renderer),
+];
 const button = (label: string) => shownRoot().findAllByType(Button)
-  .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label))!;
+  .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label)) ?? noticeButton(renderer, label)!;
+/** The Wait shows 0.5 s after it starts (ADR 0060). */
+const waitShows = () => act(async () => { jest.advanceTimersByTime(500); });
 const labelled = (label: string) => shownRoot().findAllByType(Button)
   .filter((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label));
-const texts = () => shownRoot().findAllByType('Text' as never).map((node) => node.props.children);
+const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) => node.props.children), ...noticeTexts(renderer)];
 const topics = () => labels().filter((label) => label.startsWith('Topic '));
 
 describe('a live Host Screen', () => {
@@ -265,7 +275,7 @@ describe('a live Host Screen', () => {
     expect(texts()).not.toContain('Could not reach Dev Host');
   });
 
-  it('says at once that it tries again, keeps the reason, and ignores a second tap until the hold ends', async () => {
+  it('says at once that it tries again, keeps the reason, and takes no second tap until the hold ends', async () => {
     const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
     connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     (mockConnections.hold as jest.Mock).mockImplementationOnce(async () => {
@@ -279,9 +289,9 @@ describe('a live Host Screen', () => {
     }));
 
     act(() => { button('Try again').props.onPress(); });
-    expect(texts()).toEqual(expect.arrayContaining(['Could not reach Dev Host', 'Trying again…']));
-    expect(labels()).toContain('Try again, in progress');
-    await act(async () => { button('Try again, in progress').props.onPress(); });
+    expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'Could not reach Dev Host. Connection refused']));
+    expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
+    await act(async () => {});
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
 
     await act(async () => { fail(); });
@@ -291,7 +301,9 @@ describe('a live Host Screen', () => {
 
   it('holds its Connection while focused, draws each pushed snapshot, and reads nothing on focus', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    jest.useFakeTimers();
     await mount();
+    await waitShows();
 
     expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }));
     expect(server.subscriptions).toEqual([{ snapshot: {} }]);
@@ -303,6 +315,7 @@ describe('a live Host Screen', () => {
     // Made on the Host, with no focus and no read.
     await server.push(snapshotItem('Ship', 'Docs'));
     expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+    await waitShows();
     expect(texts()).not.toContain('Reading Dev Host…');
 
     mockFocused = false;
@@ -658,7 +671,9 @@ describe('the Host CLI install', () => {
   it('says Muxify is being installed on a Host with no muxify', async () => {
     hostCli = { kind: 'running' };
     connect({ kind: 'installing' });
+    jest.useFakeTimers();
     await mount();
+    await waitShows();
 
     expect(texts()).toContain('Installing Muxify on this Host…');
     expect(labels()).toEqual(['Session api']);
@@ -667,7 +682,9 @@ describe('the Host CLI install', () => {
   it('says Muxify is being updated on a Host whose muxify is too old for a Host Server', async () => {
     hostCli = { kind: 'running' };
     connect({ kind: 'sessions-only', reason: "the Host's muxify is too old (muxify 0)", tooOld: 'host' });
+    jest.useFakeTimers();
     await mount();
+    await waitShows();
 
     expect(texts()).toContain('Updating Muxify on this Host…');
   });

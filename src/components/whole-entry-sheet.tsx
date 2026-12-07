@@ -1,14 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatBytes, textPieces } from '@/chat/chat-rows';
 import type { Entry } from '@/chat/conversation';
 import type { EntryRead } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
-import { useHostRead } from '@/hooks/use-host-read';
+import { hostReadNotice, noticesOf } from '@/domain/screen-notice';
+import { useFailureEvent } from '@/hooks/use-failure-event';
+import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
 
-import { ChatReadLine } from './chat-rows';
+import { NoticeLayer } from './notice-layer';
 
 /** The whole Entry that a sheet shows, and its read. */
 export interface WholeEntry {
@@ -16,7 +18,7 @@ export interface WholeEntry {
   tapped: Entry | null;
   /** The Host's answer for `tapped`, once it came. */
   answer: Entry | null;
-  read: ComponentProps<typeof ChatReadLine>['read'];
+  read: Pick<HostReadHandle<number, Entry | null>, 'isPending' | 'error' | 'retry'>;
   /** Opens the sheet and asks the Host for the whole Entry, from the tap. */
   open(entry: Entry): void;
   close(): void;
@@ -74,6 +76,7 @@ export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette
   const shown = answer ?? tapped;
   const pieces = useMemo(() => (shown === null ? [] : textPieces(shown.text, SELECT_PIECE)), [shown]);
   const [copied, setCopied] = useState(false);
+  const failure = useFailureEvent(whole.read.error);
   const copy = useCallback(() => {
     if (answer === null) return;
     void Clipboard.setStringAsync(answer.text).then(() => setCopied(true));
@@ -102,7 +105,12 @@ export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette
             <Text style={[styles.action, styles.done, { color: palette.foreground }]}>Done</Text>
           </Pressable>
         </View>
-        <ChatReadLine read={whole.read} doing="Reading the whole text" palette={palette} testID="whole-entry-read" />
+        {/* The clipped text still reads while the whole one fails, so a failure is an Event. */}
+        <NoticeLayer
+          notices={noticesOf(!failure.closed && hostReadNotice({
+            key: 'whole-entry', read: whole.read, doing: 'Reading the whole text', failure: 'event', at: failure.at, onClose: failure.close,
+          }))}
+          dimColor={palette.background}>
         <FlatList
           style={styles.list}
           contentContainerStyle={styles.content}
@@ -121,6 +129,7 @@ export function WholeEntrySheet({ whole, palette }: { whole: WholeEntry; palette
           )}
           testID="whole-entry-text"
         />
+        </NoticeLayer>
       </View>
     </Modal>
   );

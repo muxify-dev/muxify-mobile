@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Form, Host, HStack, ProgressView, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Button, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   background,
@@ -17,12 +17,12 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { TRYING_AGAIN } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
-import { useHostListing, useLiveListing } from '@/hooks/use-host-listing';
+import { topicsReadNotice, useHostListing, useLiveListing } from '@/hooks/use-host-listing';
 import { useHostWrite } from '@/hooks/use-host-write';
-import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { openTopics, type SessionId } from '@/topics/environment';
@@ -50,7 +50,8 @@ export default function MoveToTopicScreen() {
   // that cannot be reached says why, with Try again.
   const listing = useHostListing(hostId);
   const snapshot = useLiveListing(hostId)?.received?.snapshot ?? null;
-  const { write, hostName, check, request } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, check, request } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const [naming, setNaming] = useState(false);
@@ -104,6 +105,19 @@ export default function MoveToTopicScreen() {
   const topics = snapshot === null ? null : openTopics(snapshot)
     .filter((topic) => topic.id !== snapshot.sessions.find((each) => each.id === session)?.topic);
 
+  const readingTopics = topics === null && listing.topics.kind !== 'unavailable';
+  const topicsNotice = readingTopics ? topicsReadNotice('move-topics', listing) : null;
+
+  const notices = noticesOf(
+    hostWriteNotice('move-write', hostWrite, {
+      sending: `Moving ${name}`,
+      mayHaveHappened: `${name} may be in the Topic.`,
+      onRetry: naming ? create : () => { if (sent) move(sent); },
+      onCheck: checkMoved,
+    }),
+    topicsNotice,
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: naming ? 'New Topic' : 'Move to Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -120,89 +134,57 @@ export default function MoveToTopicScreen() {
         </Stack.Toolbar>
       ) : null}
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form modifiers={form}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Moving ${name}`, mayHaveHappened: `${name} may be in the Topic.` }}
-            palette={palette}
-            onRetry={naming ? create : () => { if (sent) move(sent); }}
-            onCheck={checkMoved}
-          />
-          {naming ? (
-            <Section
-              header={<SectionHeader palette={palette}>Title</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={title}
-                autoFocus
-                placeholder="Fix login"
-                modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('done'), onSubmit(create)]}
-              />
-              <FieldError error={titleError} palette={palette} />
-            </Section>
-          ) : (
-            <>
-              <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-                <Button
-                  label="New Topic…"
-                  systemImage="folder.badge.plus"
-                  onPress={() => setNaming(true)}
-                  modifiers={[accessibilityLabel('New Topic…'), disabled(locked)]}
-                />
-              </Section>
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm modifiers={form}>
+            {naming ? (
               <Section
-                header={<SectionHeader palette={palette}>Open Topics</SectionHeader>}
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
-                {topics === null ? (
-                  <TopicsRead listing={listing} palette={palette} />
-                ) : topics.length === 0 ? (
-                  <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>No open Topics</Text>
-                ) : topics.map((topic) => (
-                  <Button
-                    key={topic.id}
-                    label={topic.label}
-                    onPress={() => move({ kind: 'topic', topic: topic.id })}
-                    modifiers={[accessibilityLabel(`Topic ${topic.label}`), disabled(locked)]}
-                  />
-                ))}
+                <TextField
+                  text={title}
+                  autoFocus
+                  placeholder="Fix login"
+                  modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('done'), onSubmit(create)]}
+                />
+                <FieldError error={titleError} palette={palette} />
               </Section>
-            </>
-          )}
-        </Form>
-      </Host>
+            ) : (
+              <>
+                <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                  <Button
+                    label="New Topic…"
+                    systemImage="folder.badge.plus"
+                    onPress={() => setNaming(true)}
+                    modifiers={[accessibilityLabel('New Topic…'), disabled(locked)]}
+                  />
+                </Section>
+                <Section
+                  header={<SectionHeader palette={palette}>Open Topics</SectionHeader>}
+                  modifiers={[listRowBackground(palette.rowSurface)]}>
+                  {topics === null ? (
+                    listing.topics.kind === 'unavailable' ? (
+                      <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>
+                        {topicsUnavailable(listing.topics.host, listing.topics.reason)}
+                      </Text>
+                    ) : null
+                  ) : topics.length === 0 ? (
+                    <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>No open Topics</Text>
+                  ) : topics.map((topic) => (
+                    <Button
+                      key={topic.id}
+                      label={topic.label}
+                      onPress={() => move({ kind: 'topic', topic: topic.id })}
+                      modifiers={[accessibilityLabel(`Topic ${topic.label}`), disabled(locked)]}
+                    />
+                  ))}
+                </Section>
+              </>
+            )}
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
-  );
-}
-
-/** What the Topics wait for: the Host's first push, or a Try again after the Host could not be used. */
-function TopicsRead({ listing, palette }: { listing: ReturnType<typeof useHostListing>; palette: Appearance }) {
-  const { topics, problem, retry, retrying } = listing;
-  const reason = topics.kind === 'failed' ? topics.error
-    : topics.kind === 'host-problem' ? problem?.detail ?? 'The Host could not be used.'
-    : null;
-  if (topics.kind === 'unavailable') {
-    return <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>{topicsUnavailable(topics.host, topics.reason)}</Text>;
-  }
-  return (
-    <>
-      {reason === null || retrying ? (
-        <HStack spacing={10}>
-          <ProgressView />
-          <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>{reason === null ? 'Reading Topics…' : TRYING_AGAIN}</Text>
-        </HStack>
-      ) : null}
-      {reason === null ? null : (
-        <>
-          <Text modifiers={[foregroundColor(palette.destructive)]}>{reason}</Text>
-          <Button
-            label="Try again"
-            onPress={retry}
-            modifiers={[disabled(retrying), accessibilityLabel(retrying ? 'Try again, in progress' : 'Try again')]}
-          />
-        </>
-      )}
-    </>
   );
 }
 

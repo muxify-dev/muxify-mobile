@@ -2,11 +2,14 @@ import { answered, asking, HOST_PROBLEM, refused, UNASKED, type Listing } from '
 import {
   firstReadAnswered,
   hostScreen,
+  hostScreenNotice,
+  hostScreenNotices,
   hostScreenTabs,
   runningSessions,
   tabOnShow,
   topicSections,
   type AttachPlace,
+  type HostScreenNotice,
   type HostScreenRow,
   type HostScreenSection,
   type OpenableRow,
@@ -58,8 +61,8 @@ const topicsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 't
 const sessionsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'sessions', title: null, rows });
 const statusSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'status', title: null, rows });
 
-// What the Board list shows before the Host has answered about Topics.
-const TOPICS = topicsSection({ kind: 'checking', text: 'Checking Topics…' });
+// What the Board tab shows before the Host has answered about Topics: nothing under the Wait.
+const CHECKING_TOPICS: HostScreenNotice = { kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' };
 
 interface TopicsCase {
   name: string;
@@ -68,6 +71,8 @@ interface TopicsCase {
   opened?: ReadonlySet<OpenableRow>;
   appearance?: 'light' | 'dark';
   sections: HostScreenSection[];
+  /** What the screen says outside its rows. None when omitted. */
+  notices?: HostScreenNotice[];
 }
 
 const sid = (id: string) => id as SessionId;
@@ -221,14 +226,14 @@ describe('the Board tab of the Host Screen', () => {
       ],
     },
     {
-      name: 'shows the error of a failed read in the status section, above Pinned',
+      name: 'says the error of a failed read in a notice, with Pinned under it',
       topics: {
         kind: 'failed',
         error: 'muxify exited with status 1',
         last: got(snapshot({ pinned: [topicCard('p')], unpinned: benchLine({ above: [topicCard('t1')] }) })),
       },
+      notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'muxify exited with status 1', blocks: false }],
       sections: [
-        statusSection({ kind: 'refused', message: 'muxify exited with status 1' }),
         section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })),
         unbenchedSection(topicRow('t1')),
       ],
@@ -425,9 +430,10 @@ describe('the Board tab of the Host Screen', () => {
       sections: [unbenchedSection(note('No Topics yet.'))],
     },
     {
-      name: 'shows a check while the first read of Topics is in flight',
+      name: 'waits while the first read of Topics is in flight, with no row',
       topics: { kind: 'loading', last: null },
-      sections: [TOPICS],
+      notices: [CHECKING_TOPICS],
+      sections: [],
     },
     {
       name: 'draws the last snapshot while it reads again',
@@ -442,22 +448,20 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'says the Host CLI is being installed on a Host with none',
       topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING),
-      sections: [topicsSection({ kind: 'checking', text: 'Installing Muxify on this Host…' })],
+      notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' }],
+      sections: [],
     },
     {
       name: 'says a Host CLI too old for a Host Server is being updated, with nothing under it',
       topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING),
-      sections: [topicsSection({ kind: 'checking', text: 'Updating Muxify on this Host…' })],
+      notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' }],
+      sections: [],
     },
     {
       name: 'says why the Host CLI could not be installed on a Host with none',
       topics: withHostCli({ kind: 'absent' }, installDone('failed', 'neither curl nor wget')),
-      sections: [
-        topicsSection({
-          kind: 'refused',
-          message: 'Could not install Muxify on this Host: neither curl nor wget',
-        }),
-      ],
+      notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'Could not install Muxify on this Host: neither curl nor wget', blocks: true }],
+      sections: [],
     },
     {
       name: 'shows the Topics pushed after the install put a Host CLI there',
@@ -477,7 +481,8 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'shows the error of a failed read, and nothing under it without a last snapshot',
       topics: { kind: 'failed', error: 'muxify exited with status 1', last: null },
-      sections: [topicsSection({ kind: 'refused', message: 'muxify exited with status 1' })],
+      notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'muxify exited with status 1', blocks: true }],
+      sections: [],
     },
     {
       name: 'shows the error of a failed read above the last snapshot',
@@ -486,13 +491,13 @@ describe('the Board tab of the Host Screen', () => {
         error: 'muxify exited with status 1',
         last: got(snapshot({ unpinned: benchLine({ above: [topicCard('t1')] }) })),
       },
-      sections: [
-        statusSection({ kind: 'refused', message: 'muxify exited with status 1' }),
-        unbenchedSection(topicRow('t1')),
-      ],
+      notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'muxify exited with status 1', blocks: false }],
+      sections: [unbenchedSection(topicRow('t1'))],
     },
-  ])('$name', ({ topics, attach = null, opened = CLOSED, appearance = 'light', sections }) => {
-    expect(hostScreen({ tab: 'board', listing: UNASKED, topics, attach, opened, appearance, problem: null, freshness: CURRENT })).toEqual(sections);
+  ])('$name', ({ topics, attach = null, opened = CLOSED, appearance = 'light', sections, notices = [] }) => {
+    const input = { tab: 'board', listing: UNASKED, topics, attach, opened, appearance, problem: null, freshness: CURRENT } as const;
+    expect(hostScreen(input)).toEqual(sections);
+    expect(hostScreenNotices(input)).toEqual(notices);
   });
 });
 
@@ -543,7 +548,7 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
 
   it('lists every Topic of the Host, the Bench too, and no Session or place', () => {
     const topicIds = (cards: Card[]) => cards.flatMap((card) => (card.kind === 'topic' ? [card.topic.id] : []));
-    const sections = topicSections({ kind: 'listed', ...got(mac) }, 'dark');
+    const { sections } = topicSections({ kind: 'listed', ...got(mac) }, 'dark');
     const rows = sections.flatMap((section) => section.rows);
 
     expect(rows.every((row) => row.kind === 'topic')).toBe(true);
@@ -553,11 +558,14 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
     expect(sections.every((section) => section.title !== null)).toBe(true);
   });
 
-  it('says why there are no Topics', () => {
-    expect(topicSections(TOPICS_UNASKED, 'dark').flatMap((section) => section.rows)).toHaveLength(1);
-    expect(topicSections({ kind: 'failed', error: 'no route', last: null }, 'dark')[0]?.rows).toEqual([
-      { kind: 'refused', message: 'no route' },
-    ]);
+  it('says why there are no Topics, in a notice and not in a row', () => {
+    expect(topicSections(TOPICS_UNASKED, 'dark')).toEqual({ sections: [], notices: [CHECKING_TOPICS] });
+    // The sheet's other tabs work, so a refusal there is an Event and does not lock them.
+    expect(topicSections({ kind: 'failed', error: 'no route', last: null }, 'dark')).toEqual({
+      sections: [],
+      notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'no route', blocks: false }],
+    });
+    expect(topicSections({ kind: 'listed', ...got(mac) }, 'dark').notices).toEqual([]);
   });
 });
 
@@ -605,6 +613,8 @@ describe('the tabs of the Host Screen', () => {
 describe('the Sessions tab of the Host Screen', () => {
   const sessions = (listing: Listing, topics: HostTopics) =>
     hostScreen({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT });
+  const notices = (listing: Listing, topics: HostTopics) =>
+    hostScreenNotices({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT });
   const withTopics = listed({
     sessions: [
       { ...snapshotSession('$1', 'zeta', 't1'), windows: [] },
@@ -644,20 +654,27 @@ describe('the Sessions tab of the Host Screen', () => {
     expect(sessions(answered([]), withTopics)).toEqual([sessionsSection(note('No Sessions on this Host.'))]);
   });
 
-  it('shows the refusal of a Host that could not be asked', () => {
-    expect(sessions(refused('no route'), TOPICS_UNASKED)).toEqual([sessionsSection({ kind: 'refused', message: 'no route' })]);
+  it('says the refusal of a Host that could not be asked in a notice', () => {
+    expect(sessions(refused('no route'), TOPICS_UNASKED)).toEqual([]);
+    expect(notices(refused('no route'), TOPICS_UNASKED)).toEqual([{ kind: 'refused', key: 'host-refused-listing', message: 'no route', blocks: true }]);
   });
 
-  it.each<{ name: string; topics: HostTopics; row: HostScreenRow }>([
-    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING), row: { kind: 'checking', text: 'Installing Muxify on this Host…' } },
-    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING), row: { kind: 'checking', text: 'Updating Muxify on this Host…' } },
+  it('waits for the first Sessions with a notice and no row', () => {
+    expect(sessions(UNASKED, TOPICS_UNASKED)).toEqual([]);
+    expect(notices(UNASKED, TOPICS_UNASKED)).toEqual([{ kind: 'wait', key: 'host-checking-sessions', text: 'Checking Sessions…' }]);
+  });
+
+  it.each<{ name: string; topics: HostTopics; notice: HostScreenNotice }>([
+    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' } },
+    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' } },
     {
       name: 'the Host CLI could not be installed',
       topics: withHostCli({ kind: 'absent' }, installDone('failed', 'neither curl nor wget')),
-      row: { kind: 'refused', message: 'Could not install Muxify on this Host: neither curl nor wget' },
+      notice: { kind: 'refused', key: 'host-refused-topics', message: 'Could not install Muxify on this Host: neither curl nor wget', blocks: false },
     },
-  ])('says in the status section why the Host has no Board tab, when $name', ({ topics, row }) => {
-    expect(sessions(answered([running('main')]), topics)).toEqual([statusSection(row), sessionsSection(sessionRow('main', null, 1))]);
+  ])('says in a notice why the Host has no Board tab, when $name', ({ topics, notice }) => {
+    expect(sessions(answered([running('main')]), topics)).toEqual([sessionsSection(sessionRow('main', null, 1))]);
+    expect(notices(answered([running('main')]), topics)).toEqual([notice]);
   });
 
   it('says above the Sessions why a Host with no Host Server has no Board tab', () => {
@@ -743,7 +760,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
   });
 
   it('shows no peek in the Topics of the Title Sheet, where the Bench is open', () => {
-    const rows = topicSections(host, 'light').flatMap((shown) => shown.rows);
+    const rows = topicSections(host, 'light').sections.flatMap((shown) => shown.rows);
     expect(rows.filter((row) => row.kind === 'session')).toEqual([]);
   });
 });
@@ -796,11 +813,11 @@ describe('the Host Problem on the Host Screen', () => {
   const problem = { title: 'Could not reach mac', detail: 'The Host did not answer in time.' };
   const unreachable: HostTopics = { kind: 'host-problem', last: null };
 
-  it.each(['sessions', 'board'] as const)('is one row on the %s tab, however many reads of the Host met it', (tab) => {
-    const rows = hostScreen({ tab, listing: HOST_PROBLEM, topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT })
-      .flatMap((section) => section.rows);
+  it.each(['sessions', 'board'] as const)('is one notice on the %s tab, however many reads of the Host met it', (tab) => {
+    const input = { tab, listing: HOST_PROBLEM, topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT } as const;
 
-    expect(rows).toEqual([{ kind: 'host-problem', ...problem }]);
+    expect(hostScreen(input)).toEqual([]);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
   });
 
   // The cached snapshot stays in the state, so the Topics come back with no
@@ -810,35 +827,59 @@ describe('the Host Problem on the Host Screen', () => {
     last: got(snapshot({ pinned: [topicCard('pinned')], unpinned: benchLine({ above: [topicCard('playing')] }) })),
   };
 
-  it.each(['sessions', 'board'] as const)('drops the cached Topics on the %s tab, and stands alone in the status section', (tab) => {
-    const sections = hostScreen({ tab, listing: HOST_PROBLEM, topics: cached, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT });
+  it.each(['sessions', 'board'] as const)('drops the cached Topics on the %s tab, and stands alone', (tab) => {
+    const input = { tab, listing: HOST_PROBLEM, topics: cached, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT } as const;
 
-    expect(sections).toEqual([statusSection({ kind: 'host-problem', ...problem })]);
+    expect(hostScreen(input)).toEqual([]);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
   });
 
   it.each([
     { name: 'with no pinned Topics', pinned: [], lists: ['unbenched'] },
     { name: 'with pinned Topics', pinned: [topicCard('p')], lists: ['pinned', 'unbenched'] },
-  ])('puts the Host Problem in the status section above a list still on show, $name', ({ pinned, lists }) => {
+  ])('says the Host Problem in a notice over a list still on show, $name', ({ pinned, lists }) => {
     const topics = listed({ pinned, unpinned: benchLine({ above: [topicCard('t1')] }) });
-    const sections = hostScreen({ tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: { kind: 'updating' } });
+    const input = { tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: { kind: 'updating' } } as const;
+    const sections = hostScreen(input);
 
     expect(sections.map((shown) => shown.id)).toEqual(['status', ...lists]);
-    expect(sections[0]).toEqual(statusSection({ kind: 'host-problem', ...problem }, { kind: 'checking', text: 'Updating…' }));
+    expect(sections[0]).toEqual(statusSection({ kind: 'checking', text: 'Updating…' }));
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
   });
 
   it('drops the cached Topics from the Title Sheet too', () => {
-    expect(topicSections(cached, 'light')).toEqual([]);
+    expect(topicSections(cached, 'light').sections).toEqual([]);
   });
 
-  it('leaves a refusal from a Host that answered as its own row', () => {
-    const rows = hostScreen({ tab: 'sessions', listing: refused('no server running'), topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT })
-      .flatMap((section) => section.rows);
+  it('leaves a refusal from a Host that answered as its own notice, with no Host Problem', () => {
+    const input = { tab: 'sessions', listing: refused('no server running'), topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT } as const;
 
-    expect(rows).toEqual([{ kind: 'refused', message: 'no server running' }]);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'refused', key: 'host-refused-listing', message: 'no server running', blocks: true }]);
   });
 
   it('counts as the first answer, so the screen draws its row', () => {
     expect(firstReadAnswered({ listing: HOST_PROBLEM, topics: unreachable })).toBe(true);
+  });
+});
+
+describe('the Host Screen notice, as a candidate', () => {
+  const noop = () => {};
+  const closing = { at: 30, onClose: noop };
+  const of = (notice: HostScreenNotice) => hostScreenNotice(notice, { retrying: true, onRetry: noop, closing });
+
+  it('waits as a Wait under the key of its source', () => {
+    expect(of({ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' });
+  });
+
+  it('blocks on a refusal that the rows need, and the Host Problem, with Try again', () => {
+    expect(of({ kind: 'refused', key: 'host-refused-listing', message: 'no server', blocks: true }))
+      .toMatchObject({ kind: 'blocker', title: 'no server', retrying: true, actions: [{ label: 'Try again' }] });
+    expect(of({ kind: 'host-problem', title: 'Could not reach Dev', detail: 'Timed out' }))
+      .toMatchObject({ kind: 'blocker', title: 'Could not reach Dev', reason: 'Timed out' });
+  });
+
+  it('is an Event with Try again and ✕ for a refusal where the rows still work, so they stay usable', () => {
+    expect(of({ kind: 'refused', key: 'host-refused-topics', message: 'exit 1', blocks: false }))
+      .toMatchObject({ kind: 'event', title: 'exit 1', at: 30, close: { by: 'x', actions: [{ label: 'Try again', disabled: true }] } });
   });
 });

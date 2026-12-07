@@ -1,4 +1,4 @@
-import { agentName, type AdapterFailure, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type ThreadActivity, type TurnSpan } from './conversation';
+import { agentName, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type ThreadActivity, type TurnSpan } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -379,11 +379,6 @@ export function statusLine({ agent, status, since, now, subAgents = 0 }: Pick<Co
   const name = agent === null ? '' : `${agentName(agent)} · `;
   const line = status === null ? 'No turn yet' : `${name}${STATUS_WORD[status]} · ${formatSince(now - since)}`;
   return subAgents === 0 ? line : `${line} · ${subAgents === 1 ? '1 sub-agent' : `${subAgents} sub-agents`} active`;
-}
-
-/** What the Chat View says in place of the chat while the Agent's Chat Adapter cannot run. */
-export function adapterFailureText(failure: AdapterFailure): string {
-  return failure.restarts ? `${failure.reason}\nRestarting…` : failure.reason;
 }
 
 /**

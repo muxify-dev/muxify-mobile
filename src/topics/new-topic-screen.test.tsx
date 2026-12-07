@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 import TopicFormScreen from '@/app/topic-form';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, inDoubt, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
 import { toolbarButton } from '@/test-support/toolbar';
 
@@ -10,6 +11,7 @@ const mockCreate = jest.fn();
 let mockServer = fakeHostServer();
 const mockReplace = jest.fn();
 const mockRouter = { back: jest.fn(), replace: mockReplace };
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ hostId: 'host' }),
@@ -37,11 +39,14 @@ beforeEach(() => {
   mockCreate.mockResolvedValue({ changed: { created: true, topic_id: 'new' } });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  jest.useRealTimers();
+});
 
 const save = () => toolbarButton(renderer, 'Save');
 const text = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label);
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label);
 async function mount(title: string) {
   await act(async () => { renderer = create(<TopicFormScreen />); });
   renderer.root.findByType(TextField).props.text.value = title;
@@ -68,10 +73,12 @@ it('keeps the title through a failed Tags read and its retry', async () => {
 it('sends one create for two taps, and shows it runs', async () => {
   let finish!: (value: unknown) => void;
   mockCreate.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  jest.useFakeTimers();
   await mount('Fix login');
   await act(async () => { save().props.onPress(); save().props.onPress(); });
   expect(mockCreate).toHaveBeenCalledTimes(1);
   expect(save().props.disabled).toBe(true);
+  await act(async () => { jest.advanceTimersByTime(500); });
   expect(text()).toContain('Creating Fix login on Dev Host…');
   await act(async () => { finish(Promise.reject(refused('The Config is locked.', 'store_busy'))); });
   expect(text()).toContain('The Config is locked.');

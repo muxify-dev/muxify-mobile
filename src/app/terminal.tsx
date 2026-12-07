@@ -12,17 +12,18 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApprovalBar, heldApproval } from '@/components/approval-bar';
-import { Banner, Presence, type BannerAction } from '@/components/banner';
+import { NoticeLayer } from '@/components/notice-layer';
+import { Presence } from '@/components/presence';
 import { TrackpadScroll } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { KeyRow, KEY_ROW_HEIGHT } from '@/components/key-row';
 import { useKeyboard } from '@/hooks/use-keyboard';
-import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
+import { heldKeysNotice, inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
-import { ChatView } from '@/components/chat-view';
+import { ChatView, useChatNotices } from '@/components/chat-view';
 import { headerSessionName } from '@/domain/topic-windows';
 import type { EntryThread } from '@/chat/conversation';
 import { entryReader } from '@/chat/older-entries';
@@ -41,14 +42,12 @@ import {
 } from '@/components/terminal-header';
 import { ThemedText } from '@/components/themed-text';
 import { TitleSheet } from '@/components/title-sheet';
-import {
-  type Appearance,
-  type TerminalPalette,
-} from '@/constants/app-theme';
+import { type TerminalPalette } from '@/constants/app-theme';
 import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { actionLabel, coverOf, type Cover, type CoverAction } from '@/domain/cover';
+import { coverNotice, coverOf } from '@/domain/cover';
+import { noticesOf } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
@@ -1022,7 +1021,7 @@ export default function TerminalScreen() {
     const held = state?.input.find((notice) => notice.paneId === activePaneId && notice.kind === 'held');
     return held?.kind === 'held' ? inputNoticeCopy(held, activePaneId) : null;
   }, [composerShown, state?.input, activePaneId]);
-  const inputCard = useMemo(() => {
+  const heldNotice = useMemo(() => {
     if (!inputNotice || !attach) return null;
     const { paneId } = inputNotice;
     const copy = inputNoticeCopy(inputNotice, activePaneId);
@@ -1030,46 +1029,23 @@ export default function TerminalScreen() {
       setArmed(NO_MODIFIERS);
       setComposerOpen(true);
     };
-    const compose: BannerAction[] = copy.compose
-      ? [{
-          id: 'compose',
-          label: copy.compose,
-          prominent: false,
-          onPress: () => {
-            const moved = inputNotice.kind === 'discarded'
-              ? attach.discardedInput(paneId, 'compose')
-              : attach.heldInput(paneId, 'compose') && paneId === activePaneId;
-            if (moved) openComposer();
-          },
-          testID: 'input-compose',
-        }]
-      : [];
-    const actions: BannerAction[] =
-      inputNotice.kind === 'discarded'
-        ? [
-            ...compose,
-            { id: 'dismiss', label: 'Dismiss', onPress: () => attach.discardedInput(paneId, 'dismiss'), testID: 'input-dismiss' },
-          ]
-        : [
-            { id: 'discard', label: 'Discard', prominent: false, onPress: () => attach.heldInput(paneId, 'discard'), testID: 'input-discard' },
-            ...compose,
-            { id: 'send', label: 'Send', disabled: !open, onPress: () => attach.heldInput(paneId, 'send'), testID: 'input-send' },
-          ];
-    return (
-      <Banner
-        title={copy.preview}
-        code
-        body={copy.reason}
-        leading={{ symbol: inputNotice.kind === 'discarded' ? 'trash' : 'pause.circle' }}
-        tone={inputNotice.kind === 'discarded' ? 'warning' : 'neutral'}
-        actions={actions}
-        appearance={appearance}
-        palette={chrome}
-        accessibilityLabel={copy.label}
-        testID={inputNotice.kind === 'discarded' ? 'input-discarded' : 'input-held'}
-      />
-    );
-  }, [inputNotice, attach, activePaneId, open, appearance, chrome]);
+    return heldKeysNotice({
+      key: 'held-keys',
+      kind: inputNotice.kind,
+      copy,
+      at: inputNotice.at,
+      sendDisabled: !open,
+      onDiscard: () => attach.heldInput(paneId, 'discard'),
+      onSend: () => attach.heldInput(paneId, 'send'),
+      onCompose: () => {
+        const moved = inputNotice.kind === 'discarded'
+          ? attach.discardedInput(paneId, 'compose')
+          : attach.heldInput(paneId, 'compose') && paneId === activePaneId;
+        if (moved) openComposer();
+      },
+      onClose: () => attach.discardedInput(paneId, 'dismiss'),
+    });
+  }, [inputNotice, attach, activePaneId, open]);
 
   /** One symbol of a pair key, into the active Pane with whatever is armed. */
   const pressSymbol = useCallback((symbol: string) => pressKeys(activePaneId, [symbol]), [activePaneId, pressKeys]);
@@ -1409,6 +1385,18 @@ export default function TerminalScreen() {
   });
 
   const runCoverAction = useCoverAction({ opening, attach, hostId, openSessionsOnly, say });
+  const chat = useChatNotices({
+    conversation: chatLayer?.conversation ?? null,
+    pending: chatLayer?.pending,
+    read: readEntries,
+    onOlder: paneView.addOlder,
+    onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
+  });
+  const notices = noticesOf(
+    coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
+    cover.kind !== 'connection-screen' && heldNotice,
+    ...(chatLayer?.shown ? chat.notices : []),
+  );
 
   return (
     <TerminalHeader
@@ -1432,9 +1420,25 @@ export default function TerminalScreen() {
             near-white terminal are a status bar nobody can read. */}
         <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
 
-        <View
+        <NoticeLayer
+          notices={notices}
+          // A Session switch has nothing to say here, and the Title Sheet is over it: no key reaches the Pane.
+          locked={cover.kind === 'content' && cover.says.kind === 'none'}
+          dimColor={terminal.background}
           style={[styles.surfaceArea, { backgroundColor: terminal.background }]}
           testID="surface-area"
+          // Outside the lock, so the Grip stays a way out while keys cannot reach
+          // the Pane. Off during a Selection: a handle can be at the edge.
+          live={
+            <EdgeGrip
+              enabled={!selecting && !sheetOpen}
+              actions={gripActions}
+              titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
+              onFanChange={setFanOpen}
+              {...switcher.grip}
+              swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
+            />
+          }
           onLayout={({ nativeEvent }) => {
             const size = { width: nativeEvent.layout.width, height: nativeEvent.layout.height };
             say(
@@ -1562,12 +1566,12 @@ export default function TerminalScreen() {
               pending={chatLayer.pending}
               statusSince={chatLayer.statusSince}
               palette={terminal}
+              chat={chat}
               appearance={appearance}
               swipe={swipe}
               width={containerSize.width}
               shown={chatLayer.shown}
               read={readEntries}
-              onOlder={paneView.addOlder}
               onOpenThread={openThread}
               approvals={approvals}
             />
@@ -1613,39 +1617,7 @@ export default function TerminalScreen() {
             </Presence>
           </View>
 
-          {/* The last content, dimmed, and every touch with it: nothing on it
-              can be typed into, scrolled or tapped until Typing opens. */}
-          {cover.kind === 'content' ? (
-            <View
-              style={[StyleSheet.absoluteFill, styles.dimmed, { backgroundColor: terminal.background }]}
-              testID="cover-dimmed"
-              onStartShouldSetResponder={() => true}
-            />
-          ) : null}
-          {cover.kind === 'content' && cover.notice.kind === 'card' ? (
-            <View style={[StyleSheet.absoluteFill, styles.cardArea]} pointerEvents="box-none">
-              <FailureCard
-                failure={cover.notice.failure}
-                appearance={appearance}
-                palette={chrome}
-                onAction={runCoverAction}
-              />
-            </View>
-          ) : null}
-
-          {/* Over the cover's dim: while keys cannot reach the Pane, as after a
-              lost link, Go to, the Edge Drawer and Options are the way out, and
-              a Grip action that needs the keys is dimmed. Off while a Selection
-              is open, as the back swipe is: a handle can be at the edge. */}
-          <EdgeGrip
-            enabled={!selecting && !sheetOpen}
-            actions={gripActions}
-            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
-            onFanChange={setFanOpen}
-            {...switcher.grip}
-            swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
-          />
-        </View>
+        </NoticeLayer>
 
         <PickerSheet
           title="Panes"
@@ -1703,29 +1675,8 @@ export default function TerminalScreen() {
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 
-        {inputCard && cover.kind !== 'connection-screen' ? (
-          <View
-            style={[styles.top, { bottom: plan.reservedBottom + plan.clearance.bottom + 8 }]}
-            pointerEvents="box-none">
-            {inputCard}
-          </View>
-        ) : null}
-
         {/* The native Header ends where this content area begins. */}
         <View style={[styles.top, { top: 0 }]} pointerEvents="box-none">
-          <Presence shown={cover.kind === 'content' && cover.notice.kind === 'banner'}>
-            {cover.kind === 'content' && cover.notice.kind === 'banner' ? (
-              <Banner
-                title={cover.notice.label}
-                leading={{ busy: true }}
-                tone="neutral"
-                appearance={appearance}
-                palette={chrome}
-                accessibilityLabel={cover.notice.label}
-              />
-            ) : null}
-          </Presence>
-
           <View style={styles.overlay} pointerEvents="none">
             {state?.trouble ? (
               // Loud enough to notice over whatever the Session is painting, quiet
@@ -2461,48 +2412,6 @@ function ScrollBackIndicator({
   );
 }
 
-/**
- * Why the Attach stopped, over its last content: a card, because a Banner has
- * no room for three buttons. Its first action is the one it asks for.
- */
-function FailureCard({
-  failure,
-  appearance,
-  palette,
-  onAction,
-}: {
-  failure: Extract<Extract<Cover, { kind: 'content' }>['notice'], { kind: 'card' }>['failure'];
-  appearance: 'light' | 'dark';
-  palette: Appearance;
-  onAction: (action: CoverAction) => void;
-}) {
-  return (
-    <Banner
-      title={failure.title}
-      body={failure.reason ?? undefined}
-      leading={{
-        symbol: failure.stop === 'transport-lost'
-          ? 'wifi.slash'
-          : failure.stop === 'key-changed'
-            ? 'exclamationmark.shield.fill'
-            : 'exclamationmark.triangle.fill',
-      }}
-      tone="warning"
-      actions={failure.actions.map((action, index) => ({
-        id: action,
-        label: actionLabel(action),
-        onPress: () => onAction(action),
-        prominent: index === 0 ? undefined : false,
-        testID: action,
-      }))}
-      appearance={appearance}
-      palette={palette}
-      accessibilityLabel={failure.title}
-      testID="cover-card"
-    />
-  );
-}
-
 const PANE_ACTIONS: SheetAction[] = [
   { id: 'split-right', label: 'Split →' },
   { id: 'split-down', label: 'Split ↓' },
@@ -2599,13 +2508,6 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   /** The last content at about 40%: the terminal's own background over it. */
-  dimmed: {
-    opacity: 0.6,
-  },
-  cardArea: {
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
   top: {
     position: 'absolute',
     // Inset from the sides as far as the Key Row is from the bottom.

@@ -13,6 +13,7 @@ let mockEntered: (tab: PlaceTab | null) => void = () => {};
 const mockOpen = jest.fn();
 const mockRouter = { back: jest.fn(), dismiss: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() };
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => {
   const React = require('react');
   return {
@@ -28,7 +29,7 @@ jest.mock('@expo/ui/swift-ui', () => ({
   useNativeState: (value: string) => ({ value }),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
-jest.mock('@/components/go-to-rows', () => ({ GoToRows: () => null }));
+jest.mock('@/components/go-to-rows', () => ({ GoToRows: () => null, useGoToNotices: () => ({ write: null, read: null }) }));
 jest.mock('@/hooks/use-host-listing', () => ({ useHostListing: () => ({}) }));
 jest.mock('@/hooks/use-host-records', () => ({ useHostRecords: () => ({ host: undefined, recent: [] }) }));
 jest.mock('@/hooks/use-go-to', () => ({

@@ -2,14 +2,21 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { BottomSheet, Button, Picker, Text } from '@expo/ui/swift-ui';
 
+import { AppPalettes } from '@/constants/app-theme';
+import type { ScreenNotice } from '@/domain/screen-notice';
+
+import { NoticeLayer } from './notice-layer';
 import { TitleSheet, type TitleSheetProps } from './title-sheet';
 import type { TopicId } from '@/topics/environment';
 import type { TopicRow } from './host-screen-row-view';
 
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('@expo/ui/swift-ui', () => ({
   BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
-  HStack: 'HStack', Image: 'Image', Picker: 'Picker', ProgressView: 'ProgressView', ScrollView: 'ScrollView', Spacer: 'Spacer',
+  HStack: 'HStack', Image: 'Image', Picker: 'Picker', ProgressView: 'ProgressView', RNHostView: ({ children }: { children: unknown }) => children, ScrollView: 'ScrollView', Spacer: 'Spacer',
   Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
@@ -25,7 +32,7 @@ let props: TitleSheetProps;
 beforeEach(() => {
   props = {
     lists: ['sessions', 'windows'],
-    isPresented: true, onDismiss: jest.fn(), rows: [
+    isPresented: true, onDismiss: jest.fn(), notices: [], rows: [
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     ], loading: false, onPick: jest.fn(), tabs: [
       { tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, phone: null, onPhone: false, alsoOnMac: false },
@@ -87,8 +94,8 @@ it('shows Topics even when there are no Sessions', async () => {
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [{ kind: 'note', text: 'A Topic read is pending.' }] }],
-    palette: require('@/constants/app-theme').AppPalettes.dark,
-    onOpenTopic: jest.fn(), onRetry: jest.fn(),
+    palette: AppPalettes.dark,
+    notices: [], onOpenTopic: jest.fn(), onRetry: jest.fn(),
   };
   await mount();
   await select('topics');
@@ -114,8 +121,8 @@ it('passes an Empty Topic pick to the existing Host entry action', async () => {
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [topic] }],
-    palette: require('@/constants/app-theme').AppPalettes.dark,
-    onOpenTopic: jest.fn(), onRetry: jest.fn(),
+    palette: AppPalettes.dark,
+    notices: [], onOpenTopic: jest.fn(), onRetry: jest.fn(),
   };
   await mount();
   await select('topics');
@@ -154,13 +161,41 @@ it('shows a remaining list when the selected list is disabled', async () => {
   expect(button('work')).toBeUndefined();
 });
 
-it('keeps the reason while Try again runs, says so, and turns the button off', async () => {
-  const onRetry = jest.fn();
-  await act(async () => { renderer = create(<TitleSheet {...props} error="Could not reach Dev Host" onRetry={onRetry} retrying />); });
+const noop = () => {};
+const retry = (key: string): ScreenNotice => ({ kind: 'blocker', key, title: 'Could not reach Dev', actions: [{ id: 'try-again', label: 'Try again', onPress: noop, testID: 'try-again' }] });
+const layerNotices = () => renderer.root.findByType(NoticeLayer).props.notices as ScreenNotice[];
+
+it('says a failure in the sheet\'s own layer, with one Try again, and not No Sessions', async () => {
+  props.sessions = { ...props.sessions, cards: [], loading: false };
+  await act(async () => { renderer = create(<TitleSheet {...props} notices={[retry('title-sheet-read')]} />); });
   const texts = renderer.root.findAllByType(Text).map((node) => node.props.children);
-  expect(texts).toEqual(expect.arrayContaining(['Could not reach Dev Host', 'Trying again…']));
-  expect(button('Try again, in progress')).toBeDefined();
-  expect(button('Try again')).toBeUndefined();
+  expect(texts).not.toContain('No Sessions');
+  expect(layerNotices().map((notice) => notice.key)).toEqual(['title-sheet-read']);
+});
+
+describe('the Topics tab', () => {
+  const topics = (notices: ScreenNotice[]): TitleSheetProps['topics'] => ({
+    sections: [], notices, palette: AppPalettes.dark, onOpenTopic: jest.fn(), onRetry: jest.fn(),
+  });
+  const texts = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
+
+  it('says No Topics only when the read answered with none', async () => {
+    props.lists = ['sessions', 'topics'];
+    props.topics = topics([]);
+    await mount();
+    await select('topics');
+    expect(texts()).toContain('No Topics');
+  });
+
+  it('says the wait or the refusal of the Topics read in the layer, and not No Topics', async () => {
+    props.lists = ['sessions', 'topics'];
+    props.topics = topics([{ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' }]);
+    await mount();
+    expect(layerNotices()).toEqual([]);
+    await select('topics');
+    expect(layerNotices().map((notice) => notice.key)).toEqual(['host-checking-topics']);
+    expect(texts()).not.toContain('No Topics');
+  });
 });
 
 it('shows a spinner in the Window row whose pick or Window Action runs', async () => {

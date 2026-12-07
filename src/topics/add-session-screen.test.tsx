@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, sessionPathChoicesJson, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { toolbarSide } from '@/test-support/toolbar';
 
@@ -19,6 +20,7 @@ let mockNewWindow: string | undefined;
 const mockRouter = { back: mockBack, dismissTo: mockDismiss };
 const mockHolder = { current: () => null };
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack,
   useRouter: () => mockRouter,
@@ -61,7 +63,10 @@ beforeEach(() => {
   mockOpen.mockRejectedValue(new Error('Attach failed'));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => { renderer?.unmount(); }); });
+afterEach(async () => {
+  await act(async () => { renderer?.unmount(); });
+  jest.useRealTimers();
+});
 
 /** An exec on the Host whose shell has /Users/me as its home. */
 const home = async (command: string) => ({ stdout: command.includes('$HOME') ? '/Users/me' : '', stderr: '', exitCode: 0 });
@@ -130,8 +135,8 @@ it('keeps typed entry last and available after a read failure', async () => {
   await mount();
   await type('  ~/folder with spaces  ');
   const buttons = renderer.root.findAllByType(Button);
-  expect(buttons.map((button) => button.props.label)).toEqual(['Try again', 'Use ~/folder with spaces']);
-  await act(async () => { buttons[1].props.onPress(); });
+  expect(buttons.map((button) => button.props.label)).toEqual(['Use ~/folder with spaces']);
+  await act(async () => { buttons[0].props.onPress(); });
   expect(mockAdd).not.toHaveBeenCalled();
   await submit();
   // The Host Server takes only absolute folders, so ~ is the Host's home.
@@ -205,7 +210,7 @@ it('checks a write the Host did not answer, and opens the new Session of the Top
   await act(async () => { row().props.onPress(); });
   await submit();
   expect(right().props.disabled).toBe(true);
-  const check = renderer.root.findAllByType(Button).find((button) => button.props.label === 'Check')!;
+  const check = renderer.root.findAllByType(Button).find((button) => button.props.label === 'Check') ?? noticeButton(renderer, 'Check')!;
   await act(async () => { check.props.onPress(); });
   expect(mockAdd).toHaveBeenCalledTimes(2);
   expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('fix-login');
@@ -218,7 +223,7 @@ describe('the Session name and the Request id', () => {
   beforeEach(() => {
     mockServer.pushes.topic = topicPush('topic', 'Fix login');
   });
-  const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label)!;
+  const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 
   it('sends a Session name that the Topic does not have, as the pushed Listing has its Sessions', async () => {
     mockServer.pushes.snapshot = sessions('project/fix-login');
@@ -255,7 +260,9 @@ it('shows that it reads the folders, and that Try again runs, until the Host ans
   const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children);
   let fail!: (error: unknown) => void;
   mockPaths.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+  jest.useFakeTimers();
   await mount();
+  await act(async () => { jest.advanceTimersByTime(500); });
   expect(texts()).toContain('Reading folders…');
 
   await act(async () => { fail(refused('read failed', 'config_invalid')); });
@@ -263,10 +270,11 @@ it('shows that it reads the folders, and that Try again runs, until the Host ans
 
   let answer!: (value: unknown) => void;
   mockPaths.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-  await act(async () => { renderer.root.findAllByType(Button).find((button) => button.props.label === 'Try again')!.props.onPress(); });
+  await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
   expect(texts()).toEqual(expect.arrayContaining(['read failed', 'Trying again…']));
 
   await act(async () => { answer(listed); });
+  await act(async () => { jest.advanceTimersByTime(500); });
   expect(texts()).not.toContain('read failed');
   expect(row().props.modifiers).toContainEqual({ name: 'accessibilityLabel', value: 'Select folder  /exact folder/ ' });
 });

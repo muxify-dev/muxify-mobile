@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  Form,
   Host,
   HStack,
   ScrollView,
@@ -21,13 +20,15 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 
-import { HostReadRow } from '@/components/host-read-row';
 import { useConfigTags } from '@/hooks/use-config-tags';
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { TagChoice } from '@/components/tag-choice';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { toggled } from '@/lib/toggled';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
@@ -43,12 +44,14 @@ export default function TopicFormScreen() {
   }>();
   const { appearance, palette } = useSettings();
   const tagsRead = useConfigTags(hostId);
+  const tagsFailure = useFailureEvent(tagsRead.error);
   const tags = tagsRead.data ?? null;
 
   const title = useNativeState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [titleError, setTitleError] = useState<string | undefined>();
-  const { write, hostName, check, request } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, check, request } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const toggle = useCallback((name: string) => {
@@ -86,6 +89,18 @@ export default function TopicFormScreen() {
     }).then((topic) => opened(topic, wanted));
   };
 
+  const notices = noticesOf(
+    hostWriteNotice('topic-form-write', hostWrite, {
+      sending: `Creating ${title.value.trim()}`,
+      mayHaveHappened: 'The Topic may exist.',
+      onRetry: save,
+      onCheck: checkMade,
+    }),
+    !tagsFailure.closed && hostReadNotice({
+      key: 'topic-form-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
+    }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'New Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -100,57 +115,50 @@ export default function TopicFormScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkMade}
-          />
-          <Section
-            header={<SectionHeader palette={palette}>Title</SectionHeader>}
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              text={title}
-              placeholder="Fix login"
-              modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
-            />
-            <FieldError error={titleError} palette={palette} />
-          </Section>
-
-          {tags === null ? (
-            <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-          ) : tags.length === 0 ? null : (
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
             <Section
-              header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+              header={<SectionHeader palette={palette}>Title</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
-              <ScrollView axes="horizontal" showsIndicators={false}>
-                <HStack spacing={8}>
-                  {tags.map((tag) => (
-                    <TagChoice
-                      key={tag.name}
-                      tag={tag}
-                      chosen={chosen.has(tag.name)}
-                      appearance={appearance}
-                      fallbackColor={palette.secondaryLabel}
-                      disabled={locked}
-                      onPress={() => toggle(tag.name)}
-                    />
-                  ))}
-                </HStack>
-              </ScrollView>
+              <TextField
+                text={title}
+                placeholder="Fix login"
+                modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
+              />
+              <FieldError error={titleError} palette={palette} />
             </Section>
-          )}
-        </Form>
-      </Host>
+
+            {tags === null || tags.length === 0 ? null : (
+              <Section
+                header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <ScrollView axes="horizontal" showsIndicators={false}>
+                  <HStack spacing={8}>
+                    {tags.map((tag) => (
+                      <TagChoice
+                        key={tag.name}
+                        tag={tag}
+                        chosen={chosen.has(tag.name)}
+                        appearance={appearance}
+                        fallbackColor={palette.secondaryLabel}
+                        disabled={locked}
+                        onPress={() => toggle(tag.name)}
+                      />
+                    ))}
+                  </HStack>
+                </ScrollView>
+              </Section>
+            )}
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

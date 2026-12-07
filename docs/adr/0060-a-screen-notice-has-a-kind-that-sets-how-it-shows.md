@@ -1,0 +1,42 @@
+# A Screen Notice has a kind that sets how it shows
+
+Decided on 2026-12-07. It changes [ADR 0026](0026-one-host-problem-per-host.md), where it rejects one Banner for every screen and puts the Host Problem in a row of the Host Screen, and [ADR 0040](0040-a-host-read-shows-that-it-runs-from-the-tap.md), where the progress line of a Host Read shows at once.
+
+The app tells the user about a wait or a problem in many forms: the Terminal's Banner and its card in the middle, rows in the status section of the Host Screen, a row at the top of each sheet form, lines in the Chat View, the Title Sheet's notice, and system Alerts for failures. Each screen chose the form, the place and the controls itself. So the same Host Problem looked different on each screen, a failure needed a tap on OK to go, and a rule such as "the content under a failure takes no touch" lived only in the Terminal.
+
+## Decision
+
+The user chose the kinds, their place, their timing and what the content under them can do on the proposal page (decisions D6 to D14).
+
+- **Each Screen Notice has a kind: Wait, Blocker, Event, Note or Pointer.** The kind sets the form, the place, how long it stays, the controls and what the content under it can do. A screen picks the kind. It does not pick the rest.
+- **A failure is a Blocker only over content that needs the failed source.** When the content under the layer works without it, the failure is an Event with Try again and ✕. A failed Topics read is a Blocker on the Topics tab and an Event on the Sessions tab; a failed page of older Chat Entries is an Event.
+- **A sheet is its own screen.** A modal sheet draws over the layer under it, so the Title Sheet has its own `NoticeLayer` inside its content. The screen under it draws nothing for the sheet.
+- **The layer owns when a Wait began.** A source gives a Wait a key and a title. `NoticeLayer` keeps the first time it saw each key, and counts the 0.5 s from it.
+- **A Banner at the top for every kind but the Pointer (D6).** A Pointer is a Pill at the bottom.
+- **One Banner at a time (D10):** Blocker, then Event, then Wait, then Note; the newest in one kind.
+- **A Wait shows after 0.5 s (D7).** A quick answer shows nothing. A Banner already on screen changes at once, so Try again still answers in the render of the tap. A Host Read's `isPending` stays true at once.
+- **A Blocker cannot be closed (D12).** It holds the fix, and it goes when the fault clears.
+- **An Event stays until the user closes it (D9),** with ✕, a swipe up or an action that closes it. It replaces a failure Alert.
+- **A Note goes after 4 s or on a swipe up (D11).**
+- **Only a Blocker locks the content (D14).** The content under it is dimmed and takes no touch. The Header stays live. Under the other kinds, the content works, and a list gets a top space as tall as the Banner.
+- **The Terminal's failure card is a Blocker at the top (D13),** over the dimmed content. The Connection Screen stays.
+- **One component draws it.** `NoticeLayer` (`src/components/notice-layer.tsx`) gets the candidate notices of a screen, picks one, times it with the Clock, draws it and locks the content for a Blocker. `src/domain/screen-notice.ts` holds the `ScreenNotice` type, the pick and the timing. A lint lets no other file import the Banner, except the Approval bar, and only screens in `src/app`, the Title Sheet and the whole-entry sheet import `NoticeLayer`.
+- **A source keeps its own state.** A Host Read, a Host Write, the Host Problem and the Cover each stay the owner of their state, as ADR 0020, 0026 and 0040 say. A screen turns their state into candidates with one helper per source.
+- **The top space of a SwiftUI list comes from a local module.** Expo v57 has no `contentMargins` modifier, so `modules/content-margins` adds one with `ViewModifierRegistry`.
+
+## Considered Options
+
+- **A global notice store that each source writes to.** Rejected: each notice would have two owners, and each screen would have to clear the state that it left in the store.
+- **Each screen decides what the content under a notice can do.** Rejected: the user learns a new rule on each screen, which is the problem that this change solves.
+- **The content always works, even under a Blocker.** Rejected: a tap on a row while the Host is down fails again, and gives a second notice for the same fault.
+- **A Wait at once, as ADR 0040 says.** Rejected for the Banner: every keystroke in Go to slid a Banner in and out.
+- **An Event that goes after some seconds, as a toast.** Rejected: the user can miss a failure that goes by itself.
+- **Errors at the bottom, near the thumb.** Rejected: the bottom has the Key Row, the Composer and the keyboard. Only a Pointer, which points down to new content, stays there.
+
+## Consequences
+
+- A new screen gets the form, the timing and the lock from the kind. It cannot lock the content under an Event or leave it live under a Blocker.
+- The Host Problem is a Blocker Banner on the Host Screen and on the Title Sheet, not a row. ADR 0026's one presenter for each screen stays.
+- `HostReadRow`, `HostWriteRow` and the Cover's `Notice` type are gone.
+- Failure Alerts become Events and Notes. An Alert asks a question only.
+- A screen can still give the wrong kind, such as a Host Problem as an Event. The helpers make the common cases right, and review checks the rest.

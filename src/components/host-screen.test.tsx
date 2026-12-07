@@ -7,6 +7,7 @@ import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import { fakeHostServer, OLDER_HOST, refused } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
+import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { EnvironmentSnapshot, SessionId, TopicId } from '@/topics/environment';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
@@ -34,6 +35,7 @@ let mockSettings: { hostScreenTabs?: Record<string, string> } = {};
 let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock };
 
 // The push of the screen has ended, so its rows mount.
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('@/navigation/use-push-ended', () => ({ usePushEnded: () => true }));
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -150,7 +152,10 @@ beforeEach(() => {
   mockOpen.mockResolvedValue(undefined);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  jest.useRealTimers();
+});
 
 const newSessionOf = (payload: object) =>
   (payload as { environment?: { command: { new_session?: { directory: string; name: string } } } }).environment?.command.new_session;
@@ -160,14 +165,18 @@ const newSessions = () => mockServer.requests.flatMap((payload) => newSessionOf(
 /** What VoiceOver calls each button on screen, in order. */
 /** What the user sees: the Go to list while it is open, which hides the tab under it from VoiceOver. */
 const shownRoot = () => renderer.root.findAll((node) => node.props.testID === 'go-to-list')[0] ?? renderer.root;
-const labels = () => shownRoot().findAllByType(Button).flatMap((node) => labelOf(node) ?? []);
-const row = (label: string) => shownRoot().findAllByType(Button).find((node) => labelOf(node) === label)!;
+const labels = () => [...shownRoot().findAllByType(Button).flatMap((node) => labelOf(node) ?? []), ...noticeLabels(renderer)];
+const row = (label: string) => shownRoot().findAllByType(Button).find((node) => labelOf(node) === label) ?? noticeButton(renderer, label)!;
 const READING = 'Reading folders…';
-/** The Go to list from top to bottom: each row by what VoiceOver calls it, and the lines about the read. */
 const goToLines = () => shownRoot()
-  .findAll((node) => node.type === Button || (node.type === ('Text' as never) && node.props.children === READING))
-  .map((node) => (node.type === Button ? labelOf(node) : node.props.children))
+  .findAllByType(Button)
+  .map((node) => labelOf(node))
   .filter((line) => line !== undefined && line !== 'New Session here');
+/** The Wait shows 0.5 s after it starts (ADR 0060). */
+const readingShown = async () => {
+  await act(async () => { jest.advanceTimersByTime(500); });
+  return noticeTexts(renderer).includes(READING);
+};
 const labelOf = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
   node.props.modifiers?.find((modifier) => modifier.name === 'accessibilityLabel')?.value as string | undefined;
 function pendingPaths() {
@@ -414,7 +423,6 @@ describe('Go to on a Host that ranks the list', () => {
       const sent = goToRequests().length;
       await type('m');
       expect(goToRequests()).toHaveLength(sent);
-      expect(texts()).toContain('Reading Go to…');
       expect(labels()).toEqual(before);
 
       await act(async () => { jest.advanceTimersByTime(150); });
@@ -423,10 +431,12 @@ describe('Go to on a Host that ranks the list', () => {
       expect(mockServer.cancelled).toEqual([{ go_to: { query: 'm' } }]);
 
       await act(async () => { waiting.m!.answer(taggedAnswer); });
+      await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(before);
       expect(texts()).toContain('Reading Go to…');
 
       await act(async () => { waiting.mu!.answer(taggedAnswer); });
+      await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toContain('Tag #backend');
       expect(texts()).not.toContain('Reading Go to…');
     });
@@ -439,9 +449,10 @@ describe('Go to on a Host that ranks the list', () => {
 
       await act(async () => { row('Try again').props.onPress(); });
       expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'The Config is broken.']));
-      expect(labels()).toContain('Try again, in progress');
+      expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
 
       await act(async () => { waiting.x!.answer(taggedAnswer); });
+      await act(async () => { jest.advanceTimersByTime(500); });
       expect(texts()).not.toContain('The Config is broken.');
       expect(labels()).toContain('Tag #backend');
     });
@@ -571,7 +582,7 @@ describe('Go to', () => {
     expect(renderer.root.findAllByType('Text' as never).map((node) => node.props.children)).toContain('No folder at /work/web.');
     expect(mockRouter.push).not.toHaveBeenCalled();
 
-    await act(async () => { renderer.root.findAllByType(Button).find((node) => node.props.label === 'Retry')!.props.onPress(); });
+    await act(async () => { noticeButton(renderer, 'Retry')!.props.onPress(); });
     const [first, second] = mockServer.writes();
     expect(mockServer.writes()).toHaveLength(2);
     expect(second!.request).not.toBe(first!.request);
@@ -580,11 +591,13 @@ describe('Go to', () => {
 
 describe('Go to while the Host reads the folders', () => {
   it('says so above the rows on show, keeps them for a tap, and stops when the answer comes', async () => {
+    jest.useFakeTimers();
     const answer = pendingPaths();
     await mount();
     await focusGoTo();
 
-    expect(goToLines()).toEqual([READING, 'Session api', 'Session api/fix-login']);
+    expect(await readingShown()).toBe(true);
+    expect(goToLines()).toEqual(['Session api', 'Session api/fix-login']);
     await act(async () => { mockKeys['list-down']!(); mockKeys['list-down']!(); mockKeys['list-down']!(); });
     await act(async () => { mockKeys['list-pick']!(); });
     expect(mockOpenSession).toHaveBeenLastCalledWith('api/fix-login');
@@ -592,8 +605,10 @@ describe('Go to while the Host reads the folders', () => {
     // The pick closed Go to, which dropped its read. The new open asks again.
     await focusGoTo();
     await answer([path('old')]);
-    expect(goToLines()).toEqual([READING, 'Session api', 'Session api/fix-login']);
+    expect(await readingShown()).toBe(true);
+    expect(goToLines()).toEqual(['Session api', 'Session api/fix-login']);
     await answer([path('web')]);
+    expect(await readingShown()).toBe(false);
     expect(goToLines()).toEqual(['Session api', 'Session api/fix-login', 'Folder /work/web']);
   });
 
@@ -604,9 +619,9 @@ describe('Go to while the Host reads the folders', () => {
     await focusGoTo();
     await type('zzz');
     await act(async () => { jest.runAllTimers(); });
-    jest.useRealTimers();
 
-    expect(goToLines()).toEqual([READING]);
+    expect(await readingShown()).toBe(true);
+    expect(goToLines()).toEqual([]);
     expect(renderer.root.findAllByType('Text' as never).filter((node) => node.props.children === 'Nothing matches.')).toEqual([]);
   });
 
@@ -616,10 +631,13 @@ describe('Go to while the Host reads the folders', () => {
     expect(goToLines()).toEqual(['Session api', 'Session api/fix-login', 'Folder /work/api', 'Folder /work/web']);
     await act(async () => { searchBar(renderer)!.props.onCancelButtonPress(); });
 
+    jest.useFakeTimers();
     const answer = pendingPaths();
     await focusGoTo();
-    expect(goToLines()).toEqual([READING, 'Session api', 'Session api/fix-login']);
+    expect(await readingShown()).toBe(true);
+    expect(goToLines()).toEqual(['Session api', 'Session api/fix-login']);
     await answer([path('web')]);
+    expect(await readingShown()).toBe(false);
     expect(goToLines()).toEqual(['Session api', 'Session api/fix-login', 'Folder /work/web']);
   });
 });

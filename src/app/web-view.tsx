@@ -305,25 +305,22 @@ export default function WebViewScreen() {
           detailTestID="page-title"
         />
       )}
-      <View style={styles.fill}>
-        {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
-        {failure === null ? null : (
-          <View style={[styles.failure, { backgroundColor: palette.background }]}>
-            <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
-            <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
-            <Pressable accessibilityRole="button" onPress={reload}>
-              <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
-            </Pressable>
-          </View>
-        )}
-        {/* Over the page at the right edge: the page scrolls under the rest. */}
-        <EdgeGrip
-          enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
-          actions={gripActions}
-          {...switcher.grip}
-        />
-        <EdgeDrawer {...switcher.drawer} />
-      </View>
+      {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
+      {failure === null ? null : (
+        <View style={[styles.failure, { backgroundColor: palette.background }]}>
+          <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
+          <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
+          <Pressable accessibilityRole="button" onPress={reload}>
+            <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
+          </Pressable>
+        </View>
+      )}
+      <EdgeGrip
+        enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
+        actions={gripActions}
+        {...switcher.grip}
+      />
+      <EdgeDrawer {...switcher.drawer} />
       {coldStart && cover.kind === 'connection-screen' ? (
         <ConnectionScreen
           cover={cover}

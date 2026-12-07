@@ -3,7 +3,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  Form,
   Host,
   HStack,
   ScrollView,
@@ -25,13 +24,15 @@ import {
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { RetiredTagChoice, TagChoice } from '@/components/tag-choice';
-import { HostReadRow } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useConfigTags } from '@/hooks/use-config-tags';
 import type { HostReadHandle } from '@/hooks/use-host-read';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite } from '@/hooks/use-host-write';
 import { toggled } from '@/lib/toggled';
 import { useSettings } from '@/settings/settings-context';
@@ -102,9 +103,11 @@ function EditForm({
   palette: Appearance;
 }) {
   const configTags = tagsRead.data;
+  const tagsFailure = useFailureEvent(tagsRead.error);
   const router = useRouter();
   const { appearance } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, send, check } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const title = useNativeState(opened.title);
@@ -176,6 +179,18 @@ function EditForm({
     }).then(finished);
   };
 
+  const notices = noticesOf(
+    hostWriteNotice('topic-edit-write', hostWrite, {
+      sending: `Saving ${saved.title}`,
+      mayHaveHappened: 'The changes may be saved.',
+      onRetry: save,
+      onCheck: checkSaved,
+    }),
+    !tagsFailure.closed && hostReadNotice({
+      key: 'topic-edit-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
+    }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Edit Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -190,76 +205,69 @@ function EditForm({
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Saving ${saved.title}`, mayHaveHappened: 'The changes may be saved.' }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkSaved}
-          />
-          <Section
-            header={<SectionHeader palette={palette}>Title</SectionHeader>}
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField text={title} modifiers={[accessibilityLabel('Topic title'), disabled(locked)]} />
-            <FieldError error={errors.title} palette={palette} />
-          </Section>
-
-          <Section
-            header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              text={note}
-              placeholder="No Note"
-              modifiers={[accessibilityLabel('Topic Note'), disabled(locked)]}
-            />
-            <FieldError error={errors.note} palette={palette} />
-          </Section>
-
-          {configTags === undefined ? (
-            <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-          ) : configTags.length === 0 && retired.length === 0 ? null : (
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
             <Section
-              header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+              header={<SectionHeader palette={palette}>Title</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
-              <ScrollView axes="horizontal" showsIndicators={false}>
-                <HStack spacing={8}>
-                  {configTags.map((tag) => (
-                    <TagChoice
-                      key={tag.name}
-                      tag={tag}
-                      chosen={chosen.has(tag.name)}
-                      appearance={appearance}
-                      fallbackColor={palette.secondaryLabel}
-                      disabled={locked}
-                      onPress={() => toggle(tag.name)}
-                    />
-                  ))}
-                  {retired
-                    .filter((name) => chosen.has(name))
-                    .map((name) => (
-                      <RetiredTagChoice
-                        key={name}
-                        name={name}
-                        color={palette.secondaryLabel}
+              <TextField text={title} modifiers={[accessibilityLabel('Topic title'), disabled(locked)]} />
+              <FieldError error={errors.title} palette={palette} />
+            </Section>
+
+            <Section
+              header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={note}
+                placeholder="No Note"
+                modifiers={[accessibilityLabel('Topic Note'), disabled(locked)]}
+              />
+              <FieldError error={errors.note} palette={palette} />
+            </Section>
+
+            {configTags === undefined || (configTags.length === 0 && retired.length === 0) ? null : (
+              <Section
+                header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <ScrollView axes="horizontal" showsIndicators={false}>
+                  <HStack spacing={8}>
+                    {configTags.map((tag) => (
+                      <TagChoice
+                        key={tag.name}
+                        tag={tag}
+                        chosen={chosen.has(tag.name)}
+                        appearance={appearance}
+                        fallbackColor={palette.secondaryLabel}
                         disabled={locked}
-                        onPress={() => toggle(name)}
+                        onPress={() => toggle(tag.name)}
                       />
                     ))}
-                </HStack>
-              </ScrollView>
-              <FieldError error={errors.tags} palette={palette} />
-            </Section>
-          )}
-        </Form>
-      </Host>
+                    {retired
+                      .filter((name) => chosen.has(name))
+                      .map((name) => (
+                        <RetiredTagChoice
+                          key={name}
+                          name={name}
+                          color={palette.secondaryLabel}
+                          disabled={locked}
+                          onPress={() => toggle(name)}
+                        />
+                      ))}
+                  </HStack>
+                </ScrollView>
+                <FieldError error={errors.tags} palette={palette} />
+              </Section>
+            )}
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

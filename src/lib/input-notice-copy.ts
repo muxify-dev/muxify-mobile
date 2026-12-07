@@ -1,3 +1,4 @@
+import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
 import type { DiscardReason, HoldReason, InputNotice } from '@/tmux/input-lane';
 
 /** The longest preview the card shows. A long paste is not for reading in a card. */
@@ -30,11 +31,9 @@ export interface InputNoticeCopy {
   reason: string;
   /**
    * The Move to Composer button, which names the keys that a Draft cannot
-   * hold. Empty when there is no button.
+   * hold. Null when there is no button.
    */
-  compose: string;
-  /** What the notice is about, for VoiceOver. */
-  label: string;
+  compose: string | null;
 }
 
 /** The notice the screen shows: the active Pane's first, else the oldest. A waiting one is not drawn. */
@@ -56,26 +55,24 @@ export function inputNoticeCopy(
   const elsewhere = notice.paneId !== activePaneId;
   if (notice.message) {
     const where = elsewhere ? 'For another Pane. ' : '';
-    const label = 'A message was not sent';
     if (notice.kind === 'discarded') {
       // The Draft of another Pane can be of a Pane that is gone, which the user cannot open.
       return elsewhere
-        ? { preview, reason: `${where}Message not sent: ${DISCARDED[notice.reason]}.`, compose: 'Move to Composer', label }
-        : { preview, reason: `Message not sent: ${DISCARDED[notice.reason]}. The Composer keeps it.`, compose: '', label };
+        ? { preview, reason: `${where}Message not sent: ${DISCARDED[notice.reason]}.`, compose: 'Move to Composer' }
+        : { preview, reason: `Message not sent: ${DISCARDED[notice.reason]}. The Composer keeps it.`, compose: null };
     }
     const reason = `${where}Message not sent: ${heldReasons(notice)}.`;
-    return { preview, reason, compose: composeLabel('Edit in Composer', notice), label };
+    return { preview, reason, compose: composeLabel('Edit in Composer', notice) };
   }
   const where = elsewhere ? 'Typed in another Pane. ' : '';
   if (notice.kind === 'discarded') {
     const reason = `${where}Discarded: ${DISCARDED[notice.reason]}.`;
-    return { preview, reason, compose: '', label: 'Typed keys were discarded' };
+    return { preview, reason, compose: null };
   }
   return {
     preview,
     reason: `${where}Not sent: ${heldReasons(notice)}.`,
-    compose: notice.draft.text === '' ? '' : composeLabel('Move to Composer', notice),
-    label: 'Typed keys were not sent',
+    compose: notice.draft.text === '' ? null : composeLabel('Move to Composer', notice),
   };
 }
 
@@ -85,4 +82,45 @@ const heldReasons = (notice: Extract<InputNotice, { kind: 'held' }>) =>
 function composeLabel(action: string, notice: Extract<InputNotice, { kind: 'held' }>): string {
   const { dropped } = notice.draft;
   return dropped.length === 0 ? action : `${action}, without ${dropped.join(' ')}`;
+}
+
+/**
+ * Typed keys that did not reach their Pane, as a candidate notice. Held keys
+ * wait for the user's answer, so they are an Event that one of its actions
+ * closes: Discard, Move to Composer or Send. Discarded keys are news: an Event
+ * with Move to Composer where the keys can still go there, and ✕. `at` is the
+ * time of the keys, which orders the Event against a newer one.
+ */
+export function heldKeysNotice({
+  key,
+  kind,
+  copy,
+  at,
+  onDiscard,
+  onCompose,
+  onSend,
+  sendDisabled,
+  onClose,
+}: {
+  key: string;
+  kind: 'held' | 'discarded';
+  copy: InputNoticeCopy;
+  at: number;
+  onDiscard: () => void;
+  onCompose: () => void;
+  onSend: () => void;
+  /** The Pane cannot take keys now, as after a lost link. */
+  sendDisabled: boolean;
+  onClose: () => void;
+}): ScreenNotice {
+  const base = { kind: 'event', key, title: copy.preview, code: true, reason: copy.reason, at } as const;
+  const compose: NoticeAction | null = copy.compose === null
+    ? null
+    : { id: 'compose', label: copy.compose, prominent: false, onPress: onCompose, testID: 'input-compose' };
+  if (kind === 'discarded') {
+    return { ...base, close: { by: 'x', onClose, actions: compose === null ? [] : [compose] } };
+  }
+  const discard: NoticeAction = { id: 'discard', label: 'Discard', prominent: false, onPress: onDiscard, testID: 'input-discard' };
+  const send: NoticeAction = { id: 'send', label: 'Send', disabled: sendDisabled, onPress: onSend, testID: 'input-send' };
+  return { ...base, close: { by: 'action', actions: compose === null ? [discard, send] : [discard, compose, send] } };
 }

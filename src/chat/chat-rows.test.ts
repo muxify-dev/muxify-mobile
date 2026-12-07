@@ -1,6 +1,6 @@
 import type { EndedTurnSpan, Entry, MarkerKind } from './conversation';
 import {
-  adapterFailureText, chatRows, flattenGroups, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
+  chatRows, flattenGroups, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
   runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
 } from './chat-rows';
 
@@ -379,12 +379,5 @@ describe('a call that started several sub-agents', () => {
   it("names each row by its Thread's title, as a Membr call names no sub-agent type", () => {
     const [first, second] = chatRows({ entries: [call], markers: [] }).filter((row) => row.kind === 'thread');
     expect([first, second].map((row) => row!.kind === 'thread' && threadLine(row!).name)).toEqual(['spawn · store-reader', 'spawn · log-reader']);
-  });
-});
-
-describe('the failure of a Chat Adapter', () => {
-  it('says the reason, and "Restarting…" under it while the Host waits to start the Adapter again', () => {
-    expect(adapterFailureText({ reason: 'The Adapter exited with status 1: boom', restarts: true })).toBe('The Adapter exited with status 1: boom\nRestarting…');
-    expect(adapterFailureText({ reason: 'The Adapter cannot start', restarts: false })).toBe('The Adapter cannot start');
   });
 });

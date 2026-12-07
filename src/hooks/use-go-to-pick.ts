@@ -23,7 +23,7 @@ type NewSession = Extract<PathOpening, { kind: 'new' }>;
 export function useGoToPick(hostId: string, onOpened: () => void) {
   const holder = useAttachHolder();
   const openSession = useOpenSession();
-  const { write, hostName, check, request } = useHostWrite(hostId);
+  const { write, hostName, check, request, dismiss } = useHostWrite(hostId);
   const [picked, setPicked] = useState<NewSession | null>(null);
   const focused = useRef(false);
   useFocusEffect(useCallback(() => {
@@ -55,6 +55,7 @@ export function useGoToPick(hostId: string, onOpened: () => void) {
   return {
     write,
     hostName,
+    dismiss,
     /** The Session that the last pick makes, for the words of its Host Write. */
     picked,
     make,

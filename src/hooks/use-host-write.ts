@@ -33,6 +33,8 @@ export interface HostWrites {
    * did not end done or the screen is gone.
    */
   send<T>(target: string, attempt: (run: HostWriteRun) => Promise<T>): Promise<T | undefined>;
+  /** Closes the failed or unsure end of `target`, which its Event shows. A running write stays. */
+  dismiss(target: string): void;
   /** Finds out whether an unsure write reached the Host. `probe` refuses when it did not. */
   check<T>(target: string, probe: (run: HostWriteRun) => Promise<T>): Promise<T | undefined>;
   /**
@@ -117,7 +119,7 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
       } catch (error) {
         end = endOfThrow(error);
       }
-      const last = ended(at(), end);
+      const last = ended(at(), end, now());
       move(target, last);
       return present.current ? { end: last, value } : undefined;
     };
@@ -130,6 +132,10 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
       hostName,
       send: async (target, attempt) => valueOf(await run(target, send(current.current.get(target) ?? IDLE, now()), attempt)),
       check: async (target, probe) => valueOf(await run(target, check(current.current.get(target) ?? IDLE, now()), probe)),
+      dismiss: (target) => {
+        const write = current.current.get(target);
+        if (write && write.kind !== 'running') move(target, IDLE);
+      },
       sendAndReport: async (target, attempt) => {
         const result = await run(target, send(current.current.get(target) ?? IDLE, now()), attempt);
         if (result) move(target, IDLE);
@@ -163,6 +169,8 @@ export function useHostWrite(hostId: string) {
     hostName: writes.hostName,
     send: <T,>(attempt: (run: HostWriteRun) => Promise<T>) => writes.send(ONE, attempt),
     check: <T,>(probe: (run: HostWriteRun) => Promise<T>) => writes.check(ONE, probe),
+    /** Closes the failed or unsure end that the sheet's Event shows. */
+    dismiss: () => writes.dismiss(ONE),
     request: <A extends { kind: string }, T,>(
       key: string,
       ask: (run: HostWriteRun, request: RequestId) => Promise<A>,

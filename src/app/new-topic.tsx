@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Form, Host, HStack, ScrollView, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Host, HStack, ScrollView, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -18,14 +18,16 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostReadRow } from '@/components/host-read-row';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { TagChoice } from '@/components/tag-choice';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
 import { useConfigTags } from '@/hooks/use-config-tags';
 import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { toggled } from '@/lib/toggled';
@@ -69,10 +71,12 @@ export default function NewTopicScreen() {
   const { appearance, palette } = useSettings();
   const openSession = useOpenSession();
   const [step, setStep] = useState<Step>({ step: 'title' });
-  const { write, hostName, send, check, request } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, send, check, request } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const tagsRead = useConfigTags(hostId);
+  const tagsFailure = useFailureEvent(tagsRead.error);
   const tags = tagsRead.data ?? null;
 
   const title = useNativeState('');
@@ -180,6 +184,29 @@ export default function NewTopicScreen() {
     'list-close': close,
   } : {});
 
+  const notices = noticesOf(
+    step.step === 'title'
+      ? hostWriteNotice('new-topic-write', hostWrite, {
+          sending: `Creating ${title.value.trim()}`,
+          mayHaveHappened: 'The Topic may exist.',
+          onRetry: create,
+          onCheck: checkCreated,
+        })
+      : hostWriteNotice('new-topic-write', hostWrite, {
+          sending: `Creating a Session in ${step.topic.label}`,
+          attaching: step.made === null ? undefined : `Opening ${step.made}`,
+          mayHaveHappened: 'The Session may exist.',
+          onRetry: retryAdd,
+          retryLabel: step.made === null ? 'Retry' : 'Retry Attach',
+          onCheck: checkAdded,
+        }),
+    step.step === 'title'
+      ? !tagsFailure.closed && hostReadNotice({
+          key: 'new-topic-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
+        })
+      : hostReadNotice({ key: 'new-topic-folders', read: folders, doing: 'Reading folders', failure: 'blocker' }),
+  );
+
   const form = [
     environment('colorScheme', appearance),
     scrollContentBackground('hidden'),
@@ -203,107 +230,86 @@ export default function NewTopicScreen() {
         </Stack.Toolbar>
       ) : null}
 
-      <Host style={styles.fill} matchContents={false}>
-        {step.step === 'title' ? (
-          <Form modifiers={form}>
-            <HostWriteRow
-              write={write}
-              words={{ host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' }}
-              palette={palette}
-              onRetry={create}
-              onCheck={checkCreated}
-            />
-            <Section
-              header={<SectionHeader palette={palette}>Title</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={title}
-                autoFocus
-                placeholder="Fix login"
-                modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('next'), onSubmit(create)]}
-              />
-              <FieldError error={titleError} palette={palette} />
-            </Section>
-
-            {tags === null ? (
-              <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-            ) : tags.length === 0 ? null : (
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          {step.step === 'title' ? (
+            <NoticeForm modifiers={form}>
               <Section
-                header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
-                <ScrollView axes="horizontal" showsIndicators={false}>
-                  <HStack spacing={8}>
-                    {tags.map((tag) => (
-                      <TagChoice
-                        key={tag.name}
-                        tag={tag}
-                        chosen={chosen.has(tag.name)}
-                        appearance={appearance}
-                        fallbackColor={palette.secondaryLabel}
-                        disabled={locked}
-                        onPress={() => setChosen((previous) => toggled(previous, tag.name))}
-                      />
-                    ))}
-                  </HStack>
-                </ScrollView>
+                <TextField
+                  text={title}
+                  autoFocus
+                  placeholder="Fix login"
+                  modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('next'), onSubmit(create)]}
+                />
+                <FieldError error={titleError} palette={palette} />
               </Section>
-            )}
-          </Form>
-        ) : (
-          <Form modifiers={form}>
-            <HostWriteRow
-              write={write}
-              words={{
-                host: hostName,
-                sending: `Creating a Session in ${step.topic.label}`,
-                attaching: step.made === null ? undefined : `Opening ${step.made}`,
-                mayHaveHappened: 'The Session may exist.',
-              }}
-              palette={palette}
-              onRetry={retryAdd}
-              retryLabel={step.made === null ? 'Retry' : 'Retry Attach'}
-              onCheck={checkAdded}
-            />
-            <Section
-              header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={folder}
-                autoFocus
-                onTextChange={(value) => {
-                  setQuery(value);
-                  setHighlighted(0);
-                  ask(value);
-                }}
-                placeholder="Search folders or type a path"
-                modifiers={[
-                  accessibilityLabel('Search folders'),
-                  textInputAutocapitalization('never'),
-                  autocorrectionDisabled(),
-                  disabled(locked || step.made !== null),
-                  submitLabel('go'),
-                  onSubmit(() => {
-                    // Return picks the best match for the text typed, so it waits for the read of that text.
-                    if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
-                    else addAt(pathRow(rows[onShow]), false);
-                  }),
-                ]}
+
+              {tags === null || tags.length === 0 ? null : (
+                <Section
+                  header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+                  modifiers={[listRowBackground(palette.rowSurface)]}>
+                  <ScrollView axes="horizontal" showsIndicators={false}>
+                    <HStack spacing={8}>
+                      {tags.map((tag) => (
+                        <TagChoice
+                          key={tag.name}
+                          tag={tag}
+                          chosen={chosen.has(tag.name)}
+                          appearance={appearance}
+                          fallbackColor={palette.secondaryLabel}
+                          disabled={locked}
+                          onPress={() => setChosen((previous) => toggled(previous, tag.name))}
+                        />
+                      ))}
+                    </HStack>
+                  </ScrollView>
+                </Section>
+              )}
+            </NoticeForm>
+          ) : (
+            <NoticeForm modifiers={form}>
+              <Section
+                header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={folder}
+                  autoFocus
+                  onTextChange={(value) => {
+                    setQuery(value);
+                    setHighlighted(0);
+                    ask(value);
+                  }}
+                  placeholder="Search folders or type a path"
+                  modifiers={[
+                    accessibilityLabel('Search folders'),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    disabled(locked || step.made !== null),
+                    submitLabel('go'),
+                    onSubmit(() => {
+                      // Return picks the best match for the text typed, so it waits for the read of that text.
+                      if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
+                      else addAt(pathRow(rows[onShow]), false);
+                    }),
+                  ]}
+                />
+              </Section>
+              <GoToList
+                rows={rows}
+                highlighted={onShow}
+                reading={{ isPending: folders.isPending, failed: folders.error !== null }}
+                palette={palette}
+                now={listedAt}
+                locked={locked || step.made !== null}
+                onPick={(row) => addAt(pathRow(row), false)}
+                folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
               />
-            </Section>
-            <HostReadRow read={folders} doing="Reading folders" palette={palette} />
-            <GoToList
-              rows={rows}
-              highlighted={onShow}
-              reading={{ isPending: folders.isPending, failed: folders.error !== null }}
-              palette={palette}
-              now={listedAt}
-              locked={locked || step.made !== null}
-              onPick={(row) => addAt(pathRow(row), false)}
-              folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
-            />
-          </Form>
-        )}
-      </Host>
+            </NoticeForm>
+          )}
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

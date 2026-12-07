@@ -1,8 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -18,7 +18,9 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
@@ -41,13 +43,14 @@ export default function SessionFormScreen() {
   const openSession = useOpenSession();
   const { hostId } = useLocalSearchParams<{ hostId: string }>();
   const { appearance, palette } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, send, check } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
   /** The Session this sheet made: a later tap attaches to it and sends no second write. */
   const [made, setMade] = useState<string | null>(null);
   // The name of a create that got no answer. tmux has no Request id, so a
   // "duplicate session" for this name can be the Session of that create.
-  const unanswered = useRef<string | null>(null);
+  const [unanswered] = useState<{ name: string | null }>(() => ({ name: null }));
 
   const name = useNativeState('');
   const [nameError, setNameError] = useState<string | undefined>();
@@ -77,7 +80,7 @@ export default function SessionFormScreen() {
           await new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).createSession(wanted);
         } catch (caught) {
           if (!(caught instanceof TmuxError)) throw caught;
-          if (unanswered.current === wanted && isDuplicateSession(caught)) {
+          if (unanswered.name === wanted && isDuplicateSession(caught)) {
             setMade(wanted);
             refuse('The Host has a Session with this name. It can be the one that you made. Retry Attach opens it.');
           }
@@ -85,7 +88,7 @@ export default function SessionFormScreen() {
           refuse(aboutName ?? caught.message, aboutName ? { name: aboutName } : undefined);
         }
       }).catch((caught: unknown) => {
-        if (caught instanceof WriteOutcomeUnknown) unanswered.current = wanted;
+        if (caught instanceof WriteOutcomeUnknown) unanswered.name = wanted;
         throw caught;
       });
       return attach(wanted, step);
@@ -102,6 +105,17 @@ export default function SessionFormScreen() {
     }).then(opened);
   };
 
+  const notices = noticesOf(
+    hostWriteNotice('session-write', hostWrite, {
+      sending: `Creating ${name.value.trim()}`,
+      attaching: `Opening ${name.value.trim()}`,
+      mayHaveHappened: 'The Session may exist.',
+      onRetry: create,
+      retryLabel: made ? 'Retry Attach' : 'Retry',
+      onCheck: checkMade,
+    }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'New Session', gestureEnabled: write.kind !== 'running' }} />
@@ -116,47 +130,40 @@ export default function SessionFormScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Creating ${name.value.trim()}`, attaching: `Opening ${name.value.trim()}`,
-              mayHaveHappened: 'The Session may exist.' }}
-            palette={palette}
-            onRetry={create}
-            retryLabel={made ? 'Retry Attach' : 'Retry'}
-            onCheck={checkMade}
-          />
-          <Section
-            header={<Header palette={palette}>Name</Header>}
-            footer={
-              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
-                The Session keeps this name on the Host, and every other tmux client
-                sees it.
-              </Text>
-            }
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              text={name}
-              placeholder="notes"
-              modifiers={[
-                font({ design: 'monospaced' }),
-                textInputAutocapitalization('never'),
-                autocorrectionDisabled(),
-                accessibilityLabel('Session name'),
-                disabled(locked || made !== null),
-              ]}
-            />
-            <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
-          </Section>
-        </Form>
-      </Host>
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<Header palette={palette}>Name</Header>}
+              footer={
+                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                  The Session keeps this name on the Host, and every other tmux client
+                  sees it.
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={name}
+                placeholder="notes"
+                modifiers={[
+                  font({ design: 'monospaced' }),
+                  textInputAutocapitalization('never'),
+                  autocorrectionDisabled(),
+                  accessibilityLabel('Session name'),
+                  disabled(locked || made !== null),
+                ]}
+              />
+              <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
+            </Section>
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

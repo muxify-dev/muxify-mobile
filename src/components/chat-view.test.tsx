@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
-import type { Entry } from '@/chat/conversation';
+import type { ConversationEntries, Entry } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
+import { systemClock } from '@/lib/clock';
+import type { TestClock } from '@/lib/test-clock';
 
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { ROWS_PER_FRAME, SCREENFUL } from '@/hooks/use-row-budget';
@@ -17,13 +19,15 @@ import { createComposer, type Composer } from '@/composer/composer';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import type { MessageId } from '@/tmux/input-lane';
 
-import { ChatView } from './chat-view';
+import { ChatView, useChatNotices, type ChatViewProps } from './chat-view';
+import { NoticeLayer } from './notice-layer';
 
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
 const recorded: string[] = [];
 /** The same lines with the tag they were recorded under. */
 const recordedWithTag: string[] = [];
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (tag: string, text: string) => mockRecord(tag, text) }) }));
 const mockRecord = (tag: string, text: string) => { recorded.push(text); recordedWithTag.push(`${tag} ${text}`); };
 jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
@@ -31,6 +35,15 @@ jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(text) }));
 const copied: string[] = [];
 const mockCopy = (text: string) => { copied.push(text); return Promise.resolve(true); };
+jest.mock('@/settings/settings-context', () => ({
+  useSettings: () => ({ palette: jest.requireActual('@/constants/app-theme').AppPalettes.dark, appearance: 'dark' }),
+}));
+// The layers of the screen and of the sheet time their Waits with the Clock, so a test moves it by hand.
+jest.mock('@/lib/clock', () => ({
+  ...jest.requireActual('@/lib/clock'),
+  systemClock: jest.requireActual('@/lib/test-clock').createTestClock(Date.now()),
+}));
+jest.mock('./presence', () => ({ Presence: ({ shown, children }: { shown: boolean; children: unknown }) => (shown ? children : null) }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
@@ -44,12 +57,23 @@ const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): 
   ...emptyConversation, id: 'c1', agent: 'claude', status: 'working', count: entries.length, entries, ...over,
 });
 
+const LEAVE = { label: 'Show Terminal', onPress: () => {} };
+
+/** The Terminal Screen's part: the notices of the Chat View in a layer of the screen's own. */
+function Chat({ onOlder = () => {}, ...props }: Omit<ChatViewProps, 'chat'> & { onOlder?: (id: string, older: ConversationEntries) => void }) {
+  const chat = useChatNotices({ conversation: props.conversation, pending: props.pending, read: props.read, onOlder, onLeave: LEAVE });
+  return (
+    <NoticeLayer notices={chat.notices}>
+      <ChatView {...props} chat={chat} />
+    </NoticeLayer>
+  );
+}
 let renderer: ReactTestRenderer;
-const mount = (state: ConversationState | null, shown = true, statusSince: number | null = Date.now() - 2 * 60_000) => act(async () => {
+const mount = (state: ConversationState | null, shown = true, statusSince: number | null = systemClock.now() - 2 * 60_000) => act(async () => {
   renderer = create(
-    <ChatView
+    <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
-      swipe={swipe} width={400} shown={shown} read={null} onOlder={() => {}} onOpenThread={() => {}}
+      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}}
     />,
   );
 });
@@ -82,12 +106,16 @@ beforeEach(() => {
   recordedWithTag.length = 0;
   copied.length = 0;
 });
-afterEach(() => act(async () => renderer?.unmount()));
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+});
+/** Past the 0.5 s before a Wait shows. */
+const afterHalfSecond = () => act(async () => { (systemClock as TestClock).advance(600); });
 
 describe('the Chat View', () => {
   it('uses the Host clock to display the age of the Status', async () => {
     const clockOffset = -3_600_000;
-    await mount(conversation([], { status: 'done', clockOffset }), true, Date.now() + clockOffset - 40 * 60_000);
+    await mount(conversation([], { status: 'done', clockOffset }), true, systemClock.now() + clockOffset - 40 * 60_000);
     expect(texts()).toContain('Claude Code · done · 40 min ago');
   });
 
@@ -119,12 +147,16 @@ describe('the Chat View', () => {
 
   it('shows a progress line while the head says there are Entries and none came', async () => {
     await mount(conversation([], { count: 40 }));
-    expect(renderer.root.findAll((node) => node.props.testID === 'chat-loading').length).toBeGreaterThan(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait').length).toBeGreaterThan(0);
+    expect(texts()).toContain('Loading the conversation');
   });
 
   it('shows the progress line, and no "Nothing said yet", before the feed of an Agent\'s Pane answers', async () => {
     await mount(null, true, null);
-    expect(renderer.root.findAll((node) => node.props.testID === 'chat-loading').length).toBeGreaterThan(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait').length).toBeGreaterThan(0);
+    expect(texts()).toContain('Loading the conversation');
     expect(texts()).not.toContain('Nothing said yet');
   });
 
@@ -155,9 +187,9 @@ describe('the Chat View', () => {
     const mounted = () => (renderer.root.findByType(FlatList).props.data as { key: string }[]).map((row) => row.key);
     expect(mounted()).toContain('entry 24');
     await act(async () => renderer.update(
-      <ChatView
-        scrollKey="k" conversation={conversation([...forty, entry(40)])} statusSince={Date.now() - 2 * 60_000} palette={palette} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+      <Chat
+        scrollKey="k" conversation={conversation([...forty, entry(40)])} statusSince={systemClock.now() - 2 * 60_000} palette={palette} appearance="dark"
+        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
       />,
     ));
     await frames(2);
@@ -229,9 +261,9 @@ describe('the Chat View', () => {
         entry(7, { role: 'tool_call', tool: 'Edit', call: 'd', text: '{"file_path":"/x/three.ts"}' }),
       ]);
       await act(async () => renderer.update(
-        <ChatView
-          scrollKey="k" conversation={more} statusSince={Date.now()} palette={palette} appearance="dark"
-          swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+        <Chat
+          scrollKey="k" conversation={more} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
         />,
       ));
       await frames(12);
@@ -265,14 +297,15 @@ describe('the Chat View reads from the Host', () => {
    * held state, as the feed's `addOlder` does, and a `head` reset gives it a
    * new conversation.
    */
-  let reset: React.Dispatch<React.SetStateAction<ConversationState>>;
+  const screen: { reset: React.Dispatch<React.SetStateAction<ConversationState>> } = { reset: () => {} };
+  const reset: typeof screen.reset = (next) => screen.reset(next);
   let opened: unknown[];
   function Screen({ start, fake }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer> }) {
     const [state, setState] = useState(start);
-    reset = setState;
+    useEffect(() => { screen.reset = setState; }, [setState]);
     return (
-      <ChatView
-        scrollKey="k" conversation={state} statusSince={Date.now()} palette={palette} appearance="dark"
+      <Chat
+        scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
         swipe={null} width={400} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
         onOpenThread={(thread) => opened.push(thread)}
@@ -297,12 +330,14 @@ describe('the Chat View reads from the Host', () => {
     fake.on.conversation_entries = () => page.promise;
     await reachTop();
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
-    expect(byTestID('chat-older')).toHaveLength(1);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait')).toHaveLength(1);
     expect(texts()).toContain('Loading earlier messages…');
     const started = new Date(2026, 11, 3, 18, 26, 28).toISOString();
     const ended = new Date(2026, 11, 3, 18, 27).toISOString();
     await act(async () => page.resolve({ ...wire(590, 789), turns: [{ turn: 1, started, ended, end: 'done', duration_ms: 32_000 }] }));
-    expect(byTestID('chat-older')).toHaveLength(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait')).toHaveLength(0);
     await reachTop();
     await frames(12);
     expect(texts()).toContain('entry 789');
@@ -376,18 +411,24 @@ describe('the Chat View reads from the Host', () => {
     await act(async () => page.resolve(wire(590, 789, () => SENTINEL)));
     await frames(12);
     expect(texts()).not.toContain(SENTINEL);
-    expect(byTestID('chat-older')).toHaveLength(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait')).toHaveLength(0);
   });
 
   it('says why a page failed and asks again from Try again', async () => {
     const fake = await mountScreen(newest(790));
     fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such conversation'); };
     await reachTop();
-    expect(byTestID('chat-older')).toHaveLength(1);
+    // The rows held still work, so it is an Event and the chat stays usable under it.
+    expect(byTestID('notice-event')).toHaveLength(1);
+    expect(byTestID('notice-blocker')).toHaveLength(0);
+    expect(byTestID('notice-dimmed')).toHaveLength(0);
+    expect(texts()).toContain('entry 799');
     fake.on.conversation_entries = () => wire(590, 789);
     await press('Try again');
     expect(fake.requests).toHaveLength(2);
-    expect(byTestID('chat-older')).toHaveLength(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-event')).toHaveLength(0);
   });
 
   it('asks for nothing when the first Entry held is Entry 0', async () => {
@@ -408,9 +449,11 @@ describe('the Chat View reads from the Host', () => {
     await press('Show all · 391 KB');
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', index: 1, whole: true } }]);
     expect(byTestID('whole-entry-sheet')).toHaveLength(1);
-    expect(byTestID('whole-entry-read')).toHaveLength(1);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait')).toHaveLength(1);
     await act(async () => whole.resolve({ entries: [{ ...entry(1), text: `${SENTINEL} whole text` }] }));
-    expect(byTestID('whole-entry-read')).toHaveLength(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-wait')).toHaveLength(0);
     expect(sheetText()).toBe(`${SENTINEL} whole text`);
     await press('Copy');
     expect(copied).toEqual([`${SENTINEL} whole text`]);
@@ -463,12 +506,15 @@ describe('the Chat View reads from the Host', () => {
   it("shows the reason in place of the chat while the Agent's Chat Adapter cannot run, and the chat again once it runs", async () => {
     const held = conversation([entry(0, { role: 'user', text: 'what is on today?' })], { agent: 'membr', id: 'm-1' });
     await mountScreen({ ...held, adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true } });
-    expect(texts()).toContain('The Adapter exited with status 1: boom\nRestarting…');
-    expect(texts()).not.toContain('what is on today?');
-    expect(renderer.root.findAllByType(FlatList)).toHaveLength(0);
+    expect(texts()).toEqual(expect.arrayContaining(['The Adapter exited with status 1: boom', 'Restarting…']));
+    expect(byTestID('notice-blocker').length).toBeGreaterThan(0);
+    // The chat needs the Adapter, so the Blocker locks it.
+    expect(byTestID('notice-dimmed')).toHaveLength(1);
     await act(async () => { reset(held); });
     await frames(12);
-    expect(byTestID('chat-adapter-failure')).toHaveLength(0);
+    await afterHalfSecond();
+    expect(byTestID('notice-blocker')).toHaveLength(0);
+    expect(byTestID('notice-dimmed')).toHaveLength(0);
     expect(texts()).toContain('what is on today?');
   });
 });
@@ -488,9 +534,9 @@ describe('the sub-agents that work', () => {
     opened = [];
     await act(async () => {
       renderer = create(
-        <ChatView
-          scrollKey="k" conversation={state} statusSince={Date.now()} palette={palette} appearance="dark"
-          swipe={null} width={400} shown read={null} onOlder={() => {}} onOpenThread={(t) => opened.push(t)}
+        <Chat
+          scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          swipe={null} width={400} shown read={null} onOpenThread={(t) => opened.push(t)}
         />,
       );
     });
@@ -546,9 +592,9 @@ describe("the Chat View's Pending Messages", () => {
   function Screen({ composer, state }: { composer: Composer; state: ConversationState }) {
     const pending = usePendingMessages(composer, '%1', state);
     return (
-      <ChatView
+      <Chat
         scrollKey="pending" conversation={state} pending={pending} statusSince={null} palette={palette} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}}
+        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
       />
     );
   }

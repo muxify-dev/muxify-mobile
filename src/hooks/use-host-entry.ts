@@ -5,6 +5,7 @@ import { ActionSheetIOS, Alert } from 'react-native';
 import { actionLabel } from '@/domain/cover';
 import type { BoardSessionRow } from '@/domain/host-screen';
 import { ended, IDLE, reached, send, type HostWrite } from '@/domain/host-write';
+import { systemClock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host, PlaceTab } from '@/storage/records';
@@ -223,22 +224,23 @@ interface WakeEnd {
  * rather than through a runner.
  */
 async function wakeOnce(hostId: string, wake: (host: Host, sending: () => void) => Promise<TopicWrite | BoardSessionWake>): Promise<WakeEnd> {
-  let write = send(IDLE, 0)!;
+  const now = () => systemClock.now();
+  let write = send(IDLE, now())!;
   try {
     const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
-    if (!host) return { end: ended(write, { kind: 'refused', reason: 'This Host is no longer saved.' }), session: null };
+    if (!host) return { end: ended(write, { kind: 'refused', reason: 'This Host is no longer saved.' }, now()), session: null };
     const result = await wake(host, () => { write = reached(write, 'sending'); });
     switch (result.kind) {
       case 'changed':
-        return { end: ended(write, { kind: 'done' }), session: null };
+        return { end: ended(write, { kind: 'done' }, now()), session: null };
       case 'woke':
-        return { end: ended(write, { kind: 'done' }), session: result.session };
+        return { end: ended(write, { kind: 'done' }, now()), session: result.session };
       case 'failed':
-        return { end: ended(write, { kind: 'refused', reason: result.error }), session: null };
+        return { end: ended(write, { kind: 'refused', reason: result.error }, now()), session: null };
       case 'unknown':
-        return { end: ended(write, { kind: 'unknown', reason: result.message }), session: null };
+        return { end: ended(write, { kind: 'unknown', reason: result.message }, now()), session: null };
     }
   } catch (error) {
-    return { end: ended(write, endOfThrow(error)), session: null };
+    return { end: ended(write, endOfThrow(error), now()), session: null };
   }
 }

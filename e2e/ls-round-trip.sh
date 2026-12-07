@@ -78,6 +78,8 @@ agent-device wait absent 'id="connection-screen"' 5000 >/dev/null 2>&1 \
   || fail "the Connection Screen still covers the Pane"
 agent-device wait absent 'id="cover-dimmed"' 5000 >/dev/null 2>&1 \
   || fail "the Pane is still dimmed"
+agent-device wait absent 'id="notice-dimmed"' 5000 >/dev/null 2>&1 \
+  || fail "the Pane is still dimmed by a Screen Notice"
 
 echo "3/6  raising the keyboard from the Key Row"
 KB=$(agent-device snapshot -i 2>/dev/null | grep -E '^@e[0-9]+ \[button\] "Keyboard"' | head -1 | awk '{print $1}')

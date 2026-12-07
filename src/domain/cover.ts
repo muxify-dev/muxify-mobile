@@ -2,6 +2,7 @@ import type { ConnectStep } from '@/tmux/attach';
 import type { DisconnectKind, DisconnectReason } from '@/tmux/disconnect-reason';
 
 import { RECONNECT_STEPS, type Lookup, type ReconnectStep } from './reconnect';
+import type { NoticeAction, OneTo3, ScreenNotice } from './screen-notice';
 import type { Typing } from './typing';
 
 /** Why the Terminal Screen cannot go on: a Connection's ending, or one of two facts about the Host. */
@@ -22,6 +23,9 @@ export type CoverAction =
   | 'go-to-host'
   | 'go-to-hosts';
 
+/** One to three buttons: a Blocker has at least the fix, and a Banner has room for three. */
+export type CoverActions = OneTo3<CoverAction>;
+
 /**
  * The buttons for a Stop, in the order they show, the first one prominent.
  *
@@ -30,7 +34,7 @@ export type CoverAction =
  * the user can see the network come back, and the app cannot. Edit Host shows
  * where the Host record could be the cause.
  */
-export function actionsFor(stop: Stop): readonly CoverAction[] {
+export function actionsFor(stop: Stop): CoverActions {
   switch (stop) {
     case 'transport-lost':
       return ['reconnect', 'go-to-host'];
@@ -77,7 +81,7 @@ export interface Failure {
   stop: Stop;
   title: string;
   reason: string | null;
-  actions: readonly CoverAction[];
+  actions: CoverActions;
 }
 
 /** The Session and Host a Cover talks about. */
@@ -92,19 +96,14 @@ export interface StepMark {
   state: 'done' | 'at' | 'failed' | 'waiting';
 }
 
-/** What a Pane must not be painted under: a short wait or a failure. */
-export type Notice =
-  | { kind: 'none' }
-  | { kind: 'banner'; label: string }
-  | { kind: 'card'; failure: Failure };
-
 /**
  * What the Terminal Screen draws over the Window while Typing is not open. See
  * CONTEXT.md.
  *
  * `connection-screen` covers everything: nothing has been painted to keep.
- * `content` keeps the last content, dimmed, and takes every touch, with a
- * Banner for a wait or a card for a failure.
+ * `content` keeps the last content. It says what it waits for, or why it
+ * stopped, in `says`; `none` is a Session switch, which the Title Sheet says.
+ * `coverNotice` turns a wait into a Wait and a failure into a Blocker.
  */
 export type Cover =
   | { kind: 'none' }
@@ -115,7 +114,12 @@ export type Cover =
       failure: Failure | null;
       actions: readonly CoverAction[];
     }
-  | { kind: 'content'; notice: Notice };
+  | { kind: 'content'; says: ContentSays };
+
+export type ContentSays =
+  | { kind: 'none' }
+  | { kind: 'wait'; label: string }
+  | { kind: 'failure'; failure: Failure };
 
 export interface CoverFacts {
   /** Why the screen could not ask for an Attach at all, or null. */
@@ -133,15 +137,14 @@ export const ATTACH_STEPS: readonly ReconnectStep[] = RECONNECT_STEPS.filter(
 );
 
 const NONE: Cover = { kind: 'none' };
-const DIMMED: Cover = { kind: 'content', notice: { kind: 'none' } };
+const SWITCHING: Cover = { kind: 'content', says: { kind: 'none' } };
 
 /**
  * The one Cover for every combination of the facts.
  *
  * No content painted yet: the Connection Screen, with the step list and the
- * failure if there is one. Content painted: that content dimmed, with a Banner
- * while it waits and a card when it has stopped. A Session switch dims and
- * says nothing: the Title Sheet is over it and shows the switch.
+ * failure if there is one. Content painted: that content, with a wait while it
+ * waits and a failure when it has stopped. A Session switch says nothing: the Title Sheet is over it and shows the switch.
  */
 export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
   if (missing !== null) {
@@ -164,7 +167,7 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
     case 'open':
       return paintedOnce ? NONE : screen(title('Connecting'), marks(steps, at, false), null);
     case 'waiting': {
-      if (typing.for === 'switching') return DIMMED;
+      if (typing.for === 'switching') return SWITCHING;
       if (typing.for === 'host-key') {
         const failure = failureOf(
           'key-changed',
@@ -175,7 +178,7 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
       }
       const label = WAIT_LABELS[typing.for];
       return paintedOnce
-        ? { kind: 'content', notice: { kind: 'banner', label } }
+        ? { kind: 'content', says: { kind: 'wait', label } }
         : screen(title(label), marks(steps, at, false), null);
     }
     case 'stopped': {
@@ -196,7 +199,7 @@ function screen(title: string, steps: readonly StepMark[], failure: Failure | nu
 }
 
 function card(failure: Failure): Cover {
-  return { kind: 'content', notice: { kind: 'card', failure } };
+  return { kind: 'content', says: { kind: 'failure', failure } };
 }
 
 function marks(steps: readonly ReconnectStep[], at: ReconnectStep, failed: boolean): StepMark[] {
@@ -256,5 +259,57 @@ function lookupFailure(lookup: Extract<Lookup, { kind: 'failed' }>, { hostName, 
       return lookup.reason === null
         ? failureOf('session-ended', `${session} is no longer on ${hostName}`, null)
         : failureOf('unknown', `Could not look for ${session} on ${hostName}`, lookup.reason);
+  }
+}
+
+/**
+ * The Cover over painted content as a candidate notice: a wait is a Wait, a
+ * failure is a Blocker with the actions of its Stop. A Session switch, or the
+ * Connection Screen, gives nothing: the Title Sheet or the screen itself says it.
+ */
+export function coverNotice({
+  key,
+  cover,
+  onAction,
+}: {
+  key: string;
+  cover: Cover;
+  onAction: (action: CoverAction) => void;
+}): ScreenNotice | null {
+  if (cover.kind !== 'content') return null;
+  const { says } = cover;
+  switch (says.kind) {
+    case 'none':
+      return null;
+    case 'wait':
+      return { kind: 'wait', key, title: says.label };
+    case 'failure': {
+      const { failure } = says;
+      return {
+        kind: 'blocker',
+        key,
+        title: failure.title,
+        ...(failure.reason === null ? {} : { reason: failure.reason }),
+        actions: mapActions(failure.actions, (id, index): NoticeAction => ({
+          id,
+          label: actionLabel(id),
+          onPress: () => onAction(id),
+          prominent: index === 0 ? undefined : false,
+          testID: id,
+        })),
+      };
+    }
+  }
+}
+
+/** The same actions as a Banner's, one for one. */
+function mapActions(actions: CoverActions, to: (action: CoverAction, index: number) => NoticeAction): OneTo3<NoticeAction> {
+  switch (actions.length) {
+    case 1:
+      return [to(actions[0], 0)];
+    case 2:
+      return [to(actions[0], 0), to(actions[1], 1)];
+    case 3:
+      return [to(actions[0], 0), to(actions[1], 1), to(actions[2], 2)];
   }
 }

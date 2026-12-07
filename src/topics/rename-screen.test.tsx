@@ -3,12 +3,14 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 
 import RenameScreen, { type RenameParams } from '@/app/rename';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
 import { toolbarButton } from '@/test-support/toolbar';
 
 let mockServer = fakeHostServer();
 let mockParams: RenameParams = { hostId: 'host', kind: 'session', id: '$1', name: 'api' };
 const mockBack = jest.fn();
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => mockParams,
@@ -32,7 +34,7 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: m
 let renderer: ReactTestRenderer;
 const save = () => toolbarButton(renderer, 'Save');
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label)!;
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 const field = () => renderer.root.findByType(TextField);
 
 beforeEach(() => {

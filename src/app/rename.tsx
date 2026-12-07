@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -18,7 +18,9 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
@@ -39,7 +41,8 @@ export default function RenameScreen() {
   const router = useRouter();
   const { hostId, kind, id, name: was } = useLocalSearchParams<RenameParams>();
   const { appearance, palette } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, send, check } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
   const what = kind === 'window' ? 'Window' : 'Session';
 
@@ -86,6 +89,13 @@ export default function RenameScreen() {
     }).then(finished);
   };
 
+  const notices = noticesOf(hostWriteNotice('rename-write', hostWrite, {
+    sending: `Renaming ${was}`,
+    mayHaveHappened: `The ${what} may have its new name.`,
+    onRetry: save,
+    onCheck: checkRenamed,
+  }));
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: `Rename ${what}`, gestureEnabled: write.kind !== 'running' }} />
@@ -100,45 +110,40 @@ export default function RenameScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Renaming ${was}`, mayHaveHappened: `The ${what} may have its new name.` }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkRenamed}
-          />
-          <Section
-            header={<SectionHeader palette={palette}>Name</SectionHeader>}
-            footer={
-              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
-                {kind === 'window'
-                  ? 'Every tmux client on the Host sees the new name.'
-                  : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
-              </Text>
-            }
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              text={name}
-              modifiers={[
-                font({ design: 'monospaced' }),
-                textInputAutocapitalization('never'),
-                autocorrectionDisabled(),
-                accessibilityLabel(`${what} name`),
-                disabled(locked),
-              ]}
-            />
-            <FieldError error={nameError} palette={palette} />
-          </Section>
-        </Form>
-      </Host>
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<SectionHeader palette={palette}>Name</SectionHeader>}
+              footer={
+                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                  {kind === 'window'
+                    ? 'Every tmux client on the Host sees the new name.'
+                    : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={name}
+                modifiers={[
+                  font({ design: 'monospaced' }),
+                  textInputAutocapitalization('never'),
+                  autocorrectionDisabled(),
+                  accessibilityLabel(`${what} name`),
+                  disabled(locked),
+                ]}
+              />
+              <FieldError error={nameError} palette={palette} />
+            </Section>
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

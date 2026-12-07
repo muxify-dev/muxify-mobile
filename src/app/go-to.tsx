@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter }
 import { useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Form, Host, Section, TextField, useNativeState, type TextFieldRef } from '@expo/ui/swift-ui';
+import { Host, Section, TextField, useNativeState, type TextFieldRef } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -17,7 +17,10 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { GoToRows } from '@/components/go-to-rows';
+import { noticesOf } from '@/domain/screen-notice';
+import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
+import { NoticeForm } from '@/components/notice-form';
+import { NoticeLayer } from '@/components/notice-layer';
 import { useGoTo } from '@/hooks/use-go-to';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useHostRecords } from '@/hooks/use-host-records';
@@ -73,6 +76,9 @@ export default function GoToScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one open for each focus; `go.open` changes with every render.
   useFocusEffect(useCallback(() => go.open('all'), []));
 
+  const goNotices = useGoToNotices(go, { hostProblemShown: false });
+  const notices = noticesOf(goNotices.write, goNotices.read);
+
   const cancel = useCallback(() => router.back(), [router]);
   useScreenKeyboardShortcuts({ ...go.keys, 'list-close': cancel });
 
@@ -85,33 +91,35 @@ export default function GoToScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              ref={input}
-              text={text}
-              autoFocus
-              placeholder="Go to"
-              onTextChange={go.change}
-              modifiers={[
-                accessibilityLabel('Go to field'),
-                textInputAutocapitalization('never'),
-                autocorrectionDisabled(),
-                submitLabel('go'),
-                onSubmit(go.submit),
-              ]}
-            />
-          </Section>
-          <GoToRows go={go} palette={palette} appearance={appearance} hostProblemShown={false} />
-        </Form>
-      </Host>
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                ref={input}
+                text={text}
+                autoFocus
+                placeholder="Go to"
+                onTextChange={go.change}
+                modifiers={[
+                  accessibilityLabel('Go to field'),
+                  textInputAutocapitalization('never'),
+                  autocorrectionDisabled(),
+                  submitLabel('go'),
+                  onSubmit(go.submit),
+                ]}
+              />
+            </Section>
+            <GoToRows go={go} palette={palette} appearance={appearance} />
+          </NoticeForm>
+        </Host>
+      </NoticeLayer>
     </View>
   );
 }

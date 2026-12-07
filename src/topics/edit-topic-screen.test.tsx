@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 
 import TopicEditScreen from '@/app/topic-edit';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { toolbarButton } from '@/test-support/toolbar';
 
@@ -11,6 +12,7 @@ const mockLoad = jest.fn();
 const mockChange = jest.fn();
 let mockServer = fakeHostServer();
 const mockBack = jest.fn();
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic',
@@ -36,7 +38,7 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({
 let renderer: ReactTestRenderer;
 const save = () => toolbarButton(renderer, 'Save');
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label)!;
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 const fields = () => renderer.root.findAllByType(TextField);
 
 beforeEach(() => {
@@ -49,7 +51,10 @@ beforeEach(() => {
   mockChange.mockResolvedValue({ changed: { topic_id: 'topic' } });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  jest.useRealTimers();
+});
 
 async function mount() {
   await act(async () => { renderer = create(<TopicEditScreen />); });
@@ -105,7 +110,9 @@ it('sends each changed field as its own write, and reads nothing after the Save'
 
 it('shows the form at once, and saves the title while the Tags are on their way', async () => {
   mockServer.server.subscribe = () => Object.assign(new Promise<unknown>(() => {}), { cancel: () => {} });
+  jest.useFakeTimers();
   await mount();
+  await act(async () => { jest.advanceTimersByTime(500); });
   expect(fields()).toHaveLength(2);
   expect(texts()).toContain('Reading Tags…');
 
@@ -116,12 +123,14 @@ it('shows the form at once, and saves the title while the Tags are on their way'
 
 it('says why the Tags could not be read, and reads them again on Try again', async () => {
   delete mockServer.pushes.snapshot;
+  jest.useFakeTimers();
   await mount();
   expect(texts()).toContain('no push of snapshot in this test');
   expect(fields()).toHaveLength(2);
 
   mockServer.pushes.snapshot = snapshotPush();
   await act(async () => { button('Try again').props.onPress(); });
+  await act(async () => { jest.advanceTimersByTime(500); });
   expect(texts()).not.toContain('no push of snapshot in this test');
   expect(texts()).not.toContain('Reading Tags…');
 });

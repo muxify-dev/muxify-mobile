@@ -11,8 +11,11 @@
 #      row, and "Trying again…" with the reason while it runs: Jest proves
 #      them, in src/components/host-screen-live.test.tsx.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
-#      shows the Cover card. The Title Sheet then has at most one Try again,
-#      and no screen shows Retry.
+#      shows the Cover Blocker. The Title Sheet then has its own Blocker with
+#      exactly one Try again, and no screen shows Retry.
+#
+#   3  Host Screen under the Host Problem: with the sshd stopped and Session 0
+#      held, the rows are dimmed, and a tap on one opens nothing.
 #
 #   bash e2e/host-problem.sh
 
@@ -57,7 +60,7 @@ start_sshd() {
     || fail "the sandbox sshd does not answer on $port"
 }
 
-echo "1/2  Host Screen with Dev Host unreachable"
+echo "1/3  Host Screen with Dev Host unreachable"
 stop_sshd
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
@@ -76,28 +79,41 @@ ad wait 'label="Session 0"' 20000 >/dev/null 2>&1 || fail "Try again did not bri
 ad is absent 'label="Try again"' >/dev/null 2>&1 || fail "Try again stayed after the Host answered"
 echo "ok: Try again reads the Host again and shows Session 0"
 
-echo "2/2  Terminal Screen and Title Sheet after the link drops"
+echo "2/3  Terminal Screen and Title Sheet after the link drops"
 ad press 'label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
-ad wait 'id="cover-card"' 30000 >/dev/null 2>&1 || fail "no Cover card after the link dropped"
-# absence: a Retry button that comes after the Cover card
+ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "no Cover Blocker after the link dropped"
+# Give a late Retry button time to show.
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'
 [ "$(count Retry "$(grep '\[button\]' <<<"$snap")")" = 0 ] || fail "the Terminal Screen has a Retry button"
-echo "ok: the Cover card shows, no Retry"
+echo "ok: the Cover Blocker shows, no Retry"
 
 ad press 'id="header-title"' >/dev/null 2>&1
 ad wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
-# absence: a second Try again, or a Retry, that comes after the sheet opens
+# The sheet draws its own Blocker: wait for it, then look for a second Try again or a Retry that comes late
+ad wait 'label="Try again"' 15000 >/dev/null 2>&1 || fail "the Title Sheet never showed its own Try again"
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'
 on_screen=$(grep '\[button\]' <<<"$snap")
-[ "$(count 'Try again' "$on_screen")" -le 1 ] || fail "the Title Sheet has $(count 'Try again' "$on_screen") Try again buttons"
+[ "$(count 'Try again' "$on_screen")" = 1 ] || fail "the Title Sheet has $(count 'Try again' "$on_screen") Try again buttons"
 [ "$(count Retry "$on_screen")" = 0 ] || fail "the Title Sheet has a Retry button"
-echo "ok: the Title Sheet has at most one Try again, no Retry"
+echo "ok: the Title Sheet has exactly one Try again, no Retry"
+
+echo "3/3  Host Screen under the Host Problem: a dimmed row takes no tap"
+ad press 'label="Close Choose"' >/dev/null 2>&1
+ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
+ad press 'label="Back"' >/dev/null 2>&1
+ad wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen never came back"
+ad wait 'id="notice-dimmed"' 30000 >/dev/null 2>&1 || fail "the rows are not dimmed under the Host Problem"
+ad press 'label="Session 0"' >/dev/null 2>&1
+ad wait 3000 >/dev/null 2>&1
+ad is absent 'id="pane-command"' >/dev/null 2>&1 || fail "a tap on a dimmed row opened the Session"
+ad is exists 'label="Host Options"' >/dev/null 2>&1 || fail "the Host Screen is gone after a tap on a dimmed row"
+echo "ok: a tap on a dimmed row opens nothing"
 
 ad close >/dev/null 2>&1
 echo "PASS: one Host Problem, one Try again on each screen"

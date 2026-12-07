@@ -1,41 +1,46 @@
 import type { Appearance } from '@/constants/app-theme';
 import { GoToList } from '@/components/go-to-list';
 import { HostGoToList } from '@/components/host-go-to-list';
-import { HostReadRow } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
 import { MoreRows } from '@/components/more-rows';
+import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
 import { limitRows } from '@/hooks/use-row-budget';
 import { cardKey } from '@/topics/board-card';
 import type { ColorAppearance } from '@/topics/tag-color';
 
 /**
- * The rows of one Go to, as Sections of the Form around them: the Host Write
- * of a pick that makes a Session, the read's own line, the Host's rows and the
- * phone's own rows. The Host Screen shows them in place of its tab, and the
- * Go to sheet shows them under its field.
+ * The Screen Notices of a Go to: its pick's Host Write and its list's Host
+ * Read. The list needs its read, so a failed read is a Blocker. With
+ * `hostProblemShown`, a read that met the Host Problem says nothing.
  */
-export function GoToRows({ go, palette, appearance, hostProblemShown }: {
+export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShown: boolean }): { write: ScreenNotice | null; read: ScreenNotice | null } {
+  const { read, pick } = go;
+  return {
+    write: hostWriteNotice('go-to-write', pick, {
+      sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
+      attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
+      mayHaveHappened: 'The Session may exist.',
+      onRetry: pick.retry,
+      onCheck: pick.check,
+    }),
+    read: hostReadNotice({
+      key: 'go-to-read',
+      // The first read, before the Topics come, has no ask of its own.
+      read: { isPending: read.isPending || go.waits, error: read.error, retry: read.retry },
+      doing: go.ranked ? 'Reading Go to' : 'Reading folders',
+      failure: 'blocker',
+      hostProblemShown,
+    }),
+  };
+}
+
+/** The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`. */
+export function GoToRows({ go, palette, appearance }: {
   go: GoTo; palette: Appearance; appearance: ColorAppearance;
-  /** The screen shows the Host Problem in its own place, with its own Try again. */
-  hostProblemShown: boolean;
 }) {
-  const { rows, read, hostEntry, pick, budget } = go;
+  const { rows, read, hostEntry, budget } = go;
   return (
     <>
-      <HostWriteRow
-        write={pick.write}
-        words={{
-          host: pick.hostName,
-          sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
-          attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
-          mayHaveHappened: 'The Session may exist.',
-        }}
-        palette={palette}
-        onRetry={pick.retry}
-        onCheck={pick.check}
-      />
-      <HostReadRow read={go.waits ? { ...read, isPending: true } : read} doing={go.ranked ? 'Reading Go to' : 'Reading folders'} palette={palette} hostProblemShown={hostProblemShown} />
       <HostGoToList sections={limitRows(rows.ranked, budget.budget)} tags={go.tags}
         appearance={appearance} palette={palette} locked={go.locked} onPick={go.pickRow} highlighted={rows.onShow}
         opening={(row) => {
