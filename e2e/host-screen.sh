@@ -1,5 +1,6 @@
 # back_to_host for a suite that pushes the Terminal Screen or the Web View over
-# the Host Screen. Sourced after e2e/wait.sh; the suite sets fail.
+# the Host Screen, and open_go_to for a suite that opens Go to. Sourced after
+# e2e/wait.sh; the suite sets fail.
 #
 # The Host Screen stays in the tree under a screen pushed over it, until the
 # push ends or for as long as the Terminal Screen is up. So "Host Options" in
@@ -27,4 +28,27 @@ back_to_host() {
     fi
   done
   fail "Back did not reach the Host Screen"
+}
+
+# The Go to field is a search field at all times, so only its keys show that a
+# tap took. The simulator's AX snapshot marks the field [focused]. The XCTest
+# snapshot, which agent-device uses when the AX snapshot is off, does not mark
+# an empty field, so there the Go to list with the software keyboard's space
+# key counts too: the sandbox keeps the software keyboard on the screen.
+go_to_has_keys() {
+  local tree
+  tree=$(agent-device snapshot -i 2>/dev/null) || return 1
+  grep -q 'search.*\[focused\]' <<<"$tree" && return 0
+  grep -q '"go-to-list"' <<<"$tree" && grep -q '\[key\] "space"' <<<"$tree"
+}
+
+# A tap on Go to gives it the keys. A tap during a push or a pop can be lost,
+# so the screen stands still first, and a lost tap is tapped again.
+open_go_to() {  # $1 = when, for the failure message
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  for _ in 1 2 3; do
+    agent-device press 'label="Go to"' >/dev/null 2>&1
+    wait_until 3 "Go to to have the keys" go_to_has_keys 2>/dev/null && return 0
+  done
+  fail "a tap on Go to did not give it the keys${1:+ ($1)}"
 }

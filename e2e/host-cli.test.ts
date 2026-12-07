@@ -54,6 +54,8 @@ import { createMuxifyPath } from '@/topics/muxify-path';
 import { shellQuote } from '@/tmux/commands';
 import type { TmuxExecResult } from '@/tmux/transport';
 
+import { checkHostCli } from './lib/host-server-sandbox';
+
 const ASSETS = process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '../../muxify-shell/build/host-cli');
 const ARCHS = ['arm64', 'amd64'] as const;
 /** This run's machines are named `muxify-mobile-e2e-<run>-<arch>`. */
@@ -141,6 +143,7 @@ async function listening(port: number, deadline: number): Promise<void> {
  * fails: it cannot fetch the version.
  */
 function servedBuilds(): { root: string; oldLine: string; newLine: string } {
+  checkHostCli(ASSETS);
   const newLine = readFileSync(join(ASSETS, 'version'), 'utf8').trim();
   const [, sha, time] = newLine.split(' ');
   const oldLine = `muxify ${sha} ${Number(time) - 86_400}`;
@@ -380,7 +383,7 @@ function frames(text: string): Record<string, unknown>[] {
 
       const state = await until(server, ['live', 'sessions-only']);
       console.log(`${arch} Host Server: ${logged.join('; ')}`);
-      expect(state).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true, conversation: true });
+      expect(state).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true, conversation: true, topicWindows: true });
       expect(channels).toHaveLength(1);
       expect(channels[0]!.command).toBe(`${shellQuote(`${home}/.local/bin/muxify`)} server`);
       const hello = helloOn(channels[0]!);
@@ -401,7 +404,7 @@ function frames(text: string): Record<string, unknown>[] {
     const logged: string[] = [];
     const server = link(home, logged);
     try {
-      expect(await until(server, ['live', 'sessions-only'])).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true, conversation: true });
+      expect(await until(server, ['live', 'sessions-only'])).toEqual({ kind: 'live', build: oldLine, protocol: 2, goTo: true, conversation: true, topicWindows: true });
       expect(channels).toHaveLength(before + 1);
       const first = channels[before]!;
 
@@ -419,7 +422,7 @@ function frames(text: string): Record<string, unknown>[] {
         });
       });
       console.log(`${arch} Host Server: ${logged.join('; ')}`);
-      expect(restarted).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true, conversation: true });
+      expect(restarted).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true, conversation: true, topicWindows: true });
       expect(frames(first.sent).some((frame) => frame.kind === 'request' && 'shutdown' in (frame.request as object))).toBe(true);
       await first.closed;
       expect(channels).toHaveLength(before + 2);
@@ -432,7 +435,7 @@ function frames(text: string): Record<string, unknown>[] {
       console.log(`${arch} third install: ${third.line}`);
       expect(third.kind).toBe('current');
       server.installAnswered(third);
-      expect(server.state()).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true, conversation: true });
+      expect(server.state()).toEqual({ kind: 'live', build: newLine, protocol: 2, goTo: true, conversation: true, topicWindows: true });
       expect(channels).toHaveLength(before + 2);
     } finally {
       server.close();

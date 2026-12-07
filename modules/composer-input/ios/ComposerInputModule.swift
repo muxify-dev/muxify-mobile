@@ -193,7 +193,7 @@ internal final class PasteTextView: UITextView {
   }
 }
 
-internal final class ComposerInputView: ExpoView, UITextViewDelegate {
+internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureRecognizerDelegate {
   let input = PasteTextView()
   let onTextChange = EventDispatcher()
   let onImagePaste = EventDispatcher()
@@ -259,6 +259,24 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
   func textViewDidBeginEditing(_ textView: UITextView) { userMovedKeys(true) }
   func textViewDidEndEditing(_ textView: UITextView) { userMovedKeys(false) }
 
+  /// Whether the field had the keys when the tap began.
+  private var hadKeysAtTap = false
+
+  /// A tap on a field that has the keys begins no editing, so it reports nothing. The app can have given the
+  /// keys (a physical keyboard that iOS later shows to be stale), and then takes them back. So that tap too
+  /// tells JS that the user wants the keys, as a tap on the Pane's Surface does.
+  @objc private func tapped(_ tap: UITapGestureRecognizer) {
+    if tap.state == .ended && hadKeysAtTap { userMovedKeys(true) }
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    hadKeysAtTap = input.isFirstResponder
+    return true
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     input.backgroundColor = .clear
@@ -267,6 +285,10 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate {
     input.accessibilityLabel = "Message"
     input.accessibilityIdentifier = "composer-input"
     input.delegate = self
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+    tap.cancelsTouchesInView = false
+    tap.delegate = self
+    input.addGestureRecognizer(tap)
     input.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
     input.imagePaste = { [weak self] provider, type in
       let id = UUID().uuidString

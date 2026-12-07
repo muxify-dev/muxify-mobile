@@ -255,11 +255,11 @@ describe('the Host Server link', () => {
       expect(logged).toEqual(['live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol 2, conversation']);
     });
 
-    it('is live with topicWindows only when the Host’s hello declares `topic-windows`, and the phone declares it', async () => {
+    it('is live with topicWindows on the pinned Topic Windows hello, and only then, and the phone declares it', async () => {
       const declared = setup();
-      await declared.answer(withBoard(line(PHONE, 2)).replace('"capabilities":[', '"capabilities":["topic-windows",'));
+      await declared.answer(`${readFileSync(join(__dirname, '__fixtures__', 'host-server', '13-topic-windows', 'frames.jsonl'), 'utf8').split('\n')[0]}\n`);
       expect(declared.channel().sent[0]).toMatchObject({ hello: { capabilities: expect.arrayContaining(['topic-windows']) } });
-      expect(declared.server.state()).toMatchObject({ kind: 'live', topicWindows: true });
+      expect(declared.server.state()).toEqual({ kind: 'live', build: 'muxify 1a2b3c4 1763100000', protocol: 2, goTo: true, conversation: true, topicWindows: true });
 
       const undeclared = setup();
       await undeclared.answer(withBoard(line(PHONE, 2)));

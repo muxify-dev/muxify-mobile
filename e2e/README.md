@@ -8,13 +8,20 @@ rules as the desktop repo's tests (`docs/testing.md` and
 ## Run them
 
 ```sh
-ios-sim run iphone -- bash e2e/run.sh              # every suite, more than an hour
+ios-sim run iphone -- bash e2e/run.sh              # every iPhone suite, more than an hour
+ios-sim run ipad -- bash e2e/run.sh                # every iPad suite
 ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
 ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
 bash e2e/run.sh --list                             # the suite names
 ```
 
 `e2e/run.sh` runs one suite at a time, because all suites share the simulator.
+
+A suite runs on the iPhone simulator. A suite that proves what shows only on an
+iPad has the line `# e2e device: ipad` in its header, and runs on the iPad
+simulator. `e2e/run.sh` with no names runs the suites of the simulator it gets,
+and does not start a named suite on the other one. The full run on master
+(`scripts/full-run.sh`) runs both.
 Before each suite it closes every agent-device session on the simulator, also
 one that another workspace left (`ios-sim run` gave the simulator to this run),
 dismisses a system alert and stops the app. Each run keeps its evidence in
@@ -23,8 +30,12 @@ screenshot, the accessibility tree and the app's logs.
 
 The Host CLI is the one that `(cd ../muxify-shell && make host-cli)` builds.
 When the desktop repo is somewhere else, set `MUXIFY_HOST_CLI_DIR` to its
-`build/host-cli` folder. The suites that need the Host CLI fail when it is
-missing; they do not skip.
+`build/host-cli` folder. The sandbox does not start, and the Jest suites of a
+real Host Server fail at once, when the build is missing or older than the
+desktop commit in `src/ssh/__fixtures__/host-server.commit`, the protocol that
+the app's tests are written against (`e2e/host_cli.py`). An older Host Server
+fails suites far from the cause: a missing menu item, a Chat View that never
+comes. After a pull of the desktop repo, build the Host CLI again.
 
 The suites run in a random order, and the run prints its seed. A suite that
 fails only after another suite has an order bug, not a flake:

@@ -28,9 +28,16 @@
 # A suite is an e2e/*.sh that runs itself in e2e/sandbox.sh, or an
 # e2e/*.test.ts with no e2e/*.sh of the same name (that one runs it).
 #
+# A suite runs on the iPhone simulator, or on the iPad simulator when its
+# header has the line `# e2e device: ipad`: what it proves shows only on an
+# iPad. A run of every suite runs the suites of the simulator it gets, so a
+# full verify is one run on each (scripts/full-run.sh). A named suite on the
+# other simulator stops the run before it starts.
+#
 # Usage, from the repo, with a booted simulator:
 #
-#   ios-sim run iphone -- bash e2e/run.sh                 # every suite
+#   ios-sim run iphone -- bash e2e/run.sh                 # every iPhone suite
+#   ios-sim run ipad -- bash e2e/run.sh                   # every iPad suite
 #   ios-sim run iphone -- bash e2e/run.sh header go-to    # these suites
 #   ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
 #   bash e2e/run.sh --list
@@ -64,6 +71,11 @@ suites() {
 
 if [ "${1:-}" = --list ]; then suites; exit 0; fi
 
+# The simulator a suite runs on: ipad or iphone.
+suite_device() {
+  grep -qx '# e2e device: ipad' "$HERE/$1.sh" 2>/dev/null && echo ipad || echo iphone
+}
+
 # The suites that did not PASS in the newest run that finished.
 last_failed() {
   local results
@@ -79,6 +91,15 @@ fi
 
 DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
 [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
+# ipad or iphone, from the name of the simulator's device type.
+KIND=$(xcrun simctl list devices --json | python3 -I -c 'import json, sys
+devices = [d for found in json.load(sys.stdin)["devices"].values() for d in found if d["udid"] == sys.argv[1]]
+print("ipad" if devices and "iPad" in devices[0].get("deviceTypeIdentifier", "") else "iphone")' "$DEVICE")
+for suite in "$@"; do
+  [ "$(suite_device "$suite")" = "$KIND" ] && continue
+  echo "run.sh: $suite runs on the $(suite_device "$suite") simulator: ios-sim run $(suite_device "$suite") -- bash e2e/run.sh $suite"
+  exit 2
+done
 # An app built from other native code fails suites far from the cause, so a run
 # on one does not start (e2e/native_build.py).
 python3 -I "$HERE/native_build.py" check "$DEVICE" || exit 2
@@ -100,7 +121,9 @@ SUITE_TIMEOUT=$(( 1500 * MUXIFY_E2E_TIME_SCALE ))
 
 selected=("$@")
 retry=$([ $# -gt 0 ] && echo no || echo yes)
-[ $# -gt 0 ] || while read -r suite; do selected+=("$suite"); done < <(suites)
+[ $# -gt 0 ] || while read -r suite; do
+  [ "$(suite_device "$suite")" = "$KIND" ] && selected+=("$suite")
+done < <(suites)
 # A random order, so a suite that passes only after another one shows. The seed
 # gives the same order again; the speed suites go last (e2e/budget.py).
 SEED=${MUXIFY_E2E_SEED:-$RANDOM}

@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# A full run of master: every e2e suite (e2e/run.sh) and the tailnet live test
-# (pnpm test:tailnet), on the newest origin/master. A failure opens the GitHub
+# A full run of master: every e2e suite (e2e/run.sh), the iPhone suites on the
+# iPhone simulator and the iPad suites on the iPad simulator, and the tailnet
+# live test (pnpm test:tailnet), on the newest origin/master. A failure opens the GitHub
 # issue "Full verify failed on master", or adds a comment to it when it is
 # open. A pass closes it. A branch merges after a partial run of its own
 # suites; this run finds what those runs cannot see: a break between two
@@ -24,11 +25,11 @@
 #   MUXIFY_FULL_RUN_REPO=<checkout> bash "$copy"
 #
 # It needs what a run of e2e/run.sh needs (the verify skill, "Launch"): the
-# Debug app on the iPhone simulator, and the Host CLI. Metro on port 8081 must
+# Debug app on the iPhone and iPad simulators, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
 # When a Metro of another checkout holds the port, it does not run, and exits
 # with 75. After a native change on master, it builds the Debug app again
-# before the suites (e2e/native_build.py, scripts/build-app.sh).
+# on each simulator before its suites (e2e/native_build.py, scripts/build-app.sh).
 #
 #   MUXIFY_FULL_RUN_REPO  the checkout whose origin it runs (default: the one
 #                         that has this script)
@@ -98,26 +99,31 @@ prepare() {
 }
 
 # Opens the issue, or adds a comment to the open one, with what a reader needs
-# to start: the commit, the run and its seed, the failed checks, and the
-# commits since the last full run that passed.
+# to start: the commit, each simulator's run and its seed, the failed checks,
+# and the commits since the last full run that passed. $STATE/devices has a
+# line "<device> <build exit> <run>" for each simulator.
 report_failure() {
-  local commit=$1 run=$2 tailnet=$3 build=$4 body number since
+  local commit=$1 tailnet=$2 body number since
   since=$(cat "$STATE/last-pass" 2>/dev/null)
-  body=$(python3 -I - "$TREE" "$run" "$commit" "$tailnet" "$since" "$build" "$STATE" <<'EOF'
+  body=$(python3 -I - "$TREE" "$commit" "$tailnet" "$since" "$STATE" <<'EOF'
 import json, pathlib, subprocess, sys
-tree, run, commit, tailnet, since, build, state = sys.argv[1:]
-folder = pathlib.Path(tree, 'build/e2e/runs', run)
+tree, commit, tailnet, since, state = sys.argv[1:]
 lines = ['The full run on `%s` failed.' % commit[:12], '']
-if build != '0':
-    lines.append('- FAIL the build of the Debug app (exit %s), so no suite ran: `%s/build.log`' % (build, state))
-else:
+for row in pathlib.Path(state, 'devices').read_text().splitlines():
+    device, build, run = row.split()
+    if build != '0':
+        lines.append('- FAIL the build of the Debug app on the %s (exit %s), so no %s suite ran: `%s/build-%s.log`'
+                     % (device, build, device, state, device))
+        continue
+    folder = pathlib.Path(tree, 'build/e2e/runs', run)
     try:
         rows = json.loads((folder/'results.json').read_text())
         seed = (folder/'seed').read_text().strip() if (folder/'seed').exists() else '?'
-        lines.append('Run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.' % (run, seed, run))
+        lines.append('The %s run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.'
+                     % (device, run, seed, run))
         lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL')]
     except (OSError, ValueError):
-        lines.append('The e2e run `%s` wrote no results.json.' % run)
+        lines.append('The %s e2e run `%s` wrote no results.json.' % (device, run))
 if tailnet != '0':
     lines.append('- FAIL `pnpm test:tailnet` (exit %s)' % tailnet)
 if since:
@@ -154,30 +160,34 @@ while :; do
   [ "$status" = 0 ] || exit "$status"
   commit=$(git -C "$TREE" rev-parse HEAD)
   echo "full run of master at ${commit:0:12}"
-  before=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
-  (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run iphone -- sh -c \
-    'python3 -I e2e/native_build.py check "$SIMULATOR_UDID" || bash scripts/build-app.sh' >"$STATE/build.log" 2>&1)
-  build=$?
-  if [ "$build" = 0 ]; then
-    (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run iphone -- bash e2e/run.sh)
-    e2e=$?
-  else
-    echo "The build of the Debug app failed: $STATE/build.log"
-    e2e=1
-  fi
-  run=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
-  [ "$run" != "$before" ] || run=none
+  : >"$STATE/devices"
+  e2e=0
+  for device in iphone ipad; do
+    before=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
+    (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- sh -c \
+      'python3 -I e2e/native_build.py check "$SIMULATOR_UDID" || bash scripts/build-app.sh' >"$STATE/build-$device.log" 2>&1)
+    build=$?
+    if [ "$build" = 0 ]; then
+      (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- bash e2e/run.sh) || e2e=1
+    else
+      echo "The build of the Debug app on the $device failed: $STATE/build-$device.log"
+      e2e=1
+    fi
+    run=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
+    [ "$run" != "$before" ] || run=none
+    echo "$device $build $run" >>"$STATE/devices"
+    ios-sim release "$device" >/dev/null 2>&1
+  done
   (cd "$TREE" && pnpm test:tailnet)
   tailnet=$?
   if [ "$e2e" = 0 ] && [ "$tailnet" = 0 ]; then
     report_pass "$commit"
     status=0
   else
-    report_failure "$commit" "$run" "$tailnet" "$build"
+    report_failure "$commit" "$tailnet"
     status=1
   fi
   [ -e "$STATE/again" ] || break
   echo "A start came while this run was busy: one more run, on the newest master."
 done
-ios-sim release iphone >/dev/null 2>&1
 exit "$status"

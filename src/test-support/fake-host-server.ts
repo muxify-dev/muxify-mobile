@@ -52,7 +52,7 @@ export function fakeHostServer() {
   const streams: Record<string, unknown[]> = {};
   const subscriptions: FakeSubscription[] = [];
   const listeners = new Set<(state: HostServerState) => void>();
-  let state: HostServerState = { kind: 'live', build: 'muxify test', protocol: 2, goTo: true, conversation: true };
+  let state: HostServerState = { kind: 'live', build: 'muxify test', protocol: 2, goTo: true, conversation: true, topicWindows: true };
   const on: Record<string, (value: unknown) => unknown> = {
     ping: () => ({}),
     visit_session_path: () => ({}),

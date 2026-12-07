@@ -147,7 +147,7 @@ echo "ok: Kill Session"
 
 echo "== Mark All as Read"
 agent-device press 'label="Host Options"' --settle >/dev/null
-agent-device press 'label="Mark All as Read"' --settle >/dev/null || fail "no Mark All as Read in Host Options"
+agent-device press 'role="button" label="Mark All as Read"' --settle >/dev/null || fail "no Mark All as Read in Host Options"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 menu "Topic Ship" "Mark as Unread" "Mark as Unread"

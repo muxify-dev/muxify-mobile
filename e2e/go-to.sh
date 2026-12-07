@@ -29,6 +29,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
 
@@ -58,20 +59,6 @@ muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || ex
 on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
 bar_on_screen() { on_screen "Go to" || on_screen "New"; }
 
-# The field is a search field at all times, so only its focus shows that a tap took.
-go_to_focused() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
-
-# A tap on the Go to field gives it the keys. A tap during a push or a pop can
-# be lost, so the screen stands still first, and a lost tap is tapped again.
-open_go_to() {
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  for _ in 1 2 3; do
-    agent-device press 'label="Go to"' >/dev/null 2>&1
-    wait_until 3 "Go to to have the keys" go_to_focused 2>/dev/null && return 0
-  done
-  fail "a tap on Go to did not give it the keys ($1)"
-}
-
 back_to_host_screen() {
   agent-device press 'id="BackButton"' --settle >/dev/null
   agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not return to the Host Screen"
@@ -100,13 +87,16 @@ agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: the bar is not on the Topic Screen, and takes a tap after it"
 
 echo "== The tab control and Go to"
-# The top and the bottom of the first node labelled $1, $2…, as "label=top,bottom" lines.
+# The top and the bottom of the first node labelled $1, $2…, as "label=top,bottom"
+# lines, and of the navigation bar as "bar=top,bottom". The bar is found by its
+# type: when agent-device reads the tree through XCTest, a container as tall as
+# the screen comes first with the bar's label "Back".
 rects() {
   agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
 wanted, seen = sys.argv[1:], set()
 for n in json.load(sys.stdin)["data"]["nodes"]:
-    label, r = n.get("label"), n.get("rect")
+    label, r = ("bar" if n.get("type") == "NavigationBar" else n.get("label")), n.get("rect")
     if label in wanted and label not in seen and r:
         seen.add(label)
         print("%s=%d,%d" % (label, round(r["y"]), round(r["y"] + r["height"])))
@@ -114,10 +104,10 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
-LAYOUT=(Back "Host Screen view" "Unbenched" "Topic One")
+LAYOUT=(bar "Host Screen view" "Unbenched" "Topic One")
 first=$(rects "${LAYOUT[@]}")
 layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
-bar=$(edge "$first" bottom Back)
+bar=$(edge "$first" bottom bar)
 control=$(edge "$first" top "Host Screen view")
 under_control=$(edge "$first" bottom "Host Screen view")
 first_row=$(edge "$first" top "Unbenched")
@@ -230,11 +220,16 @@ back_to_host_screen
 open_go_to "to compare the order"
 agent-device type rank >/dev/null
 agent-device wait 'label="Session rank-z"' 8000 >/dev/null || fail "the phone did not list rank-z"
+# The XCTest snapshot gives a row's label to more than one node, so each row is
+# read once, at its top node.
 actual=$(agent-device snapshot --json | python3 -c '
 import json, sys
 rows = [n for n in json.load(sys.stdin)["data"]["nodes"] if (n.get("label") or "").startswith(("Session ", "Folder "))]
+seen = []
 for row in sorted(rows, key=lambda n: n["rect"]["y"]):
-    print(row["label"])') || fail "could not read the Go to rows"
+    if row["label"] not in seen:
+        seen.append(row["label"])
+print("\n".join(seen))') || fail "could not read the Go to rows"
 [ "$actual" = "$before" ] || fail "Go to shows $actual. The Host CLI lists $before"
 picked=$(grep '^Session ' <<<"$before" | tail -1)
 agent-device press "label=\"$picked\"" --settle >/dev/null
