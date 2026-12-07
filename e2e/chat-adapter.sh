@@ -142,15 +142,16 @@ echo "ok: the Adapter got the Say, the Pane got no paste, and the Entry shows on
 echo "== 3  the Adapter cannot start"
 echo "--die-after-hello 1" >"$MODE"
 pkill -f -- "--state $STATE" || fail "no Adapter process to stop"
-until_true 'exists "id=\"chat-adapter-failure\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
-shows "entry 0" && { screen; fail "the chat still shows behind the failure"; }
+until_true 'exists "id=\"notice-blocker\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
+# Under a Blocker the chat stays on screen, dimmed, and takes no touch (ADR 0060, D13 and D14).
+exists 'id="notice-dimmed"' || { screen; fail "the chat is not dimmed under the failure"; }
 shot adapter-failure
 # The Host restarts the Adapter after a wait; "Restarting…" shows only during that wait.
 if shows "Restarting…"; then echo "ok: the reason and Restarting…"; else echo "ok: the reason (no restart waited at the snapshot)"; fi
 
 echo "== 4  the Adapter starts again"
 : >"$MODE"
-until_true '! exists "id=\"chat-adapter-failure\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
+until_true '! exists "id=\"notice-blocker\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
 shot adapter-back
 echo "ok: the chat came back"
 
