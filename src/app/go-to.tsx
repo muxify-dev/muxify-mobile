@@ -17,11 +17,13 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { GoToRows } from '@/components/go-to-rows';
+import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
+import { NoticeLayer } from '@/components/notice-layer';
 import { useGoTo } from '@/hooks/use-go-to';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useHostRecords } from '@/hooks/use-host-records';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
+import { contentMargins } from '@/lib/content-margins';
 import { useSettings } from '@/settings/settings-context';
 import type { PlaceTab } from '@/storage/records';
 import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
@@ -73,6 +75,8 @@ export default function GoToScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one open for each focus; `go.open` changes with every render.
   useFocusEffect(useCallback(() => go.open('all'), []));
 
+  const notices = useGoToNotices(go, false);
+
   const cancel = useCallback(() => router.back(), [router]);
   useScreenKeyboardShortcuts({ ...go.keys, 'list-close': cancel });
 
@@ -85,9 +89,12 @@ export default function GoToScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
@@ -109,9 +116,11 @@ export default function GoToScreen() {
               ]}
             />
           </Section>
-          <GoToRows go={go} palette={palette} appearance={appearance} hostProblemShown={false} />
+          <GoToRows go={go} palette={palette} appearance={appearance} />
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

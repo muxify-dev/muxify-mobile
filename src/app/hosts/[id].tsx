@@ -32,7 +32,8 @@ import { placeTabRoute } from '@/browser/place-tab-route';
 import { fieldsParam } from '@/topics/topic-edit';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { benchLineOffers, type BenchLineOffer } from '@/topics/bench-line';
-import { GoToRows } from '@/components/go-to-rows';
+import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
+import { NoticeLayer } from '@/components/notice-layer';
 import { MoreRows } from '@/components/more-rows';
 import {
   HostScreenRowView,
@@ -50,6 +51,7 @@ import {
   cardTitle,
   firstReadAnswered,
   hostScreen,
+  hostScreenNotices,
   hostScreenTabs,
   menuCard,
   tabOnShow,
@@ -64,6 +66,9 @@ import { findCardRow, moveTargetLabel, moveTargets, type MoveTarget } from '@/do
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useGoTo } from '@/hooks/use-go-to';
 import { useHostRecords } from '@/hooks/use-host-records';
+import { useSince } from '@/hooks/use-since';
+import { contentMargins } from '@/lib/content-margins';
+import { hostScreenNotice, noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { limitRows, useRowBudget } from '@/hooks/use-row-budget';
 import { usePushEnded } from '@/navigation/use-push-ended';
 import { useHostListing } from '@/hooks/use-host-listing';
@@ -302,18 +307,25 @@ export default function HostScreen() {
 
   // While the Go to field has the keys, the Go to list stands over the tab.
   // A Go to opened before the Host turned out to have no Host Server goes with its field.
-  const goToContent = goTo === null || sessionsOnly ? null : <GoToRows go={go} palette={palette} appearance={appearance} hostProblemShown />;
-  const onShowTab =
-    !firstReadAnswered(input) ? (
-      <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-        {renderRow({ kind: 'checking', text: `Reading ${host?.displayName ?? 'the Host'}…` }, 0)}
-      </Section>
-    ) : (
-      <>
-        {limitRows(sections, tabBudget.budget).map(renderSection)}
-        {tabBudget.budget < tabRows ? <MoreRows onAppear={tabBudget.more} palette={palette} /> : null}
-      </>
-    );
+  const goToShown = goTo !== null && !sessionsOnly;
+  const goToContent = goToShown ? <GoToRows go={go} palette={palette} appearance={appearance} /> : null;
+  const answered = firstReadAnswered(input);
+  const onShowTab = !answered ? null : (
+    <>
+      {limitRows(sections, tabBudget.budget).map(renderSection)}
+      {tabBudget.budget < tabRows ? <MoreRows onAppear={tabBudget.more} palette={palette} /> : null}
+    </>
+  );
+
+  const tabNotices = hostScreenNotices({ ...input, opened });
+  const waiting = !answered || tabNotices.some((notice) => notice.kind === 'wait');
+  const waitingSince = useSince(waiting);
+  const goToNotices = useGoToNotices(go, true);
+  const notices: ScreenNotice[] = noticesOf(
+    ...tabNotices.map((notice) => hostScreenNotice(notice, { since: waitingSince, retrying, onRetry: retryHost })),
+    ...(answered ? [] : [{ kind: 'wait', key: 'host-first-read', title: `Reading ${host?.displayName ?? 'the Host'}…`, since: waitingSince } as const]),
+    ...goToNotices.filter((notice) => goToShown || notice.key === 'go-to-write'),
+  );
 
   const swiftUIColors = [
     // See settings.tsx: SwiftUI follows the phone, not the app.
@@ -321,7 +333,7 @@ export default function HostScreen() {
     background(palette.background),
     tint(palette.controlAccent),
   ];
-  const pickerShown = tabs.length > 1 && targets === null && firstReadAnswered(input);
+  const pickerShown = tabs.length > 1 && targets === null && answered;
 
   // A SwiftUI Host keeps an old top inset when it moves, as when the tab
   // control comes and goes with Go to. So React Native puts the content below
@@ -392,7 +404,9 @@ export default function HostScreen() {
       ) : null}
 
       {/* Go to stands over the tab, which stays mounted under it: opening and closing Go to mounts no tab row. */}
-      <View style={styles.fill}>
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
+        <View style={styles.fill}>
         <View style={styles.fill} accessibilityElementsHidden={goTo !== null} importantForAccessibility={goTo === null ? 'auto' : 'no-hide-descendants'}>
           <TabSwipe
             tabs={tabs}
@@ -402,7 +416,7 @@ export default function HostScreen() {
             header={(shown) =>
               pickerShown ? (
                 <Host matchContents={{ vertical: true }}>
-                  <VStack modifiers={[...swiftUIColors, noTopInset]}>
+                  <VStack modifiers={[...swiftUIColors, noTopInset, padding({ top: inset })]}>
                     <Picker
                       selection={shown}
                       onSelectionChange={(next) => rememberHostScreenTab(id, next)}
@@ -417,7 +431,7 @@ export default function HostScreen() {
               <Host style={styles.fill} matchContents={false}>
                 <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
                   {/* A new push animates the rows it adds, drops or moves, as SwiftUI's List does. */}
-                  <Form modifiers={[scrollContentBackground('hidden'), animation(Animation.default, lastReceived(topics)?.at ?? 0)]}>
+                  <Form modifiers={[scrollContentBackground('hidden'), contentMargins({ top: pickerShown ? 0 : inset }), animation(Animation.default, lastReceived(topics)?.at ?? 0)]}>
                     {each === tab ? onShowTab : limitRows(hostScreen({ ...input, tab: each, opened }), tabBudget.budget).map(renderSection)}
                   </Form>
                 </VStack>
@@ -430,12 +444,14 @@ export default function HostScreen() {
           <View style={StyleSheet.absoluteFill} testID="go-to-list">
             <Host style={styles.fill} matchContents={false}>
               <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                <Form modifiers={[scrollContentBackground('hidden')]}>{goToContent}</Form>
+                <Form modifiers={[scrollContentBackground('hidden'), contentMargins({ top: inset })]}>{goToContent}</Form>
               </VStack>
             </Host>
           </View>
         )}
-      </View>
+        </View>
+        )}
+      </NoticeLayer>
     </HeaderBand>
   );
 }

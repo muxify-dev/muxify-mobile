@@ -52,17 +52,22 @@ export interface SessionRow {
   onHost?: SessionOnHost;
 }
 
+/** What the Host Screen says outside its rows. The screen turns each into a Wait or a Blocker with Try again (ADR 0060). */
+export type HostScreenNotice =
+  /** The first question to the Host is in flight, or the Host CLI install or update runs. */
+  | { kind: 'wait'; text: string }
+  /** The Host answered, and refused. */
+  | { kind: 'refused'; message: string }
+  /** The Host could not be used: its Host Problem, the one notice that says so. */
+  | { kind: 'host-problem'; title: string; detail: string | null };
+
 /** One row of a Host Screen section. A section with no Session rows has one of the others. */
 export type HostScreenRow =
   | SessionRow
-  /** The first question to the Host is still in flight, the Host CLI install is running, or an old list is updating. */
+  /** An old list is updating: a row, not a Screen Notice, because the list under it is on show and current enough to use. */
   | { kind: 'checking'; text: string }
-  /** The Host answered, and refused. The screen offers Try again. */
-  | { kind: 'refused'; message: string }
   /** The list on screen, last known to be the Host's `at`, could not be updated, and `message` says why. The screen offers Retry. */
   | { kind: 'not-updated'; at: number; message: string }
-  /** The Host could not be used: its Host Problem, the one row that says so. The screen offers Try again. */
-  | { kind: 'host-problem'; title: string; detail: string | null }
   | { kind: 'note'; text: string }
   /** A Topic. Dimmed when it has no live Session, and the screen says so. */
   | {
@@ -171,18 +176,27 @@ export interface HostScreenInput {
  * install or update of the Host CLI. It has no title and comes first, so a
  * status row never sits under the title of a list, as Pinned.
  */
-export function hostScreen({ tab, listing, topics, attach, opened, appearance, problem, freshness }: HostScreenInput): HostScreenSection[] {
-  const { status, sections } = tab === 'board'
+export function hostScreen(input: HostScreenInput): HostScreenSection[] {
+  const { status, sections } = tabOf(input);
+  return withStatus(status, sections);
+}
+
+export function hostScreenNotices(input: HostScreenInput): HostScreenNotice[] {
+  const { problem } = input;
+  // One notice for the Host Problem, however many reads of the Host met it.
+  return [...(problem === null ? [] : [{ kind: 'host-problem', ...problem } as const]), ...tabOf(input).notices];
+}
+
+function tabOf({ tab, listing, topics, attach, opened, appearance, freshness }: HostScreenInput): TabSections {
+  return tab === 'board'
     ? boardSections(topics, { opened, appearance, withNoTopic: true, attach, freshness })
     : sessionsList(listing, topics, freshness);
-  // One row for the Host Problem, however many reads of the Host met it.
-  const problemRows: HostScreenRow[] = problem === null ? [] : [{ kind: 'host-problem', ...problem }];
-  return withStatus([...problemRows, ...status], sections);
 }
 
 /** The rows of one tab: the status rows, and the lists under them. */
 interface TabSections {
   status: HostScreenRow[];
+  notices: HostScreenNotice[];
   sections: HostScreenSection[];
 }
 
@@ -225,6 +239,11 @@ export function topicSections(topics: HostTopics, appearance: ColorAppearance): 
     .filter((section) => section.rows.length > 0);
 }
 
+/** What the Host's Topics say outside their rows: a wait for them, or the Host's refusal. */
+export function topicNotices(topics: HostTopics): HostScreenNotice[] {
+  return boardSections(topics, { opened: BENCH_OPENED, appearance: 'light', withNoTopic: false, attach: null, freshness: { kind: 'current' } }).notices;
+}
+
 const SECTION_TITLES: Record<HostScreenSection['id'], string | null> = {
   status: null,
   sessions: 'Sessions',
@@ -237,7 +256,7 @@ const SECTION_TITLES: Record<HostScreenSection['id'], string | null> = {
 
 const BENCH_OPENED: ReadonlySet<OpenableRow> = new Set(['bench']);
 
-const ABOUT_TOPICS: ReadonlySet<HostScreenRow['kind']> = new Set(['topic', 'checking', 'refused', 'note']);
+const ABOUT_TOPICS: ReadonlySet<HostScreenRow['kind']> = new Set(['topic', 'checking', 'note']);
 
 interface CardsContext {
   opened: ReadonlySet<OpenableRow>;
@@ -257,15 +276,19 @@ interface CardsContext {
  * the Host Problem row.
  */
 function boardSections(topics: HostTopics, context: CardsContext): TabSections {
-  if (topics.kind === 'host-problem') return { status: [], sections: [] };
+  if (topics.kind === 'host-problem') return { status: [], notices: [], sections: [] };
   const last = lastSnapshot(topics);
-  const board = (rows: HostScreenRow[]): TabSections => ({ status: [], sections: [topicsSection('topics', 'Board', rows)] });
-  if (topics.kind === 'absent') return board([{ kind: 'note', text: 'No Topics on this Host' }]);
-  if (topics.kind === 'loading' && last === null) return board([{ kind: 'checking', text: 'Checking Topics…' }]);
+  const board = (rows: HostScreenRow[], notices: HostScreenNotice[]): TabSections => ({
+    status: [],
+    notices,
+    sections: [topicsSection('topics', 'Board', rows)],
+  });
+  if (topics.kind === 'absent') return board([{ kind: 'note', text: 'No Topics on this Host' }], []);
+  if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'wait', text: 'Checking Topics…' }]);
   const said = freshnessRows(context.freshness);
-  const notice = said.length > 0 ? said : topicsNotice(topics);
-  if (last === null) return board(notice);
-  return { status: notice, sections: cardSections(last, context) };
+  const { rows, notices } = said.length > 0 ? { rows: said, notices: [] } : topicsStatus(topics);
+  if (last === null) return board(rows, notices);
+  return { status: rows, notices, sections: cardSections(last, context) };
 }
 
 /**
@@ -285,22 +308,25 @@ function freshnessRows(freshness: Freshness): HostScreenRow[] {
   }
 }
 
-/** The row that says why the Topics are not as the Host has them now: an install or update, a failure, or no Host Server. */
-function topicsNotice(topics: HostTopics): HostScreenRow[] {
+/**
+ * Why the Topics are not as the Host has them now: an install or update is a
+ * wait, a failure is a refusal, and no Host Server is a note that stays a row.
+ */
+function topicsStatus(topics: HostTopics): { rows: HostScreenRow[]; notices: HostScreenNotice[] } {
   switch (topics.kind) {
     case 'installing':
-      return [{ kind: 'checking', text: 'Installing Muxify on this Host…' }];
+      return { rows: [], notices: [{ kind: 'wait', text: 'Installing Muxify on this Host…' }] };
     case 'updating':
-      return [{ kind: 'checking', text: 'Updating Muxify on this Host…' }];
+      return { rows: [], notices: [{ kind: 'wait', text: 'Updating Muxify on this Host…' }] };
     case 'failed':
-      return [{ kind: 'refused', message: topics.error }];
+      return { rows: [], notices: [{ kind: 'refused', message: topics.error }] };
     case 'unavailable':
-      return [{ kind: 'note', text: topicsUnavailable(topics.host, topics.reason) }];
+      return { rows: [{ kind: 'note', text: topicsUnavailable(topics.host, topics.reason) }], notices: [] };
     case 'absent':
     case 'loading':
     case 'listed':
     case 'host-problem':
-      return [];
+      return { rows: [], notices: [] };
   }
 }
 
@@ -444,7 +470,7 @@ function cardRow(card: Card, { section, names, colors, sessions }: CardRowContex
 function sessionsList(listing: Listing, topics: HostTopics, freshness: Freshness): TabSections {
   const running = runningSessions(listing, topics);
   const rows: HostScreenRow[] = running === undefined
-    ? unansweredRows(listing)
+    ? []
     : running.length === 0
       ? [{ kind: 'note', text: 'No Sessions on this Host.' }]
       : running.map((session) => ({
@@ -456,13 +482,15 @@ function sessionsList(listing: Listing, topics: HostTopics, freshness: Freshness
       }));
   // A failed update drops the Sessions for its refusal row, so only an update on its way has an old list to speak of.
   const updating = freshness.kind === 'updating' && running !== undefined ? freshnessRows(freshness) : [];
-  const notice = hostScreenTabs(topics).includes('board') ? [] : topicsNotice(topics);
+  const topicsSaid = hostScreenTabs(topics).includes('board') ? { rows: [], notices: [] } : topicsStatus(topics);
   // A Host with no Host Server keeps its line above the Sessions: it says why
   // there is no Board tab, and does not pass. The Host CLI's install, update or
-  // failure is status.
-  const why = notice.filter((row) => row.kind === 'note');
-  const status = notice.filter((row) => row.kind !== 'note');
-  return { status: [...updating, ...status], sections: [{ id: 'sessions', title: null, rows: [...why, ...rows] }] };
+  // failure is a notice.
+  return {
+    status: updating,
+    notices: [...topicsSaid.notices, ...(running === undefined ? unansweredNotices(listing) : [])],
+    sections: [{ id: 'sessions', title: null, rows: [...topicsSaid.rows, ...rows] }],
+  };
 }
 
 /** A running Session of the Listing, joined with what the Host's Topics say of it. */
@@ -495,9 +523,9 @@ export function runningSessions(listing: Listing, topics: HostTopics): RunningSe
  * What stands in for the Host's Sessions while it has no answer: the first
  * question is still in flight, or the Host refused it. A later question is
  * answered from what is already on screen while it is in flight, so it has
- * nothing to show. A Host that could not be asked has its Host Problem row.
+ * nothing to show. A Host that could not be asked has its Host Problem.
  */
-function unansweredRows(listing: Listing): HostScreenRow[] {
+function unansweredNotices(listing: Listing): HostScreenNotice[] {
   switch (listing.phase) {
     case 'failed':
       return [{ kind: 'refused', message: listing.message }];
@@ -505,6 +533,6 @@ function unansweredRows(listing: Listing): HostScreenRow[] {
       return [];
     case 'reading':
     case 'read':
-      return [{ kind: 'checking', text: 'Checking Sessions…' }];
+      return [{ kind: 'wait', text: 'Checking Sessions…' }];
   }
 }

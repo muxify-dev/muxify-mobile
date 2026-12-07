@@ -7,6 +7,7 @@
 
 import { actionLabel, type CoverAction, type Cover } from './cover';
 import type { HostReadError } from './host-read';
+import type { HostScreenNotice } from './host-screen';
 import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, type HostWrite, type HostWriteWords } from './host-write';
 
 export { SHOW_ELAPSED_AFTER_S };
@@ -354,4 +355,23 @@ export function heldKeysNotice({
 /** The same actions in the form of a Banner's, one for one. */
 function mapActions<A>(actions: OneTo3<A>, to: (action: A, index: number) => NoticeAction): OneTo3<NoticeAction> {
   return actions.map(to) as unknown as OneTo3<NoticeAction>;
+}
+
+/**
+ * What the Host Screen says outside its rows: a wait is a Wait that starts
+ * with the screen's wait, and the Host's refusal and the Host Problem are
+ * Blockers with the one Try again of the screen.
+ */
+export function hostScreenNotice(
+  notice: HostScreenNotice,
+  { since, retrying, onRetry }: { since: number; retrying: boolean; onRetry: () => void },
+): ScreenNotice {
+  switch (notice.kind) {
+    case 'wait':
+      return { kind: 'wait', key: 'host-wait', title: notice.text, since };
+    case 'refused':
+      return hostProblemNotice({ key: 'host-refused', title: notice.message, reason: null, retrying, onRetry });
+    case 'host-problem':
+      return hostProblemNotice({ key: 'host-problem', title: notice.title, reason: notice.detail, retrying, onRetry });
+  }
 }

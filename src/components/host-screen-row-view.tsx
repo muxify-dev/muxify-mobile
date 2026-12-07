@@ -14,8 +14,6 @@ import type { ReactElement } from 'react';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage, TagMarks } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
-import { TRYING_AGAIN } from '@/components/host-read-row';
-import { actionLabel } from '@/domain/cover';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import type { AttachPhase } from '@/tmux/attach';
 import { phaseLabel } from '@/tmux/attach-labels';
@@ -150,22 +148,6 @@ export function HostScreenRowView({
           <Spacer />
         </HStack>
       );
-    case 'refused':
-      return (
-        <VStack
-          spacing={8}
-          alignment="leading"
-          modifiers={[frame({ maxWidth: 3000, alignment: 'leading' })]}>
-          <HStack spacing={8}>
-            <Image systemName="exclamationmark.triangle" size={15} color={palette.destructive} />
-            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.destructive)]}>
-              {row.message}
-            </Text>
-            <Spacer />
-          </HStack>
-          <TryAgain onPress={actions.onRetry} running={actions.retrying === true} palette={palette} />
-        </VStack>
-      );
     case 'not-updated': {
       // Read at each draw, so the age is as old as the list when the screen next changes.
       const age = timeAgo(new Date(row.at), new Date(systemClock.now()));
@@ -194,25 +176,6 @@ export function HostScreenRowView({
         </VStack>
       );
     }
-    case 'host-problem':
-      return (
-        <VStack
-          spacing={8}
-          alignment="leading"
-          modifiers={[frame({ maxWidth: 3000, alignment: 'leading' })]}>
-          <HStack spacing={8}>
-            <Image systemName="exclamationmark.triangle" size={15} color={palette.destructive} />
-            <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundColor(palette.destructive)]}>
-              {row.title}
-            </Text>
-            <Spacer />
-          </HStack>
-          {row.detail ? (
-            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>{row.detail}</Text>
-          ) : null}
-          <TryAgain onPress={actions.onRetry} running={actions.retrying === true} palette={palette} />
-        </VStack>
-      );
     case 'note':
       return (
         <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>
@@ -606,20 +569,5 @@ function SessionActionButton({ action, onPress }: { action: SessionAction; onPre
       onPress={onPress}
       modifiers={[accessibilityLabel(label)]}
     />
-  );
-}
-
-/** While it runs, the reason above stays, a spinner says so, and a second tap does nothing. */
-function TryAgain({ onPress, running, palette }: { onPress: () => void; running: boolean; palette: Appearance }) {
-  const label = actionLabel('try-again');
-  return running ? (
-    <HStack spacing={10}>
-      <ProgressView />
-      <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>{TRYING_AGAIN}</Text>
-      <Spacer />
-      <Button label={label} onPress={onPress} modifiers={[buttonStyle('plain'), font({ size: 15 }), disabled(true), accessibilityLabel(`${label}, in progress`)]} />
-    </HStack>
-  ) : (
-    <Button label={label} onPress={onPress} modifiers={[buttonStyle('plain'), font({ size: 15 }), accessibilityLabel(label)]} />
   );
 }

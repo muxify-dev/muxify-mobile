@@ -4,7 +4,7 @@ import { coverOf, type Cover } from './cover';
 import type { Typing } from './typing';
 import { IDLE, reached, send, type HostWrite } from './host-write';
 import {
-  coverNotice, heldKeysNotice, hostProblemNotice, hostReadNotice, hostWriteNotice, nextChange, noticeWords, noticesOf, pickNotice, TRYING_AGAIN,
+  coverNotice, heldKeysNotice, hostProblemNotice, hostReadNotice, hostScreenNotice, hostWriteNotice, nextChange, noticeWords, noticesOf, pickNotice, TRYING_AGAIN,
   type NoticeAction, type ScreenNotice,
 } from './screen-notice';
 
@@ -183,6 +183,20 @@ describe('typed keys that did not reach their Pane', () => {
     expect(gone.close.by).toBe('x');
     expect(gone.close.actions.map((a) => a.label)).toEqual(['Move to Composer']);
     expect((of('discarded', '') as Extract<ScreenNotice, { kind: 'event' }>).close.actions).toEqual([]);
+  });
+});
+
+describe('the Host Screen', () => {
+  const of = (notice: Parameters<typeof hostScreenNotice>[0]) => hostScreenNotice(notice, { since: 5, retrying: true, onRetry: noop });
+
+  it('waits as a Wait from the start of the screen\'s wait', () => {
+    expect(of({ kind: 'wait', text: 'Reading Dev…' })).toMatchObject({ kind: 'wait', title: 'Reading Dev…', since: 5 });
+  });
+
+  it('turns the refusal and the Host Problem into Blockers with Try again', () => {
+    expect(of({ kind: 'refused', message: 'no server' })).toMatchObject({ kind: 'blocker', title: 'no server', retrying: true, actions: [{ label: 'Try again' }] });
+    expect(of({ kind: 'host-problem', title: 'Could not reach Dev', detail: 'Timed out' }))
+      .toMatchObject({ kind: 'blocker', title: 'Could not reach Dev', reason: 'Timed out' });
   });
 });
 
