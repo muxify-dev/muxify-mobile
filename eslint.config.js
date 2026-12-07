@@ -45,6 +45,7 @@ module.exports = defineConfig([
       'src/app/**',
       'src/components/whole-entry-sheet.tsx',
       'src/components/title-sheet.tsx',
+      'src/components/settings-page.tsx',
       'src/components/notice-layer.tsx',
       'src/components/banner.tsx',
       'src/components/approval-bar.tsx',
