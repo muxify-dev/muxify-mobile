@@ -12,7 +12,7 @@ const tmuxWindow = (over: Partial<Window>): Window => ({
 const listed = (id: string, index: number, name: string) => ({ id, index, name, mark: null, browserTabs: { kind: 'unknown' as const } });
 const session = (name: string, windows: ReturnType<typeof listed>[] | null) => ({ id: name as SessionId, name, windows });
 const topicOf = (...sessions: ReturnType<typeof session>[]): TopicDetail => ({
-  id: 't1' as TopicId, label: 'Fix reward drop', note: null, tags: [], state: 'live', sessions,
+  id: 't1' as TopicId, label: 'Fix reward drop', note: null, tags: [], state: 'live', sessions, agentPanes: [],
 });
 const topology = (...windows: Window[]): Topology => ({ windows, panes: [] });
 

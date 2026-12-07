@@ -64,16 +64,17 @@ function useHostServer(hostId: string | undefined): HostServer | null {
  * its Pane too, with `watch` false, because the Host's `head` is how the
  * screen learns that an Agent runs in the Pane at all. `watch` is true only
  * while the Chat View shows the Pane (the Host holds a waiting hook for no one
- * else), and the feed watches only once its head has said that an Agent runs:
- * the first subscription of a new Pane is a plain `head`. A thread screen never
- * watches: a sub-agent's Approval comes on its Pane's feed.
+ * else), and the feed watches only once it knows that an Agent runs: from its
+ * head, or before it from `agentKnown`, what the Host's Topic said of the Pane.
+ * The first subscription of any other new Pane is a plain `head`. A thread
+ * screen never watches: a sub-agent's Approval comes on its Pane's feed.
  *
  * The Log gets decisions only (the feed's own lines), never an Entry's text.
  */
 export function useConversation(
   hostId: string | undefined,
   target: ConversationTarget | null,
-  options: { active: boolean; watch: boolean },
+  options: { active: boolean; watch: boolean; agentKnown?: boolean },
 ): ConversationHandle {
   const server = useHostServer(hostId);
   const key = hostId !== undefined && target !== null ? targetKey(hostId, target) : null;
@@ -93,7 +94,7 @@ export function useConversation(
     feed = kept ? { kind: 'following', ...kept } : { kind: 'waiting' };
   }
   // Derived from the feed in this render, so the switch to watching follows the head that says an Agent runs.
-  const watch = options.watch && paneHasAgent(feed);
+  const watch = options.watch && (paneHasAgent(feed) || (feed.kind === 'waiting' && options.agentKnown === true));
 
   useEffect(() => {
     const followed = latestTarget.current;

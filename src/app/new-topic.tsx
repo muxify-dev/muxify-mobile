@@ -98,7 +98,7 @@ export default function NewTopicScreen() {
 
   const toAddSession = (topic: TopicId | undefined, label: string) => {
     if (topic === undefined) return;
-    setStep({ step: 'add-session', topic: { id: topic, label, note: null, tags: chosenTags, state: 'empty', sessions: [] }, made: null });
+    setStep({ step: 'add-session', topic: { id: topic, label, note: null, tags: chosenTags, state: 'empty', sessions: [], agentPanes: [] }, made: null });
   };
 
   const create = () => {

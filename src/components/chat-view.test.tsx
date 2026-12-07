@@ -45,7 +45,7 @@ const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): 
 });
 
 let renderer: ReactTestRenderer;
-const mount = (state: ConversationState, shown = true, statusSince = Date.now() - 2 * 60_000) => act(async () => {
+const mount = (state: ConversationState | null, shown = true, statusSince: number | null = Date.now() - 2 * 60_000) => act(async () => {
   renderer = create(
     <ChatView
       scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
@@ -120,6 +120,12 @@ describe('the Chat View', () => {
   it('shows a progress line while the head says there are Entries and none came', async () => {
     await mount(conversation([], { count: 40 }));
     expect(renderer.root.findAll((node) => node.props.testID === 'chat-loading').length).toBeGreaterThan(0);
+  });
+
+  it('shows the progress line, and no "Nothing said yet", before the feed of an Agent\'s Pane answers', async () => {
+    await mount(null, true, null);
+    expect(renderer.root.findAll((node) => node.props.testID === 'chat-loading').length).toBeGreaterThan(0);
+    expect(texts()).not.toContain('Nothing said yet');
   });
 
   it('mounts one screenful of rows, then the rest a few at a time', async () => {

@@ -58,6 +58,7 @@ const host = { id: 'host', displayName: 'Host', address: 'host', port: 22, ident
 const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
 const topic: TopicDetail = {
   id: 'topic' as TopicId, label: 'Topic', state: 'live', tags: [], note: null,
+  agentPanes: [],
   sessions: [{ id: '$1' as SessionId, name: 'work', windows: [] }],
 };
 let actions: ReturnType<typeof useHostEntry>;

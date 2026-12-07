@@ -2747,7 +2747,7 @@ describe('another Client resizing the Window', () => {
 
 describe('the current Topic belongs to the Attach', () => {
   const topic = (id: string): TopicDetail => ({ id: id as TopicId, label: id, note: null,
-    tags: [], state: 'live', sessions: [] });
+    tags: [], state: 'live', sessions: [], agentPanes: [] });
   const destination = (sessionName: string, id: string) => ({ sessionName, topic: { id: id as TopicId, seed: topic(id) } });
 
   it('keeps the current Session and Topic unchanged after a plain same-Session pick', async () => {
@@ -2982,7 +2982,7 @@ describe('the current Topic belongs to the Attach', () => {
 
 describe('the current Session keeps its identity through a rename', () => {
   const topic = (label: string): TopicDetail => ({ id: 'a' as TopicId, label, note: null,
-    tags: [], state: 'live', sessions: [] });
+    tags: [], state: 'live', sessions: [], agentPanes: [] });
   const destination = { sessionName: 'play', topic: { id: 'b' as TopicId, seed: null } };
 
   async function observed(kit: ReturnType<typeof attachOn>) {
@@ -4144,7 +4144,7 @@ describe('a Session moved into a Topic', () => {
 
 describe('Unread on visit', () => {
   const topic = (id: string): TopicDetail => ({ id: id as TopicId, label: id, note: null,
-    tags: [], state: 'live', sessions: [] });
+    tags: [], state: 'live', sessions: [], agentPanes: [] });
   const destination = (sessionName: string, id: string) => ({ sessionName, topic: { id: id as TopicId, seed: topic(id) } });
   const TWO = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
   function visits() {

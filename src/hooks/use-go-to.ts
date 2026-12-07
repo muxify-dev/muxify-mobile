@@ -162,7 +162,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
       else if ('session_path' in t) openPath(folderOpening(t.session_path.directory, t.session_path.name, sessionNames, another));
       else if ('settled' in t) hostEntry.reopenSettled(t.settled.id);
       else if ('board_session' in t) hostEntry.wakeSession(t.board_session.id, 'reopen');
-      else if ('topic' in t) hostEntry.openTopic({ ...t.topic, label: row.title.text, tags: row.tags.map((each) => each.text.replace(/^#/, '')), note: null, sessions: [] });
+      else if ('topic' in t) hostEntry.openTopic({ ...t.topic, label: row.title.text, tags: row.tags.map((each) => each.text.replace(/^#/, '')), note: null, sessions: [], agentPanes: [] });
       else {
         setTag(t.tag.name);
         setQuery('');

@@ -312,7 +312,8 @@ export default function TerminalScreen() {
    * user has not chosen the Terminal View), else the Terminal View.
    */
   // Every Agent's Pane offers the Chat View. The setting says only which view it opens in.
-  const paneView = usePaneView(hostId, activePaneId || null, screenFocused, settings.openInChatView ? 'chat' : 'terminal');
+  const paneView = usePaneView(hostId, activePaneId || null, screenFocused, settings.openInChatView ? 'chat' : 'terminal',
+    topic?.agentPanes.includes(activePaneId) ?? false);
   const { chatShown } = paneView;
   // While the view is undecided no Surface shows, so a Pane that opens in the Chat View never flashes its terminal first.
   const painted = paneView.undecided ? NOTHING_PAINTED : state?.painted ?? NOTHING_PAINTED;
@@ -1356,9 +1357,10 @@ export default function TerminalScreen() {
     if (chatShown) setChatMountedFor(chatKey);
   }, [chatShown, chatKey]);
   const pending = usePendingMessages(attach?.composer ?? null, activePaneId, feed?.conversation ?? null);
+  // A Pane that the Topic names as an Agent's shows its Chat View before the feed answers, as "Loading the conversation".
   const liveChat = feed && (chatShown || chatMountedFor === chatKey)
     ? { key: chatKey, conversation: feed.conversation, pending, statusSince: feed.statusSince, shown: chatShown }
-    : null;
+    : chatShown ? { key: chatKey, conversation: null, pending, statusSince: null, shown: true } : null;
   const [lastLiveChat, setLastLiveChat] = useState(liveChat);
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
@@ -2508,7 +2510,7 @@ const PANE_ACTIONS: SheetAction[] = [
 
 const NOTHING_PAINTED: ReadonlySet<string> = new Set();
 
-interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number; shown: boolean }
+interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number | null; shown: boolean }
 
 function sameChat(a: ChatLayer | null, b: ChatLayer | null): boolean {
   if (a === null || b === null) return a === b;

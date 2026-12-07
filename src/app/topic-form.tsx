@@ -61,7 +61,7 @@ export default function TopicFormScreen() {
   const opened = (topic: TopicId | undefined, label: string) => {
     if (topic === undefined) return;
     router.replace({ pathname: '/topic-add-session', params: { hostId, topicId: topic, created: '1',
-      seed: topicSeedParam({ id: topic, label, note: null, tags: chosenTags, state: 'empty', sessions: [] }) } });
+      seed: topicSeedParam({ id: topic, label, note: null, tags: chosenTags, state: 'empty', sessions: [], agentPanes: [] }) } });
   };
 
   const save = () => {

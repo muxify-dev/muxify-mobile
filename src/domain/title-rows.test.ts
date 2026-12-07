@@ -30,6 +30,7 @@ const topic: TopicDetail = {
   note: null,
   tags: [],
   state: 'live',
+  agentPanes: [],
   sessions: [
     {
       id: 's1' as SessionId,

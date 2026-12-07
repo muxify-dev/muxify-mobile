@@ -48,6 +48,7 @@ describe('parsing what `topic show --json` said on the Mac', () => {
       note: null,
       tags: [],
       state: 'live',
+      agentPanes: ['%155'],
       sessions: [
         {
           id: '$47' as TopicDetail['sessions'][number]['id'],
@@ -163,6 +164,7 @@ describe('the seed: what the Host Screen already read about a Topic', () => {
       note: 'Repro with seed 4411',
       tags: ['backend'],
       state: 'live',
+      agentPanes: [],
       sessions: [
         { id: sid('$2'), name: 'gs/web', windows: null },
         { id: sid('$1'), name: 'gs/fix-login', windows: null },

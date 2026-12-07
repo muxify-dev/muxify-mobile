@@ -109,7 +109,7 @@ it('passes an Empty Topic pick to the existing Host entry action', async () => {
   const id = 'topic' as TopicId;
   const topic: TopicRow = {
     kind: 'topic', id, label: 'Empty work', note: null, tags: [], mark: null, pinned: false, section: 'unbenched', dimmed: true,
-    seed: { id, label: 'Empty work', note: null, tags: [], state: 'empty', sessions: [] },
+    seed: { id, label: 'Empty work', note: null, tags: [], state: 'empty', sessions: [], agentPanes: [] },
   };
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {
