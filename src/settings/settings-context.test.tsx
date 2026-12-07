@@ -1,9 +1,17 @@
 import React from 'react';
 import * as ReactNative from 'react-native';
+import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { SettingsProvider, useSettings } from './settings-context';
 import { createSettingsStore, type SettingsStore } from './settings-store';
 import { chooserListsFor } from './settings';
+import { NoticeLayer } from '@/components/notice-layer';
+import { noticesOf } from '@/domain/screen-notice';
+import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
+
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 
 let mockStore: SettingsStore;
 jest.mock('./device-settings', () => ({ deviceSettingsStore: () => mockStore }));
@@ -11,6 +19,12 @@ jest.mock('./device-settings', () => ({ deviceSettingsStore: () => mockStore }))
 let value: ReturnType<typeof useSettings> | undefined;
 let renderer: ReactTestRenderer;
 function Probe() { value = useSettings(); return null; }
+/** A screen that draws the save's Event, as each settings screen does. */
+function Screen() {
+  const settings = useSettings();
+  React.useEffect(() => { value = settings; });
+  return <NoticeLayer notices={noticesOf(settings.saveNotice)}><Text>Settings</Text></NoticeLayer>;
+}
 beforeEach(() => {
   value = undefined;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,7 +83,7 @@ it('draws the native chrome in the chosen appearance, and hands it back to the p
   setColorScheme.mockRestore();
 });
 
-it('keeps a failed save as an Event with Try again, and a good save takes it away', async () => {
+it('keeps a failed save as an Event with Try again, which saves the newest settings and ends it', async () => {
   let failing = true;
   const writes: string[] = [];
   mockStore = createSettingsStore({
@@ -79,17 +93,16 @@ it('keeps a failed save as an Event with Try again, and a good save takes it awa
       writes.push(next);
     },
   });
-  await act(async () => { renderer = create(<SettingsProvider><Probe /></SettingsProvider>); });
-  expect(value!.saveNotice).toBeNull();
+  await act(async () => { renderer = create(<SettingsProvider><Screen /></SettingsProvider>); });
+  expect(noticeTexts(renderer)).toEqual([]);
 
   await act(async () => { value!.update({ darkTheme: 'dracula' }); });
-  expect(value!.saveNotice).toMatchObject({ kind: 'event', title: 'Could not save settings', reason: 'Disk is full.' });
+  expect(noticeTexts(renderer)).toEqual(['Could not save settings', 'Disk is full.', 'Try again']);
+  expect(noticeLabels(renderer)).toEqual(['Try again', 'Close']);
 
+  await act(async () => { value!.update({ lightTheme: 'gruvbox-light' }); });
   failing = false;
-  const event = value!.saveNotice;
-  if (event?.kind !== 'event' || event.close.by !== 'x') throw new Error('expected a closable Event');
-  expect(event.close.actions.map((each) => each.label)).toEqual(['Try again']);
-  await act(async () => { event.close.actions[0]?.onPress(); });
+  await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+  expect(JSON.parse(writes.at(-1)!)).toMatchObject({ darkTheme: 'dracula', lightTheme: 'gruvbox-light' });
   expect(value!.saveNotice).toBeNull();
-  expect(JSON.parse(writes.at(-1)!).darkTheme).toBe('dracula');
 });

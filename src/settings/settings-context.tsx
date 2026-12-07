@@ -17,8 +17,8 @@ import type { HostScreenTab } from '@/domain/host-screen';
 import { DEFAULT_SETTINGS, resolveTheme, chooserListsFor, type ChooserLists, type Settings } from './settings';
 import { describeError } from '@/lib/describe-error';
 import { Appearance as NativeAppearance, useColorScheme } from 'react-native';
-import { tryAgainAction, type ScreenNotice } from '@/domain/screen-notice';
-import { systemClock } from '@/lib/clock';
+import type { ScreenNotice } from '@/domain/screen-notice';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
 
 interface SettingsContextValue {
   settings: Settings;
@@ -66,7 +66,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const current = useRef(settings);
   const [ready, setReady] = useState(false);
-  const [saveFailure, setSaveFailure] = useState<{ reason: string; at: number } | null>(null);
+  const { raise, notices: saveNotices } = useRaisedNotices('settings-save');
 
   useEffect(() => {
     let present = true;
@@ -79,19 +79,20 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return () => { present = false; };
   }, []);
 
-  // A save writes every setting, so one that goes through also ends the failure of an earlier one.
-  const persist = useCallback((value: Settings) => {
-    void deviceSettingsStore().save(value).then(
-      () => setSaveFailure(null),
-      (error: unknown) => setSaveFailure({ reason: describeError(error), at: systemClock.now() }),
-    );
-  }, []);
+  // A save writes every setting as they are now, so one that goes through also
+  // ends the failure of an earlier one, and Try again saves the newest settings.
+  const persist = useCallback(() => {
+    void raise.attempt(async () => {
+      await deviceSettingsStore().save(current.current);
+      raise.clear();
+    }, (error) => ({ title: 'Could not save settings', reason: describeError(error) }));
+  }, [raise]);
 
   const change = useCallback((makeNext: (value: Settings) => Settings) => {
     const next = makeNext(current.current);
     current.current = next;
     setSettings(next);
-    persist(next);
+    persist();
   }, [persist]);
 
   const update = useCallback((patch: Partial<Settings>) => {
@@ -122,22 +123,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (ready) deviceScrollLog().set(settings.scrollLogging);
   }, [ready, settings.scrollLogging]);
 
-  const retrySave = useCallback(() => {
-    setSaveFailure(null);
-    persist(settings);
-  }, [persist, settings]);
-  const saveNotice = useMemo<ScreenNotice | null>(() => saveFailure && {
-    kind: 'event',
-    key: 'settings-save',
-    title: 'Could not save settings',
-    reason: saveFailure.reason,
-    at: saveFailure.at,
-    close: {
-      by: 'x',
-      onClose: () => setSaveFailure(null),
-      actions: [tryAgainAction(retrySave)],
-    },
-  }, [saveFailure, retrySave]);
+  const saveNotice = saveNotices[0] ?? null;
 
   const theme = resolveTheme(settings, phoneScheme);
   const value = useMemo<SettingsContextValue>(
