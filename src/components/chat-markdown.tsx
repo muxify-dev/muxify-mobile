@@ -1,17 +1,59 @@
+import * as Clipboard from 'expo-clipboard';
+import { SymbolView } from 'expo-symbols';
 import { marked, type Token, type Tokens } from 'marked';
-import { memo, type ReactNode, useMemo } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
 
 import { SelectableText } from './selectable-text';
 
 import type { TerminalPalette } from '@/constants/app-theme';
+import { systemClock, type Clock, type Timer } from '@/lib/clock';
 
 interface Ctx {
   fg: string;
   border: string;
   codeBg: string;
+  dim: string;
   link: string;
+  clock: Clock;
   onLink: (url: string) => void;
+}
+
+/** How long the copy icon shows its check after a copy. */
+export const COPIED_MS = 1000;
+
+/**
+ * A fenced code block with a copy icon at its top right. The icon has a column
+ * of its own, so it never covers the code. A tap puts the code on the
+ * clipboard, without the fence and the language tag, and shows a check for
+ * `COPIED_MS`.
+ */
+function CodeBlock({ code, ctx }: { code: string; ctx: Ctx }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<Timer | null>(null);
+  const { clock } = ctx;
+  useEffect(() => () => clock.cancel(timer.current), [clock]);
+  const copy = () => {
+    void Clipboard.setStringAsync(code).then(() => {
+      clock.cancel(timer.current);
+      setCopied(true);
+      timer.current = clock.after(COPIED_MS, () => setCopied(false));
+    }, () => undefined);
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', backgroundColor: ctx.codeBg, borderRadius: 6, padding: 8, marginTop: 6 }}>
+      <SelectableText style={{ flex: 1, color: ctx.fg, fontFamily: 'Menlo', fontSize: 13 }}>{code}</SelectableText>
+      <Pressable
+        onPress={copy}
+        accessibilityRole="button"
+        accessibilityLabel={copied ? 'Copied' : 'Copy code'}
+        hitSlop={10}
+        style={{ marginLeft: 8 }}
+        testID="code-block-copy">
+        <SymbolView name={copied ? 'checkmark' : 'doc.on.doc'} tintColor={ctx.dim} size={14} />
+      </Pressable>
+    </View>
+  );
 }
 
 function inline(tokens: Token[] | undefined, ctx: Ctx, key = ''): ReactNode[] {
@@ -59,11 +101,7 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
       case 'paragraph':
         return <SelectableText key={k} style={{ color: c.fg, fontSize: 16, lineHeight: 23, marginTop: 6 }}>{inline((t as Tokens.Paragraph).tokens, ctx, k)}</SelectableText>;
       case 'code':
-        return (
-          <View key={k} style={{ backgroundColor: c.codeBg, borderRadius: 6, padding: 8, marginTop: 6 }}>
-            <SelectableText style={{ color: c.fg, fontFamily: 'Menlo', fontSize: 13 }}>{(t as Tokens.Code).text}</SelectableText>
-          </View>
-        );
+        return <CodeBlock key={k} code={(t as Tokens.Code).text} ctx={ctx} />;
       case 'blockquote':
         return (
           <View key={k} style={{ borderLeftWidth: 3, borderColor: c.border, paddingLeft: 8, marginTop: 6 }}>
@@ -120,10 +158,14 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
  * `marked` lexes it and these few components draw the tokens (mobile issue 02,
  * step 0 chose it over a native renderer for its lower main-thread cost).
  */
-export const ChatMarkdown = memo(function ChatMarkdown({ text, palette }: { text: string; palette: TerminalPalette }) {
+export const ChatMarkdown = memo(function ChatMarkdown({ text, palette, clock = systemClock }: {
+  text: string;
+  palette: TerminalPalette;
+  clock?: Clock;
+}) {
   const tokens = useMemo(() => marked.lexer(text, { gfm: true }), [text]);
   const ctx: Ctx = {
-    fg: palette.foreground, border: palette.grey + '88', codeBg: palette.grey + '30', link: palette.blue,
+    fg: palette.foreground, border: palette.grey + '88', codeBg: palette.grey + '30', dim: palette.dim, link: palette.blue, clock,
     onLink: (url) => {
       void Linking.openURL(url).catch(() => undefined);
     },

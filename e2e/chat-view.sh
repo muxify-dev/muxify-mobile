@@ -27,8 +27,9 @@
 #      after it shows its Pending Message on screen
 #   5b with Scroll logging on, the saved Log of the launch has the Chat View's
 #      drag lines and the scroll that the Send asked for, and no row text
-#   6  a long press on a word opens the system Copy menu, and a markdown link
-#      opens its app
+#   6  a long press on a word opens the system Copy menu, a markdown link
+#      opens its app, and a tap on a code block's copy icon puts its code,
+#      with no fence, on the clipboard
 #   7  on a screen wider than the reading column (the phone on its side), a
 #      drag at the side scrolls the Chat View
 #
@@ -559,6 +560,16 @@ agent-device press "$link_x" "$link_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fa
 wait_until 8 "iOS Settings opened from the link" settings_started || fail "the markdown link did not open iOS Settings"
 xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return to the Chat View"
 echo "ok: the labeled link opened iOS Settings"
+
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after iOS Settings"
+CODE=$'echo SUITE-CODE-ONE\necho SUITE-CODE-TWO'
+append_assistant "$(printf 'Run:\n\n```sh\n%s\n```' "$CODE")"
+agent-device wait 'label="Copy code"' 10000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the code block has no copy icon"
+printf "before code copy" | xcrun simctl pbcopy "$DEVICE" || fail "the simulator pasteboard is not available"
+agent-device press 'label="Copy code"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the code block's copy icon"
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = "$CODE" ]' 8 \
+  || fail "the copy icon did not put the code on the clipboard: $(xcrun simctl pbpaste "$DEVICE")"
+echo "ok: the code block's copy icon copied its code with no fence"
 
 # escape date: 2026-12-06
 # escape bug: on a screen wider than the reading column, a drag at the side does not scroll the Chat View
