@@ -11,7 +11,7 @@ import type { ServerConnections } from '@/topics/host-write-request';
 import {
   parseBrowserTabs,
   reachability,
-  reachableTabs,
+  webTabs,
   tabRestoreOf,
   type BrowserTabsRead,
   type Reachability,
@@ -33,7 +33,7 @@ export async function readBrowserTabs(hostId: string, window: string): Promise<B
 /**
  * `browser_tabs { window }` on the Host's Host Server, which answers the Tabs
  * that desktop Muxify stored for the Window, named by tmux's id. It gives only
- * the Tabs that the phone can reach (ADR 0017). It never throws: a Host in
+ * the Tabs that are web pages (ADR 0062). It never throws: a Host in
  * Sessions only and a Host Server that refuses are each a failed read that
  * carries its reason, and the Log gets that reason.
  */
@@ -49,7 +49,7 @@ export async function browserTabsOn(
     const answer = await connections.onServer(host, (server) => server.request({ browser_tabs: { window } }));
     const listed = parseBrowserTabs(answer);
     say(`${host.displayName} listed ${listed.length} Tab(s) for ${window} in ${seconds(clock.now() - started)} s: ${countByReachability(listed)}`);
-    return { kind: 'listed', tabs: reachableTabs(listed) };
+    return { kind: 'listed', tabs: webTabs(listed) };
   } catch (error) {
     const message = describeConnectionFailure(error);
     say(`${host.displayName} listed no Tabs for ${window} after ${seconds(clock.now() - started)} s: ${message}`);

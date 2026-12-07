@@ -1,4 +1,4 @@
-import { parseBrowserTabs, parsePushedTabs, pushedReachableTabs, pushedTabsByWindow, reachability, reachableTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
+import { parseBrowserTabs, parsePushedTabs, pushedWebTabs, pushedTabsByWindow, hostReachability, reachability, webTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
 import type { BrowserTabs } from './tabs';
 
 const TAB = { url: 'http://mac.tail1234.ts.net:3000/', title: 'Dev server', active: true };
@@ -24,7 +24,7 @@ describe('parsing the Tabs of a Browser', () => {
   });
 });
 
-describe('whether the phone can reach a Tab', () => {
+describe('which network the address of a Tab is on', () => {
   it.each([
     'http://mac.tail1234.ts.net:3000/',
     'https://MAC.tail1234.ts.net',
@@ -93,7 +93,7 @@ describe('whether the phone can reach a Tab', () => {
     expect(reachability(url)).toBe('notWeb');
   });
 
-  it('keeps the Tabs the phone can reach, in the order they came in', () => {
+  it('keeps every web page, at any address, in the order the Tabs came in', () => {
     const tabs = [
       { ...TAB, url: 'http://localhost:3000/' },
       TAB,
@@ -102,7 +102,12 @@ describe('whether the phone can reach a Tab', () => {
       { ...TAB, url: 'http://100.100.1.2:5173/' },
     ];
 
-    expect(reachableTabs(tabs).map((tab) => tab.url)).toEqual([TAB.url, 'https://github.com/', 'http://100.100.1.2:5173/']);
+    expect(webTabs(tabs).map((tab) => tab.url)).toEqual([
+      'http://localhost:3000/',
+      TAB.url,
+      'https://github.com/',
+      'http://100.100.1.2:5173/',
+    ]);
   });
 });
 
@@ -123,16 +128,16 @@ describe('the Tabs a Host Server pushes with a Window', () => {
 
   const pushedWindow = (id: string, browserTabs: BrowserTabs) => ({ id, browserTabs });
 
-  it('gives the reachable Tabs of a Window that has them pushed, and null for one that has not', () => {
+  it('gives the web Tabs of a Window that has them pushed, and null for one that has not', () => {
     const local = { ...TAB, url: 'http://localhost:3000/' };
     const map = new Map<string, BrowserTabs>([
       ['@1', { kind: 'pushed', tabs: [local, TAB] }], ['@2', { kind: 'pushed', tabs: [] }], ['@3', { kind: 'unknown' }],
     ]);
 
-    expect(pushedReachableTabs(map, '@1')).toEqual([TAB]);
-    expect(pushedReachableTabs(map, '@2')).toEqual([]);
-    expect(pushedReachableTabs(map, '@3')).toBeNull();
-    expect(pushedReachableTabs(map, '@4')).toBeNull();
+    expect(pushedWebTabs(map, '@1')).toEqual([local, TAB]);
+    expect(pushedWebTabs(map, '@2')).toEqual([]);
+    expect(pushedWebTabs(map, '@3')).toBeNull();
+    expect(pushedWebTabs(map, '@4')).toBeNull();
   });
 
   it('takes a Window of the Topic over the same Window of the Listing', () => {
@@ -177,5 +182,26 @@ describe('reopening a Topic with a Browser Tab on top', () => {
     const phone = { url: 'http://localhost:3000/', window: '@3' };
     expect(tabRestoreOf({ kind: 'listed', tabs: [tab(url)] }, phone)).toEqual({ kind: 'show', unread: null });
     expect(tabRestoreOf({ kind: 'failed', error: 'no Browser' }, phone)).toEqual({ kind: 'show', unread: null });
+  });
+});
+
+describe('the network of a bare host', () => {
+  it.each([
+    ['mac.tail1234.ts.net', 'tailnet'],
+    ['100.64.0.1', 'tailnet'],
+    ['github.com', 'public'],
+    ['GitHub.com.', 'public'],
+    ['localhost', 'hostLocal'],
+    ['devbox', 'hostLocal'],
+    ['192.168.1.20', 'hostLocal'],
+    ['::1', 'hostLocal'],
+    ['[::1]', 'hostLocal'],
+    ['100.64.0', 'notWeb'],
+  ] as const)('puts %s on %s', (host, reach) => {
+    expect(hostReachability(host)).toBe(reach);
+  });
+
+  it('is the rule that a URL follows', () => {
+    expect(reachability('http://devbox:8080/')).toBe(hostReachability('devbox'));
   });
 });
