@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  Form,
   Host,
   HStack,
   ScrollView,
@@ -25,10 +24,11 @@ import { useConfigTags } from '@/hooks/use-config-tags';
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { TagChoice } from '@/components/tag-choice';
+import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
-import { contentMargins } from '@/lib/content-margins';
 import { toggled } from '@/lib/toggled';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
@@ -44,12 +44,14 @@ export default function TopicFormScreen() {
   }>();
   const { appearance, palette } = useSettings();
   const tagsRead = useConfigTags(hostId);
+  const tagsFailure = useFailureEvent(tagsRead.error);
   const tags = tagsRead.data ?? null;
 
   const title = useNativeState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [titleError, setTitleError] = useState<string | undefined>();
-  const { write, hostName, check, request, dismiss } = useHostWrite(hostId);
+  const hostWrite = useHostWrite(hostId);
+  const { write, check, request } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const toggle = useCallback((name: string) => {
@@ -88,15 +90,15 @@ export default function TopicFormScreen() {
   };
 
   const notices = noticesOf(
-    hostWriteNotice({
-      key: 'topic-form-write',
-      write,
-      words: { host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' },
+    hostWriteNotice('topic-form-write', hostWrite, {
+      sending: `Creating ${title.value.trim()}`,
+      mayHaveHappened: 'The Topic may exist.',
       onRetry: save,
       onCheck: checkMade,
-      onClose: dismiss,
     }),
-    hostReadNotice({ key: 'topic-form-tags', read: tagsRead, doing: 'Reading Tags' }),
+    !tagsFailure.closed && hostReadNotice({
+      key: 'topic-form-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
+    }),
   );
 
   return (
@@ -113,52 +115,49 @@ export default function TopicFormScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
-        {(inset) => (
-      <Host style={styles.fill} matchContents={false}>
-        <Form
-          modifiers={[
-            contentMargins({ top: inset }),
-            environment('colorScheme', appearance),
-            scrollContentBackground('hidden'),
-            background(palette.background),
-            tint(palette.controlAccent),
-          ]}>
-          <Section
-            header={<SectionHeader palette={palette}>Title</SectionHeader>}
-            modifiers={[listRowBackground(palette.rowSurface)]}>
-            <TextField
-              text={title}
-              placeholder="Fix login"
-              modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
-            />
-            <FieldError error={titleError} palette={palette} />
-          </Section>
-
-          {tags === null || tags.length === 0 ? null : (
+      <NoticeLayer notices={notices}>
+        <Host style={styles.fill} matchContents={false}>
+          <NoticeForm
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
             <Section
-              header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+              header={<SectionHeader palette={palette}>Title</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
-              <ScrollView axes="horizontal" showsIndicators={false}>
-                <HStack spacing={8}>
-                  {tags.map((tag) => (
-                    <TagChoice
-                      key={tag.name}
-                      tag={tag}
-                      chosen={chosen.has(tag.name)}
-                      appearance={appearance}
-                      fallbackColor={palette.secondaryLabel}
-                      disabled={locked}
-                      onPress={() => toggle(tag.name)}
-                    />
-                  ))}
-                </HStack>
-              </ScrollView>
+              <TextField
+                text={title}
+                placeholder="Fix login"
+                modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
+              />
+              <FieldError error={titleError} palette={palette} />
             </Section>
-          )}
-        </Form>
-      </Host>
-        )}
+
+            {tags === null || tags.length === 0 ? null : (
+              <Section
+                header={<SectionHeader palette={palette}>Tags</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <ScrollView axes="horizontal" showsIndicators={false}>
+                  <HStack spacing={8}>
+                    {tags.map((tag) => (
+                      <TagChoice
+                        key={tag.name}
+                        tag={tag}
+                        chosen={chosen.has(tag.name)}
+                        appearance={appearance}
+                        fallbackColor={palette.secondaryLabel}
+                        disabled={locked}
+                        onPress={() => toggle(tag.name)}
+                      />
+                    ))}
+                  </HStack>
+                </ScrollView>
+              </Section>
+            )}
+          </NoticeForm>
+        </Host>
       </NoticeLayer>
     </View>
   );

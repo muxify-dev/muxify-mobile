@@ -2,43 +2,36 @@ import type { Appearance } from '@/constants/app-theme';
 import { GoToList } from '@/components/go-to-list';
 import { HostGoToList } from '@/components/host-go-to-list';
 import { MoreRows } from '@/components/more-rows';
-import { noticesOf, hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
+import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
 import { limitRows } from '@/hooks/use-row-budget';
-import { useSince } from '@/hooks/use-since';
 import { cardKey } from '@/topics/board-card';
 import type { ColorAppearance } from '@/topics/tag-color';
 
 /**
- * The Screen Notices of a Go to: its pick's Host Write and its list's Host Read.
- * With `hostProblemShown`, a read that met the Host Problem says nothing.
+ * The Screen Notices of a Go to: its pick's Host Write and its list's Host
+ * Read. The list needs its read, so a failed read is a Blocker. With
+ * `hostProblemShown`, a read that met the Host Problem says nothing.
  */
-export function useGoToNotices(go: GoTo, hostProblemShown: boolean): ScreenNotice[] {
+export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShown: boolean }): { write: ScreenNotice | null; read: ScreenNotice | null } {
   const { read, pick } = go;
-  // The first read, before the Topics come, has no ask of its own to count from.
-  const waitingSince = useSince(go.waits);
-  const pendingSince = read.pendingSince ?? (go.waits ? waitingSince : null);
-  return noticesOf(
-    hostWriteNotice({
-      key: 'go-to-write',
-      write: pick.write,
-      words: {
-        host: pick.hostName,
-        sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
-        attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
-        mayHaveHappened: 'The Session may exist.',
-      },
+  return {
+    write: hostWriteNotice('go-to-write', pick, {
+      sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
+      attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
+      mayHaveHappened: 'The Session may exist.',
       onRetry: pick.retry,
       onCheck: pick.check,
-      onClose: pick.dismiss,
     }),
-    hostReadNotice({
+    read: hostReadNotice({
       key: 'go-to-read',
-      read: { pendingSince, error: read.error, retry: read.retry },
+      // The first read, before the Topics come, has no ask of its own.
+      read: { isPending: read.isPending || go.waits, error: read.error, retry: read.retry },
       doing: go.ranked ? 'Reading Go to' : 'Reading folders',
+      failure: 'blocker',
       hostProblemShown,
     }),
-  );
+  };
 }
 
 /** The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`. */

@@ -12,13 +12,15 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { actionsFor } from '@/domain/cover';
 import { lastAnswer } from '@/domain/host-listing';
-import { topicSections } from '@/domain/host-screen';
-import { titleSheetNotice } from '@/domain/title-sheet-notice';
+import { hostScreenNotice, topicSections } from '@/domain/host-screen';
+import { noticesOf } from '@/domain/screen-notice';
+import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
 import { openTopicRows } from '@/domain/topic-windows';
 import { windowPages, type WindowPage } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useOpenPages } from '@/hooks/use-open-pages';
 import { useLiveListing } from '@/hooks/use-host-listing';
@@ -46,7 +48,7 @@ const say = speakingAs(deviceLog(), 'screen');
  */
 type TitleSheetState =
   | { open: false }
-  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: string; sessionsOnly?: boolean };
+  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: ActError; sessionsOnly?: boolean };
 
 export interface TitleSheetOptions {
   attach: Attach | null;
@@ -65,6 +67,10 @@ export interface TitleSheetOptions {
   onReplacingStopped?: () => void;
   /** What the screen shows, for the Edge Drawer to mark that row. */
   onScreen: OnScreen;
+}
+
+function actError(error: unknown): ActError {
+  return { message: describeError(error), at: systemClock.now() };
 }
 
 /**
@@ -96,9 +102,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionsOn = chooserLists.includes('sessions');
   const { topics: hostTopics, listing, read: readHost, problem } = useHostReading(hostId ?? '');
   const pickerTopics = useMemo(
-    () => (topicsOn ? topicSections(hostTopics, appearance) : []),
+    () => (topicsOn ? topicSections(hostTopics, appearance) : { sections: [], notices: [] }),
     [topicsOn, hostTopics, appearance],
   );
+  const refusal = pickerTopics.notices.find((notice) => notice.kind === 'refused');
+  const refusalEvent = useFailureEvent(refusal?.kind === 'refused' ? refusal.message : null);
   const drawerOpen = titleSheet.open && titleSheet.via === 'drawer';
   const hostEntry = useHostEntry(hostId ?? '', entered, true);
   const handover = useRef<Timer | null>(null);
@@ -122,7 +130,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       const revision = chooserRevision.current;
       hostEntry.openTopic(row.seed, {
         isCurrent: () => chooserRevision.current === revision && holder.current() === attach,
-        onError: (error) => setTitleSheet((previous) => previous.open ? { ...previous, error: describeError(error) } : previous),
+        onError: (error) => setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous),
       });
       return;
     }
@@ -326,7 +334,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       } catch (error) {
         say(`a move to ${pick.session ?? state.sessionName} failed: ${describeError(error)}`);
         if (from === 'drawer') Alert.alert(`Could not go to ${pick.session ?? state.sessionName}`, describeError(error));
-        else if (current()) setTitleSheet((previous) => previous.open ? { ...previous, error: describeError(error) } : previous);
+        else if (current()) setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous);
       } finally {
         chooserBusy.current = false;
         setPicking(null);
@@ -374,16 +382,27 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     ? titleSheetNotice({ actionError: titleSheet.error, problem, hostName: attach?.hostName ?? 'the Host', topic: topicView })
     : null;
 
+  // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
+  const sheetNotices = noticesOf(titleSheetScreenNotice(notice, {
+    retrying,
+    onRetryHost: tryHostAgain,
+    onRetryTopic: rereadTopic,
+    onClose: () => setTitleSheet((previous) => previous.open ? { ...previous, error: undefined } : previous),
+  }));
+  const topicNotices = noticesOf(...pickerTopics.notices.map((each) => each === refusal && refusalEvent.closed ? null : hostScreenNotice(each, {
+    retrying: listing.phase === 'reading',
+    onRetry: () => void readHost(),
+    closing: { at: refusalEvent.at, onClose: refusalEvent.close },
+  })));
+
   const sheet: TitleSheetProps = {
     isPresented: titleSheet.open && titleSheet.via === 'sheet',
     onDismiss: closeChooser,
     lists: titleSheet.open && titleSheet.sessionsOnly ? SESSIONS_ONLY : chooserLists,
     rows: titleRows,
     topic,
-    onRetry: notice?.retry === 'host' ? tryHostAgain : notice?.retry === 'topic' ? rereadTopic : undefined,
-    retrying: notice?.retry === 'host' && retrying,
     loading: titleSheet.open && topicView?.kind === 'loading',
-    error: notice?.text,
+    notices: sheetNotices,
     sessions: {
       cards: sessionCards.map(withActions),
       loading: sessionsFromHost ? listing.phase === 'reading' : state?.sessions == null,
@@ -391,7 +410,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       onAction: actOnSession,
     },
     topics: topicsOn ? {
-      sections: pickerTopics, palette: chrome, onOpenTopic: openTopic, onRetry: () => void readHost(),
+      sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic, onRetry: () => void readHost(),
       isBusy: (id) => hostEntry.busyCard === id,
     } : undefined,
     onPick: pickTitleRow,
@@ -465,7 +484,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     drawer: {
       open: drawerOpen,
       rows: drawerRows,
-      error: titleSheet.open && titleSheet.via === 'drawer' ? titleSheet.error : undefined,
+      error: titleSheet.open && titleSheet.via === 'drawer' ? titleSheet.error?.message : undefined,
       busy: switchingTo !== null || openingTopic,
       onPick: pickDestination,
       onDismiss: closeChooser,

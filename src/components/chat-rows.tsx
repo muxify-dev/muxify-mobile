@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, statusLine, textBytes, threadActivityLine, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
@@ -8,10 +8,8 @@ import {
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
-import type { HostReadError } from '@/domain/host-read';
 import { systemClock, type Timer } from '@/lib/clock';
 
-import { TRYING_AGAIN } from '@/domain/screen-notice';
 
 import { ChatMarkdown } from './chat-markdown';
 import { SelectableText } from './selectable-text';
@@ -314,43 +312,6 @@ function ThreadRowView({ row, onOpenThread, palette }: RowStyle & {
   );
 }
 
-/**
- * A Host Read of the Chat View, in its rows' look: a spinner and what runs,
- * the reason with Try again, or both while Try again runs (ADR 0040).
- */
-export function ChatReadLine({ read, doing, palette, testID }: {
-  read: { isPending: boolean; error: Pick<HostReadError<unknown>, 'reason'> | null; retry(): void };
-  doing: string;
-  palette: TerminalPalette;
-  testID: string;
-}) {
-  const reason = read.error?.reason ?? null;
-  if (!read.isPending && reason === null) return null;
-  return (
-    <View style={styles.read} testID={testID}>
-      {read.isPending ? (
-        <View style={styles.readLine} accessible accessibilityLabel={reason === null ? doing : 'Trying again'}>
-          <ActivityIndicator size="small" color={palette.dim} />
-          <Text style={[styles.readText, { color: palette.dim }]}>{reason === null ? `${doing}…` : TRYING_AGAIN}</Text>
-        </View>
-      ) : null}
-      {reason === null ? null : (
-        <>
-          <Text style={[styles.readText, { color: palette.foreground }]}>{reason}</Text>
-          <Pressable
-            onPress={read.retry}
-            disabled={read.isPending}
-            accessibilityRole="button"
-            accessibilityLabel={read.isPending ? 'Try again, in progress' : 'Try again'}
-            hitSlop={8}>
-            <Text style={[styles.retry, { color: palette.foreground, opacity: read.isPending ? 0.4 : 1 }]}>Try again</Text>
-          </Pressable>
-        </>
-      )}
-    </View>
-  );
-}
-
 function MarkerLine({ text, palette }: { text: string; palette: TerminalPalette }) {
   return (
     <View style={styles.marker} accessible accessibilityLabel={text}>
@@ -432,10 +393,6 @@ const styles = StyleSheet.create({
   threadLive: { fontSize: 12, marginTop: 4, marginLeft: 20 },
   showAll: { alignSelf: 'flex-start', paddingVertical: 2 },
   showAllText: { fontSize: 13, fontWeight: '600' },
-  read: { alignItems: 'center', gap: 6, padding: 12 },
-  readLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  readText: { fontSize: 13, textAlign: 'center' },
-  retry: { fontSize: 14, fontWeight: '600' },
   mono: { fontFamily: 'Menlo', fontSize: 12, lineHeight: 17 },
   marker: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },

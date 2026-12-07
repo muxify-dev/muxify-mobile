@@ -12,7 +12,7 @@ import { protocolFrames } from '@/test-support/protocol-frames';
 
 import { AnswerTextSheet } from './answer-text-sheet';
 import { CONFIRM_MS } from './approval-card';
-import { ChatView } from './chat-view';
+import { ChatView, useChatNotices } from './chat-view';
 
 const SENTINEL = 'SENTINEL-ANSWER';
 /** What a card says when the Host has no such Approval: the card stays, and the user may answer again. */
@@ -20,6 +20,7 @@ const UNKNOWN_LINE = 'Not answered: the Host does not have this Approval now. Tr
 const SINCE = Date.now();
 const recorded: string[] = [];
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: (_tag: string, text: string) => mockRecord(text) }) }));
 const mockRecord = (text: string) => recorded.push(text);
 jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
@@ -46,6 +47,7 @@ const state = (approvals: Approval[]): ConversationState => ({
   ...emptyConversation, id: 'c1', agent: 'claude', status: 'blocked', count: 0, approvals,
 });
 
+const LEAVE = { label: 'Show Terminal', onPress: () => {} };
 let renderer: ReactTestRenderer;
 let fake: ReturnType<typeof fakeHostServer>;
 let toTerminal: jest.Mock;
@@ -57,10 +59,11 @@ const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? 
 function Screen({ approvals, conversation = state(approvals) }: { approvals: Approval[]; conversation?: ConversationState }) {
   const answers = useApprovalAnswers('host', fake);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
+  const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} palette={palette} appearance="dark"
-      swipe={null} width={400} shown read={null} onOlder={() => {}} onOpenThread={() => {}} approvals={props}
+      chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} approvals={props}
     />
   );
 }

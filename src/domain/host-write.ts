@@ -23,8 +23,9 @@ export type HostWrite =
   /**
    * Nothing reached the Host, the Host refused, or the Attach failed after
    * the write. `fields` holds the reasons that belong under one field each.
+   * `endedAt` orders its Event against a newer one.
    */
-  | { kind: 'failed'; reason: string; fields?: Readonly<Record<string, string>> }
+  | { kind: 'failed'; reason: string; fields?: Readonly<Record<string, string>>; endedAt: number }
   /** A command may have reached the Host, and no answer came. */
   | { kind: 'unsure'; reason: string };
 
@@ -53,20 +54,22 @@ export function reached(write: HostWrite, step: HostWriteStep): HostWrite {
   return write.kind === 'running' ? { ...write, step } : write;
 }
 
-export function ended(write: HostWrite, end: HostWriteEnd): HostWrite {
+export function ended(write: HostWrite, end: HostWriteEnd, now: number): HostWrite {
   if (write.kind !== 'running') return write;
   switch (end.kind) {
     case 'done':
       return IDLE;
     case 'refused':
-      return end.fields ? { kind: 'failed', reason: end.reason, fields: end.fields } : { kind: 'failed', reason: end.reason };
+      return end.fields
+        ? { kind: 'failed', reason: end.reason, fields: end.fields, endedAt: now }
+        : { kind: 'failed', reason: end.reason, endedAt: now };
     case 'unknown':
       return { kind: 'unsure', reason: end.reason };
     case 'threw':
       // A break while a command was out, or while finding out, leaves the Host's state unknown.
       return write.step === 'sending' || write.step === 'checking'
         ? { kind: 'unsure', reason: end.reason }
-        : { kind: 'failed', reason: end.reason };
+        : { kind: 'failed', reason: end.reason, endedAt: now };
   }
 }
 
@@ -85,6 +88,12 @@ export interface HostWriteWords {
   mayHaveHappened: string;
 }
 
+/** `title` with how long it has run, such as "Creating Fix login… 7 s", once it has run for 5 s. */
+export function withElapsed(title: string, since: number, now: number): string {
+  const seconds = Math.floor((now - since) / 1000);
+  return seconds >= SHOW_ELAPSED_AFTER_S ? `${title} ${seconds} s` : title;
+}
+
 /** What a running write does now, such as "Creating Fix login on Dev Host". */
 export function hostWriteDoing(write: Extract<HostWrite, { kind: 'running' }>, words: HostWriteWords): string {
   const host = words.host ?? 'the Host';
@@ -101,11 +110,8 @@ export function hostWriteLine(write: HostWrite, words: HostWriteWords, now: numb
   switch (write.kind) {
     case 'idle':
       return null;
-    case 'running': {
-      const doing = hostWriteDoing(write, words);
-      const seconds = Math.floor((now - write.since) / 1000);
-      return seconds >= SHOW_ELAPSED_AFTER_S ? `${doing}… ${seconds} s` : `${doing}…`;
-    }
+    case 'running':
+      return withElapsed(`${hostWriteDoing(write, words)}…`, write.since, now);
     case 'failed':
       return write.fields ? null : write.reason;
     case 'unsure':

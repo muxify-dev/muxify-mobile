@@ -1,23 +1,26 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
+  FlatList, Pressable, StyleSheet, Text, View,
   type GestureResponderEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewProps,
   type ViewToken,
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { ApprovalAnswers } from '@/chat/answer';
-import { adapterFailureText, chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
+import { chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
 import type { ConversationEntries, Entry, EntryThread } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
-import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
+import { chatAdapterNotice } from '@/chat/adapter-notice';
+import { useOlderEntries, type EntryRead, type OlderEntries } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
+import { hostReadNotice, noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { createScrollWatch } from '@/diagnostics/scroll-watch';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import { SCREENFUL, useRowBudget } from '@/hooks/use-row-budget';
+import { useFailureEvent } from '@/hooks/use-failure-event';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { createVelocityTracker } from '@/lib/inertia';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
@@ -25,7 +28,7 @@ import { startsAtBackEdge } from '@/navigation/back-swipe';
 import { systemClock } from '@/lib/clock';
 
 import { ApprovalCard } from './approval-card';
-import { ChatReadLine, ChatRowView, StatusRow, type RowActions } from './chat-rows';
+import { ChatRowView, StatusRow, type RowActions } from './chat-rows';
 import { SubAgentsSheet } from './sub-agents-sheet';
 import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
 
@@ -67,6 +70,8 @@ export interface ChatViewProps {
   conversation: ConversationState | null;
   /** The Pane's Pending Messages, drawn after the Entries. None on a thread screen. */
   pending?: readonly PendingMessage[];
+  /** What the screen's NoticeLayer says of this chat, and the read of older Entries behind it: `useChatNotices`. */
+  chat: ChatNotices;
   /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
   statusSince: number | null;
   palette: TerminalPalette;
@@ -77,16 +82,55 @@ export interface ChatViewProps {
   width: number;
   /** False while the Terminal View shows: the chat stays mounted, unseen and untouched, so the switch back is at once. */
   shown: boolean;
-  /** Reads older pages and whole Entries from the Host; null while no Host Server runs. */
+  /** Reads whole Entries from the Host; null while no Host Server runs. */
   read: EntryRead | null;
-  /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
-  onOlder: (id: string, page: ConversationEntries) => void;
   /** Opens a sub-agent's own chat. */
   onOpenThread: (thread: EntryThread) => void;
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
   running?: boolean;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
+}
+
+/** What the screen that holds a Chat View says of it, and the read of the page before its first Entry. */
+export interface ChatNotices {
+  notices: ScreenNotice[];
+  /** The rows of the conversation, before the Tool groups. */
+  rows: ChatRow[];
+  older: OlderEntries;
+  /** The conversation has no row yet, and says that it loads. */
+  loading: boolean;
+}
+
+/**
+ * The Screen Notices of a Chat View, for the NoticeLayer of the screen that
+ * holds it: the Chat Adapter's failure is a Blocker with the way out, a
+ * conversation that has not come is a Wait, and a page of older Entries that
+ * failed is an Event, because the rows already held still work.
+ */
+export function useChatNotices({ conversation: held, pending = NO_PENDING, read, onOlder, onLeave }: {
+  conversation: ConversationState | null;
+  pending?: readonly PendingMessage[];
+  read: EntryRead | null;
+  /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
+  onOlder: (id: string, page: ConversationEntries) => void;
+  /** The way out of a chat that cannot run: the Pane's Terminal View, or Back from a thread. */
+  onLeave: { label: string; onPress: () => void };
+}): ChatNotices {
+  const conversation = held ?? emptyConversation;
+  const { entries, markers, agent, activity, turns, adapterFailure } = conversation;
+  const rows = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
+  const older = useOlderEntries(conversation, read, onOlder);
+  const olderFailure = useFailureEvent(older.error);
+  const loading = rows.length === 0 && (held === null || conversation.count > 0);
+  const notices = noticesOf(
+    adapterFailure === null ? null : chatAdapterNotice(adapterFailure, onLeave),
+    loading && { kind: 'wait', key: 'chat-loading', title: 'Loading the conversation' },
+    !olderFailure.closed && hostReadNotice({
+      key: 'chat-older', read: older, doing: 'Loading earlier messages', failure: 'event', at: olderFailure.at, onClose: olderFailure.close,
+    }),
+  );
+  return { notices, rows, older, loading };
 }
 
 /**
@@ -101,21 +145,21 @@ export interface ChatViewProps {
  * the Pane Swipe, with the Surface's thresholds. It mounts one screenful of
  * rows and the rest a few at a time (ADR 0041).
  *
- * While the Agent's Chat Adapter cannot run, its reason shows in place of
- * the chat, with "Restarting…" while the Host waits to start it again.
+ * What it waits for and why it cannot go on are Screen Notices of the screen
+ * that holds it, which `useChatNotices` gives (ADR 0060).
  *
  * The open Approvals show as cards at the bottom, under the rows and above
  * the Status row, so at the bottom the user sees a card as it comes. Scrolled
  * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, palette, appearance, swipe, width, shown, read, onOpenThread, running = true,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
-  const { entries, markers, agent, activity, turns, clockOffset } = conversation;
+  const { clockOffset } = conversation;
+  const { rows: logical, older } = chat;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
-  const logical = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
   const rows = useMemo(() => groupToolRows(logical), [logical]);
   // The sub-agents that work, over every Entry held, so the Status row counts also those whose row is scrolled away.
   const subAgents = useMemo(() => runningThreads(logical), [logical]);
@@ -192,7 +236,6 @@ export function ChatView({
     return next;
   }), []);
 
-  const older = useOlderEntries(conversation, read, onOlder);
   const whole = useWholeEntry(conversation.id, read);
   const showAll = whole.open;
   const actions = useMemo<RowActions>(
@@ -239,15 +282,7 @@ export function ChatView({
 
   const offsetX = swipe?.offset;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
-  const loading = rows.length === 0 && (held === null || conversation.count > 0);
-  // While rows above are still to come, the top keeps the progress line's height when it hides: at the
-  // top of the list, a shorter content would pull the rows down by that much as a page comes.
-  const moreAbove = older.hasOlder || budget < newestFirst.length;
-  const top = loading ? <Loading palette={palette} /> : (
-    <View style={moreAbove ? styles.readSpace : null}>
-      <ChatReadLine read={older} doing="Loading earlier messages" palette={palette} testID="chat-older" />
-    </View>
-  );
+  const loading = chat.loading;
 
   return (
     <Animated.View
@@ -257,11 +292,7 @@ export function ChatView({
       importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
       testID="chat-view"
       {...(shown ? panHandlers : {})}>
-      {conversation.adapterFailure !== null ? (
-        <View style={styles.failure} testID="chat-adapter-failure">
-          <Text style={[styles.empty, { color: palette.dim }]}>{adapterFailureText(conversation.adapterFailure)}</Text>
-        </View>
-      ) : <RowMeasure.Provider value={watch.rowHeight}><FlatList
+      <RowMeasure.Provider value={watch.rowHeight}><FlatList
         ref={list}
         // The column is padding inside a content as wide as the list: a drag that lands outside the content does
         // not scroll it, so a narrower content would leave the sides of a wide screen still.
@@ -277,10 +308,9 @@ export function ChatView({
             {approvals === null ? null : conversation.approvals.map((approval) => (
               <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
             ))}
-            {statusSince === null ? null : <StatusRow agent={agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
+            {statusSince === null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
           </>
         }
-        ListFooterComponent={top}
         ListEmptyComponent={loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
         initialNumToRender={SCREENFUL}
         onEndReached={onTop}
@@ -303,8 +333,8 @@ export function ChatView({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
-      /></RowMeasure.Provider>}
-      {conversation.adapterFailure !== null ? null : !atBottom && approvals !== null && conversation.approvals.length > 0 ? (
+      /></RowMeasure.Provider>
+      {!atBottom && approvals !== null && conversation.approvals.length > 0 ? (
         <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
       ) : unseen > 0 ? (
         <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
@@ -319,15 +349,6 @@ export function ChatView({
         palette={palette}
       />
     </Animated.View>
-  );
-}
-
-function Loading({ palette }: { palette: TerminalPalette }) {
-  return (
-    <View style={styles.loading} testID="chat-loading">
-      <ActivityIndicator size="small" color={palette.dim} />
-      <Text style={[styles.empty, { color: palette.dim }]}>Loading the conversation</Text>
-    </View>
   );
 }
 
@@ -366,7 +387,6 @@ function rowsAfter(rows: readonly ChatRow[], key: string | null): number {
 
 const styles = StyleSheet.create({
   /** The height of the progress line at the top: a spinner and 12 points above and below it. */
-  readSpace: { minHeight: 44 },
   fill: StyleSheet.absoluteFill,
   unseen: { opacity: 0 },
   content: { paddingVertical: 8, flexGrow: 1 },
@@ -377,8 +397,6 @@ const styles = StyleSheet.create({
   // new Pending Message, move under the bottom of the view while the offset stays at 0.
   header: { flexGrow: 1, justifyContent: 'flex-end' },
   empty: { fontSize: 13, textAlign: 'center', padding: 16 },
-  failure: { flex: 1, justifyContent: 'center' },
-  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   pill: {
     position: 'absolute', alignSelf: 'center', bottom: 12,
     flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999,

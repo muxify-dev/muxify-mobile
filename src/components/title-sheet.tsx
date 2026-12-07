@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import {
   BottomSheet,
@@ -10,15 +10,16 @@ import {
   Image,
   Picker,
   ProgressView,
+  RNHostView,
   ScrollView,
   Spacer,
   Text,
   VStack,
+  ZStack,
 } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   accessibilityValue,
-  disabled,
   background,
   buttonStyle,
   cornerRadius,
@@ -35,12 +36,14 @@ import {
   presentationDetents,
   presentationDragIndicator,
 } from '@expo/ui/swift-ui/modifiers';
-import { TRYING_AGAIN } from '@/domain/screen-notice';
 import { StyleSheet, useWindowDimensions } from 'react-native';
+
+import { useNoticeInset } from './notice-inset';
+import { NoticeLayer } from './notice-layer';
+import type { ScreenNotice } from '@/domain/screen-notice';
 
 import { tabLabel } from '@/browser/tabs';
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
-import { actionLabel } from '@/domain/cover';
 import type { TitleRow, TitleWindowRow } from '@/domain/title-rows';
 import { pageDetail, pageMarks, pageName, type WindowPage } from '@/domain/window-pages';
 import { HostScreenRowView, rowKey, type TopicRow } from './host-screen-row-view';
@@ -71,12 +74,10 @@ export interface TitleSheetProps {
   onDismiss: () => void;
   rows: TitleRow[];
   topic?: TopicDetail | null;
-  onRetry?: () => void;
-  /** True from the tap on Try again until its reads end: the sheet says so, keeps the reason, and the button is off. */
-  retrying?: boolean;
   /** A Topic read in flight with nothing read before it. */
   loading: boolean;
-  error?: string;
+  /** What the sheet's own layer says: a failed read or pick, the Topics' wait or refusal (ADR 0060). The lists say no "No Sessions" while it has one. */
+  notices: readonly ScreenNotice[];
   /** `onAction` is an item of a Session card's long-press menu, which `PreviewCard.menu` holds. */
   sessions: { cards: PreviewCard[]; loading: boolean; onSelect: (id: string) => void; onAction?: (id: string, action: string) => void };
   topics?: SheetTopics;
@@ -94,13 +95,14 @@ export interface SheetTopics {
   sections: HostScreenSection[];
   palette: Appearance;
   onOpenTopic: (row: TopicRow) => void;
+  /** The Topics' wait and refusal, which the layer shows while the Topics tab is open. */
+  notices: readonly ScreenNotice[];
   onRetry: () => void;
   /** Whether a Topic card, by its `cardKey`, opens now. */
   isBusy?: (id: string) => boolean;
 }
 
 const ROW_HEIGHT = 44;
-const TRY_AGAIN = actionLabel('try-again');
 const TABS_HEADER_HEIGHT = 36;
 
 export function TitleSheet({
@@ -109,10 +111,8 @@ export function TitleSheet({
   onDismiss,
   rows,
   topic,
-  onRetry,
-  retrying = false,
   loading,
-  error,
+  notices,
   sessions,
   topics,
   onPick,
@@ -128,6 +128,8 @@ export function TitleSheet({
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   useEffect(() => { setSelectedTab(lists[0]); }, [isPresented, lists]);
   const height = screen.height * 0.65;
+  const failed = notices.length > 0;
+  const layerNotices = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
 
   return (
     <Host matchContents style={styles.host}>
@@ -152,143 +154,132 @@ export function TitleSheet({
             ]}>
             <SheetHeader title="Choose" onDismiss={onDismiss} />
 
-            <VStack spacing={0} alignment="leading" modifiers={[padding({ top: HEADER_TO_CONTENT })]}>
-              {lists.length > 1 ? <Picker
-                selection={selectedTab}
-                onSelectionChange={setSelectedTab}
-                modifiers={[pickerStyle('segmented'), accessibilityLabel('Terminal chooser'), padding({ bottom: 12 })]}>
-                {lists.map((list) => <Text key={list} modifiers={[tag(list)]}>{CHOOSER_LIST_NAMES[list]}</Text>)}
-              </Picker> : null}
+            {/* The sheet is its own screen: its Banner is drawn here, below the header that dismisses it. */}
+            <ZStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
+              <RNHostView>
+                <NoticeLayer notices={layerNotices} dimColor={palette.sheet} style={styles.fill} testID="title-sheet-layer">
+                  <Host style={styles.fill} matchContents={false}>
+                  <UnderBanner>
+                    {lists.length > 1 ? <Picker
+                      selection={selectedTab}
+                      onSelectionChange={setSelectedTab}
+                      modifiers={[pickerStyle('segmented'), accessibilityLabel('Terminal chooser'), padding({ bottom: 12 })]}>
+                      {lists.map((list) => <Text key={list} modifiers={[tag(list)]}>{CHOOSER_LIST_NAMES[list]}</Text>)}
+                    </Picker> : null}
 
-              {error !== undefined ? (
-                <Text modifiers={[foregroundColor(chrome.destructive), padding({ vertical: 8 })]}>
-                  {error}
-                </Text>
-              ) : null}
-              {error !== undefined && onRetry && retrying ? (
-                <HStack spacing={10}>
-                  <ProgressView />
-                  <Text modifiers={[foregroundColor(chrome.secondaryLabel)]}>{TRYING_AGAIN}</Text>
-                </HStack>
-              ) : null}
-              {error !== undefined && onRetry ? (
-                <Button
-                  label={TRY_AGAIN}
-                  onPress={onRetry}
-                  modifiers={[disabled(retrying), accessibilityLabel(retrying ? `${TRY_AGAIN}, in progress` : TRY_AGAIN)]}
-                />
-              ) : null}
-              {selectedTab === 'sessions' && <>
-                {sessions.loading && sessions.cards.length === 0 ? <SheetNote palette={palette}>Reading…</SheetNote> : null}
-                {!sessions.loading && sessions.cards.length === 0 && error === undefined ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
-                <ScrollView>
-                  <SessionPreviews
-                    cards={sessions.cards}
-                    width={measuredWidth ?? screen.width}
-                    onSelect={sessions.onSelect}
-                    onAction={sessions.onAction}
-                  />
-                </ScrollView>
-              </>}
-              {selectedTab === 'topics' && <ScrollView>
-                <VStack spacing={0} alignment="leading">
-                  {topics && topics.sections.length === 0 && error === undefined ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
-                  {topics?.sections.map((section) => <VStack key={section.id} spacing={0} alignment="leading">
-                    {section.title ? <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary), padding({ vertical: 8 })]}>{section.title}</Text> : null}
-                    {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
-                      <HostScreenRowView row={row} palette={topics.palette} actions={{
-                        isBusy: topics.isBusy,
-                        onOpenTopic: topics.onOpenTopic,
-                        onRetry: topics.onRetry,
-                        onOpenSession: () => {},
-                        onToggle: () => {},
-                      }} />
-                    </HStack>)}
-                  </VStack>)}
-                </VStack>
-              </ScrollView>}
-              {selectedTab === 'windows' && <>
-                {loading && rows.length === 0 ? (
-                  <SheetNote palette={palette}>Reading…</SheetNote>
-                ) : null}
-                {!loading && rows.length === 0 && error === undefined ? (
-                  <SheetNote palette={palette}>No Windows</SheetNote>
-                ) : null}
+                    {selectedTab === 'sessions' && <>
+                      {sessions.loading && sessions.cards.length === 0 ? <SheetNote palette={palette}>Reading…</SheetNote> : null}
+                      {!sessions.loading && sessions.cards.length === 0 && !failed ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
+                      <ScrollView>
+                        <SessionPreviews
+                          cards={sessions.cards}
+                          width={measuredWidth ?? screen.width}
+                          onSelect={sessions.onSelect}
+                          onAction={sessions.onAction}
+                        />
+                      </ScrollView>
+                    </>}
+                    {selectedTab === 'topics' && <ScrollView>
+                      <VStack spacing={0} alignment="leading">
+                        {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
+                        {topics?.sections.map((section) => <VStack key={section.id} spacing={0} alignment="leading">
+                          {section.title ? <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary), padding({ vertical: 8 })]}>{section.title}</Text> : null}
+                          {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
+                            <HostScreenRowView row={row} palette={topics.palette} actions={{
+                              isBusy: topics.isBusy,
+                              onOpenTopic: topics.onOpenTopic,
+                              onRetry: topics.onRetry,
+                              onOpenSession: () => {},
+                              onToggle: () => {},
+                            }} />
+                          </HStack>)}
+                        </VStack>)}
+                      </VStack>
+                    </ScrollView>}
+                    {selectedTab === 'windows' && <>
+                      {loading && rows.length === 0 ? (
+                        <SheetNote palette={palette}>Reading…</SheetNote>
+                      ) : null}
+                      {!loading && rows.length === 0 && !failed ? (
+                        <SheetNote palette={palette}>No Windows</SheetNote>
+                      ) : null}
 
-                {topic || rows.length > 0 || tabs.length > 0 ? (
-                  <ScrollView>
-                    <VStack spacing={0} alignment="leading">
-                      {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 })]}>
-                        <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
-                        {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
-                        {topic.tags.length ? <Text modifiers={[foregroundColor(palette.secondary)]}>{topic.tags.map((tag) => `#${tag}`).join('  ')}</Text> : null}
-                      </VStack> : null}
-                      {rows.map((row) =>
-                        row.kind === 'window' ? (
-                          <WindowRow
-                            key={row.session === undefined ? row.index : `${row.session}:${row.id}`}
-                            row={row}
-                            palette={palette}
-                            chrome={chrome}
-                            busy={isRowBusy({ session: row.session ?? null, window: row.index }, row.id)}
-                            onPress={() => onPick({ session: row.session ?? null, window: row.index })}
-                            onAction={onWindowAction}
-                          />
-                        ) : (
-                          <VStack key={row.name} spacing={0} alignment="leading">
-                            <Button
-                              onPress={() => onPick({ session: row.name, window: null })}
-                              modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
-                              <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, height: ROW_HEIGHT }), TAPPABLE_ROW]}>
-                                {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
-                                  systemName="terminal"
-                                  size={17}
-                                  color={row.current ? palette.accent : palette.secondary}
-                                />}
+                      {topic || rows.length > 0 || tabs.length > 0 ? (
+                        <ScrollView>
+                          <VStack spacing={0} alignment="leading">
+                            {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 })]}>
+                              <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
+                              {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
+                              {topic.tags.length ? <Text modifiers={[foregroundColor(palette.secondary)]}>{topic.tags.map((tag) => `#${tag}`).join('  ')}</Text> : null}
+                            </VStack> : null}
+                            {rows.map((row) =>
+                              row.kind === 'window' ? (
+                                <WindowRow
+                                  key={row.session === undefined ? row.index : `${row.session}:${row.id}`}
+                                  row={row}
+                                  palette={palette}
+                                  chrome={chrome}
+                                  busy={isRowBusy({ session: row.session ?? null, window: row.index }, row.id)}
+                                  onPress={() => onPick({ session: row.session ?? null, window: row.index })}
+                                  onAction={onWindowAction}
+                                />
+                              ) : (
+                                <VStack key={row.name} spacing={0} alignment="leading">
+                                  <Button
+                                    onPress={() => onPick({ session: row.name, window: null })}
+                                    modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
+                                    <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, height: ROW_HEIGHT }), TAPPABLE_ROW]}>
+                                      {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
+                                        systemName="terminal"
+                                        size={17}
+                                        color={row.current ? palette.accent : palette.secondary}
+                                      />}
+                                      <Text
+                                        modifiers={[
+                                          font({ size: 17, weight: 'semibold' }),
+                                          foregroundColor(row.current ? palette.accent : palette.primary),
+                                        ]}>
+                                        {row.name}
+                                      </Text>
+                                      <Spacer />
+                                    </HStack>
+                                  </Button>
+                                  {row.windows.map((window) => (
+                                    <WindowRow
+                                      key={window.index}
+                                      row={window}
+                                      palette={palette}
+                                      chrome={chrome}
+                                      indented
+                                      busy={isRowBusy({ session: row.name, window: window.index }, window.id)}
+                                      onPress={() => onPick({ session: row.name, window: window.index })}
+                                      onAction={onWindowAction}
+                                    />
+                                  ))}
+                                </VStack>
+                              ),
+                            )}
+                            {tabs.length > 0 ? (
+                              <HStack modifiers={[frame({ maxWidth: Infinity, height: TABS_HEADER_HEIGHT })]}>
                                 <Text
-                                  modifiers={[
-                                    font({ size: 17, weight: 'semibold' }),
-                                    foregroundColor(row.current ? palette.accent : palette.primary),
-                                  ]}>
-                                  {row.name}
+                                  modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>
+                                  Browser tabs
                                 </Text>
                                 <Spacer />
                               </HStack>
-                            </Button>
-                            {row.windows.map((window) => (
-                              <WindowRow
-                                key={window.index}
-                                row={window}
-                                palette={palette}
-                                chrome={chrome}
-                                indented
-                                busy={isRowBusy({ session: row.name, window: window.index }, window.id)}
-                                onPress={() => onPick({ session: row.name, window: window.index })}
-                                onAction={onWindowAction}
-                              />
+                            ) : null}
+                            {tabs.map((page) => (
+                              <TabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenTab(page)} />
                             ))}
                           </VStack>
-                        ),
-                      )}
-                      {tabs.length > 0 ? (
-                        <HStack modifiers={[frame({ maxWidth: Infinity, height: TABS_HEADER_HEIGHT })]}>
-                          <Text
-                            modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>
-                            Browser tabs
-                          </Text>
-                          <Spacer />
-                        </HStack>
+                        </ScrollView>
                       ) : null}
-                      {tabs.map((page) => (
-                        <TabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenTab(page)} />
-                      ))}
-                    </VStack>
-                  </ScrollView>
-                ) : null}
-              </>}
-            </VStack>
-
-            <Spacer />
+                    </>}
+                  </UnderBanner>
+                  </Host>
+                </NoticeLayer>
+              </RNHostView>
+            </ZStack>
           </VStack>
         </Group>
       </BottomSheet>
@@ -408,7 +399,19 @@ function TabRow({ page, palette, onPress }: { page: WindowPage; palette: SheetPa
   );
 }
 
+/** The sheet's lists, below the Banner of its layer and the header gap. */
+function UnderBanner({ children }: { children: ReactNode }) {
+  const { appearance } = useSettings();
+  const inset = useNoticeInset();
+  return (
+    <VStack spacing={0} alignment="leading" modifiers={[environment('colorScheme', appearance), padding({ top: HEADER_TO_CONTENT + inset })]}>
+      {children}
+    </VStack>
+  );
+}
+
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   host: {
     position: 'absolute',
     width: 0,

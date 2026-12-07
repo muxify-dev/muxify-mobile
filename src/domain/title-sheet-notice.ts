@@ -2,14 +2,20 @@ import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import type { TopicView } from '@/topics/topic-detail';
 
 import { hostProblemWords } from './cover';
+import { hostProblemNotice, type ScreenNotice } from './screen-notice';
 
 /**
- * The Title Sheet's one notice, and what its one button tries again: every
- * read of the Host, the Topic read, or nothing.
+ * The Title Sheet's one notice. A failed read has one button that tries it
+ * again: every read of the Host, or the Topic read. A failed act has none.
  */
-export interface TitleSheetNotice {
-  text: string;
-  retry: 'host' | 'topic' | null;
+export type TitleSheetNotice =
+  | { kind: 'read'; text: string; retry: 'host' | 'topic' }
+  | { kind: 'act'; text: string; at: number };
+
+/** The answer to the last tap that failed, and when. */
+export interface ActError {
+  message: string;
+  at: number;
 }
 
 /**
@@ -25,16 +31,40 @@ export function titleSheetNotice({
   hostName,
   topic,
 }: {
-  actionError: string | undefined;
+  actionError: ActError | undefined;
   problem: DisconnectReason | null;
   hostName: string;
   topic: TopicView | undefined;
 }): TitleSheetNotice | null {
-  if (actionError !== undefined) return { text: actionError, retry: null };
+  if (actionError !== undefined) return { kind: 'act', text: actionError.message, at: actionError.at };
   if (problem !== null) {
     const { title, detail } = hostProblemWords(problem, hostName);
-    return { text: detail === null ? title : `${title}. ${detail}`, retry: 'host' };
+    return { kind: 'read', text: detail === null ? title : `${title}. ${detail}`, retry: 'host' };
   }
-  if (topic?.kind === 'failed') return { text: topic.error, retry: 'topic' };
+  if (topic?.kind === 'failed') return { kind: 'read', text: topic.error, retry: 'topic' };
   return null;
+}
+
+/**
+ * The Title Sheet's notice as a Screen Notice, for the sheet's own layer: a
+ * failed read is a Blocker with the one Try again, and the answer to the last
+ * tap is an Event that its ✕ closes.
+ */
+export function titleSheetScreenNotice(
+  notice: TitleSheetNotice | null,
+  { retrying, onRetryHost, onRetryTopic, onClose }: {
+    retrying: boolean; onRetryHost: () => void; onRetryTopic: () => void; onClose: () => void;
+  },
+): ScreenNotice | null {
+  if (notice === null) return null;
+  if (notice.kind === 'act') {
+    return { kind: 'event', key: 'title-sheet-act', title: notice.text, at: notice.at, close: { by: 'x', onClose, actions: [] } };
+  }
+  return hostProblemNotice({
+    key: 'title-sheet-read',
+    title: notice.text,
+    reason: null,
+    retrying: notice.retry === 'host' && retrying,
+    onRetry: notice.retry === 'host' ? onRetryHost : onRetryTopic,
+  });
 }

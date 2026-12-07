@@ -5,12 +5,8 @@
  * the source's state into a candidate; `NoticeLayer` picks one with `pickNotice`.
  */
 
-import { actionLabel, type CoverAction, type Cover } from './cover';
 import type { HostReadError } from './host-read';
-import type { HostScreenNotice } from './host-screen';
-import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, type HostWrite, type HostWriteWords } from './host-write';
-
-export { SHOW_ELAPSED_AFTER_S };
+import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, withElapsed, type HostWrite } from './host-write';
 
 /** A Wait shows this long after it starts (D7), so a quick answer shows nothing. */
 export const WAIT_SHOWS_AFTER_MS = 500;
@@ -31,7 +27,7 @@ export interface NoticeAction {
   testID?: string;
 }
 
-type OneTo3<T> = readonly [T] | readonly [T, T] | readonly [T, T, T];
+export type OneTo3<T> = readonly [T] | readonly [T, T] | readonly [T, T, T];
 
 /** ✕ and a swipe up call `onClose`; or one of the actions closes it, and there is no ✕. */
 export type EventClose =
@@ -41,9 +37,16 @@ export type EventClose =
 /**
  * A Blocker has no close and needs a fix (D12). A Note has no actions (D11).
  * An Event always has a way to close. `tsc` rejects each of the other forms.
+ * A Wait has no start: `NoticeLayer` times it from the render that first has its key.
  */
 export type ScreenNotice =
-  | { kind: 'wait'; key: string; title: string; since: number; showsSeconds?: boolean }
+  | {
+      kind: 'wait';
+      key: string;
+      title: string;
+      /** The seconds count from here once the wait has run for 5 s. A write that runs longer says so. */
+      elapsedFrom?: number;
+    }
   | {
       kind: 'blocker';
       key: string;
@@ -63,10 +66,20 @@ export type NoticeKind = ScreenNotice['kind'];
 /** The order of D10: the Banner shows the first kind that a screen has. */
 const ORDER: readonly NoticeKind[] = ['blocker', 'event', 'wait', 'note'];
 
-function stampOf(notice: ScreenNotice): number {
+/** What the layer knows that a notice does not: when each Wait began, and whether a Banner is on screen. */
+export interface NoticeTiming {
+  /** A Banner already on screen changes at once, so Try again answers in the render of the tap. */
+  bannerShown: boolean;
+  /** When each Wait began, by key. A Wait with no start began now. */
+  starts: ReadonlyMap<string, number>;
+}
+
+const NO_TIMING: NoticeTiming = { bannerShown: false, starts: new Map() };
+
+function stampOf(notice: ScreenNotice, timing: NoticeTiming, now: number): number {
   switch (notice.kind) {
     case 'wait':
-      return notice.since;
+      return timing.starts.get(notice.key) ?? now;
     case 'event':
     case 'note':
       return notice.at;
@@ -80,10 +93,10 @@ function stampOf(notice: ScreenNotice): number {
  * unless a Banner is on screen already, which then changes at once. A Note goes
  * after 4 s.
  */
-function isVisible(notice: ScreenNotice, now: number, bannerShown: boolean): boolean {
+function isVisible(notice: ScreenNotice, now: number, timing: NoticeTiming): boolean {
   switch (notice.kind) {
     case 'wait':
-      return bannerShown || now - notice.since >= WAIT_SHOWS_AFTER_MS;
+      return timing.bannerShown || now - stampOf(notice, timing, now) >= WAIT_SHOWS_AFTER_MS;
     case 'note':
       return now - notice.at < NOTE_STAYS_MS;
     case 'blocker':
@@ -99,29 +112,29 @@ function isVisible(notice: ScreenNotice, now: number, bannerShown: boolean): boo
 export function pickNotice(
   candidates: readonly ScreenNotice[],
   now: number,
-  bannerShown = false,
+  timing: NoticeTiming = NO_TIMING,
 ): ScreenNotice | null {
   let best: ScreenNotice | null = null;
   for (const notice of candidates) {
-    if (!isVisible(notice, now, bannerShown)) continue;
+    if (!isVisible(notice, now, timing)) continue;
     if (best === null) {
       best = notice;
       continue;
     }
     const rank = ORDER.indexOf(notice.kind) - ORDER.indexOf(best.kind);
-    if (rank < 0 || (rank === 0 && stampOf(notice) >= stampOf(best))) best = notice;
+    if (rank < 0 || (rank === 0 && stampOf(notice, timing, now) >= stampOf(best, timing, now))) best = notice;
   }
   return best;
 }
 
 /**
  * The next time that the pick or its words change, or null: a Wait at 0.5 s,
- * a Note at 4 s, a Wait that shows seconds at 5 s and then each second after.
+ * a Note at 4 s, a Wait that counts seconds at 5 s and then each second after.
  */
 export function nextChange(
   candidates: readonly ScreenNotice[],
   now: number,
-  bannerShown = false,
+  timing: NoticeTiming = NO_TIMING,
 ): number | null {
   let next: number | null = null;
   const consider = (at: number) => {
@@ -130,11 +143,10 @@ export function nextChange(
   for (const notice of candidates) {
     if (notice.kind === 'note') consider(notice.at + NOTE_STAYS_MS);
     if (notice.kind !== 'wait') continue;
-    if (!bannerShown) consider(notice.since + WAIT_SHOWS_AFTER_MS);
-    if (notice.showsSeconds) {
-      const elapsed = Math.max(0, now - notice.since);
-      const seconds = Math.floor(elapsed / 1000);
-      consider(notice.since + (seconds < SHOW_ELAPSED_AFTER_S ? SHOW_ELAPSED_AFTER_S : seconds + 1) * 1000);
+    if (!timing.bannerShown) consider(stampOf(notice, timing, now) + WAIT_SHOWS_AFTER_MS);
+    if (notice.elapsedFrom !== undefined) {
+      const seconds = Math.floor(Math.max(0, now - notice.elapsedFrom) / 1000);
+      consider(notice.elapsedFrom + (seconds < SHOW_ELAPSED_AFTER_S ? SHOW_ELAPSED_AFTER_S : seconds + 1) * 1000);
     }
   }
   return next;
@@ -143,10 +155,8 @@ export function nextChange(
 /** The words a Banner draws for a notice at `now`: the title and the line under it. */
 export function noticeWords(notice: ScreenNotice, now: number): { title: string; body?: string } {
   switch (notice.kind) {
-    case 'wait': {
-      const seconds = Math.floor((now - notice.since) / 1000);
-      return { title: notice.showsSeconds && seconds >= SHOW_ELAPSED_AFTER_S ? `${notice.title} ${seconds} s` : notice.title };
-    }
+    case 'wait':
+      return { title: notice.elapsedFrom === undefined ? notice.title : withElapsed(notice.title, notice.elapsedFrom, now) };
     case 'blocker':
       if (notice.retrying) {
         return { title: TRYING_AGAIN, body: notice.reason === undefined ? notice.title : `${notice.title}. ${notice.reason}` };
@@ -159,40 +169,79 @@ export function noticeWords(notice: ScreenNotice, now: number): { title: string;
   }
 }
 
+/** How a Banner draws a notice of each kind: what leads the text, and its tone. */
+export function styleOf(notice: ScreenNotice): { leading: 'spinner' | 'info' | 'warning'; tone: 'neutral' | 'warning' } {
+  switch (notice.kind) {
+    case 'wait':
+      return { leading: 'spinner', tone: 'neutral' };
+    case 'blocker':
+      return { leading: notice.retrying ? 'spinner' : 'warning', tone: 'warning' };
+    case 'event':
+      return { leading: 'warning', tone: 'warning' };
+    case 'note':
+      return { leading: 'info', tone: 'neutral' };
+  }
+}
+
 /** The candidates of a screen, without the sources that have nothing to say. */
 export function noticesOf(...candidates: readonly (ScreenNotice | null | false)[]): ScreenNotice[] {
   return candidates.filter((notice): notice is ScreenNotice => notice !== null && notice !== false);
 }
 
+/** Try again, as every notice with a fix to run offers it. */
+export const tryAgainAction = (onPress: () => void, disabled = false): NoticeAction => ({
+  id: 'try-again', label: 'Try again', onPress, ...(disabled ? { disabled } : {}), testID: 'try-again',
+});
+
 /**
- * A Host Read: running is a Wait, a failure is a Blocker with Try again.
- * `hostProblemShown`: the screen shows the Host Problem itself, with its own
- * Try again, so a read that met it says nothing.
+ * How a failed read shows. A failure is a Blocker only over content that
+ * needs the read: the content must then work without it, or not work at all.
+ * Where the content under the layer still works, it is an Event that Try again
+ * and ✕ answer, from `at` on.
+ */
+export type ReadFailure = { failure: 'blocker' } | { failure: 'event'; at: number; onClose: () => void };
+
+/**
+ * A Host Read: running is a Wait, a failure is a Blocker or an Event with Try
+ * again, as `failure` says. `hostProblemShown`: the screen shows the Host
+ * Problem itself, with its own Try again, so a read that met it says nothing.
  */
 export function hostReadNotice({
   key,
   read,
   doing,
   hostProblemShown = false,
+  ...onFailure
 }: {
   key: string;
-  read: { pendingSince: number | null; error: Pick<HostReadError<unknown>, 'reason' | 'hostProblem'> | null; retry: () => void };
+  read: { isPending: boolean; error: Pick<HostReadError<unknown>, 'reason' | 'hostProblem'> | null; retry: () => void };
   /** What runs, such as "Reading Go to". */
   doing: string;
   hostProblemShown?: boolean;
-}): ScreenNotice | null {
-  const { error, pendingSince } = read;
+} & ReadFailure): ScreenNotice | null {
+  const { error, isPending } = read;
   if (error !== null && !(error.hostProblem && hostProblemShown)) {
-    return {
-      kind: 'blocker',
-      key,
-      title: error.reason,
-      retrying: pendingSince !== null,
-      actions: [{ id: 'try-again', label: 'Try again', onPress: read.retry, testID: 'try-again' }],
-    };
+    if (onFailure.failure === 'event') {
+      return {
+        kind: 'event',
+        key,
+        title: error.reason,
+        at: onFailure.at,
+        close: { by: 'x', onClose: onFailure.onClose, actions: [tryAgainAction(read.retry, isPending)] },
+      };
+    }
+    return { kind: 'blocker', key, title: error.reason, retrying: isPending, actions: [tryAgainAction(read.retry)] };
   }
-  if (pendingSince !== null && error === null) return { kind: 'wait', key, title: `${doing}…`, since: pendingSince };
-  return null;
+  return isPending && error === null ? { kind: 'wait', key, title: `${doing}…` } : null;
+}
+
+/** A Host Write as a sheet's `useHostWrite` hands it over. */
+export interface HostWriteHandle {
+  write: HostWrite;
+  /** The saved Host's name, once it is read. */
+  hostName: string | null;
+  /** Closes the failed or unsure end that the Event shows. */
+  dismiss: () => void;
 }
 
 /**
@@ -200,45 +249,44 @@ export function hostReadNotice({
  * no reasons for fields is an Event with Retry and ✕; failed with them says
  * nothing, because the fields show them; unsure is a Blocker with Check.
  */
-export function hostWriteNotice({
-  key,
-  write,
-  words,
-  onRetry,
-  retryLabel = 'Retry',
-  onCheck,
-  onClose,
-  at = 0,
-}: {
-  key: string;
-  write: HostWrite;
-  words: HostWriteWords;
-  onRetry: () => void;
-  retryLabel?: string;
-  onCheck: () => void;
-  onClose: () => void;
-  /** When it failed, for the newest of two Events. */
-  at?: number;
-}): ScreenNotice | null {
+export function hostWriteNotice(
+  key: string,
+  { write, hostName, dismiss }: HostWriteHandle,
+  { sending, attaching, mayHaveHappened, onRetry, retryLabel = 'Retry', onCheck }: {
+    /** What `sending` does, such as "Creating Fix login". */
+    sending: string;
+    attaching?: string;
+    /** What may be true when the write is unsure, such as "The Topic may exist." */
+    mayHaveHappened: string;
+    onRetry: () => void;
+    retryLabel?: string;
+    onCheck: () => void;
+  },
+): ScreenNotice | null {
   switch (write.kind) {
     case 'idle':
       return null;
     case 'running':
-      return { kind: 'wait', key, title: `${hostWriteDoing(write, words)}…`, since: write.since, showsSeconds: true };
+      return {
+        kind: 'wait',
+        key,
+        title: `${hostWriteDoing(write, { host: hostName, sending, attaching, mayHaveHappened })}…`,
+        elapsedFrom: write.since,
+      };
     case 'failed':
       if (write.fields) return null;
       return {
         kind: 'event',
         key,
         title: write.reason,
-        at,
-        close: { by: 'x', onClose, actions: [{ id: 'retry', label: retryLabel, onPress: onRetry, testID: 'retry' }] },
+        at: write.endedAt,
+        close: { by: 'x', onClose: dismiss, actions: [{ id: 'retry', label: retryLabel, onPress: onRetry, testID: 'retry' }] },
       };
     case 'unsure':
       return {
         kind: 'blocker',
         key,
-        title: `${write.reason} ${words.mayHaveHappened}`,
+        title: `${write.reason} ${mayHaveHappened}`,
         actions: [{ id: 'check', label: 'Check', onPress: onCheck, testID: 'check' }],
       };
   }
@@ -264,114 +312,6 @@ export function hostProblemNotice({
     title,
     ...(reason === null ? {} : { reason }),
     retrying,
-    actions: [{ id: 'try-again', label: 'Try again', onPress: onRetry, testID: 'try-again' }],
+    actions: [tryAgainAction(onRetry)],
   };
-}
-
-/**
- * The Cover over painted content: a wait is a Wait, a failure is a Blocker
- * with the actions of its Stop. A Session switch, or the Connection Screen,
- * gives nothing: the Title Sheet or the screen itself says it.
- */
-export function coverNotice({
-  key,
-  cover,
-  since,
-  onAction,
-}: {
-  key: string;
-  cover: Cover;
-  /** When the wait began, so a label that changes (Connecting, then Restoring) keeps one start. */
-  since: number;
-  onAction: (action: CoverAction) => void;
-}): ScreenNotice | null {
-  if (cover.kind !== 'content') return null;
-  const { wait, failure } = cover;
-  if (failure !== null) {
-    return {
-      kind: 'blocker',
-      key,
-      title: failure.title,
-      ...(failure.reason === null ? {} : { reason: failure.reason }),
-      actions: mapActions(failure.actions, (action, index): NoticeAction => ({
-        id: action,
-        label: actionLabel(action),
-        onPress: () => onAction(action),
-        prominent: index === 0 ? undefined : false,
-        testID: action,
-      })),
-    };
-  }
-  return wait === null ? null : { kind: 'wait', key, title: wait, since };
-}
-
-/** The words of a Pane's keys that did not reach it, as the screen has them. */
-export interface HeldKeysWords {
-  /** The keys as typed, set in a terminal's type. */
-  preview: string;
-  reason: string;
-  /** The Move to Composer button's label, or empty when there is none. */
-  compose: string;
-}
-
-/**
- * Typed keys that did not reach their Pane. Held keys wait for the user's
- * answer, so they are an Event that one of its actions closes: Discard, Move
- * to Composer or Send. Discarded keys are news: an Event with Move to Composer
- * where the keys can still go there, and ✕.
- */
-export function heldKeysNotice({
-  key,
-  kind,
-  words,
-  at = 0,
-  onDiscard,
-  onCompose,
-  onSend,
-  sendDisabled,
-  onClose,
-}: {
-  key: string;
-  kind: 'held' | 'discarded';
-  words: HeldKeysWords;
-  at?: number;
-  onDiscard: () => void;
-  onCompose: () => void;
-  onSend: () => void;
-  /** The Pane cannot take keys now, as after a lost link. */
-  sendDisabled: boolean;
-  onClose: () => void;
-}): ScreenNotice {
-  const base = { kind: 'event', key, title: words.preview, code: true, reason: words.reason, at } as const;
-  const compose: NoticeAction = { id: 'compose', label: words.compose, prominent: false, onPress: onCompose, testID: 'input-compose' };
-  if (kind === 'discarded') {
-    return { ...base, close: { by: 'x', onClose, actions: words.compose === '' ? [] : [compose] } };
-  }
-  const discard: NoticeAction = { id: 'discard', label: 'Discard', prominent: false, onPress: onDiscard, testID: 'input-discard' };
-  const send: NoticeAction = { id: 'send', label: 'Send', disabled: sendDisabled, onPress: onSend, testID: 'input-send' };
-  return { ...base, close: { by: 'action', actions: words.compose === '' ? [discard, send] : [discard, compose, send] } };
-}
-
-/** The same actions in the form of a Banner's, one for one. */
-function mapActions<A>(actions: OneTo3<A>, to: (action: A, index: number) => NoticeAction): OneTo3<NoticeAction> {
-  return actions.map(to) as unknown as OneTo3<NoticeAction>;
-}
-
-/**
- * What the Host Screen says outside its rows: a wait is a Wait that starts
- * with the screen's wait, and the Host's refusal and the Host Problem are
- * Blockers with the one Try again of the screen.
- */
-export function hostScreenNotice(
-  notice: HostScreenNotice,
-  { since, retrying, onRetry }: { since: number; retrying: boolean; onRetry: () => void },
-): ScreenNotice {
-  switch (notice.kind) {
-    case 'wait':
-      return { kind: 'wait', key: 'host-wait', title: notice.text, since };
-    case 'refused':
-      return hostProblemNotice({ key: 'host-refused', title: notice.message, reason: null, retrying, onRetry });
-    case 'host-problem':
-      return hostProblemNotice({ key: 'host-problem', title: notice.title, reason: notice.detail, retrying, onRetry });
-  }
 }

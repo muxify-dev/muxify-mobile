@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { answered, asking, HOST_PROBLEM, refused, UNASKED, type Listing } from '@/domain/host-listing';
+import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
 import { systemClock } from '@/lib/clock';
 import { HostProblem } from '@/ssh/failures';
 import { deviceHostStore } from '@/storage/device-store';
@@ -165,6 +166,14 @@ export function useLiveReading(hostId: string, read: { sessions: Listing; failur
   const problem = useHostProblem(hostId);
   const reading = liveReading({ live, last, ...read, problem: problem !== null });
   return { live, listing: reading.listing, topics: withHostCli(reading.topics, hostCli), problem };
+}
+
+/** What Move to Topic says while it has no Topics to list: a wait, or the Host Problem with Try again. */
+export function topicsReadNotice(key: string, listing: Pick<ReturnType<typeof useHostListing>, 'topics' | 'problem' | 'retry' | 'retrying'>): ScreenNotice {
+  const { topics: read, problem, retry, retrying } = listing;
+  return read.kind === 'failed' || read.kind === 'host-problem'
+    ? hostProblemNotice({ key, title: read.kind === 'failed' ? read.error : problem?.detail ?? 'The Host could not be used.', reason: null, retrying, onRetry: retry })
+    : { kind: 'wait', key, title: 'Reading Topics…' };
 }
 
 /**

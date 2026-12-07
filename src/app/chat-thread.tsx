@@ -1,11 +1,11 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
 import { entryReader } from '@/chat/older-entries';
-import { ChatView } from '@/components/chat-view';
+import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
 import { HeaderTitleButton } from '@/components/terminal-header';
 import { deviceLog } from '@/diagnostics/device-log';
@@ -13,6 +13,8 @@ import { speakingAs } from '@/diagnostics/log';
 import { useConversation } from '@/hooks/use-conversation';
 import { readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
 import { usePushEnded } from '@/navigation/use-push-ended';
+import { NoticeLayer } from '@/components/notice-layer';
+import { noticesOf } from '@/domain/screen-notice';
 import { useSettings } from '@/settings/settings-context';
 
 const say = speakingAs(deviceLog(), 'chat');
@@ -43,6 +45,7 @@ export default function ChatThreadScreen() {
   const { feed, server, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });
   const read = useMemo(() => (server === null ? null : entryReader(server)), [server]);
   const conversation = feed.kind === 'following' ? feed.conversation : null;
+  const chat = useChatNotices({ conversation, read, onOlder: addOlder, onLeave: { label: 'Back', onPress: router.back } });
   const parent = conversation?.id ?? null;
   const title = params?.title ?? null;
   const openThread = useCallback((next: EntryThread) => {
@@ -56,30 +59,36 @@ export default function ChatThreadScreen() {
       <Stack.Screen options={{ headerTintColor: terminal.foreground }} />
       <HeaderTitleButton title={title} colors={terminal} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
-      <View style={[styles.fill, { backgroundColor: terminal.background }]} testID="chat-thread">
+      <NoticeLayer
+        notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : chat.notices}
+        dimColor={terminal.background}
+        style={{ backgroundColor: terminal.background }}
+        testID="chat-thread">
         {params === null ? (
           <Text style={[styles.note, { color: terminal.dim }]}>This sub-agent is not known.</Text>
         ) : conversation === null ? (
-          <Text style={[styles.note, { color: terminal.dim }]} testID="chat-thread-waiting">
-            {feed.kind === 'waiting' ? 'Loading…' : 'The Host cannot show this sub-agent.'}
-          </Text>
+          feed.kind === 'waiting' ? null : (
+            <Text style={[styles.note, { color: terminal.dim }]} testID="chat-thread-waiting">
+              The Host cannot show this sub-agent.
+            </Text>
+          )
         ) : (
           <ChatView
             scrollKey={`${params.hostId}\u0000thread\u0000${params.target.thread.id}`}
             conversation={conversation}
             statusSince={null}
             palette={terminal}
+            chat={chat}
             appearance={appearance}
             swipe={null}
             width={width}
             shown
             read={read}
-            onOlder={addOlder}
             onOpenThread={openThread}
             running={pushEnded}
           />
         )}
-      </View>
+      </NoticeLayer>
     </HeaderBand>
   );
 }

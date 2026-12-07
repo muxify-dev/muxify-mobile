@@ -24,8 +24,6 @@ export interface HostReadOptions<K, D> {
 export interface HostReadHandle<K, D> {
   /** True from the render of the ask until the answer or the failure. */
   isPending: boolean;
-  /** When the ask that runs began, for the Wait that says it, or null when none runs. */
-  pendingSince: number | null;
   /** The last answer, which stays on screen through a newer ask. */
   data: D | undefined;
   /** The key that `data` answers. */
@@ -151,7 +149,6 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
 
   return useMemo(() => ({
     isPending: isPending(read),
-    pendingSince: read.pending?.since ?? null,
     data: read.answer?.data,
     dataKey: read.answer?.key,
     error: read.error,

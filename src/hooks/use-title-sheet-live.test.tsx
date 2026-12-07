@@ -9,6 +9,7 @@ import { TitleSheet } from '@/components/title-sheet';
 import type { HostServer } from '@/ssh/host-server';
 import type { LiveListing } from '@/ssh/host-listing-feed';
 import { snapshotPush } from '@/test-support/fake-host-server';
+import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { parseEnvironment } from '@/topics/environment';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { TOPIC_GONE, settledTopic, TOPIC_UNASKED, type TopicRead } from '@/topics/topic-detail';
@@ -33,6 +34,7 @@ let mockListing: LiveListing | null = null;
 let mockLists = ['windows'];
 const mockRouter = { push: jest.fn() };
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => {
   const React = require('react');
   return {
@@ -48,7 +50,7 @@ jest.mock('@expo/ui/swift-ui', () => {
   const through = ({ children }: { children?: React.ReactNode }) => children;
   return {
     BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
-    HStack: 'HStack', Image: 'Image', Picker: 'Picker', ScrollView: 'ScrollView', Spacer: 'Spacer',
+    HStack: 'HStack', Image: 'Image', Picker: 'Picker', RNHostView: through, ScrollView: 'ScrollView', Spacer: 'Spacer',
     Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack', ProgressView: 'ProgressView',
     Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
@@ -225,8 +227,8 @@ it('says that the Topic is gone on a null item', async () => {
   await mount();
   await fake.push(topicItem('Ship', 'claude', 'working'));
   await fake.push(null);
-  expect(texts()).toContain(TOPIC_GONE);
-  expect(labels()).toContain('Try again');
+  expect(noticeTexts(renderer)).toContain(TOPIC_GONE);
+  expect(noticeButton(renderer, 'Try again')).toBeDefined();
 });
 
 it('ends the subscription when the screen stops showing the Topic', async () => {

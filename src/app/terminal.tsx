@@ -19,11 +19,11 @@ import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { KeyRow, KEY_ROW_HEIGHT } from '@/components/key-row';
 import { useKeyboard } from '@/hooks/use-keyboard';
-import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
+import { heldKeysNotice, inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import type { ScreenRect } from '@/lib/terminal-clearance';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
-import { ChatView } from '@/components/chat-view';
+import { ChatView, useChatNotices } from '@/components/chat-view';
 import { headerSessionName } from '@/domain/topic-windows';
 import type { EntryThread } from '@/chat/conversation';
 import { entryReader } from '@/chat/older-entries';
@@ -46,9 +46,8 @@ import { type TerminalPalette } from '@/constants/app-theme';
 import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { coverOf } from '@/domain/cover';
-import { coverNotice, heldKeysNotice, noticesOf } from '@/domain/screen-notice';
-import { useSince } from '@/hooks/use-since';
+import { coverNotice, coverOf } from '@/domain/cover';
+import { noticesOf } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
@@ -1033,7 +1032,8 @@ export default function TerminalScreen() {
     return heldKeysNotice({
       key: 'held-keys',
       kind: inputNotice.kind,
-      words: copy,
+      copy,
+      at: inputNotice.at,
       sendDisabled: !open,
       onDiscard: () => attach.heldInput(paneId, 'discard'),
       onSend: () => attach.heldInput(paneId, 'send'),
@@ -1385,10 +1385,17 @@ export default function TerminalScreen() {
   });
 
   const runCoverAction = useCoverAction({ opening, attach, hostId, openSessionsOnly, say });
-  const waitSince = useSince(cover.kind === 'content' && cover.wait !== null);
+  const chat = useChatNotices({
+    conversation: chatLayer?.conversation ?? null,
+    pending: chatLayer?.pending,
+    read: readEntries,
+    onOlder: paneView.addOlder,
+    onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
+  });
   const notices = noticesOf(
-    coverNotice({ key: 'cover', cover, since: waitSince, onAction: runCoverAction }),
+    coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
+    ...(chatLayer?.shown ? chat.notices : []),
   );
 
   return (
@@ -1415,8 +1422,8 @@ export default function TerminalScreen() {
 
         <NoticeLayer
           notices={notices}
-          palette={chrome}
-          appearance={appearance}
+          // A Session switch has nothing to say here, and the Title Sheet is over it: no key reaches the Pane.
+          locked={cover.kind === 'content' && cover.says.kind === 'none'}
           dimColor={terminal.background}
           style={[styles.surfaceArea, { backgroundColor: terminal.background }]}
           testID="surface-area"
@@ -1559,12 +1566,12 @@ export default function TerminalScreen() {
               pending={chatLayer.pending}
               statusSince={chatLayer.statusSince}
               palette={terminal}
+              chat={chat}
               appearance={appearance}
               swipe={swipe}
               width={containerSize.width}
               shown={chatLayer.shown}
               read={readEntries}
-              onOlder={paneView.addOlder}
               onOpenThread={openThread}
               approvals={approvals}
             />
@@ -1610,14 +1617,6 @@ export default function TerminalScreen() {
             </Presence>
           </View>
 
-          {/* A wait or a Session switch dims and locks the content; NoticeLayer does it for a Blocker. */}
-          {cover.kind === 'content' && cover.failure === null ? (
-            <View
-              style={[StyleSheet.absoluteFill, styles.dimmed, { backgroundColor: terminal.background }]}
-              testID="cover-dimmed"
-              onStartShouldSetResponder={() => true}
-            />
-          ) : null}
         </NoticeLayer>
 
         <PickerSheet
@@ -2509,9 +2508,6 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   /** The last content at about 40%: the terminal's own background over it. */
-  dimmed: {
-    opacity: 0.6,
-  },
   top: {
     position: 'absolute',
     // Inset from the sides as far as the Key Row is from the bottom.

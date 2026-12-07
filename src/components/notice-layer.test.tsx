@@ -1,25 +1,30 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Pressable, Text, View } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
-import type { ScreenNotice } from '@/domain/screen-notice';
+import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
 import { createTestClock } from '@/lib/test-clock';
 
-import { NoticeLayer, useNoticeInset } from './notice-layer';
+import { useNoticeInset } from './notice-inset';
+import { NoticeLayer } from './notice-layer';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 // The theme module loads the app's CSS, which Jest cannot read; the Banner needs only its fonts.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 
-const palette = {
+jest.mock('@/settings/settings-context', () => ({
+  useSettings: () => ({ palette: mockPalette, appearance: 'dark' }),
+}));
+
+const mockPalette = {
   secondaryLabel: '#888', destructive: '#f00', toolbarTint: '#fff', controlAccent: '#0af', rowSurface: '#222', separator: '#333', background: '#000',
 } as Appearance;
 
 const noop = () => {};
 const fix = { id: 'fix', label: 'Fix it', onPress: noop };
 const NOTICES = {
-  wait: { kind: 'wait', key: 'w', title: 'Reading…', since: 0 },
+  wait: { kind: 'wait', key: 'w', title: 'Reading…' },
   blocker: { kind: 'blocker', key: 'b', title: 'Could not reach Dev', actions: [fix] },
   event: { kind: 'event', key: 'e', title: 'Could not paste', at: 0, close: { by: 'x', onClose: noop, actions: [] } },
   note: { kind: 'note', key: 'n', title: 'Log copied', at: 0, onGone: noop },
@@ -32,7 +37,7 @@ function Screen({ notice, clock, onHeader, onRow }: {
   return (
     <View>
       <Pressable onPress={onHeader} accessibilityLabel="Header button" />
-      <NoticeLayer notices={[notice]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[notice]} clock={clock}>
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>
     </View>
@@ -49,9 +54,11 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     const clock = createTestClock(1_000);
     const onHeader = jest.fn();
     const onRow = jest.fn();
-    // The Wait started a second ago, so it shows; the Note came now.
+    // The Note came now.
     const notice = kind === 'note' ? { ...NOTICES.note, at: clock.now() } : NOTICES[kind];
     render(<Screen notice={notice} clock={clock} onHeader={onHeader} onRow={onRow} />);
+    // A Wait shows 0.5 s after the layer first has it.
+    act(() => clock.advance(500));
 
     expect(screen.getByTestId(`notice-${kind}`)).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Row'));
@@ -67,8 +74,6 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     render(
       <NoticeLayer
         notices={[{ ...NOTICES.blocker, actions: [{ ...fix, onPress }] }]}
-        palette={palette}
-        appearance="dark"
         clock={createTestClock(0)}>
         <Text>Row</Text>
       </NoticeLayer>,
@@ -82,8 +87,6 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     render(
       <NoticeLayer
         notices={[NOTICES.blocker]}
-        palette={palette}
-        appearance="dark"
         clock={createTestClock(0)}
         live={<Pressable onPress={onPress} accessibilityLabel="Go to Host" />}>
         <Text>Row</Text>
@@ -98,7 +101,7 @@ describe('the timing of a Screen Notice', () => {
   it('shows a Wait 0.5 s after it starts, and not before', () => {
     const clock = createTestClock(1_000);
     render(
-      <NoticeLayer notices={[{ ...NOTICES.wait, since: clock.now() }]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
@@ -113,7 +116,7 @@ describe('the timing of a Screen Notice', () => {
     const clock = createTestClock(1_000);
     const onGone = jest.fn();
     render(
-      <NoticeLayer notices={[{ ...NOTICES.note, at: clock.now(), onGone }]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[{ ...NOTICES.note, at: clock.now(), onGone }]} clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
@@ -123,10 +126,30 @@ describe('the timing of a Screen Notice', () => {
     expect(onGone).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the source once, and again for the same key only after the key left', () => {
+    const clock = createTestClock(1_000);
+    const onGone = jest.fn();
+    const layer = (notices: ScreenNotice[]) => (
+      <NoticeLayer notices={notices} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>
+    );
+    const note: ScreenNotice = { ...NOTICES.note, at: clock.now(), onGone };
+    const view = render(layer([note]));
+    act(() => clock.advance(4_000));
+    view.rerender(layer([note]));
+    act(() => clock.advance(1_000));
+    expect(onGone).toHaveBeenCalledTimes(1);
+
+    view.rerender(layer([]));
+    view.rerender(layer([{ ...note, at: clock.now() - 4_000 }]));
+    expect(onGone).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves no timer behind when it unmounts', () => {
     const clock = createTestClock(1_000);
     const view = render(
-      <NoticeLayer notices={[{ ...NOTICES.wait, since: clock.now() }]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
@@ -144,17 +167,98 @@ describe('the top space of a list', () => {
   it('is 0 with no Banner, and as tall as the Banner and its gap with one', () => {
     const clock = createTestClock(1_000);
     const view = render(
-      <NoticeLayer notices={[]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[]} clock={clock}>
         <Inset />
       </NoticeLayer>,
     );
     expect(screen.getByText('inset 0')).toBeTruthy();
     view.rerender(
-      <NoticeLayer notices={[NOTICES.event]} palette={palette} appearance="dark" clock={clock}>
+      <NoticeLayer notices={[NOTICES.event]} clock={clock}>
         <Inset />
       </NoticeLayer>,
     );
     fireEvent(screen.getByTestId('notice-top'), 'layout', { nativeEvent: { layout: { height: 60 } } });
     expect(screen.getByText('inset 68')).toBeTruthy();
+  });
+});
+
+describe('the layer owns when a Wait began', () => {
+  it('times a Wait from the render that first has its key, and again after the key leaves', async () => {
+    const clock = createTestClock(1_000);
+    const layer = (notices: ScreenNotice[]) => (
+      <NoticeLayer notices={notices} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>
+    );
+    const view = render(layer([NOTICES.wait]));
+    act(() => clock.advance(600));
+    expect(screen.getByTestId('notice-wait')).toBeTruthy();
+
+    view.rerender(layer([]));
+    await waitFor(() => expect(screen.queryByTestId('notice-wait')).toBeNull());
+    view.rerender(layer([NOTICES.wait]));
+    expect(screen.queryByTestId('notice-wait')).toBeNull();
+    act(() => clock.advance(500));
+    expect(screen.getByTestId('notice-wait')).toBeTruthy();
+  });
+});
+
+describe('a Blocker over an Event (D10)', () => {
+  it('shows the Event that was held under a Blocker once the Blocker clears', () => {
+    const clock = createTestClock(1_000);
+    const view = render(
+      <NoticeLayer notices={[NOTICES.event, NOTICES.blocker]} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>,
+    );
+    expect(screen.getByText('Could not reach Dev')).toBeTruthy();
+    expect(screen.queryByText('Could not paste')).toBeNull();
+    view.rerender(
+      <NoticeLayer notices={[NOTICES.event]} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>,
+    );
+    expect(screen.getByText('Could not paste')).toBeTruthy();
+  });
+});
+
+describe('the lock of the content', () => {
+  it('locks the content for a screen that says so, under any notice, and not for a Wait of its own', () => {
+    const clock = createTestClock(1_000);
+    const view = render(
+      <NoticeLayer notices={[]} clock={clock} locked>
+        <Text>Row</Text>
+      </NoticeLayer>,
+    );
+    expect(screen.getByTestId('notice-dimmed')).toBeTruthy();
+    view.rerender(
+      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>,
+    );
+    expect(screen.queryByTestId('notice-dimmed')).toBeNull();
+  });
+});
+
+describe('the actions of a Banner', () => {
+  const colorOf = (label: string) => StyleSheet.flatten(screen.getByText(label).props.style).color;
+  const hold = (...actions: readonly [NoticeAction, NoticeAction]) => (
+    <NoticeLayer
+      notices={[{ kind: 'event', key: 'e', title: 'Not sent', at: 0, close: { by: 'action', actions } }]}
+      clock={createTestClock(0)}>
+      <Text>Row</Text>
+    </NoticeLayer>
+  );
+
+  it('asks for the first action, and draws the others quiet', () => {
+    render(hold({ ...fix, id: 'a', label: 'Discard' }, { ...fix, id: 'b', label: 'Retry' }));
+    expect(colorOf('Discard')).toBe(mockPalette.controlAccent);
+    expect(colorOf('Retry')).toBe(mockPalette.secondaryLabel);
+  });
+
+  it('asks for the action that the notice marks, though it comes last', () => {
+    render(hold({ ...fix, id: 'd', label: 'Discard', prominent: false }, { ...fix, id: 's', label: 'Send' }));
+    expect(colorOf('Send')).toBe(mockPalette.controlAccent);
+    expect(colorOf('Discard')).toBe(mockPalette.secondaryLabel);
   });
 });

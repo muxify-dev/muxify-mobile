@@ -37,6 +37,7 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }) }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
 jest.mock('@/hooks/use-host-listing', () => ({
+  topicsReadNotice: jest.requireActual('@/hooks/use-host-listing').topicsReadNotice,
   useHostListing: () => mockHold,
   useLiveListing: () => (mockListing === null ? null
     : { server: { kind: 'live' }, received: { snapshot: require('@/topics/environment').parseEnvironment(mockListing), at: 0 }, doubt: null }),
@@ -61,7 +62,10 @@ beforeEach(() => {
   mockHold = { topics: { kind: 'listed' }, problem: null, retry: jest.fn(), retrying: false };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  jest.useRealTimers();
+});
 
 async function mount() {
   await act(async () => { renderer = create(<MoveToTopicScreen />); });
@@ -169,7 +173,9 @@ describe('before the Host pushes its Listing', () => {
 
   it('says that it reads the Topics', async () => {
     mockHold.topics = { kind: 'loading' };
+    jest.useFakeTimers();
     await mount();
+    await act(async () => { jest.advanceTimersByTime(500); });
     expect(texts()).toContain('Reading Topics…');
   });
 
@@ -184,6 +190,6 @@ describe('before the Host pushes its Listing', () => {
     await act(async () => { renderer.update(<MoveToTopicScreen />); });
     expect(texts()).toContain('Dev Host refused the key.');
     expect(texts()).toContain('Trying again…');
-    expect(button('Try again').props.modifiers).toContainEqual({ name: 'disabled', value: true });
+    expect(button('Try again').props.disabled).toBe(true);
   });
 });

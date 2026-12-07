@@ -133,7 +133,7 @@ export interface Lane {
    */
   readonly owedBurn: Seq | null;
   /** Keys that were thrown away, kept until the user dismisses the notice. */
-  readonly dropped: { readonly keys: readonly Key[]; readonly reason: DiscardReason } | null;
+  readonly dropped: { readonly keys: readonly Key[]; readonly reason: DiscardReason; readonly at: number } | null;
 }
 
 export type LaneEvent =
@@ -265,7 +265,7 @@ function withoutGestures(lane: Lane): { lane: Lane; effects: Effect[] } {
   return { lane: { ...lane, waiting, unconfirmed }, effects: [{ kind: 'gestures-dropped', count }] };
 }
 
-function discard(lane: Lane, reason: DiscardReason, witness: PaneMark | null): Lane {
+function discard(lane: Lane, reason: DiscardReason, witness: PaneMark | null, now: number): Lane {
   const keys = pendingKeys(lane);
   return {
     ...lane,
@@ -274,7 +274,7 @@ function discard(lane: Lane, reason: DiscardReason, witness: PaneMark | null): L
     unconfirmed: null,
     waiting: [],
     parking: false,
-    dropped: keys.length === 0 ? lane.dropped : { keys: [...(lane.dropped?.keys ?? []), ...keys], reason },
+    dropped: keys.length === 0 ? lane.dropped : { keys: [...(lane.dropped?.keys ?? []), ...keys], reason, at: now },
   };
 }
 
@@ -322,7 +322,7 @@ function settleBurn(lane: Lane, result: DeliverResult): Lane {
 function answer(lane: Lane, result: DeliverResult, ctx: LaneContext): { lane: Lane; effects: Effect[] } {
   if (lane.phase.kind === 'live') {
     if (lane.unconfirmed === null) return { lane, effects: [] };
-    if (result === 'gone') return { lane: discard(lane, 'pane-gone', null), effects: [] };
+    if (result === 'gone') return { lane: discard(lane, 'pane-gone', null, ctx.now), effects: [] };
     if ('refused' in result) return hold(lane, 'refused', ctx);
     if (result.ack === null || result.ack < lane.unconfirmed.seq) return hold(lane, 'unsure-delivered', ctx);
     return pumpOrPark({ ...lane, delivered: lane.unconfirmed.seq, unconfirmed: null, witness: result }, ctx);
@@ -340,7 +340,7 @@ function answer(lane: Lane, result: DeliverResult, ctx: LaneContext): { lane: La
   if (verdict.kind === 'discard') {
     // A Pane that is gone takes no late line. Any other Pane can, and it
     // must not type keys that the card says were discarded.
-    const discarded = discard(confirmed, verdict.reason, result === 'gone' ? null : result);
+    const discarded = discard(confirmed, verdict.reason, result === 'gone' ? null : result, ctx.now);
     return result !== 'gone' && confirmed.unconfirmed
       ? owe(discarded, confirmed.unconfirmed.seq)
       : { lane: discarded, effects: [] };
@@ -658,6 +658,8 @@ export type InputNotice =
       readonly kind: 'held';
       readonly paneId: string;
       readonly preview: string;
+      /** When the newest of the keys was typed. */
+      readonly at: number;
       readonly reasons: readonly HoldReason[];
       readonly draft: DraftText;
       /** The keys hold a Composer message, which its Draft still has. */
@@ -667,6 +669,8 @@ export type InputNotice =
       readonly kind: 'discarded';
       readonly paneId: string;
       readonly preview: string;
+      /** When the Lane threw the keys away. */
+      readonly at: number;
       readonly reason: DiscardReason;
       readonly message: boolean;
     };
@@ -675,8 +679,8 @@ export function noticeOf(lane: Lane): InputNotice | null {
   const { paneId } = lane;
   // First, because it is the older news: these keys went before the others were typed.
   if (lane.dropped) {
-    const { keys, reason } = lane.dropped;
-    return { kind: 'discarded', paneId, preview: previewOf(keys), reason, message: messagesIn(keys).length > 0 };
+    const { keys, reason, at } = lane.dropped;
+    return { kind: 'discarded', paneId, preview: previewOf(keys), at, reason, message: messagesIn(keys).length > 0 };
   }
   const keys = pendingKeys(lane);
   if (lane.phase.kind === 'held') {
@@ -684,6 +688,7 @@ export function noticeOf(lane: Lane): InputNotice | null {
       kind: 'held',
       paneId,
       preview: previewOf(keys),
+      at: Math.max(lane.unconfirmed?.typedAt ?? 0, ...lane.waiting.map((typed) => typed.typedAt)),
       reasons: lane.phase.reasons,
       draft: toDraftText(keys),
       message: messagesIn(keys).length > 0,

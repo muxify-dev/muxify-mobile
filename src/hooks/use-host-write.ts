@@ -119,7 +119,7 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
       } catch (error) {
         end = endOfThrow(error);
       }
-      const last = ended(at(), end);
+      const last = ended(at(), end, now());
       move(target, last);
       return present.current ? { end: last, value } : undefined;
     };

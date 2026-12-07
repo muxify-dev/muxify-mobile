@@ -1,4 +1,5 @@
 import { lastAnswer, type Listing } from '@/domain/host-listing';
+import { hostProblemNotice, tryAgainAction, type ScreenNotice } from '@/domain/screen-notice';
 import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
 import { lastSnapshot, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
@@ -52,12 +53,18 @@ export interface SessionRow {
   onHost?: SessionOnHost;
 }
 
-/** What the Host Screen says outside its rows. The screen turns each into a Wait or a Blocker with Try again (ADR 0060). */
+/**
+ * What the Host Screen says outside its rows (ADR 0060). Each source has its
+ * own key, so the layer times each Wait on its own.
+ */
 export type HostScreenNotice =
   /** The first question to the Host is in flight, or the Host CLI install or update runs. */
-  | { kind: 'wait'; text: string }
-  /** The Host answered, and refused. */
-  | { kind: 'refused'; message: string }
+  | { kind: 'wait'; key: string; text: string }
+  /**
+   * The Host answered, and refused. It is a Blocker where the content under it
+   * needs the answer (`blocks`), and an Event where the rows still work.
+   */
+  | { kind: 'refused'; key: string; message: string; blocks: boolean }
   /** The Host could not be used: its Host Problem, the one notice that says so. */
   | { kind: 'host-problem'; title: string; detail: string | null };
 
@@ -225,23 +232,25 @@ export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'li
 
 /**
  * The Host's Topics alone, for a list that shows the Host's Sessions itself:
- * every Topic in the sections of the Board, and the rows that say why
- * there are none. The Bench is open, because nothing opens in place there.
+ * every Topic in the sections of the Board, and the notices that say why
+ * there are none yet or any. The Bench is open, because nothing opens in place
+ * there. A refusal does not block: the list has other tabs that work.
  */
-export function topicSections(topics: HostTopics, appearance: ColorAppearance): HostScreenSection[] {
-  const { status, sections } = boardSections(topics, { opened: BENCH_OPENED, appearance, withNoTopic: false, attach: null, freshness: { kind: 'current' } });
-  return withStatus(status, sections)
-    .map((section) => ({
-      ...section,
-      title: SECTION_TITLES[section.id],
-      rows: section.rows.filter((row) => ABOUT_TOPICS.has(row.kind)),
-    }))
-    .filter((section) => section.rows.length > 0);
-}
-
-/** What the Host's Topics say outside their rows: a wait for them, or the Host's refusal. */
-export function topicNotices(topics: HostTopics): HostScreenNotice[] {
-  return boardSections(topics, { opened: BENCH_OPENED, appearance: 'light', withNoTopic: false, attach: null, freshness: { kind: 'current' } }).notices;
+export function topicSections(
+  topics: HostTopics,
+  appearance: ColorAppearance,
+): { sections: HostScreenSection[]; notices: HostScreenNotice[] } {
+  const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, appearance, withNoTopic: false, attach: null, freshness: { kind: 'current' } });
+  return {
+    sections: withStatus(status, sections)
+      .map((section) => ({
+        ...section,
+        title: SECTION_TITLES[section.id],
+        rows: section.rows.filter((row) => ABOUT_TOPICS.has(row.kind)),
+      }))
+      .filter((section) => section.rows.length > 0),
+    notices: notices.map((notice) => (notice.kind === 'refused' ? { ...notice, blocks: false } : notice)),
+  };
 }
 
 const SECTION_TITLES: Record<HostScreenSection['id'], string | null> = {
@@ -284,9 +293,10 @@ function boardSections(topics: HostTopics, context: CardsContext): TabSections {
     sections: [topicsSection('topics', 'Board', rows)],
   });
   if (topics.kind === 'absent') return board([{ kind: 'note', text: 'No Topics on this Host' }], []);
-  if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'wait', text: 'Checking Topics…' }]);
+  if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' }]);
   const said = freshnessRows(context.freshness);
-  const { rows, notices } = said.length > 0 ? { rows: said, notices: [] } : topicsStatus(topics);
+  // With no snapshot the Board has nothing to show, so a refusal blocks; with one, its cards still work.
+  const { rows, notices } = said.length > 0 ? { rows: said, notices: [] } : topicsStatus(topics, last === null);
   if (last === null) return board(rows, notices);
   return { status: rows, notices, sections: cardSections(last, context) };
 }
@@ -312,14 +322,14 @@ function freshnessRows(freshness: Freshness): HostScreenRow[] {
  * Why the Topics are not as the Host has them now: an install or update is a
  * wait, a failure is a refusal, and no Host Server is a note that stays a row.
  */
-function topicsStatus(topics: HostTopics): { rows: HostScreenRow[]; notices: HostScreenNotice[] } {
+function topicsStatus(topics: HostTopics, blocks: boolean): { rows: HostScreenRow[]; notices: HostScreenNotice[] } {
   switch (topics.kind) {
     case 'installing':
-      return { rows: [], notices: [{ kind: 'wait', text: 'Installing Muxify on this Host…' }] };
+      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' }] };
     case 'updating':
-      return { rows: [], notices: [{ kind: 'wait', text: 'Updating Muxify on this Host…' }] };
+      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' }] };
     case 'failed':
-      return { rows: [], notices: [{ kind: 'refused', message: topics.error }] };
+      return { rows: [], notices: [{ kind: 'refused', key: 'host-refused-topics', message: topics.error, blocks }] };
     case 'unavailable':
       return { rows: [{ kind: 'note', text: topicsUnavailable(topics.host, topics.reason) }], notices: [] };
     case 'absent':
@@ -482,13 +492,14 @@ function sessionsList(listing: Listing, topics: HostTopics, freshness: Freshness
       }));
   // A failed update drops the Sessions for its refusal row, so only an update on its way has an old list to speak of.
   const updating = freshness.kind === 'updating' && running !== undefined ? freshnessRows(freshness) : [];
-  const topicsSaid = hostScreenTabs(topics).includes('board') ? { rows: [], notices: [] } : topicsStatus(topics);
+  const topicsSaid = hostScreenTabs(topics).includes('board') ? { rows: [], notices: [] } : topicsStatus(topics, false);
   // A Host with no Host Server keeps its line above the Sessions: it says why
   // there is no Board tab, and does not pass. The Host CLI's install, update or
   // failure is a notice.
   return {
     status: updating,
-    notices: [...topicsSaid.notices, ...(running === undefined ? unansweredNotices(listing) : [])],
+    // A refused Listing and refused Topics are one fault, said once.
+    notices: running === undefined && listing.phase === 'failed' ? unansweredNotices(listing) : [...topicsSaid.notices, ...(running === undefined ? unansweredNotices(listing) : [])],
     sections: [{ id: 'sessions', title: null, rows: [...topicsSaid.rows, ...rows] }],
   };
 }
@@ -528,11 +539,38 @@ export function runningSessions(listing: Listing, topics: HostTopics): RunningSe
 function unansweredNotices(listing: Listing): HostScreenNotice[] {
   switch (listing.phase) {
     case 'failed':
-      return [{ kind: 'refused', message: listing.message }];
+      return [{ kind: 'refused', key: 'host-refused-listing', message: listing.message, blocks: true }];
     case 'host-problem':
       return [];
     case 'reading':
     case 'read':
-      return [{ kind: 'wait', text: 'Checking Sessions…' }];
+      return [{ kind: 'wait', key: 'host-checking-sessions', text: 'Checking Sessions…' }];
+  }
+}
+
+/**
+ * A notice of the Host Screen as a candidate: a wait is a Wait, the Host
+ * Problem is a Blocker with the one Try again of the screen, and a refusal is
+ * a Blocker where the rows need the answer and else an Event, which
+ * `closing` times and closes.
+ */
+export function hostScreenNotice(
+  notice: HostScreenNotice,
+  { retrying, onRetry, closing }: { retrying: boolean; onRetry: () => void; closing: { at: number; onClose: () => void } },
+): ScreenNotice {
+  switch (notice.kind) {
+    case 'wait':
+      return { kind: 'wait', key: notice.key, title: notice.text };
+    case 'refused':
+      if (notice.blocks) return hostProblemNotice({ key: notice.key, title: notice.message, reason: null, retrying, onRetry });
+      return {
+        kind: 'event',
+        key: notice.key,
+        title: notice.message,
+        at: closing.at,
+        close: { by: 'x', onClose: closing.onClose, actions: [tryAgainAction(onRetry, retrying)] },
+      };
+    case 'host-problem':
+      return hostProblemNotice({ key: 'host-problem', title: notice.title, reason: notice.detail, retrying, onRetry });
   }
 }
