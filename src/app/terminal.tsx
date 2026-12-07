@@ -12,7 +12,8 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApprovalBar, heldApproval } from '@/components/approval-bar';
-import { Banner, Presence, type BannerAction } from '@/components/banner';
+import { Banner, type BannerAction } from '@/components/banner';
+import { Presence } from '@/components/presence';
 import { TrackpadScroll } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';

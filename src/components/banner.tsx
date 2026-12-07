@@ -1,8 +1,7 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import type { SFSymbol } from 'sf-symbols-typescript';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import { Fonts } from '@/constants/theme';
@@ -31,6 +30,8 @@ export interface BannerProps {
   /** Neutral for something in progress; warning for something that went wrong. */
   tone: 'neutral' | 'warning';
   actions?: BannerAction[];
+  /** Draws a ✕ that calls this. */
+  onClose?: () => void;
   /** The Theme's appearance, not the phone's: the glass is drawn to match it. */
   appearance: 'light' | 'dark';
   /**
@@ -67,6 +68,7 @@ export function Banner({
   leading,
   tone,
   actions = [],
+  onClose,
   appearance,
   shape = 'card',
   palette,
@@ -98,6 +100,17 @@ export function Banner({
           ) : null}
         </View>
         {trailing ? <ActionButton action={trailing} palette={palette} /> : null}
+        {onClose ? (
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={12}
+            testID="banner-close"
+            style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+            <SymbolView name="xmark" size={14} weight="semibold" tintColor={palette.secondaryLabel} />
+          </Pressable>
+        ) : null}
       </View>
       {below.length > 0 ? (
         <View style={styles.actions}>
@@ -161,66 +174,6 @@ function ActionButton({ action, palette }: { action: BannerAction; palette: Appe
         {action.label}
       </Text>
     </Pressable>
-  );
-}
-
-/**
- * Keeps a Banner on screen long enough to leave the way it came.
- *
- * Whatever is inside slides down from under the status bar when `shown` turns
- * true and lifts back out when it turns false. On the way out it keeps showing
- * what it was last given, because by then the parent has nothing loud to say —
- * that is why it is going — and a card that changed its words as it left would
- * be announcing the very thing it was there to wait for.
- */
-export function Presence({ shown, children }: { shown: boolean; children: ReactNode }) {
-  const [mounted, setMounted] = useState(shown);
-  const [held, setHeld] = useState<ReactNode>(children);
-  const progress = useRef(new Animated.Value(shown ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (shown) setHeld(children);
-  }, [shown, children]);
-
-  useEffect(() => {
-    if (shown) {
-      setMounted(true);
-      Animated.spring(progress, {
-        toValue: 1,
-        useNativeDriver: true,
-        damping: 20,
-        stiffness: 220,
-        mass: 0.9,
-      }).start();
-      return;
-    }
-    Animated.timing(progress, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setMounted(false);
-    });
-  }, [shown, progress]);
-
-  if (!mounted) return null;
-
-  return (
-    <Animated.View
-      pointerEvents={shown ? 'box-none' : 'none'}
-      style={{
-        opacity: progress,
-        transform: [
-          {
-            translateY: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [-28, 0],
-            }),
-          },
-        ],
-      }}>
-      {shown ? children : held}
-    </Animated.View>
   );
 }
 
@@ -290,5 +243,11 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.5,
+  },
+  close: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
