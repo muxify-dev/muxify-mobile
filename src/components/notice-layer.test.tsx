@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
-import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
+import { troubleNotice, type NoticeAction, type ScreenNotice } from '@/domain/screen-notice';
 import { createTestClock } from '@/lib/test-clock';
 
 import { useNoticeInset } from './notice-inset';
@@ -260,5 +260,24 @@ describe('the actions of a Banner', () => {
     render(hold({ ...fix, id: 'd', label: 'Discard', prominent: false }, { ...fix, id: 's', label: 'Send' }));
     expect(colorOf('Send')).toBe(mockPalette.controlAccent);
     expect(colorOf('Discard')).toBe(mockPalette.secondaryLabel);
+  });
+});
+
+describe("tmux's words for a command that failed", () => {
+  it('shows them with ✕ only, and ✕ closes them', () => {
+    const onClose = jest.fn();
+    render(
+      <NoticeLayer notices={[troubleNotice({ text: 'select-pane: no such pane', at: 0 }, onClose)!]} clock={createTestClock(0)}>
+        <Text>Pane</Text>
+      </NoticeLayer>,
+    );
+    expect(screen.getByText('select-pane: no such pane')).toBeTruthy();
+    expect(screen.queryByLabelText('Try again')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing when there is no trouble', () => {
+    expect(troubleNotice(null, noop)).toBeNull();
   });
 });

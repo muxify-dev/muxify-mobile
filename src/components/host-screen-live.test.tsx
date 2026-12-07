@@ -3,6 +3,7 @@ import { Alert, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, Picker } from '@expo/ui/swift-ui';
 
+import { AppPalettes } from '@/constants/app-theme';
 import HostScreen from '@/app/hosts/[id]';
 import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
@@ -25,6 +26,7 @@ let mockSettings: Record<string, unknown> = {};
 const mockRelease = jest.fn();
 let mockFocused = true;
 let mockConnections: Record<string, unknown>;
+const mockPalette = AppPalettes.dark;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -71,7 +73,7 @@ jest.mock('@/hooks/use-row-budget', () => ({
   useRowBudget: (total: number) => ({ budget: total, more: () => {} }),
 }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
-jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), openBoardSession: jest.fn(), busyCard: null }) }));
+jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), openBoardSession: jest.fn(), busyCard: null, notices: [] }) }));
 jest.mock('@/hooks/use-go-to-paths', () => {
   // A Go to list that was never asked: these tests are about the Listing.
   const unasked = { isPending: false, data: undefined, dataKey: undefined, error: null, ask: () => {}, retry: () => {}, cancel: () => {}, forget: () => {}, whenAnswered: () => {} };
@@ -88,7 +90,7 @@ jest.mock('@/topics/tmux-order', () => ({
 }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: () => {} }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
-  settings: mockSettings, appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark, rememberHostScreenTab: jest.fn(),
+  settings: mockSettings, appearance: 'dark', palette: mockPalette, rememberHostScreenTab: jest.fn(), saveNotice: null,
 }) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({

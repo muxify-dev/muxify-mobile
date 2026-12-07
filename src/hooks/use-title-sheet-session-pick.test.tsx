@@ -43,7 +43,7 @@ jest.mock('@/hooks/use-host-reading', () => ({
   }),
 }));
 jest.mock('@/hooks/use-host-entry', () => ({
-  useHostEntry: () => ({ openSession: mockOpenSession, openTopic: jest.fn(), busyCard: null }),
+  useHostEntry: () => ({ openSession: mockOpenSession, openTopic: jest.fn(), busyCard: null, notices: [] }),
 }));
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => ({ current: () => mockAttach }) }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));

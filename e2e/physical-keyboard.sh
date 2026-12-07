@@ -30,9 +30,8 @@ ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-tree.json"
 ad press 'label="Options"' --settle
 ad wait 'label="Copy log"' 8000
 ad press 'label="Copy log"' --settle
+ad wait 'label="Log copied"' 8000
 xcrun simctl pbpaste "$MUXIFY_E2E_DEVICE" > "$MUXIFY_E2E_ROOT/keyboard-app.log"
-ad wait 'label="OK"' 8000
-ad press 'role=button label="OK"' --settle
 python3 - "$MUXIFY_E2E_ROOT" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])

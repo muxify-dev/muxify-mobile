@@ -29,7 +29,7 @@ jest.mock('@expo/ui/swift-ui', () => ({
   useNativeState: (value: string) => ({ value }),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
-jest.mock('@/components/go-to-rows', () => ({ GoToRows: () => null, useGoToNotices: () => ({ write: null, read: null }) }));
+jest.mock('@/components/go-to-rows', () => ({ GoToRows: () => null, useGoToNotices: () => ({ write: null, read: null, entry: [] }) }));
 jest.mock('@/hooks/use-host-listing', () => ({ useHostListing: () => ({}) }));
 jest.mock('@/hooks/use-host-records', () => ({ useHostRecords: () => ({ host: undefined, recent: [] }) }));
 jest.mock('@/hooks/use-go-to', () => ({

@@ -31,7 +31,7 @@ Preconditions:
 
 - **Run the Hosts suite.** Run `ios-sim run iphone -- bash e2e/run.sh hosts`. It takes about 35 s (measured, 2 runs). The line reads `PASS hosts`.
 - **Open Settings.** `agent-device press 'role=button label="Settings"' --settle`. Then `wait 'label="Logs"'`.
-- **Copy a log.** Press `Logs`, then `Copy log`. `label="Log copied"` shows.
+- **Copy a log.** Press `Logs`, then `Copy log`. The Note `Log copied` shows for 4 s: `wait 'label="Log copied"'`. There is no OK to press.
 - **Prove the Host Server link.** Run `env -u TMUX -u TMUX_PANE pnpm e2e:host-server`. It needs no simulator. Jest prints every test as passed.
 - **Prove the fake Host Server's contract.** Run `env -u TMUX -u TMUX_PANE pnpm e2e:host-server-contract`. It needs no simulator. A failure names the step and the key where the real server and the contract differ: change the contract in `src/test-support/host-server-contract.ts`, then the fake, until `pnpm test` passes again.
 

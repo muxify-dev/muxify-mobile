@@ -44,7 +44,6 @@ agent-device press 'label="Previous launch"' --settle
 agent-device press 'label="Copy log"' --settle
 agent-device wait 'label="Log copied"' 8000
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" > "$MUXIFY_E2E_ROOT/connect-log.txt"
-agent-device press 'role=button label="OK"' --settle
 agent-device press 'role=button label="All logs"' --settle
 agent-device scroll down --until 'label="iOS crash reports"' --max-passes 5 --settle
 agent-device wait 'label="iOS crash reports"' 8000

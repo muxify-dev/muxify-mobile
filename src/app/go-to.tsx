@@ -77,7 +77,7 @@ export default function GoToScreen() {
   useFocusEffect(useCallback(() => go.open('all'), []));
 
   const goNotices = useGoToNotices(go, { hostProblemShown: false });
-  const notices = noticesOf(goNotices.write, goNotices.read);
+  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry);
 
   const cancel = useCallback(() => router.back(), [router]);
   useScreenKeyboardShortcuts({ ...go.keys, 'list-close': cancel });

@@ -132,6 +132,12 @@ type PaneFacts = Pick<AttachState, 'scrolled' | 'mouseTracking' | 'rowInSight' |
 /** A Pane no view has said anything about. */
 const UNREAD_PANE: PaneFacts = { scrolled: null, mouseTracking: false, rowInSight: null, alternate: false };
 
+/** A command that failed with nobody waiting on it: tmux's words, and when it failed (the Clock's time). */
+export interface Trouble {
+  text: string;
+  at: number;
+}
+
 /** Everything the Terminal Screen, the Host Screen and the Hosts list draw. */
 export interface AttachState {
   phase: AttachPhase;
@@ -175,8 +181,11 @@ export interface AttachState {
   sessions: Session[] | null;
   /** Captured Pane text by target, filled in behind an already-open sheet. */
   previews: Map<string, string[]>;
-  /** The last thing that went wrong that nobody was waiting on. */
-  trouble: string | null;
+  /**
+   * The last thing that went wrong that nobody was waiting on, until the user
+   * closes it or the Connection ends. The same words again keep their time.
+   */
+  trouble: Trouble | null;
   /** Whether the active Pane should fill the Window on its own. */
   zoomed: boolean;
   /** The grid the Client is sized to; the slot of a Surface spanning the Window takes its rows from it. */
@@ -320,6 +329,8 @@ export interface Attach {
   refreshSessions(): void;
   /** Reads the Topology again. For a sheet correcting itself behind its own back. */
   refreshTopology(): void;
+  /** The user closing the Event that tells of the trouble. The same words do not come back on this Connection; other words do. */
+  dismissTrouble(): void;
   /** The user asking for another go, from a disconnected phase. */
   reconnect(): void;
   /** The user accepting the key the Host presented: it is remembered, and Typing opens. */
@@ -601,7 +612,7 @@ export function openAttach(options: AttachOptions): Attach {
   // Pane. Kept across a break as the Outbox keeps keys.
   const verbs = createVerbGuard({
     say: speakingAs(log, 'verbs'),
-    onRefused: (error) => change({ trouble: error }),
+    onRefused: raiseTrouble,
   });
 
   /**
@@ -639,6 +650,21 @@ export function openAttach(options: AttachOptions): Attach {
 
   function publish(): void {
     for (const listener of [...listeners]) listener(state);
+  }
+
+  /** The trouble the user closed. Background reads fail again and again with the same words, which must not bring it back. */
+  let closedTrouble: string | null = null;
+
+  function raiseTrouble(text: string): void {
+    if (text === state.trouble?.text || text === closedTrouble) return;
+    closedTrouble = null;
+    change({ trouble: { text, at: clock.now() } });
+  }
+
+  /** A new Connection or the end of one: no command on it has failed yet, so nothing is closed either. */
+  function noTrouble(): Pick<AttachState, 'trouble'> {
+    closedTrouble = null;
+    return { trouble: null };
   }
 
   function change(over: Partial<AttachState>): void {
@@ -693,7 +719,7 @@ export function openAttach(options: AttachOptions): Attach {
     if (over.sessionName !== undefined && over.sessionName !== state.sessionName) {
       say(`Session is now ${over.sessionName}`);
     }
-    if (over.trouble && over.trouble !== state.trouble) say(`trouble: ${over.trouble}`);
+    if (over.trouble && over.trouble.text !== state.trouble?.text) say(`trouble: ${over.trouble.text}`);
     if (over.grid && !sameGrid(over.grid, state.grid)) {
       say(`Client grid ${over.grid.cols}x${over.grid.rows}`);
     }
@@ -723,7 +749,7 @@ export function openAttach(options: AttachOptions): Attach {
   function background(mine: number, work: () => Promise<unknown>): void {
     void work().catch((error: unknown) => {
       if (stale(mine)) return;
-      change({ trouble: describeError(error) });
+      raiseTrouble(describeError(error));
     });
   }
 
@@ -822,13 +848,11 @@ export function openAttach(options: AttachOptions): Attach {
         onMouseTracking: (wanted) => paneSaid(mine, paneId, { mouseTracking: wanted }),
         onRowInSight: (row) => paneSaid(mine, paneId, { rowInSight: row }),
         onAlternate: (alternate) => paneSaid(mine, paneId, { alternate }),
-        // A Pane that painted is a Pane that is talking to the Host again,
-        // which is the honest moment to take a line of trouble down.
         onPainted: () => {
-          if (!stale(mine)) change({ trouble: null, ...paintedChange(paneId, true) });
+          if (!stale(mine)) change(paintedChange(paneId, true));
         },
         onError: (error) => {
-          if (!stale(mine) && !(error instanceof NoConnection)) change({ trouble: describeError(error) });
+          if (!stale(mine) && !(error instanceof NoConnection)) raiseTrouble(describeError(error));
         },
       },
       { clock, log, scrollLog: options.scrollLog },
@@ -1005,7 +1029,7 @@ export function openAttach(options: AttachOptions): Attach {
         change({ tabToRestore: shownTab });
       }
     } catch (error) {
-      if (!stale(mine)) change({ trouble: describeError(error) });
+      if (!stale(mine)) raiseTrouble(describeError(error));
     } finally {
       restoring = false;
       notePlace();
@@ -1384,7 +1408,7 @@ export function openAttach(options: AttachOptions): Attach {
       client = new TmuxClient(opening);
       topology = createTopologyStore(client, currentSessionTarget(), {
         onTrouble: (error) => {
-          if (!stale(mine)) change({ trouble: describeError(error) });
+          if (!stale(mine)) raiseTrouble(describeError(error));
         },
         log,
       });
@@ -1461,7 +1485,7 @@ export function openAttach(options: AttachOptions): Attach {
       });
 
       // A line of trouble is about a command on this Connection, and none has failed yet.
-      change({ phase: { kind: 'connected' }, trouble: null });
+      change({ phase: { kind: 'connected' }, ...noTrouble() });
       // A Connection that reached here has cleared whatever ended the last
       // one, so both automatic sources get their attempt again.
       attempted.clear();
@@ -1531,7 +1555,7 @@ export function openAttach(options: AttachOptions): Attach {
     // for, and a reconnect must not be held up by a socket that will not shut.
     void teardown();
     // A line of trouble is about a command on this Connection, and the Cover now says why it is over.
-    change({ phase: { kind: 'disconnected', reason }, trouble: null });
+    change({ phase: { kind: 'disconnected', reason }, ...noTrouble() });
     if (source !== null) tryReconnect(source);
   }
 
@@ -1737,7 +1761,7 @@ export function openAttach(options: AttachOptions): Attach {
         await current.selectPane(currentSessionTarget(), windowIndex, pane.index);
       } catch (error) {
         if (stale(mine)) return;
-        change({ trouble: describeError(error) });
+        raiseTrouble(describeError(error));
         // The move was made on a guess the Host has just refused, so the
         // guess is thrown away rather than left showing.
         await model.refresh();
@@ -1789,7 +1813,7 @@ export function openAttach(options: AttachOptions): Attach {
     } catch (error) {
       // The verb is done. A read after it that fails is not its error, and
       // a read whose Connection ended has nothing to add to the disconnect.
-      if (client === current) change({ trouble: describeError(error) });
+      if (client === current) raiseTrouble(describeError(error));
     }
   }
 
@@ -1898,7 +1922,7 @@ export function openAttach(options: AttachOptions): Attach {
         topology?.attachedTo(currentSessionTarget());
         sizing.sessionSwitched();
         try { await settleAfterVerb(mine); }
-        catch (error) { if (!stale(mine)) change({ trouble: describeError(error) }); }
+        catch (error) { if (!stale(mine)) raiseTrouble(describeError(error)); }
         if (stale(mine) || client !== current) throw new Error('The Attach changed before the Session opened.');
         if (completedAt !== sessionRevision) {
           throw new Error('The Host changed Session before the requested Session opened.');
@@ -2030,6 +2054,11 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     refreshSessions,
+
+    dismissTrouble(): void {
+      closedTrouble = state.trouble?.text ?? null;
+      change({ trouble: null });
+    },
 
     refreshTopology(): void {
       const mine = generation;

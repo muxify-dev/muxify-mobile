@@ -292,6 +292,14 @@ export function hostWriteNotice(
   }
 }
 
+/**
+ * The words tmux gave for a command that failed with nobody waiting on it: an
+ * Event in a mono face with ✕. The Connection is fine, so nothing is blocked.
+ */
+export function troubleNotice(trouble: { text: string; at: number } | null, onClose: () => void): ScreenNotice | null {
+  return trouble && { kind: 'event', key: 'pane-trouble', title: trouble.text, code: true, at: trouble.at, close: { by: 'x', onClose, actions: [] } };
+}
+
 /** The Host Problem: a Blocker with Try again, `retrying` while Try again runs. */
 export function hostProblemNotice({
   key,

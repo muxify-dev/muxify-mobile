@@ -10,6 +10,7 @@ import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { pushedReachableTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
+import { NoticeLayer } from '@/components/notice-layer';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
 import { HeaderBand } from '@/components/header-band';
@@ -305,16 +306,19 @@ export default function WebViewScreen() {
           detailTestID="page-title"
         />
       )}
-      {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
-      {failure === null ? null : (
-        <View style={[styles.failure, { backgroundColor: palette.background }]}>
-          <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
-          <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
-          <Pressable accessibilityRole="button" onPress={reload}>
-            <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
-          </Pressable>
-        </View>
-      )}
+      {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
+      <NoticeLayer notices={chooser.notices}>
+        {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
+        {failure === null ? null : (
+          <View style={[styles.failure, { backgroundColor: palette.background }]}>
+            <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
+            <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
+            <Pressable accessibilityRole="button" onPress={reload}>
+              <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
+            </Pressable>
+          </View>
+        )}
+      </NoticeLayer>
       <EdgeGrip
         enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
         actions={gripActions}
