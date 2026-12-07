@@ -161,6 +161,7 @@ describe('the Chat View', () => {
   });
 
   it('mounts one screenful of rows, then the rest a few at a time', async () => {
+    jest.useFakeTimers();
     const advanceFrames = async (count: number) => {
       for (let frame = 0; frame < count; frame++) {
         await act(async () => { jest.advanceTimersByTime(16); });
@@ -175,7 +176,8 @@ describe('the Chat View', () => {
       await advanceFrames(20);
       expect(mounted()).toBe(SCREENFUL);
     } finally {
-        }
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the oldest row it mounted when a new row comes, so the rows scrolled to stay where they are', async () => {
