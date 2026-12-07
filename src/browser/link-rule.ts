@@ -39,8 +39,8 @@ export const SENTENCE_END = /[.,;:!?)\]}]+$/;
  * Plain text cut into runs, with each bare http or https URL in a run of its
  * own, `url` set. The run texts joined are the input.
  */
-export function webLinkRuns(text: string): Array<{ text: string; url: string | null }> {
-  const runs: Array<{ text: string; url: string | null }> = [];
+export function webLinkRuns(text: string): { text: string; url: string | null }[] {
+  const runs: { text: string; url: string | null }[] = [];
   let at = 0;
   for (const found of text.matchAll(URL_SHAPE)) {
     const url = found[0].replace(SENTENCE_END, '');

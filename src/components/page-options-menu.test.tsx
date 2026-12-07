@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Linking, Share } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -18,7 +19,7 @@ beforeEach(() => { copied.length = 0; seen = []; });
 
 function Menu({ url }: { url: string }) {
   const { raise, notices } = useRaisedNotices('web-view');
-  seen = notices;
+  useEffect(() => { seen = notices; }, [notices]);
   return <PageOptionsMenu url={url} raise={raise} />;
 }
 const mount = (url: string) => act(async () => { renderer = create(<Menu url={url} />); });
