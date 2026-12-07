@@ -17,8 +17,9 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { TRYING_AGAIN } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf, TRYING_AGAIN } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import { SectionHeader } from '@/components/section-header';
 import { useHostListing, useLiveListing } from '@/hooks/use-host-listing';
 import { useHostWrite } from '@/hooks/use-host-write';
@@ -50,7 +51,7 @@ export default function MoveToTopicScreen() {
   // that cannot be reached says why, with Try again.
   const listing = useHostListing(hostId);
   const snapshot = useLiveListing(hostId)?.received?.snapshot ?? null;
-  const { write, hostName, check, request } = useHostWrite(hostId);
+  const { write, hostName, check, request, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const [naming, setNaming] = useState(false);
@@ -104,6 +105,17 @@ export default function MoveToTopicScreen() {
   const topics = snapshot === null ? null : openTopics(snapshot)
     .filter((topic) => topic.id !== snapshot.sessions.find((each) => each.id === session)?.topic);
 
+  const notices = noticesOf(
+    hostWriteNotice({
+      key: 'move-write',
+      write,
+      words: { host: hostName, sending: `Moving ${name}`, mayHaveHappened: `${name} may be in the Topic.` },
+      onRetry: naming ? create : () => { if (sent) move(sent); },
+      onCheck: checkMoved,
+      onClose: dismiss,
+    }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: naming ? 'New Topic' : 'Move to Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -120,15 +132,10 @@ export default function MoveToTopicScreen() {
         </Stack.Toolbar>
       ) : null}
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
-        <Form modifiers={form}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Moving ${name}`, mayHaveHappened: `${name} may be in the Topic.` }}
-            palette={palette}
-            onRetry={naming ? create : () => { if (sent) move(sent); }}
-            onCheck={checkMoved}
-          />
+        <Form modifiers={[...form, contentMargins({ top: inset })]}>
           {naming ? (
             <Section
               header={<SectionHeader palette={palette}>Title</SectionHeader>}
@@ -171,6 +178,8 @@ export default function MoveToTopicScreen() {
           )}
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

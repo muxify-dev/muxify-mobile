@@ -4,6 +4,7 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 
 import NewTopicScreen from '@/app/new-topic';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, OLDER_HOST, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 import { sessionPathRowsJson, type SessionPathRow } from '@/topics/session-paths';
@@ -17,6 +18,7 @@ const mockVisit = jest.fn();
 const mockOpen = jest.fn();
 const mockRouter = { back: jest.fn(), dismissTo: jest.fn() };
 let mockKeys: KeyboardHandlers = {};
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ hostId: 'host' }),
@@ -76,7 +78,7 @@ afterEach(async () => { await act(async () => renderer?.unmount()); });
 const addTargets = () => mockServer.writes().filter((write) => 'add_session' in write.command).map(({ target, request }) => ({ target, request }));
 
 const text = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label);
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label);
 const folder = (directory: string) => renderer.root.findAllByType(Button)
   .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === `Folder ${directory}`))!;
 const field = () => renderer.root.findByType(TextField);

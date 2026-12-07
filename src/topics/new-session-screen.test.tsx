@@ -4,6 +4,7 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 
 import SessionFormScreen from '@/app/session-form';
 import { ExecDeadlineError } from '@/ssh/host-connections';
+import { noticeButton } from '@/test-support/notice';
 import { toolbarButton } from '@/test-support/toolbar';
 import { TmuxError } from '@/tmux/tmux-error';
 
@@ -12,6 +13,7 @@ const mockCreateSession = jest.fn();
 const mockListSessions = jest.fn();
 const mockOpen = jest.fn();
 const mockDismiss = jest.fn();
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: jest.fn(), dismissTo: mockDismiss }),
   useLocalSearchParams: () => ({ hostId: 'host' }),
@@ -41,7 +43,7 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({
 let renderer: ReactTestRenderer;
 const create_ = () => toolbarButton(renderer, 'Create');
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label)!;
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 
 beforeEach(() => {
   jest.clearAllMocks();

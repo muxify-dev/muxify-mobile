@@ -25,8 +25,9 @@ import {
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { RetiredTagChoice, TagChoice } from '@/components/tag-choice';
-import { HostReadRow } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -104,7 +105,7 @@ function EditForm({
   const configTags = tagsRead.data;
   const router = useRouter();
   const { appearance } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const { write, hostName, send, check, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const title = useNativeState(opened.title);
@@ -176,6 +177,18 @@ function EditForm({
     }).then(finished);
   };
 
+  const notices = noticesOf(
+    hostWriteNotice({
+      key: 'topic-edit-write',
+      write,
+      words: { host: hostName, sending: `Saving ${saved.title}`, mayHaveHappened: 'The changes may be saved.' },
+      onRetry: save,
+      onCheck: checkSaved,
+      onClose: dismiss,
+    }),
+    hostReadNotice({ key: 'topic-edit-tags', read: tagsRead, doing: 'Reading Tags' }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Edit Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -190,21 +203,17 @@ function EditForm({
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Saving ${saved.title}`, mayHaveHappened: 'The changes may be saved.' }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkSaved}
-          />
           <Section
             header={<SectionHeader palette={palette}>Title</SectionHeader>}
             modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -223,9 +232,7 @@ function EditForm({
             <FieldError error={errors.note} palette={palette} />
           </Section>
 
-          {configTags === undefined ? (
-            <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-          ) : configTags.length === 0 && retired.length === 0 ? null : (
+          {configTags === undefined || (configTags.length === 0 && retired.length === 0) ? null : (
             <Section
               header={<SectionHeader palette={palette}>Tags</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -260,6 +267,8 @@ function EditForm({
           )}
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

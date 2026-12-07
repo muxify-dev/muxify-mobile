@@ -11,7 +11,7 @@ import type { TerminalPalette } from '@/constants/app-theme';
 import type { HostReadError } from '@/domain/host-read';
 import { systemClock, type Timer } from '@/lib/clock';
 
-import { TRYING_AGAIN } from './host-read-row';
+import { TRYING_AGAIN } from '@/domain/screen-notice';
 
 import { ChatMarkdown } from './chat-markdown';
 import { SelectableText } from './selectable-text';

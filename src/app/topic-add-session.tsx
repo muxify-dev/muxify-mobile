@@ -20,8 +20,9 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { HostReadRow } from '@/components/host-read-row';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useHostRead } from '@/hooks/use-host-read';
@@ -61,7 +62,7 @@ export default function TopicAddSessionScreen() {
     const attach = holder.current();
     return fromAttach ? captureAttachOrigin(attach) : undefined;
   });
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const { write, hostName, send, check, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
   /** The Session this sheet made. Once there is one, the folder choices stay off and Retry Attach sends no second write. */
   const [made, setMade] = useState<string | null>(null);
@@ -194,6 +195,20 @@ export default function TopicAddSessionScreen() {
     router.back();
   };
 
+  const notices = noticesOf(
+    hostWriteNotice({
+      key: 'add-session-write',
+      write,
+      words: { host: hostName, sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
+                attaching: made === null ? undefined : `Opening ${made}`, mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.' },
+      onRetry: create,
+      retryLabel: made === null ? 'Retry' : 'Retry Attach',
+      onCheck: windowMode ? create : checkMade,
+      onClose: dismiss,
+    }),
+    hostReadNotice({ key: 'add-session-folders', read: folders, doing: 'Reading folders' }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: windowMode ? 'New Window in…' : 'Add a Session', gestureEnabled: write.kind !== 'running' }} />
@@ -212,23 +227,17 @@ export default function TopicAddSessionScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
-              attaching: made === null ? undefined : `Opening ${made}`, mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.' }}
-            palette={palette}
-            onRetry={create}
-            retryLabel={made === null ? 'Retry' : 'Retry Attach'}
-            onCheck={windowMode ? create : checkMade}
-          />
           {created === '1' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
             <Text>{seed ? `${seed.label} was created.` : 'The Topic was created.'}</Text>
             <Text>Choose a folder to add a Session, or add one later.</Text>
@@ -253,7 +262,6 @@ export default function TopicAddSessionScreen() {
             <FieldError error={folderError} palette={palette} />
             {folders.data !== undefined && sections.length === 0 && <Text>No matching folders.</Text>}
           </Section>
-          <HostReadRow read={folders} doing="Reading folders" palette={palette} />
           {sections.map((section) => <Section
             key={section.id}
             header={<SectionHeader palette={palette}>{section.title}</SectionHeader>}
@@ -289,6 +297,8 @@ export default function TopicAddSessionScreen() {
 
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

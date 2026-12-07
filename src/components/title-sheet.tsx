@@ -35,7 +35,7 @@ import {
   presentationDetents,
   presentationDragIndicator,
 } from '@expo/ui/swift-ui/modifiers';
-import { TRYING_AGAIN } from '@/components/host-read-row';
+import { TRYING_AGAIN } from '@/domain/screen-notice';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import { tabLabel } from '@/browser/tabs';

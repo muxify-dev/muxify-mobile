@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
@@ -18,7 +18,9 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import type { Appearance } from '@/constants/app-theme';
 import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
@@ -28,6 +30,17 @@ import { useOpenSession } from '@/tmux/attach-context';
 import { TmuxClient } from '@/tmux/tmux-client';
 import { TmuxError } from '@/tmux/tmux-error';
 import { WriteOutcomeUnknown } from '@/topics/request';
+
+/** The name of a create that got no answer, held across renders and read by a later try. */
+class Unanswered {
+  private name: string | null = null;
+  is(name: string) {
+    return this.name === name;
+  }
+  set(name: string) {
+    this.name = name;
+  }
+}
 
 /**
  * Makes a Session on a Host.
@@ -41,13 +54,13 @@ export default function SessionFormScreen() {
   const openSession = useOpenSession();
   const { hostId } = useLocalSearchParams<{ hostId: string }>();
   const { appearance, palette } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const { write, hostName, send, check, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
   /** The Session this sheet made: a later tap attaches to it and sends no second write. */
   const [made, setMade] = useState<string | null>(null);
   // The name of a create that got no answer. tmux has no Request id, so a
   // "duplicate session" for this name can be the Session of that create.
-  const unanswered = useRef<string | null>(null);
+  const [unanswered] = useState(() => new Unanswered());
 
   const name = useNativeState('');
   const [nameError, setNameError] = useState<string | undefined>();
@@ -77,7 +90,7 @@ export default function SessionFormScreen() {
           await new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).createSession(wanted);
         } catch (caught) {
           if (!(caught instanceof TmuxError)) throw caught;
-          if (unanswered.current === wanted && isDuplicateSession(caught)) {
+          if (unanswered.is(wanted) && isDuplicateSession(caught)) {
             setMade(wanted);
             refuse('The Host has a Session with this name. It can be the one that you made. Retry Attach opens it.');
           }
@@ -85,7 +98,7 @@ export default function SessionFormScreen() {
           refuse(aboutName ?? caught.message, aboutName ? { name: aboutName } : undefined);
         }
       }).catch((caught: unknown) => {
-        if (caught instanceof WriteOutcomeUnknown) unanswered.current = wanted;
+        if (caught instanceof WriteOutcomeUnknown) unanswered.set(wanted);
         throw caught;
       });
       return attach(wanted, step);
@@ -102,6 +115,19 @@ export default function SessionFormScreen() {
     }).then(opened);
   };
 
+  const notices = noticesOf(
+    hostWriteNotice({
+      key: 'session-write',
+      write,
+      words: { host: hostName, sending: `Creating ${name.value.trim()}`, attaching: `Opening ${name.value.trim()}`,
+                mayHaveHappened: 'The Session may exist.' },
+      onRetry: create,
+      retryLabel: made ? 'Retry Attach' : 'Retry',
+      onCheck: checkMade,
+      onClose: dismiss,
+    }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'New Session', gestureEnabled: write.kind !== 'running' }} />
@@ -116,23 +142,17 @@ export default function SessionFormScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Creating ${name.value.trim()}`, attaching: `Opening ${name.value.trim()}`,
-              mayHaveHappened: 'The Session may exist.' }}
-            palette={palette}
-            onRetry={create}
-            retryLabel={made ? 'Retry Attach' : 'Retry'}
-            onCheck={checkMade}
-          />
           <Section
             header={<Header palette={palette}>Name</Header>}
             footer={
@@ -157,6 +177,8 @@ export default function SessionFormScreen() {
           </Section>
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

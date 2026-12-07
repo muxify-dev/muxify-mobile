@@ -39,7 +39,7 @@ export interface GoToListReading {
  * The rows of a Go to list, as Sections of the Form around them. One row is
  * highlighted: Return picks it, and the List Keys move it. The rows stay while
  * the next answer is on its way; the screen draws the read's own line above
- * them, with `HostReadRow`.
+ * them, with a Screen Notice.
  */
 export function GoToList({
   rows,

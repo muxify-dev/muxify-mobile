@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 
 import MoveToTopicScreen, { type MoveToTopicParams } from '@/app/move-to-topic';
+import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
 import { toolbarButton } from '@/test-support/toolbar';
 
@@ -15,6 +16,7 @@ const TOPICS = [{ id: 'ship', label: 'Ship', state: 'live' }, { id: 'dock', labe
 let mockListing: object | null = snapshotPush({ topics: TOPICS, sessions: [{ id: '$3', name: 'scratch' }] });
 /** The sheet's hold of the Host, as `useHostListing` reports it. */
 let mockHold: { topics: { kind: string; error?: string }; problem: null; retry: jest.Mock; retrying: boolean };
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => mockParams,
@@ -47,7 +49,7 @@ jest.mock('@/tmux/attach-context', () => ({
 
 let renderer: ReactTestRenderer;
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label)!;
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 const labels = () => renderer.root.findAllByType(Button).map((node) => node.props.label);
 
 beforeEach(() => {

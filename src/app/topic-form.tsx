@@ -21,12 +21,13 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 
-import { HostReadRow } from '@/components/host-read-row';
 import { useConfigTags } from '@/hooks/use-config-tags';
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { TagChoice } from '@/components/tag-choice';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import { toggled } from '@/lib/toggled';
 import { useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
@@ -48,7 +49,7 @@ export default function TopicFormScreen() {
   const title = useNativeState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [titleError, setTitleError] = useState<string | undefined>();
-  const { write, hostName, check, request } = useHostWrite(hostId);
+  const { write, hostName, check, request, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const toggle = useCallback((name: string) => {
@@ -86,6 +87,18 @@ export default function TopicFormScreen() {
     }).then((topic) => opened(topic, wanted));
   };
 
+  const notices = noticesOf(
+    hostWriteNotice({
+      key: 'topic-form-write',
+      write,
+      words: { host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' },
+      onRetry: save,
+      onCheck: checkMade,
+      onClose: dismiss,
+    }),
+    hostReadNotice({ key: 'topic-form-tags', read: tagsRead, doing: 'Reading Tags' }),
+  );
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'New Topic', gestureEnabled: write.kind !== 'running' }} />
@@ -100,21 +113,17 @@ export default function TopicFormScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkMade}
-          />
           <Section
             header={<SectionHeader palette={palette}>Title</SectionHeader>}
             modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -126,9 +135,7 @@ export default function TopicFormScreen() {
             <FieldError error={titleError} palette={palette} />
           </Section>
 
-          {tags === null ? (
-            <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-          ) : tags.length === 0 ? null : (
+          {tags === null || tags.length === 0 ? null : (
             <Section
               header={<SectionHeader palette={palette}>Tags</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -151,6 +158,8 @@ export default function TopicFormScreen() {
           )}
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

@@ -18,9 +18,10 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostReadRow } from '@/components/host-read-row';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
+import { contentMargins } from '@/lib/content-margins';
 import { SectionHeader } from '@/components/section-header';
 import { TagChoice } from '@/components/tag-choice';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
@@ -69,7 +70,7 @@ export default function NewTopicScreen() {
   const { appearance, palette } = useSettings();
   const openSession = useOpenSession();
   const [step, setStep] = useState<Step>({ step: 'title' });
-  const { write, hostName, send, check, request } = useHostWrite(hostId);
+  const { write, hostName, send, check, request, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
   const tagsRead = useConfigTags(hostId);
@@ -180,6 +181,35 @@ export default function NewTopicScreen() {
     'list-close': close,
   } : {});
 
+  const notices = noticesOf(
+    step.step === 'title'
+      ? hostWriteNotice({
+          key: 'new-topic-write',
+          write,
+          words: { host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' },
+          onRetry: create,
+          onCheck: checkCreated,
+          onClose: dismiss,
+        })
+      : hostWriteNotice({
+          key: 'new-topic-write',
+          write,
+          words: {
+            host: hostName,
+            sending: `Creating a Session in ${step.topic.label}`,
+            attaching: step.made === null ? undefined : `Opening ${step.made}`,
+            mayHaveHappened: 'The Session may exist.',
+          },
+          onRetry: retryAdd,
+          retryLabel: step.made === null ? 'Retry' : 'Retry Attach',
+          onCheck: checkAdded,
+          onClose: dismiss,
+        }),
+    step.step === 'title'
+      ? hostReadNotice({ key: 'new-topic-tags', read: tagsRead, doing: 'Reading Tags' })
+      : hostReadNotice({ key: 'new-topic-folders', read: folders, doing: 'Reading folders' }),
+  );
+
   const form = [
     environment('colorScheme', appearance),
     scrollContentBackground('hidden'),
@@ -203,16 +233,11 @@ export default function NewTopicScreen() {
         </Stack.Toolbar>
       ) : null}
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         {step.step === 'title' ? (
-          <Form modifiers={form}>
-            <HostWriteRow
-              write={write}
-              words={{ host: hostName, sending: `Creating ${title.value.trim()}`, mayHaveHappened: 'The Topic may exist.' }}
-              palette={palette}
-              onRetry={create}
-              onCheck={checkCreated}
-            />
+          <Form modifiers={[...form, contentMargins({ top: inset })]}>
             <Section
               header={<SectionHeader palette={palette}>Title</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -225,9 +250,7 @@ export default function NewTopicScreen() {
               <FieldError error={titleError} palette={palette} />
             </Section>
 
-            {tags === null ? (
-              <HostReadRow read={tagsRead} doing="Reading Tags" palette={palette} header={<SectionHeader palette={palette}>Tags</SectionHeader>} />
-            ) : tags.length === 0 ? null : (
+            {tags === null || tags.length === 0 ? null : (
               <Section
                 header={<SectionHeader palette={palette}>Tags</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -250,20 +273,7 @@ export default function NewTopicScreen() {
             )}
           </Form>
         ) : (
-          <Form modifiers={form}>
-            <HostWriteRow
-              write={write}
-              words={{
-                host: hostName,
-                sending: `Creating a Session in ${step.topic.label}`,
-                attaching: step.made === null ? undefined : `Opening ${step.made}`,
-                mayHaveHappened: 'The Session may exist.',
-              }}
-              palette={palette}
-              onRetry={retryAdd}
-              retryLabel={step.made === null ? 'Retry' : 'Retry Attach'}
-              onCheck={checkAdded}
-            />
+          <Form modifiers={[...form, contentMargins({ top: inset })]}>
             <Section
               header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -290,7 +300,6 @@ export default function NewTopicScreen() {
                 ]}
               />
             </Section>
-            <HostReadRow read={folders} doing="Reading folders" palette={palette} />
             <GoToList
               rows={rows}
               highlighted={onShow}
@@ -304,6 +313,8 @@ export default function NewTopicScreen() {
           </Form>
         )}
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }

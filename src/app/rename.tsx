@@ -18,9 +18,11 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { HostWriteRow } from '@/components/host-write-row';
+import { NoticeLayer } from '@/components/notice-layer';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { useHostWrite } from '@/hooks/use-host-write';
+import { contentMargins } from '@/lib/content-margins';
 import { useSettings } from '@/settings/settings-context';
 import type { SessionId } from '@/topics/environment';
 import { pushedListing } from '@/topics/host-writes';
@@ -39,7 +41,7 @@ export default function RenameScreen() {
   const router = useRouter();
   const { hostId, kind, id, name: was } = useLocalSearchParams<RenameParams>();
   const { appearance, palette } = useSettings();
-  const { write, hostName, send, check } = useHostWrite(hostId);
+  const { write, hostName, send, check, dismiss } = useHostWrite(hostId);
   const locked = write.kind === 'running' || write.kind === 'unsure';
   const what = kind === 'window' ? 'Window' : 'Session';
 
@@ -86,6 +88,15 @@ export default function RenameScreen() {
     }).then(finished);
   };
 
+  const notices = noticesOf(hostWriteNotice({
+    key: 'rename-write',
+    write,
+    words: { host: hostName, sending: `Renaming ${was}`, mayHaveHappened: `The ${what} may have its new name.` },
+    onRetry: save,
+    onCheck: checkRenamed,
+    onClose: dismiss,
+  }));
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: `Rename ${what}`, gestureEnabled: write.kind !== 'running' }} />
@@ -100,21 +111,17 @@ export default function RenameScreen() {
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
+      <NoticeLayer notices={notices} palette={palette} appearance={appearance}>
+        {(inset) => (
       <Host style={styles.fill} matchContents={false}>
         <Form
           modifiers={[
+            contentMargins({ top: inset }),
             environment('colorScheme', appearance),
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
-          <HostWriteRow
-            write={write}
-            words={{ host: hostName, sending: `Renaming ${was}`, mayHaveHappened: `The ${what} may have its new name.` }}
-            palette={palette}
-            onRetry={save}
-            onCheck={checkRenamed}
-          />
           <Section
             header={<SectionHeader palette={palette}>Name</SectionHeader>}
             footer={
@@ -139,6 +146,8 @@ export default function RenameScreen() {
           </Section>
         </Form>
       </Host>
+        )}
+      </NoticeLayer>
     </View>
   );
 }
