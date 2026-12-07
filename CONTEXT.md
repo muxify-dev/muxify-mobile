@@ -986,8 +986,11 @@ active Window is renamed, when the Title Sheet opens, and after the existing
 tmux verbs that request a read. A Window with a fixed name can show the program
 of the last read. Opening Options does not start a read. A tap on the title
 opens the Title Sheet. The text that tmux prints in red for a failed Pane
-command shows as an Event with a ✕, in a mono face, and it stays until the user
-closes it. The Connection is fine, but one command failed.
+command shows as an Event with a ✕, in a mono face. It stays until the user
+closes it or the Connection ends. When the same text comes again, the Event
+keeps its time, and after the user closes it, the same text does not show
+again on that Connection. A different text shows a new Event. The Connection
+is fine, but one command failed.
 _Avoid_: title bar, toolbar
 
 **Title Sheet**:

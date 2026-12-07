@@ -47,7 +47,7 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
-import { noticesOf } from '@/domain/screen-notice';
+import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
@@ -1395,11 +1395,7 @@ export default function TerminalScreen() {
   const notices = noticesOf(
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
-    // tmux's words for a command that failed with nobody waiting on it. The Connection is fine.
-    attach && state?.trouble ? {
-      kind: 'event', key: 'pane-trouble', title: state.trouble.text, code: true, at: state.trouble.at,
-      close: { by: 'x', onClose: attach.dismissTrouble, actions: [] },
-    } : null,
+    attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
     ...chooser.notices,
     saveNotice,

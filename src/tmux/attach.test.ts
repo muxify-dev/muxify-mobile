@@ -2609,6 +2609,55 @@ describe('the Panes on screen', () => {
     expect(kit.attach.state().trouble).toBeNull();
   });
 
+  describe('the line of trouble, as an Event', () => {
+    /** An Attach on a Window of two Panes, where tmux refuses to select %2. */
+    async function refusingSelect() {
+      const split = fakeHost();
+      const LAYOUT = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
+      split.answering('list-panes', [
+        `0\t%0\tzsh\t1\t/home/user\t${LAYOUT}`,
+        `1\t%2\tzsh\t0\t/home/user\t${LAYOUT}`,
+      ]);
+      const kit = attachOn({ hosts: [split] });
+      await connected(kit);
+      split.refuseCommand('select-pane');
+      return { kit, split };
+    }
+    const refuseAgain = async (kit: ReturnType<typeof attachOn>) => {
+      kit.clock.advance(2000);
+      kit.attach.selectPane('%2');
+      await settle();
+    };
+
+    it('stays when a Pane paints, and the same words again keep their time', async () => {
+      const { kit } = await refusingSelect();
+      const failedAt = kit.clock.now();
+      kit.attach.selectPane('%2');
+      await settle();
+
+      await painted(kit);
+      expect(kit.attach.state().paintedOnce).toBe(true);
+      expect(kit.attach.state().trouble).toMatchObject({ at: failedAt });
+
+      await refuseAgain(kit);
+      expect(kit.attach.state().trouble).toMatchObject({ at: failedAt });
+    });
+
+    it('does not come back with the same words after the user closed it, and comes back with other words', async () => {
+      const { kit, split } = await refusingSelect();
+      kit.attach.selectPane('%2');
+      await settle();
+      kit.attach.dismissTrouble();
+
+      await refuseAgain(kit);
+      expect(kit.attach.state().trouble).toBeNull();
+
+      split.refuseCommand('list-windows');
+      await kit.attach.split('right');
+      expect(kit.attach.state().trouble?.text).toContain('the Host refused list-windows');
+    });
+  });
+
   it('takes the line of trouble down when the Connection ends, so only the Cover says what went wrong', async () => {
     const split = fakeHost();
     const LAYOUT = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
