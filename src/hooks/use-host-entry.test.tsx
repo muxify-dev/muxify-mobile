@@ -1,7 +1,10 @@
 import React from 'react';
-import { ActionSheetIOS, Alert } from 'react-native';
+import { ActionSheetIOS, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { AppPalettes } from '@/constants/app-theme';
+import { NoticeLayer } from '@/components/notice-layer';
+import { noticeTexts } from '@/test-support/notice';
 import type { Records } from '@/storage/records';
 import { AttachProvider, useAttachHolder } from '@/tmux/attach-context';
 import type { AttachHolder } from '@/tmux/attach-holder';
@@ -12,6 +15,8 @@ import type { TopicDetail, TopicRead } from '@/topics/topic-detail';
 import { useHostEntry } from './use-host-entry';
 
 // The keyboard is the native module's, and nothing here moves it.
+const mockPalette = AppPalettes.dark;
+
 jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
 
 const mockPush = jest.fn();
@@ -38,7 +43,10 @@ jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () =>
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ load: mockLoad, recentSessionsFor: async () => [], placeFor: (...args: unknown[]) => mockPlaceFor(...args), forgetLastPlace: async () => {} }),
 }));
-jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ settings: { zoomMultipaneWindows: true }, terminal: { foreground: '#e6e6e6', background: '#11131a' } }) }));
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ palette: mockPalette, appearance: 'dark', settings: { zoomMultipaneWindows: true }, terminal: { foreground: '#e6e6e6', background: '#11131a' } }) }));
 jest.mock('@/tmux/attach', () => ({ openAttach: (...args: unknown[]) => mockOpenAttach(...args) }));
 let mockNewest: unknown = null;
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({
@@ -68,14 +76,13 @@ let holder: AttachHolder;
 function Screen({ fromAttach = false }: { fromAttach?: boolean }) {
   holder = useAttachHolder();
   actions = useHostEntry(host.id, mockEntered, fromAttach);
-  return null;
+  return <NoticeLayer notices={actions.notices}><Text>Screen</Text></NoticeLayer>;
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockBlur = undefined;
   mockNewest = null;
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   mockLoad.mockResolvedValue(records);
   mockPlaceFor.mockResolvedValue(null);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -140,7 +147,7 @@ describe('a Topic tapped on a list that was old', () => {
 
     await act(async () => { actions.openTopic({ ...topic, sessions: [] }); });
 
-    expect(Alert.alert).toHaveBeenCalledWith('Could not open Topic', 'Topic was closed on the Mac.');
+    expect(noticeTexts(renderer)).toEqual(['Could not open Topic', 'Topic was closed on the Mac.']);
   });
 
   it('gives the Host’s reason when the newest snapshot still has the Topic', async () => {
@@ -150,7 +157,7 @@ describe('a Topic tapped on a list that was old', () => {
 
     await act(async () => { actions.openTopic({ ...topic, sessions: [] }); });
 
-    expect(Alert.alert).toHaveBeenCalledWith('Could not open Topic', 'muxify exited with status 1', expect.any(Array));
+    expect(noticeTexts(renderer)).toEqual(['Could not open Topic', 'muxify exited with status 1', 'Try again']);
   });
 });
 
@@ -186,7 +193,7 @@ it('reports a live Topic failure to the open chooser', async () => {
   await mount(true);
   await act(async () => { actions.openTopic({ ...topic, sessions: [] }, { isCurrent: () => true, onError }); });
   expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Read failed' }));
-  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(noticeTexts(renderer)).toEqual([]);
   expect(mockEntered).not.toHaveBeenCalled();
 });
 
@@ -292,7 +299,7 @@ describe('a tap on a Board Session card', () => {
     await act(async () => { actions.openBoardSession(dormant); });
     await act(async () => { pick(0); });
 
-    expect(Alert.alert).toHaveBeenCalledWith('Could not Reopen', 'The Board Session s1 is gone.');
+    expect(noticeTexts(renderer)).toEqual(['Could not Reopen', 'The Board Session s1 is gone.', 'Try again']);
     expect(mockOpenAttach).not.toHaveBeenCalled();
   });
 

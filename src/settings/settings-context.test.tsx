@@ -68,3 +68,28 @@ it('draws the native chrome in the chosen appearance, and hands it back to the p
   expect(setColorScheme).toHaveBeenLastCalledWith('unspecified');
   setColorScheme.mockRestore();
 });
+
+it('keeps a failed save as an Event with Try again, and a good save takes it away', async () => {
+  let failing = true;
+  const writes: string[] = [];
+  mockStore = createSettingsStore({
+    read: async () => JSON.stringify({}),
+    write: async (next) => {
+      if (failing) throw new Error('Disk is full.');
+      writes.push(next);
+    },
+  });
+  await act(async () => { renderer = create(<SettingsProvider><Probe /></SettingsProvider>); });
+  expect(value!.saveNotice).toBeNull();
+
+  await act(async () => { value!.update({ darkTheme: 'dracula' }); });
+  expect(value!.saveNotice).toMatchObject({ kind: 'event', title: 'Could not save settings', reason: 'Disk is full.' });
+
+  failing = false;
+  const event = value!.saveNotice;
+  if (event?.kind !== 'event' || event.close.by !== 'x') throw new Error('expected a closable Event');
+  expect(event.close.actions.map((each) => each.label)).toEqual(['Try again']);
+  await act(async () => { event.close.actions[0]?.onPress(); });
+  expect(value!.saveNotice).toBeNull();
+  expect(JSON.parse(writes.at(-1)!).darkTheme).toBe('dracula');
+});

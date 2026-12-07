@@ -53,7 +53,7 @@ function describeAttached(attached: ReportContext['attached']): string[] {
       `; mouse tracking ${state.mouseTracking ? 'on' : 'off'}` +
       `; scrolled ${state.scrolled ? `${state.scrolled.back} back` : 'live'}`,
   ];
-  if (state.trouble) lines.push(`  Trouble: ${state.trouble}`);
+  if (state.trouble) lines.push(`  Trouble: ${state.trouble.text}`);
   return lines;
 }
 

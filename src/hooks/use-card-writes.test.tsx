@@ -1,7 +1,10 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { AppPalettes } from '@/constants/app-theme';
+import { NoticeLayer } from '@/components/notice-layer';
+import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import { ExecDeadlineError } from '@/ssh/host-connections';
 import { WriteOutcomeUnknown } from '@/topics/request';
 import type { CardOrder } from '@/topics/act-on-card';
@@ -12,6 +15,14 @@ import type { TopicWrite } from '@/topics/topic-edit';
 
 import { useCardWrites, type CardSends } from './use-card-writes';
 
+const mockPalette = AppPalettes.dark;
+
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('@/settings/settings-context', () => ({
+  useSettings: () => ({ palette: mockPalette, appearance: 'dark' }),
+}));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
 jest.mock('@/storage/device-store', () => ({
@@ -35,7 +46,7 @@ type Send = jest.Mock<Promise<TopicWrite>, [unknown, unknown, unknown, () => voi
 async function mount(sends: { order?: Send; close?: Send }) {
   function Screen() {
     card = useCardWrites('host', { order: sends.order ?? jest.fn(), close: sends.close ?? jest.fn() } as unknown as CardSends);
-    return null;
+    return <NoticeLayer notices={card.notices}><Text>Board</Text></NoticeLayer>;
   }
   await act(async () => { renderer = create(<Screen />); });
 }
@@ -64,7 +75,6 @@ function held(): { send: Send; finish: (write: TopicWrite) => void } {
 beforeEach(() => {
   order.length = 0;
   jest.clearAllMocks();
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterEach(async () => { await act(async () => renderer?.unmount()); });
@@ -76,13 +86,13 @@ describe('a write from a card', () => {
     await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, MOVE_UP, expect.any(Function));
     expect(order).toEqual(['write']);
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(noticeTexts(renderer)).toEqual([]);
   });
 
   it("shows the Host's reason on a refusal, and reads nothing after", async () => {
     await mount({ order: host({ kind: 'failed', error: 'The card is at the top.' }) });
     await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(Alert.alert).toHaveBeenCalledWith('Could not Move Up', 'The card is at the top.');
+    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'The card is at the top.', 'Try again']);
     expect(order).toEqual(['write']);
   });
 
@@ -110,14 +120,14 @@ describe('a write from a card', () => {
     expect(card.writing(key)).toBe(true);
     expect(card.writing(TOPIC)).toBe(false);
     await act(async () => { finish({ kind: 'failed', error: 'The Board Session ended.' }); await running; });
-    expect(Alert.alert).toHaveBeenCalledWith('Could not Bench', 'The Board Session ended.');
+    expect(noticeTexts(renderer)).toEqual(['Could not Bench', 'The Board Session ended.', 'Try again']);
   });
 
   it('says a wake the Host did not answer may have happened, reads nothing, and takes the next order', async () => {
     const send = host(new ExecDeadlineError(), { kind: 'changed' });
     await mount({ order: send });
     await act(async () => { await card.order(TOPIC_CARD, REOPEN); });
-    expect(Alert.alert).toHaveBeenCalledWith('Reopen may have happened', expect.stringContaining('The Host did not answer in time.'));
+    expect(noticeTexts(renderer)).toEqual(['Reopen may have happened', expect.stringContaining('The Host did not answer in time.')]);
     expect(order).toEqual(['write']);
     await act(async () => { await card.order(TOPIC_CARD, REOPEN); });
     expect(send).toHaveBeenCalledTimes(2);
@@ -126,23 +136,23 @@ describe('a write from a card', () => {
   it('says a move may have happened when the Host has the Request in doubt, and reads nothing', async () => {
     await mount({ order: host({ kind: 'unknown', message: 'The Request changed the records and did not finish.' }) });
     await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(Alert.alert).toHaveBeenCalledWith('Move Up may have happened', expect.stringContaining('The Request changed the records and did not finish.'));
+    expect(noticeTexts(renderer)).toEqual(['Move Up may have happened', expect.stringContaining('The Request changed the records and did not finish.')]);
     expect(order).toEqual(['write']);
   });
 
   it('says an order may have happened when the second send of its Request got no answer either', async () => {
     await mount({ order: host(new WriteOutcomeUnknown(true, new ExecDeadlineError())) });
     await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(Alert.alert).toHaveBeenCalledWith(
+    expect(noticeTexts(renderer)).toEqual([
       'Move Up may have happened',
       expect.stringContaining('The Host did not answer in time. It did not answer a second send of the same Request either.'),
-    );
+    ]);
   });
 
   it.each<[CardOrder, string]>([
     [{ kind: 'action', action: 'pin' }, 'Pin'],
     [{ kind: 'action', action: 'unpin' }, 'Unpin'],
-  ])('sends %j as a card write, with its spinner, and names it in the alert of a refusal', async (pick, label) => {
+  ])('sends %j as a card write, with its spinner, and names it in the Event of a refusal', async (pick, label) => {
     const { send, finish } = held();
     await mount({ order: send });
     let running!: Promise<void>;
@@ -151,13 +161,13 @@ describe('a write from a card', () => {
     expect(card.writing(TOPIC)).toBe(true);
     await act(async () => { finish({ kind: 'failed', error: 'The Topic is gone.' }); await running; });
     expect(card.writing(TOPIC)).toBe(false);
-    expect(Alert.alert).toHaveBeenCalledWith(`Could not ${label}`, 'The Topic is gone.');
+    expect(noticeTexts(renderer)).toEqual([`Could not ${label}`, 'The Topic is gone.', 'Try again']);
   });
 
   it.each<[ClosingAction, string]>([
     ['forget', 'Forget'],
     ['forget-stopping-sessions', 'Forget and Stop Sessions'],
-  ])('closes the Topic with %s, with the card spinner, and names it in the alert of a refusal', async (action, label) => {
+  ])('closes the Topic with %s, with the card spinner, and names it in the Event of a refusal', async (action, label) => {
     const { send, finish } = held();
     await mount({ close: send });
     let running!: Promise<void>;
@@ -166,19 +176,19 @@ describe('a write from a card', () => {
     expect(card.writing(TOPIC)).toBe(true);
     await act(async () => { finish({ kind: 'failed', error: 'The Topic is gone.' }); await running; });
     expect(card.writing(TOPIC)).toBe(false);
-    expect(Alert.alert).toHaveBeenCalledWith(`Could not ${label}`, 'The Topic is gone.');
+    expect(noticeTexts(renderer)).toEqual([`Could not ${label}`, 'The Topic is gone.', 'Try again']);
   });
 
   it('says a Forget the Host has in doubt may have happened', async () => {
     await mount({ close: host({ kind: 'unknown', message: 'The Request changed the records and did not finish.' }) });
     await act(async () => { await card.close(TOPIC, 'forget'); });
-    expect(Alert.alert).toHaveBeenCalledWith('Forget may have happened', expect.stringContaining('The Request changed the records and did not finish.'));
+    expect(noticeTexts(renderer)).toEqual(['Forget may have happened', expect.stringContaining('The Request changed the records and did not finish.')]);
   });
 
   it('fails without a question when the Connection breaks before the order leaves the phone', async () => {
     const send: Send = jest.fn(async () => { throw new Error('Connection refused'); }) as unknown as Send;
     await mount({ order: send });
     await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(Alert.alert).toHaveBeenCalledWith('Could not Move Up', 'Connection refused');
+    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'Connection refused', 'Try again']);
   });
 });

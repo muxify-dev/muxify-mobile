@@ -80,6 +80,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     clearPane: () => {},
     refreshSessions: () => {},
     refreshTopology: () => {},
+    dismissTrouble: () => {},
     refreshTopic: () => {},
     terminalFocused: () => () => {},
     chatViewShown: () => {},

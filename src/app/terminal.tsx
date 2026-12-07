@@ -4,7 +4,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -54,6 +54,7 @@ import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
+import { useRaisedNotices, type Raise } from '@/hooks/use-raised-notices';
 import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
@@ -176,7 +177,7 @@ export default function TerminalScreen() {
   /** The Session from an external link or a cold start's Last Place. */
   const routeSession = useLocalSearchParams<RouteSession>();
   const insets = useSafeAreaInsets();
-  const { settings, update, terminal, ansi, appearance, palette: chrome, sheetPalette } = useSettings();
+  const { settings, update, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -186,6 +187,8 @@ export default function TerminalScreen() {
   const { missing, lookup, forgetLookup } = opening;
 
   const goHost = useGoHost(hostId);
+  // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
+  const raised = useRaisedNotices('terminal-action');
 
   useLayoutEffect(() => {
     if (!hostId) return;
@@ -819,12 +822,14 @@ export default function TerminalScreen() {
         const text = await attach.capturePaneText();
         await Clipboard.setStringAsync(text);
         const lines = text === '' ? 0 : text.split('\n').length;
-        Alert.alert('Pane text copied', `${lines} ${plural(lines, 'line')} on the clipboard.`);
+        say(`Pane text copied: ${lines} ${plural(lines, 'line')}`);
+        raised.tell('Pane text copied');
       } catch (error) {
-        Alert.alert('Could not copy the Pane text', describeError(error));
+        say(`Pane text not copied: ${describeError(error)}`);
+        raised.tell('Could not copy the Pane text');
       }
     })();
-  }, [attach]);
+  }, [attach, raised]);
 
   /**
    * Paste from the Surface's edit menu or from command-V on a hardware
@@ -839,7 +844,7 @@ export default function TerminalScreen() {
         return holder.current() === attach && live.typing.kind === 'open' &&
           live.topology.activePane?.id === paneId ? attach : null;
       };
-      void pasteInto(destination, async () => {
+      void pasteInto(destination, raised, pasted.imageUri === undefined, async () => {
         const { imageUri } = pasted;
         if (!imageUri) return { kind: 'text', text: pasted.text ?? '' };
         const written = new File(imageUri);
@@ -850,7 +855,7 @@ export default function TerminalScreen() {
         }
       });
     },
-    [attach, holder],
+    [attach, holder, raised],
   );
 
   const clearPane = useCallback(() => attach?.clearPane(), [attach]);
@@ -1083,16 +1088,22 @@ export default function TerminalScreen() {
     [fontSize, update],
   );
 
-  const copyLog = useCopyLog('the Options menu');
+  const copyLog = useCopyLog('the Options menu', raised);
 
   const disconnect = useCallback(() => {
-    void holder.disconnect().then(goHost).catch((error) => Alert.alert('Could not disconnect', describeError(error)));
-  }, [holder, goHost]);
+    const attempt = () => void holder.disconnect().then(goHost).catch((error) => raised.fail({
+      title: 'Could not disconnect', reason: describeError(error), tryAgain: attempt,
+    }));
+    attempt();
+  }, [holder, goHost, raised]);
 
-  /** A tmux verb from the menu. No sheet to show a failure in, so an Alert does. */
+  /** A tmux verb from the menu. No sheet to show a failure in, so an Event does. */
   const runVerb = useCallback((label: string, doing: string, verb: () => Promise<void>) => {
-    void showVerb(doing, verb).catch((error: unknown) => Alert.alert(`Could not ${label}`, describeError(error)));
-  }, [showVerb]);
+    const attempt = () => void showVerb(doing, verb).catch((error: unknown) => raised.fail({
+      title: `Could not ${label}`, reason: describeError(error), tryAgain: attempt,
+    }));
+    attempt();
+  }, [showVerb, raised]);
 
   const paneActions = useMemo(() => attach ? ({
     'split-right': () => runVerb('split the Pane', SPLITTING, () => attach.split('right')),
@@ -1395,6 +1406,14 @@ export default function TerminalScreen() {
   const notices = noticesOf(
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
+    // tmux's words for a command that failed with nobody waiting on it. The Connection is fine.
+    attach && state?.trouble ? {
+      kind: 'event', key: 'pane-trouble', title: state.trouble.text, code: true, at: state.trouble.at,
+      close: { by: 'x', onClose: attach.dismissTrouble, actions: [] },
+    } : null,
+    ...raised.notices,
+    ...chooser.notices,
+    saveNotice,
     ...(chatLayer?.shown ? chat.notices : []),
   );
 
@@ -1675,23 +1694,6 @@ export default function TerminalScreen() {
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 
-        {/* The native Header ends where this content area begins. */}
-        <View style={[styles.top, { top: 0 }]} pointerEvents="box-none">
-          <View style={styles.overlay} pointerEvents="none">
-            {state?.trouble ? (
-              // Loud enough to notice over whatever the Session is painting, quiet
-              // enough not to be a Banner: the Connection is fine, one command was
-              // not.
-              <ThemedText
-                type="code"
-                style={[styles.troubleText, { color: chrome.destructive }]}
-                testID="pane-trouble">
-                {state.trouble}
-              </ThemedText>
-            ) : null}
-          </View>
-        </View>
-
         <EdgeDrawer {...switcher.drawer} />
 
         {cover.kind === 'connection-screen' ? (
@@ -1739,10 +1741,12 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
 }
 
 /**
- * Pastes what `read` gives into the active Pane, and says so when it cannot.
+ * Pastes what `read` gives into the active Pane, and says so when it cannot,
+ * as an Event with Try again when `again` is true: a paste of an image has
+ * let its file go, so it cannot be read a second time.
  * An empty text pastes nothing. A staged image is let go afterwards.
  */
-async function pasteInto(destination: () => Attach | null, read: () => Promise<Paste>): Promise<void> {
+async function pasteInto(destination: () => Attach | null, raise: Pick<Raise, 'fail'>, again: boolean, read: () => Promise<Paste>): Promise<void> {
   try {
     const content = await read();
     if (content.kind === 'text') {
@@ -1755,7 +1759,11 @@ async function pasteInto(destination: () => Attach | null, read: () => Promise<P
       content.file.dispose();
     }
   } catch (error) {
-    Alert.alert('Could not paste', describeError(error));
+    raise.fail({
+      title: 'Could not paste',
+      reason: describeError(error),
+      tryAgain: again ? () => void pasteInto(destination, raise, again, read) : undefined,
+    });
   }
 }
 
@@ -2517,14 +2525,5 @@ const styles = StyleSheet.create({
   },
   barArea: {
     top: 8,
-  },
-  overlay: {
-    alignItems: 'flex-end',
-    gap: 2,
-    paddingRight: 4,
-  },
-  troubleText: {
-    maxWidth: 260,
-    textAlign: 'right',
   },
 });

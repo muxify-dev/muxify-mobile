@@ -1305,7 +1305,7 @@ describe('the verbs', () => {
 
     // Then refused, which is a quiet line and a Topology read that undoes the
     // guess rather than a Pane left highlighted that the Host denied.
-    expect(kit.attach.state().trouble).toContain('select Pane');
+    expect(kit.attach.state().trouble?.text).toContain('select Pane');
     expect(kit.attach.state().topology.activePane?.id).toBe('%0');
     expect(kit.attach.state().phase.kind).toBe('connected');
   });
@@ -2580,11 +2580,31 @@ describe('the Panes on screen', () => {
     split.refuseCommand('select-pane');
     kit.attach.selectPane('%2');
     await settle();
-    expect(kit.attach.state().trouble).toContain('select Pane');
+    expect(kit.attach.state().trouble?.text).toContain('select Pane');
 
     kit.hosts[0].drop();
     await connected(kit, 1);
     await settle();
+
+    expect(kit.attach.state().trouble).toBeNull();
+  });
+
+  it('dates the line of trouble with the Clock, and takes it down when the user closes it', async () => {
+    const split = fakeHost();
+    const LAYOUT = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
+    split.answering('list-panes', [
+      `0\t%0\tzsh\t1\t/home/user\t${LAYOUT}`,
+      `1\t%2\tzsh\t0\t/home/user\t${LAYOUT}`,
+    ]);
+    const kit = attachOn({ hosts: [split] });
+    await connected(kit);
+    split.refuseCommand('select-pane');
+    const failedAt = kit.clock.now();
+    kit.attach.selectPane('%2');
+    await settle();
+    expect(kit.attach.state().trouble).toMatchObject({ at: failedAt });
+
+    kit.attach.dismissTrouble();
 
     expect(kit.attach.state().trouble).toBeNull();
   });
@@ -2601,7 +2621,7 @@ describe('the Panes on screen', () => {
     split.refuseCommand('select-pane');
     kit.attach.selectPane('%2');
     await settle();
-    expect(kit.attach.state().trouble).toContain('select Pane');
+    expect(kit.attach.state().trouble?.text).toContain('select Pane');
 
     kit.hosts[0].drop();
     await settle();
@@ -3702,7 +3722,7 @@ describe('a split or New Window across a break', () => {
     await expect(kit.attach.split('right')).resolves.toBeUndefined();
 
     expect(sessions.ran).toEqual(['split-window -h -t work:']);
-    expect(kit.attach.state().trouble).toContain('the Host refused list-windows');
+    expect(kit.attach.state().trouble?.text).toContain('the Host refused list-windows');
   });
 
   it('sends a New Window again when tmux never had it, and refuses the late copy', async () => {

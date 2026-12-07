@@ -1,6 +1,5 @@
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { pushedReachableTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
@@ -21,6 +20,7 @@ import { openTopicRows } from '@/domain/topic-windows';
 import { windowPages, type WindowPage } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useFailureEvent } from '@/hooks/use-failure-event';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useOpenPages } from '@/hooks/use-open-pages';
 import { useLiveListing } from '@/hooks/use-host-listing';
@@ -109,6 +109,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const refusalEvent = useFailureEvent(refusal?.kind === 'refused' ? refusal.message : null);
   const drawerOpen = titleSheet.open && titleSheet.via === 'drawer';
   const hostEntry = useHostEntry(hostId ?? '', entered, true);
+  const moveFailure = useRaisedNotices('drawer-move');
   const handover = useRef<Timer | null>(null);
   useFocusEffect(useCallback(() => () => {
     systemClock.cancel(handover.current);
@@ -299,8 +300,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   /** `then` runs in place of the move's own end once the Attach is there: a Tab opened in the Window it went to. */
   /**
    * `from` is where the pick came from. The Edge Drawer closes at a pick, so
-   * the header says where the move goes, and a failure is an alert, since no
-   * sheet is open to say it.
+   * the header says where the move goes, and a failure is an Event on the
+   * screen, since no sheet is open to say it.
    */
   const choose = useCallback((pick: TitlePick, explicitTopic: boolean, then?: () => void, from: 'sheet' | 'drawer' = 'sheet') => {
     if (!attach || !state || chooserBusy.current) return;
@@ -333,7 +334,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         entered(attach.state().topic === null ? restore?.tab ?? null : null);
       } catch (error) {
         say(`a move to ${pick.session ?? state.sessionName} failed: ${describeError(error)}`);
-        if (from === 'drawer') Alert.alert(`Could not go to ${pick.session ?? state.sessionName}`, describeError(error));
+        if (from === 'drawer') {
+          moveFailure.fail({
+            title: `Could not go to ${pick.session ?? state.sessionName}`,
+            reason: describeError(error),
+            tryAgain: () => choose(pick, explicitTopic, then, 'drawer'),
+          });
+        }
         else if (current()) setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous);
       } finally {
         chooserBusy.current = false;
@@ -341,7 +348,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         setSwitchingTo(null);
       }
     })();
-  }, [attach, state, topic, holder, entered, closeChooser, hostId]);
+  }, [attach, state, topic, holder, entered, closeChooser, hostId, moveFailure]);
   const selectSession = useCallback((session: string) => {
     if (!sessionsFromHost) {
       choose({ session, window: null }, false);
@@ -383,7 +390,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     : null;
 
   // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
-  const sheetNotices = noticesOf(titleSheetScreenNotice(notice, {
+  // The Events of the sheet's picks and of the drawer's moves go to the layer that shows while they stand.
+  const sheetShown = titleSheet.open && titleSheet.via === 'sheet';
+  const raisedNotices = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices];
+  const sheetNotices = noticesOf(...(sheetShown ? raisedNotices : []), titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
@@ -479,6 +489,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     : null;
   return {
     going, pushed, topicWindows,
+    notices: sheetShown ? [] : raisedNotices,
     sheet, openTitleSheet, openSessionsOnly, closeChooser, topic, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,
     drawer: {

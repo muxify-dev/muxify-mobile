@@ -1,7 +1,9 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { NoticeLayer } from '@/components/notice-layer';
+import { noticeTexts } from '@/test-support/notice';
 import { createLivePages } from '@/browser/live-pages';
 import type { BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
@@ -33,6 +35,9 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
+jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }),
   useChooserLists: () => ['windows'],
@@ -41,7 +46,7 @@ jest.mock('@/hooks/use-host-reading', () => ({
   useHostReading: () => ({ topics: { kind: 'absent' }, listing: { phase: 'answered', sessions: [] }, read: async () => {}, problem: null }),
 }));
 jest.mock('@/hooks/use-host-entry', () => ({
-  useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), busyCard: null }),
+  useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), busyCard: null, notices: [] }),
 }));
 // One holder for every render, as the app's context gives.
 const mockHolder = { current: () => mockAttach };
@@ -101,7 +106,7 @@ const openedTab = jest.fn();
 function Screen({ attach, onScreen = ON_PANE }: { attach: Attach; onScreen?: OnScreen }) {
   const seen = useTitleSheet({ attach, state: attach.state(), hostId: 'host', onOpenTab: openedTab, onMoved: moved, onScreen });
   React.useEffect(() => { chooser = seen; });
-  return null;
+  return <NoticeLayer notices={seen.notices}><Text>Terminal</Text></NoticeLayer>;
 }
 
 async function mountAndOpen() {
@@ -188,8 +193,7 @@ it('marks the shown Tab on the Web View, and the active Pane once the screen is 
   expect(marked()).toEqual(['pane:%0']);
 });
 
-it('says where a move from the closed drawer goes while it runs, and says a failure in an alert', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+it('says where a move from the closed drawer goes while it runs, and says a failure in an Event', async () => {
   const { attach } = await mountAndOpen();
   let fail!: (error: Error) => void;
   (attach as unknown as { selectWindow: () => Promise<void> }).selectWindow = () => new Promise((_resolve, reject) => { fail = reject; });
@@ -200,7 +204,7 @@ it('says where a move from the closed drawer goes while it runs, and says a fail
 
   await act(async () => { fail(new Error('can not find window: 2')); });
   expect(chooser.going).toBeNull();
-  expect(alert).toHaveBeenCalledWith('Could not go to gs-server', 'can not find window: 2');
+  expect(noticeTexts(renderer)).toEqual(['Could not go to gs-server', 'can not find window: 2', 'Try again']);
 });
 
 /** A live Listing whose Window `@1` and `@2` have the pushed Tabs `byWindow`, and no key where it is absent. */

@@ -1,8 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActionSheetIOS, Alert } from 'react-native';
+import { ActionSheetIOS } from 'react-native';
 
-import { actionLabel } from '@/domain/cover';
 import type { BoardSessionRow } from '@/domain/host-screen';
 import { ended, IDLE, reached, send, type HostWrite } from '@/domain/host-write';
 import { systemClock } from '@/lib/clock';
@@ -24,8 +23,9 @@ import type { TopicWrite } from '@/topics/topic-edit';
 import { markTopicRead } from '@/topics/unread-on-visit';
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
-import { alertCardWrite } from './use-card-writes';
+import { raiseCardWrite } from './use-card-writes';
 import { endOfThrow } from './use-host-write';
+import { useRaisedNotices } from './use-raised-notices';
 
 interface EntryFeedback {
   isCurrent: () => boolean;
@@ -48,6 +48,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   // What is opening: the card by its `cardKey`, or a plain Session by its name, so the row tapped shows a spinner.
   const [entry, setEntry] = useState<{ card: string | null; session: string | null } | null>(null);
   const running = useRef<symbol | null>(null);
+  // The failure of an entry: an Event on the screen that holds this hook, from `notices`.
+  const raised = useRaisedNotices('host-entry');
   const focused = useRef(false);
   const focusRevision = useRef(0);
   useFocusEffect(useCallback(() => {
@@ -81,7 +83,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
 
   /**
    * `card` is the card that shows the spinner, by its `cardKey`, and the Topic
-   * it is, which the failure alert names. Null for a plain Session.
+   * it is, which the failure Event names. Null for a plain Session. `retry` is
+   * its Try again.
    *
    * A Topic tapped on a list that was old may be gone from the Host by now. A
    * failure then says so, when the newest snapshot no longer has the Topic.
@@ -99,18 +102,16 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       if (feedback) { feedback.onError(error); return; }
       const newest = appConnections().listing(hostId)?.received?.snapshot;
       if (card?.topic && newest && !hasTopic(newest, card.topic.id)) {
-        Alert.alert('Could not open Topic', `${card.topic.label} was closed on the Mac.`);
+        raised.fail({ title: 'Could not open Topic', reason: `${card.topic.label} was closed on the Mac.` });
         return;
       }
-      Alert.alert(card?.topic ? 'Could not open Topic' : 'Could not open Session', describeError(error), [
-        ...(retry ? [{ text: actionLabel('try-again'), onPress: retry }] : []), { text: 'OK' },
-      ]);
+      raised.fail({ title: card?.topic ? 'Could not open Topic' : 'Could not open Session', reason: describeError(error), tryAgain: retry });
     }).finally(() => {
       if (running.current !== operation) return;
       running.current = null;
       setEntry(null);
     });
-  }, [holder, hostId]);
+  }, [holder, hostId, raised]);
 
   /** The action sheet of a tap on a Dormant card: Reopen, Start Fresh or Cancel. A screen left meanwhile hears nothing. */
   const askWake = useCallback((title: string, message: string, onWake: (wake: Wake) => void) => {
@@ -137,21 +138,24 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     const retryRead = () => run(card, (delivery) => readAndAttach(topic.id, delivery), retryRead);
     if (topic.state === 'dormant') {
       askWake(topic.label, 'This Topic remembers Sessions but has none running.', (wake) => {
-        run(card, async (delivery) => {
+        const wakeAgain = () => run(card, wakeIt, retryRead);
+        const wakeIt = async (delivery: Delivery) => {
           const { end } = await wakeOnce(hostId, (host, sending) =>
             sendCardOrder(host, { kind: 'topic', id: topic.id }, { kind: 'wake', wake }, sending));
           if (!delivery.isCurrent()) return;
           if (end.kind !== 'idle') {
-            alertCardWrite(WAKE_LABEL[wake], end, { text: 'Open Topic', onPress: retryRead });
+            raiseCardWrite(raised, WAKE_LABEL[wake], end, { retry: wakeAgain, look: { label: 'Open Topic', onPress: retryRead } });
             return;
           }
           await readAndAttach(topic.id, delivery);
-        }, retryRead);
+        };
+        run(card, wakeIt, retryRead);
       });
       return;
     }
-    run(card, (delivery) => topic.sessions.length ? attachTopic(topic, delivery) : readAndAttach(topic.id, delivery), undefined, feedback);
-  }, [hostId, router, run, attachTopic, readAndAttach, fromAttach, askWake]);
+    const open = () => run(card, (delivery) => topic.sessions.length ? attachTopic(topic, delivery) : readAndAttach(topic.id, delivery), open, feedback);
+    open();
+  }, [hostId, router, run, attachTopic, readAndAttach, fromAttach, askWake, raised]);
 
   const attachSession = useCallback(async (sessionName: string, delivery: Delivery) => {
     const place = await deviceHostStore().placeFor(hostId, { kind: 'session', session: sessionName });
@@ -162,24 +166,26 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   }, [hostId, deliverSession, onAttached]);
 
   const openSession = useCallback((sessionName: string) => {
-    run(null, (delivery) => attachSession(sessionName, delivery), undefined, undefined, sessionName);
+    const open = () => run(null, (delivery) => attachSession(sessionName, delivery), open, undefined, sessionName);
+    open();
   }, [run, attachSession]);
 
   const wakeSession = useCallback((id: BoardSessionId, wake: Wake) => {
-    run({ key: cardKey({ kind: 'dormant-session', id }), topic: null }, async (delivery) => {
+    const wakeAgain = () => run({ key: cardKey({ kind: 'dormant-session', id }), topic: null }, async (delivery) => {
       const { end, session } = await wakeOnce(hostId, (host, sending) => wakeBoardSession(host, id, wake, newRequestId(), sending));
       if (!delivery.isCurrent()) return;
-      if (session === null) { alertCardWrite(WAKE_LABEL[wake], end); return; }
+      if (session === null) { raiseCardWrite(raised, WAKE_LABEL[wake], end, { retry: wakeAgain }); return; }
       await attachSession(session, delivery);
     });
-  }, [hostId, run, attachSession]);
+    wakeAgain();
+  }, [hostId, run, attachSession, raised]);
 
   const reopenSettled = useCallback((id: TopicId) => {
-    run({ key: id, topic: null }, async (delivery) => {
+    const reopenAgain = () => run({ key: id, topic: null }, async (delivery) => {
       const { end } = await wakeOnce(hostId, (host, sending) =>
         sendCardOrder(host, { kind: 'topic', id }, { kind: 'wake', wake: 'reopen' }, sending));
       if (!delivery.isCurrent()) return;
-      if (end.kind !== 'idle') { alertCardWrite(WAKE_LABEL.reopen, end); return; }
+      if (end.kind !== 'idle') { raiseCardWrite(raised, WAKE_LABEL.reopen, end, { retry: reopenAgain }); return; }
       const read = await readTopic(hostId, id);
       if (!delivery.isCurrent()) return;
       if (read.kind === 'failed') throw new Error(read.error);
@@ -188,7 +194,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
         router.push({ pathname: '/topic-add-session', params: { hostId, topicId: id, seed: topicSeedParam(read.topic) } });
       } else await attachTopic(read.topic, delivery);
     });
-  }, [hostId, run, router, attachTopic]);
+    reopenAgain();
+  }, [hostId, run, router, attachTopic, raised]);
 
   /**
    * Opens a Board Session's card. A live one opens its Session. A Dormant one
@@ -198,7 +205,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   const openBoardSession = useCallback((row: BoardSessionRow) => {
     const { card } = row;
     if (card.kind === 'live-session') {
-      run({ key: cardKey(card), topic: null }, (delivery) => attachSession(row.name, delivery));
+      const open = () => run({ key: cardKey(card), topic: null }, (delivery) => attachSession(row.name, delivery), open);
+      open();
       return;
     }
     askWake(row.name, 'This Board Session has no live Session.', (wake) => {
@@ -207,7 +215,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   }, [wakeSession, run, attachSession, askWake]);
 
   return {
-    openTopic, openSession, openBoardSession, reopenSettled, wakeSession,
+    openTopic, openSession, openBoardSession, reopenSettled, wakeSession, notices: raised.notices,
     busyCard: entry?.card ?? null, busySession: entry?.session ?? null, busy: entry !== null,
   };
 }

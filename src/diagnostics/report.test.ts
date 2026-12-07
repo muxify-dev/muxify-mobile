@@ -107,7 +107,7 @@ describe('a report', () => {
             kind: 'disconnected',
             reason: { kind: 'transport-lost', detail: 'The channel closed' },
           },
-          trouble: 'Could not select Pane: no such pane',
+          trouble: { text: 'Could not select Pane: no such pane', at: 0 },
           grid: null,
         }),
       }),

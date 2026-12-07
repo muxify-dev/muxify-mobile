@@ -1,5 +1,3 @@
-import { Alert } from 'react-native';
-
 import type { HostWrite } from '@/domain/host-write';
 import { closeTopic, orderLabel, sendCardOrder, type CardOrder } from '@/topics/act-on-card';
 import { cardKey, type BoardCard } from '@/topics/board-card';
@@ -9,6 +7,7 @@ import { TOPIC_ACTION_LABEL } from '@/topics/topic-action';
 import type { TopicWrite } from '@/topics/topic-edit';
 
 import { useHostWrites, type HostWriteRun } from './use-host-write';
+import { useRaisedNotices, type Raise } from './use-raised-notices';
 
 /** The sends a card's writes go through. A test passes its own. */
 export interface CardSends {
@@ -22,39 +21,48 @@ const HOST_SENDS: CardSends = { order: sendCardOrder, close: closeTopic };
  * The writes a card sends on the Host Screen: a menu order, a drop, a wake,
  * and a Topic's Settle and Forget. The card shows a spinner while its write
  * runs, and a second order for it is ignored. The menu has closed by then, so
- * the end comes as an alert. Nothing is read after the write: the Host Server
+ * the end comes as an Event on the screen: `notices`. Nothing is read after the write: the Host Server
  * pushes the Listing that shows where the Mac put the card, which is also the
  * check of an unsure write.
  */
 export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS) {
   const writes = useHostWrites(hostId);
-  const report = async (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>) => {
+  const raised = useRaisedNotices('card-write');
+  const report = async (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>): Promise<void> => {
     const end = await writes.sendAndReport(cardKey(card), async (run) => {
       const write = await send(run);
       if (write.kind === 'failed') run.refuse(write.error);
       if (write.kind === 'unknown') run.unsure(write.message);
     });
     if (end === undefined) return;
-    alertCardWrite(label, end);
+    raiseCardWrite(raised, label, end, { retry: () => void report(card, label, send) });
   };
   const order = (card: BoardCard, order: CardOrder) =>
     report(card, orderLabel(order), ({ host, step }) => sends.order(host, card, order, () => step('sending')));
   const close = (topic: TopicId, action: ClosingAction) =>
     report({ kind: 'topic', id: topic }, TOPIC_ACTION_LABEL[action], ({ host, step }) =>
       sends.close(host, topic, action, () => step('sending')));
-  return { order, close, writing: (key: string) => writes.state(key).kind === 'running' };
+  return { order, close, writing: (key: string) => writes.state(key).kind === 'running', notices: raised.notices };
 }
 
 /**
- * The alert for how a card's write ended. Nothing when it went through.
- * `look` is a button for an unsure end, for a caller that does not read the
- * Listing again by itself.
+ * Says how a card's write ended: an Event for a failed or unsure end, nothing
+ * when it went through. `retry` is Try again for a failed end. `look` is a
+ * way on for an unsure end, for a caller that does not read the Listing again
+ * by itself.
  */
-export function alertCardWrite(label: string, end: HostWrite, look?: { text: string; onPress: () => void }) {
-  if (end.kind === 'failed') Alert.alert(`Could not ${label}`, end.reason);
+export function raiseCardWrite(
+  raise: Pick<Raise, 'fail'>,
+  label: string,
+  end: HostWrite,
+  { retry, look }: { retry?: () => void; look?: { label: string; onPress: () => void } } = {},
+) {
+  if (end.kind === 'failed') raise.fail({ title: `Could not ${label}`, reason: end.reason, tryAgain: retry });
   if (end.kind === 'unsure') {
-    const body = `${end.reason} It may still be working: look again in a moment.`;
-    if (look) Alert.alert(`${label} may have happened`, body, [look, { text: 'OK' }]);
-    else Alert.alert(`${label} may have happened`, body);
+    raise.fail({
+      title: `${label} may have happened`,
+      reason: `${end.reason} It may still be working: look again in a moment.`,
+      also: look,
+    });
   }
 }

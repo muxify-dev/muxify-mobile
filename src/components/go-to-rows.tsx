@@ -13,9 +13,11 @@ import type { ColorAppearance } from '@/topics/tag-color';
  * Read. The list needs its read, so a failed read is a Blocker. With
  * `hostProblemShown`, a read that met the Host Problem says nothing.
  */
-export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShown: boolean }): { write: ScreenNotice | null; read: ScreenNotice | null } {
+export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShown: boolean }): { write: ScreenNotice | null; read: ScreenNotice | null; entry: ScreenNotice[] } {
   const { read, pick } = go;
   return {
+    // A pick that failed to open: an Event with Try again.
+    entry: go.hostEntry.notices,
     write: hostWriteNotice('go-to-write', pick, {
       sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
       attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
