@@ -247,20 +247,21 @@ it('ends the subscription when the screen stops showing the Topic', async () => 
   expect(fake.subscriptions.every((entry) => entry.cancelled)).toBe(true);
 });
 
-it("lists the reachable Tabs that the Host Server answers for the Window on screen", async () => {
+it("lists the web Tabs that the Host Server answers for the Window on screen", async () => {
   fake.tabs = [
     { active: false, id: '00000000-0000-0000-0000-000000000000', title: '', url: 'http://localhost:3000/' },
     { active: true, id: '00000000-0000-0000-0000-000000000001', title: '', url: 'http://mac.tail1234.ts.net:3000/' },
     { active: false, id: '00000000-0000-0000-0000-000000000002', title: 'GitHub', url: 'https://github.com/' },
     { active: false, id: '00000000-0000-0000-0000-000000000003', title: '', url: 'http://192.168.1.10:8080/' },
+    { active: false, id: '00000000-0000-0000-0000-000000000004', title: '', url: 'about:blank' },
   ];
   await mount();
   await fake.push(topicItem('Ship', 'claude', 'working'));
 
   expect(fake.requests).toEqual([{ browser_tabs: { window: '@2' } }]);
   expect(texts()).toContain('Browser tabs');
-  expect(labels()).toEqual(expect.arrayContaining(['Tab http://mac.tail1234.ts.net:3000/', 'Tab GitHub']));
-  expect(labels().filter((label: string | undefined) => label?.startsWith('Tab '))).toHaveLength(2);
+  expect(labels()).toEqual(expect.arrayContaining(['Tab http://localhost:3000/', 'Tab http://mac.tail1234.ts.net:3000/', 'Tab GitHub', 'Tab http://192.168.1.10:8080/']));
+  expect(labels().filter((label: string | undefined) => label?.startsWith('Tab '))).toHaveLength(4);
 });
 
 it('lists no Browser tabs for a Window whose Browser has none', async () => {

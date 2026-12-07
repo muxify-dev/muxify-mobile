@@ -9,3 +9,4 @@ allowBuilds:
 patchedDependencies:
   expo-libghostty: patches/expo-libghostty.patch
   react-native-screens: patches/react-native-screens.patch
+  react-native-webview: patches/react-native-webview.patch

@@ -1,3 +1,4 @@
+import type { OpenForward } from '@/browser/host-routes';
 import { createUploader, type OpenUploadChannel } from '@/composer/upload';
 import { describeApp, deviceLog } from '@/diagnostics/device-log';
 import { connectToHost } from '@/ssh/connect-host';
@@ -41,11 +42,17 @@ export function sshDial(store: HostStore): Dial {
       );
       return { write: (bytes) => shell.write(bytes), close: () => shell.close() };
     };
+    // The Host's sshd resolves `host` and dials it: a name of the Host's own network works.
+    const openForward: OpenForward = async (host, port, onClosed) => {
+      const forward = await connection.forwardLocal({ remoteHost: host, remotePort: port }, { onClosed });
+      return { localPort: forward.localPort, close: () => forward.close() };
+    };
     return {
       transport: sshTmuxTransport(connection),
       upload: createUploader(openChannel),
       openChannel,
       openServerChannel,
+      openForward,
       fingerprint,
       verdict,
       ...(tailscale

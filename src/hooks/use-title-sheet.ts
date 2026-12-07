@@ -2,7 +2,7 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedReachableTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
+import { pushedWebTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
 import { placeOwner, type PlaceTab } from '@/storage/records';
 import type { TopicRow } from '@/components/host-screen-row-view';
 import type { PreviewCard } from '@/components/picker-sheet';
@@ -244,7 +244,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sheetRevision = titleSheet.open && titleSheet.via === 'sheet' ? titleSheet.revision : null;
   /** The Tabs that the Host Server pushed for each Window: the Topic's, over the Listing's. */
   const pushed = useMemo(() => pushedTabsByWindow(served, topic), [served, topic]);
-  const pushedActive = activeWindowId === undefined ? null : pushedReachableTabs(pushed, activeWindowId);
+  const pushedActive = activeWindowId === undefined ? null : pushedWebTabs(pushed, activeWindowId);
   const needsRead = pushedActive === null;
   useEffect(() => {
     setWindowTabs(null);

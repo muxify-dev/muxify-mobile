@@ -8,7 +8,7 @@ import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedReachableTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
+import { pushedWebTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { NoticeLayer } from '@/components/notice-layer';
 import { PageOptionsMenu } from '@/components/page-options-menu';
@@ -240,7 +240,7 @@ export default function WebViewScreen() {
     if (!wanted || wanted.tab.url !== shown.url) return;
     const window = attach.state().topology.activeWindow?.id;
     void (async () => {
-      const pushedTabs = window ? pushedReachableTabs(pushed, window) : null;
+      const pushedTabs = window ? pushedWebTabs(pushed, window) : null;
       const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
         : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
       const restore = tabRestoreOf(read, wanted.tab);

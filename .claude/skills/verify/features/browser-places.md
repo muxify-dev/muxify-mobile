@@ -2,7 +2,7 @@
 
 The Title Sheet lists the Browser Tabs that desktop Muxify stores for a Window. A tap opens the Tab in the Web View. A Live Page keeps its state, a half filled form included, when the user leaves and comes back. A Topic or a Session with no Topic opens again where the user left it: its Topic Place or Session Place.
 
-Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `phone-tabs`
+Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `phone-tabs` `host-only-link`
 Guards: `src/browser/*` `src/app/web-view.tsx` `src/topics/visit.ts` `src/topics/open-topic.ts` `src/hooks/use-route-session.ts`
 
 ## Sub-features
@@ -11,6 +11,7 @@ Guards: `src/browser/*` `src/app/web-view.tsx` `src/topics/visit.ts` `src/topics
 - `live-pages` keeps a page as the user left it, per Topic (`live-pages`).
 - `open-links` opens a link tapped in a Pane as a Phone Tab of its Window (`open-links`).
 - `phone-tabs` lists the pages open on the phone first, a URL that is also a Mac Tab once, and keeps a Phone Tab after an app restart (`phone-tabs`).
+- `host-only-link` loads a link at a Host-only address from the Host, through the app's proxy and an SSH channel (`host-only-link`).
 - `topic-place` opens a Topic again at its Window, Pane and Tab (`topic-place`).
 - `session-place` opens a Session with no Topic again where it was (`session-place`).
 

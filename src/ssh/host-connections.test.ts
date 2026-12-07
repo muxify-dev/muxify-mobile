@@ -48,6 +48,8 @@ interface FakeLink {
   channels: FakeChannel[];
   /** The Host Server channels opened on it. */
   servers: FakeChannel[];
+  /** The forwards opened on it for the Web View, by `host:port`, and whether each is closed. */
+  forwards: { target: string; localPort: number; closed: boolean; ended: () => void }[];
 }
 
 /** A non-PTY channel, which the test answers as the Host would. */
@@ -76,6 +78,8 @@ function setup(options: {
   tailscale?: TailscaleLeg;
   /** How long each dial takes, on the test clock. */
   dialTakes?: number;
+  /** Each Connection can open forwards for the Web View. */
+  forwards?: boolean;
 } = {}) {
   const clock = createTestClock();
   const links: FakeLink[] = [];
@@ -120,6 +124,7 @@ function setup(options: {
         },
         channels: [],
         servers: [],
+        forwards: [],
       };
       links.push(link);
       const transport: TmuxTransport = {
@@ -180,8 +185,14 @@ function setup(options: {
           },
         });
       };
+      const openForward: Dialed['openForward'] = async (host, port, onClosed) => {
+        const forward = { target: `${host}:${port}`, localPort: 41000 + link.forwards.length, closed: false, ended: onClosed };
+        link.forwards.push(forward);
+        return { localPort: forward.localPort, close: async () => void (forward.closed = true) };
+      };
       return Promise.resolve({
         transport,
+        ...(options.forwards ? { openForward } : {}),
         ...(options.channels ? { openChannel } : {}),
         ...(options.serverHello ? { openServerChannel } : {}),
         fingerprint: `SHA256:${links.length}`,
@@ -287,6 +298,56 @@ describe('the app’s Connections', () => {
 
     await connections.read(HOST, ls);
     expect(links).toHaveLength(2);
+  });
+
+  describe('the Web View of a Host', () => {
+    it('sends a Host-only address down a tunnel of the open Connection, one for each host and port', async () => {
+      const { links, connections } = setup({ forwards: true });
+      await connections.read(HOST, ls);
+
+      const first = await connections.routeWeb(HOST.id, 'localhost', 5173);
+      const second = await connections.routeWeb(HOST.id, 'localhost', 5173);
+      const other = await connections.routeWeb(HOST.id, 'devbox', 80);
+
+      expect(first).toEqual({ kind: 'tunnel', port: 41000 });
+      expect(second).toEqual(first);
+      expect(other).toEqual({ kind: 'tunnel', port: 41001 });
+      expect(links[0].forwards.map((forward) => forward.target)).toEqual(['localhost:5173', 'devbox:80']);
+    });
+
+    it('sends a public address direct, with no Connection', async () => {
+      const { links, connections } = setup({ forwards: true });
+
+      expect(await connections.routeWeb(HOST.id, 'github.com', 443)).toEqual({ kind: 'direct' });
+      expect(links).toHaveLength(0);
+    });
+
+    it('refuses a Host-only address while the Host has no Connection', async () => {
+      const { links, connections } = setup({ forwards: true });
+
+      expect(await connections.routeWeb(HOST.id, 'localhost', 5173)).toEqual({ kind: 'refuse', reason: 'the Host is not connected' });
+      expect(links).toHaveLength(0);
+    });
+
+    it('closes the tunnels when the Connection closes, and refuses until a new one opens', async () => {
+      const { clock, links, connections } = setup({ forwards: true });
+      await connections.read(HOST, ls);
+      await connections.routeWeb(HOST.id, 'localhost', 5173);
+
+      clock.advance(IDLE_MS);
+      await settle();
+
+      expect(links[0].disconnected).toBe(true);
+      expect(links[0].forwards.map((forward) => forward.closed)).toEqual([true]);
+      expect(await connections.routeWeb(HOST.id, 'localhost', 5173)).toEqual({ kind: 'refuse', reason: 'the Host is not connected' });
+    });
+
+    it('refuses on a Connection that cannot open forwards', async () => {
+      const { connections } = setup();
+      await connections.read(HOST, ls);
+
+      expect(await connections.routeWeb(HOST.id, 'localhost', 5173)).toEqual({ kind: 'refuse', reason: 'the Host is not connected' });
+    });
   });
 
   it('keeps a Connection open while the Attach holds it, and starts the minute when it lets go', async () => {

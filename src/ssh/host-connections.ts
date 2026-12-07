@@ -1,3 +1,4 @@
+import { createHostRoutes, routeRequest, type HostRoutes, type OpenForward, type RouteAnswer } from '@/browser/host-routes';
 import { hostSay } from '@/composer/host-say';
 import { attachmentUpload } from '@/composer/host-upload';
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
@@ -48,6 +49,8 @@ export interface Dialed {
   openChannel?: OpenCommandChannel;
   /** Opens a non-PTY channel whose stderr stays apart from its stdout: the Host Server's. */
   openServerChannel?: OpenServerChannel;
+  /** Opens an SSH `direct-tcpip` forward to a host and port of the Host's network, for its Web View. */
+  openForward?: OpenForward;
   fingerprint: string;
   verdict: KeyVerdict;
   /** The in-app Tailscale part of the dial, for a Host reached over Tailscale. */
@@ -113,6 +116,11 @@ export interface HostConnections {
   hostCli(hostId: string): HostCliState;
   /** Hears every change of a Host's install. Answers the way to stop hearing. */
   subscribeHostCli(listener: (hostId: string, state: HostCliState) => void): () => void;
+  /**
+   * Where one connection of the Host's Web View goes: through a tunnel of the
+   * Host's open Connection, direct, or nowhere. See `src/browser/host-routes.ts`.
+   */
+  routeWeb(hostId: string, host: string, port: number): Promise<RouteAnswer>;
   /** The Host Server of the Host's open Connection, or null when none runs. */
   hostServer(hostId: string): HostServer | null;
   /**
@@ -166,6 +174,8 @@ interface Entry {
   install: Promise<HostCliInstall> | null;
   /** The Host Server of this Connection, once it has started. */
   server: HostServer | null;
+  /** The tunnels of its Web View's pages, once it is open. */
+  routes: HostRoutes | null;
   /** Attaches that hold it. */
   attaches: number;
   /** Screen reads and writes in flight on it, and the screens that hold it. */
@@ -296,6 +306,7 @@ export function createHostConnections(options: {
       muxify: createMuxifyPath((line) => say(`${name}: ${line}`)),
       install: null,
       server: null,
+      routes: null,
       attaches: 0,
       uses: 0,
       idle: null,
@@ -305,6 +316,7 @@ export function createHostConnections(options: {
     self = entry;
     entry.dialed.then(
       (opened) => {
+        if (opened.openForward) entry.routes = createHostRoutes(opened.openForward);
         // A changed Host key waits for a screen to accept it: see acquireForScreen().
         if (opened.verdict.kind !== 'changed') begin(entry, opened);
       },
@@ -511,6 +523,7 @@ export function createHostConnections(options: {
     clock.cancel(entry.idle);
     entry.idle = null;
     entry.server?.close();
+    void entry.routes?.closeAll();
     if (entries.get(entry.host.id) === entry) entries.delete(entry.host.id);
     say(`${named(entry)}: closed (${why})`);
     tell(named(entry), entry.connect, `closed (${why})`);
@@ -692,6 +705,14 @@ export function createHostConnections(options: {
 
     hostCli: (hostId) => installs.get(hostId)?.state ?? NOT_STARTED,
 
+    routeWeb: (hostId, host, port) =>
+      routeRequest(async () => {
+        const entry = entries.get(hostId);
+        if (!entry) return null;
+        // The dial may still run: the page's request waits for it, as a screen's read does.
+        const opened = await entry.dialed.then(() => true, () => false);
+        return opened && !entry.gone ? entry.routes : null;
+      }, host, port),
     hostServer: (hostId) => entries.get(hostId)?.server ?? null,
 
     async onServer(host, work, options) {

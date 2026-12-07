@@ -1,7 +1,6 @@
 /**
  * What the Host Server says about one Window's Browser, in a `browser_tabs
- * { window }` answer or pushed with the Window, and which of its Tabs the phone
- * can open.
+ * { window }` answer or pushed with the Window, and which of its Tabs are web pages.
  */
 
 import type { PlaceTab } from '@/storage/records';
@@ -63,9 +62,9 @@ function parseTabList(value: unknown, at: string): BrowserTab[] {
 }
 
 /**
- * Whether the phone can load a URL that the Host's Browser has open. The
- * phone is on the Host's tailnet and on the internet, and on none of the
- * Host's own networks.
+ * Which network a URL's host is on, for the route its page takes. The Web View
+ * loads a Host-only address from the Host (ADR 0062), so none of the kinds
+ * hides a Tab: it only says where the page loads from.
  *
  * - `tailnet`: a `*.ts.net` name, or an IPv4 address in 100.64.0.0/10.
  * - `public`: any other name with a dot, or a public IPv4 address.
@@ -77,12 +76,9 @@ function parseTabList(value: unknown, at: string): BrowserTab[] {
  */
 export type Reachability = 'tailnet' | 'public' | 'hostLocal' | 'notWeb';
 
-/** The Tabs the phone can reach, in the Browser's order. */
-export function reachableTabs(tabs: BrowserTab[]): BrowserTab[] {
-  return tabs.filter((tab) => {
-    const reach = reachability(tab.url);
-    return reach === 'tailnet' || reach === 'public';
-  });
+/** The Tabs that are web pages, in the Browser's order: every http and https Tab, at any address. */
+export function webTabs(tabs: BrowserTab[]): BrowserTab[] {
+  return tabs.filter((tab) => reachability(tab.url) !== 'notWeb');
 }
 
 /**
@@ -103,16 +99,25 @@ export function pushedTabsByWindow(
   return byWindow;
 }
 
-/** A Window's Tabs that the phone can open, when the Host Server pushed them; null when it did not, and a read is needed. */
-export function pushedReachableTabs(pushed: ReadonlyMap<string, BrowserTabs>, window: string): BrowserTab[] | null {
+/** A Window's Tabs that are web pages, when the Host Server pushed them; null when it did not, and a read is needed. */
+export function pushedWebTabs(pushed: ReadonlyMap<string, BrowserTabs>, window: string): BrowserTab[] | null {
   const tabs = pushed.get(window);
-  return tabs?.kind === 'pushed' ? reachableTabs(tabs.tabs) : null;
+  return tabs?.kind === 'pushed' ? webTabs(tabs.tabs) : null;
 }
 
 export function reachability(url: string): Reachability {
   const host = webHost(url);
-  if (host === null) return 'notWeb';
-  if (host.startsWith('[')) return 'hostLocal';
+  return host === null ? 'notWeb' : hostReachability(host);
+}
+
+/**
+ * The same rule for a bare host: a name or an IP address, with no scheme, as a
+ * proxy request or `webHost` gives it. An IPv6 address, with or without its
+ * brackets, is `hostLocal`.
+ */
+export function hostReachability(bareHost: string): Reachability {
+  const host = bareHost.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') || host.includes(':')) return 'hostLocal';
   if (/^[\d.]+$/.test(host)) return ipv4Reachability(host);
   if (host.endsWith('.ts.net')) return 'tailnet';
   if (!host.includes('.')) return 'hostLocal';

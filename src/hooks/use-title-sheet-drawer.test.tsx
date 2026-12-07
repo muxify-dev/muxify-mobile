@@ -249,8 +249,8 @@ function pushing(byWindow: Record<string, BrowserTab[]>) {
   ] } } };
 }
 
-it('lists the pushed Tabs in the first frame, with no read, and leaves out those the phone cannot reach', async () => {
-  const local = { ...LOGS, url: 'http://localhost:3000/' };
+it('lists the pushed Tabs in the first frame, with no read, and leaves out a Tab that is not a web page', async () => {
+  const local = { ...LOGS, url: 'about:blank' };
   mockLive = pushing({ '@1': [GRAFANA, local], '@2': [] });
 
   await mountAndOpen();
