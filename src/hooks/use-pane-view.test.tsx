@@ -18,8 +18,10 @@ jest.mock('./use-conversation', () => ({
 
 let renderer: ReactTestRenderer;
 let state: PaneViewState;
-function Probe({ pane, fallback = 'chat', active = true }: { pane: string; fallback?: 'chat' | 'terminal'; active?: boolean }) {
-  const value = usePaneView('h1', pane, active, fallback);
+function Probe({ pane, fallback = 'chat', active = true, agentKnown = false }: {
+  pane: string; fallback?: 'chat' | 'terminal'; active?: boolean; agentKnown?: boolean;
+}) {
+  const value = usePaneView('h1', pane, active, fallback, agentKnown);
   useEffect(() => { state = value; });
   return null;
 }
@@ -76,6 +78,16 @@ describe('the view of the active Pane', () => {
       mockWaiting = false;
       await act(async () => renderer.update(<Probe pane="%20" />));
       expect(state).toMatchObject({ undecided: false, view: 'chat', chatShown: true });
+    });
+
+    it('is the Chat View at once for a Pane that the Topic names as an Agent\'s, and the Terminal View if the head then says no Agent runs', async () => {
+      mockWaiting = true;
+      await act(async () => { renderer = create(<Probe pane="%28" agentKnown />); });
+      expect(state).toMatchObject({ undecided: false, view: 'chat', chatShown: true });
+      mockWaiting = false;
+      mockAgent = null;
+      await act(async () => renderer.update(<Probe pane="%28" agentKnown />));
+      expect(state).toMatchObject({ undecided: false, view: null, chatShown: false });
     });
 
     it('decides on the Terminal View when the head says no Agent runs', async () => {

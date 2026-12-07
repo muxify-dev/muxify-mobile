@@ -50,6 +50,8 @@ export interface TopicDetail {
   state: TopicState;
   /** The live Sessions. A Dormant or Empty Topic has none. */
   sessions: TopicSession[];
+  /** The Panes where an Agent runs, by Pane id, as the Host said when it sent the Topic. */
+  agentPanes: readonly string[];
 }
 
 /**
@@ -60,6 +62,7 @@ export interface TopicDetail {
  */
 export function parseTopicDetail(json: unknown): TopicDetail {
   const topic = object(object(json, 'answer').topic, 'topic');
+  const agentPanes: string[] = [];
   return {
     id: topicId(topic.id, 'topic.id'),
     label: string(topic.label, 'topic.label'),
@@ -73,15 +76,22 @@ export function parseTopicDetail(json: unknown): TopicDetail {
         id: sessionId(session.id, `${at}.id`),
         name: string(session.name, `${at}.name`),
         windows: array(session.windows, `${at}.windows`).map((window, w) =>
-          parseWindow(window, `${at}.windows[${w}]`),
+          parseWindow(window, `${at}.windows[${w}]`, agentPanes),
         ),
       };
     }),
+    agentPanes,
   };
 }
 
-function parseWindow(value: unknown, at: string): TopicWindow {
+/** Parses one Window, and adds the ids of its Panes where an Agent runs to `agentPanes`. */
+function parseWindow(value: unknown, at: string, agentPanes: string[]): TopicWindow {
   const window = object(value, at);
+  const panes = Array.isArray(window.panes) ? window.panes : [];
+  for (const [p, pane] of panes.entries()) {
+    const { agent, id } = object(pane, `${at}.panes[${p}]`);
+    if (typeof agent === 'object' && agent !== null) agentPanes.push(string(id, `${at}.panes[${p}].id`));
+  }
   return {
     id: string(window.id, `${at}.id`),
     index: number(window.index, `${at}.index`),
@@ -164,6 +174,8 @@ export function seededTopic(
       const session = sessions.get(id);
       return session === undefined ? [] : [{ id, name: session.name, windows: session.windows }];
     }),
+    // The snapshot names no Panes.
+    agentPanes: [],
   };
 }
 
@@ -196,6 +208,7 @@ export function topicSeedFromParam(param: string | undefined): TopicDetail | nul
           }),
         };
       }),
+      agentPanes: Array.isArray(topic.agentPanes) ? topic.agentPanes.filter((id): id is string => typeof id === 'string') : [],
     };
   } catch {
     return null;

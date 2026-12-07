@@ -10,7 +10,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import type { ApprovalAnswers } from '@/chat/answer';
 import { adapterFailureText, chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
 import type { ConversationEntries, Entry, EntryThread } from '@/chat/conversation';
-import type { ConversationState } from '@/chat/conversation-store';
+import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
 import { useOlderEntries, type EntryRead } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
@@ -63,7 +63,8 @@ const PILL_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
 export interface ChatViewProps {
   /** Names the Pane's or thread's chat, for its scroll place. */
   scrollKey: string;
-  conversation: ConversationState;
+  /** Null until the feed's first answer, for a Pane known to be an Agent's: the view says that the conversation loads. */
+  conversation: ConversationState | null;
   /** The Pane's Pending Messages, drawn after the Entries. None on a thread screen. */
   pending?: readonly PendingMessage[];
   /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
@@ -108,9 +109,10 @@ export interface ChatViewProps {
  * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
-  scrollKey, conversation, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
+  scrollKey, conversation: held, pending = NO_PENDING, statusSince, palette, appearance, swipe, width, shown, read, onOlder, onOpenThread, running = true,
   approvals = null,
 }: ChatViewProps) {
+  const conversation = held ?? emptyConversation;
   const { entries, markers, agent, activity, turns, clockOffset } = conversation;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
   const logical = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
@@ -237,7 +239,7 @@ export function ChatView({
 
   const offsetX = swipe?.offset;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
-  const loading = rows.length === 0 && conversation.count > 0;
+  const loading = rows.length === 0 && (held === null || conversation.count > 0);
   // While rows above are still to come, the top keeps the progress line's height when it hides: at the
   // top of the list, a shorter content would pull the rows down by that much as a page comes.
   const moreAbove = older.hasOlder || budget < newestFirst.length;

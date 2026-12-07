@@ -349,6 +349,7 @@ describe('the Board tab of the Host Screen', () => {
               note: 'Repro',
               tags: ['work'],
               state: 'live',
+              agentPanes: [],
               sessions: [
                 { id: sid('$2'), name: 'work', windows: null },
                 { id: sid('$1'), name: 'cook', windows: null },

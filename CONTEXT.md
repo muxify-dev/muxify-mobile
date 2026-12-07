@@ -1410,7 +1410,8 @@ _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
 A coding-agent program running in a Pane that names itself to Muxify through
 its Extension: Claude Code, Codex, OpenCode, Pi, or any other, such as Membr,
 which brings its own Chat Adapter on the Host. The Host Server's
-`head` says whether one runs in a Pane. Its own conversation is a
+`head` says whether one runs in a Pane, and a Topic's push names the Panes of
+the Topic where one runs. Its own conversation is a
 "conversation", never a Session.
 _Avoid_: bot, assistant, agent session
 
