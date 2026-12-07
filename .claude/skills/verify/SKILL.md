@@ -31,7 +31,7 @@ Three things must be ready before a run. `scripts/doctor.sh` checks each one:
 
 - **The Debug app is on the simulator.** A change in JavaScript needs no new build: the Debug app loads its JavaScript from Metro, and each suite starts the app again. A native change needs a new build: `modules/`, `patches/`, `app.json`, or a dependency in `package.json`. Build and install it with `ios-sim run iphone -- bash scripts/build-app.sh`. The script records the build, and `e2e/run.sh` does not start when the app on the simulator is not a build of this checkout's native code (`e2e/native_build.py`). The daily full run builds it again by itself. Read the Expo docs for v57 first (AGENTS.md).
 - **Metro on port 8081 serves this checkout.** A Metro of another checkout or worktree gives the app other code, and the suites then test that code. When no Metro runs, start one from the repo root in its own tmux pane: `npx expo start --port 8081`. Do not stop a Metro that runs.
-- **The Host CLI is built.** The sandbox uses `../muxify-shell/build/host-cli/muxify-darwin-<arch>`, or `MUXIFY_HOST_CLI_DIR`. Build it with `(cd ../muxify-shell && make host-cli)`. Without it, the suites that need it fail.
+- **The Host CLI is built.** The sandbox uses `../muxify-shell/build/host-cli/muxify-darwin-<arch>`, or `MUXIFY_HOST_CLI_DIR`. Build it with `(cd ../muxify-shell && git pull && make host-cli)`. The sandbox refuses a build older than the desktop commit that `src/ssh/__fixtures__/host-server.commit` pins (`e2e/host_cli.py`), and the doctor says so.
 
 The app's saved Dev Host must point at this Mac. When the doctor says it does not, run `ios-sim run iphone -- bash e2e/seed-dev-host.sh`.
 

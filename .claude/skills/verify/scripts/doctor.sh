@@ -30,10 +30,10 @@ else
 fi
 
 cli_dir=${MUXIFY_HOST_CLI_DIR:-"$(cd "$repo/.." && pwd)/muxify-shell/build/host-cli"}
-if [ -x "$cli_dir/muxify-darwin-$(uname -m)" ]; then
+if cli_problem=$(python3 -I "$repo/e2e/host_cli.py" check "$cli_dir" 2>&1); then
   ok "Host CLI $cli_dir/muxify-darwin-$(uname -m) ($(cat "$cli_dir/version" 2>/dev/null))"
 else
-  bad "no Host CLI in $cli_dir: (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR"
+  bad "${cli_problem#host_cli: }"
 fi
 
 . "$repo/e2e/lib/app-identity.sh"

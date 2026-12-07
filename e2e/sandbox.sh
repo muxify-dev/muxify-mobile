@@ -49,8 +49,9 @@
 # The real CLI is the Host CLI that `(cd ../muxify-shell && make host-cli)`
 # builds, whose Host Server offers every capability the app uses. Set
 # MUXIFY_HOST_CLI_DIR to its build/host-cli folder when the desktop repo is
-# elsewhere. With no build, it is the `muxify` on your PATH, and the app may
-# find its Host Server too old and show Sessions only.
+# elsewhere. The sandbox does not start on a build older than the desktop
+# commit that the app's tests are written against, or on no build
+# (e2e/host_cli.py): an old Host Server fails suites far from the cause.
 #
 # The sshd sets CLAUDE_CONFIG_DIR to a folder of the sandbox, so that the Host
 # Server looks for Claude Code Transcripts there and never in your ~/.claude.
@@ -98,6 +99,9 @@ APP=dev.muxify.app
 
 # The physical path, because tmux reports its socket under /private/tmp on
 # macOS, and cleanup kills only a server whose socket is inside ROOT.
+# Before anything is made or changed: on a wrong Host CLI the suite cannot prove anything.
+HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
+python3 -I "$(dirname "$0")/host_cli.py" check "$HOST_CLI_DIR" || exit 1
 ROOT=$(cd "$(mktemp -d /tmp/muxify-e2e.XXXXXX)" && pwd -P) || exit 1
 # A simctl call that hangs (a stuck `simctl launch` of the agent-device daemon
 # blocks every app call of the simulator) would hold the suite until its time
@@ -195,15 +199,10 @@ StrictModes no
 SetEnv MUXIFY_CONFIG=$ROOT/config.yaml MUXIFY_RUNTIME_DIR=$ROOT/run HOME=$ROOT/home XDG_STATE_HOME=$ROOT/state XDG_CONFIG_HOME=$ROOT/xdg-config CLAUDE_CONFIG_DIR=$ROOT/claude-config CODEX_HOME=$ROOT/home/.codex LC_CTYPE=en_US.UTF-8 TMUX_TMPDIR=$ROOT PATH=$ROOT/bin:$(dirname "$(command -v tmux)"):/usr/bin:/bin:/usr/sbin:/sbin
 EOF
 
-HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
-BUILT_MUXIFY="$HOST_CLI_DIR/muxify-darwin-$(uname -m)"
-if [ -n "${MUXIFY_HOST_CLI_DIR:-}" ] && [ ! -x "$BUILT_MUXIFY" ]; then
-  echo "MUXIFY_HOST_CLI_DIR has no $(basename "$BUILT_MUXIFY")"; exit 1
-elif [ -x "$BUILT_MUXIFY" ]; then
-  REAL_MUXIFY=$BUILT_MUXIFY
-else
-  REAL_MUXIFY=$(command -v muxify) || { echo "muxify is not on the PATH"; exit 1; }
-fi
+REAL_MUXIFY="$HOST_CLI_DIR/muxify-darwin-$(uname -m)"
+# The Chat suites take their Transcript fixtures and hook from the desktop repo
+# of MUXIFY_E2E_MUXIFY: by default the one whose Host CLI was just checked.
+export MUXIFY_E2E_MUXIFY=${MUXIFY_E2E_MUXIFY:-$REAL_MUXIFY}
 echo "sandbox: muxify is $REAL_MUXIFY"
 mkdir -p "$ROOT/bin"
 cat >"$ROOT/bin/muxify" <<EOF

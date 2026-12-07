@@ -10,9 +10,9 @@
  * channel, here a child shell whose stdin, stdout and stderr are the
  * channel's.
  */
-import { execFile, spawn, type ChildProcess } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'fs';
-import { join, resolve } from 'path';
+import { execFile, execFileSync, spawn, type ChildProcess } from 'child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'fs';
+import { dirname, join, resolve } from 'path';
 
 import { createHostServer, type HostServer, type HostServerState, type OpenServerChannel } from '@/ssh/host-server';
 import { shellQuote } from '@/tmux/commands';
@@ -21,6 +21,18 @@ export const MUXIFY = join(
   process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '..', '..', '..', 'muxify-shell', 'build', 'host-cli'),
   `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
 );
+
+/**
+ * Throws, with the reason and the build command, when the build/host-cli folder is not a build of the desktop commit
+ * that the app's tests are written against, or a newer one. An older one fails suites far from the cause (e2e/host_cli.py).
+ */
+export function checkHostCli(folder: string): void {
+  try {
+    execFileSync('python3', ['-I', join(__dirname, '..', 'host_cli.py'), 'check', folder], { stdio: 'pipe' });
+  } catch (error) {
+    throw new Error(String((error as { stderr?: Buffer }).stderr ?? error).trim());
+  }
+}
 
 export interface HostServerSandbox {
   /** The temp folder. */
@@ -101,7 +113,7 @@ export function hostServerSandbox(name: string): HostServerSandbox {
       say,
     }),
     start: async () => {
-      if (!existsSync(MUXIFY)) throw new Error(`no Host CLI at ${MUXIFY}: run (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR`);
+      checkHostCli(dirname(MUXIFY));
       mkdirSync(projects);
       await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\nsessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);
       await runInShell('tmux -f /dev/null new-session -d -s 0');

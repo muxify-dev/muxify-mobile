@@ -54,6 +54,8 @@ import { createMuxifyPath } from '@/topics/muxify-path';
 import { shellQuote } from '@/tmux/commands';
 import type { TmuxExecResult } from '@/tmux/transport';
 
+import { checkHostCli } from './lib/host-server-sandbox';
+
 const ASSETS = process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '../../muxify-shell/build/host-cli');
 const ARCHS = ['arm64', 'amd64'] as const;
 /** This run's machines are named `muxify-mobile-e2e-<run>-<arch>`. */
@@ -141,6 +143,7 @@ async function listening(port: number, deadline: number): Promise<void> {
  * fails: it cannot fetch the version.
  */
 function servedBuilds(): { root: string; oldLine: string; newLine: string } {
+  checkHostCli(ASSETS);
   const newLine = readFileSync(join(ASSETS, 'version'), 'utf8').trim();
   const [, sha, time] = newLine.split(' ');
   const oldLine = `muxify ${sha} ${Number(time) - 86_400}`;

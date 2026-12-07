@@ -30,8 +30,12 @@ screenshot, the accessibility tree and the app's logs.
 
 The Host CLI is the one that `(cd ../muxify-shell && make host-cli)` builds.
 When the desktop repo is somewhere else, set `MUXIFY_HOST_CLI_DIR` to its
-`build/host-cli` folder. The suites that need the Host CLI fail when it is
-missing; they do not skip.
+`build/host-cli` folder. The sandbox does not start, and the Jest suites of a
+real Host Server fail at once, when the build is missing or older than the
+desktop commit in `src/ssh/__fixtures__/host-server.commit`, the protocol that
+the app's tests are written against (`e2e/host_cli.py`). An older Host Server
+fails suites far from the cause: a missing menu item, a Chat View that never
+comes. After a pull of the desktop repo, build the Host CLI again.
 
 The suites run in a random order, and the run prints its seed. A suite that
 fails only after another suite has an order bug, not a flake:
