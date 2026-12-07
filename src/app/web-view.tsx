@@ -292,7 +292,6 @@ export default function WebViewScreen() {
 
   const reload = () => view?.reload();
 
-  // What the Web View shows now, which a link in the page can have moved from where the Tab began.
   const { raise, notices: raised } = useRaisedNotices('web-view');
 
   return (
