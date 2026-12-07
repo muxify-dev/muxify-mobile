@@ -100,13 +100,16 @@ agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: the bar is not on the Topic Screen, and takes a tap after it"
 
 echo "== The tab control and Go to"
-# The top and the bottom of the first node labelled $1, $2…, as "label=top,bottom" lines.
+# The top and the bottom of the first node labelled $1, $2…, as "label=top,bottom"
+# lines, and of the navigation bar as "bar=top,bottom". The bar is found by its
+# type: when agent-device reads the tree through XCTest, a container as tall as
+# the screen comes first with the bar's label "Back".
 rects() {
   agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
 wanted, seen = sys.argv[1:], set()
 for n in json.load(sys.stdin)["data"]["nodes"]:
-    label, r = n.get("label"), n.get("rect")
+    label, r = ("bar" if n.get("type") == "NavigationBar" else n.get("label")), n.get("rect")
     if label in wanted and label not in seen and r:
         seen.add(label)
         print("%s=%d,%d" % (label, round(r["y"]), round(r["y"] + r["height"])))
@@ -114,10 +117,10 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
-LAYOUT=(Back "Host Screen view" "Unbenched" "Topic One")
+LAYOUT=(bar "Host Screen view" "Unbenched" "Topic One")
 first=$(rects "${LAYOUT[@]}")
 layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
-bar=$(edge "$first" bottom Back)
+bar=$(edge "$first" bottom bar)
 control=$(edge "$first" top "Host Screen view")
 under_control=$(edge "$first" bottom "Host Screen view")
 first_row=$(edge "$first" top "Unbenched")
