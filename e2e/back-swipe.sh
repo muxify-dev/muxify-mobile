@@ -40,6 +40,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -168,40 +169,40 @@ window_is "0 1" || fail "a drag from the edge on the mouse layer: the Window is 
 echo "     the Host Screen is on top, and the program got nothing"
 
 echo "5/7  on the Host Screen, the tab control and the bar change the tab, and only the edge goes back"
-# The centre of the first node with label $1, or of type $2 when $1 is empty, as "x y".
+# The centre of the first node of type $1, as "x y". The type, not the label:
+# the XCTest snapshot gives a container the label of its first child, so the
+# label "Go to" is on three containers before the field.
 centre() {
   agent-device snapshot --json 2>/dev/null | python3 -c "
 import json, sys
 for n in json.load(sys.stdin)['data']['nodes']:
-    if (n.get('label') == sys.argv[1]) if sys.argv[1] else (n.get('type') == sys.argv[2]):
+    if n.get('type') == sys.argv[1]:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
-" "$1" "${2:-}"
+" "$1"
 }
 open_host
 expect_tab sessions "after the Host Screen opened"
-read -r _ CONTROL_Y < <(centre "Host Screen view")
-read -r _ BAR_Y < <(centre "Go to")
+read -r _ CONTROL_Y < <(centre SegmentedControl)
+read -r _ BAR_Y < <(centre SearchField)
 [ -n "${CONTROL_Y:-}" ] && [ -n "${BAR_Y:-}" ] || fail "no tab control or Go to field on the Host Screen"
 drag 100 "$CONTROL_Y" 200 0
-expect_tab board "a drag right on the tab control on Sessions"
+expect_tab board "a drag right on the tab control (y $CONTROL_Y) on Sessions"
 # A pop that the drag began would be over once the screen stands still.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 on_host_screen || fail "a drag right on the tab control left the Host Screen"
 drag 280 "$BAR_Y" -200 0
-expect_tab sessions "a drag left on the Go to field on Board"
+expect_tab sessions "a drag left on the Go to field (y $BAR_Y) on Board"
 agent-device press 'label="Board"' >/dev/null 2>&1
 expect_tab board "a tap on Board"
-board_row() { [ -n "$(centre "" Cell)" ]; }
+board_row() { [ -n "$(centre Cell)" ]; }
 wait_until 8 "a row on Board" board_row || fail "no row on Board"
 # The row is read by where it is, so the tab must stand still first.
 agent-device wait stable 500 8000 >/dev/null 2>&1
-read -r _ ROW_Y < <(centre "" Cell)
+read -r _ ROW_Y < <(centre Cell)
 [ -n "${ROW_Y:-}" ] || fail "no row on Board"
 drag 300 "$ROW_Y" -200 0
 keeps_tab board "a drag left on a row on Board"
-agent-device press 'label="Go to"' >/dev/null 2>&1
-agent-device wait 'role=search' 3000 >/dev/null 2>&1
-agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]' || fail "a tap on Go to did not give it the keys"
+open_go_to "after the drags on Board"
 agent-device press 'role=button label="close"' >/dev/null 2>&1
 agent-device wait 'label="Host Screen view"' 5000 >/dev/null 2>&1 || fail "no tab control after Go to closed"
 agent-device press 'role=button label="New"' >/dev/null 2>&1
