@@ -2,6 +2,10 @@
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
+const ALERT = "CallExpression[callee.object.name='Alert'][callee.property.name=/^(alert|prompt)$/]";
+const ALERT_MESSAGE =
+  'A failure the user must act on is an Event; a done thing or a copy result is a Note. Use NoticeLayer (ADR 0060).';
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -70,28 +74,19 @@ module.exports = defineConfig([
     },
   },
   {
-    // ADR 0060: a failure is a Screen Notice, an Event or a Note, drawn by NoticeLayer. An Alert is for a
-    // question the user must answer, so it has two or more buttons. An Alert with none, or with one button, is a failure.
+    // ADR 0060: a failure is a Screen Notice, an Event or a Note, drawn by NoticeLayer. An Alert only asks the user a
+    // question, so its buttons are written in the call: two or more of them, none from a spread.
     files: ['src/**'],
-    ignores: [
-      // The question Alerts: Forget and Settle, Kill and Close Window, Delete Host, and the confirm of a run of lines.
-      'src/app/hosts/[[]id].tsx',
-      'src/hooks/use-tmux-writes.ts',
-      'src/components/hosts-section.tsx',
-      'src/lib/confirm-run-lines.ts',
-      'src/**/*.test.{ts,tsx}',
-    ],
     rules: {
       'no-restricted-syntax': [
         'error',
-        {
-          selector: "CallExpression[callee.object.name='Alert'][callee.property.name='alert'][arguments.length<3]",
-          message: 'A failure is an Event, and a done thing is a Note: raise it with useRaisedNotices and let NoticeLayer draw it (ADR 0060). An Alert only asks a question.',
-        },
-        {
-          selector: "CallExpression[callee.object.name='Alert'][callee.property.name='alert'][arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]",
-          message: 'An Alert with one button is a failure in the wrong place. Raise an Event or a Note with useRaisedNotices and let NoticeLayer draw it (ADR 0060).',
-        },
+        ...[
+          `${ALERT}[arguments.length<3]`,
+          `${ALERT}[arguments.length>=3]:not([arguments.2.type='ArrayExpression'])`,
+          `${ALERT}[arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]`,
+          `${ALERT} > ArrayExpression > SpreadElement`,
+          "VariableDeclarator[init.name='Alert'] > ObjectPattern > Property[key.name=/^(alert|prompt)$/]",
+        ].map((selector) => ({ selector, message: ALERT_MESSAGE })),
       ],
     },
   },
