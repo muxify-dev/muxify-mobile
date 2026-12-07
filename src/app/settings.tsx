@@ -77,15 +77,15 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings: value, update, appearance, palette, saveNotice } = useSettings();
   // How the copy of the Log ended is a Note of this screen.
-  const raised = useRaisedNotices('settings');
-  const copyLog = useCopyLog('Settings', raised);
+  const { raise, notices } = useRaisedNotices('settings');
+  const copyLog = useCopyLog('Settings', raise);
   const usesDefaultSize = value.fontSize === null;
   const shownSize = value.fontSize ?? DEFAULT_EXPLICIT_FONT_SIZE;
 
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <NoticeLayer notices={noticesOf(saveNotice, ...raised.notices)}>
+      <NoticeLayer notices={noticesOf(saveNotice, ...notices)}>
         <Host style={styles.fill} matchContents={false}>
           <NoticeForm
             modifiers={[

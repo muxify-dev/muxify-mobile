@@ -10,7 +10,7 @@ import {
 } from '@/topics/tmux-order';
 
 import { useHostWrites } from './use-host-write';
-import { raiseCardWrite } from './use-card-writes';
+import { reportWrite } from './use-card-writes';
 import { useRaisedNotices } from './use-raised-notices';
 
 /**
@@ -23,17 +23,15 @@ import { useRaisedNotices } from './use-raised-notices';
  */
 export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendTmuxOrder) {
   const writes = useHostWrites(hostId);
-  const raised = useRaisedNotices('tmux-write');
+  const { raise, notices } = useRaisedNotices('tmux-write');
   return useMemo(() => {
-    const order = async (sent: TmuxOrder): Promise<void> => {
-      const end = await writes.sendAndReport(tmuxOrderTarget(sent), async ({ host, step, refuse, unsure }) => {
+    const order = (sent: TmuxOrder) =>
+      // Try again sends the order again without the confirm of a Kill or a Close: the user confirmed it once.
+      reportWrite(raise, TMUX_ORDER_LABEL[sent.kind], () => writes.sendAndReport(tmuxOrderTarget(sent), async ({ host, step, refuse, unsure }) => {
         const write = await send(host, sent, () => step('sending'));
         if (write.kind === 'failed') refuse(write.error);
         if (write.kind === 'unknown') unsure(write.message);
-      });
-      if (end === undefined) return;
-      raiseCardWrite(raised, TMUX_ORDER_LABEL[sent.kind], end, { retry: () => void order(sent) });
-    };
+      }));
     /** Kill Session and Close Window: a confirm alert first, and the order only on its destructive button. */
     const confirm = (end: Extract<TmuxOrder, { kind: 'kill-session' | 'close-window' }>, name: string) => {
       const alert = endAlert(end.kind, name);
@@ -42,6 +40,6 @@ export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendT
         { text: 'Cancel', style: 'cancel' },
       ]);
     };
-    return { order, confirm, writing: (target: string) => writes.state(target).kind === 'running', notices: raised.notices };
-  }, [writes, send, raised]);
+    return { order, confirm, writing: (target: string) => writes.state(target).kind === 'running', notices };
+  }, [writes, send, raise, notices]);
 }

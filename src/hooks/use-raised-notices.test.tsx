@@ -6,7 +6,7 @@ import { AppPalettes } from '@/constants/app-theme';
 import { NoticeLayer } from '@/components/notice-layer';
 import { createTestClock } from '@/lib/test-clock';
 
-import { useRaisedNotices, type Raise } from './use-raised-notices';
+import { TargetGone, useRaisedNotices, type Raise } from './use-raised-notices';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -21,7 +21,7 @@ let raise: Raise;
 
 function Screen() {
   const raised = useRaisedNotices('test', clock);
-  useEffect(() => { raise = raised; });
+  useEffect(() => { raise = raised.raise; });
   return <NoticeLayer notices={raised.notices} clock={clock}><Text>Content</Text></NoticeLayer>;
 }
 
@@ -90,5 +90,29 @@ describe('the Events and Notes that an action raises', () => {
     act(() => clock.advance(1_000));
     fadeOut();
     expect(screen.queryByText('Log copied again')).toBeNull();
+  });
+
+  it('runs an attempt again on Try again, and shows nothing once it goes through', async () => {
+    const work = jest.fn<Promise<void>, []>().mockRejectedValueOnce(new Error('Broken pipe')).mockResolvedValueOnce();
+    await act(() => raise.attempt(work, (error) => ({ title: 'Could not disconnect', reason: (error as Error).message })));
+    expect(screen.getByText('Broken pipe')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Try again'));
+    await act(async () => {});
+    expect(work).toHaveBeenCalledTimes(2);
+    fadeOut();
+    expect(screen.queryByText('Could not disconnect')).toBeNull();
+  });
+
+  it('gives an attempt whose target is gone no Try again', async () => {
+    await act(() => raise.attempt(async () => { throw new TargetGone('The Pane is gone.'); }, () => ({ title: 'Could not split the Pane' })));
+    expect(screen.getByText('Could not split the Pane')).toBeTruthy();
+    expect(screen.queryByLabelText('Try again')).toBeNull();
+  });
+
+  it('closes the Event when the source clears it', () => {
+    act(() => raise.fail({ title: 'Could not save settings' }));
+    act(() => raise.clear());
+    fadeOut();
+    expect(screen.queryByText('Could not save settings')).toBeNull();
   });
 });

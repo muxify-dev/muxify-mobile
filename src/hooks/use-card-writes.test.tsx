@@ -96,6 +96,33 @@ describe('a write from a card', () => {
     expect(order).toEqual(['write']);
   });
 
+  it('sends the same order for the same card again on Try again', async () => {
+    const send = host({ kind: 'failed', error: 'The Host is busy.' }, { kind: 'changed' });
+    await mount({ order: send });
+    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
+    await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, MOVE_UP, expect.any(Function));
+  });
+
+  it('says why a Try again cannot go while another write of the card runs', async () => {
+    const answers: ((write: TopicWrite) => void)[] = [];
+    const send: Send = jest.fn((_host, _target, _order, sending) => {
+      sending();
+      return new Promise<TopicWrite>((resolve) => { answers.push(resolve); });
+    });
+    await mount({ order: send });
+    let first!: Promise<void>;
+    await act(async () => { first = card.order(TOPIC_CARD, MOVE_UP); });
+    await act(async () => { answers[0]!({ kind: 'failed', error: 'The Host is busy.' }); await first; });
+    let second!: Promise<void>;
+    await act(async () => { second = card.order(TOPIC_CARD, TRADE); });
+    await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'Another write to it is still running.', 'Try again']);
+    await act(async () => { answers[1]!({ kind: 'changed' }); await second; });
+  });
+
   it('marks the card while it runs, and ignores a second order for it', async () => {
     const { send, finish } = held();
     await mount({ order: send });

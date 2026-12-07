@@ -4,7 +4,8 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { AppPalettes } from '@/constants/app-theme';
 import { NoticeLayer } from '@/components/notice-layer';
-import { noticeTexts } from '@/test-support/notice';
+import { noticeButton, noticeTexts } from '@/test-support/notice';
+import { sendCardOrder } from '@/topics/act-on-card';
 import type { Records } from '@/storage/records';
 import { AttachProvider, useAttachHolder } from '@/tmux/attach-context';
 import type { AttachHolder } from '@/tmux/attach-holder';
@@ -320,4 +321,89 @@ it('names the Session that opens from a tap on its row, until the open ends', as
 
   await act(async () => { answer(records); });
   expect(actions).toMatchObject({ busy: false, busySession: null });
+});
+
+describe('Try again', () => {
+  const dormant: BoardSessionRow = {
+    kind: 'board-session', card: { kind: 'dormant-session', id: 's1' as BoardSessionId }, name: 'notes', mark: null, pinned: false, section: 'unbenched',
+  };
+  const tryAgain = () => act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+  const opened = { state: () => ({ phase: { kind: 'connecting' }, sessionName: 'notes+2', topic: null }) };
+
+  beforeEach(() => {
+    jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_options, callback) => callback(0));
+  });
+
+  it('reads and opens the same Topic again', async () => {
+    mockReadTopic.mockResolvedValueOnce({ kind: 'failed', error: 'muxify exited with status 1' }).mockResolvedValueOnce({ kind: 'shown', topic });
+    mockOpenAttach.mockReturnValue({ state: () => ({ phase: { kind: 'connecting' }, sessionName: 'work', topic: null }) });
+    await mount();
+    await act(async () => { actions.openTopic({ ...topic, sessions: [] }); });
+    await tryAgain();
+    expect(mockReadTopic).toHaveBeenCalledTimes(2);
+    expect(mockReadTopic).toHaveBeenLastCalledWith('host', topic.id);
+    expect(mockOpenAttach).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'work' }) }));
+  });
+
+  it('wakes the same Board Session again after the Host refused the wake', async () => {
+    mockWakeBoardSession.mockResolvedValueOnce({ kind: 'failed', error: 'The Host is busy.' }).mockResolvedValueOnce({ kind: 'woke', session: 'notes+2' });
+    mockOpenAttach.mockReturnValue(opened);
+    await mount();
+    await act(async () => { actions.openBoardSession(dormant); });
+    await tryAgain();
+    expect(mockWakeBoardSession).toHaveBeenCalledTimes(2);
+    expect(mockWakeBoardSession).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), 's1', 'reopen', expect.any(String), expect.any(Function));
+    expect(mockOpenAttach).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'notes+2' }) }));
+  });
+
+  it('opens the Session a wake named, and does not wake it a second time, when the open failed', async () => {
+    mockWakeBoardSession.mockResolvedValue({ kind: 'woke', session: 'notes+2' });
+    mockOpenAttach.mockImplementationOnce(() => { throw new Error('Connection refused'); }).mockReturnValue(opened);
+    await mount();
+    await act(async () => { actions.openBoardSession(dormant); });
+    expect(noticeTexts(renderer)).toEqual(['Could not open Session', 'Connection refused', 'Try again']);
+    await tryAgain();
+    expect(mockWakeBoardSession).toHaveBeenCalledTimes(1);
+    expect(mockOpenAttach).toHaveBeenCalledTimes(2);
+    expect(mockOpenAttach).toHaveBeenLastCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'notes+2' }) }));
+  });
+
+  it('sends Reopen for the same Topic again after the Host refused it', async () => {
+    const send = sendCardOrder as jest.Mock;
+    send.mockResolvedValueOnce({ kind: 'failed', error: 'The Host is busy.' }).mockResolvedValueOnce({ kind: 'changed' });
+    mockReadTopic.mockResolvedValue({ kind: 'shown', topic });
+    mockOpenAttach.mockReturnValue({ state: () => ({ phase: { kind: 'connecting' }, sessionName: 'work', topic: null }) });
+    await mount();
+    await act(async () => { actions.reopenSettled(topic.id); });
+    expect(noticeTexts(renderer)).toEqual(['Could not Reopen', 'The Host is busy.', 'Try again']);
+    await tryAgain();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'topic', id: topic.id }, { kind: 'wake', wake: 'reopen' }, expect.any(Function));
+    expect(mockOpenAttach).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the Topic a Reopen woke, and does not Reopen it a second time, when the read failed', async () => {
+    const send = sendCardOrder as jest.Mock;
+    send.mockResolvedValue({ kind: 'changed' });
+    mockReadTopic.mockResolvedValueOnce({ kind: 'failed', error: 'muxify exited with status 1' }).mockResolvedValueOnce({ kind: 'shown', topic });
+    mockOpenAttach.mockReturnValue({ state: () => ({ phase: { kind: 'connecting' }, sessionName: 'work', topic: null }) });
+    await mount();
+    await act(async () => { actions.reopenSettled(topic.id); });
+    await tryAgain();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(mockReadTopic).toHaveBeenCalledTimes(2);
+    expect(mockOpenAttach).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why it cannot run while another Session opens, rather than doing nothing', async () => {
+    mockLoad.mockRejectedValueOnce(new Error('Keychain locked'));
+    await mount();
+    await act(async () => { actions.openSession('notes'); });
+    let answer!: (value: Records) => void;
+    mockLoad.mockImplementationOnce(() => new Promise<Records>((resolve) => { answer = resolve; }));
+    await act(async () => { actions.openSession('logs'); });
+    await tryAgain();
+    expect(noticeTexts(renderer)).toEqual(['Could not open Session', 'Another Topic or Session is still opening.', 'Try again']);
+    await act(async () => { answer(records); });
+  });
 });

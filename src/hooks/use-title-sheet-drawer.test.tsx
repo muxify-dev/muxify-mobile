@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { NoticeLayer } from '@/components/notice-layer';
-import { noticeTexts } from '@/test-support/notice';
+import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { createLivePages } from '@/browser/live-pages';
 import type { BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
@@ -205,6 +205,37 @@ it('says where a move from the closed drawer goes while it runs, and says a fail
   await act(async () => { fail(new Error('can not find window: 2')); });
   expect(chooser.going).toBeNull();
   expect(noticeTexts(renderer)).toEqual(['Could not go to gs-server', 'can not find window: 2', 'Try again']);
+});
+
+it('goes to the same Window on Try again, with the Attach the app holds now', async () => {
+  const first = await mountAndOpen();
+  (first.attach as unknown as { selectWindow: () => Promise<void> }).selectWindow = async () => { throw new Error('can not find window: 2'); };
+  await pick('window:gs-server:@2');
+
+  // A reconnect has made a new Attach since the move failed.
+  const now = fakeAttach();
+  mockAttach = now.attach;
+  await act(async () => { renderer.update(<Screen attach={now.attach} />); });
+  await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+
+  expect(now.asked).toEqual(['window 2']);
+  expect(moved).toHaveBeenCalled();
+});
+
+it('says why a Try again cannot go while another move runs, rather than doing nothing', async () => {
+  const { attach } = await mountAndOpen();
+  const failing = attach as unknown as { selectWindow: (index: number) => Promise<void> };
+  failing.selectWindow = async () => { throw new Error('can not find window: 2'); };
+  await pick('window:gs-server:@2');
+
+  let land!: () => void;
+  failing.selectWindow = () => new Promise((resolve) => { land = resolve; });
+  await act(async () => { chooser.openDrawer(); });
+  await pick('window:gs-server:@2');
+  await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+
+  expect(noticeTexts(renderer)).toEqual(['Could not go to gs-server', 'Another move is still going.', 'Try again']);
+  await act(async () => { land(); });
 });
 
 /** A live Listing whose Window `@1` and `@2` have the pushed Tabs `byWindow`, and no key where it is absent. */

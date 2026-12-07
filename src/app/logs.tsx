@@ -18,7 +18,7 @@ const PAGE_PADDING = 16;
 
 export default function LogsScreen() {
   const { palette } = useSettings();
-  const raised = useRaisedNotices('logs');
+  const { raise, notices } = useRaisedNotices('logs');
   const [selected, select] = useState<{ title: string; text: string; app: boolean } | null>(null);
   const readLogs = () => {
     const archive = deviceLogs();
@@ -40,15 +40,15 @@ export default function LogsScreen() {
   const rowStyle = [styles.row, { backgroundColor: palette.rowSurface }];
   const copy = (text: string) => {
     void Clipboard.setStringAsync(text).then(
-      () => raised.tell('Log copied'),
-      () => raised.tell('Could not copy log'),
+      () => raise.tell('Log copied'),
+      () => raise.tell('Could not copy log'),
     );
   };
 
   return (
     <View style={[styles.fill, { backgroundColor: palette.background }]}>
       <Stack.Screen options={{ title: 'Logs' }} />
-      <NoticeLayer notices={raised.notices}>
+      <NoticeLayer notices={notices}>
         <BelowNotice>
           {selected ? <>
             <Pressable accessibilityRole="button" accessibilityLabel="All logs" onPress={() => select(null)} style={rowStyle}>

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { noticesOf, tryAgainAction, type EventClose, type NoticeAction, type ScreenNotice } from '@/domain/screen-notice';
 import { systemClock, type Clock } from '@/lib/clock';
@@ -19,7 +19,18 @@ export interface Raise {
   fail: (event: RaisedEvent) => void;
   /** A Note: a done thing, gone after 4 s. */
   tell: (title: string) => void;
+  /**
+   * Runs `work`. When it throws, the Event that `failure` makes of the error
+   * shows, and its Try again runs `work` again. A `TargetGone` error has no
+   * Try again: the thing that `work` acts on is gone.
+   */
+  attempt: (work: () => Promise<void>, failure: (error: unknown) => Omit<RaisedEvent, 'tryAgain'>) => Promise<void>;
+  /** Closes the Event, as ✕ does: the failure it tells of is over. */
+  clear: () => void;
 }
+
+/** The thing that an action acts on is gone, so Try again cannot help. Its message is the reason the Event gives. */
+export class TargetGone extends Error {}
 
 type EventActions = Extract<EventClose, { by: 'x' }>['actions'];
 
@@ -29,20 +40,36 @@ function upTo2(list: readonly NoticeAction[]): EventActions {
 }
 
 /**
- * Pushed: for what an action says once when it ends. For a failure that state already holds, see `useFailureEvent`.
- *
  * The source of the Events and Notes that the actions of one screen raise
- * when they end: a paste that failed, a copy that went through. It holds the
- * last Event and the last Note with the Clock time they were raised, and gives
- * the screen their candidates. ✕, a swipe, an action or the end of a Note
- * clears them here, so the source keeps the only copy of its state (ADR 0060).
- * `key` names the source, so two of them on one screen do not share a key.
+ * once, when they end: a paste that failed, a copy that went through. For a
+ * failure that state already holds, such as a read that failed, see
+ * `useFailureEvent`.
+ *
+ * It holds the last Event and the last Note with the Clock time they were
+ * raised, and gives the screen their candidates. ✕, a swipe, an action or the
+ * end of a Note clears them here, so the source keeps the only copy of its
+ * state (ADR 0060). `key` names the source, so two of them on one screen do
+ * not share a key. `raise` stays the same across renders.
  */
-export function useRaisedNotices(key: string, clock: Clock = systemClock): Raise & { notices: ScreenNotice[] } {
+export function useRaisedNotices(key: string, clock: Clock = systemClock): { raise: Raise; notices: ScreenNotice[] } {
   const [event, setEvent] = useState<(RaisedEvent & { at: number }) | null>(null);
   const [note, setNote] = useState<{ title: string; at: number } | null>(null);
-  const fail = useCallback((raised: RaisedEvent) => setEvent({ ...raised, at: clock.now() }), [clock]);
-  const tell = useCallback((title: string) => setNote({ title, at: clock.now() }), [clock]);
+  const raise = useMemo((): Raise => {
+    const fail = (raised: RaisedEvent) => setEvent({ ...raised, at: clock.now() });
+    const attempt: Raise['attempt'] = async (work, failure) => {
+      try {
+        await work();
+      } catch (error) {
+        fail({ ...failure(error), tryAgain: error instanceof TargetGone ? undefined : () => void attempt(work, failure) });
+      }
+    };
+    return {
+      fail,
+      tell: (title) => setNote({ title, at: clock.now() }),
+      attempt,
+      clear: () => setEvent(null),
+    };
+  }, [clock]);
   const notices = useMemo(() => {
     const close = () => setEvent(null);
     const then = (run: () => void) => () => {
@@ -75,5 +102,5 @@ export function useRaisedNotices(key: string, clock: Clock = systemClock): Raise
       },
     );
   }, [key, event, note]);
-  return useMemo(() => ({ notices, fail, tell }), [notices, fail, tell]);
+  return { raise, notices };
 }

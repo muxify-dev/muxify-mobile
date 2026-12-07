@@ -54,7 +54,8 @@ import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
-import { useRaisedNotices, type Raise } from '@/hooks/use-raised-notices';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
+import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
 import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
@@ -94,9 +95,8 @@ import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
-import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
-import type { Attach, Paste } from '@/tmux/attach';
+import type { Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
@@ -169,7 +169,6 @@ type PickerState = { open: false } | { open: true; error?: string };
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
 /** What the header says while a tmux verb runs from a tap. */
 const SPLITTING = 'Splitting the Pane';
-const ADDING_WINDOW = 'Adding a Window';
 
 export default function TerminalScreen() {
   const router = useRouter();
@@ -188,7 +187,7 @@ export default function TerminalScreen() {
 
   const goHost = useGoHost(hostId);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
-  const raised = useRaisedNotices('terminal-action');
+  const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
 
   useLayoutEffect(() => {
     if (!hostId) return;
@@ -823,13 +822,13 @@ export default function TerminalScreen() {
         await Clipboard.setStringAsync(text);
         const lines = text === '' ? 0 : text.split('\n').length;
         say(`Pane text copied: ${lines} ${plural(lines, 'line')}`);
-        raised.tell('Pane text copied');
+        raise.tell('Pane text copied');
       } catch (error) {
         say(`Pane text not copied: ${describeError(error)}`);
-        raised.tell('Could not copy the Pane text');
+        raise.tell('Could not copy the Pane text');
       }
     })();
-  }, [attach, raised]);
+  }, [attach, raise]);
 
   /**
    * Paste from the Surface's edit menu or from command-V on a hardware
@@ -844,7 +843,7 @@ export default function TerminalScreen() {
         return holder.current() === attach && live.typing.kind === 'open' &&
           live.topology.activePane?.id === paneId ? attach : null;
       };
-      void pasteInto(destination, raised, pasted.imageUri === undefined, async () => {
+      const read = async (): Promise<Paste> => {
         const { imageUri } = pasted;
         if (!imageUri) return { kind: 'text', text: pasted.text ?? '' };
         const written = new File(imageUri);
@@ -853,9 +852,12 @@ export default function TerminalScreen() {
         } finally {
           if (written.exists) written.delete();
         }
-      });
+      };
+      // A paste of an image has let its file go, so it cannot be read a second time.
+      const paste = () => void pasteInto(destination, raise, read, pasted.imageUri === undefined ? paste : undefined);
+      paste();
     },
-    [attach, holder, raised],
+    [attach, holder, raise],
   );
 
   const clearPane = useCallback(() => attach?.clearPane(), [attach]);
@@ -1088,26 +1090,13 @@ export default function TerminalScreen() {
     [fontSize, update],
   );
 
-  const copyLog = useCopyLog('the Options menu', raised);
+  const copyLog = useCopyLog('the Options menu', raise);
 
-  const disconnect = useCallback(() => {
-    const attempt = () => void holder.disconnect().then(goHost).catch((error) => raised.fail({
-      title: 'Could not disconnect', reason: describeError(error), tryAgain: attempt,
-    }));
-    attempt();
-  }, [holder, goHost, raised]);
-
-  /** A tmux verb from the menu. No sheet to show a failure in, so an Event does. */
-  const runVerb = useCallback((label: string, doing: string, verb: () => Promise<void>) => {
-    const attempt = () => void showVerb(doing, verb).catch((error: unknown) => raised.fail({
-      title: `Could not ${label}`, reason: describeError(error), tryAgain: attempt,
-    }));
-    attempt();
-  }, [showVerb, raised]);
+  const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHost, showVerb, raise });
 
   const paneActions = useMemo(() => attach ? ({
-    'split-right': () => runVerb('split the Pane', SPLITTING, () => attach.split('right')),
-    'split-down': () => runVerb('split the Pane', SPLITTING, () => attach.split('down')),
+    'split-right': () => runVerb('split-right'),
+    'split-down': () => runVerb('split-down'),
     'clear-pane': clearPane,
     'copy-pane': copyPaneText,
   }) : null, [attach, runVerb, clearPane, copyPaneText]);
@@ -1236,7 +1225,7 @@ export default function TerminalScreen() {
         'new-window',
         'New Window',
         'plus.rectangle',
-        () => runVerb('add a Window', ADDING_WINDOW, () => attach?.newWindow() ?? Promise.resolve()),
+        () => runVerb('new-window'),
         { disabled: !open },
       ),
       // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
@@ -1255,14 +1244,14 @@ export default function TerminalScreen() {
             'split-right',
             'Split →',
             'rectangle.split.2x1',
-            () => runVerb('split the Pane', SPLITTING, () => attach?.split('right') ?? Promise.resolve()),
+            () => runVerb('split-right'),
             { disabled: !open },
           ),
           action(
             'split-down',
             'Split ↓',
             'rectangle.split.1x2',
-            () => runVerb('split the Pane', SPLITTING, () => attach?.split('down') ?? Promise.resolve()),
+            () => runVerb('split-down'),
             { disabled: !open },
           ),
         ],
@@ -1411,7 +1400,7 @@ export default function TerminalScreen() {
       kind: 'event', key: 'pane-trouble', title: state.trouble.text, code: true, at: state.trouble.at,
       close: { by: 'x', onClose: attach.dismissTrouble, actions: [] },
     } : null,
-    ...raised.notices,
+    ...raisedNotices,
     ...chooser.notices,
     saveNotice,
     ...(chatLayer?.shown ? chat.notices : []),
@@ -1738,33 +1727,6 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
     linkAt: (point) => ref.linkAt(point.x, point.y),
     pressKey: (key, modifiers) => void ref.pressKey(key, modifiers),
   };
-}
-
-/**
- * Pastes what `read` gives into the active Pane, and says so when it cannot,
- * as an Event with Try again when `again` is true: a paste of an image has
- * let its file go, so it cannot be read a second time.
- * An empty text pastes nothing. A staged image is let go afterwards.
- */
-async function pasteInto(destination: () => Attach | null, raise: Pick<Raise, 'fail'>, again: boolean, read: () => Promise<Paste>): Promise<void> {
-  try {
-    const content = await read();
-    if (content.kind === 'text') {
-      if (content.text !== '') await destination()?.paste(content, confirmRunLines);
-      return;
-    }
-    try {
-      await destination()?.paste(content, confirmRunLines);
-    } finally {
-      content.file.dispose();
-    }
-  } catch (error) {
-    raise.fail({
-      title: 'Could not paste',
-      reason: describeError(error),
-      tryAgain: again ? () => void pasteInto(destination, raise, again, read) : undefined,
-    });
-  }
 }
 
 /**
