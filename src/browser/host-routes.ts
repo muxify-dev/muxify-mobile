@@ -52,7 +52,7 @@ export type OpenForward = (host: string, port: number, onClosed: () => void) => 
 export interface HostRoutes {
   tunnel(host: string, port: number): Promise<RouteAnswer>;
   /** Closes every forward. The Connection ended. */
-  closeAll(): void;
+  closeAll(): Promise<void>;
 }
 
 export function createHostRoutes(open: OpenForward): HostRoutes {
@@ -78,10 +78,11 @@ export function createHostRoutes(open: OpenForward): HostRoutes {
         return { kind: 'refuse', reason: error instanceof Error ? error.message : String(error) };
       }
     },
-    closeAll() {
+    async closeAll() {
       closed = true;
-      for (const forward of forwards.values()) forward.then((opened) => opened.close(), () => {});
+      const opening = [...forwards.values()];
       forwards.clear();
+      await Promise.all(opening.map((forward) => forward.then((opened) => opened.close(), () => {})));
     },
   };
 }

@@ -523,7 +523,7 @@ export function createHostConnections(options: {
     clock.cancel(entry.idle);
     entry.idle = null;
     entry.server?.close();
-    entry.routes?.closeAll();
+    void entry.routes?.closeAll();
     if (entries.get(entry.host.id) === entry) entries.delete(entry.host.id);
     say(`${named(entry)}: closed (${why})`);
     tell(named(entry), entry.connect, `closed (${why})`);
