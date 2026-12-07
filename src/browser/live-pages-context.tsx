@@ -120,14 +120,15 @@ export function useLivePages(): { pages: LivePages; view(id: number): LivePageVi
   return kept;
 }
 
-const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null };
+const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, where: () => ({ page: '' }) };
 
-/** The title and the failure of the page a Web View shows. Re-renders when they change. */
-export function useLivePageState(view: LivePageView | null): { title: string; failure: string | null } {
-  const { subscribe, title, failure } = view ?? NO_PAGE;
+/** The title, the failure and the current address of the page a Web View shows ('' with no page). Re-renders when they change. */
+export function useLivePageState(view: LivePageView | null): { title: string; failure: string | null; page: string } {
+  const { subscribe, title, failure, where } = view ?? NO_PAGE;
   return {
     title: useSyncExternalStore(subscribe, title),
     failure: useSyncExternalStore(subscribe, failure),
+    page: useSyncExternalStore(subscribe, () => where().page),
   };
 }
 
