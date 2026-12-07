@@ -4,7 +4,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -64,7 +64,7 @@ import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { isWebLink } from '@/browser/tabs';
+import { linkOpen } from '@/browser/link-rule';
 import type { WindowPage } from '@/domain/window-pages';
 import {
   topicSeedParam,
@@ -584,6 +584,12 @@ export default function TerminalScreen() {
     [attach, router],
   );
 
+  /** A link that the Surface found under a tap in the Terminal View. */
+  const openTerminalLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'terminal');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+  }, [openPhoneTab]);
+
   /**
    * A tap at one cell of the active Pane, while something wants the mouse.
    *
@@ -605,8 +611,9 @@ export default function TerminalScreen() {
         return null;
       });
       if (view !== activeView() || !navigation.isFocused()) return;
-      if (link !== null && isWebLink(link)) {
-        openPhoneTab(link, window);
+      const open = link === null ? null : linkOpen(link, 'terminal');
+      if (open?.kind === 'phoneTab') {
+        openPhoneTab(open.url, window);
         return;
       }
       const wasScrolled = view.scrolledBack();
@@ -1370,8 +1377,16 @@ export default function TerminalScreen() {
   const openThread = useCallback((thread: EntryThread) => {
     if (hostId === undefined || parentConversation === null) return;
     say(`opens a sub-agent's chat (${thread.kind})`);
-    router.push(threadRoute({ hostId, thread, parent: parentConversation, title: headerTitle }));
-  }, [hostId, parentConversation, router, headerTitle]);
+    router.push(threadRoute({
+      hostId, thread, parent: parentConversation, title: headerTitle, window: attach?.state().topology.activeWindow?.id ?? null,
+    }));
+  }, [hostId, parentConversation, router, headerTitle, attach]);
+  /** A tap on a link in the Chat View: a web link is a Phone Tab, any other is iOS's (ADR 0061). */
+  const openChatLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'chat');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+    else if (open.kind === 'system') void Linking.openURL(open.url).catch(() => undefined);
+  }, [openPhoneTab]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1521,7 +1536,7 @@ export default function TerminalScreen() {
                 onSelectionEdge={scrollSelection}
                 onPaste={pasteFromSurface}
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
-                onLinkTap={openPhoneTab}
+                onLinkTap={openTerminalLink}
               />
             ))}
 
@@ -1577,6 +1592,7 @@ export default function TerminalScreen() {
               shown={chatLayer.shown}
               read={readEntries}
               onOpenThread={openThread}
+              onLink={openChatLink}
               approvals={approvals}
             />
           ) : null}

@@ -1,5 +1,6 @@
 import type { Href } from 'expo-router';
 
+import { phoneTabRoute } from '@/browser/place-tab-route';
 import type { EntryThread } from '@/chat/conversation';
 import type { HeaderTitle } from '@/components/terminal-header';
 import type { ConversationTarget } from '@/ssh/conversation-feed';
@@ -16,14 +17,17 @@ export interface ChatThreadParams {
   /** The Pane's Header title: a Topic's name with its Session, or a Session's name. */
   topic?: string;
   session?: string;
+  /** The id of the Window of the Pane the thread was opened from: the Window that a link in the thread opens its Phone Tab for. */
+  window?: string;
 }
 
 /** The push of a sub-agent's chat from its thread row, in the Pane that `title`, a Pane's or a sub-agent's, names. */
-export function threadRoute({ hostId, thread, parent, title }: {
+export function threadRoute({ hostId, thread, parent, title, window }: {
   hostId: string;
   thread: EntryThread;
   parent: string;
   title: HeaderTitle | null;
+  window: string | null;
 }): Href {
   const params: ChatThreadParams = {
     hostId,
@@ -31,6 +35,7 @@ export function threadRoute({ hostId, thread, parent, title }: {
     kind: thread.kind,
     parent,
     label: thread.title || thread.kind,
+    ...(window === null ? {} : { window }),
     ...(title === null ? {} : { session: title.session }),
     ...(title === null || title.kind === 'session' || title.topic === null ? {} : { topic: title.topic }),
   };
@@ -42,6 +47,7 @@ export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, 
   hostId: string;
   target: Extract<ConversationTarget, { thread: unknown }>;
   title: HeaderTitle | null;
+  window: string | null;
 } | null {
   const one = (value: string | string[] | undefined) => (typeof value === 'string' && value !== '' ? value : null);
   const hostId = one(params.hostId);
@@ -53,5 +59,22 @@ export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, 
   const title: HeaderTitle | null = session === null
     ? null
     : { kind: 'thread', name: one(params.label) ?? kind, topic: one(params.topic), session };
-  return { hostId, target: { thread: { id, kind, parent } }, title };
+  return { hostId, target: { thread: { id, kind, parent } }, title, window: one(params.window) };
+}
+
+/**
+ * A tap on a web link in a thread's chat: the Phone Tab of the Pane's Window,
+ * with the screens that the same tap in the Terminal View leaves, the Host
+ * Screen and the Web View over it. The thread and the Pane under it go. Back
+ * from the page comes to the Host Screen, and the Phone Tab is in the Place.
+ *
+ * `dismissTo` pops to the Host Screen however deep the threads are, as a
+ * thread can open a thread; `push` then puts the page over it.
+ */
+export function openThreadPhoneTab(
+  router: { dismissTo: (href: Href) => void; push: (href: Href) => void },
+  { hostId, window, url }: { hostId: string; window: string; url: string },
+): void {
+  router.dismissTo({ pathname: '/hosts/[id]', params: { id: hostId } });
+  router.push(phoneTabRoute(url, window));
 }

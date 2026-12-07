@@ -1054,12 +1054,16 @@ Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab
 hide the page and do not end it. **Close Page** ends it: the Terminal Screen
 takes its place, and the Tab opened again loads a new page. A tap on a link
-in a Pane opens its page here too, as a Phone Tab (see ADR 0055).
+in a Pane's Terminal View or Chat View opens its page here too, as a Phone Tab
+(see ADR 0055 and ADR 0061). The ⋯ menu (**Page Options**), between Reload and
+Close Page, has **Copy Link** (the address the page has now, then a Note),
+**Share…** and **Open in Safari**, which is off for a Host-only address because
+Safari cannot reach the Host's loopback.
 _Avoid_: browser (that is the Host's), in-app browser, preview
 
 **Phone Tab**:
-A page that the phone opened from a tap on a link in a Pane, kept by the phone
-for that Pane's Window. The Host does not know it, so the Host's Tabs never
+A page that the phone opened from a tap on a link in a Pane's Terminal View or
+Chat View, kept by the phone for that Pane's Window. The Host does not know it, so the Host's Tabs never
 close it. Only an http or https link opens one. The same link tapped again in
 the same Window shows the page as it was left. Its Live Page key has the id of
 the Window. The phone stores it on disk, so it stays after an app restart:
@@ -1068,7 +1072,7 @@ Listing that no longer has its Window, and deleting the Host end it. The Edge
 Drawer and the Title Sheet list it under its Window before the Mac's Browser
 Tabs. When the Window has a Browser Tab with its URL, the row is the Phone Tab,
 marked "also on the Mac", and that Tab has no row of its own. See ADR 0055 and
-ADR 0056.
+ADR 0056 and ADR 0061.
 _Avoid_: local tab, phone page, link (for the record)
 
 **Live Page**:
@@ -1567,7 +1571,11 @@ is the Status.
 On iOS, a long press or double tap on Entry text selects a word in place.
 The system handles change the range, and Copy in the system menu copies it.
 Each range stays in one block of text. A tap outside the range clears it.
-A tap on a markdown link opens it (ADR 0052).
+A tap on a link in Entry text opens the page as a Phone Tab of the Pane's
+Window (ADR 0061): a markdown link in Agent text and in an Approval Card, and
+a bare http or https URL in any Entry text, such as a user bubble, a command's
+output or a tool result. A link with another scheme, such as `mailto:`, goes to
+iOS. A long press still selects.
 
 The Host sends the last 200 Entries when the Chat View opens. A scroll to the
 oldest row asks the Host for the 200 before it, with a progress line at the top,
@@ -1675,7 +1683,8 @@ its thread row. It follows the sub-agent's conversation by its id, not a Pane,
 and only reads: it has no Composer, no Status row and no view icon. Its Header
 has the sub-agent's name, as its thread row names it, and the Pane in the dim
 line. The sub-agent's Approvals show on its Pane. The left edge goes back to the
-Chat View at the place it had.
+Chat View at the place it had. A web link in it opens a Phone Tab of the
+Pane's Window, with Back to the Host Screen, as in the Chat View.
 _Avoid_: sub-agent view, thread view
 
 ### Diagnosing

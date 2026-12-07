@@ -1,9 +1,10 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
+import { linkOpen } from '@/browser/link-rule';
 import { entryReader } from '@/chat/older-entries';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
@@ -11,7 +12,7 @@ import { HeaderTitleButton } from '@/components/terminal-header';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useConversation } from '@/hooks/use-conversation';
-import { readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
+import { openThreadPhoneTab, readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
 import { usePushEnded } from '@/navigation/use-push-ended';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticesOf } from '@/domain/screen-notice';
@@ -48,11 +49,22 @@ export default function ChatThreadScreen() {
   const chat = useChatNotices({ conversation, read, onOlder: addOlder, onLeave: { label: 'Back', onPress: router.back } });
   const parent = conversation?.id ?? null;
   const title = params?.title ?? null;
+  const window = params?.window ?? null;
   const openThread = useCallback((next: EntryThread) => {
     if (hostId === undefined || parent === null) return;
     say(`opens a sub-agent's chat (${next.kind}) from a sub-agent's chat`);
-    router.push(threadRoute({ hostId, thread: next, parent, title }));
-  }, [hostId, parent, router, title]);
+    router.push(threadRoute({ hostId, thread: next, parent, title, window }));
+  }, [hostId, parent, router, title, window]);
+  // A thread opened with no Window, by a route from before it had one, hands a web link to iOS.
+  const openLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'chat');
+    if (open.kind === 'phoneTab' && hostId !== undefined && window !== null) {
+      say(`a tap on ${open.url} opens a Phone Tab of ${window}`);
+      openThreadPhoneTab(router, { hostId, window, url: open.url });
+    } else if (open.kind !== 'tap') {
+      void Linking.openURL(open.url).catch(() => undefined);
+    }
+  }, [hostId, router, window]);
 
   return (
     <HeaderBand color={terminal.background}>
@@ -85,6 +97,7 @@ export default function ChatThreadScreen() {
             shown
             read={read}
             onOpenThread={openThread}
+            onLink={openLink}
             running={pushEnded}
           />
         )}

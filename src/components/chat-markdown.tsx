@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { SymbolView } from 'expo-symbols';
 import { marked, type Token, type Tokens } from 'marked';
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { SelectableText } from './selectable-text';
 
@@ -158,17 +158,15 @@ function blocks(tokens: Token[], ctx: Ctx, key = ''): ReactNode[] {
  * `marked` lexes it and these few components draw the tokens (mobile issue 02,
  * step 0 chose it over a native renderer for its lower main-thread cost).
  */
-export const ChatMarkdown = memo(function ChatMarkdown({ text, palette, clock = systemClock }: {
+export const ChatMarkdown = memo(function ChatMarkdown({ text, palette, onLink, clock = systemClock }: {
   text: string;
   palette: TerminalPalette;
+  /** Opens a tapped link (ADR 0061). */
+  onLink: (url: string) => void;
   clock?: Clock;
 }) {
   const tokens = useMemo(() => marked.lexer(text, { gfm: true }), [text]);
   const ctx: Ctx = {
-    fg: palette.foreground, border: palette.grey + '88', codeBg: palette.grey + '30', dim: palette.dim, link: palette.blue, clock,
-    onLink: (url) => {
-      void Linking.openURL(url).catch(() => undefined);
-    },
-  };
+    fg: palette.foreground, border: palette.grey + '88', codeBg: palette.grey + '30', dim: palette.dim, link: palette.blue, clock, onLink };
   return <View>{blocks(tokens, ctx)}</View>;
 });
