@@ -4,7 +4,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -1377,8 +1377,16 @@ export default function TerminalScreen() {
   const openThread = useCallback((thread: EntryThread) => {
     if (hostId === undefined || parentConversation === null) return;
     say(`opens a sub-agent's chat (${thread.kind})`);
-    router.push(threadRoute({ hostId, thread, parent: parentConversation, title: headerTitle }));
-  }, [hostId, parentConversation, router, headerTitle]);
+    router.push(threadRoute({
+      hostId, thread, parent: parentConversation, title: headerTitle, window: attach?.state().topology.activeWindow?.id ?? null,
+    }));
+  }, [hostId, parentConversation, router, headerTitle, attach]);
+  /** A tap on a link in the Chat View: a web link is a Phone Tab, any other is iOS's (ADR 0061). */
+  const openChatLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'chat');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+    else if (open.kind === 'system') void Linking.openURL(open.url).catch(() => undefined);
+  }, [openPhoneTab]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1584,6 +1592,7 @@ export default function TerminalScreen() {
               shown={chatLayer.shown}
               read={readEntries}
               onOpenThread={openThread}
+              onLink={openChatLink}
               approvals={approvals}
             />
           ) : null}
