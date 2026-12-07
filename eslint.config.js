@@ -69,6 +69,32 @@ module.exports = defineConfig([
     },
   },
   {
+    // ADR 0060: a failure is a Screen Notice, an Event or a Note, drawn by NoticeLayer. An Alert is for a
+    // question the user must answer, so it has two or more buttons. An Alert with none, or with one button, is a failure.
+    files: ['src/**'],
+    ignores: [
+      // The question Alerts: Forget and Settle, Kill and Close Window, Delete Host, and the confirm of a run of lines.
+      'src/app/hosts/[[]id].tsx',
+      'src/hooks/use-tmux-writes.ts',
+      'src/components/hosts-section.tsx',
+      'src/lib/confirm-run-lines.ts',
+      'src/**/*.test.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='Alert'][callee.property.name='alert'][arguments.length<3]",
+          message: 'A failure is an Event, and a done thing is a Note: raise it with useRaisedNotices and let NoticeLayer draw it (ADR 0060). An Alert only asks a question.',
+        },
+        {
+          selector: "CallExpression[callee.object.name='Alert'][callee.property.name='alert'][arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]",
+          message: 'An Alert with one button is a failure in the wrong place. Raise an Event or a Note with useRaisedNotices and let NoticeLayer draw it (ADR 0060).',
+        },
+      ],
+    },
+  },
+  {
     // Baseline: these files predate the lint setup and break React Compiler rules.
     // They stay warnings here until each is reworked; new files get the rules as errors.
     files: [
