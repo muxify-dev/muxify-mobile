@@ -29,6 +29,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
 
@@ -57,20 +58,6 @@ muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || ex
 # Whether the screen has a node labelled $1.
 on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
 bar_on_screen() { on_screen "Go to" || on_screen "New"; }
-
-# The field is a search field at all times, so only its focus shows that a tap took.
-go_to_focused() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
-
-# A tap on the Go to field gives it the keys. A tap during a push or a pop can
-# be lost, so the screen stands still first, and a lost tap is tapped again.
-open_go_to() {
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  for _ in 1 2 3; do
-    agent-device press 'label="Go to"' >/dev/null 2>&1
-    wait_until 3 "Go to to have the keys" go_to_focused 2>/dev/null && return 0
-  done
-  fail "a tap on Go to did not give it the keys ($1)"
-}
 
 back_to_host_screen() {
   agent-device press 'id="BackButton"' --settle >/dev/null

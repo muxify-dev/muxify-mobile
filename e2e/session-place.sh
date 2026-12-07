@@ -157,18 +157,6 @@ page_on_top() {
   agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 || fail "the Web View has no Header title"
 }
 
-# The Go to bar is a search field on the Host Screen at all times, so only its
-# focus shows that a tap opened it. A tap during a push or a pop can be lost,
-# so a lost tap gets one more try.
-go_to_has_keys() { agent-device snapshot -i 2>/dev/null | grep -q 'search.*\[focused\]'; }
-open_go_to() {
-  for _ in 1 2; do
-    agent-device press 'label="Go to"' >/dev/null 2>&1
-    wait_until 5 "the Go to field has the keys" go_to_has_keys && return 0
-  done
-  fail "a tap on Go to did not give it the keys"
-}
-
 # The Session Place the app saved for $SESSION, as "<window index> <tab url or none>".
 saved_place() {
   python3 - "$DATA/muxify-records.json" "$SESSION" <<'PY'
