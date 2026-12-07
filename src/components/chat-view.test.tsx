@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, type ComponentProps } from 'react';
 import { FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
@@ -61,7 +61,7 @@ const LEAVE = { label: 'Show Terminal', onPress: () => {} };
 
 /** The Terminal Screen's part: the notices of the Chat View in a layer of the screen's own. */
 function Chat({ onOlder = () => {}, ...props }: Omit<ChatViewProps, 'chat'> & { onOlder?: (id: string, older: ConversationEntries) => void }) {
-  const chat = useChatNotices({ conversation: props.conversation, pending: props.pending, read: props.read, onOlder, onLeave: LEAVE });
+  const chat = useChatNotices({ conversation: props.conversation, pending: props.pending, start: props.start, read: props.read, onOlder, onLeave: LEAVE });
   return (
     <NoticeLayer notices={chat.notices}>
       <ChatView {...props} chat={chat} />
@@ -69,11 +69,14 @@ function Chat({ onOlder = () => {}, ...props }: Omit<ChatViewProps, 'chat'> & { 
   );
 }
 let renderer: ReactTestRenderer;
-const mount = (state: ConversationState | null, shown = true, statusSince: number | null = systemClock.now() - 2 * 60_000) => act(async () => {
+const mount = (
+  state: ConversationState | null, shown = true, statusSince: number | null = systemClock.now() - 2 * 60_000,
+  extra: Partial<ComponentProps<typeof Chat>> = {},
+) => act(async () => {
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
-      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}}
+      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}} {...extra}
     />,
   );
 });
@@ -158,6 +161,74 @@ describe('the Chat View', () => {
     expect(byTestID('notice-wait').length).toBeGreaterThan(0);
     expect(texts()).toContain('Loading the conversation');
     expect(texts()).not.toContain('Nothing said yet');
+  });
+
+  describe("while the Agent starts", () => {
+    const approvals = (onToTerminal: () => void) => ({ answers: {} as never, onToTerminal, onSheet: () => {} });
+    const clock = systemClock as TestClock;
+    let now = 0;
+    // The Host's since is in whole seconds: each test starts on a whole second of the phone's clock.
+    const starting = (ago: number | null) => ({ agent: 'claude', since: ago === null ? null : now - ago });
+    const wait = (ms: number) => act(async () => { clock.advance(ms); });
+
+    beforeEach(() => {
+      clock.advance(1000 - (clock.now() % 1000));
+      now = clock.now() / 1000;
+    });
+
+    it('says "Starting <Agent>…" in place of the progress line, the rows and the Status row, before the feed answers', async () => {
+      await mount(null, true, null, { start: starting(0) });
+      expect(texts()).toContain('Starting Claude Code…');
+      expect(byTestID('chat-loading')).toHaveLength(0);
+      expect(texts()).not.toContain('Nothing said yet');
+      expect(byTestID('chat-show-terminal')).toHaveLength(0);
+    });
+
+    it('says it too from the head of an Agent with no conversation yet, with no Status row', async () => {
+      await mount(conversation([], { id: null, status: null, starting: true }), true, clock.now(), { start: starting(0) });
+      expect(texts()).toContain('Starting Claude Code…');
+      expect(texts()).not.toContain('No turn yet');
+    });
+
+    it('says that the start takes long 15 s after the Host\'s since, and then offers Show terminal as the way on', async () => {
+      const toTerminal = jest.fn();
+      await mount(null, true, null, { start: starting(1), approvals: approvals(toTerminal) });
+      expect(texts().join(' ')).not.toContain('taking long');
+      await wait(13_999);
+      expect(texts().join(' ')).not.toContain('taking long');
+      expect(byTestID('chat-show-terminal')).toHaveLength(0);
+
+      await wait(1);
+      expect(texts()).toContain('Claude Code is taking long to start. It can be waiting for an answer in its terminal.');
+      expect(texts()).toContain('Starting Claude Code…');
+      await press('Show terminal');
+      expect(toTerminal).toHaveBeenCalledTimes(1);
+    });
+
+    it('says it at once for a start that began more than 15 s ago by the Host\'s clock', async () => {
+      await mount(null, true, null, { start: starting(40), approvals: approvals(() => {}) });
+      expect(texts().join(' ')).toContain('taking long to start');
+      expect(byTestID('chat-show-terminal')).toHaveLength(1);
+    });
+
+    it('counts the Host\'s since in the Host\'s clock, which the head says is ahead of the phone\'s', async () => {
+      await mount(conversation([], { id: null, status: null, starting: true, clockOffset: 30_000 }), true, null, { start: starting(10) });
+      expect(texts().join(' ')).toContain('taking long to start');
+    });
+
+    it('counts from the first show when the Host gave no since', async () => {
+      await mount(null, true, null, { start: starting(null), approvals: approvals(() => {}) });
+      await wait(14_999);
+      expect(texts().join(' ')).not.toContain('taking long');
+      await wait(1);
+      expect(texts().join(' ')).toContain('taking long to start');
+    });
+
+    it('names a Codex that is ready and has no conversation as an empty chat, with no start line', async () => {
+      await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null);
+      expect(texts()).toContain('Nothing said yet');
+      expect(texts().join(' ')).not.toContain('Starting');
+    });
   });
 
   it('mounts one screenful of rows, then the rest a few at a time', async () => {

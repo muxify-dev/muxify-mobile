@@ -2,7 +2,7 @@ import benchLine from './__fixtures__/environment-bench-line.json';
 import list from './__fixtures__/environment-flat-list.json';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
-import { HostCliTooOld, parseEnvironment, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
+import { HostCliTooOld, paneAgentIn, parseEnvironment, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
 
 /** Every Topic card of a snapshot, in the order the phone draws them. */
 function topicLabels(cards: Card[]): string[] {
@@ -213,8 +213,8 @@ it('keeps optional Window seeds and tolerates new marks', () => {
     { id: '@9', index: 4, name: 'logs', active: false, mark: 'future-mark' },
   ];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([
-    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working', browserTabs: { kind: 'unknown' } },
-    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browserTabs: { kind: 'unknown' } },
+    { id: '@8', index: 2, name: 'editor', active: true, mark: 'working', browserTabs: { kind: 'unknown' }, agents: null },
+    { id: '@9', index: 4, name: 'logs', active: false, mark: null, browserTabs: { kind: 'unknown' }, agents: null },
   ]);
   input.sessions[0].windows = [];
   expect(parseEnvironment(input).sessions[0].windows).toEqual([]);
@@ -275,5 +275,80 @@ describe('the Windows a snapshot has', () => {
 
   it('cannot say when one live Session lists no Windows', () => {
     expect(windowIdsHad(snapshot([session('a', [window('@1')]), session('b', null)]))).toBeNull();
+  });
+});
+
+/** A snapshot with one Session that has one Window per `agents` value; `undefined` leaves the key out, as an older Host does. */
+function withWindows(...agents: unknown[]): unknown {
+  return snapshotWith({
+    sessions: [{
+      id: '$1', name: 'main', activity: 0, topic: null,
+      windows: agents.map((list, i) => ({
+        id: `@${i}`, index: i, name: 'w', active: i === 0, mark: null, browser_tabs: [], ...(list === undefined ? {} : { agents: list }),
+      })),
+    }],
+  });
+}
+
+const claude = { pane: '%65', kind: 'claude', phase: 'starting', conversation: null, since: 1765100000 };
+const codex = { pane: '%70', kind: 'codex', phase: 'running', conversation: null, since: null };
+
+describe('the Agents of a Window', () => {
+  it('reads each Pane\'s Agent with its phase, conversation and since', () => {
+    const snapshot = parseEnvironment(withWindows([claude, { ...claude, pane: '%66', phase: 'running', conversation: 'c-1' }], []));
+    expect(snapshot.sessions[0]?.windows?.map((window) => window.agents)).toEqual([
+      [
+        { pane: '%65', kind: 'claude', phase: 'starting', conversation: null, since: 1765100000 },
+        { pane: '%66', kind: 'claude', phase: 'running', conversation: 'c-1', since: 1765100000 },
+      ],
+      [],
+    ]);
+  });
+
+  it('reads a Window of an older Host, with no key, as one that says nothing about Agents', () => {
+    expect(parseEnvironment(withWindows(undefined)).sessions[0]?.windows?.[0]?.agents).toBeNull();
+  });
+
+  it('skips an item with a phase that a newer Host knows and this phone does not', () => {
+    expect(parseEnvironment(withWindows([{ ...claude, phase: 'dozing' }, codex])).sessions[0]?.windows?.[0]?.agents).toEqual([codex]);
+  });
+
+  it('keeps a Codex that runs with no conversation and no since', () => {
+    expect(parseEnvironment(withWindows([codex])).sessions[0]?.windows?.[0]?.agents).toEqual([codex]);
+  });
+
+  it.each([
+    ['a phase that is not text', { ...claude, phase: 7 }, 'phase'],
+    ['no Pane', { ...claude, pane: undefined }, 'pane'],
+    ['a kind that is not text', { ...claude, kind: 7 }, 'kind'],
+    ['a conversation that is not text', { ...claude, conversation: 7 }, 'conversation'],
+    ['a since that is not a number', { ...claude, since: '1765100000' }, 'since'],
+    ['a since that is missing', { ...claude, since: undefined }, 'since'],
+    ['an item that is not an object', 'claude', 'agents[0]'],
+  ])('rejects an item with %s, and names where', (_, item, where) => {
+    expect(() => parseEnvironment(withWindows([item]))).toThrow(where);
+  });
+
+  it('rejects a list that is not a list', () => {
+    expect(() => parseEnvironment(withWindows({ pane: '%1' }))).toThrow('agents: expected an array');
+  });
+});
+
+describe('what the snapshot says of a Pane', () => {
+  const parsed = (...agents: unknown[]) => parseEnvironment(withWindows(...agents));
+
+  it('names the Agent of a Pane in any Window of any Session', () => {
+    expect(paneAgentIn(parsed([], [claude]), '%65')).toMatchObject({ kind: 'agent', agent: { kind: 'claude', phase: 'starting' } });
+  });
+
+  it('says that a Pane in no list has no Agent, when the Host sends the lists', () => {
+    expect(paneAgentIn(parsed([claude], []), '%99')).toEqual({ kind: 'none' });
+    expect(paneAgentIn(parsed([]), '%99')).toEqual({ kind: 'none' });
+  });
+
+  it('says nothing for an older Host, with no snapshot, or with no Window at all', () => {
+    expect(paneAgentIn(parsed(undefined), '%65')).toEqual({ kind: 'unsaid' });
+    expect(paneAgentIn(null, '%65')).toEqual({ kind: 'unsaid' });
+    expect(paneAgentIn(parseEnvironment(snapshotWith({})), '%65')).toEqual({ kind: 'unsaid' });
   });
 });

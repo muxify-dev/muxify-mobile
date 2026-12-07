@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import type { AgentStart } from '@/chat/agent-start';
 import type { Approval } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import { CARD_GRACE_MS, type SendOff } from '@/chat/send-off';
@@ -15,14 +16,14 @@ const working = state({ status: 'working' });
 const toTerminal = jest.fn();
 let sendOff: SendOff | null;
 let renderer: ReactTestRenderer;
-function Screen({ pane = '%1', conversation }: { pane?: string; conversation: ConversationState | null }) {
-  const value = useSendOff(pane, conversation, toTerminal);
+function Screen({ pane = '%1', conversation, start = null }: { pane?: string; conversation: ConversationState | null; start?: AgentStart | null }) {
+  const value = useSendOff(pane, conversation, start, toTerminal);
   useEffect(() => { sendOff = value; });
   return null;
 }
-const show = (conversation: ConversationState | null, pane?: string) => act(() => {
-  if (renderer) renderer.update(<Screen pane={pane} conversation={conversation} />);
-  else renderer = create(<Screen pane={pane} conversation={conversation} />);
+const show = (conversation: ConversationState | null, pane?: string, start: AgentStart | null = null) => act(() => {
+  if (renderer) renderer.update(<Screen pane={pane} conversation={conversation} start={start} />);
+  else renderer = create(<Screen pane={pane} conversation={conversation} start={start} />);
 });
 const wait = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 const line = () => sendOff?.line ?? null;
@@ -93,5 +94,17 @@ it('counts the grace time again on a Pane change', () => {
 it('turns nothing off with no conversation', () => {
   show(null);
   wait(CARD_GRACE_MS);
+  expect(sendOff).toBeNull();
+});
+
+it('turns Send off while the Agent starts, with or without a conversation, and on again when it has started', () => {
+  show(null, undefined, { agent: 'claude', since: null });
+  expect(line()).toBe('Starting Claude Code…');
+  expect(sendOff?.toTerminal).toBeNull();
+
+  show(state({ status: null }), undefined, { agent: 'claude', since: null });
+  expect(line()).toBe('Starting Claude Code…');
+
+  show(state({ status: null }));
   expect(sendOff).toBeNull();
 });

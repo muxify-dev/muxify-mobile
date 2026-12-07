@@ -100,6 +100,8 @@ export interface ConversationEntries {
 export interface Head {
   agent: string | null;
   id: string | null;
+  /** The Agent has not reported yet: `agent` is its kind and `id` may still be null. */
+  starting: boolean;
   count: number;
   status: AgentStatus | null;
   /** The Host's clock, in milliseconds since the epoch, when it sent this head. */
@@ -313,6 +315,7 @@ function parseHead(value: unknown): Head {
   return {
     agent: head.agent === null ? null : string(head.agent, 'head.agent'),
     id: head.id === null ? null : string(head.id, 'head.id'),
+    starting: head.starting === undefined ? false : bool(head.starting, 'head.starting'),
     count: number(head.count, 'head.count'),
     status: oneOf(STATUSES, status),
     now: head.now == null ? null : parseTime(head.now, 'head.now'),

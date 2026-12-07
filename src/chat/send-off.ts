@@ -1,3 +1,4 @@
+import { startingLine, type AgentStart } from './agent-start';
 import type { ConversationState } from './conversation-store';
 
 /**
@@ -61,4 +62,13 @@ export function sendOffFor(place: ApprovalPlace, toTerminal: () => void): SendOf
     case 'card': return { line: 'Answer the Approval first', toTerminal: null };
     case 'terminal': return { line: 'The Approval is in the terminal · Answer in Terminal', toTerminal };
   }
+}
+
+/**
+ * Send is off while the Agent starts: it reads no input before it has
+ * reported, and a Say or paste would go to its start-up screen. The Chat View
+ * says why, so the Composer's line only says what it waits for.
+ */
+export function startingSendOff({ agent }: AgentStart): SendOff {
+  return { line: startingLine(agent), toTerminal: null };
 }

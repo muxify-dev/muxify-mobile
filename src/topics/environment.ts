@@ -67,6 +67,25 @@ export interface Tag {
   color: { light: TagColor | null; dark: TagColor | null };
 }
 
+/**
+ * Where an Agent stands in a Pane, in the desktop's words: `starting` is an
+ * Agent whose process runs there and has not reported yet (Agent Start),
+ * `running` is one that has.
+ */
+export type AgentPhase = 'starting' | 'running';
+
+/** The Agent that the Host names in one Pane of a Window. A Pane with no Agent has no item. */
+export interface PaneAgent {
+  pane: string;
+  /** The Agent's kind, the key of its name in `agentName`. */
+  kind: string;
+  phase: AgentPhase;
+  /** Null until the Agent has a conversation: a starting Agent, or a Codex that waits for its first prompt. */
+  conversation: string | null;
+  /** When the Host first saw the Agent, in seconds since 1970 on the Host's clock; null when it cannot say. */
+  since: number | null;
+}
+
 export interface SnapshotWindow {
   id: string;
   index: number;
@@ -74,6 +93,8 @@ export interface SnapshotWindow {
   active: boolean;
   mark: Mark | null;
   browserTabs: BrowserTabs;
+  /** The Window's Panes with an Agent. Null from a Host older than the key: it says nothing about Agents here. */
+  agents: PaneAgent[] | null;
 }
 
 export interface SnapshotSession {
@@ -171,7 +192,8 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
           if (typeof window.active !== 'boolean') throw new Error(`${where}.active: expected a boolean`);
           return { id: string(window.id, `${where}.id`), index: number(window.index, `${where}.index`),
             name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark),
-            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`) };
+            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`),
+            agents: window.agents === undefined ? null : parseAgents(window.agents, `${where}.agents`) };
         }),
         mark: parseMark(entry.mark),
         topic: entry.topic === null ? null : topicId(entry.topic, `${at}.topic`),
@@ -183,6 +205,47 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
       sessionId(id, `no_topic[${index}]`),
     ),
   };
+}
+
+const AGENT_PHASES: readonly AgentPhase[] = ['starting', 'running'];
+
+function parseAgents(value: unknown, at: string): PaneAgent[] {
+  return array(value, at).flatMap((item, index) => {
+    const where = `${at}[${index}]`;
+    const agent = object(item, where);
+    const phase = AGENT_PHASES.find((each) => each === string(agent.phase, `${where}.phase`));
+    // A newer Host can name a phase that this phone does not know. Its Pane then keeps the Terminal View, and the rest of
+    // the snapshot still applies.
+    if (phase === undefined) return [];
+    return [{
+      pane: string(agent.pane, `${where}.pane`),
+      kind: string(agent.kind, `${where}.kind`),
+      phase,
+      conversation: agent.conversation === null ? null : string(agent.conversation, `${where}.conversation`),
+      since: agent.since === null ? null : number(agent.since, `${where}.since`),
+    }];
+  });
+}
+
+/** What the snapshot says of one Pane's Agent. `unsaid`: the Host is older than the `agents` key. */
+export type PaneAgentAnswer = { kind: 'unsaid' } | { kind: 'none' } | { kind: 'agent'; agent: PaneAgent };
+
+/**
+ * The snapshot's answer for a Pane. A Host that sends `agents` sends it on
+ * every Window, so a Pane in no list has no Agent. Without the key on any
+ * Window, or without a snapshot, the snapshot says nothing.
+ */
+export function paneAgentIn(snapshot: EnvironmentSnapshot | null, pane: string): PaneAgentAnswer {
+  let said = false;
+  for (const session of snapshot?.sessions ?? []) {
+    for (const window of session.windows ?? []) {
+      if (window.agents === null) continue;
+      said = true;
+      const agent = window.agents.find((each) => each.pane === pane);
+      if (agent !== undefined) return { kind: 'agent', agent };
+    }
+  }
+  return said ? { kind: 'none' } : { kind: 'unsaid' };
 }
 
 function parseSidebar(value: unknown): Sidebar | null {

@@ -642,8 +642,8 @@ describe('the Sessions tab of the Host Screen', () => {
 
   it('counts the Windows from the snapshot when the Listing came from it', () => {
     const topics = listed({ sessions: [{ ...snapshotSession('$1', 'main', null), windows: [
-      { id: '@1', index: 0, name: 'zsh', active: true, mark: null, browserTabs: { kind: 'unknown' } },
-      { id: '@2', index: 1, name: 'vim', active: false, mark: null, browserTabs: { kind: 'unknown' } },
+      { id: '@1', index: 0, name: 'zsh', active: true, mark: null, browserTabs: { kind: 'unknown' }, agents: null },
+      { id: '@2', index: 1, name: 'vim', active: false, mark: null, browserTabs: { kind: 'unknown' }, agents: null },
     ] }] });
     expect(runningSessions(answered([{ name: 'main', windowCount: undefined }]), topics)).toEqual([
       { name: 'main', windowCount: 2, topicLabel: null, onHost: { id: sid('$1'), inTopic: false } },

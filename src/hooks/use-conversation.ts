@@ -65,7 +65,7 @@ function useHostServer(hostId: string | undefined): HostServer | null {
  * screen learns that an Agent runs in the Pane at all. `watch` is true only
  * while the Chat View shows the Pane (the Host holds a waiting hook for no one
  * else), and the feed watches only once it knows that an Agent runs: from its
- * head, or before it from `agentKnown`, what the Host's Topic said of the Pane.
+ * head, or before it from `agentKnown`, what the Host's snapshot said of the Pane.
  * The first subscription of any other new Pane is a plain `head`. A thread
  * screen never watches: a sub-agent's Approval comes on its Pane's feed.
  *
