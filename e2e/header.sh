@@ -113,11 +113,9 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
   fail "the Options menu never offered $1"
 }
 
-# Dismisses the alert an action ends with.
-ok() {
-  agent-device wait 'label="OK"' 8000 >/dev/null 2>&1 || fail "$1 showed no alert"
-  agent-device press 'label="OK"' >/dev/null 2>&1
-  agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1 || fail "the alert of $1 did not close"
+# Waits for the Note an action ends with. It goes by itself after 4 s.
+noted() {
+  agent-device wait "label=\"$2\"" 8000 >/dev/null 2>&1 || fail "$1 showed no Note"
 }
 
 echo "0/4  a Session with one Window, and the Pane at a prompt"
@@ -159,7 +157,7 @@ on_host "tmux send-keys -t '$SESSION:' 'echo $MARKER' Enter"
 # Copy Pane text reads the Pane from tmux, so the echo's output must be there.
 wait_until 5 "the marker in the Pane" pane_has_line "$MARKER" || fail "echo $MARKER did not run"
 option "Copy Pane text"
-ok "Copy Pane text"
+noted "Copy Pane text" "Pane text copied"
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "$MARKER" \
   || fail "the clipboard does not hold the Pane's text"
 echo "     the marker is on the clipboard"

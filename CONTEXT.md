@@ -985,9 +985,9 @@ The program follows the Topology. The app reads the Topology again when the
 active Window is renamed, when the Title Sheet opens, and after the existing
 tmux verbs that request a read. A Window with a fixed name can show the program
 of the last read. Opening Options does not start a read. A tap on the title
-opens the Title Sheet. The red line under the Header reports a failed Pane
-command. It is not a Banner and always shows. The Connection is fine, but one
-command failed.
+opens the Title Sheet. The text that tmux prints in red for a failed Pane
+command shows as an Event with a ✕, in a mono face, and it stays until the user
+closes it. The Connection is fine, but one command failed.
 _Avoid_: title bar, toolbar
 
 **Title Sheet**:
