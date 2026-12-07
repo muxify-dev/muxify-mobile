@@ -111,8 +111,17 @@ export function pushedReachableTabs(pushed: ReadonlyMap<string, BrowserTabs>, wi
 
 export function reachability(url: string): Reachability {
   const host = webHost(url);
-  if (host === null) return 'notWeb';
-  if (host.startsWith('[')) return 'hostLocal';
+  return host === null ? 'notWeb' : hostReachability(host);
+}
+
+/**
+ * The same rule for a bare host: a name or an IP address, with no scheme, as a
+ * proxy request or `webHost` gives it. An IPv6 address, with or without its
+ * brackets, is `hostLocal`.
+ */
+export function hostReachability(bareHost: string): Reachability {
+  const host = bareHost.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') || host.includes(':')) return 'hostLocal';
   if (/^[\d.]+$/.test(host)) return ipv4Reachability(host);
   if (host.endsWith('.ts.net')) return 'tailnet';
   if (!host.includes('.')) return 'hostLocal';

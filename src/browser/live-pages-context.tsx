@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Portal, PortalHost, PortalProvider } from 'react-native-teleport';
 import { WebView } from 'react-native-webview';
@@ -10,6 +10,7 @@ import type { PlaceTab } from '@/storage/records';
 import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
 import { appConnections } from '@/tmux/ssh-connection';
 
+import { webProxyPort } from './web-proxy';
 import { createLivePages, type LivePage, type LivePages } from './live-pages';
 
 const say = speakingAs(deviceLog(), 'browser');
@@ -183,17 +184,39 @@ function pageViewState(start: Where): PageViewState {
   };
 }
 
+/**
+ * The proxy of the Host that its Web Views load through, `{ id, port }`;
+ * null when the phone has none; undefined until it is known.
+ */
+function useWebProxy(hostId: string): { id: string; port: number } | null | undefined {
+  const [proxy, setProxy] = useState<{ id: string; port: number } | null | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void webProxyPort(hostId).then((port) => {
+      if (current) setProxy(port === null ? null : { id: hostId, port });
+    });
+    return () => {
+      current = false;
+    };
+  }, [hostId]);
+  return proxy;
+}
+
 /** One page's WebView, in the Web View that shows it or out of sight here. */
 function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
   const scrolled = useRef(page.start.scrollY === 0);
   const settle = useRef<Timer | null>(null);
   useEffect(() => () => systemClock.cancel(settle.current), []);
+  const proxy = useWebProxy(page.hostId);
+  // The proxy is read when the WKWebView is made, so the page waits for it.
+  if (proxy === undefined) return null;
 
   return (
     <Portal hostName={livePageHost(page.id)} style={StyleSheet.absoluteFill}>
       <WebView
         ref={(webView) => view.bind(webView)}
         source={{ uri: page.start.page }}
+        proxy={proxy ?? undefined}
         style={styles.fill}
         pullToRefreshEnabled
         onNavigationStateChange={(navigation) => {
