@@ -11,8 +11,8 @@
 #      row, and "Trying again…" with the reason while it runs: Jest proves
 #      them, in src/components/host-screen-live.test.tsx.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
-#      shows the Cover card. The Title Sheet then has at most one Try again,
-#      and no screen shows Retry.
+#      shows the Cover Blocker. The Title Sheet then has its own Blocker with
+#      exactly one Try again, and no screen shows Retry.
 #
 #   bash e2e/host-problem.sh
 
@@ -80,13 +80,13 @@ echo "2/2  Terminal Screen and Title Sheet after the link drops"
 ad press 'label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
-ad wait 'id="cover-card"' 30000 >/dev/null 2>&1 || fail "no Cover card after the link dropped"
-# absence: a Retry button that comes after the Cover card
+ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "no Cover Blocker after the link dropped"
+# Give a late Retry button time to show.
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'
 [ "$(count Retry "$(grep '\[button\]' <<<"$snap")")" = 0 ] || fail "the Terminal Screen has a Retry button"
-echo "ok: the Cover card shows, no Retry"
+echo "ok: the Cover Blocker shows, no Retry"
 
 ad press 'id="header-title"' >/dev/null 2>&1
 ad wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"

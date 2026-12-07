@@ -22,6 +22,12 @@ export type CoverAction =
   | 'go-to-host'
   | 'go-to-hosts';
 
+/** One to three buttons: a Blocker has at least the fix, and a Banner has room for three. */
+export type CoverActions =
+  | readonly [CoverAction]
+  | readonly [CoverAction, CoverAction]
+  | readonly [CoverAction, CoverAction, CoverAction];
+
 /**
  * The buttons for a Stop, in the order they show, the first one prominent.
  *
@@ -30,7 +36,7 @@ export type CoverAction =
  * the user can see the network come back, and the app cannot. Edit Host shows
  * where the Host record could be the cause.
  */
-export function actionsFor(stop: Stop): readonly CoverAction[] {
+export function actionsFor(stop: Stop): CoverActions {
   switch (stop) {
     case 'transport-lost':
       return ['reconnect', 'go-to-host'];
@@ -77,7 +83,7 @@ export interface Failure {
   stop: Stop;
   title: string;
   reason: string | null;
-  actions: readonly CoverAction[];
+  actions: CoverActions;
 }
 
 /** The Session and Host a Cover talks about. */
@@ -92,19 +98,15 @@ export interface StepMark {
   state: 'done' | 'at' | 'failed' | 'waiting';
 }
 
-/** What a Pane must not be painted under: a short wait or a failure. */
-export type Notice =
-  | { kind: 'none' }
-  | { kind: 'banner'; label: string }
-  | { kind: 'card'; failure: Failure };
-
 /**
  * What the Terminal Screen draws over the Window while Typing is not open. See
  * CONTEXT.md.
  *
  * `connection-screen` covers everything: nothing has been painted to keep.
- * `content` keeps the last content, dimmed, and takes every touch, with a
- * Banner for a wait or a card for a failure.
+ * `content` keeps the last content, dimmed, and takes every touch. It says
+ * what it waits for in `wait`, or why it stopped in `failure`; both null while
+ * a Session switch dims it and the Title Sheet says the rest. `coverNotice`
+ * turns the wait into a Wait and the failure into a Blocker.
  */
 export type Cover =
   | { kind: 'none' }
@@ -115,7 +117,7 @@ export type Cover =
       failure: Failure | null;
       actions: readonly CoverAction[];
     }
-  | { kind: 'content'; notice: Notice };
+  | { kind: 'content'; wait: string | null; failure: Failure | null };
 
 export interface CoverFacts {
   /** Why the screen could not ask for an Attach at all, or null. */
@@ -133,14 +135,14 @@ export const ATTACH_STEPS: readonly ReconnectStep[] = RECONNECT_STEPS.filter(
 );
 
 const NONE: Cover = { kind: 'none' };
-const DIMMED: Cover = { kind: 'content', notice: { kind: 'none' } };
+const DIMMED: Cover = { kind: 'content', wait: null, failure: null };
 
 /**
  * The one Cover for every combination of the facts.
  *
  * No content painted yet: the Connection Screen, with the step list and the
- * failure if there is one. Content painted: that content dimmed, with a Banner
- * while it waits and a card when it has stopped. A Session switch dims and
+ * failure if there is one. Content painted: that content dimmed, with a wait
+ * while it waits and a failure when it has stopped. A Session switch dims and
  * says nothing: the Title Sheet is over it and shows the switch.
  */
 export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
@@ -175,7 +177,7 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
       }
       const label = WAIT_LABELS[typing.for];
       return paintedOnce
-        ? { kind: 'content', notice: { kind: 'banner', label } }
+        ? { kind: 'content', wait: label, failure: null }
         : screen(title(label), marks(steps, at, false), null);
     }
     case 'stopped': {
@@ -196,7 +198,7 @@ function screen(title: string, steps: readonly StepMark[], failure: Failure | nu
 }
 
 function card(failure: Failure): Cover {
-  return { kind: 'content', notice: { kind: 'card', failure } };
+  return { kind: 'content', wait: null, failure };
 }
 
 function marks(steps: readonly ReconnectStep[], at: ReconnectStep, failed: boolean): StepMark[] {

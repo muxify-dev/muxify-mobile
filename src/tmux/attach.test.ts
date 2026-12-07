@@ -3333,6 +3333,7 @@ describe('typed keys and a Connection that breaks', () => {
     expect(kit.attach.state().input).toEqual([
       {
         kind: 'held',
+        at: kit.clock.now(),
         paneId: '%0',
         preview: 'rm -rf x⏎',
         reasons: ['risky-keys'],
@@ -3584,7 +3585,7 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
 
     expect(kit.attach.state().input).toEqual([
-      { kind: 'discarded', paneId: '%0', preview: 'abc', reason: 'server-restarted', message: false },
+      { kind: 'discarded', at: kit.clock.now(), paneId: '%0', preview: 'abc', reason: 'server-restarted', message: false },
     ]);
     expect(server.typed()).toBe('');
 

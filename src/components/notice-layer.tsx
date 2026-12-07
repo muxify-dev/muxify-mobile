@@ -131,7 +131,7 @@ function Notice({ notice, now, appearance, palette }: {
           label: action.label,
           onPress: action.onPress,
           prominent: action.prominent ?? (index === 0 ? undefined : false),
-          disabled: notice.kind === 'blocker' && notice.retrying === true,
+          disabled: action.disabled === true || (notice.kind === 'blocker' && notice.retrying === true),
           testID: action.testID,
         }))}
         onClose={notice.kind === 'event' && notice.close.by === 'x' ? notice.close.onClose : undefined}

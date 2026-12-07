@@ -5,6 +5,7 @@
  * the source's state into a candidate; `NoticeLayer` picks one with `pickNotice`.
  */
 
+import { actionLabel, type CoverAction, type Cover } from './cover';
 import type { HostReadError } from './host-read';
 import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, type HostWrite, type HostWriteWords } from './host-write';
 
@@ -24,6 +25,8 @@ export interface NoticeAction {
   onPress: () => void;
   /** Set to false for an action that is not the one the notice asks for; it is drawn quiet. */
   prominent?: boolean;
+  /** Shown and not pressable: the action exists, and cannot be done now. */
+  disabled?: boolean;
   testID?: string;
 }
 
@@ -262,4 +265,93 @@ export function hostProblemNotice({
     retrying,
     actions: [{ id: 'try-again', label: 'Try again', onPress: onRetry, testID: 'try-again' }],
   };
+}
+
+/**
+ * The Cover over painted content: a wait is a Wait, a failure is a Blocker
+ * with the actions of its Stop. A Session switch, or the Connection Screen,
+ * gives nothing: the Title Sheet or the screen itself says it.
+ */
+export function coverNotice({
+  key,
+  cover,
+  since,
+  onAction,
+}: {
+  key: string;
+  cover: Cover;
+  /** When the wait began, so a label that changes (Connecting, then Restoring) keeps one start. */
+  since: number;
+  onAction: (action: CoverAction) => void;
+}): ScreenNotice | null {
+  if (cover.kind !== 'content') return null;
+  const { wait, failure } = cover;
+  if (failure !== null) {
+    return {
+      kind: 'blocker',
+      key,
+      title: failure.title,
+      ...(failure.reason === null ? {} : { reason: failure.reason }),
+      actions: mapActions(failure.actions, (action, index): NoticeAction => ({
+        id: action,
+        label: actionLabel(action),
+        onPress: () => onAction(action),
+        prominent: index === 0 ? undefined : false,
+        testID: action,
+      })),
+    };
+  }
+  return wait === null ? null : { kind: 'wait', key, title: wait, since };
+}
+
+/** The words of a Pane's keys that did not reach it, as the screen has them. */
+export interface HeldKeysWords {
+  /** The keys as typed, set in a terminal's type. */
+  preview: string;
+  reason: string;
+  /** The Move to Composer button's label, or empty when there is none. */
+  compose: string;
+}
+
+/**
+ * Typed keys that did not reach their Pane. Held keys wait for the user's
+ * answer, so they are an Event that one of its actions closes: Discard, Move
+ * to Composer or Send. Discarded keys are news: an Event with Move to Composer
+ * where the keys can still go there, and ✕.
+ */
+export function heldKeysNotice({
+  key,
+  kind,
+  words,
+  at = 0,
+  onDiscard,
+  onCompose,
+  onSend,
+  sendDisabled,
+  onClose,
+}: {
+  key: string;
+  kind: 'held' | 'discarded';
+  words: HeldKeysWords;
+  at?: number;
+  onDiscard: () => void;
+  onCompose: () => void;
+  onSend: () => void;
+  /** The Pane cannot take keys now, as after a lost link. */
+  sendDisabled: boolean;
+  onClose: () => void;
+}): ScreenNotice {
+  const base = { kind: 'event', key, title: words.preview, code: true, reason: words.reason, at } as const;
+  const compose: NoticeAction = { id: 'compose', label: words.compose, prominent: false, onPress: onCompose, testID: 'input-compose' };
+  if (kind === 'discarded') {
+    return { ...base, close: { by: 'x', onClose, actions: words.compose === '' ? [] : [compose] } };
+  }
+  const discard: NoticeAction = { id: 'discard', label: 'Discard', prominent: false, onPress: onDiscard, testID: 'input-discard' };
+  const send: NoticeAction = { id: 'send', label: 'Send', disabled: sendDisabled, onPress: onSend, testID: 'input-send' };
+  return { ...base, close: { by: 'action', actions: words.compose === '' ? [discard, send] : [discard, compose, send] } };
+}
+
+/** The same actions in the form of a Banner's, one for one. */
+function mapActions<A>(actions: OneTo3<A>, to: (action: A, index: number) => NoticeAction): OneTo3<NoticeAction> {
+  return actions.map(to) as unknown as OneTo3<NoticeAction>;
 }

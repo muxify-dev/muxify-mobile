@@ -139,6 +139,7 @@ describe('a live Lane', () => {
     run.send(typed(text('a')), typed(named('Enter')), answered('gone'));
     expect(noticeOf(run.lane)).toEqual({
       kind: 'discarded',
+      at: 1000,
       paneId: '%1',
       preview: 'a⏎',
       reason: 'pane-gone',
@@ -632,6 +633,7 @@ describe('what the screen is told', () => {
     run.send({ kind: 'connected' }, answered(mark()));
     expect(noticeOf(run.lane)).toEqual({
       kind: 'held',
+      at: 1000,
       paneId: '%1',
       preview: 'ls↑⏎',
       reasons: ['risky-keys'],

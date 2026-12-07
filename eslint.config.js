@@ -22,8 +22,6 @@ module.exports = defineConfig([
       'src/components/banner.tsx',
       'src/components/notice-layer.tsx',
       'src/components/approval-bar.tsx',
-      // Old importers, until the Terminal Screen moves to NoticeLayer.
-      'src/app/terminal.tsx',
     ],
     rules: {
       'no-restricted-imports': [

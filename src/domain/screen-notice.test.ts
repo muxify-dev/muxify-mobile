@@ -1,8 +1,10 @@
 import { createTestClock } from '@/lib/test-clock';
 
+import { coverOf, type Cover } from './cover';
+import type { Typing } from './typing';
 import { IDLE, reached, send, type HostWrite } from './host-write';
 import {
-  hostProblemNotice, hostReadNotice, hostWriteNotice, nextChange, noticeWords, noticesOf, pickNotice, TRYING_AGAIN,
+  coverNotice, heldKeysNotice, hostProblemNotice, hostReadNotice, hostWriteNotice, nextChange, noticeWords, noticesOf, pickNotice, TRYING_AGAIN,
   type NoticeAction, type ScreenNotice,
 } from './screen-notice';
 
@@ -139,6 +141,48 @@ describe('the notice of each source', () => {
 
   it('drops the sources with nothing to say', () => {
     expect(noticesOf(null, false, wait('w', 0))).toHaveLength(1);
+  });
+});
+
+describe('the Cover', () => {
+  const place = { hostName: 'dev-box', session: 'api' };
+  const painted = (typing: Typing): Cover =>
+    coverOf({ missing: null, lookup: null, attach: { typing, step: 'attaching', paintedOnce: true }, place });
+  const notice = (cover: Cover) => coverNotice({ key: 'cover', cover, since: 9, onAction: noop });
+
+  it('is a Wait while painted content waits, from the start of the wait', () => {
+    expect(notice(painted({ kind: 'waiting', for: 'reconnecting' }))).toEqual({ kind: 'wait', key: 'cover', title: 'Reconnecting', since: 9 });
+  });
+
+  it('is a Blocker with the actions of its Stop when painted content stopped', () => {
+    const blocked = notice(painted({ kind: 'stopped', reason: { kind: 'host-unreachable', detail: 'Timed out' } }));
+    expect(blocked).toMatchObject({ kind: 'blocker', title: 'Could not reach dev-box', reason: 'Timed out' });
+    expect((blocked as Extract<ScreenNotice, { kind: 'blocker' }>).actions.map((a) => a.label)).toEqual(['Try again', 'Edit Host', 'Go to Host']);
+  });
+
+  it('says nothing for a Session switch or the Connection Screen', () => {
+    expect(notice(painted({ kind: 'waiting', for: 'switching' }))).toBeNull();
+    expect(notice(coverOf({ missing: 'no Host', lookup: null, attach: null, place }))).toBeNull();
+  });
+});
+
+describe('typed keys that did not reach their Pane', () => {
+  const of = (kind: 'held' | 'discarded', compose: string) =>
+    heldKeysNotice({ key: 'k', kind, words: { preview: 'ls\n', reason: 'Not sent', compose }, onDiscard: noop, onCompose: noop, onSend: noop, sendDisabled: true, onClose: noop });
+
+  it('is an Event that Discard, Move to Composer or Send closes, with no ✕', () => {
+    const held = of('held', 'Move to Composer') as Extract<ScreenNotice, { kind: 'event' }>;
+    expect(held.close.by).toBe('action');
+    expect(held.close.actions.map((a) => a.label)).toEqual(['Discard', 'Move to Composer', 'Send']);
+    expect(held.close.actions[2]).toMatchObject({ disabled: true });
+    expect((of('held', '') as Extract<ScreenNotice, { kind: 'event' }>).close.actions.map((a) => a.label)).toEqual(['Discard', 'Send']);
+  });
+
+  it('is an Event with ✕, and Move to Composer when the keys can go there, once they are discarded', () => {
+    const gone = of('discarded', 'Move to Composer') as Extract<ScreenNotice, { kind: 'event' }>;
+    expect(gone.close.by).toBe('x');
+    expect(gone.close.actions.map((a) => a.label)).toEqual(['Move to Composer']);
+    expect((of('discarded', '') as Extract<ScreenNotice, { kind: 'event' }>).close.actions).toEqual([]);
   });
 });
 

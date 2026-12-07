@@ -20,14 +20,9 @@ function shape(cover: Cover): string {
         (cover.failure ? `: ${cover.failure.title} [${cover.actions.join(', ')}]` : ` [${cover.actions.join(', ')}]`);
     }
     case 'content':
-      switch (cover.notice.kind) {
-        case 'none':
-          return 'dimmed';
-        case 'banner':
-          return `dimmed, Banner ${cover.notice.label}`;
-        case 'card':
-          return `dimmed, card ${cover.notice.failure.title} [${cover.notice.failure.actions.join(', ')}]`;
-      }
+      if (cover.wait !== null) return `dimmed, Wait ${cover.wait}`;
+      if (cover.failure !== null) return `dimmed, Blocker ${cover.failure.title} [${cover.failure.actions.join(', ')}]`;
+      return 'dimmed';
   }
 }
 
@@ -48,23 +43,23 @@ describe('coverOf', () => {
     ['reconnecting before the first paint', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, false, 'connecting') }, 'screen Reconnecting @connecting [go-to-host]'],
     ['a retry that failed before the first paint', { attach: attach({ kind: 'stopped', reason: reason('transport-lost') }, false, 'connecting') }, 'screen Connecting @connecting failed: Connection lost [reconnect, go-to-host]'],
     // S3, S4, S10: the link drops while working.
-    ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'dimmed, Banner Reconnecting'],
-    ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'dimmed, Banner Restoring'],
-    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'dimmed, card Could not reach dev-box [try-again, edit-host, go-to-host]'],
+    ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'dimmed, Wait Reconnecting'],
+    ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'dimmed, Wait Restoring'],
+    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'dimmed, Blocker Could not reach dev-box [try-again, edit-host, go-to-host]'],
     // S5: a first connect that fails.
     ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting @signing-in failed: dev-box did not accept the Identity [edit-host, go-to-host]'],
     // S7: the Session ends.
-    ['a Session that ended', { attach: attach({ kind: 'stopped', reason: reason('session-ended') }, true) }, 'dimmed, card api has ended [choose-session, go-to-host]'],
+    ['a Session that ended', { attach: attach({ kind: 'stopped', reason: reason('session-ended') }, true) }, 'dimmed, Blocker api has ended [choose-session, go-to-host]'],
     // S8: a Session switch: the Title Sheet says it, not a Banner.
     ['a Session switch', { attach: attach({ kind: 'waiting', for: 'switching' }, true) }, 'dimmed'],
     // S11: a changed key waits for the user.
-    ['a changed key over content', { attach: attach({ kind: 'waiting', for: 'host-key' }, true) }, 'dimmed, card dev-box presented a different host key [accept-key, go-to-host]'],
+    ['a changed key over content', { attach: attach({ kind: 'waiting', for: 'host-key' }, true) }, 'dimmed, Blocker dev-box presented a different host key [accept-key, go-to-host]'],
     ['a changed key before any paint', { attach: attach({ kind: 'waiting', for: 'host-key' }, false) }, 'screen Connecting @attaching failed: dev-box presented a different host key [accept-key, go-to-host]'],
     // S12: Disconnect.
     ['closed on purpose', { attach: attach({ kind: 'stopped', reason: null }, true) }, 'none'],
     ['cancelled by the user', { attach: attach({ kind: 'stopped', reason: reason('user-closed') }, false) }, 'none'],
-    ['tmux missing', { attach: attach({ kind: 'stopped', reason: reason('tmux-unavailable') }, true) }, 'dimmed, card tmux is not on dev-box [edit-host, go-to-host]'],
-    ['an ending nobody named', { attach: attach({ kind: 'stopped', reason: reason('unknown') }, true) }, 'dimmed, card Disconnected [try-again, go-to-host]'],
+    ['tmux missing', { attach: attach({ kind: 'stopped', reason: reason('tmux-unavailable') }, true) }, 'dimmed, Blocker tmux is not on dev-box [edit-host, go-to-host]'],
+    ['an ending nobody named', { attach: attach({ kind: 'stopped', reason: reason('unknown') }, true) }, 'dimmed, Blocker Disconnected [try-again, go-to-host]'],
   ])('is right for %s', (_, over, expected) => {
     expect(shape(coverOf(facts(over)))).toBe(expected);
   });
@@ -78,7 +73,7 @@ describe('coverOf', () => {
     ['the key changed', { kind: 'failed', step: 'checking-host-key', fingerprint: 'SHA256:x' }, null, 'screen Trying to reconnect @checking-host-key failed: dev-box presented a different host key [accept-key, go-to-host]'],
     ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect @connecting failed: Could not reach dev-box [try-again, edit-host, go-to-host]'],
     ['the Attach failing after the visit', { kind: 'found' }, attach({ kind: 'stopped', reason: reason('session-ended') }, false), 'screen Trying to reconnect @attaching failed: api has ended [choose-session, go-to-host]'],
-    ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'dimmed, Banner Reconnecting'],
+    ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'dimmed, Wait Reconnecting'],
   ])('is right on a cold start, %s', (_, lookup, current, expected) => {
     expect(shape(coverOf(facts({ lookup, attach: current })))).toBe(expected);
   });
