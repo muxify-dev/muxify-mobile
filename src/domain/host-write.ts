@@ -85,19 +85,24 @@ export interface HostWriteWords {
   mayHaveHappened: string;
 }
 
+/** What a running write does now, such as "Creating Fix login on Dev Host". */
+export function hostWriteDoing(write: Extract<HostWrite, { kind: 'running' }>, words: HostWriteWords): string {
+  const host = words.host ?? 'the Host';
+  return {
+    connecting: `Connecting to ${host}`,
+    sending: `${words.sending} on ${host}`,
+    checking: `Checking ${host}`,
+    attaching: words.attaching ?? 'Opening the Session',
+  }[write.step];
+}
+
 /** The sentence that reports a write, or null when there is nothing to report. */
 export function hostWriteLine(write: HostWrite, words: HostWriteWords, now: number): string | null {
-  const host = words.host ?? 'the Host';
   switch (write.kind) {
     case 'idle':
       return null;
     case 'running': {
-      const doing = {
-        connecting: `Connecting to ${host}`,
-        sending: `${words.sending} on ${host}`,
-        checking: `Checking ${host}`,
-        attaching: words.attaching ?? 'Opening the Session',
-      }[write.step];
+      const doing = hostWriteDoing(write, words);
       const seconds = Math.floor((now - write.since) / 1000);
       return seconds >= SHOW_ELAPSED_AFTER_S ? `${doing}… ${seconds} s` : `${doing}…`;
     }
