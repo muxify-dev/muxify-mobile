@@ -260,10 +260,10 @@ export const HELLO: ContractGroup = {
   name: 'hello',
   steps: [
     {
-      name: 'the link is live on the newest protocol, with Go to and the conversation',
+      name: 'the link is live on the newest protocol, with Go to, the conversation and Topic Windows',
       send: () => ({ state: true }),
       expect: record({
-        state: record({ kind: exactly('live'), build: text, protocol: exactly(PROTOCOLS.highest), goTo: exactly(true), conversation: exactly(true) }),
+        state: record({ kind: exactly('live'), build: text, protocol: exactly(PROTOCOLS.highest), goTo: exactly(true), conversation: exactly(true), topicWindows: exactly(true) }),
       }),
     },
     { name: '`ping` answers {}', send: () => ({ request: { ping: {} } }), expect: answers(record({})) },
