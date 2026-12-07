@@ -37,5 +37,5 @@ Preconditions:
 
 - `chat-approvals codex` needs a desktop build: `MUXIFY_E2E_MUXIFY=<desktop build>`. See `e2e/lib/codex-approvals.sh`.
 - `jest:conversation-feed` needs `MUXIFY_HOST_CLI` set to a Host CLI with the `conversation` capability.
-- `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The Debug build's LogBox warning toast covers the docked Composer, so the suite taps its × before it taps the field.
+- `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The suite taps the docked Composer, so a LogBox warning toast over it fails the suite: fix the warning, or ignore a false one in `src/app/_layout.tsx`.
 - `e2e/lib/` holds the Transcript and Approval fixtures. A change there touches every suite here.

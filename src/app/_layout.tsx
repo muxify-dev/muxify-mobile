@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
+import { LogBox } from 'react-native';
 
 import { LivePagesProvider } from '@/browser/live-pages-context';
 import { chromeHeaderColors } from '@/constants/app-theme';
@@ -11,6 +12,13 @@ import { SettingsProvider, useSettings } from '@/settings/settings-context';
 import { AttachProvider } from '@/tmux/attach-context';
 
 export const unstable_settings = { initialRouteName: 'index' };
+
+// A screen push or pop drives react-native-screens' transition values on the
+// native side. When a render moves their listeners, a native update can come
+// while none is there, and React Native warns. Nothing is lost, but in a Debug
+// build the warning's toast covers the bar at the bottom and the docked
+// Composer, and takes the taps meant for them.
+LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate` with no listeners registered.']);
 
 export default function RootLayout() {
   return (
