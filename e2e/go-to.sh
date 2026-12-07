@@ -220,11 +220,16 @@ back_to_host_screen
 open_go_to "to compare the order"
 agent-device type rank >/dev/null
 agent-device wait 'label="Session rank-z"' 8000 >/dev/null || fail "the phone did not list rank-z"
+# The XCTest snapshot gives a row's label to more than one node, so each row is
+# read once, at its top node.
 actual=$(agent-device snapshot --json | python3 -c '
 import json, sys
 rows = [n for n in json.load(sys.stdin)["data"]["nodes"] if (n.get("label") or "").startswith(("Session ", "Folder "))]
+seen = []
 for row in sorted(rows, key=lambda n: n["rect"]["y"]):
-    print(row["label"])') || fail "could not read the Go to rows"
+    if row["label"] not in seen:
+        seen.append(row["label"])
+print("\n".join(seen))') || fail "could not read the Go to rows"
 [ "$actual" = "$before" ] || fail "Go to shows $actual. The Host CLI lists $before"
 picked=$(grep '^Session ' <<<"$before" | tail -1)
 agent-device press "label=\"$picked\"" --settle >/dev/null
