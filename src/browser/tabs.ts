@@ -160,17 +160,6 @@ function webHost(url: string): string | null {
 }
 
 /**
- * Whether a link in a Pane is one the phone opens when the user taps it: an
- * http or https URL. Any host, `localhost` and private addresses too: the
- * reachability filter above is for the Mac's Browser Tabs, which the phone
- * lists only when it can load them. A tapped link is tried, and the Web View
- * says why a page did not load.
- */
-export function isWebLink(url: string): boolean {
-  return /^https?:\/\//i.test(url.trim());
-}
-
-/**
  * What reopening a Topic or Session does with the Tab its Place has, given a
  * read of the Window's Tabs. A Browser Tab the Host lists no more is closed, so
  * the Pane is where the user goes. A read that failed says nothing about the

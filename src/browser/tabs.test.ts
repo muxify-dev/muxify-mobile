@@ -1,4 +1,4 @@
-import { isWebLink, parseBrowserTabs, parsePushedTabs, pushedReachableTabs, pushedTabsByWindow, reachability, reachableTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
+import { parseBrowserTabs, parsePushedTabs, pushedReachableTabs, pushedTabsByWindow, reachability, reachableTabs, tabAddress, tabLabel, tabRestoreOf } from './tabs';
 import type { BrowserTabs } from './tabs';
 
 const TAB = { url: 'http://mac.tail1234.ts.net:3000/', title: 'Dev server', active: true };
@@ -177,17 +177,5 @@ describe('reopening a Topic with a Browser Tab on top', () => {
     const phone = { url: 'http://localhost:3000/', window: '@3' };
     expect(tabRestoreOf({ kind: 'listed', tabs: [tab(url)] }, phone)).toEqual({ kind: 'show', unread: null });
     expect(tabRestoreOf({ kind: 'failed', error: 'no Browser' }, phone)).toEqual({ kind: 'show', unread: null });
-  });
-});
-
-describe('a link that a tap opens on the phone', () => {
-  it('is any http or https URL, whatever the host', () => {
-    for (const url of ['https://github.com/a', 'http://localhost:3000/', 'HTTP://192.168.1.4/x', 'http://[::1]:80/', ' https://a.dev/ '])
-      expect(isWebLink(url)).toBe(true);
-  });
-
-  it('is not a file link, a bare path or another scheme', () => {
-    for (const url of ['file:///tmp/a.txt', '/tmp/a.txt', 'mailto:a@b.dev', 'ssh://host/', 'httpx://a.dev/', ''])
-      expect(isWebLink(url)).toBe(false);
   });
 });

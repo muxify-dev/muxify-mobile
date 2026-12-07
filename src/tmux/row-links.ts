@@ -8,12 +8,11 @@
  * text that is an http or https URL is found by its shape.
  */
 
+import { SENTENCE_END, URL_SHAPE } from '@/browser/link-rule';
+
 // An escape sequence that has no cells (a colour, a cursor move), an OSC 8
 // link mark with the URL it opens, any other OSC, or one cell of text.
 const TOKENS = /\u001b\[[0-9;:?]*[A-Za-z]|\u001b\]8;[^;\u0007\u001b]*;([^\u0007\u001b]*)(?:\u0007|\u001b\\)|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|([^\u001b])/gu;
-const URL_SHAPE = /https?:\/\/[^\s<>"'`]+/g;
-// What ends a sentence, not a URL.
-const SENTENCE_END = /[.,;:!?)\]}]+$/;
 
 /**
  * The link under a column of one row of a capture, with the rows that tmux

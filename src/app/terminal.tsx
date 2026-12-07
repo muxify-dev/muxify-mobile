@@ -64,7 +64,7 @@ import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { isWebLink } from '@/browser/tabs';
+import { linkOpen } from '@/browser/link-rule';
 import type { WindowPage } from '@/domain/window-pages';
 import {
   topicSeedParam,
@@ -584,6 +584,12 @@ export default function TerminalScreen() {
     [attach, router],
   );
 
+  /** A link that the Surface found under a tap in the Terminal View. */
+  const openTerminalLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'terminal');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+  }, [openPhoneTab]);
+
   /**
    * A tap at one cell of the active Pane, while something wants the mouse.
    *
@@ -605,8 +611,9 @@ export default function TerminalScreen() {
         return null;
       });
       if (view !== activeView() || !navigation.isFocused()) return;
-      if (link !== null && isWebLink(link)) {
-        openPhoneTab(link, window);
+      const open = link === null ? null : linkOpen(link, 'terminal');
+      if (open?.kind === 'phoneTab') {
+        openPhoneTab(open.url, window);
         return;
       }
       const wasScrolled = view.scrolledBack();
@@ -1521,7 +1528,7 @@ export default function TerminalScreen() {
                 onSelectionEdge={scrollSelection}
                 onPaste={pasteFromSurface}
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
-                onLinkTap={openPhoneTab}
+                onLinkTap={openTerminalLink}
               />
             ))}
 
