@@ -12,14 +12,19 @@
  */
 import { execFile, execFileSync, spawn, type ChildProcess } from 'child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'fs';
+import { machine, platform } from 'os';
 import { dirname, join, resolve } from 'path';
 
 import { createHostServer, type HostServer, type HostServerState, type OpenServerChannel } from '@/ssh/host-server';
 import { shellQuote } from '@/tmux/commands';
 
+/**
+ * The binary of this machine, as e2e/host_cli.py names it: muxify-darwin-arm64 on a Mac, muxify-linux-x86_64 or
+ * muxify-linux-aarch64 on Linux, where the desktop CI runs the Host Server contract before it publishes the Host CLI.
+ */
 export const MUXIFY = join(
   process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '..', '..', '..', 'muxify-shell', 'build', 'host-cli'),
-  `muxify-darwin-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
+  `muxify-${platform()}-${machine()}`,
 );
 
 /**

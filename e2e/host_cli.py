@@ -8,8 +8,10 @@ The suites test the app against a real `muxify server` from a build/host-cli fol
 older than the protocol the app's tests are written against fails suites far from the cause: a missing field in the
 contract, a missing menu item, a Chat View that never comes. That protocol is the desktop commit that
 src/ssh/__fixtures__/host-server.commit pins. So the check asks the desktop repository that holds the build whether the
-build's commit contains the pinned commit. It also asks the Mac binary for its version line, and looks for its stamp in
-the Linux binaries: a build that stopped halfway, or `make host-cli-darwin` alone, leaves binaries of two commits.
+build's commit contains the pinned commit. It also asks the binary of this machine for its version line, and looks for
+its stamp in the Linux binaries: a build that stopped halfway, or `make host-cli-darwin` alone, leaves binaries of two
+commits. On a Linux machine, such as the desktop CI job that runs the Host Server contract before it publishes the Host
+CLI, the binary of this machine is a Linux one, and the folder needs no Mac binary.
 """
 
 import pathlib
@@ -21,6 +23,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIN = ROOT/'src/ssh/__fixtures__/host-server.commit'
 
 
+def binary_name():
+    """The Host CLI asset that runs on this machine: muxify-darwin-arm64 on a Mac, muxify-linux-x86_64 or
+    muxify-linux-aarch64 on Linux, as the desktop's make host-cli names them."""
+    return f'muxify-{platform.system().lower()}-{platform.machine()}'
+
+
 def git(repo, *args):
     return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True)
 
@@ -30,7 +38,7 @@ def problem(folder, pinned, binary_version):
     binary prints, or None when it cannot run."""
     folder = pathlib.Path(folder)
     build = f'(cd {folder.parents[1]} && git pull && make host-cli)'
-    binary = folder/f'muxify-darwin-{platform.machine()}'
+    binary = folder/binary_name()
     if not binary.is_file():
         return f'no Host CLI at {binary}: build it with (cd ../muxify-shell && make host-cli), or set MUXIFY_HOST_CLI_DIR'
     try:

@@ -17,7 +17,7 @@ class HostCliTest(unittest.TestCase):
         self.old, self.pinned, self.new = (self.commit(name) for name in ('old', 'pinned', 'new'))
         self.folder = self.repo/'build/host-cli'
         self.folder.mkdir(parents=True)
-        (self.folder/f'muxify-darwin-{platform.machine()}').write_text('a binary')
+        self.binary = self.folder/host_cli.binary_name()
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
@@ -27,9 +27,15 @@ class HostCliTest(unittest.TestCase):
         self.git('commit', '-q', '--allow-empty', '-m', name)
         return self.git('rev-parse', 'HEAD')
 
+    def stamp(self, line):
+        """Writes the version file and a binary of this machine that carries the stamp, as make host-cli does. On
+        Linux, the binary of this machine is one of the Linux binaries whose stamp the check reads."""
+        (self.folder/'version').write_text(line + '\n')
+        self.binary.write_bytes(f'x{line.removeprefix("muxify ")}'.encode() + b'\0y')
+
     def build(self, commit, printed=None):
         line = f'muxify {commit[:8]} 1796000000'
-        (self.folder/'version').write_text(line + '\n')
+        self.stamp(line)
         return host_cli.problem(self.folder, self.pinned, lambda _: printed or line)
 
     def test_a_build_of_the_pinned_commit_or_a_newer_one_passes(self):
@@ -45,24 +51,32 @@ class HostCliTest(unittest.TestCase):
         self.assertIn('build it again', self.build(self.new, printed=f'muxify {self.old[:8]} 1795000000'))
 
     def test_linux_binaries_of_another_build_fail(self):
-        (self.folder/'muxify-linux-aarch64').write_bytes(f'x{self.new[:8]} 1796000000'.encode() + b'\0y')
+        # A Linux binary that is not the one of this machine, which build() writes.
+        other = next(name for name in ('muxify-linux-aarch64', 'muxify-linux-x86_64') if name != self.binary.name)
+        (self.folder/other).write_bytes(f'x{self.new[:8]} 1796000000'.encode() + b'\0y')
         self.assertIsNone(self.build(self.new))
-        (self.folder/'muxify-linux-aarch64').write_bytes(f'x{self.old[:8]} 1795000000'.encode() + b'\0y')
-        self.assertIn('muxify-linux-aarch64 is not a build of', self.build(self.new))
+        (self.folder/other).write_bytes(f'x{self.old[:8]} 1795000000'.encode() + b'\0y')
+        self.assertIn(f'{other} is not a build of', self.build(self.new))
 
     def test_a_plain_swift_build_fails(self):
-        (self.folder/'version').write_text('muxify dev 0\n')
+        self.stamp('muxify dev 0')
         found = host_cli.problem(self.folder, self.pinned, lambda _: 'muxify dev 0')
         self.assertIn('not a make host-cli build', found)
 
     def test_a_repository_without_the_pinned_commit_fails(self):
-        (self.folder/'version').write_text(f'muxify {self.new[:8]} 1796000000\n')
+        self.stamp(f'muxify {self.new[:8]} 1796000000')
         found = host_cli.problem(self.folder, 'f' * 40, lambda _: f'muxify {self.new[:8]} 1796000000')
         self.assertIn('does not have the commit ffffffff', found)
 
     def test_no_binary_fails(self):
-        (self.folder/f'muxify-darwin-{platform.machine()}').unlink()
-        self.assertIn('no Host CLI at', self.build(self.new))
+        self.stamp(f'muxify {self.new[:8]} 1796000000')
+        self.binary.unlink()
+        self.assertIn(f'no Host CLI at {self.binary}', host_cli.problem(self.folder, self.pinned, lambda _: None))
+
+    def test_the_binary_is_the_one_of_this_machine(self):
+        system, machine = platform.system().lower(), platform.machine()
+        self.assertEqual(host_cli.binary_name(), f'muxify-{system}-{machine}')
+        self.assertIn(host_cli.binary_name(), {'muxify-darwin-arm64', 'muxify-linux-x86_64', 'muxify-linux-aarch64'})
 
 
 if __name__ == '__main__':
