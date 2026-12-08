@@ -46,6 +46,13 @@ the app's tests are written against (`e2e/host_cli.py`). An older Host Server
 fails suites far from the cause: a missing menu item, a Chat View that never
 comes. After a pull of the desktop repo, build the Host CLI again.
 
+On Linux, the Jest suites of a real Host Server run the Linux binary,
+`muxify-linux-<arch>`, and need no Mac binary. The desktop CI runs
+`pnpm e2e:host-server-contract` that way on each push to its master, against
+the Host CLI of that push, before it publishes the Host CLI to phones. So a
+change of the contract here that the real server does not keep stops the
+desktop publish.
+
 The suites run in a random order, and the run prints its seed. A suite that
 fails only after another suite has an order bug, not a flake:
 `MUXIFY_E2E_SEED=<seed> ios-sim run iphone -- bash e2e/run.sh` gives the same
