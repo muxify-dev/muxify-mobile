@@ -1,4 +1,5 @@
 // e2e: seam:host-server
+// e2e proves: `src/ssh/host-server.ts` `src/ssh/host-server-channel.ts` `src/browser/read-browser-tabs.ts` `src/composer/host-upload.ts` `src/topics/host-session-paths.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/ssh/__fixtures__/host-server.commit` `e2e/lib/host-server-sandbox.ts`
 /**
  * The Host Server link, against a real `muxify server`.
  *

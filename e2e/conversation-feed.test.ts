@@ -1,4 +1,5 @@
 // e2e: seam:conversation
+// e2e proves: `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/ssh/conversation-feed.ts` `src/ssh/host-server.ts` `src/ssh/host-server-channel.ts`
 /**
  * The conversation feed, against a real `muxify server`.
  *

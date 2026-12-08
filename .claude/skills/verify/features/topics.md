@@ -3,7 +3,6 @@
 A Topic groups Sessions under a title, a Note and Tags. The user makes one with New Topic, changes it with Edit Topic, adds a Session at a folder, wakes a Dormant Topic with Reopen or Start Fresh, and acts on Topic cards from the Card menu. Unread on visit clears the Unread marks of a Topic the user opens.
 
 Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit` `request-resend`
-Guards: `src/topics/*` `src/app/new-topic.tsx` `src/app/topic-*.tsx` `src/components/tag-choice.tsx` `src/components/topic-marks.tsx` `src/hooks/use-config-tags.ts` `src/ssh/topic-feed.ts`
 
 ## Sub-features
 

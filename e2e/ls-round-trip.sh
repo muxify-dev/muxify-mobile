@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:open-session
+# e2e proves: `src/app/index.tsx` `src/app/hosts/*` `src/app/terminal.tsx` `src/components/connection-screen.tsx` `src/lib/terminal-input.ts` `src/tmux/input-lane.ts` `src/tmux/input-outbox.ts` `e2e/run.sh` `e2e/sandbox.sh` `e2e/wait.sh` `e2e/seed-dev-host.sh` `e2e/lib/app-identity.sh`
 #
 # The user opens a Host and Session 0, types `ls` and Enter, goes back and
 # opens the Session again (tickets 03, 04 and 05):

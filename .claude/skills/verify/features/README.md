@@ -1,11 +1,19 @@
 # Muxify Mobile verification map
 
-This folder maps each user feature of Muxify Mobile to the e2e suites that prove it and to the source files that those suites guard. Use it to go from changed files to the suites to run. `../scripts/pick-suites.py` reads it for you.
+This folder maps each user feature of Muxify Mobile to the e2e suites that prove it. It groups the suites by feature. It does not pick them: each suite names the files that it proves in its own header, and `../scripts/pick-suites.py` reads those lines.
 
-Suites: `harness`
-Guards: `e2e/run.sh` `e2e/sandbox.sh` `e2e/wait.sh` `e2e/lib/*` `e2e/check-sleeps.sh` `e2e/seed-dev-host.sh`
+## Which suites to run
 
-The two lines above are for the harness itself. A change to `e2e/sandbox.sh` or `e2e/wait.sh` touches every suite: run two short suites of different features. The full run on `master` (`scripts/full-run.sh`) runs the rest. A change to `e2e/lib/` touches the Chat View suites.
+`../scripts/pick-suites.py` picks the suites whose `e2e proves:` line matches a changed file, the suites that a changed e2e file belongs to, and the smoke suite `ls-round-trip`. The smoke suite runs with every change: it opens Home, a Host Screen and the Terminal Screen, types, and goes back. It also proves the harness files `e2e/run.sh`, `e2e/sandbox.sh` and `e2e/wait.sh`. The full run on `master` (`scripts/full-run.sh`) runs every suite, so it finds a bug between two features.
+
+A suite names what it proves in its header, next to `# e2e device: ipad`:
+
+```
+# e2e: gesture:key-row
+# e2e proves: `src/components/key-row.tsx` `src/lib/modifier-keys.ts` `modules/key-commands/*`
+```
+
+A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value is an fnmatch glob from the repo root, and `*` also matches `/`. List the files whose behaviour the suite asserts, not every file on its screen. Add a new file to the `e2e proves:` line of the suite that asserts its behaviour. A file that no suite proves goes to stderr of `pick-suites.py`, and only the smoke suite runs for it.
 
 ## Baseline preconditions
 
@@ -30,7 +38,7 @@ The two lines above are for the harness itself. A change to `e2e/sandbox.sh` or 
 
 ## Feature entry contract
 
-Each feature file starts with an H1, one paragraph, a `Suites:` line and a `Guards:` line. `Suites:` names suites of `bash e2e/run.sh --list`. `Guards:` lists fnmatch globs from the repo root; `*` also matches `/`. A file can match more than one feature. Then come exactly four H2s in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with the e2e harness`, `Gotchas`. Run `../scripts/pick-suites.py --check` after you add or rename a suite: it fails when a suite is in no feature file.
+Each feature file starts with an H1, one paragraph and a `Suites:` line. `Suites:` names suites of `bash e2e/run.sh --list`. Then come exactly four H2s in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with the e2e harness`, `Gotchas`. Run `../scripts/pick-suites.py --check` after you add or rename a suite: it fails when a suite is in no feature file, when a suite has no `e2e proves:` line, and when a glob of that line matches no tracked file.
 
 ## Features
 

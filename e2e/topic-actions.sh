@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
+# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts`
 #
 # Runs the long-press menu, the trailing swipe, the Move, the Unbench, the
 # Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen

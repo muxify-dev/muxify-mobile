@@ -3,7 +3,6 @@
 The Terminal Screen shows one Pane in the Surface over an Attach to tmux. The Header shows the Session and the program. Its Title Sheet lists Windows, Topics and Sessions, and Options. The user types into the Pane, selects and copies text, splits a Window, and opens a Pane from a link.
 
 Suites: `ls-round-trip` `header` `pickers` `selection` `open-links` `split-focus` `regressions` `direct-terminal` `jest:control-mode`
-Guards: `src/app/terminal.tsx` `src/tmux/*` `src/components/terminal-header.tsx` `src/components/title-sheet.tsx` `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/components/sheet-*` `src/components/header-band.tsx` `src/components/trackpad-scroll.tsx` `src/hooks/use-pane-view.ts` `src/hooks/use-title-sheet.ts` `src/hooks/use-tmux-writes.ts` `src/hooks/use-route-session.ts` `src/domain/title-*.ts` `src/lib/options-table.ts` `src/lib/terminal-*.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `src/navigation/use-push-ended.ts` `modules/trackpad-scroll/*` `patches/*`
 
 ## Sub-features
 

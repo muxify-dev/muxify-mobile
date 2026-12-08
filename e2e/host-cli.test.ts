@@ -1,4 +1,5 @@
 // e2e: seam:host-server
+// e2e proves: `src/topics/host-cli-install.ts` `src/topics/muxify-path.ts` `src/ssh/host-server.ts` `src/ssh/host-server-channel.ts` `src/ssh/__fixtures__/host-server.commit` `e2e/lib/host-server-sandbox.ts` `e2e/host_cli.py`
 /**
  * The phone's Host CLI install and its Host Server, on throwaway OrbStack
  * machines.

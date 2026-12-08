@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: focus:composer
+# e2e proves: `src/keyboard/key-commands.tsx` `src/keyboard/keyboard-shortcuts.ts` `src/composer/native-input.tsx` `src/lib/chat-view-option.ts` `src/chat/chat-view-choice.ts` `modules/key-commands/*` `modules/composer-input/*` `e2e/chat-view-keys/*` `e2e/lib/xcui.sh`
 #
 # From a hardware keyboard: ⇧⌘C switches the Chat View and the Terminal View,
 # a printable key in the Chat View types into its docked Composer, and there ↩

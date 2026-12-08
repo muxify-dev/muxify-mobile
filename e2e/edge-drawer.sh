@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:grip
+# e2e proves: `src/components/edge-drawer.tsx` `src/components/edge-grip.tsx` `src/components/grip-fan.tsx` `src/components/grip-glass.tsx` `src/hooks/use-edge-drawer-rows.ts` `src/domain/destinations.ts` `src/navigation/grip.ts` `src/lib/grip-actions.ts` `src/app/grip-actions.tsx` `src/lib/inertia.ts`
 #
 # The Grip, its Fan and the Edge Drawer, on the Terminal Screen and the Web View.
 #

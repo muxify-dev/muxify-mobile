@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:tmux-control
+# e2e proves: `src/app/terminal.tsx` `src/components/terminal-header.tsx` `src/components/title-sheet.tsx` `src/components/options-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/hooks/use-terminal-actions.ts` `src/tmux/attach.ts` `src/tmux/topology.ts` `src/tmux/client-sizing.ts`
 #
 # The Terminal Screen's Header: the title, the Title Sheet and the ⋯ Options.
 #

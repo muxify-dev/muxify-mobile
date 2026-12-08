@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
+# e2e proves: `src/components/sub-agents-sheet.tsx` `src/app/chat-thread.tsx` `src/navigation/chat-thread-route.ts` `src/components/chat-view.tsx`
 #
 # The Status row's count of sub-agents that work, and the sheet that lists them,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).

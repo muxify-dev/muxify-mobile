@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:ios-keyboard
+# e2e proves: `src/components/key-row.tsx` `src/hooks/use-keyboard.ts` `src/domain/keyboard.ts` `src/domain/typing.ts` `modules/keyboard-snapshot/*`
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"

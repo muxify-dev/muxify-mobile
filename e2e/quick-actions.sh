@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:grip
+# e2e proves: `src/components/grip-quick-grid.tsx` `src/components/quick-action-key.tsx` `src/app/quick-actions.tsx` `src/lib/quick-actions.ts` `src/keyboard/run-quick-action.ts` `src/navigation/grip.ts`
 #
 # The Quick actions grid of the Grip, on the Terminal Screen.
 #

@@ -3,7 +3,6 @@
 On the Terminal Screen, the user moves between Panes with a Pane Swipe and sees the Layout Map, and goes back with the Back Swipe from the left edge. The Grip opens its Fan, the Edge Drawer of Destinations and the Quick actions grid, also on the Web View.
 
 Suites: `pane-swipes` `back-swipe` `edge-drawer` `quick-actions`
-Guards: `src/components/edge-*.tsx` `src/components/grip-*.tsx` `src/components/layout-map.tsx` `src/components/quick-action-key.tsx` `src/components/tab-swipe.tsx` `src/app/grip-actions.tsx` `src/app/quick-actions.tsx` `src/hooks/use-edge-drawer-rows.ts` `src/hooks/use-pane-swipe.ts` `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/navigation/grip.ts` `src/lib/grip-actions.ts` `src/lib/quick-actions.ts` `src/lib/inertia.ts` `src/lib/pan-axis.ts` `src/lib/tab-swipe.ts` `src/lib/arrow-stick.ts` `src/tmux/pane-swipe*.ts` `src/domain/destinations.ts` `modules/tab-swipe/*`
 
 ## Sub-features
 

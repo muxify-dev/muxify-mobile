@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:chat-adapter
+# e2e proves: `src/chat/adapter-notice.ts` `src/chat/send-off.ts` `src/chat/pending.ts` `src/hooks/use-send-off.ts` `src/hooks/use-pending-messages.ts` `src/composer/host-say.ts` `src/components/chat-view.tsx`
 #
 # An Agent that brings its own Chat Adapter, against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #

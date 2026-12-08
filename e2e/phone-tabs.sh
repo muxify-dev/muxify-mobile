@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:browser-tabs
+# e2e proves: `src/domain/window-pages.ts` `src/hooks/use-open-pages.ts` `src/browser/tabs.ts` `src/storage/device-store.ts`
 #
 # The Title Sheet lists the pages open on the phone first, then the Mac's other
 # Browser Tabs, and the phone keeps its Phone Tabs after an app restart

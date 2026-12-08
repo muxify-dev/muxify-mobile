@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
+# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it

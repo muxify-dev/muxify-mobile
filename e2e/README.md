@@ -109,6 +109,7 @@ row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
   no entry, an entry over its limit, and a count that differs from the budget.
   The suites that came before the catalogue are in the budget's `backlog`, and
   it only goes down.
+- **Name the files the suite proves.** A header line `# e2e proves: `src/a.ts` `src/b/*`` (`// e2e proves:` in a `.ts`), next to `# e2e device: ipad`, lists fnmatch globs from the repo root; `*` also matches `/`. List the files whose behaviour the suite asserts, not every file on its screen. `pick-suites.py` picks a suite for a changed file from this line, and `pick-suites.py --check` (CI) fails a suite with no line or a glob that matches no tracked file. See `.claude/skills/verify/features/README.md`.
 - **Wait for what you assert, never for a fixed time.** Use
   `agent-device wait <selector>` or `wait_until` from `e2e/wait.sh`. A
   fixed `sleep` (or `wait <ms>` in an `.ad`) is only for proving that something

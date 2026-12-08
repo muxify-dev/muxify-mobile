@@ -1,4 +1,5 @@
 // e2e: seam:host-server-contract
+// e2e proves: `src/ssh/host-server.ts` `src/ssh/host-server-channel.ts` `src/test-support/host-server-contract.ts` `src/test-support/fake-host-server.ts` `src/test-support/protocol-frames.ts` `src/ssh/__fixtures__/host-server/*` `e2e/lib/host-server-sandbox.ts`
 /**
  * The contract of the fake Host Server, against a real `muxify server`.
  *

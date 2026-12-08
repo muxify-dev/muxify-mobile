@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:web-proxy
+# e2e proves: `src/browser/web-proxy.ts` `src/browser/host-routes.ts` `src/browser/link-rule.ts` `modules/web-proxy/*`
 #
 # A link at a Host-only address, such as `http://localhost:5173/`, loads from the
 # Host: the Web View's request goes through the app's SOCKS proxy and down an

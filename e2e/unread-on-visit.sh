@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:unread
+# e2e proves: `src/topics/unread-on-visit.ts` `src/topics/visit.ts` `src/components/topic-marks.tsx`
 #
 # Unread on visit, against a sandboxed Muxify on this Mac, the dev Host (see
 # e2e/sandbox.sh). Two Topics, Ship and Dock, each have a Session with a done

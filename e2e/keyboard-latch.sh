@@ -1,6 +1,7 @@
 #!/bin/bash
 # e2e: seam:ios-keyboard
 # e2e device: ipad
+# e2e proves: `src/components/key-row.tsx` `src/hooks/use-keyboard.ts` `src/domain/keyboard.ts` `modules/keyboard-snapshot/*`
 #
 # The Key Row follows one keyboard snapshot (ADR 0043). It runs on the iPad
 # simulator: the iPhone shows no bar for a physical keyboard, and the cause of

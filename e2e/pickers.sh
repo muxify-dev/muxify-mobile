@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:tmux-control
+# e2e proves: `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/lib/options-table.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts`
 #
 # The Panes picker and the Zoom (ticket 09, redrawn for the Header).
 #

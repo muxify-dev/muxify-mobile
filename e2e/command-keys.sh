@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:ios-keyboard
+# e2e proves: `src/keyboard/key-commands.tsx` `src/keyboard/keyboard-shortcuts.ts` `src/app/keyboard-shortcuts.tsx` `modules/key-commands/*` `e2e/command-keys/*` `e2e/lib/xcui.sh`
 #
 # A ⌘ chord from a hardware keyboard: a Keyboard Shortcut runs, and any
 # other chord reaches ghostty.

@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: drawing:surface
+# e2e proves: `src/app/terminal.tsx` `src/components/header-band.tsx` `src/lib/terminal-clearance.ts` `src/lib/content-margins.ts` `src/tmux/client-sizing.ts` `src/tmux/resize-scheduler.ts` `modules/content-margins/*` `patches/*`
 #
 # Regressions (everything fixed so far that a change could quietly undo).
 #
