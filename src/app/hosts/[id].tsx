@@ -75,6 +75,7 @@ import { usePushEnded } from '@/navigation/use-push-ended';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
+import { systemClock } from '@/lib/clock';
 import { toggled } from '@/lib/toggled';
 import { useSettings } from '@/settings/settings-context';
 import type { PlaceTab } from '@/storage/records';
@@ -225,8 +226,6 @@ export default function HostScreen() {
     onSettle: askClose('settle'),
     onForget: askClose('forget'),
     onToggle: toggleOpened,
-    onRetry: retryHost,
-    retrying,
   };
 
   // While a card moves, a tap does not leave the screen, and no row has a menu or a swipe.
@@ -234,7 +233,6 @@ export default function HostScreen() {
     onOpenSession: () => {},
     onOpenTopic: () => {},
     onToggle: toggleOpened,
-    onRetry: actions.onRetry,
   };
 
   const moveRole = (row: HostScreenRow): MoveRole => {
@@ -319,12 +317,13 @@ export default function HostScreen() {
   );
 
   const tabNotices = hostScreenNotices({ ...input, opened });
-  const refusal = tabNotices.find((notice) => notice.kind === 'refused' && !notice.blocks);
-  const refusalEvent = useFailureEvent(refusal?.kind === 'refused' ? refusal.message : null);
+  // The one failure of the tab that the user can close: a refusal over rows that still work, or a list not updated.
+  const refusal = tabNotices.find((notice) => (notice.kind === 'refused' && !notice.blocks) || notice.kind === 'not-updated');
+  const refusalEvent = useFailureEvent(refusal?.kind === 'refused' || refusal?.kind === 'not-updated' ? refusal.message : null);
   const goToNotices = useGoToNotices(go, { hostProblemShown: true });
   const notices: ScreenNotice[] = noticesOf(
     ...tabNotices.map((notice) => notice === refusal && refusalEvent.closed ? null : hostScreenNotice(notice, {
-      retrying, onRetry: retryHost, closing: { at: refusalEvent.at, onClose: refusalEvent.close },
+      retrying, onRetry: retryHost, closing: { at: refusalEvent.at, onClose: refusalEvent.close }, now: systemClock.now(),
     })),
     !answered && { kind: 'wait', key: 'host-first-read', title: `Reading ${host?.displayName ?? 'the Host'}…` },
     goToNotices.write,

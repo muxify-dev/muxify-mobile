@@ -200,12 +200,13 @@ swipe action. Only a drag from the left edge goes back.
 The row of the Session that the Attach is on shows the phase of the Attach,
 and a swipe on it offers Disconnect.
 
-Each tab starts with the status section, which has no title. It shows what
-happens now to the Host or to the list on show, and it goes when that ends:
-the Host Problem, "Updating…" and "Not updated" of the Listing, the install or
-update of the Host CLI or its failure, and a failed read of the Topics above
-their last cards. No other section shows a status row: Pinned shows only the
-Pinned cards, and the status section comes before it. A row that stands in
+What happens now to the Host or to the list on show is a Screen Notice at the
+top, and it goes when that ends: the Host Problem, "Updating…" and "Not
+updated" of the Listing, the install or update of the Host CLI or its failure,
+and a failed read of the Topics over their last cards. Each tab starts with
+the status section, which has no title, for a line that does not go away. No
+other section shows a status row: Pinned shows only the Pinned cards, and the
+status section comes before it. A row that stands in
 for a list that has nothing to show yet, as "Checking Topics…", stays where
 the list will be. The line that says why a Host shows only Sessions stays
 above the Sessions, because it does not go away. The phase of the Attach stays
@@ -288,10 +289,12 @@ still runs. The doubt begins when the app goes to the background, when the
 subscription ends, when the Host Server stops being live, or when the
 Connection closes. A push from a subscription that ran before the background
 does not end the doubt: only the first item of a new subscription does. The
-Host Screen says "Updating…" in its status section only when the phone has not known
-the list for 30 s and has asked again for at least 1 s, so a short absence or
-a quick answer shows nothing. When the update fails with the list still on
-screen, that line becomes "Not updated · <age>" with Retry. The age is from
+Host Screen says "Updating…" as a Wait only when the phone has not known the
+list for 30 s and has asked again for at least 1 s; the Wait then shows after
+its own 0.5 s, so a short absence or a quick answer shows nothing. When the
+update fails with the list still on screen, an Event says "Not updated ·
+<age>" with the reason, Try again and ✕: the old list still works, so it is
+not a Blocker. The age is from
 the last moment the phone knew the list, not from the last push: a Host where
 nothing changed for hours sends no push. A tap on a Topic that the newest Listing no
 longer has says that the Topic was closed. A refusal with no Listing drops the

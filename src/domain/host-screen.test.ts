@@ -59,7 +59,6 @@ const installDone = (kind: HostCliOutcome, text: string): HostCliState => ({
 
 const topicsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'topics', title: 'Board', rows });
 const sessionsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'sessions', title: null, rows });
-const statusSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'status', title: null, rows });
 
 // What the Board tab shows before the Host has answered about Topics: nothing under the Wait.
 const CHECKING_TOPICS: HostScreenNotice = { kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' };
@@ -765,29 +764,31 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
   });
 });
 
-describe('the freshness row of the Host Screen', () => {
+describe('the freshness notice of the Host Screen', () => {
   const kept = got(snapshot({ sessions: [snapshotSession('$1', 'work', 't1')], unpinned: benchLine({ above: [topicCard('t1')] }) }));
   const keptWithPinned = got(snapshot({
     sessions: [snapshotSession('$1', 'work', 't1')],
     pinned: [topicCard('p')],
     unpinned: benchLine({ above: [topicCard('t1')] }),
   }));
-  const screen = (tab: 'board' | 'sessions', topics: HostTopics, freshness: Freshness, listing: Listing = answered([running('work')])) =>
-    hostScreen({ tab, listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness });
+  const input = (tab: 'board' | 'sessions', topics: HostTopics, freshness: Freshness, listing: Listing = answered([running('work')])) =>
+    ({ tab, listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness }) as const;
+  const screen = (...args: Parameters<typeof input>) => hostScreen(input(...args));
+  const notices = (...args: Parameters<typeof input>) => hostScreenNotices(input(...args));
   const ids = (sections: HostScreenSection[]) => sections.map((shown) => shown.id);
 
-  it.each(['board', 'sessions'] as const)('says "Updating…" in the status section above the old list on the %s tab, and keeps its rows', (tab) => {
-    const [status, ...lists] = screen(tab, { kind: 'loading', last: kept }, { kind: 'updating' });
+  it.each(['board', 'sessions'] as const)('says "Updating…" as a Wait over the old list on the %s tab, and keeps its rows', (tab) => {
+    const args = [tab, { kind: 'loading', last: kept }, { kind: 'updating' }] as const;
 
-    expect(status).toEqual(statusSection({ kind: 'checking', text: 'Updating…' }));
-    expect(lists.flatMap((shown) => shown.rows).map((row) => row.kind)).toEqual(tab === 'board' ? ['topic'] : ['session']);
+    expect(notices(...args)).toEqual([{ kind: 'wait', key: 'host-updating', text: 'Updating…' }]);
+    expect(screen(...args).flatMap((shown) => shown.rows).map((row) => row.kind)).toEqual(tab === 'board' ? ['topic'] : ['session']);
   });
 
-  it('keeps "Updating…" out of Pinned, which holds the pinned cards only', () => {
+  it('draws no status section for "Updating…", so Pinned stays the first list', () => {
     const shown = screen('board', { kind: 'loading', last: keptWithPinned }, { kind: 'updating' });
 
-    expect(ids(shown)).toEqual(['status', 'pinned', 'unbenched']);
-    expect(shown[1]).toEqual(section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })));
+    expect(ids(shown)).toEqual(['pinned', 'unbenched']);
+    expect(shown[0]).toEqual(section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })));
   });
 
   it('says nothing while a recent list waits quietly', () => {
@@ -800,12 +801,12 @@ describe('the freshness row of the Host Screen', () => {
   it.each([
     { name: 'with no pinned Topics', last: kept, lists: ['unbenched'] },
     { name: 'with pinned Topics', last: keptWithPinned, lists: ['pinned', 'unbenched'] },
-  ])('says how old a list it could not update is in the status section, in place of the refusal row, $name', ({ last, lists }) => {
+  ])('says how old a list it could not update is in a notice, in place of the refusal, and keeps the list, $name', ({ last, lists }) => {
     const failed: HostTopics = { kind: 'failed', error: 'no route', last };
-    const shown = screen('board', failed, { kind: 'not-updated', at: 5, error: 'no route' }, refused('no route'));
+    const args = ['board', failed, { kind: 'not-updated', at: 5, error: 'no route' }, refused('no route')] as const;
 
-    expect(ids(shown)).toEqual(['status', ...lists]);
-    expect(shown[0]).toEqual(statusSection({ kind: 'not-updated', at: 5, message: 'no route' }));
+    expect(ids(screen(...args))).toEqual(lists);
+    expect(notices(...args)).toEqual([{ kind: 'not-updated', key: 'host-not-updated', at: 5, message: 'no route' }]);
   });
 });
 
@@ -842,9 +843,8 @@ describe('the Host Problem on the Host Screen', () => {
     const input = { tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: { kind: 'updating' } } as const;
     const sections = hostScreen(input);
 
-    expect(sections.map((shown) => shown.id)).toEqual(['status', ...lists]);
-    expect(sections[0]).toEqual(statusSection({ kind: 'checking', text: 'Updating…' }));
-    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
+    expect(sections.map((shown) => shown.id)).toEqual(lists);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }, { kind: 'wait', key: 'host-updating', text: 'Updating…' }]);
   });
 
   it('drops the cached Topics from the Title Sheet too', () => {
@@ -865,7 +865,8 @@ describe('the Host Problem on the Host Screen', () => {
 describe('the Host Screen notice, as a candidate', () => {
   const noop = () => {};
   const closing = { at: 30, onClose: noop };
-  const of = (notice: HostScreenNotice) => hostScreenNotice(notice, { retrying: true, onRetry: noop, closing });
+  const now = 2 * 3_600_000 + 5;
+  const of = (notice: HostScreenNotice) => hostScreenNotice(notice, { retrying: true, onRetry: noop, closing, now });
 
   it('waits as a Wait under the key of its source', () => {
     expect(of({ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' });
@@ -881,5 +882,10 @@ describe('the Host Screen notice, as a candidate', () => {
   it('is an Event with Try again and ✕ for a refusal where the rows still work, so they stay usable', () => {
     expect(of({ kind: 'refused', key: 'host-refused-topics', message: 'exit 1', blocks: false }))
       .toMatchObject({ kind: 'event', title: 'exit 1', at: 30, close: { by: 'x', actions: [{ label: 'Try again', disabled: true }] } });
+  });
+
+  it('is an Event that says how old the list is for a list not updated, because the old list still works', () => {
+    expect(of({ kind: 'not-updated', key: 'host-not-updated', at: 5, message: 'no route' }))
+      .toMatchObject({ kind: 'event', title: 'Not updated · 2 hr ago', reason: 'no route', at: 30, close: { by: 'x', actions: [{ label: 'Try again' }] } });
   });
 });

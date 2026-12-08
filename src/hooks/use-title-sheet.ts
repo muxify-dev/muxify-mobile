@@ -416,6 +416,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     retrying: listing.phase === 'reading',
     onRetry: () => void readHost(),
     closing: { at: refusalEvent.at, onClose: refusalEvent.close },
+    now: systemClock.now(),
   })));
 
   const sheet: TitleSheetProps = {
@@ -433,7 +434,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       onAction: actOnSession,
     },
     topics: topicsOn ? {
-      sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic, onRetry: () => void readHost(),
+      sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic,
       isBusy: (id) => hostEntry.busyCard === id,
     } : undefined,
     onPick: pickTitleRow,

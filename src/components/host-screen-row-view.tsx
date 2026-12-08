@@ -17,14 +17,12 @@ import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import type { AttachPhase } from '@/tmux/attach';
 import { phaseLabel } from '@/tmux/attach-labels';
-import { timeAgo } from '@/lib/relative-time';
 import { cardKey } from '@/topics/board-card';
 import { BENCH_LINE_ICON, BENCH_LINE_LABEL, type BenchLineOffer } from '@/topics/bench-line';
 import { cardMenu, type CardMenuEntry, type CardMenuItem } from '@/topics/card-menu';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
-import { systemClock } from '@/lib/clock';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
@@ -63,9 +61,6 @@ export interface RowActions {
    */
   onSessionAction?: (session: NamedSession, action: SessionAction) => void;
   onToggle: (row: OpenableRow) => void;
-  onRetry: () => void;
-  /** True from the tap on Try again or Retry until its result: the row says so, and the button is off. */
-  retrying?: boolean;
 }
 
 /**
@@ -138,44 +133,6 @@ export function HostScreenRowView({
           onAction={actions.onSessionAction}
         />
       );
-    case 'checking':
-      return (
-        <HStack spacing={10} modifiers={[frame({ maxWidth: 3000 })]}>
-          <ProgressView />
-          <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>
-            {row.text}
-          </Text>
-          <Spacer />
-        </HStack>
-      );
-    case 'not-updated': {
-      // Read at each draw, so the age is as old as the list when the screen next changes.
-      const age = timeAgo(new Date(row.at), new Date(systemClock.now()));
-      return (
-        <VStack
-          spacing={4}
-          alignment="leading"
-          modifiers={[frame({ maxWidth: 3000, alignment: 'leading' })]}>
-          <HStack spacing={8}>
-            <Image systemName="clock.badge.exclamationmark" size={15} color={palette.secondaryLabel} />
-            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>
-              {`Not updated · ${age}`}
-            </Text>
-            <Spacer />
-            {actions.retrying ? <ProgressView /> : null}
-            <Button
-              label="Retry"
-              onPress={actions.onRetry}
-              modifiers={[
-                buttonStyle('plain'), font({ size: 15 }), disabled(actions.retrying === true),
-                accessibilityLabel(actions.retrying ? `Retry, in progress: not updated, ${age}` : `Retry: not updated, ${age}`),
-              ]}
-            />
-          </HStack>
-          <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{row.message}</Text>
-        </VStack>
-      );
-    }
     case 'note':
       return (
         <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>

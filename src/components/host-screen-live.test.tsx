@@ -594,7 +594,8 @@ describe('a Host Screen after a return from the background', () => {
     expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
   });
 
-  it('says "Updating…" from 1 s after a return from 2 min away until the first push of the new subscription', async () => {
+  // The Freshness waits 1 s for a quick answer, then the Wait Banner waits its own 0.5 s (ADR 0060, D7).
+  it('says "Updating…" from 1.5 s after a return from 2 min away until the first push of the new subscription', async () => {
     const server = connect(LIVE);
     await mount();
     // An hour with no change on the Mac: the list stays the Host's.
@@ -603,10 +604,13 @@ describe('a Host Screen after a return from the background', () => {
     expect(updating()).toBe(false);
 
     await away(120_000);
-    await wait(999);
+    await wait(1_000);
+    expect(updating()).toBe(false);
+    await wait(499);
     expect(updating()).toBe(false);
     await wait(1);
     expect(updating()).toBe(true);
+    expect(noticeLabels(renderer)).toEqual([]);
 
     // A push the old subscription held over the background proves nothing.
     await server.pushOn(0, snapshotItem('Ship', 'Old'));
@@ -617,6 +621,8 @@ describe('a Host Screen after a return from the background', () => {
     expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
 
     await server.push(snapshotItem('Docs'));
+    // The Banner slides out in 200 ms.
+    await wait(250);
     expect(updating()).toBe(false);
     expect(topics()).toEqual(['Topic Docs']);
   });
@@ -634,7 +640,10 @@ describe('a Host Screen after a return from the background', () => {
 
     expect(texts()).toContain('Not updated · 2 hr ago');
     expect(topics()).toEqual(['Topic Ship']);
-    expect(labels()).toContain('Retry: not updated, 2 hr ago');
+    // An Event, not a Blocker: the old list still works, and the user can close it.
+    expect(renderer.root.findAllByProps({ testID: 'notice-dimmed' })).toEqual([]);
+    expect(noticeButton(renderer, 'Try again')).toBeDefined();
+    expect(noticeLabels(renderer)).toContain('Close');
   });
 });
 

@@ -97,7 +97,6 @@ export interface SheetTopics {
   onOpenTopic: (row: TopicRow) => void;
   /** The Topics' wait and refusal, which the layer shows while the Topics tab is open. */
   notices: readonly ScreenNotice[];
-  onRetry: () => void;
   /** Whether a Topic card, by its `cardKey`, opens now. */
   isBusy?: (id: string) => boolean;
 }
@@ -188,7 +187,6 @@ export function TitleSheet({
                             <HostScreenRowView row={row} palette={topics.palette} actions={{
                               isBusy: topics.isBusy,
                               onOpenTopic: topics.onOpenTopic,
-                              onRetry: topics.onRetry,
                               onOpenSession: () => {},
                               onToggle: () => {},
                             }} />
