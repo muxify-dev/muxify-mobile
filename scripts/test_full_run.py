@@ -40,6 +40,11 @@ STUBS = {
           echo '[{"suite": "header", "verdict": "FAIL"}, {"suite": "go-to", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
           exit 1
         fi
+        if [ -e "$TMP/e2e-env-fails" ]; then
+          echo '[{"suite": "key-row", "verdict": "FAIL", "cause": "the simulator keyboard"}, {"suite": "header", "verdict": "FAIL", "cause": null}]' \
+            >"build/e2e/runs/$run/results.json"
+          exit 1
+        fi
         echo '[{"suite": "header", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
         [ -e "$TMP/hold" ] && while [ -e "$TMP/hold" ]; do sleep 0.1; done
         exit 0''',
@@ -169,6 +174,13 @@ class FullRunTest(unittest.TestCase):
         log = (self.tmp/'calls.txt').read_text()
         self.assertIn('- FAIL the build of the Debug app on the ipad (exit 1), so no ipad suite ran', log)
         self.assertIn('The iphone run `run0001`', log)
+
+    def test_a_failure_with_a_cause_outside_the_suite_names_the_cause_in_the_issue(self):
+        (self.tmp/'e2e-env-fails').touch()
+        self.assertEqual(self.run_script().returncode, 1)
+        log = (self.tmp/'calls.txt').read_text()
+        self.assertIn('- FAIL `key-row`, no second try: the simulator keyboard', log)
+        self.assertIn('- FAIL `header`\n', log)
 
     def test_a_failure_with_the_issue_open_adds_a_comment(self):
         (self.tmp/'e2e-fails').touch()
