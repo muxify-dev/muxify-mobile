@@ -99,6 +99,18 @@ that another suite left. Find the cause and fix it. A single pass proves
 nothing about a flaky suite: a fix is proven when the suite passes 10 runs in a
 row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
 
+## Flaky issues
+
+`make full-run` keeps one GitHub issue for each FLAKY suite (`scripts/flaky_issues.py`). The issue is the work item of a person who fixes the flake. The same rules hold in the desktop repo. Here the check is the suite, because the verdicts are per suite.
+
+- The issue has the label `flaky` (the run makes the label when it is missing), the title `Flaky: <suite>`, and the marker `<!-- muxify-flaky: <suite> -->` in its body. The run finds the issue by the marker, so a suite never has two issues.
+- Each full run that sees the suite FLAKY rewrites the issue body: first seen, last seen, times seen, the first failure symptom, and the run and the master commit. It adds no comment. A run counts once.
+- When the issue is closed and the suite is FLAKY again, the run reopens it with one comment that says the flake came back.
+- A person closes the issue with the PR that fixes the flake. The full run never closes an issue because the suite passed.
+- A full run with no limit closes an open issue, with a comment, when its suite is not in `bash e2e/run.sh --list` any more. A run that `MUXIFY_FULL_RUN_SUITES`, `MUXIFY_FULL_RUN_DEVICES` or `SUITE=` limits closes none.
+- A FLAKY suite goes to its own issue only. The issue "Full verify failed on master" is for a failed suite only: the full run decides pass or fail from the verdicts in the `results.json` of each run, not from the exit status of `e2e/run.sh`, which also fails on a FLAKY suite that no known-flake record excuses.
+- `MUXIFY_FULL_RUN_DRY_RUN=1 make full-run` prints each `gh` command that writes and runs none.
+
 ## Rules for a suite
 
 - **Each suite proves one entry of `e2e/catalogue.json`,** with a line

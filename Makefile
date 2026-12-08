@@ -7,7 +7,7 @@
 .PHONY: full-run full-run-status
 
 # Run it as a background task: a run takes more than an hour. It opens the issue "Full verify failed on master" on a
-# failure, and exits with 75 when an agent held port 8081 or a simulator until the deadline.
+# failed suite, and exits with 75 when an agent held port 8081 or a simulator until the deadline.
 full-run:
 	bash scripts/full-run.sh
 
