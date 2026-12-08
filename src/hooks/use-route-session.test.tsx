@@ -15,7 +15,12 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/storage/device-store', () => ({ deviceHostStore: () => ({ load: mockLoad }) }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ settings: { zoomMultipaneWindows: false } }) }));
-const mockHolder = { open: (...args: unknown[]) => mockOpen(...args), current: () => null };
+const mockHeld = new Set<(attach: unknown) => void>();
+const mockHolder = {
+  open: (...args: unknown[]) => mockOpen(...args),
+  current: () => null,
+  subscribe: (listener: (attach: unknown) => void) => { mockHeld.add(listener); return () => mockHeld.delete(listener); },
+};
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ read: mockRead }) }));
 
@@ -82,6 +87,17 @@ it('asks for no Attach when the visit does not find the Session', async () => {
   expect(mockOpen).not.toHaveBeenCalled();
   expect(openingRef.current?.lookup).toEqual({ kind: 'failed', step: 'looking-for-session', reason: null });
   expect(mockSetParams).not.toHaveBeenCalled();
+});
+
+it('ends a failed visit once an Attach is held, such as one Add a Session opened in the Topic the route asked for', async () => {
+  mockRead.mockResolvedValue([{ name: 'other' }]);
+  await mount({ ...COLD_START, topicId: 'bay' }, 'terminal');
+  expect(openingRef.current?.lookup?.kind).toBe('failed');
+  expect(openingRef.current?.topicId).toBe('bay');
+
+  await act(async () => { for (const listener of mockHeld) listener({}); });
+
+  expect(openingRef.current?.lookup).toBeNull();
 });
 
 it('does nothing for a screen that was not opened for a Session', async () => {

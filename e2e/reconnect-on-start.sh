@@ -41,7 +41,9 @@ agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 # Jest proves the rest, with the whole app: a cold start with the switch off
 # opens Home (src/navigation/reconnect-off-journey.test.tsx), a Last Place
 # that the Host lacks stops at the failure, and Choose a Session reads the
-# Sessions again (src/navigation/reconnect-failed-journey.test.tsx), and Go to
+# Sessions again (src/navigation/reconnect-failed-journey.test.tsx), or opens
+# Add a Session when the Last Place's Topic is Empty
+# (src/navigation/choose-session-empty-topic-journey.test.tsx), and Go to
 # Host opens the Host Screen (src/navigation/reconnect-go-to-host-journey.test.tsx).
 # Disconnect clearing the Last Place is e2e/header.sh.
 host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPlace"]["hostId"])' "$RECORDS")

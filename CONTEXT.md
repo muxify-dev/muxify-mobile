@@ -541,7 +541,8 @@ The Attach refreshes the Topic after Save and when the sheet closes.
 _Avoid_: Topic settings, Topic properties
 
 **Add a Session**:
-The sheet that an Empty Topic card or Options > Topic > Add a Session opens.
+The sheet that an Empty Topic card, Options > Topic > Add a Session, or Choose
+a Session for the last Session of a Topic opens.
 It reads the Host's folder choices once and groups them as In this Topic,
 Session Paths and Worktrees. New Window in… uses the same sheet and rows. Search matches names, paths, branches and Also in
 Topic labels. A tap selects a folder without a write. Create and open makes a Session at
@@ -1426,7 +1427,10 @@ the failure if there is one, and Go to Host. With content painted, it is a Wait
 for a wait, and a Blocker over that content, dimmed, for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
 where a retry by the user could work, Edit Host where the Host record could be
 the cause, Choose a Session for a Session that ended, Accept new key for a
-changed key, and always Go to Host. A Session switch dims and says nothing:
+changed key, and always Go to Host. Choose a Session reads the Topic of the
+Session that ended: when that Topic is Empty, it opens Add a Session for it, as
+the Topic's card on the Host Screen does. Else it opens the Title Sheet with
+the Host's Sessions only. A Session switch dims and says nothing:
 the Title Sheet shows it. No Surface shows before its Pane is painted, so an
 empty Surface is never on screen.
 _Avoid_: overlay, loading screen, error screen, Reconnect Screen (the old name)

@@ -213,7 +213,7 @@ export default function WebViewScreen() {
   }, [leave, router]);
   const onScreen = useMemo((): OnScreen => ({ kind: 'tab', url: shown.url }), [shown.url]);
   const chooser = useTitleSheet({ attach, state, hostId, onOpenTab: showTab, onMoved: moved,
-    onReplacingStopped: opening.forgetLookup, onScreen });
+    onScreen });
   const switcher = useEdgeSwitcher(chooser.drawer, chooser.openDrawer);
   const goHost = useGoHost(hostId);
   /**
@@ -280,7 +280,7 @@ export default function WebViewScreen() {
     attach: state ? { typing: state.typing, step: state.step, paintedOnce: attach === pageShownFor } : null,
     place,
   });
-  const runCoverAction = useCoverAction({ opening, attach, hostId, openSessionsOnly: chooser.openSessionsOnly, say });
+  const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession: chooser.chooseSession, say });
 
   const pageTitle = title || shown.title || shown.page;
   const headerTitle = useMemo((): HeaderTitle | null => {

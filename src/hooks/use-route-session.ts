@@ -44,10 +44,10 @@ export interface RouteSessionState {
   hostName: string;
   /** The Session the route asked for, for the Connection Screen before an Attach has one. */
   session: string;
+  /** The Topic the route asked for, which Choose a Session offers to add a Session to before an Attach has one. */
+  topicId: TopicId | null;
   /** Runs the request once more. Nothing else retries it. */
   tryAgain: () => void;
-  /** A cold start's visit is over once a Session is picked in place of one that stopped. */
-  forgetLookup: () => void;
 }
 
 /**
@@ -68,6 +68,7 @@ export function useRouteSession(route: RouteSession | null, shows: RouteShows, s
   const bootstrap = useRef(route ?? {});
   /** Kept past the clearing of the route's params once the Attach is asked for. */
   const [session] = useState(route?.session ?? '');
+  const [topicId] = useState(route?.topicId ? route.topicId as TopicId : null);
   const bootstrapAttempt = useRef(-1);
   const [missing, setMissing] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup | null>(route?.reconnect ? LOOKUP_START : null);
@@ -77,7 +78,11 @@ export function useRouteSession(route: RouteSession | null, shows: RouteShows, s
     setLookup(LOOKUP_START);
     setAttempt((before) => before + 1);
   }, []);
-  const forgetLookup = useCallback(() => setLookup(null), []);
+  // A cold start's failed visit is over once another Attach is held: the user
+  // picked a Session, or added one to the Topic, in place of the one that stopped.
+  useEffect(() => holder.subscribe((attach) => {
+    if (attach) setLookup((before) => (before?.kind === 'failed' ? null : before));
+  }), [holder]);
 
   useEffect(() => {
     if (route === null) return;
@@ -147,7 +152,7 @@ export function useRouteSession(route: RouteSession | null, shows: RouteShows, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holder, routeHostId, sessionParam, attempt]);
 
-  return { missing, lookup, hostName, session, tryAgain, forgetLookup };
+  return { missing, lookup, hostName, session, topicId, tryAgain };
 }
 
 /** The reconnect's visit to `host`, on the Host's Connection. */
