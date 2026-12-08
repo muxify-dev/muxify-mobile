@@ -94,6 +94,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/agent-device.sh"
 
 APP=dev.muxify.app
 
@@ -170,6 +171,7 @@ cleanup() {
     0) keyboard_minimization write -bool false ;;
     unset) keyboard_minimization delete 2>/dev/null ;;
   esac
+  agent_device_server_stop
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
@@ -289,6 +291,10 @@ SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile
 sandboxed tmux -f /dev/null new-session -d -s 0 -c "$ROOT" "$SHELL_COMMAND" || exit 1
 sandboxed tmux set -g default-command "$SHELL_COMMAND" || exit 1
 sandboxed tmux set-hook -g after-select-pane 'run-shell "true"' || exit 1
+
+# Every agent-device call of the command goes to warm agent-device processes (e2e/lib/agent-device.sh).
+agent_device_server_start "$ROOT"
+export -f agent-device
 
 echo "sandbox: $ROOT, sshd on 127.0.0.1:$PORT"
 sandboxed "$@"
