@@ -3,9 +3,14 @@
 # A full run of master: every e2e suite (e2e/run.sh), the iPhone suites on the
 # iPhone simulator and the iPad suites on the iPad simulator, the jest: suites
 # with no simulator, beside them, and the tailnet
-# live test (pnpm test:tailnet), on the newest origin/master. A failure opens the GitHub
-# issue "Full verify failed on master", or adds a comment to it when it is
-# open. A pass closes it. A branch merges after a partial run of its own
+# live test (pnpm test:tailnet), on the newest origin/master. A failed suite opens the
+# GitHub issue "Full verify failed on master", or adds a comment to it when it is
+# open. A pass closes it. A FLAKY suite never fails the run: it goes to its own
+# issue, "Flaky: <suite>", which scripts/flaky_issues.py keeps (one issue for each
+# flaky suite; its docstring has the whole contract). Whether the run failed comes
+# from the verdicts in the results.json of each run, not from the exit status of
+# e2e/run.sh, which also fails on a FLAKY suite that no known-flake record excuses.
+# A branch merges after a partial run of its own
 # suites; this run finds what those runs cannot see: a break between two
 # features, or one that shows only in an order of suites.
 #
@@ -59,11 +64,15 @@
 # To try the script on a small part, limit it. A limited run also reports to
 # the issue, so stub `gh` when you try it:
 #
+#   MUXIFY_FULL_RUN_DRY_RUN=1 print each gh command that writes, and run none (gh reads still run)
+#   MUXIFY_FULL_RUN_GH_REPO   the repository for gh (default: the one of the current folder)
 #   MUXIFY_FULL_RUN_DEVICES   the simulators to run (default "iphone ipad")
 #   MUXIFY_FULL_RUN_SUITES    the suites to run (default: every suite). The
 #                             jest: ones run in the jest group, the others
 #                             on each simulator.
 #   MUXIFY_FULL_RUN_TAILNET   0: do not run the tailnet test (default 1)
+#
+# A limited run (SUITES, DEVICES or SUITE= set) closes no flaky issue of a suite that is gone.
 
 set -uo pipefail
 
@@ -180,6 +189,15 @@ prepare() {
   return 1
 }
 
+# gh, except that MUXIFY_FULL_RUN_DRY_RUN=1 prints a command that writes and runs none.
+gh_write() {
+  if [ "${MUXIFY_FULL_RUN_DRY_RUN:-}" = 1 ]; then
+    printf 'would run: gh'; printf ' %q' "$@"; printf '\n'
+  else
+    gh "$@"
+  fi
+}
+
 # Opens the issue, or adds a comment to the open one, with what a reader needs
 # to start: the commit, each simulator's run (and the jest group's) and its seed, the failed checks,
 # and the commits since the last full run that passed. $STATE/devices has a
@@ -207,7 +225,7 @@ for row in pathlib.Path(state, 'devices').read_text().splitlines():
         seed = (folder/'seed').read_text().strip() if (folder/'seed').exists() else '?'
         lines.append('The %s run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.'
                      % (device, run, seed, run))
-        lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL')]
+        lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL', 'FLAKY')]
     except (OSError, ValueError):
         lines.append('The %s e2e run `%s` wrote no results.json.' % (device, run))
 if tailnet != '0':
@@ -222,9 +240,9 @@ EOF
   number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
     --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
   if [ -n "$number" ]; then
-    gh issue comment "$number" --body "$body" >/dev/null && echo "Added the failure to issue #$number."
+    gh_write issue comment "$number" --body "$body" >/dev/null && echo "Added the failure to issue #$number."
   else
-    gh issue create --title "$TITLE" --body "$body" && echo "Opened the issue."
+    gh_write issue create --title "$TITLE" --body "$body" && echo "Opened the issue."
   fi
 }
 
@@ -246,8 +264,17 @@ report_pass() {
   number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
     --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
   if [ -n "$number" ]; then
-    gh issue close "$number" --comment "The full run on \`${commit:0:12}\` passed." >/dev/null && echo "Closed issue #$number."
+    gh_write issue close "$number" --comment "The full run on \`${commit:0:12}\` passed." >/dev/null && echo "Closed issue #$number."
   fi
+}
+
+# One issue for each FLAKY suite, and the close of the issue of a suite that master no longer has. A limited run
+# closes none.
+report_flaky() {
+  local unlimited=--unlimited
+  { [ -z "${MUXIFY_FULL_RUN_SUITES:-}" ] && [ -z "${MUXIFY_FULL_RUN_DEVICES:-}" ] && [ -z "${SUITE:-}" ]; } || unlimited=
+  python3 -I "$TREE/scripts/flaky_issues.py" report "$STATE" "$TREE" --commit "$1" $unlimited \
+    || echo "scripts/flaky_issues.py failed: the flaky issues are not up to date."
 }
 
 status=0
@@ -259,7 +286,6 @@ while :; do
   commit=$(git -C "$TREE" rev-parse HEAD)
   echo "full run of master at ${commit:0:12}"
   : >"$STATE/devices"
-  e2e=0
   ran=0
   # The suites to run: the jest: ones outside the lease, the others on each simulator.
   jest_suites=() device_suites=()
@@ -284,7 +310,6 @@ while :; do
   for device in $devices; do
     if ! wait_for_simulator "$device"; then
       echo "$device lease none" >>"$STATE/devices"
-      e2e=1
       continue
     fi
     ran=$((ran + 1))
@@ -293,10 +318,9 @@ while :; do
     build=$?
     if [ "$build" = 0 ]; then
       (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- bash e2e/run.sh "${device_suites[@]}" 2>&1 | tee "$STATE/e2e-$device.log"
-        exit "${PIPESTATUS[0]}") || e2e=1
+        exit "${PIPESTATUS[0]}")
     else
       echo "The build of the Debug app on the $device failed: $STATE/build-$device.log"
-      e2e=1
     fi
     run=$(run_of "$STATE/e2e-$device.log")
     echo "$device $build $run" >>"$STATE/devices"
@@ -304,10 +328,8 @@ while :; do
   done
   if [ -n "$jest_pid" ]; then
     wait "$jest_pid"
-    jest=$?
     echo "--- the jest group (outside the lease):"
     cat "$STATE/jest.log"
-    [ "$jest" = 0 ] || e2e=1
     echo "jest 0 $(run_of "$STATE/jest.log")" >>"$STATE/devices"
   fi
   if [ "$ran" = 0 ]; then
@@ -320,7 +342,8 @@ while :; do
     (cd "$TREE" && pnpm test:tailnet)
     tailnet=$?
   fi
-  if [ "$e2e" = 0 ] && [ "$tailnet" = 0 ]; then
+  # A FLAKY suite makes e2e/run.sh fail, and it is not a failure of the run: the verdicts of the runs decide.
+  if [ "$tailnet" = 0 ] && [ "$(python3 -I "$TREE/scripts/flaky_issues.py" verdict "$STATE" "$TREE")" = pass ]; then
     write_record "$commit" passed
     report_pass "$commit"
     status=0
@@ -329,6 +352,7 @@ while :; do
     report_failure "$commit" "$tailnet"
     status=1
   fi
+  report_flaky "$commit"
   [ -e "$STATE/again" ] || break
   echo "A start came while this run was busy: one more run, on the newest master."
 done

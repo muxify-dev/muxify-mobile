@@ -31,6 +31,11 @@ STUBS = {
         n=$(( $(cat "$TMP/runs" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$TMP/runs"
         run=$(printf 'run%04d' "$n"); mkdir -p "build/e2e/runs/$run"; echo 7 >"build/e2e/runs/$run/seed"
         echo "run $run: 1 suite(s), seed 7, evidence in build/e2e/runs/$run"
+        if [ -e "$TMP/e2e-flaky" ]; then
+          echo 'FAIL: header did not open' >"build/e2e/runs/$run/header.log"
+          echo '[{"suite": "header", "verdict": "FLAKY"}, {"suite": "go-to", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
+          exit 1
+        fi
         if [ -e "$TMP/e2e-fails" ]; then
           echo '[{"suite": "header", "verdict": "FAIL"}, {"suite": "go-to", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
           exit 1
@@ -49,6 +54,7 @@ STUBS = {
     'curl': 'echo packager-status:running',
     'gh': '''
         echo "gh $*" >>"$TMP/calls.txt"
+        case "$*" in *--label*) echo "[]"; exit 0;; "label list"*) echo "[]"; exit 0;; esac
         if [ "$1 $2" = "issue list" ]; then [ -e "$TMP/issue" ] && echo 12; exit 0; fi
         [ "$1 $2" = "issue create" ] && echo https://github.com/x/y/issues/13
         exit 0''',
@@ -86,6 +92,7 @@ class FullRunTest(unittest.TestCase):
                        stderr=subprocess.DEVNULL)
         (self.checkout/'scripts').mkdir()
         (self.checkout/'scripts/full-run.sh').write_text(SCRIPT.read_text())
+        (self.checkout/'scripts/flaky_issues.py').write_text((SCRIPT.parent/'flaky_issues.py').read_text())
         (self.checkout/'e2e').mkdir()
         (self.checkout/'e2e/run.sh').write_text(RUN_SH)
         subprocess.run(git + ['-C', str(self.checkout), 'add', '-A'], check=True)
@@ -221,6 +228,25 @@ class FullRunTest(unittest.TestCase):
         log = (self.tmp/'calls.txt').read_text()
         self.assertIn('- FAIL the ipad simulator was held by another agent until the deadline, so no ipad suite ran', log)
         self.assertIn('The iphone run `run0001`', log)
+
+    def test_a_flaky_suite_alone_does_not_fail_the_run_and_opens_its_own_issue(self):
+        (self.tmp/'e2e-flaky').touch()
+        (self.tmp/'issue').touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        self.assertTrue(json.loads((self.tmp/'state/last-run.json').read_text())['passed'])
+        [create] = [call for call in calls if call.startswith('gh issue create')]
+        self.assertIn('--title Flaky: header --label flaky', create)
+        self.assertTrue(any(call.startswith('gh issue close 12 --comment The full run on') for call in calls))
+        self.assertFalse(any('Full verify failed' in call and 'create' in call for call in calls))
+
+    def test_the_dry_run_prints_the_gh_commands_that_write_and_runs_none(self):
+        (self.tmp/'e2e-flaky').touch()
+        result = self.run_script_with(MUXIFY_FULL_RUN_DRY_RUN='1')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("would run: gh issue create --title 'Flaky: header'", result.stdout)
+        self.assertFalse(any(call.startswith(('gh issue create', 'gh label create')) for call in self.calls()))
 
     def test_no_free_simulator_is_a_skipped_night_without_an_issue(self):
         (self.tmp/'lease-busy-iphone').touch()
