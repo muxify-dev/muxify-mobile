@@ -54,8 +54,12 @@ so their load does not change what it measures.
 | FAIL | It failed in every try, or it passed with an open escape record. |
 | XFAIL | It failed, as its open escape record says. The run does not fail on it. |
 
-A run of every suite runs a failed suite once more. A run of named suites is
-the loop of an edit: there, a second try doubles the wait for a failure and
+A run of every suite runs a failed suite once more, unless its log shows a
+cause outside the suite that a second try does not change: the simulator's
+keyboard state, a simulator that another agent-device session holds, or an old
+Host CLI build (`e2e/failure_cause.py`). Such a suite gets FAIL at once, and
+`summary.txt`, `results.json` and the full run's issue give the cause. A run
+of named suites is the loop of an edit: there, a second try doubles the wait for a failure and
 hides a flaky suite, so it runs a suite again only when a known-flake record
 matches the failure. To run the failed suites of the last run again, run
 `ios-sim run iphone -- bash e2e/run.sh --failed`.

@@ -225,7 +225,8 @@ for row in pathlib.Path(state, 'devices').read_text().splitlines():
         seed = (folder/'seed').read_text().strip() if (folder/'seed').exists() else '?'
         lines.append('The %s run `%s`, seed %s, evidence in `build/e2e/runs/%s/` of the full-run worktree.'
                      % (device, run, seed, run))
-        lines += ['- %s `%s`' % (row['verdict'], row['suite']) for row in rows if row['verdict'] not in ('PASS', 'XFAIL', 'FLAKY')]
+        lines += ['- %s `%s`%s' % (row['verdict'], row['suite'], ', no second try: %s' % row['cause'] if row.get('cause') else '')
+                  for row in rows if row['verdict'] not in ('PASS', 'XFAIL', 'FLAKY')]
     except (OSError, ValueError):
         lines.append('The %s e2e run `%s` wrote no results.json.' % (device, run))
 if tailnet != '0':

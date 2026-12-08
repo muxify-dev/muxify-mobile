@@ -11,7 +11,10 @@
 #   XFAIL  it failed as its open escape record says (e2e/escapes.py): the
 #          bug it reproduces is not fixed yet. The run does not fail on it.
 #
-# A run of every suite runs a failed suite once more. A run of named suites is
+# A run of every suite runs a failed suite once more, unless the failure has a
+# cause outside the suite that a second try does not change, such as the
+# simulator's keyboard state (e2e/failure_cause.py): its verdict is FAIL, with
+# the cause in summary.txt and results.json. A run of named suites is
 # the loop of an edit: a second try there doubles the wait for a failure, so it
 # runs a suite again only when a known-flake record matches the failure. A
 # record gives the reruns it names, 1 or 2, in either run.
@@ -274,6 +277,10 @@ for suite in "${selected[@]}"; do
       verdict=FAIL
       record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
       if [ -n "$record" ]; then reruns=$(field "$record" reruns)
+      elif [ "$retry" = yes ] && cause=$(python3 -I "$HERE/failure_cause.py" env "$RUN_DIR/$name.log"); then
+        reruns=0
+        printf '%s\t%s\n' "$suite" "$cause" >>"$RUN_DIR/causes.tsv"
+        echo "$suite: no second try, because the cause is outside the suite: $cause" | tee -a "$RUN_DIR/summary.txt"
       elif [ "$retry" = yes ]; then reruns=1
       else reruns=0
       fi
@@ -308,9 +315,12 @@ done
 reset_simulator
 
 printf '%s\n' "${results[@]}" | python3 -I -c '
-import json, sys
+import json, pathlib, sys
+causes = pathlib.Path(sys.argv[1])
+causes = dict(line.split("\t", 1) for line in causes.read_text().splitlines()) if causes.exists() else {}
 rows = [dict(zip(("suite", "verdict", "seconds", "known_flake", "pace"), line.split())) for line in sys.stdin]
-print(json.dumps([dict(row, **{key: None for key in ("known_flake", "pace") if row[key] == "-"}) for row in rows], indent=1))' >"$RUN_DIR/results.json"
+rows = [dict(row, **{key: None for key in ("known_flake", "pace") if row[key] == "-"}) for row in rows]
+print(json.dumps([dict(row, cause=causes.get(row["suite"])) for row in rows], indent=1))' "$RUN_DIR/causes.tsv" >"$RUN_DIR/results.json"
 
 # Stop the tmux servers a suite left in this run's folder, and only those.
 stop_tmux_servers "$TMUX_TMPDIR"
