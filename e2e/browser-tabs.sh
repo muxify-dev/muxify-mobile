@@ -5,9 +5,10 @@
 #
 # What this proves, against the sandbox's Session 0:
 #
-#   1  the Title Sheet lists the Tabs that the phone can reach: an IPv4
-#      address in 100.64.0.0/10, a *.ts.net name and a public site. It lists
-#      no Tab at localhost or at a private address on the Host's LAN
+#   1  the Title Sheet lists every web Tab: an IPv4 address in
+#      100.64.0.0/10, a *.ts.net name, a public site, and the Host-only Tabs
+#      at localhost and at a private address on the Host's LAN, which load
+#      through the Host (ADR 0062). It lists no Tab that is not a web page
 #   2  the Tabs are those of the Window on screen: another Window's stored
 #      Tabs are not listed
 #   3  a tap on a Tab loads its page in the Web View, and the page's title is
@@ -131,7 +132,7 @@ open_tab() {
   back
 }
 
-echo "0/7  a page on this Mac's Tailscale address, and six Tabs stored on the Host"
+echo "0/7  a page on this Mac's Tailscale address, and seven Tabs stored on the Host"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 NAME=$(tailscale status --json 2>/dev/null \
@@ -151,14 +152,14 @@ OTHER_WINDOW_TAB=https://other-window.example.com/
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true" || fail "could not reach the dev Host"
 WINDOW=$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_id}'")
 on_host "tmux rename-window -t '$SESSION:0' $WINDOW_NAME" || fail "could not name $WINDOW"
-stored-tabs "$WINDOW" 1 http://localhost:3000/ "$BY_ADDRESS" "$BY_NAME" "$PUBLIC" "$DOWN" http://192.168.1.10:8080/ \
+stored-tabs "$WINDOW" 1 http://localhost:3000/ "$BY_ADDRESS" "$BY_NAME" "$PUBLIC" "$DOWN" http://192.168.1.10:8080/ about:blank \
   || fail "could not store the Tabs of $WINDOW"
 # A second Window, behind the first, whose Tab the Title Sheet must not list.
 OTHER=$(on_host "tmux new-window -d -P -F '#{window_id}' -t '$SESSION:'") || fail "could not add a second Window"
 stored-tabs "$OTHER" 0 "$OTHER_WINDOW_TAB" || fail "could not store the Tabs of $OTHER"
 attach
 
-echo "1/7  the Title Sheet lists the Tabs the phone can reach, and no other"
+echo "1/7  the Title Sheet lists every web Tab, and no other"
 open_title_sheet
 agent-device wait "label=\"Tab $BY_ADDRESS\"" 15000 >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at the Tailscale address"
@@ -167,9 +168,12 @@ agent-device is exists "label=\"Tab $BY_NAME\"" >/dev/null 2>&1 \
 agent-device is exists 'text="Browser tabs"' >/dev/null 2>&1 || fail "the Tabs have no Browser tabs header"
 agent-device is exists "label=\"Tab $PUBLIC\"" >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at a public site"
-agent-device is exists 'label="Tab http://localhost:3000/"' >/dev/null 2>&1 && fail "the Title Sheet lists a Tab at localhost"
-agent-device is exists 'label="Tab http://192.168.1.10:8080/"' >/dev/null 2>&1 && fail "the Title Sheet lists a Tab at a LAN address"
-echo "     the Tailscale address, the *.ts.net Tab and the public site listed; localhost and the LAN address left out"
+agent-device is exists 'label="Tab http://localhost:3000/"' >/dev/null 2>&1 \
+  || fail "the Title Sheet does not list the Host-only Tab at localhost"
+agent-device is exists 'label="Tab http://192.168.1.10:8080/"' >/dev/null 2>&1 \
+  || fail "the Title Sheet does not list the Host-only Tab at a LAN address"
+agent-device is exists 'label="Tab about:blank"' >/dev/null 2>&1 && fail "the Title Sheet lists a Tab that is not a web page"
+echo "     every web Tab listed, localhost and the LAN address too; about:blank left out"
 
 echo "2/7  the Tabs are those of the Window on screen"
 agent-device is exists "label=\"Tab $OTHER_WINDOW_TAB\"" >/dev/null 2>&1 \
@@ -202,14 +206,17 @@ agent-device wait "label=\"Tab $DOWN\"" 15000 >/dev/null 2>&1 || fail "the Title
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "label=\"Tab $DOWN\"" >/dev/null 2>&1
 agent-device wait 'label="Try again"' 20000 >/dev/null 2>&1 || fail "the Web View did not say that the page is down"
-agent-device is exists 'label="Could not connect to the server."' >/dev/null 2>&1 \
+# A tailnet page loads through the Host (ADR 0062), and the SSH forward takes
+# the connection before the Host dials the port, so WebKit sees it drop.
+agent-device is exists 'label="The network connection was lost."' >/dev/null 2>&1 \
+  || agent-device is exists 'label="Could not connect to the server."' >/dev/null 2>&1 \
   || fail "the Web View does not give the reason"
 serve "$DOWN_PORT"
 agent-device press 'label="Try again"' >/dev/null 2>&1
 agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "Try again did not load the page"
 agent-device is exists 'label="Try again"' >/dev/null 2>&1 && fail "the reason is still over the loaded page"
 back
-echo "     Could not connect to the server, then the page"
+echo "     the reason, then the page"
 
 echo "6/7  a Window with no Browser shows no Browser tabs"
 stored-tabs "$WINDOW" || fail "could not remove the Tabs of $WINDOW"
@@ -226,8 +233,8 @@ agent-device press 'label="Close Choose"' >/dev/null 2>&1
 
 agent-device close >/dev/null 2>&1
 echo
-echo "PASS: the Title Sheet lists the Window's Browser Tabs that the phone can"
-echo "      reach and no other, a tap loads the page in the Web View with the"
+echo "PASS: the Title Sheet lists the Window's web Browser Tabs and no other,"
+echo "      a tap loads the page in the Web View with the"
 echo "      page's title, Back goes to the Host Screen with the Session attached"
 echo "      and the Session opened again shows the page again, a page that is down"
 echo "      shows the reason and loads on Try again, and a Window with no Browser"
