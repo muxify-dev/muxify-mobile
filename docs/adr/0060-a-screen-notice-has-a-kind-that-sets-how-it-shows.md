@@ -10,6 +10,7 @@ The user chose the kinds, their place, their timing and what the content under t
 
 - **Each Screen Notice has a kind: Wait, Blocker, Event, Note or Pointer.** The kind sets the form, the place, how long it stays, the controls and what the content under it can do. A screen picks the kind. It does not pick the rest.
 - **A failure is a Blocker only over content that needs the failed source.** When the content under the layer works without it, the failure is an Event with Try again and ✕. A failed Topics read is a Blocker on the Topics tab and an Event on the Sessions tab; a failed page of older Chat Entries is an Event.
+- **The Host Screen's "Updating…" is a Wait, and "Not updated · <age>" is an Event** with the reason, Try again and ✕, because the old list under it still works. (Amended 8 Dec 2026: the proposal had kept both as rows of the status section.)
 - **A sheet is its own screen.** A modal sheet draws over the layer under it, so the Title Sheet has its own `NoticeLayer` inside its content. The screen under it draws nothing for the sheet.
 - **The layer owns when a Wait began.** A source gives a Wait a key and a title. `NoticeLayer` keeps the first time it saw each key, and counts the 0.5 s from it.
 - **A Banner at the top for every kind but the Pointer (D6).** A Pointer is a Pill at the bottom.

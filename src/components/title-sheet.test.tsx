@@ -95,7 +95,7 @@ it('shows Topics even when there are no Sessions', async () => {
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [{ kind: 'note', text: 'A Topic read is pending.' }] }],
     palette: AppPalettes.dark,
-    notices: [], onOpenTopic: jest.fn(), onRetry: jest.fn(),
+    notices: [], onOpenTopic: jest.fn(),
   };
   await mount();
   await select('topics');
@@ -122,7 +122,7 @@ it('passes an Empty Topic pick to the existing Host entry action', async () => {
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [topic] }],
     palette: AppPalettes.dark,
-    notices: [], onOpenTopic: jest.fn(), onRetry: jest.fn(),
+    notices: [], onOpenTopic: jest.fn(),
   };
   await mount();
   await select('topics');
@@ -175,7 +175,7 @@ it('says a failure in the sheet\'s own layer, with one Try again, and not No Ses
 
 describe('the Topics tab', () => {
   const topics = (notices: ScreenNotice[]): TitleSheetProps['topics'] => ({
-    sections: [], notices, palette: AppPalettes.dark, onOpenTopic: jest.fn(), onRetry: jest.fn(),
+    sections: [], notices, palette: AppPalettes.dark, onOpenTopic: jest.fn(),
   });
   const texts = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
 
