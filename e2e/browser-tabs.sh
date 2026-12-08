@@ -80,7 +80,7 @@ attach() {
   agent-device close >/dev/null 2>&1
   agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
   agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \

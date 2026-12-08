@@ -61,7 +61,7 @@ on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
 bar_on_screen() { on_screen "Go to" || on_screen "New"; }
 
 back_to_host_screen() {
-  agent-device press 'id="BackButton"' --settle >/dev/null
+  agent-device press 'id="BackButton"' >/dev/null
   agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not return to the Host Screen"
 }
 
@@ -69,7 +69,7 @@ device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' --settle >/dev/null
+agent-device press 'label="Host Dev Host"' >/dev/null
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on the Host Screen"
 
 echo "== The bar"
@@ -77,7 +77,7 @@ agent-device wait 'label="Go to"' 8000 >/dev/null || fail "no Go to field on the
 on_screen "New" || fail "no ＋ on the Host Screen"
 echo "ok: the Host Screen has Go to and ＋"
 
-agent-device press 'label="Topic One"' --settle >/dev/null
+agent-device press 'label="Topic One"' >/dev/null
 agent-device wait absent 'label="Host Options"' 8000 >/dev/null || fail "the Topic Screen did not open"
 # The Host Screen stays in the tree until the push ends.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -122,21 +122,21 @@ for k in 1 2 3; do
   agent-device wait 'label="Topic One"' 8000 >/dev/null || fail "no Topic One in Go to"
   go_to_top=$(edge "$(rects Topics)" top Topics)
   [ -n "$go_to_top" ] && [ "$go_to_top" -le "$bar" ] || fail "the Topics section starts at $go_to_top (time $k)"
-  agent-device press 'role=button label="close"' --settle >/dev/null
+  agent-device press 'role=button label="close"' >/dev/null
   agent-device wait 'label="Host Screen view"' 5000 >/dev/null || fail "no tab control after Go to closed (time $k)"
   wait_until 5 "the layout from before Go to" layout_is_first \
     || fail "after Go to closed (time $k), the layout is $(echo $(rects "${LAYOUT[@]}")), not $(echo $first)"
 done
-agent-device press 'label="Sessions"' --settle >/dev/null
+agent-device press 'label="Sessions"' >/dev/null
 agent-device wait 'label="Session 0"' 5000 >/dev/null || fail "a tap on Sessions did not change the tab"
 on_screen "Topic One" && fail "Topic One shows on the Sessions tab"
-agent-device press 'label="Board"' --settle >/dev/null
+agent-device press 'label="Board"' >/dev/null
 agent-device wait 'label="Topic One"' 5000 >/dev/null || fail "a tap on Board did not change the tab"
 echo "ok: the rows come back right under the tab control after Go to, and a tap changes the tab"
 
-agent-device press 'label="Sessions"' --settle >/dev/null
+agent-device press 'label="Sessions"' >/dev/null
 agent-device wait 'label="Session 0"' 8000 >/dev/null || fail "no Session 0 on the Sessions tab"
-agent-device press 'label="Session 0"' --settle >/dev/null
+agent-device press 'label="Session 0"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "Session 0 did not open"
 # The Host Screen stays in the tree until the push ends.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -146,18 +146,18 @@ open_go_to "after the Terminal"
 agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: the bar is not on the Terminal, and takes a tap after it"
 
-agent-device press 'label="Board"' --settle >/dev/null
+agent-device press 'label="Board"' >/dev/null
 agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "the Board did not show Topic One"
 agent-device longpress 'label="Topic One"' 1000 --settle >/dev/null
 agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the menu of One"
-agent-device press 'role=button label="Move…"' --settle >/dev/null || fail "no Move… in the Move menu of One"
+agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the Move menu of One"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of One did not start"
 bar_on_screen && fail "the bar shows while One moves"
-agent-device press 'label="Cancel Move"' --settle >/dev/null
+agent-device press 'label="Cancel Move"' >/dev/null
 agent-device wait 'label="Go to"' 5000 >/dev/null || fail "the bar did not come back after Cancel"
 echo "ok: the bar goes away while a Topic card moves"
 
-agent-device press 'id="BackButton"' --settle >/dev/null
+agent-device press 'id="BackButton"' >/dev/null
 agent-device wait 'label="Host Dev Host"' 8000 >/dev/null || fail "Back did not return to the Hosts"
 # The Host Screen stays in the tree until the pop ends.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -165,7 +165,7 @@ bar_on_screen && fail "the bar shows on the Hosts"
 echo "ok: the bar is not on the Hosts"
 
 echo "== Go to"
-agent-device press 'label="Host Dev Host"' --settle >/dev/null
+agent-device press 'label="Host Dev Host"' >/dev/null
 agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
 open_go_to "on the Host Screen"
 agent-device wait "label=\"Folder $PROJECTS/gamma\"" 8000 >/dev/null || fail "no gamma in the Go to list"
@@ -180,7 +180,7 @@ on_screen "Folder $PROJECTS/gamma" || fail "gam filtered out gamma"
 echo "ok: the text filters the list"
 
 sessions_at_gamma() { tmux list-sessions -F '#{session_name} #{session_path}' | awk -v dir="$PROJECTS/gamma" '$2 == dir { print $1 }'; }
-agent-device press "label=\"Folder $PROJECTS/gamma\"" --settle >/dev/null
+agent-device press "label=\"Folder $PROJECTS/gamma\"" >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the pick of gamma opened no Session"
 [ "$(sessions_at_gamma)" = gamma ] || fail "the Sessions at gamma are '$(sessions_at_gamma)', not 'gamma'"
 muxify environment show --json | python3 -c 'import json, sys; e = json.load(sys.stdin); sys.exit(not any(s["name"] == "gamma" and s["topic"] is None for s in e["sessions"]))' \
@@ -193,7 +193,7 @@ open_go_to "after the pick"
 agent-device type gam >/dev/null 2>&1
 agent-device wait 'label="Session gamma"' 5000 >/dev/null || fail "no running Session gamma on the second search"
 on_screen "Folder $PROJECTS/gamma" && fail "Go to still shows the Session Path for gamma"
-agent-device press 'label="Session gamma"' --settle >/dev/null
+agent-device press 'label="Session gamma"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the second pick of gamma opened no Session"
 [ "$(sessions_at_gamma)" = gamma ] || fail "the second pick made a Session"
 echo "ok: the running Session takes the place of its Session Path"
@@ -233,7 +233,7 @@ for row in sorted(rows, key=lambda n: n["rect"]["y"]):
 print("\n".join(seen))') || fail "could not read the Go to rows"
 [ "$actual" = "$before" ] || fail "Go to shows $actual. The Host CLI lists $before"
 picked=$(grep '^Session ' <<<"$before" | tail -1)
-agent-device press "label=\"$picked\"" --settle >/dev/null
+agent-device press "label=\"$picked\"" >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the lower ranked Session did not open"
 picked_first() { [ "$(ranked_rows | grep '^Session ' | head -1)" = "$picked" ]; }
 wait_until 5 "$picked first on the Host" picked_first || fail "the phone visit did not move $picked up on the Host"
@@ -251,11 +251,11 @@ echo "== Go to after a scroll"
 for i in $(seq 60); do mkdir -p "$PROJECTS/folder-$i"; done
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
-agent-device press 'id="BackButton"' --settle >/dev/null
+agent-device press 'id="BackButton"' >/dev/null
 agent-device wait 'label="Host Dev Host"' 8000 >/dev/null || fail "Back did not return to the Hosts"
-agent-device press 'label="Host Dev Host"' --settle >/dev/null
+agent-device press 'label="Host Dev Host"' >/dev/null
 agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen after the new Topics"
-agent-device press 'label="Board"' --settle >/dev/null
+agent-device press 'label="Board"' >/dev/null
 agent-device wait 'label="Topic Fill 1"' 15000 >/dev/null || fail "no Fill Topics on the Board"
 # A scroll on a Board that still fills or moves stops short of its end.
 agent-device wait stable 500 8000 >/dev/null 2>&1

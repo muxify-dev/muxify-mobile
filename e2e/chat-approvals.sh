@@ -219,10 +219,6 @@ payload() { python3 -I "$HERE/lib/approval-payload.py" "$1" "$TRANSCRIPT" "$MUXI
 watched() { ls "$MUXIFY_E2E_ROOT/run/watching" 2>/dev/null | grep -q "^$CONVERSATION_ID\."; }
 # Waits up to $2 seconds (10 by default) for the shell test $1 to hold.
 until_true() { wait_until "${2:-10}" "$1" eval "$1"; }
-# Whether a Host Server of the sandbox runs from the Host CLI that the app installed in the sandbox's ~/.local/bin.
-installed_server() {
-  pgrep -f "($MUXIFY_E2E_ROOT|$(cd "$MUXIFY_E2E_ROOT" && pwd -P))/home/\\.local/bin/muxify'? server" >/dev/null
-}
 
 TRACE_PID=
 trace_start() {
@@ -310,12 +306,29 @@ xcui_build "$HERE/chat-approvals/ChatApprovalsTests.swift" chat-approvals "$MUXI
   || fail "the XCUITest runner did not build"
 
 agent-device wait 'id="chat-view"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "Ship did not open in the Chat View"
-# The app installs the published Host CLI in the sandbox's ~/.local/bin once it connects, and then starts its Host
-# Server again: a hook that waits across that restart loses its watcher, so the steps start after it.
-if until_true '[ -x "$MUXIFY_E2E_ROOT/home/.local/bin/muxify" ]' 60; then
-  until_true installed_server 10 || echo "note: no Host Server from the installed Host CLI in 10 s"
+# The app runs the Host CLI install once it connects, and logs its answer. The `muxify` on the sandbox's PATH is the
+# local build: when it is as new as the published one or newer, the answer is current or kept, and nothing changes.
+# After installed or updated, the app starts its Host Server again, and a hook that waits across that restart loses
+# its watcher, so the steps start after the Host Server is live again.
+LOGS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs"
+# The Host CLI answers and the Host Server starts in the Log of this launch, oldest first: "Host CLI: <outcome>" or
+# "Host Server: live".
+host_lines() {
+  local launch
+  launch=$(basename "$(ls "$LOGS"/*.jsonl 2>/dev/null | sort | tail -1)" | cut -d. -f1)
+  [ -n "$launch" ] || return 1
+  cat "$LOGS/$launch".*.jsonl | grep -oE ': Host (CLI: [a-z]+|Server: live)' | cut -c3-
+}
+host_cli_outcome() { host_lines | grep '^Host CLI: ' | tail -1 | cut -d' ' -f3; }
+live_after_install() { host_lines | sed -n '/^Host CLI: /,$p' | grep -q '^Host Server: live'; }
+if until_true host_cli_outcome 60; then
+  OUTCOME=$(host_cli_outcome)
+  echo "note: the Host CLI install answered $OUTCOME"
+  case $OUTCOME in
+    installed | updated) until_true live_after_install 10 || fail "no live Host Server in 10 s after the Host CLI $OUTCOME" ;;
+  esac
 else
-  echo "note: no Host CLI install seen in 60 s"
+  echo "note: the Host CLI install gave no answer in 60 s"
 fi
 until_true watched 10 || fail "the Chat View holds no presence file of the conversation"
 

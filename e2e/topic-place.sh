@@ -236,7 +236,7 @@ on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 [ "$(clients)" = 0 ] || fail "the Topic's Session still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
 agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen is not on top"
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "the Host Screen does not list $TOPIC"
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1

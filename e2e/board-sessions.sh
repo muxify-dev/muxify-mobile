@@ -198,7 +198,7 @@ open_host_screen() {
   agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1 on the Host Screen"
   reveal "Bench" || fail "no Bench row"
-  agent-device press 'label="Bench"' --settle >/dev/null
+  agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards slide in under the row before the list can be read.
   agent-device wait stable 500 8000 >/dev/null 2>&1
 }
@@ -241,7 +241,7 @@ menu_lists() { case "|$(menu_items)|" in *"|$1|"*) return 0 ;; esac; return 1; }
 # Presses Move in the open menu, then item $1 of the submenu, which must hold exactly $2.
 press_in_move() {
   local sub
-  agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the open menu"
+  agent-device press 'role=button label="Move"' >/dev/null || fail "no Move in the open menu"
   agent-device wait "role=button label=\"$1\"" 5000 >/dev/null || fail "no $1 in the Move menu"
   sub=$(menu_buttons "$SUB_WORDS")
   [ -z "${2:-}" ] || [ "$sub" = "$2" ] || fail "the Move menu is '$sub', not '$2'"
@@ -253,7 +253,7 @@ press_in_move() {
 menu() {
   local items press=$3
   reveal "$1" || fail "no card $1"
-  agent-device longpress "label=\"$1\"" 1000 --settle >/dev/null
+  agent-device longpress "label=\"$1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"${press%%>*}\"" 5000 >/dev/null || fail "no ${press%%>*} in the menu of $1"
   wait_until 5 "the menu of $1 reads with ${press%%>*}" menu_lists "${press%%>*}" || fail "the menu of $1 never read with ${press%%>*}"
   items=$(menu_items)
@@ -305,7 +305,7 @@ attaches() {
 # Taps Dormant card $1, and checks the action sheet: Reopen, Start Fresh, Cancel. Then presses $2.
 wake_by_tap() {
   reveal "Session $1" || fail "no card $1"
-  agent-device press "label=\"Session $1\"" --settle >/dev/null
+  agent-device press "label=\"Session $1\"" >/dev/null
   agent-device wait 'label="Reopen" hittable=true' 8000 >/dev/null || fail "a tap on Dormant $1 gave no Reopen"
   agent-device is exists 'label="Start Fresh" hittable=true' >/dev/null 2>&1 || fail "a tap on Dormant $1 gave no Start Fresh"
   agent-device is exists 'label="Cancel" hittable=true' >/dev/null 2>&1 || fail "a tap on Dormant $1 gave no Cancel"
@@ -376,7 +376,7 @@ agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsg
 targets=$(move_targets)
 [ "$targets" = "Bench bsguest|Move above bsplace|Move below bsextra|Trade TopB" ] || fail "the targets of bsguest are '$targets'"
 echo "ok: the targets of bsguest are $targets, none on a Pinned card"
-agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
+agent-device press 'label="Cancel Move"' >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 menu "Session bsextra" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of bsextra did not start"
@@ -414,7 +414,7 @@ echo "ok: Pinned bspin moves only among the Pinned cards: $targets"
 agent-device press 'label="Move below TopA"' --settle >/dev/null || fail "no Move below TopA"
 expect "TopA~ bspin~ | bsextra~ bsplace~ bsguest~ | TopB~"
 reveal "Topic TopA" || fail "no card TopA"
-agent-device longpress 'label="Topic TopA"' 1000 --settle >/dev/null
+agent-device longpress 'label="Topic TopA"' 1000 >/dev/null
 agent-device wait 'role=button label="Move"' 5000 >/dev/null || fail "no Move in the menu of TopA"
 wait_until 5 "the menu of TopA reads with Move" menu_lists "Move" || fail "the menu of TopA never read with Move"
 items=$(menu_items)
@@ -434,7 +434,7 @@ echo "ok: bsguest is gone from the Board, and tmux has no Session bsguest"
 
 echo "== Tap a Dormant card above the Bench line: Cancel, then Reopen"
 menu "Session bsextra" "Reopen|Start Fresh|Pin|Bench|Move" "Move>Move…" "Move Up|Move Down|Move…"
-agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
+agent-device press 'label="Cancel Move"' >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 wake_by_tap bsextra Cancel
 agent-device wait absent 'label="Start Fresh" hittable=true' 5000 >/dev/null 2>&1 || fail "Cancel did not close the sheet of bsextra"
@@ -462,7 +462,7 @@ menu "Session bsplace" "Reopen|Start Fresh|Pin|Bench|Move" "Reopen"
 expect "bspin TopA~ | bsextra bsplace | TopB~"
 tmux has-session -t '=bsplace' || fail "tmux has no Session bsplace"
 menu "Session bsplace" "Mark as Unread|Rename Session…|Move to Topic…|Pin|Bench|Move|Kill Session…" "Move>Move…" "Move Up|Move Down|Move…"
-agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel Move"
+agent-device press 'label="Cancel Move"' >/dev/null || fail "no Cancel Move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 echo "ok: live bsplace shows above the Bench line, with the menu of a live card"
 
@@ -502,7 +502,7 @@ echo "ok: the Trade put TopB above the Bench line, and bstrade left the Board bu
 echo "== Move to Topic… from the Terminal's Session menu: the Attach holds the new Topic"
 new_board_session bsmove
 reveal "Session bsmove" || fail "no card bsmove"
-agent-device press 'label="Session bsmove"' --settle >/dev/null
+agent-device press 'label="Session bsmove"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsmove did not attach"
 # A press on Options while the Terminal slides in is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -512,7 +512,7 @@ agent-device press 'label="Session" role=button' >/dev/null
 agent-device wait 'label="Move to Topic…" role=button' 8000 >/dev/null || fail "the Session menu has no Move to Topic…"
 agent-device press 'label="Move to Topic…" role=button' >/dev/null
 agent-device wait 'label="New Topic…"' 8000 >/dev/null || fail "the Move to Topic sheet did not open"
-agent-device press 'label="New Topic…"' --settle >/dev/null
+agent-device press 'label="New Topic…"' >/dev/null
 agent-device wait 'label="Topic title" editable=true' 8000 >/dev/null || fail "New Topic… asked for no title"
 agent-device fill 'label="Topic title" editable=true' "Moved" >/dev/null || fail "could not type the title"
 # A press while the keyboard lifts the sheet lands on a key, not on Create.
