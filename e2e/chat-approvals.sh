@@ -96,7 +96,6 @@ trap cleanup EXIT
 fail() { echo "FAIL: $*"; shot "fail-$(date +%H%M%S)"; exit 1; }
 
 worst() { tr ' ' '\n' | sort -n | tail -1; }
-now_ms() { local t=${EPOCHREALTIME//[.,]/}; echo $(( t / 1000 )); }
 
 shot() {
   [ -n "${MUXIFY_E2E_SHOTS:-}" ] || return 0

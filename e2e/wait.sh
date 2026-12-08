@@ -11,7 +11,8 @@
 # first value. e2e/check-sleeps.sh fails on that shape.
 #
 # wait_until runs the command every 0.2 s until it succeeds, for up to
-# <seconds> × MUXIFY_E2E_TIME_SCALE. On a timeout it prints what it waited for
+# <seconds> × MUXIFY_E2E_TIME_SCALE. It reads the clock in bash (EPOCHREALTIME,
+# bash 5), not with a python3 for each try. On a timeout it prints what it waited for
 # and the command's last output, and returns 1, so a suite can add
 # `|| fail "..."`.
 #
@@ -22,14 +23,27 @@
 wait_until() {  # <seconds> <what> <command...>
   local seconds=$1 what=$2 output deadline
   shift 2
-  deadline=$(python3 -c 'import sys, time; print(time.time() + float(sys.argv[1]) * float(sys.argv[2]))' \
-    "$seconds" "${MUXIFY_E2E_TIME_SCALE:-1}")
+  deadline=$(( $(now_ms) + $(decimal_ms "$seconds") * $(decimal_ms "${MUXIFY_E2E_TIME_SCALE:-1}") / 1000 ))
   while :; do
     output=$("$@" 2>&1) && return 0
-    python3 -c 'import sys, time; sys.exit(time.time() < float(sys.argv[1]))' "$deadline" && break
+    (( $(now_ms) < deadline )) || break
     sleep 0.2
   done
   echo "wait_until: no \"$what\" after ${seconds}s × ${MUXIFY_E2E_TIME_SCALE:-1}" >&2
   [ -z "$output" ] || echo "  last output: ${output:0:300}" >&2
   return 1
+}
+
+# The clock in milliseconds, from bash itself: a poll every 0.2 s starts no process for it.
+now_ms() {
+  local now=${EPOCHREALTIME/[.,]/}
+  echo $(( ${now:-$(date +%s)000000} / 1000 ))
+}
+
+# A decimal number, such as 10, 1.5 or .25, times 1000.
+decimal_ms() {
+  local whole=${1%%.*} fraction=
+  [[ $1 != *.* ]] || fraction=${1#*.}
+  fraction=${fraction}000
+  echo $(( 10#${whole:-0} * 1000 + 10#${fraction:0:3} ))
 }

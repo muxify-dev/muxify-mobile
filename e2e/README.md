@@ -19,6 +19,13 @@ bash e2e/run.sh --list                             # the suite names
 
 `e2e/run.sh` runs one suite at a time, because all suites share the simulator.
 
+Each `agent-device` call of a suite goes to a server that `e2e/sandbox.sh`
+starts for the suite (`e2e/lib/agent-device.sh`). The server keeps spare
+agent-device processes that have loaded the CLI already, so a call does not
+wait for Node to start. Each call still runs in a process of its own, which
+exits when the call ends, as the binary does. When the server does not start,
+each call runs the binary.
+
 A suite runs on the iPhone simulator. A suite that proves what shows only on an
 iPad has the line `# e2e device: ipad` in its header, and runs on the iPad
 simulator. `e2e/run.sh` with no names runs the suites of the simulator it gets,
