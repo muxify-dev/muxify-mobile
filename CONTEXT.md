@@ -985,9 +985,12 @@ The program follows the Topology. The app reads the Topology again when the
 active Window is renamed, when the Title Sheet opens, and after the existing
 tmux verbs that request a read. A Window with a fixed name can show the program
 of the last read. Opening Options does not start a read. A tap on the title
-opens the Title Sheet. The red line under the Header reports a failed Pane
-command. It is not a Banner and always shows. The Connection is fine, but one
-command failed.
+opens the Title Sheet. The text that tmux prints in red for a failed Pane
+command shows as an Event with a ✕, in a mono face. It stays until the user
+closes it or the Connection ends. When the same text comes again, the Event
+keeps its time, and after the user closes it, the same text does not show
+again on that Connection. A different text shows a new Event. The Connection
+is fine, but one command failed.
 _Avoid_: title bar, toolbar
 
 **Title Sheet**:
@@ -1021,20 +1024,28 @@ One page that is open in a Window's Browser on the Host. The Browser and its
 Tabs are desktop Muxify's, and the phone reads them from the Host Server's
 `browser_tabs` for one Window, named by tmux's id: the Tabs desktop Muxify
 stored in the Window's tmux options. Each Tab has a URL, a title (empty for a
-stored Tab) and whether it is the Tab that the Browser shows. The phone lists a Tab only when
-it can reach the URL: http or https at a Tailscale address (a `*.ts.net` name,
-or an IPv4 address in 100.64.0.0/10), or at a public site such as
-`github.com`. It does not list host-local Tabs, such as `localhost`, a name
-with no dot or a private IPv4 address, because on the phone that address is
-the phone or a network that the phone is not on. A Window whose
-Browser has no Tabs, and a Host in Sessions only, list no Tabs. See ADR
-0015 and ADR 0017.
+stored Tab) and whether it is the Tab that the Browser shows. The phone lists
+every Tab that is an http or https page, at any address: a Tailscale address
+(a `*.ts.net` name, or an IPv4 address in 100.64.0.0/10), a public site such as
+`github.com`, or a Host-only address, such as `localhost`, a name with no dot
+or a private IPv4 address. A Host-only Tab loads from the Host (see **Web
+View**). A Tab that is not an http or https page, such as `about:blank`, is not
+listed. A Window whose Browser has no Tabs, and a Host in Sessions only, list
+no Tabs. See ADR 0015 and ADR 0062. ADR 0017's listing rule no longer applies.
 _Avoid_: page, link, bookmark, browser tab (in lower case, for the term)
 
 **Web View**:
 The screen that a tap on a Browser Tab opens, in the Terminal Screen's place.
 It loads the Tab's URL on the phone, so it shows what the address serves and
-not the state of the Tab on the Host. Its title is the Header's for the Topic:
+not the state of the Tab on the Host. A page at a Host-only address (a
+host-local or tailnet address) loads from the Host, as the Host's own browser
+would see it, with the URL as it is: the Web View of a Host loads every page
+through the app's proxy, and the Host's Connection carries a Host-only request
+down an SSH channel, where the Host's sshd resolves the name. A public address
+loads from the phone. With no live Connection, a Host-only page fails with "the
+Host is not connected". Each Host has its own website data, so the cookies of
+two Hosts do not mix. This needs iOS 17: before it, a Host-only page fails on
+the phone as it did. See ADR 0062. Its title is the Header's for the Topic:
 the Topic title over one dim line with 🌐, the page's title and the Session
 name. Without a Topic, it is the Session name over the page's title. A tap on
 the title opens the Title Sheet. A Window pick there goes to the Terminal
@@ -1051,13 +1062,19 @@ Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab
 hide the page and do not end it. **Close Page** ends it: the Terminal Screen
 takes its place, and the Tab opened again loads a new page. A tap on a link
-in a Pane opens its page here too, as a Phone Tab (see ADR 0055).
+in a Pane's Terminal View or Chat View opens its page here too, as a Phone Tab
+(see ADR 0055 and ADR 0061). The ⋯ menu (**Page Options**), between Reload and
+Close Page, has **Copy Link** (the address the page has now, then a Note),
+**Share…** and **Open in Safari**, which is off for a Host-only address because
+Safari cannot reach the Host's loopback.
 _Avoid_: browser (that is the Host's), in-app browser, preview
 
 **Phone Tab**:
-A page that the phone opened from a tap on a link in a Pane, kept by the phone
-for that Pane's Window. The Host does not know it, so the Host's Tabs never
-close it. Only an http or https link opens one. The same link tapped again in
+A page that the phone opened from a tap on a link in a Pane's Terminal View or
+Chat View, kept by the phone for that Pane's Window. The Host does not know it, so the Host's Tabs never
+close it. Only an http or https link opens one, at any address: a link at a
+Host-only address, such as `http://localhost:5173`, loads from the Host (see
+**Web View**). The same link tapped again in
 the same Window shows the page as it was left. Its Live Page key has the id of
 the Window. The phone stores it on disk, so it stays after an app restart:
 its Host, owner, Window id, URL, last page and scroll. Close Page, a complete
@@ -1065,13 +1082,15 @@ Listing that no longer has its Window, and deleting the Host end it. The Edge
 Drawer and the Title Sheet list it under its Window before the Mac's Browser
 Tabs. When the Window has a Browser Tab with its URL, the row is the Phone Tab,
 marked "also on the Mac", and that Tab has no row of its own. See ADR 0055 and
-ADR 0056.
+ADR 0056 and ADR 0061.
 _Avoid_: local tab, phone page, link (for the record)
 
 **Live Page**:
 The page that the phone loaded for one Browser Tab, or one Phone Tab, of one
 Topic, or of one Session with no Topic, on one Host. A Phone Tab is also of
-one Window: the same link in two Windows is two Live Pages. It stays loaded while the Web View does
+one Window: the same link in two Windows is two Live Pages. A Live Page is a page
+of one Host, and the Host has its own website data and its own proxy, so the
+page waits for the Host's proxy before it loads. It stays loaded while the Web View does
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
@@ -1082,7 +1101,7 @@ keeps it. Live Pages do not survive an app restart: the Place then loads the
 page again at its address and scroll. A Phone Tab does survive it, as a record,
 and a tap on its row loads the page. A Browser Tab that has a Live Page is
 listed with the pages open on the phone, and goes back among the Mac's other
-Tabs after Close Page. See ADR 0033 and ADR 0056.
+Tabs after Close Page. See ADR 0033, ADR 0056 and ADR 0062.
 _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:
@@ -1584,7 +1603,11 @@ is the Status.
 On iOS, a long press or double tap on Entry text selects a word in place.
 The system handles change the range, and Copy in the system menu copies it.
 Each range stays in one block of text. A tap outside the range clears it.
-A tap on a markdown link opens it (ADR 0052).
+A tap on a link in Entry text opens the page as a Phone Tab of the Pane's
+Window (ADR 0061): a markdown link in Agent text and in an Approval Card, and
+a bare http or https URL in any Entry text, such as a user bubble, a command's
+output or a tool result. A link with another scheme, such as `mailto:`, goes to
+iOS. A long press still selects.
 
 The Host sends the last 200 Entries when the Chat View opens. A scroll to the
 oldest row asks the Host for the 200 before it, with a progress line at the top,
@@ -1692,7 +1715,8 @@ its thread row. It follows the sub-agent's conversation by its id, not a Pane,
 and only reads: it has no Composer, no Status row and no view icon. Its Header
 has the sub-agent's name, as its thread row names it, and the Pane in the dim
 line. The sub-agent's Approvals show on its Pane. The left edge goes back to the
-Chat View at the place it had.
+Chat View at the place it had. A web link in it opens a Phone Tab of the
+Pane's Window, with Back to the Host Screen, as in the Chat View.
 _Avoid_: sub-agent view, thread view
 
 ### Diagnosing

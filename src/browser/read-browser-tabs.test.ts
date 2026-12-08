@@ -26,7 +26,7 @@ jest.mock('@/tmux/ssh-connection', () => ({
 
 /** The Tabs as desktop Muxify stored them: a title only once the page had one. */
 const STORED = storedTabs([
-  'http://localhost:3000/', 'http://100.101.102.103:8080/', 'http://mac.tail1234.ts.net:3000/', 'https://github.com/', 'http://192.168.1.10:8080/',
+  'http://localhost:3000/', 'http://100.101.102.103:8080/', 'http://mac.tail1234.ts.net:3000/', 'https://github.com/', 'http://192.168.1.10:8080/', 'about:blank',
 ], 1);
 
 beforeEach(() => {
@@ -37,11 +37,11 @@ beforeEach(() => {
 });
 
 describe('the Title Sheet', () => {
-  it('asks `browser_tabs` for the Window by its tmux id, and lists only the Tabs the phone can reach', async () => {
+  it('asks `browser_tabs` for the Window by its tmux id, and lists every web page, at any address', async () => {
     const read = await readBrowserTabs('host', '@12');
 
     expect(mockServer.requests).toEqual([{ browser_tabs: { window: '@12' } }]);
-    expect(read).toEqual({ kind: 'listed', tabs: [STORED[1], STORED[2], STORED[3]].map(({ id: _id, ...tab }) => tab) });
+    expect(read).toEqual({ kind: 'listed', tabs: STORED.slice(0, 5).map(({ id: _id, ...tab }) => tab) });
   });
 
   it('lists no Tabs for a Window whose Browser has none', async () => {
@@ -77,7 +77,7 @@ describe('the Title Sheet', () => {
 
     await browserTabsOn(host, '@12', slow, clock);
 
-    expect(mockLog).toEqual(['Dev Host listed 5 Tab(s) for @12 in 1.5 s: 2 tailnet, 1 public, 2 hostLocal, 0 notWeb']);
+    expect(mockLog).toEqual(['Dev Host listed 6 Tab(s) for @12 in 1.5 s: 2 tailnet, 1 public, 2 hostLocal, 1 notWeb']);
   });
 
   it('fails for a Host that is no longer saved', async () => {
@@ -98,8 +98,14 @@ describe("a Topic Place's restore", () => {
     expect(await readTabRestore('host', '@3', 'http://mac.tail1234.ts.net:3000/')).toEqual({ kind: 'gone' });
   });
 
-  it('leaves the Pane on top for a Tab the phone cannot reach, which the filter leaves out', async () => {
-    expect(await readTabRestore('host', '@3', 'http://localhost:3000/')).toEqual({ kind: 'gone' });
+  it('shows a Tab at a Host-only address, which the Web View loads from the Host', async () => {
+    expect(await readTabRestore('host', '@3', 'http://localhost:3000/')).toEqual({ kind: 'show', unread: null });
+  });
+
+  it('leaves the Pane on top for a Tab that is not a web page, which the filter leaves out', async () => {
+    mockServer.on.browser_tabs = () => STORED.slice(0, 5);
+
+    expect(await readTabRestore('host', '@3', 'about:blank')).toEqual({ kind: 'gone' });
   });
 
   it('shows the Tab anyway, with the reason, when the read fails', async () => {

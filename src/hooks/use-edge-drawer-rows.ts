@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedReachableTabs, type BrowserTab, type BrowserTabs } from '@/browser/tabs';
+import { pushedWebTabs, type BrowserTab, type BrowserTabs } from '@/browser/tabs';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { destinationRows, listedWindows, type DestinationRow, type OnScreen } from '@/domain/destinations';
@@ -47,7 +47,7 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
   const holder = useAttachHolder();
   const [tabs, setTabs] = useState<{ revision: number; byWindow: ReadonlyMap<string, BrowserTab[]> } | null>(null);
 
-  const windowsKey = open ? listedWindows(titleRows).filter((window) => pushedReachableTabs(pushed, window) === null).join(' ') : '';
+  const windowsKey = open ? listedWindows(titleRows).filter((window) => pushedWebTabs(pushed, window) === null).join(' ') : '';
   useEffect(() => {
     if (!open || revision === null || !hostId || windowsKey === '') return;
     let current = true;
@@ -67,8 +67,8 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
   const tabsByWindow = useMemo(() => {
     const byWindow = new Map(tabs?.revision === revision ? tabs.byWindow : NO_TABS);
     for (const window of pushed.keys()) {
-      const reachable = pushedReachableTabs(pushed, window);
-      if (reachable !== null) byWindow.set(window, reachable);
+      const web = pushedWebTabs(pushed, window);
+      if (web !== null) byWindow.set(window, web);
     }
     return byWindow;
   }, [tabs, revision, pushed]);

@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, Picker } from '@expo/ui/swift-ui';
 
+import { AppPalettes } from '@/constants/app-theme';
 import HostScreen from '@/app/hosts/[id]';
 import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
@@ -33,6 +34,7 @@ let mockBusySession: string | null = null;
 let mockAttachedHost: string | null = null;
 let mockSettings: { hostScreenTabs?: Record<string, string> } = {};
 let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock };
+const mockPalette = AppPalettes.dark;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -82,12 +84,12 @@ jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () =>
 jest.mock('@/hooks/use-host-listing', () => ({ useHostListing: () => mockReading }));
 jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: (_host: string, entered: () => void) => ({
   openSession: (name: string) => { mockOpenSession(name); entered(); }, openTopic: mockOpenTopic, wakeSession: mockWake, reopenSettled: mockReopen, openBoardSession: jest.fn(), busyCard: null,
-  busySession: mockBusySession,
+  busySession: mockBusySession, notices: [],
 }) }));
-jest.mock('@/hooks/use-card-writes', () => ({ useCardWrites: () => ({ order: jest.fn(), close: jest.fn(), writing: () => false }) }));
+jest.mock('@/hooks/use-card-writes', () => ({ useCardWrites: () => ({ order: jest.fn(), close: jest.fn(), writing: () => false, notices: [] }) }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handlers: KeyboardHandlers) => { mockKeys = handlers; } }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
-  settings: mockSettings, appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark, rememberHostScreenTab: mockRemember,
+  settings: mockSettings, appearance: 'dark', palette: mockPalette, rememberHostScreenTab: mockRemember, saveNotice: null,
 }) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({

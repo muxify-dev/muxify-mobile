@@ -12,6 +12,7 @@ import { systemClock, type Timer } from '@/lib/clock';
 
 
 import { ChatMarkdown } from './chat-markdown';
+import { LinkedText } from './linked-text';
 import { SelectableText } from './selectable-text';
 
 /** The rows of the Chat View, drawn in the terminal Theme's colours. */
@@ -33,6 +34,8 @@ export interface RowActions {
   onShowAll: (entry: Entry) => void;
   /** Opens a sub-agent's own chat. */
   onOpenThread: (thread: EntryThread) => void;
+  /** Opens a link that the user tapped in an Entry's text (ADR 0061). */
+  onLink: (url: string) => void;
 }
 
 /** A Chat View row. `open` records the user's tap on an expandable row. */
@@ -43,11 +46,11 @@ export const ChatRowView = memo(function ChatRowView({ row, open, actions, palet
 }) {
   switch (row.kind) {
     case 'user':
-      return <UserBubble entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />;
+      return <UserBubble entry={row.entry} actions={actions} palette={palette} />;
     case 'assistant':
       return (
         <View style={styles.assistant}>
-          <ChatMarkdown text={row.entry.text} palette={palette} />
+          <ChatMarkdown text={row.entry.text} palette={palette} onLink={actions.onLink} />
           <ShowAll entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />
         </View>
       );
@@ -58,7 +61,7 @@ export const ChatRowView = memo(function ChatRowView({ row, open, actions, palet
     case 'toolGroup':
       return <ToolGroupRow row={row} open={open} onToggle={actions.onToggle} palette={palette} />;
     case 'command':
-      return <CommandBubble entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />;
+      return <CommandBubble entry={row.entry} actions={actions} palette={palette} />;
     case 'commandOutput':
       return <CommandOutput row={row} open={open} actions={actions} palette={palette} />;
     case 'notice':
@@ -86,12 +89,12 @@ function sameRow(a: ChatRow, b: ChatRow): boolean {
   return true;
 }
 
-function UserBubble({ entry, onShowAll, palette }: { entry: Entry; onShowAll: RowActions['onShowAll']; palette: TerminalPalette }) {
+function UserBubble({ entry, actions, palette }: { entry: Entry; actions: RowActions; palette: TerminalPalette }) {
   return (
     <View style={styles.userLane}>
       <View style={[styles.bubble, { backgroundColor: palette.grey + '40' }]}>
-        <SelectableText style={[styles.text, { color: palette.foreground }]}>{entry.text}</SelectableText>
-        <ShowAll entry={entry} onShowAll={onShowAll} palette={palette} />
+        <LinkedText style={[styles.text, { color: palette.foreground }]} text={entry.text} onLink={actions.onLink} palette={palette} />
+        <ShowAll entry={entry} onShowAll={actions.onShowAll} palette={palette} />
       </View>
     </View>
   );
@@ -145,13 +148,13 @@ function ToolRowView({ row, open, actions, palette }: RowStyle & {
         <View style={styles.toolBody}>
           {row.call === null ? null : (
             <>
-              <SelectableText style={[styles.mono, { color: palette.dim }]}>{row.call.text}</SelectableText>
+              <LinkedText style={[styles.mono, { color: palette.dim }]} text={row.call.text} onLink={actions.onLink} palette={palette} />
               <ShowAll entry={row.call} onShowAll={actions.onShowAll} palette={palette} />
             </>
           )}
           {row.result === null ? null : (
             <>
-              <SelectableText style={[styles.mono, { color: palette.foreground }]}>{row.result.text}</SelectableText>
+              <LinkedText style={[styles.mono, { color: palette.foreground }]} text={row.result.text} onLink={actions.onLink} palette={palette} />
               <ShowAll entry={row.result} onShowAll={actions.onShowAll} palette={palette} />
             </>
           )}
@@ -182,12 +185,12 @@ function ToolGroupRow({ row, open, onToggle, palette }: RowStyle & { row: Extrac
 }
 
 /** A slash command or `!` shell command the user ran: a user bubble in monospace. */
-function CommandBubble({ entry, onShowAll, palette }: { entry: Entry; onShowAll: RowActions['onShowAll']; palette: TerminalPalette }) {
+function CommandBubble({ entry, actions, palette }: { entry: Entry; actions: RowActions; palette: TerminalPalette }) {
   return (
     <View style={styles.userLane} testID="chat-command">
       <View style={[styles.bubble, { backgroundColor: palette.grey + '40' }]}>
-        <SelectableText style={[styles.text, styles.commandText, { color: palette.foreground }]}>{entry.text}</SelectableText>
-        <ShowAll entry={entry} onShowAll={onShowAll} palette={palette} />
+        <LinkedText style={[styles.text, styles.commandText, { color: palette.foreground }]} text={entry.text} onLink={actions.onLink} palette={palette} />
+        <ShowAll entry={entry} onShowAll={actions.onShowAll} palette={palette} />
       </View>
     </View>
   );
@@ -221,7 +224,10 @@ function CommandOutput({ row, open, actions, palette }: RowStyle & { row: Extrac
   };
   return (
     <View style={styles.outputLane} testID="chat-command-output">
-      <SelectableText
+      <LinkedText
+        text={text}
+        onLink={actions.onLink}
+        palette={palette}
         style={[styles.mono, styles.outputText, { color: palette.dim }]}
         onPressIn={canToggle ? onPressIn : undefined}
         onPress={canToggle ? onPress : undefined}
@@ -232,9 +238,8 @@ function CommandOutput({ row, open, actions, palette }: RowStyle & { row: Extrac
         onAccessibilityTap={canToggle ? toggle : undefined}
         accessibilityRole={canToggle ? 'button' : undefined}
         accessibilityLabel={canToggle ? 'Command output' : undefined}
-        accessibilityState={canToggle ? { expanded: open } : undefined}>
-        {text}
-      </SelectableText>
+        accessibilityState={canToggle ? { expanded: open } : undefined}
+      />
       <ShowAll entry={row.entry} onShowAll={actions.onShowAll} palette={palette} />
     </View>
   );
@@ -272,7 +277,7 @@ function NoticeRow({ row, open, actions, palette }: RowStyle & { row: Extract<Ch
       )}
       {open ? (
         <View style={styles.toolBody}>
-          <SelectableText style={[styles.mono, { color: palette.foreground }]}>{entry.text}</SelectableText>
+          <LinkedText style={[styles.mono, { color: palette.foreground }]} text={entry.text} onLink={actions.onLink} palette={palette} />
           <ShowAll entry={entry} onShowAll={actions.onShowAll} palette={palette} />
         </View>
       ) : null}

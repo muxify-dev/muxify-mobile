@@ -29,7 +29,6 @@ import { SectionHeader } from '@/components/section-header';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import type { Appearance } from '@/constants/app-theme';
 import { movedHostIds } from '@/domain/host-order';
-import { useCopyLog } from '@/hooks/use-copy-log';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
 
@@ -41,9 +40,8 @@ import type { Host } from '@/storage/records';
  * Re-reads on focus because the Host form writes through the store and this
  * screen would otherwise show a Host that was just renamed under its old name.
  */
-export function HostsSection({ palette }: { palette: Appearance }) {
+export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCopyLog: () => void }) {
   const router = useRouter();
-  const copyLog = useCopyLog('Settings');
   const [hosts, setHosts] = useState<Host[]>([]);
   const { pages: livePages } = useLivePages();
 
@@ -111,7 +109,7 @@ export function HostsSection({ palette }: { palette: Appearance }) {
         onDelete={(at) => confirmRemove(at.flatMap((index) => hosts[index] ?? []))}>
         {hosts.map((host) => (
           <HStack key={host.id}>
-          <LogMenu onCopyLog={copyLog}>
+          <LogMenu onCopyLog={onCopyLog}>
             <Button
               onPress={() => router.push({ pathname: '/host-form', params: { id: host.id } })}
               modifiers={[buttonStyle('plain'), accessibilityLabel(host.displayName)]}>

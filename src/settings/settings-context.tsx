@@ -16,7 +16,9 @@ import { deviceSettingsStore } from './device-settings';
 import type { HostScreenTab } from '@/domain/host-screen';
 import { DEFAULT_SETTINGS, resolveTheme, chooserListsFor, type ChooserLists, type Settings } from './settings';
 import { describeError } from '@/lib/describe-error';
-import { Alert, Appearance as NativeAppearance, useColorScheme } from 'react-native';
+import { Appearance as NativeAppearance, useColorScheme } from 'react-native';
+import type { ScreenNotice } from '@/domain/screen-notice';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
 
 interface SettingsContextValue {
   settings: Settings;
@@ -25,6 +27,12 @@ interface SettingsContextValue {
   updateChooserLists: (hostId: string, lists: ChooserLists) => void;
   /** Remembers the Host Screen tab the user chose on this Host. */
   rememberHostScreenTab: (hostId: string, tab: HostScreenTab) => void;
+  /**
+   * The Event for a save that failed, or null: Try again writes the settings
+   * again and ✕ closes it. A screen that changes settings gives it to its
+   * NoticeLayer (ADR 0060).
+   */
+  saveNotice: ScreenNotice | null;
   /** The Theme in use, from the appearance setting and the phone's. See resolveTheme. */
   theme: ThemeId;
   /** Whether the app is drawn light or dark, which the Theme in use decides. */
@@ -58,6 +66,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const current = useRef(settings);
   const [ready, setReady] = useState(false);
+  const { raise, notices: saveNotices } = useRaisedNotices('settings-save');
 
   useEffect(() => {
     let present = true;
@@ -70,12 +79,21 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return () => { present = false; };
   }, []);
 
+  // A save writes every setting as they are now, so one that goes through also
+  // ends the failure of an earlier one, and Try again saves the newest settings.
+  const persist = useCallback(() => {
+    void raise.attempt(async () => {
+      await deviceSettingsStore().save(current.current);
+      raise.clear();
+    }, (error) => ({ title: 'Could not save settings', reason: describeError(error) }));
+  }, [raise]);
+
   const change = useCallback((makeNext: (value: Settings) => Settings) => {
     const next = makeNext(current.current);
     current.current = next;
     setSettings(next);
-    void deviceSettingsStore().save(next).catch((error) => Alert.alert('Could not save settings', describeError(error)));
-  }, []);
+    persist();
+  }, [persist]);
 
   const update = useCallback((patch: Partial<Settings>) => {
     change((value) => ({ ...value, ...patch }));
@@ -105,6 +123,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (ready) deviceScrollLog().set(settings.scrollLogging);
   }, [ready, settings.scrollLogging]);
 
+  const saveNotice = saveNotices[0] ?? null;
+
   const theme = resolveTheme(settings, phoneScheme);
   const value = useMemo<SettingsContextValue>(
     () => ({
@@ -112,6 +132,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       update,
       rememberHostScreenTab,
       updateChooserLists,
+      saveNotice,
       theme,
       appearance: appearanceFor(theme),
       palette: paletteFor(theme),
@@ -119,7 +140,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       terminal: Themes[theme].palette,
       ansi: Themes[theme].ansi,
     }),
-    [settings, theme, update, rememberHostScreenTab, updateChooserLists],
+    [settings, theme, update, rememberHostScreenTab, updateChooserLists, saveNotice],
   );
 
   if (!ready) return null;

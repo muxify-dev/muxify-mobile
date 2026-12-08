@@ -76,7 +76,7 @@ const mount = (
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
-      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}} {...extra}
+      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} {...extra}
     />,
   );
 });
@@ -260,7 +260,7 @@ describe('the Chat View', () => {
     await act(async () => renderer.update(
       <Chat
         scrollKey="k" conversation={conversation([...forty, entry(40)])} statusSince={systemClock.now() - 2 * 60_000} palette={palette} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
+        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />,
     ));
     await frames(2);
@@ -334,7 +334,7 @@ describe('the Chat View', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={more} statusSince={systemClock.now()} palette={palette} appearance="dark"
-          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
+          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
       await frames(12);
@@ -379,7 +379,7 @@ describe('the Chat View reads from the Host', () => {
         scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
         swipe={null} width={400} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
-        onOpenThread={(thread) => opened.push(thread)}
+        onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
       />
     );
   }
@@ -607,7 +607,7 @@ describe('the sub-agents that work', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
-          swipe={null} width={400} shown read={null} onOpenThread={(t) => opened.push(t)}
+          swipe={null} width={400} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}}
         />,
       );
     });
@@ -665,7 +665,7 @@ describe("the Chat View's Pending Messages", () => {
     return (
       <Chat
         scrollKey="pending" conversation={state} pending={pending} statusSince={null} palette={palette} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}}
+        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />
     );
   }
@@ -689,5 +689,46 @@ describe("the Chat View's Pending Messages", () => {
     expect(byTestID('chat-pending')).toHaveLength(0);
     expect(texts()).toContain('Now run it again, please');
     expect(composer.pending('%1')).toEqual([]);
+  });
+});
+
+describe('a link in the text of an Entry', () => {
+  const mountWithLinks = async (state: ConversationState, onLink: (url: string) => void) => {
+    await act(async () => {
+      renderer = create(
+        <Chat
+          scrollKey="k" conversation={state} statusSince={null} palette={palette} appearance="dark"
+          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={onLink}
+        />,
+      );
+    });
+    await frames(12);
+  };
+  /** The tappable piece of text with these words, as a finger meets it. */
+  const linkText = (words: string) => renderer.root.find((node) => node.props.children === words && typeof node.props.onPress === 'function');
+
+  it('opens a bare URL in a user bubble, without the full stop that ends the sentence', async () => {
+    const opened: string[] = [];
+    await mountWithLinks(conversation([entry(0, { role: 'user', text: 'Open http://localhost:5173/app. Thanks' })]), (url) => opened.push(url));
+    await act(async () => linkText('http://localhost:5173/app').props.onPress());
+    expect(opened).toEqual(['http://localhost:5173/app']);
+    expect(texts()).toContain('Open http://localhost:5173/app. Thanks');
+  });
+
+  it('opens a URL that a command printed', async () => {
+    const opened: string[] = [];
+    await mountWithLinks(
+      conversation([entry(0, { role: 'command_output', text: 'Local: https://example.dev/x' })]),
+      (url) => opened.push(url),
+    );
+    await act(async () => linkText('https://example.dev/x').props.onPress());
+    expect(opened).toEqual(['https://example.dev/x']);
+  });
+
+  it('opens a markdown link of an Agent answer', async () => {
+    const opened: string[] = [];
+    await mountWithLinks(conversation([entry(0, { text: 'See [the PR](https://github.com/a/b/pull/1)' })]), (url) => opened.push(url));
+    await act(async () => renderer.root.find((node) => node.props.children?.includes?.('the PR') && typeof node.props.onPress === 'function').props.onPress());
+    expect(opened).toEqual(['https://github.com/a/b/pull/1']);
   });
 });

@@ -4,7 +4,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -48,13 +48,15 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
-import { noticesOf } from '@/domain/screen-notice';
+import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
+import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
 import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
@@ -63,7 +65,7 @@ import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { isWebLink } from '@/browser/tabs';
+import { linkOpen } from '@/browser/link-rule';
 import type { WindowPage } from '@/domain/window-pages';
 import {
   topicSeedParam,
@@ -94,9 +96,8 @@ import { optionRun } from '@/lib/options-table';
 import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickActionSlots } from '@/lib/quick-actions';
 import { runQuickAction } from '@/keyboard/run-quick-action';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
-import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
-import type { Attach, Paste } from '@/tmux/attach';
+import type { Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
@@ -169,7 +170,6 @@ type PickerState = { open: false } | { open: true; error?: string };
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
 /** What the header says while a tmux verb runs from a tap. */
 const SPLITTING = 'Splitting the Pane';
-const ADDING_WINDOW = 'Adding a Window';
 
 export default function TerminalScreen() {
   const router = useRouter();
@@ -177,7 +177,7 @@ export default function TerminalScreen() {
   /** The Session from an external link or a cold start's Last Place. */
   const routeSession = useLocalSearchParams<RouteSession>();
   const insets = useSafeAreaInsets();
-  const { settings, update, terminal, ansi, appearance, palette: chrome, sheetPalette } = useSettings();
+  const { settings, update, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -187,6 +187,8 @@ export default function TerminalScreen() {
   const { missing, lookup, forgetLookup } = opening;
 
   const goHost = useGoHost(hostId);
+  // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
+  const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
 
   useLayoutEffect(() => {
     if (!hostId) return;
@@ -583,6 +585,12 @@ export default function TerminalScreen() {
     [attach, router],
   );
 
+  /** A link that the Surface found under a tap in the Terminal View. */
+  const openTerminalLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'terminal');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+  }, [openPhoneTab]);
+
   /**
    * A tap at one cell of the active Pane, while something wants the mouse.
    *
@@ -604,8 +612,9 @@ export default function TerminalScreen() {
         return null;
       });
       if (view !== activeView() || !navigation.isFocused()) return;
-      if (link !== null && isWebLink(link)) {
-        openPhoneTab(link, window);
+      const open = link === null ? null : linkOpen(link, 'terminal');
+      if (open?.kind === 'phoneTab') {
+        openPhoneTab(open.url, window);
         return;
       }
       const wasScrolled = view.scrolledBack();
@@ -820,12 +829,14 @@ export default function TerminalScreen() {
         const text = await attach.capturePaneText();
         await Clipboard.setStringAsync(text);
         const lines = text === '' ? 0 : text.split('\n').length;
-        Alert.alert('Pane text copied', `${lines} ${plural(lines, 'line')} on the clipboard.`);
+        say(`Pane text copied: ${lines} ${plural(lines, 'line')}`);
+        raise.tell('Pane text copied');
       } catch (error) {
-        Alert.alert('Could not copy the Pane text', describeError(error));
+        say(`Pane text not copied: ${describeError(error)}`);
+        raise.tell('Could not copy the Pane text');
       }
     })();
-  }, [attach]);
+  }, [attach, raise]);
 
   /**
    * Paste from the Surface's edit menu or from command-V on a hardware
@@ -840,7 +851,7 @@ export default function TerminalScreen() {
         return holder.current() === attach && live.typing.kind === 'open' &&
           live.topology.activePane?.id === paneId ? attach : null;
       };
-      void pasteInto(destination, async () => {
+      const read = async (): Promise<Paste> => {
         const { imageUri } = pasted;
         if (!imageUri) return { kind: 'text', text: pasted.text ?? '' };
         const written = new File(imageUri);
@@ -849,9 +860,12 @@ export default function TerminalScreen() {
         } finally {
           if (written.exists) written.delete();
         }
-      });
+      };
+      // A paste of an image has let its file go, so it cannot be read a second time.
+      const paste = () => void pasteInto(destination, raise, read, pasted.imageUri === undefined ? paste : undefined);
+      paste();
     },
-    [attach, holder],
+    [attach, holder, raise],
   );
 
   const clearPane = useCallback(() => attach?.clearPane(), [attach]);
@@ -1084,20 +1098,13 @@ export default function TerminalScreen() {
     [fontSize, update],
   );
 
-  const copyLog = useCopyLog('the Options menu');
+  const copyLog = useCopyLog('the Options menu', raise);
 
-  const disconnect = useCallback(() => {
-    void holder.disconnect().then(goHost).catch((error) => Alert.alert('Could not disconnect', describeError(error)));
-  }, [holder, goHost]);
-
-  /** A tmux verb from the menu. No sheet to show a failure in, so an Alert does. */
-  const runVerb = useCallback((label: string, doing: string, verb: () => Promise<void>) => {
-    void showVerb(doing, verb).catch((error: unknown) => Alert.alert(`Could not ${label}`, describeError(error)));
-  }, [showVerb]);
+  const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHost, showVerb, raise });
 
   const paneActions = useMemo(() => attach ? ({
-    'split-right': () => runVerb('split the Pane', SPLITTING, () => attach.split('right')),
-    'split-down': () => runVerb('split the Pane', SPLITTING, () => attach.split('down')),
+    'split-right': () => runVerb('split-right'),
+    'split-down': () => runVerb('split-down'),
     'clear-pane': clearPane,
     'copy-pane': copyPaneText,
   }) : null, [attach, runVerb, clearPane, copyPaneText]);
@@ -1226,7 +1233,7 @@ export default function TerminalScreen() {
         'new-window',
         'New Window',
         'plus.rectangle',
-        () => runVerb('add a Window', ADDING_WINDOW, () => attach?.newWindow() ?? Promise.resolve()),
+        () => runVerb('new-window'),
         { disabled: !open },
       ),
       // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
@@ -1245,14 +1252,14 @@ export default function TerminalScreen() {
             'split-right',
             'Split →',
             'rectangle.split.2x1',
-            () => runVerb('split the Pane', SPLITTING, () => attach?.split('right') ?? Promise.resolve()),
+            () => runVerb('split-right'),
             { disabled: !open },
           ),
           action(
             'split-down',
             'Split ↓',
             'rectangle.split.1x2',
-            () => runVerb('split the Pane', SPLITTING, () => attach?.split('down') ?? Promise.resolve()),
+            () => runVerb('split-down'),
             { disabled: !open },
           ),
         ],
@@ -1372,8 +1379,16 @@ export default function TerminalScreen() {
   const openThread = useCallback((thread: EntryThread) => {
     if (hostId === undefined || parentConversation === null) return;
     say(`opens a sub-agent's chat (${thread.kind})`);
-    router.push(threadRoute({ hostId, thread, parent: parentConversation, title: headerTitle }));
-  }, [hostId, parentConversation, router, headerTitle]);
+    router.push(threadRoute({
+      hostId, thread, parent: parentConversation, title: headerTitle, window: attach?.state().topology.activeWindow?.id ?? null,
+    }));
+  }, [hostId, parentConversation, router, headerTitle, attach]);
+  /** A tap on a link in the Chat View: a web link is a Phone Tab, any other is iOS's (ADR 0061). */
+  const openChatLink = useCallback((url: string) => {
+    const open = linkOpen(url, 'chat');
+    if (open.kind === 'phoneTab') openPhoneTab(open.url);
+    else if (open.kind === 'system') void Linking.openURL(open.url).catch(() => undefined);
+  }, [openPhoneTab]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1398,6 +1413,10 @@ export default function TerminalScreen() {
   const notices = noticesOf(
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
+    attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
+    ...raisedNotices,
+    ...chooser.notices,
+    saveNotice,
     ...(chatLayer?.shown ? chat.notices : []),
   );
 
@@ -1520,7 +1539,7 @@ export default function TerminalScreen() {
                 onSelectionEdge={scrollSelection}
                 onPaste={pasteFromSurface}
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
-                onLinkTap={openPhoneTab}
+                onLinkTap={openTerminalLink}
               />
             ))}
 
@@ -1577,6 +1596,7 @@ export default function TerminalScreen() {
               shown={chatLayer.shown}
               read={readEntries}
               onOpenThread={openThread}
+              onLink={openChatLink}
               approvals={approvals}
             />
           ) : null}
@@ -1679,23 +1699,6 @@ export default function TerminalScreen() {
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 
-        {/* The native Header ends where this content area begins. */}
-        <View style={[styles.top, { top: 0 }]} pointerEvents="box-none">
-          <View style={styles.overlay} pointerEvents="none">
-            {state?.trouble ? (
-              // Loud enough to notice over whatever the Session is painting, quiet
-              // enough not to be a Banner: the Connection is fine, one command was
-              // not.
-              <ThemedText
-                type="code"
-                style={[styles.troubleText, { color: chrome.destructive }]}
-                testID="pane-trouble">
-                {state.trouble}
-              </ThemedText>
-            ) : null}
-          </View>
-        </View>
-
         <EdgeDrawer {...switcher.drawer} />
 
         {cover.kind === 'connection-screen' ? (
@@ -1740,27 +1743,6 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
     linkAt: (point) => ref.linkAt(point.x, point.y),
     pressKey: (key, modifiers) => void ref.pressKey(key, modifiers),
   };
-}
-
-/**
- * Pastes what `read` gives into the active Pane, and says so when it cannot.
- * An empty text pastes nothing. A staged image is let go afterwards.
- */
-async function pasteInto(destination: () => Attach | null, read: () => Promise<Paste>): Promise<void> {
-  try {
-    const content = await read();
-    if (content.kind === 'text') {
-      if (content.text !== '') await destination()?.paste(content, confirmRunLines);
-      return;
-    }
-    try {
-      await destination()?.paste(content, confirmRunLines);
-    } finally {
-      content.file.dispose();
-    }
-  } catch (error) {
-    Alert.alert('Could not paste', describeError(error));
-  }
 }
 
 /**
@@ -2521,14 +2503,5 @@ const styles = StyleSheet.create({
   },
   barArea: {
     top: 8,
-  },
-  overlay: {
-    alignItems: 'flex-end',
-    gap: 2,
-    paddingRight: 4,
-  },
-  troubleText: {
-    maxWidth: 260,
-    textAlign: 'right',
   },
 });

@@ -104,7 +104,7 @@ const TAB_NAMES: Record<HostScreenTab, string> = { board: 'Board', sessions: 'Se
 export default function HostScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { settings, appearance, palette, rememberHostScreenTab } = useSettings();
+  const { settings, appearance, palette, rememberHostScreenTab, saveNotice } = useSettings();
 
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   const { host, recent } = useHostRecords(id);
@@ -329,6 +329,10 @@ export default function HostScreen() {
     !answered && { kind: 'wait', key: 'host-first-read', title: `Reading ${host?.displayName ?? 'the Host'}…` },
     goToNotices.write,
     goToShown && goToNotices.read,
+    ...goToNotices.entry,
+    ...cardWrites.notices,
+    ...sessionActions.notices,
+    saveNotice,
   );
 
   const swiftUIColors = [

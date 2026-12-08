@@ -119,6 +119,10 @@
   "limit": 1,
   "proves": "A muxify:// link opens the Pane past the iOS alert, and Back goes through the Host Screen to Hosts"
  },
+ "seam:web-proxy": {
+  "limit": 1,
+  "proves": "A link at a Host-only address loads in the Web View from the Host, through the app's proxy and an SSH channel, with the address unchanged"
+ },
  "seam:webkit": {
   "limit": 1,
   "proves": "A real WKWebView page left and opened again is the same page, a half filled form included"

@@ -1,0 +1,184 @@
+diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
+index c0816b6320820a8586f3735b7971790cac8704fa..c7f7da371a8eaa3876320341bb88a0291b6eab9e 100644
+--- a/apple/RNCWebView.mm
++++ b/apple/RNCWebView.mm
+@@ -309,6 +309,8 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+     REMAP_WEBVIEW_PROP(hideKeyboardAccessoryView)
+     REMAP_WEBVIEW_PROP(allowsBackForwardNavigationGestures)
+     REMAP_WEBVIEW_PROP(incognito)
++    REMAP_WEBVIEW_STRING_PROP(proxyHostId)
++    REMAP_WEBVIEW_PROP(proxyPort)
+     REMAP_WEBVIEW_PROP(pagingEnabled)
+     REMAP_WEBVIEW_STRING_PROP(applicationNameForUserAgent)
+     REMAP_WEBVIEW_PROP(cacheEnabled)
+diff --git a/apple/RNCWebViewImpl.h b/apple/RNCWebViewImpl.h
+index 1f6bbfd697a4e0b0aef2db344386b786839a1969..328652a0b42ca8880c8928917a262896195324e7 100644
+--- a/apple/RNCWebViewImpl.h
++++ b/apple/RNCWebViewImpl.h
+@@ -91,6 +91,10 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+ @property (nonatomic, assign) BOOL hideKeyboardAccessoryView;
+ @property (nonatomic, assign) BOOL allowsBackForwardNavigationGestures;
+ @property (nonatomic, assign) BOOL incognito;
++/// With `proxyPort` above 0 (iOS 17 and later), the page loads through the SOCKS5 proxy at 127.0.0.1:`proxyPort`, in the
++/// website data of `proxyHostId`. Read once, when the WKWebView is made.
++@property (nonatomic, copy) NSString * _Nullable proxyHostId;
++@property (nonatomic, assign) NSInteger proxyPort;
+ @property (nonatomic, assign) BOOL useSharedProcessPool;
+ @property (nonatomic, copy) NSString * _Nullable userAgent;
+ @property (nonatomic, copy) NSString * _Nullable applicationNameForUserAgent;
+diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
+index 7f5c24d6e2cfb26eddbc513bf17a81c24a7273e2..85cfb84b218f47ad85f3a28782ebc4354cd222d6 100644
+--- a/apple/RNCWebViewImpl.m
++++ b/apple/RNCWebViewImpl.m
+@@ -9,6 +9,8 @@
+ #import <React/RCTConvert.h>
+ #import <React/RCTAutoInsetsProtocol.h>
+ #import "RNCWKProcessPoolManager.h"
++#import <Network/Network.h>
++#import <CommonCrypto/CommonDigest.h>
+ #if !TARGET_OS_OSX
+ #import <UIKit/UIKit.h>
+ #else
+@@ -420,6 +422,25 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+ }
+ #endif //Target_OS_OSX
+ 
++#if !TARGET_OS_OSX
++/// The website data of `proxyHostId`, so that the cookies of two Hosts do not mix, with the proxy for the page's
++/// requests. WebKit has the proxy for each request of the store, whatever the host name.
++- (WKWebsiteDataStore *)proxiedDataStore API_AVAILABLE(ios(17.0))
++{
++  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
++  NSData *name = [_proxyHostId dataUsingEncoding:NSUTF8StringEncoding];
++  CC_SHA256(name.bytes, (CC_LONG)name.length, digest);
++  digest[6] = (digest[6] & 0x0F) | 0x50;
++  digest[8] = (digest[8] & 0x3F) | 0x80;
++  NSUUID *identifier = [[NSUUID alloc] initWithUUIDBytes:digest];
++  WKWebsiteDataStore *store = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
++  NSString *port = [NSString stringWithFormat:@"%ld", (long)_proxyPort];
++  nw_endpoint_t endpoint = nw_endpoint_create_host("127.0.0.1", port.UTF8String);
++  store.proxyConfigurations = @[ nw_proxy_config_create_socksv5(endpoint) ];
++  return store;
++}
++#endif // !TARGET_OS_OSX
++
+ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+ {
+   WKWebViewConfiguration *wkWebViewConfig = [WKWebViewConfiguration new];
+@@ -459,7 +480,17 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+   if (_prefsUsed) {
+     wkWebViewConfig.preferences = prefs;
+   }
+-  if (_incognito) {
++  WKWebsiteDataStore *proxiedStore = nil;
++#if !TARGET_OS_OSX
++  if (!_incognito && _proxyPort > 0 && _proxyHostId.length > 0) {
++    if (@available(iOS 17.0, *)) {
++      proxiedStore = [self proxiedDataStore];
++    }
++  }
++#endif // !TARGET_OS_OSX
++  if (proxiedStore) {
++    wkWebViewConfig.websiteDataStore = proxiedStore;
++  } else if (_incognito) {
+     wkWebViewConfig.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+   } else if (_cacheEnabled) {
+     wkWebViewConfig.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+diff --git a/apple/RNCWebViewManager.mm b/apple/RNCWebViewManager.mm
+index f8f375f23b12039b64b7900034c8978e0235a8e7..42c4c5a0c71ff6ba7f05e5fb26bf9f01d7b8bbd9 100644
+--- a/apple/RNCWebViewManager.mm
++++ b/apple/RNCWebViewManager.mm
+@@ -73,6 +73,8 @@ - (RNCView *)view
+ RCT_EXPORT_VIEW_PROPERTY(hideKeyboardAccessoryView, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(allowsBackForwardNavigationGestures, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(incognito, BOOL)
++RCT_EXPORT_VIEW_PROPERTY(proxyHostId, NSString)
++RCT_EXPORT_VIEW_PROPERTY(proxyPort, NSInteger)
+ RCT_EXPORT_VIEW_PROPERTY(pagingEnabled, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(applicationNameForUserAgent, NSString)
+ RCT_EXPORT_VIEW_PROPERTY(cacheEnabled, BOOL)
+diff --git a/lib/RNCWebViewNativeComponent.d.ts b/lib/RNCWebViewNativeComponent.d.ts
+index 8dd6cef93c86f32c0358b5762a20d2f5f65a8cee..c0ab406a89a3da211209d9b2ee73c34b91739dde 100644
+--- a/lib/RNCWebViewNativeComponent.d.ts
++++ b/lib/RNCWebViewNativeComponent.d.ts
+@@ -183,6 +183,8 @@ export interface NativeProps extends ViewProps {
+     allowFileAccessFromFileURLs?: boolean;
+     allowUniversalAccessFromFileURLs?: boolean;
+     applicationNameForUserAgent?: string;
++    proxyHostId?: string;
++    proxyPort?: Int32;
+     basicAuthCredential?: Readonly<{
+         username: string;
+         password: string;
+diff --git a/lib/WebViewTypes.d.ts b/lib/WebViewTypes.d.ts
+index 998cc88f03f3fbcd0a47f227c01f738dbf4c58bf..3f480bfc2f538a4cbf886ffe30b12f86868b9185 100644
+--- a/lib/WebViewTypes.d.ts
++++ b/lib/WebViewTypes.d.ts
+@@ -267,6 +267,14 @@ export interface WindowsWebViewProps extends WebViewSharedProps {
+     onSourceChanged?: (event: WebViewNavigationEvent) => void;
+ }
+ export interface IOSWebViewProps extends WebViewSharedProps {
++    /**
++     * iOS 17 and later. Loads every request of the page through the SOCKS5 proxy
++     * at 127.0.0.1:`port`, and keeps the page's cookies and storage in website
++     * data that belongs to `id`. Read when the WebView is made, so it does not
++     * change later. Before iOS 17 it does nothing.
++     */
++    proxy?: { id: string; port: number };
++
+     /**
+      * Does not store any data within the lifetime of the WebView.
+      */
+diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
+index 7f4e6c4f73506efa9517314a3ff89f91b097763e..374474bf50773323f2576467ad7217ec349405fe 100644
+--- a/src/RNCWebViewNativeComponent.ts
++++ b/src/RNCWebViewNativeComponent.ts
+@@ -257,6 +257,8 @@ export interface NativeProps extends ViewProps {
+   }>;
+   cacheEnabled?: WithDefault<boolean, true>;
+   incognito?: boolean;
++  proxyHostId?: string;
++  proxyPort?: Int32;
+   injectedJavaScript?: string;
+   injectedJavaScriptBeforeContentLoaded?: string;
+   injectedJavaScriptForMainFrameOnly?: WithDefault<boolean, true>;
+diff --git a/src/WebView.ios.tsx b/src/WebView.ios.tsx
+index deb179bc7cb21d4bda73a9a3adc1485ace9cd190..0a8ac9851e1689f24bee8e02af06fac086e46935 100644
+--- a/src/WebView.ios.tsx
++++ b/src/WebView.ios.tsx
+@@ -85,6 +85,7 @@ const WebViewComponent = forwardRef<{}, IOSWebViewProps>(
+       mediaPlaybackRequiresUserAction,
+       dataDetectorTypes,
+       incognito,
++      proxy,
+       decelerationRate: decelerationRateProp,
+       onShouldStartLoadWithRequest: onShouldStartLoadWithRequestProp,
+       ...otherProps
+@@ -271,6 +272,8 @@ const WebViewComponent = forwardRef<{}, IOSWebViewProps>(
+           allowsPictureInPictureMediaPlayback
+         }
+         incognito={incognito}
++        proxyHostId={proxy?.id}
++        proxyPort={proxy?.port}
+         mediaPlaybackRequiresUserAction={mediaPlaybackRequiresUserAction}
+         newSource={newSource}
+         style={webViewStyles}
+diff --git a/src/WebViewTypes.ts b/src/WebViewTypes.ts
+index eca81415ab48676da18fc2be13b84e60fe5cb3f5..dc01118bc47ae83870cfab8c73758f4420e3f3a3 100644
+--- a/src/WebViewTypes.ts
++++ b/src/WebViewTypes.ts
+@@ -393,6 +393,14 @@ export interface WindowsWebViewProps extends WebViewSharedProps {
+ }
+ 
+ export interface IOSWebViewProps extends WebViewSharedProps {
++  /**
++   * iOS 17 and later. Loads every request of the page through the SOCKS5 proxy
++   * at 127.0.0.1:`port`, and keeps the page's cookies and storage in website
++   * data that belongs to `id`. Read when the WebView is made, so it does not
++   * change later. Before iOS 17 it does nothing.
++   */
++  proxy?: { id: string; port: number };
++
+   /**
+    * Does not store any data within the lifetime of the WebView.
+    */

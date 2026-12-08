@@ -8,8 +8,10 @@ import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedReachableTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
+import { pushedWebTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
+import { NoticeLayer } from '@/components/notice-layer';
+import { PageOptionsMenu } from '@/components/page-options-menu';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
 import { HeaderBand } from '@/components/header-band';
@@ -22,6 +24,7 @@ import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
 import type { WindowPage } from '@/domain/window-pages';
 import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { describeError } from '@/lib/describe-error';
@@ -117,7 +120,7 @@ export default function WebViewScreen() {
   const shownKey = keyOf(shown);
   const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
-  const { title, failure } = useLivePageState(view);
+  const { title, failure, page: livePage } = useLivePageState(view);
 
   // The Attach's token for this Tab. Back keeps the Tab in the Place; a pick
   // that leaves the page (see `leaving`) gives the token back, which clears the
@@ -237,7 +240,7 @@ export default function WebViewScreen() {
     if (!wanted || wanted.tab.url !== shown.url) return;
     const window = attach.state().topology.activeWindow?.id;
     void (async () => {
-      const pushedTabs = window ? pushedReachableTabs(pushed, window) : null;
+      const pushedTabs = window ? pushedWebTabs(pushed, window) : null;
       const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
         : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
       const restore = tabRestoreOf(read, wanted.tab);
@@ -289,11 +292,14 @@ export default function WebViewScreen() {
 
   const reload = () => view?.reload();
 
+  const { raise, notices: raised } = useRaisedNotices('web-view');
+
   return (
     <HeaderBand color={palette.background}>
       <Stack.Screen options={{ title: pageTitle }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel="Reload" onPress={reload} />
+        <PageOptionsMenu url={livePage || shown.page} raise={raise} />
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
       {headerTitle === null ? null : (
@@ -305,16 +311,19 @@ export default function WebViewScreen() {
           detailTestID="page-title"
         />
       )}
-      {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
-      {failure === null ? null : (
-        <View style={[styles.failure, { backgroundColor: palette.background }]}>
-          <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
-          <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
-          <Pressable accessibilityRole="button" onPress={reload}>
-            <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
-          </Pressable>
-        </View>
-      )}
+      {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
+      <NoticeLayer notices={[...chooser.notices, ...raised]}>
+        {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
+        {failure === null ? null : (
+          <View style={[styles.failure, { backgroundColor: palette.background }]}>
+            <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
+            <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
+            <Pressable accessibilityRole="button" onPress={reload}>
+              <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
+            </Pressable>
+          </View>
+        )}
+      </NoticeLayer>
       <EdgeGrip
         enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
         actions={gripActions}

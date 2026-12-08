@@ -193,9 +193,6 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
         r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break')
   agent-device swipe "$x" "$y" "$x" "$((y - 250))" >/dev/null 2>&1
   agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
-  agent-device wait 'label="OK"' 8000 >/dev/null 2>&1
-  agent-device press 'label="OK"' >/dev/null 2>&1
-  agent-device wait absent 'label="OK"' 5000 >/dev/null 2>&1
   wait_until 5 "the copied log" log_copied 2>/dev/null
   xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -oE 'row in sight [0-9]+' | tail -1 | grep -oE '[0-9]+$'
 }

@@ -1,5 +1,7 @@
 # The phone opens the Browser Tabs it can reach
 
+_Changed by [ADR 0062](0062-a-host-only-address-loads-through-the-host.md): the phone lists every http and https Tab, and a Host-only page loads from the Host. The sorting of URLs below still decides the route of a page._
+
 The Title Sheet lists a Browser Tab when the phone can load its URL. Before
 this decision, it listed only Tabs at a Tailscale address. Now it also lists
 public sites, such as `https://github.com/`. A tap opens a public site in the

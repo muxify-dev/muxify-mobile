@@ -2,6 +2,10 @@
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
+const ALERT = "CallExpression[callee.object.name='Alert'][callee.property.name=/^(alert|prompt)$/]";
+const ALERT_MESSAGE =
+  'A failure the user must act on is an Event; a done thing or a copy result is a Note. Use NoticeLayer (ADR 0060).';
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -45,6 +49,7 @@ module.exports = defineConfig([
       'src/app/**',
       'src/components/whole-entry-sheet.tsx',
       'src/components/title-sheet.tsx',
+      'src/components/settings-page.tsx',
       'src/components/notice-layer.tsx',
       'src/components/banner.tsx',
       'src/components/approval-bar.tsx',
@@ -65,6 +70,23 @@ module.exports = defineConfig([
             },
           ],
         },
+      ],
+    },
+  },
+  {
+    // ADR 0060: a failure is a Screen Notice, an Event or a Note, drawn by NoticeLayer. An Alert only asks the user a
+    // question, so its buttons are written in the call: two or more of them, none from a spread.
+    files: ['src/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          `${ALERT}[arguments.length<3]`,
+          `${ALERT}[arguments.length>=3]:not([arguments.2.type='ArrayExpression'])`,
+          `${ALERT}[arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]`,
+          `${ALERT} > ArrayExpression > SpreadElement`,
+          "VariableDeclarator[init.name='Alert'] > ObjectPattern > Property[key.name=/^(alert|prompt)$/]",
+        ].map((selector) => ({ selector, message: ALERT_MESSAGE })),
       ],
     },
   },

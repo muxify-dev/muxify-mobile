@@ -89,6 +89,8 @@ export interface ChatViewProps {
   read: EntryRead | null;
   /** Opens a sub-agent's own chat. */
   onOpenThread: (thread: EntryThread) => void;
+  /** Opens a link that the user tapped in an Entry's text, as a Phone Tab (ADR 0061). */
+  onLink: (url: string) => void;
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
   running?: boolean;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
@@ -161,7 +163,7 @@ export function useChatNotices({ conversation: held, pending = NO_PENDING, start
  * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, running = true,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, onLink, running = true,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -247,8 +249,8 @@ export function ChatView({
   const whole = useWholeEntry(conversation.id, read);
   const showAll = whole.open;
   const actions = useMemo<RowActions>(
-    () => ({ onToggle: toggle, onShowAll: showAll, onOpenThread }),
-    [toggle, showAll, onOpenThread],
+    () => ({ onToggle: toggle, onShowAll: showAll, onOpenThread, onLink }),
+    [toggle, showAll, onOpenThread, onLink],
   );
   // The top of the list: mount the next rows held, or, with all of them mounted, read the page before them.
   const onTop = useCallback(() => {
@@ -314,7 +316,7 @@ export function ChatView({
         ListHeaderComponent={
           <>
             {approvals === null ? null : conversation.approvals.map((approval) => (
-              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} palette={palette} />
+              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
             ))}
             {statusSince === null || start !== null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
           </>

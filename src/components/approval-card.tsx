@@ -41,13 +41,15 @@ const bare = (label: string) => label.replace(/…$/, '');
  * that sent the answer (an option, a label, "Other…" or "Send answers") spins
  * from the tap's render, and the others are off until the answer ends. A card of a kind this phone does not know is read-only.
  */
-export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, palette }: {
+export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, onLink, palette }: {
   approval: Approval;
   answers: ApprovalAnswers;
   /** Shows the Pane's Terminal View. */
   onToTerminal: () => void;
   /** Hears the answer sheet open and close: while it is open, a hardware keyboard types into it, not the Composer. */
   onSheet: (open: boolean) => void;
+  /** Opens a link that the user tapped in the card's text (ADR 0061). */
+  onLink: (url: string) => void;
   palette: TerminalPalette;
 }) {
   const state = answers.of(approval.id);
@@ -128,7 +130,7 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
       ) : null}
       <Text style={[styles.kind, { color: palette.dim }]}>{approval.kind === null ? 'Approval' : KIND_WORD[approval.kind]}</Text>
       <Text selectable style={[styles.title, { color: palette.foreground }]} testID="approval-title">{approval.title}</Text>
-      <ApprovalBody approval={approval} palette={palette} />
+      <ApprovalBody approval={approval} onLink={onLink} palette={palette} />
       {known && approval.questions.length > 0 ? (
         <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other} palette={palette}
           onSend={() => send('send-answers', { kind: 'answers', ...answersOf(picks) })} />
@@ -181,7 +183,7 @@ function TerminalLine({ terminal, readOnly, palette }: { terminal: Approval['ter
   return readOnly ? null : <Text style={[styles.dim, { color: palette.dim }]}>You can also answer in the terminal</Text>;
 }
 
-function ApprovalBody({ approval, palette }: { approval: Approval; palette: TerminalPalette }) {
+function ApprovalBody({ approval, onLink, palette }: { approval: Approval; onLink: (url: string) => void; palette: TerminalPalette }) {
   const { height } = useWindowDimensions();
   const box = Math.round(height * PLAN_SHARE);
   const pieces = useMemo(() => (approval.kind === 'plan' && approval.body.length > LONG_PLAN ? textPieces(approval.body) : null), [approval]);
@@ -197,7 +199,7 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
   if (pieces === null) {
     return (
       <ScrollView style={{ maxHeight: box }} nestedScrollEnabled testID="approval-plan-box">
-        <ChatMarkdown text={approval.body} palette={palette} />
+        <ChatMarkdown text={approval.body} palette={palette} onLink={onLink} />
       </ScrollView>
     );
   }
@@ -209,7 +211,7 @@ function ApprovalBody({ approval, palette }: { approval: Approval; palette: Term
         style={{ height: box }}
         data={pieces}
         keyExtractor={(_, i) => String(i)}
-        renderItem={({ item }) => <ChatMarkdown text={item} palette={palette} />}
+        renderItem={({ item }) => <ChatMarkdown text={item} palette={palette} onLink={onLink} />}
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         windowSize={3}

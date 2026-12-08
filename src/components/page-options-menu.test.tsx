@@ -1,0 +1,51 @@
+import { useEffect } from 'react';
+import { Linking, Share } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { mockStack, toolbarMenuActions } from '@/test-support/toolbar';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
+
+import { PageOptionsMenu } from './page-options-menu';
+
+jest.mock('expo-router', () => ({ Stack: mockStack.Stack }));
+jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
+const copied: string[] = [];
+jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => { copied.push(text); return Promise.resolve(true); } }));
+
+let renderer: ReactTestRenderer;
+let seen: ReturnType<typeof useRaisedNotices>['notices'] = [];
+afterEach(async () => { await act(async () => renderer?.unmount()); });
+beforeEach(() => { copied.length = 0; seen = []; });
+
+function Menu({ url }: { url: string }) {
+  const { raise, notices } = useRaisedNotices('web-view');
+  useEffect(() => { seen = notices; }, [notices]);
+  return <PageOptionsMenu url={url} raise={raise} />;
+}
+const mount = (url: string) => act(async () => { renderer = create(<Menu url={url} />); });
+const action = (words: string) => toolbarMenuActions(renderer).get(words)!;
+
+it('copies the link of the page and tells it as a Note', async () => {
+  await mount('https://github.com/muxify-dev/muxify/pull/171');
+  await act(async () => action('Copy Link').props.onPress());
+  expect(copied).toEqual(['https://github.com/muxify-dev/muxify/pull/171']);
+  expect(seen).toEqual([expect.objectContaining({ kind: 'note', title: 'Link copied' })]);
+});
+
+it('shares the link and opens it in Safari', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  await mount('https://github.com/a');
+  await act(async () => action('Share…').props.onPress());
+  await act(async () => action('Open in Safari').props.onPress());
+  expect(share).toHaveBeenCalledWith({ url: 'https://github.com/a' });
+  expect(open).toHaveBeenCalledWith('https://github.com/a');
+});
+
+it('has Open in Safari off for a Host-only address, and on for a public one', async () => {
+  await mount('http://localhost:5173');
+  expect(action('Open in Safari').props.disabled).toBe(true);
+  expect(action('Copy Link').props.disabled).toBeUndefined();
+  await act(async () => renderer.update(<Menu url="https://github.com" />));
+  expect(action('Open in Safari').props.disabled).toBe(false);
+});
