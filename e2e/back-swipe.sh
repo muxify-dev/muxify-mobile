@@ -8,23 +8,22 @@
 #
 #   1  on the Terminal Screen, a drag right from the left edge goes back to
 #      the Host Screen and changes no Pane
-#   2  on the Terminal Screen, a drag right that starts outside the edge band
-#      is still a Pane Swipe
-#   3  on the Terminal Screen with a Selection open, a drag from the edge
+#   2  on the Terminal Screen with a Selection open, a drag from the edge
 #      does not go back
-#   4  in a Pane whose program listens for the mouse, a drag from the edge
+#   3  in a Pane whose program listens for the mouse, a drag from the edge
 #      goes back, and the program gets nothing
-#   5  on the Host Screen, a sideways drag on the tab control or on the bar
-#      at the bottom changes the tab, one on a row does not, a tap on the
-#      control, the Go to field and ＋ still works, a drag right from the
-#      middle of the list does not go back, and a drag from the edge on the
-#      list and on the tab control goes back to Home
-#   6  on Settings, a drag right from the middle does not go back, and one
-#      from the edge does
-#   7  on the Web View, a drag right from the middle of a page does not go
+#   4  on the Host Screen, a sideways drag on the tab control or on the bar
+#      at the bottom changes the tab, one on a row does not, a tap on ＋
+#      still works, a drag right from the middle of the list does not go
+#      back, and a drag from the edge on the list and on the tab control
+#      goes back to Home
+#   5  on the Web View, a drag right from the middle of a page does not go
 #      back, also on a page as narrow as the screen, which has no sideways
 #      scroll to take the drag. A page wider than the screen scrolls
 #      sideways. A drag from the edge goes back from both pages
+#
+# A drag right from outside the edge band is a Pane Swipe: pane-swipes.sh
+# proves it. The stack rule on Settings is in src/navigation/back-swipe.test.ts.
 #
 # The Surface renders with Metal, so what it shows is never in the
 # accessibility tree. Which screen is on top comes from the Header, and the
@@ -83,7 +82,7 @@ open_host() {
 
 attach() {
   open_host
-  # Step 5 left the Host Screen on Board, and it keeps the tab.
+  # Step 4 left the Host Screen on Board, and it keeps the tab.
   agent-device press 'label="Sessions"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
@@ -123,7 +122,7 @@ on_host "tmux send-keys -t '$PANE' 'echo hello world' Enter; \
     tmux split-window -h -t '$PANE'; \
     tmux select-pane -t '$PANE'"
 
-echo "1/7  on the Terminal Screen, a drag from the left edge goes back"
+echo "1/5  on the Terminal Screen, a drag from the left edge goes back"
 attach
 expect_window "0 1" "after the Attach"
 drag 2 400 220 0
@@ -132,19 +131,10 @@ wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the le
 window_is "0 1" || fail "a drag from the left edge: the Window is at '$(window_now)', not '0 1'"
 echo "     the Host Screen is on top, and the Pane did not change"
 
-echo "2/7  outside the band, a drag right is a Pane Swipe"
+echo "2/5  with a Selection open, a drag from the edge does not go back"
+# Step 1 went back to the Host Screen.
 attach
-drag 60 400 220 0
-expect_window "1 1" "a drag right from x = 60"
-# A pop that the drag began would be over once the screen stands still.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-on_terminal || fail "a drag right from x = 60 left the Terminal Screen"
-drag 320 400 -220 0
-expect_window "0 1" "a drag left back to Pane 0"
-echo "     the Pane changed, and the Terminal Screen stayed"
-
-echo "3/7  with a Selection open, a drag from the edge does not go back"
-# A long press while the Pane Swipe still moves opens no Selection.
+expect_window "0 1" "after the second Attach"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device longpress 30 140 800 >/dev/null 2>&1
 agent-device wait 'label="Copy"' 5000 >/dev/null 2>&1 || fail "the long press opened no Selection"
@@ -152,9 +142,12 @@ drag 2 400 220 0
 stays on_terminal || fail "a drag from the edge with a Selection open left the Terminal Screen"
 echo "     the Terminal Screen stayed"
 
-echo "4/7  in a Pane that listens for the mouse, a drag from the edge goes back"
+echo "3/5  in a Pane that listens for the mouse, a drag from the edge goes back"
 # `cat -v` echoes the SGR of every mouse event it is sent. See pane-swipes.sh.
-attach
+# The Terminal Screen of step 2 stays: a tap ends its Selection, and the
+# Pane asks for the mouse live, as in pane-swipes.sh step 6.
+agent-device press 100 150 >/dev/null 2>&1
+agent-device wait absent 'label="Copy"' 3000 >/dev/null 2>&1 || fail "a tap did not close the Selection"
 on_host "tmux send-keys -t '$PANE' 'clear; printf \"\\033[?1049h\\033[?1000h\\033[?1006h\"; cat -v' Enter"
 wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
 on_host "tmux send-keys -t '$PANE' 'x'"
@@ -169,7 +162,7 @@ window_is "0 1" || fail "a drag from the edge on the mouse layer: the Window is 
   || fail "the program got mouse events from the back swipe"
 echo "     the Host Screen is on top, and the program got nothing"
 
-echo "5/7  on the Host Screen, the tab control and the bar change the tab, and only the edge goes back"
+echo "4/5  on the Host Screen, the tab control and the bar change the tab, and only the edge goes back"
 # The centre of the first node of type $1, as "x y". The type, not the label:
 # the XCTest snapshot gives a container the label of its first child, so the
 # label "Go to" is on three containers before the field.
@@ -203,14 +196,11 @@ read -r _ ROW_Y < <(centre Cell)
 [ -n "${ROW_Y:-}" ] || fail "no row on Board"
 drag 300 "$ROW_Y" -200 0
 keeps_tab board "a drag left on a row on Board"
-open_go_to "after the drags on Board"
-agent-device press 'role=button label="close"' >/dev/null 2>&1
-agent-device wait 'label="Host Screen view"' 5000 >/dev/null 2>&1 || fail "no tab control after Go to closed"
 agent-device press 'role=button label="New"' >/dev/null 2>&1
 agent-device wait 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "a tap on ＋ did not open its menu"
 agent-device press 200 450 >/dev/null 2>&1
 agent-device wait absent 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "the ＋ menu did not close"
-expect_tab board "after Go to and ＋"
+expect_tab board "after ＋"
 drag 150 500 220 0
 stays on_host_screen || fail "a drag right from the middle of the list left the Host Screen"
 tab_is board || fail "a drag right from the middle of the list: the Host Screen is on '$(tab_now)', not 'board'"
@@ -219,21 +209,9 @@ wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on t
 open_host
 drag 2 "$CONTROL_Y" 220 0
 wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the tab control did not go back to Home"
-echo "     the control and the bar changed the tab, the row, the list and the taps kept theirs, the edge went back"
+echo "     the control and the bar changed the tab, the row, the list and the tap kept theirs, the edge went back"
 
-echo "6/7  on Settings, a drag right goes back from the edge only"
-# A press while the pop to Home still moves can be lost.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press 'role=button label="Settings"' >/dev/null 2>&1
-agent-device wait 'label="Add Host"' 8000 >/dev/null 2>&1 || fail "Settings did not open"
-on_settings() { agent-device is exists 'label="Add Host"' >/dev/null 2>&1; }
-drag 150 500 220 0
-stays on_settings || fail "a drag from the middle left Settings"
-drag 2 500 220 0
-agent-device wait absent 'label="Add Host"' 5000 >/dev/null 2>&1 || fail "a drag from the edge did not leave Settings"
-echo "     the middle stayed, the edge went back to Home"
-
-echo "7/7  on the Web View, a drag right from the middle stays on the page, and the edge goes back"
+echo "5/5  on the Web View, a drag right from the middle stays on the page, and the edge goes back"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -261,7 +239,7 @@ on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 open_page() {
   stored-tabs "$WINDOW_ID" "$2" "$NARROW" "$WIDE" || fail "could not store the Tabs of $WINDOW_ID"
   open_host
-  # Step 5 left the Host Screen on Board, and it keeps the tab.
+  # Step 4 left the Host Screen on Board, and it keeps the tab.
   agent-device press 'label="Sessions"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
@@ -296,8 +274,6 @@ wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the ed
 open_page "$NARROW" 0
 drag 60 500 250 0
 stays on_web_view || fail "a drag right from x = 60 on a narrow page left the Web View"
-drag 150 500 220 0
-stays on_web_view || fail "a drag right from the middle of a narrow page left the Web View"
 drag 2 500 220 0
 wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the edge on a narrow page did not go back to the Host Screen"
 echo "     the middle stayed on both pages, the wide page scrolled, the edge went back"

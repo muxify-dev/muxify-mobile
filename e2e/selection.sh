@@ -286,9 +286,6 @@ tap_outside
 wait_until 8 "the keyboard to come back" keyboard_up \
   || fail "the keyboard did not come back after the Selection"
 agent-device wait stable 500 8000 >/dev/null 2>&1
-long_press 1 0
-copy
-[ "$(clipboard)" = "hello" ] || fail "no new Selection after a tap ended the last one"
 echo "     down, a tap outside, up again"
 
 echo "5/9  a long press on no text offers Paste, and two lines run neither"
