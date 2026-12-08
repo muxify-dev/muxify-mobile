@@ -14,6 +14,11 @@
 #
 # MUXIFY_E2E_ONLY=<test name> runs that one test of the first group and stops.
 #
+# Three XCUITest launches in all: the keys before focus with ⇧⌘C, the new lines
+# with ↩ that sends, and the input method. Jest proves ↩ in an empty or blank
+# field (src/composer/composer-panel.test.tsx), and the one burst of the first
+# launch proves a printable key and the first key.
+#
 # The UI half is e2e/chat-view-keys/ChatViewKeysTests.swift, run through
 # e2e/lib/xcui.sh: XCUITest's `typeKey` is the only way to send a hardware key
 # to the simulator.
@@ -53,7 +58,7 @@ run_tests() {
 echo "Pressing ⇧⌘C, printable keys, ↩, ⇧↩ and ⌥↩"
 run_tests -only-testing "AgentDeviceRunnerUITests/ChatViewKeysTests${MUXIFY_E2E_ONLY:+/$MUXIFY_E2E_ONLY}" \
   -skip-testing AgentDeviceRunnerUITests/ChatViewKeysTests/testEnterConfirmsTheInputMethod
-echo "PASS: ⇧⌘C switched the views, keys typed into the docked Composer, ↩ sent, ⇧↩ and ⌥↩ made new lines, ↩ sent no blank Draft"
+echo "PASS: keys typed into the docked Composer, ⇧⌘C switched the views, ⇧↩ and ⌥↩ made new lines, ↩ sent"
 
 [ -z "${MUXIFY_E2E_ONLY:-}" ] || exit 0
 
