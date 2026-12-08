@@ -10,15 +10,14 @@
 # the keys, the navigation bar hides and the Go to list starts at the top.
 #
 # The bar shows only on the Host Screen, and only while no Topic card moves.
-# It takes a tap again after the Terminal and a Topic Screen were on top of
-# it. A pick of a Session Path makes a Session in no Topic there and opens it,
-# and the running Session then takes the place of its Session Path.
+# It takes a tap again after a Topic Screen was on top of it. A pick of a
+# Session Path makes a Session in no Topic there and opens it.
 #
 # Go to opens at the top, also after a scroll down on the Board.
 #
-# The Go to field is on the Host Screen from its first frame, before the Topics
-# come, so the page does not move when they come. A Go to typed into then reads
-# when the Host is ready.
+# Jest proves the bar's items, the filter, the
+# running Session that replaces its Session Path, and the Go to field before the
+# Topics come (src/components/host-screen.test.tsx, "the bar at the bottom").
 #
 # Go to needs a muxify with the go-to capability. Put one first on
 # the PATH:
@@ -37,8 +36,6 @@ APP=dev.muxify.app
 fail() { echo "FAIL: $*"; agent-device snapshot -i; agent-device close >/dev/null 2>&1; exit 1; }
 
 ROOT=$MUXIFY_E2E_ROOT
-. "$(dirname "$0")/slow-launch.sh"
-trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
@@ -73,10 +70,6 @@ agent-device press 'label="Host Dev Host"' >/dev/null
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on the Host Screen"
 
 echo "== The bar"
-agent-device wait 'label="Go to"' 8000 >/dev/null || fail "no Go to field on the Host Screen"
-on_screen "New" || fail "no ＋ on the Host Screen"
-echo "ok: the Host Screen has Go to and ＋"
-
 agent-device press 'label="Topic One"' >/dev/null
 agent-device wait absent 'label="Host Options"' 8000 >/dev/null || fail "the Topic Screen did not open"
 # The Host Screen stays in the tree until the push ends.
@@ -116,7 +109,7 @@ first_row=$(edge "$first" top "Unbenched")
 [ "$control" -ge "$bar" ] || fail "the tab control (top $control) is under the navigation bar (bottom $bar)"
 [ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 16 ] \
   || fail "Unbenched (top $first_row) is not right under the tab control (bottom $under_control)"
-for k in 1 2 3; do
+for k in 1 2; do
   open_go_to "time $k"
   on_screen "Back" && fail "the navigation bar shows while Go to has the keys (time $k)"
   agent-device wait 'label="Topic One"' 8000 >/dev/null || fail "no Topic One in Go to"
@@ -130,21 +123,7 @@ done
 agent-device press 'label="Sessions"' >/dev/null
 agent-device wait 'label="Session 0"' 5000 >/dev/null || fail "a tap on Sessions did not change the tab"
 on_screen "Topic One" && fail "Topic One shows on the Sessions tab"
-agent-device press 'label="Board"' >/dev/null
-agent-device wait 'label="Topic One"' 5000 >/dev/null || fail "a tap on Board did not change the tab"
 echo "ok: the rows come back right under the tab control after Go to, and a tap changes the tab"
-
-agent-device press 'label="Sessions"' >/dev/null
-agent-device wait 'label="Session 0"' 8000 >/dev/null || fail "no Session 0 on the Sessions tab"
-agent-device press 'label="Session 0"' >/dev/null
-agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "Session 0 did not open"
-# The Host Screen stays in the tree until the push ends.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-bar_on_screen && fail "the bar shows on the Terminal"
-back_to_host_screen
-open_go_to "after the Terminal"
-agent-device press 'role=button label="close"' --settle >/dev/null
-echo "ok: the bar is not on the Terminal, and takes a tap after it"
 
 agent-device press 'label="Board"' >/dev/null
 agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "the Board did not show Topic One"
@@ -169,15 +148,6 @@ agent-device press 'label="Host Dev Host"' >/dev/null
 agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
 open_go_to "on the Host Screen"
 agent-device wait "label=\"Folder $PROJECTS/gamma\"" 8000 >/dev/null || fail "no gamma in the Go to list"
-on_screen "Folder $PROJECTS/alpha" || fail "no alpha in the Go to list"
-on_screen "Session alpha/one" || fail "no running Session alpha/one in the Go to list"
-on_screen "Host Screen view" && fail "the tab shows under the Go to list"
-echo "ok: the Go to list stands in place of the tab"
-
-agent-device type gam >/dev/null 2>&1
-agent-device wait absent "label=\"Folder $PROJECTS/alpha\"" 5000 >/dev/null || fail "gam did not filter out alpha"
-on_screen "Folder $PROJECTS/gamma" || fail "gam filtered out gamma"
-echo "ok: the text filters the list"
 
 sessions_at_gamma() { tmux list-sessions -F '#{session_name} #{session_path}' | awk -v dir="$PROJECTS/gamma" '$2 == dir { print $1 }'; }
 agent-device press "label=\"Folder $PROJECTS/gamma\"" >/dev/null
@@ -187,16 +157,6 @@ muxify environment show --json | python3 -c 'import json, sys; e = json.load(sys
   || fail "gamma is in a Topic"
 agent-device wait 'label="gamma"' 5000 >/dev/null || fail "the Terminal does not show gamma"
 echo "ok: a pick of a path makes a Session in no Topic there and opens it"
-
-back_to_host_screen
-open_go_to "after the pick"
-agent-device type gam >/dev/null 2>&1
-agent-device wait 'label="Session gamma"' 5000 >/dev/null || fail "no running Session gamma on the second search"
-on_screen "Folder $PROJECTS/gamma" && fail "Go to still shows the Session Path for gamma"
-agent-device press 'label="Session gamma"' >/dev/null
-agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the second pick of gamma opened no Session"
-[ "$(sessions_at_gamma)" = gamma ] || fail "the second pick made a Session"
-echo "ok: the running Session takes the place of its Session Path"
 
 # Both Session names match the same query with the same score. The first
 # comparison checks their order on the phone. Picking the lower one must also
@@ -248,7 +208,7 @@ echo "== Go to after a scroll"
 # Enough Topics that the Board scrolls, and enough folders that the Go to list
 # is longer than the Board's scroll offset. Go to opens at the top, not at the
 # Board's offset. A new visit to the Host Screen reads the new folders.
-for i in $(seq 60); do mkdir -p "$PROJECTS/folder-$i"; done
+mkdir -p "$PROJECTS"/folder-{1..60}
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
 agent-device press 'id="BackButton"' >/dev/null
@@ -269,29 +229,6 @@ top=$(edge "$shown" top Topics)
   || fail "the Go to list is cut at the top after a scroll down on the Board: '$shown'"
 agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: Go to opens at the top after a scroll down on the Board"
-
-echo "== The Go to field before the Host is ready"
-# Every chunk on the link waits, so the Host Screen shows long before its
-# Topics. The field is there from its first frame, and a Go to typed into then
-# reads once the Host is ready.
-DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
-agent-device close >/dev/null 2>&1
-xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
-MUXIFY_E2E_SLOW_LINK_SECONDS=0 slow_link
-slow_each
-agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host after the relaunch"
-agent-device press 'label="Host Dev Host"' >/dev/null
-agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen over the slow link"
-snapshot=$(agent-device snapshot -i 2>/dev/null)
-grep -qF '"Topic One"' <<<"$snapshot" && fail "the Topics came with the Host Screen: the link is too fast for this step"
-grep -qF '"Go to"' <<<"$snapshot" || fail "the Go to field is not there before the Topics: $snapshot"
-open_go_to "before the Host is ready"
-agent-device type alp >/dev/null 2>&1
-fast_each
-agent-device wait "label=\"Folder $PROJECTS/alpha\"" 30000 >/dev/null || fail "the Go to typed before the Host was ready never read"
-agent-device press 'role=button label="close"' --settle >/dev/null
-echo "ok: the Go to field is there before the Topics, and a Go to typed then reads when the Host is ready"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

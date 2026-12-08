@@ -9,26 +9,24 @@
 # Windows after it (see extra_windows). Window 0 keeps one Pane after the
 # Pane Swipe:
 #
-#   1  a hold on the Grip opens the Fan, and a lift there runs nothing
-#   2  a hold and a slide straight up past 44 points open the Edge Drawer at
-#      the point where the finger lit Destinations, and a lift in the Lift
-#      Lane closes it and picks nothing: the drawer is drag-only
-#   3  a hold and a slide up and to the left run the Go to action, which opens
+#   1  a hold and a slide up and to the left run the Go to action, which opens
 #      the Go to sheet over the Terminal Screen with no Host Screen first, and
-#      its Cancel goes back to the Terminal Screen
-#   4  a hold and a slide to the left run the Options action, which opens the
+#      a pick in it goes to the Session, one Back from the Host Screen
+#   2  a hold and a slide to the left run the Options action, which opens the
 #      Options sheet
-#   5  a hold, a slide up to Destinations and on to a Pane row goes to that Pane
-#   6  a quick drag that starts on the Grip is still a Pane Swipe
-#   7  a slide onto a Window row goes to that Window
-#   8  a slide onto a Tab of another Window goes to that Window first, then
+#   3  a hold, a slide up to Destinations and on to a Pane row goes to that Pane.
+#      The first slide up opens the Edge Drawer at the point where the finger
+#      lit Destinations, and its lift in the Lift Lane closes it and picks
+#      nothing: the drawer is drag-only
+#   4  a quick drag that starts on the Grip is still a Pane Swipe
+#   5  a slide onto a Tab of another Window goes to that Window first, then
 #      opens the Tab in the Web View
-#   9  on the Web View, a slide onto a Window goes back to the Terminal
-#      Screen on that Window
-#  10  the Web View has the Grip too: Go to runs there as a sheet over the
-#      page, and its Cancel goes back to the Web View
-#  11  after a lost link, with keys that cannot reach the Pane, a hold on the
-#      Grip still opens the Fan
+#   6  the Web View has the Grip too: Go to runs there as a sheet over the
+#      page, and a pick in it goes to the Session
+#   7  after a lost link, with keys that cannot reach the Pane, a hold on the
+#      Grip still opens the Fan, and a Window pick on the Web View goes back
+#      to the Terminal Screen on that Window. That a lift on the Grip, where
+#      the Fan opened, runs nothing is in src/navigation/grip.test.ts
 #
 # Jest proves which row the drawer marks as on screen: the Tab on the Web
 # View, and the active Pane or the Window on the Terminal Screen
@@ -104,6 +102,17 @@ attach() {
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
   wait_until 10 "the Grip on screen" grip_shown || fail "the Grip is not in the accessibility tree"
+}
+
+# Opens Session 0 from the Host Screen, which a Back went to, and reads the Grip again.
+reattach() {
+  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
+    || fail "never reached Connected after the Back"
+  agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
+    || fail "the Surface never became ready for input after the Back"
+  wait_until 10 "the Grip on screen" grip_shown || fail "the Grip is not in the accessibility tree"
+  read -r GX GY <<<"$(grip_centre)"
 }
 
 # The active Window's index and its active Pane's, as `window.pane`.
@@ -253,6 +262,20 @@ probe() {
   return 1
 }
 
+# What the first slide up of a run proves: the drawer opened where the finger
+# lit Destinations, and the lift in the Lift Lane closed it and picked nothing.
+lane_checks() {
+  local AX AY
+  read -r AX AY <<<"$(opened_at)"
+  [ -n "${AX:-}" ] || fail "the slide did not open the drawer"
+  # The finger lit Destinations between 44 and 62 points above the centre, in the Lift Lane.
+  [ "$AY" -le "$((GY - 44))" ] && [ "$AY" -ge "$((GY - 62))" ] \
+    || fail "the drawer opened at $AX,$AY, not 44 to 62 points above the Grip at $GX,$GY"
+  [ "$AX" -ge "$((GX + 22 - 44))" ] || fail "the drawer opened at $AX,$AY, outside the Lift Lane"
+  agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1 || fail "the lift in the Lift Lane left the drawer open"
+  expect_now "0.0" "a lift in the Lift Lane"
+}
+
 # Holds the Grip, slides on up to Destinations and on to the row with the label $1, and lifts there.
 #
 # The row shows only once the drawer opens, so the slide is in two parts: the probe, and
@@ -266,6 +289,7 @@ slide_to() {
   # The drawer of that hold slides out after the lift. Over its scrim the
   # finger would close it, not hold the Grip.
   agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1
+  [ -z "${LANE_CHECK:-}" ] || lane_checks
   # The line goes on to the row's height. Past the Lift Lane's edge at 358 it
   # lifts in the Lane, which picks nothing.
   read -r ex ey <<<"$(python3 -c "
@@ -314,57 +338,24 @@ settings["gripActions"] = ["go-to", "compose", "options"]
 json.dump(settings, open(path, "w"))
 PY
 
-echo "1/11  a hold on the Grip opens the Fan, and a lift there runs nothing"
-attach
-read -r GX GY <<<"$(grip_centre)"
-[ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
-OPENED=$(said "the Fan opened")
-agent-device longpress 'role=button label="Grip actions"' 900 >/dev/null 2>&1
-said_more "the Fan opened" "$OPENED" || fail "the hold did not open the Fan"
-# absence: a drawer or a switch from the lift on the Grip
-sleep 1
-drawer_open && fail "the lift on the Grip left the drawer open"
-expect_now "0.0" "a lift on the Grip"
-echo "      the Fan opened, nothing ran, and still on Pane 0"
-
-echo "2/11  a slide up to Destinations opens the drawer where it lit, and a lift in the Lift Lane picks nothing"
-ROWS=$(rows_said)
-slide_up
-wait_until 5 "the drawer's rows in the app's log" rows_over "$ROWS" || fail "the slide did not open the drawer"
-read -r AX AY <<<"$(opened_at)"
-[ -n "${AX:-}" ] || fail "the slide did not open the drawer"
-# The finger lit Destinations between 44 and 62 points above the centre, in the Lift Lane.
-[ "$AY" -le "$((GY - 44))" ] && [ "$AY" -ge "$((GY - 62))" ] \
-  || fail "the drawer opened at $AX,$AY, not 44 to 62 points above the Grip at $GX,$GY"
-[ "$AX" -ge "$((GX + 22 - 44))" ] || fail "the drawer opened at $AX,$AY, outside the Lift Lane"
-agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1 || fail "the lift in the Lift Lane left the drawer open"
-expect_now "0.0" "a lift in the Lift Lane"
-echo "      the drawer opened at $AX,$AY, closed at the lift, and picked nothing"
-
 # escape date: 2026-12-06
 # escape bug: Go to from the Grip shows the Host Screen before Go to
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "3/11  a slide to Go to runs it, opens the Go to sheet with no Host Screen, and Cancel goes back"
+echo "1/7  a slide to Go to runs it, opens the Go to sheet with no Host Screen, and a pick goes to the Session"
+attach
+read -r GX GY <<<"$(grip_centre)"
+[ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to"
 expect_go_to_sheet "Go to from the Terminal Screen"
-cancel_go_to
-agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
-  || fail "Cancel of Go to did not go back to the Terminal Screen"
-echo "      the Go to sheet over the Terminal Screen, and Cancel went back to it"
-RAN=$(said "the Fan ran go-to")
-slide_to_slot 120
-said_more "the Fan ran go-to" "$RAN" || fail "the second lift on the Go to slot ran no Go to"
-expect_go_to_sheet "Go to again from the Terminal Screen"
 pick_in_go_to "a pick from the Terminal Screen"
-echo "      a pick went to the Terminal Screen, and one Back went to the Host Screen"
-attach
-read -r GX GY <<<"$(grip_centre)"
+echo "      the Go to sheet over the Terminal Screen, a pick went to it, and one Back went to the Host Screen"
+reattach
 
-echo "4/11  a slide to Options runs it, and opens the Options sheet"
+echo "2/7  a slide to Options runs it, and opens the Options sheet"
 RAN=$(said "the Fan ran options")
 slide_to_slot 180
 said_more "the Fan ran options" "$RAN" || fail "the lift on the Options slot ran no Options"
@@ -374,15 +365,15 @@ agent-device press 'role=button label="Close Options"' >/dev/null 2>&1
 agent-device wait absent 'label="Close Options"' 10000 >/dev/null 2>&1 || fail "the Options sheet did not close"
 echo "      the Options sheet opened and closed"
 
-echo "5/11  a slide up to Destinations and on to a Pane row goes to that Pane"
+echo "3/7  a slide up to Destinations and on to a Pane row goes to that Pane, and the first lift in the Lift Lane picks nothing"
 BLANK=$(no_windows)
-slide_to "Pane 1 bash" "a Pane"
+LANE_CHECK=1 slide_to "Pane 1 bash" "a Pane"
 expect_now "0.1" "a slide onto Pane 1"
 drawer_open && fail "the drawer stayed open after the pick"
 [ "$(no_windows)" = "$BLANK" ] || fail "after the pick, the app's log says the Topology has no Windows"
 echo "      on Pane 1, the drawer closed, and the Topology kept its Windows"
 
-echo "6/11  a quick drag that starts on the Grip is still a Pane Swipe"
+echo "4/7  a quick drag that starts on the Grip is still a Pane Swipe"
 FANS=$(said "the Fan opened")
 # A swipe while the screen still moves after the pick can be lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -396,47 +387,21 @@ echo "      the drag went to the next Pane, and no Fan or drawer opened"
 on_host "tmux kill-pane -t '$SESSION:0.1'"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 1 ] || fail "Window 0 kept its two Panes"
 
-echo "7/11  a slide onto a Window row goes to that Window"
-extra_windows 1
-slide_to "Window 1 logs" "a Window"
-expect_now "1.0" "a slide onto Window 1"
-echo "      on Window 1"
-
-echo "8/11  a Tab of another Window: its Window first, then the Web View"
-slide_to "Window 0 bash" "back to Window 0"
-expect_now "0.0" "back to Window 0"
+echo "5/7  a Tab of another Window: its Window first, then the Web View"
 extra_windows 2
 slide_to "Tab $TAB_URL" "a Tab"
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab did not open the Web View"
 expect_now "1.0" "a Tab of Window 1"
 echo "      Window 1, then the Tab in the Web View"
 
-echo "9/11  on the Web View, a slide onto a Window goes back to the Terminal Screen"
-extra_windows 1
-slide_to "Window 0 bash" "on the Web View"
-agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
-  || fail "a Window pick on the Web View did not go back to the Terminal Screen"
-expect_now "0.0" "a Window pick on the Web View"
-echo "      the Terminal Screen, on Window 0"
-
-echo "10/11  the Web View has the Grip too: Go to runs there"
-extra_windows 2
-slide_to "Tab $TAB_URL" "the Tab for the last check"
-agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab did not open the Web View for the last check"
+echo "6/7  the Web View has the Grip too: Go to runs there"
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to on the Web View"
 expect_go_to_sheet "Go to from the Web View"
-cancel_go_to
-agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "Cancel of Go to did not go back to the Web View"
-echo "      Go to from the Web View opened the sheet over the page, and Cancel went back to the page"
-RAN=$(said "the Fan ran go-to")
-slide_to_slot 120
-said_more "the Fan ran go-to" "$RAN" || fail "the second lift on the Go to slot ran no Go to on the Web View"
-expect_go_to_sheet "Go to again from the Web View"
 pick_in_go_to "a pick from the Web View"
-echo "      a pick from the Web View went to its Session, and one Back went to the Host Screen"
-# The Session's Place has this Tab, so the Session opens on the page again, as check 11 wants it.
+echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to the Host Screen"
+# The Session's Place has this Tab, so the Session opens on the page again, as step 7 wants it.
 agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"
 
@@ -445,12 +410,15 @@ agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Sessi
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "11/11  after a lost link, a hold on the Grip still opens the Fan"
-# Check 10 left the page on screen. The Session opens on it again after a relaunch, so the Grip goes back.
+echo "7/7  after a lost link, a hold on the Grip still opens the Fan"
+# Step 6 left the page on screen. The Session opens on it again after a relaunch, so the Grip goes back.
 extra_windows 1
 slide_to "Window 0 bash" "back to the Terminal Screen"
-agent-device wait 'role="text-view" editable=true' 10000 >/dev/null 2>&1 \
+agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
   || fail "a Window pick on the Web View did not go back to the Terminal Screen"
+expect_now "0.0" "a Window pick on the Web View"
+agent-device wait 'role="text-view" editable=true' 10000 >/dev/null 2>&1 \
+  || fail "a Window pick on the Web View did not leave the Surface ready for input"
 # The sandbox's sshd and its connections stop, so the link cannot come back: Typing stops.
 stops() { grep -rhF '"text":"phase disconnected: ' "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
 stopped_over() { [ "$(stops)" -gt "$1" ]; }

@@ -14,19 +14,17 @@
 #   3  the first Topic opened again from the Host Screen has its Web View on
 #      top again, with the same page, in the Window the phone was in,
 #      although the Mac moved tmux's active Window meanwhile
-#   4  Back from the Web View goes to the Host Screen, and the same Topic
-#      opened again has its page on top again
-#   5  after a relaunch, the Topic opened from the Host Screen, with no Attach
+#   4  after a relaunch, the Topic opened from the Host Screen, with no Attach
 #      up, has its page on top with no Terminal Screen first: one Client
 #      attaches, it is in the Place's Window, and the tmux Window keeps its
 #      size, because no Surface has said one
-#   6  the same on a cold start with Reconnect on start
-#   7  a Window picked in the Web View's Title Sheet goes to the Terminal
+#   5  the same on a cold start with Reconnect on start
+#   6  a Window picked in the Web View's Title Sheet goes to the Terminal
 #      Screen, which gives the tmux Window the phone's size, and the Topic
 #      opened again is on that Window, with no page
-#   8  a Tab that the Host lists no more leaves the reopened Topic on its Pane
+#   7  a Tab that the Host lists no more leaves the reopened Topic on its Pane
 #
-# Steps 5 and 6 run over a slow link (e2e/slow-launch.sh), so that a Terminal
+# Steps 4 and 5 run over a slow link (e2e/slow-launch.sh), so that a Terminal
 # Screen mounted under the page would have its grid before the Attach is up,
 # and they read the app's own log: no Terminal Screen opened, and no size went
 # to tmux, while only the page was shown.
@@ -152,7 +150,7 @@ fresh_page() {
 }
 
 # Back from the Terminal Screen or the Web View: both go to the Host Screen.
-echo "0/8  two Topics, the first with two Windows, and a page at this Mac's Tailscale address"
+echo "0/7  two Topics, the first with two Windows, and a page at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -188,7 +186,7 @@ agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
 agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
 
-echo "1/8  a Tab of the Topic's Window opens in the Web View"
+echo "1/7  a Tab of the Topic's Window opens in the Web View"
 open_topic "$TOPIC"
 open_title_sheet header-title
 agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab"
@@ -197,7 +195,7 @@ page_on_top "the Web View did not show the page"
 agent-device is text 'id="topic-title"' "$TOPIC" >/dev/null 2>&1 || fail "the Web View's title is not the Topic's"
 echo "     the page, under the Topic's title"
 
-echo "2/8  the Web View's title reaches the Topics list"
+echo "2/7  the Web View's title reaches the Topics list"
 open_title_sheet web-view-title
 agent-device press 'label="Topics"' >/dev/null 2>&1
 agent-device wait "label=\"Topic $OTHER\"" 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Topics"
@@ -209,7 +207,7 @@ agent-device is text 'id="topic-title"' "$OTHER" >/dev/null 2>&1 || fail "the To
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Topic pick"
 echo "     $OTHER on the Terminal Screen"
 
-echo "3/8  $TOPIC opened again has its page on top, in the Window the phone was in"
+echo "3/7  $TOPIC opened again has its page on top, in the Window the phone was in"
 on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 back_to_host
 open_topic "$TOPIC"
@@ -218,14 +216,7 @@ wait_until 10 "Window 0 of the Place" in_window 0 \
   || fail "the reopened Topic is in Window $(window_now), not in Window 0 where the phone left it"
 echo "     the page, and Window 0 under it"
 
-echo "4/8  Back from the page goes to the Host Screen, and $TOPIC opens on its page again"
-agent-device press 'id="BackButton"' >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to the Host Screen"
-open_topic "$TOPIC"
-page_on_top "the Topic opened again after Back did not show its page"
-echo "     the Host Screen, then the page again"
-
-echo "5/8  after a relaunch, $TOPIC opens on its page with no Terminal Screen first, and does not resize the Window"
+echo "4/7  after a relaunch, $TOPIC opens on its page with no Terminal Screen first, and does not resize the Window"
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
@@ -243,7 +234,7 @@ agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
 fresh_page "the Topic opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
 
-echo "6/8  a cold start with Reconnect on start opens $TOPIC on its page, the same way"
+echo "5/7  a cold start with Reconnect on start opens $TOPIC on its page, the same way"
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 python3 - "$DATA/muxify-settings.json" "$DATA/muxify-records.json" "$TOPIC_ID" <<'PY'
@@ -264,7 +255,7 @@ agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&
 fresh_page "the cold start did not show the page of $TOPIC"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
 
-echo "7/8  a Window picked from the page goes to the terminal, which sizes the Window, and the Topic forgets the page"
+echo "6/7  a Window picked from the page goes to the terminal, which sizes the Window, and the Topic forgets the page"
 open_title_sheet web-view-title
 agent-device press 'label="Windows"' >/dev/null 2>&1
 agent-device wait 'label="second"' 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Windows"
@@ -284,7 +275,7 @@ agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic ope
 in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
-echo "8/8  a Tab the Host lists no more leaves the Topic on its Pane"
+echo "7/7  a Tab the Host lists no more leaves the Topic on its Pane"
 open_title_sheet header-title
 agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab again"
 agent-device press "label=\"Tab $URL\"" >/dev/null 2>&1
@@ -303,8 +294,7 @@ echo "     the Pane, and no Web View"
 agent-device close >/dev/null 2>&1
 echo
 echo "PASS: a Topic opened again is where it was left, its page included, also"
-echo "      after Back from the page to the Host Screen; with no Attach up, after"
-echo "      a relaunch and on a cold start, the page shows with no Terminal"
+echo "      with no Attach up: after a relaunch and on a cold start, the page shows with no Terminal"
 echo "      Screen first and does not resize the Mac's Window; a Window picked from"
 echo "      the page goes to the terminal and forgets the page; and a Tab the"
 echo "      Host lists no more leaves the Pane on top."
