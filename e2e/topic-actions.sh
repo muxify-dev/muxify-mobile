@@ -186,9 +186,9 @@ PY
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
   agent-device wait 'label="Host Dev Host"' 15000 >/dev/null || fail "no Dev Host"
-  agent-device press 'label="Host Dev Host"' --settle >/dev/null
+  agent-device press 'label="Host Dev Host"' >/dev/null
   agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on the Host Screen"
-  agent-device press 'label="Bench"' --settle >/dev/null
+  agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards move in under it.
   agent-device wait stable 500 8000 >/dev/null 2>&1
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
@@ -214,13 +214,13 @@ PY
 menu() {
   local items sub press=$3
   reveal "Topic $1" || fail "no card $1"
-  agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
+  agent-device longpress "label=\"Topic $1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"${press%%>*}\"" 5000 >/dev/null || fail "no ${press%%>*} in the menu of $1"
   items=$(menu_buttons "Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|Pin|Unpin|Bench|Unbench|Move|Settle…|Forget…")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
   case "$press" in
     Move\>*)
-      agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the menu of $1"
+      agent-device press 'role=button label="Move"' >/dev/null || fail "no Move in the menu of $1"
       agent-device wait "role=button label=\"${press#Move>}\"" 5000 >/dev/null || fail "no ${press#Move>} in the Move menu of $1"
       sub=$(menu_buttons "Move Up|Move Down|Move…")
       [ "$sub" = "$4" ] || fail "the Move menu of $1 is '$sub', not '$4'"
@@ -261,7 +261,7 @@ open_host_screen
 swipe B1 120
 agent-device wait 'label="Mark as Unread B1"' 3000 >/dev/null || fail "no Unread in the swipe of B1"
 # As in Mail, a touch on the row while its buttons show closes them.
-agent-device press 'label="Topic B1"' --settle >/dev/null
+agent-device press 'label="Topic B1"' >/dev/null
 agent-device wait absent 'label="Mark as Unread B1"' 3000 >/dev/null || fail "the swipe of B1 did not close"
 menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
 expect "PinB PinA | P1 B2 G1 | P3 B1 AG(blocked)"
@@ -297,7 +297,7 @@ expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
 reveal "Topic AG" || fail "no card AG"
 agent-device longpress 'label="Topic AG"' 1000 --settle >/dev/null
 press_move_item "Move…" AG
-agent-device press 'label="Cancel Move"' --settle >/dev/null || fail "no Cancel during a move"
+agent-device press 'label="Cancel Move"' >/dev/null || fail "no Cancel during a move"
 agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
 expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
 echo "ok: Cancel ends a move with no change"

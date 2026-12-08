@@ -29,7 +29,7 @@ muxify topic new "e2e Connect Log" --json >/dev/null
 
 agent-device open "$APP" --platform ios --relaunch "${device[@]}"
 agent-device wait 'label="Host Dev Host"' 15000
-agent-device press 'label="Host Dev Host"' --settle
+agent-device press 'label="Host Dev Host"'
 # The card shows once the first Listing came: the summary line is written then.
 agent-device wait 'label="Topic e2e Connect Log"' 30000
 agent-device close
@@ -37,12 +37,12 @@ agent-device close
 # The launch that connected is the previous one now.
 agent-device open "$APP" --platform ios --relaunch "${device[@]}"
 agent-device wait 'role=button label="Settings"' 15000
-agent-device press 'role=button label="Settings"' --settle
+agent-device press 'role=button label="Settings"'
 agent-device wait 'label="Logs"' 8000
-agent-device press 'label="Logs"' --settle
+agent-device press 'label="Logs"'
 agent-device wait 'label="Previous launch"' 8000
 agent-device press 'label="Previous launch"' --settle
-agent-device press 'label="Copy log"' --settle
+agent-device press 'label="Copy log"'
 agent-device wait 'label="Log copied"' 8000
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" > "$MUXIFY_E2E_ROOT/connect-log.txt"
 agent-device press 'role=button label="All logs"' --settle

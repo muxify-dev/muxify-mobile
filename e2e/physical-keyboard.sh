@@ -23,12 +23,12 @@ print(next(n["ref"] for n in nodes if n.get("label") == sys.argv[1] and kind.get
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true
 ad open dev.muxify.app --platform ios --udid "$MUXIFY_E2E_DEVICE" --relaunch
 ad wait 'label="Host Dev Host"' 15000
-ad press 'label="Host Dev Host"' --settle
+ad press 'label="Host Dev Host"'
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"' --settle
+ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-tree.json"
-ad press 'label="Options"' --settle
+ad press 'label="Options"'
 ad wait 'label="Copy log"' 8000
 ad press 'label="Copy log"' --settle
 ad wait 'label="Log copied"' 8000

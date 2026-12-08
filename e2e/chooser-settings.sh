@@ -19,16 +19,16 @@ settings.pop('chooserListPreferences', None)
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
 ad wait 'label="Host Dev Host"' 15000
-ad press 'label="Host Dev Host"' --settle
+ad press 'label="Host Dev Host"'
 ad wait 'label="Host Options"' 8000
 # A Host Server serves Go to, so New Topic is in the ＋ menu of its bar.
-ad press 'role=button label="New"' --settle
+ad press 'role=button label="New"'
 ad wait 'role=button label="New Topic"' 8000
-ad press 'role=button label="New Topic"' --settle
+ad press 'role=button label="New Topic"'
 ad wait 'label="Tag #work"' 15000
-ad press 'role=button label="Cancel"' --settle
+ad press 'role=button label="Cancel"'
 ad wait 'label="Host Options"' 8000
-ad press 'label="Host Options"' --settle
+ad press 'label="Host Options"'
 ad wait 'role=button label="Configure chooser"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
 python3 - "$MUXIFY_E2E_ROOT/menu.json" <<'PY'
@@ -40,26 +40,26 @@ assert 'New Session' not in labels and 'New Topic' not in labels, labels
 assert 'Configure panels' not in labels, labels
 print('Options has Configure chooser, and New Session and New Topic are in the ＋ menu.')
 PY
-ad press 'role=button label="Configure chooser"' --settle
+ad press 'role=button label="Configure chooser"'
 ad wait 'id="chooser-hidden-sessions"' 8000
-ad back --settle
+ad back
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"' --settle
+ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # With no saved choice, Windows opens directly with no list selector: Jest
 # proves it, in src/settings/chooser-preferences.test.ts and
 # src/components/title-sheet.test.tsx. A press while the push still moves can
 # be lost.
 ad wait stable 500 10000
-ad press 'label="Options"' --settle
+ad press 'label="Options"'
 ad wait 'role=button label="Configure chooser"' 8000
-ad press 'role=button label="Configure chooser"' --settle
+ad press 'role=button label="Configure chooser"'
 ad wait 'id="chooser-hidden-sessions"' 8000
-ad press 'id="chooser-hidden-sessions"' --settle
+ad press 'id="chooser-hidden-sessions"'
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back --settle
+ad back
 ad wait 'id="pane-command"' 8000
-ad press 'id="header-title"' --settle
+ad press 'id="header-title"'
 ad wait 'label="Sessions"' 8000
 ad close
 python3 - "$DOCUMENTS" <<'PY'
@@ -76,17 +76,17 @@ print('Chooser edit persists without changing the Host Screen tab.')
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
 ad wait 'label="Host Dev Host"' 15000
-ad press 'label="Host Dev Host"' --settle
+ad press 'label="Host Dev Host"'
 ad wait 'label="Host Options"' 8000
-ad press 'label="Host Options"' --settle
+ad press 'label="Host Options"'
 ad wait 'role=button label="Configure chooser"' 8000
-ad press 'role=button label="Configure chooser"' --settle
+ad press 'role=button label="Configure chooser"'
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back --settle
+ad back
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"' --settle
+ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000
-ad press 'id="header-title"' --settle
+ad press 'id="header-title"'
 ad wait 'label="Sessions"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/chooser.json"
 python3 - "$MUXIFY_E2E_ROOT/chooser.json" <<'PY'

@@ -99,7 +99,7 @@ tmux new-window -d -t '=0:' -n logs || exit 1
 menu() {
   local items
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1"
-  agent-device longpress "label=\"$1\"" 1000 --settle >/dev/null
+  agent-device longpress "label=\"$1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
   items=$(menu_items "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…|Rename Window…|Close Window…|Mark as Read|Mark as Unread")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
@@ -112,7 +112,7 @@ rename_to() {
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   # A press while the keyboard lifts the sheet lands on a key, not on Save.
   agent-device wait stable 500 8000 >/dev/null
-  agent-device press 'label="Save"' --settle >/dev/null || fail "no Save on the name sheet"
+  agent-device press 'label="Save"' >/dev/null || fail "no Save on the name sheet"
   agent-device wait absent "label=\"$1\"" 8000 >/dev/null || fail "the name sheet did not close"
 }
 
@@ -141,14 +141,14 @@ echo "ok: Remove from Topic"
 menu "Session renamed" "Rename Session…|Move to Topic…|Kill Session…" "Kill Session…"
 agent-device wait 'role=button label="Kill Session"' 5000 >/dev/null || fail "Kill Session… did not ask first"
 has_session renamed || fail "tmux stopped the Session before the confirm"
-agent-device press 'role=button label="Kill Session"' --settle >/dev/null
+agent-device press 'role=button label="Kill Session"' >/dev/null
 wait_until 10 "no tmux Session renamed" no_session renamed || fail "tmux still has the Session renamed"
 agent-device wait absent 'label="Session renamed"' 10000 >/dev/null || fail "the Sessions tab still shows renamed"
 echo "ok: Kill Session"
 
 echo "== Mark All as Read"
 agent-device press 'label="Host Options"' --settle >/dev/null
-agent-device press 'role="button" label="Mark All as Read"' --settle >/dev/null || fail "no Mark All as Read in Host Options"
+agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Host Options"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 menu "Topic Ship" "Mark as Unread" "Mark as Unread"
@@ -178,7 +178,7 @@ echo "ok: Rename Window"
 
 menu "tail" "Rename Window…|Close Window…" "Close Window…"
 agent-device wait 'role=button label="Close Window"' 5000 >/dev/null || fail "Close Window… did not ask first"
-agent-device press 'role=button label="Close Window"' --settle >/dev/null
+agent-device press 'role=button label="Close Window"' >/dev/null
 wait_until 10 "no tmux Window tail" no_window tail || fail "tmux still has the Window tail"
 agent-device wait absent 'label="tail"' 10000 >/dev/null || fail "the Title Sheet still shows tail"
 echo "ok: Close Window"
