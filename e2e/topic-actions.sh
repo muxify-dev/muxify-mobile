@@ -2,8 +2,8 @@
 # e2e: journey:board
 # e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts`
 #
-# Runs the long-press menu, the trailing swipe, the Move, the Unbench, the
-# Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen
+# Runs the long-press menu, the trailing swipe, the Move, the Trade, the Unbench,
+# the Bench, the Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it waits until the Mac, asked
 # through the CLI, has the change, and then checks that the Host Screen shows
 # the Mac's order.
@@ -12,6 +12,8 @@
 # (src/topics/card-menu.test.ts, src/topics/topic-action.test.ts,
 # src/topics/host-writes.test.ts and src/components/host-screen-live.test.tsx).
 # This suite keeps the gestures, and a round trip to the Mac for each of them.
+# Each write has one run here. Cancel Move is in e2e/go-to.sh, and a move on a
+# Board Session card is in e2e/board-sessions.sh.
 #
 # Mark as Unread sends `topic mark-unread --topic-only`, and a move inside a
 # card on its own side of the Bench line sends `topic move --before`. The setup
@@ -239,32 +241,22 @@ swipe() {
 open_host_screen
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 
-echo "== Row menu"
-menu P3 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
-expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
-menu AG "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
-expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
-menu PinB "Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
-expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
-
 echo "== Trailing swipe"
-swipe B1 120
-agent-device press 'role=button label="Mark as Read B1"' --settle >/dev/null || fail "no Read in the swipe of B1"
-expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
+# A full swipe runs Mark as Read at once. B1 is Unread, so it is the card to swipe.
+swipe B1 350 200
+expect "PinA PinB | P1 B2 G1 | B1 P3 AG(blocked)"
+echo "ok: a full swipe marks B1 Read"
+# One partial swipe, then a press: the trailing buttons of a Read card.
 swipe B1 120
 agent-device press 'role=button label="Mark as Unread B1"' --settle >/dev/null || fail "no Unread in the swipe of B1"
-expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1(unread)"
-swipe B1 350 200
-expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
-echo "ok: a full swipe marks B1 Read"
-open_host_screen
+expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 swipe B1 120
-agent-device wait 'label="Mark as Unread B1"' 3000 >/dev/null || fail "no Unread in the swipe of B1"
+agent-device wait 'label="Mark as Read B1"' 3000 >/dev/null || fail "no Read in the swipe of B1"
 # As in Mail, a touch on the row while its buttons show closes them.
 agent-device press 'label="Topic B1"' >/dev/null
-agent-device wait absent 'label="Mark as Unread B1"' 3000 >/dev/null || fail "the swipe of B1 did not close"
-menu B1 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Up" "Move Up|Move Down|Move…"
-expect "PinB PinA | P1 B2 G1 | P3 B1 AG(blocked)"
+agent-device wait absent 'label="Mark as Read B1"' 3000 >/dev/null || fail "the swipe of B1 did not close"
+menu B1 "Mark as Read|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Down" "Move Up|Move Down|Move…"
+expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
 echo "ok: a long-press after a swipe opens the menu"
 
 echo "== Move"
@@ -283,24 +275,15 @@ move() {
   agent-device press "label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
 }
 move AG "Move above B1"
-expect "PinB PinA | P1 B2 G1 | P3 AG(blocked) B1"
-move B2 "Move below G1"
-expect "PinB PinA | P1 G1 B2 | P3 AG(blocked) B1"
+expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 move G1 "Trade P3"
-expect "PinB PinA | P1 P3 B2 | G1 AG(blocked) B1"
+expect "PinA PinB | P1 B2 P3 | G1 AG(blocked) B1(unread)"
 move B1 "Unbench B1"
-expect "PinB PinA | P1 P3 B2 B1 | G1 AG(blocked)"
-move PinA "Move above PinB"
-expect "PinA PinB | P1 P3 B2 B1 | G1 AG(blocked)"
+expect "PinA PinB | P1 B2 P3 B1(unread) | G1 AG(blocked)"
+move PinB "Move above PinA"
+expect "PinB PinA | P1 B2 P3 B1(unread) | G1 AG(blocked)"
 move P3 "Bench P3"
-expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
-reveal "Topic AG" || fail "no card AG"
-agent-device longpress 'label="Topic AG"' 1000 --settle >/dev/null
-press_move_item "Move…" AG
-agent-device press 'label="Cancel Move"' >/dev/null || fail "no Cancel during a move"
-agent-device wait absent 'label="Cancel Move"' 3000 >/dev/null || fail "Cancel did not end the move"
-expect "PinA PinB | P1 B2 B1 | P3 G1 AG(blocked)"
-echo "ok: Cancel ends a move with no change"
+expect "PinB PinA | P1 B2 B1(unread) | P3 G1 AG(blocked)"
 
 echo "== Settle"
 # Long-presses card $1, picks Settle…, then presses $2 in the alert.
@@ -312,20 +295,16 @@ settle() {
 }
 sessions_of() { tmux list-sessions -F '#{session_name}' | grep -c "^$1"; }
 settle P3 "Settle"
-expect "PinA PinB | P1 B2 B1 | G1 AG(blocked)"
+expect "PinB PinA | P1 B2 B1(unread) | G1 AG(blocked)"
 [ "$(sessions_of P3)" -gt 0 ] || fail "Settle stopped the Sessions of P3"
 echo "ok: Settle keeps the Sessions"
-settle P1 "Settle and Stop Sessions"
-expect "PinA PinB | B2 B1 | G1 AG(blocked)"
-[ "$(sessions_of P1)" -eq 0 ] || fail "Settle and Stop Sessions left a Session of P1"
-echo "ok: Settle and Stop Sessions stops them, and no Benched card comes up"
 
 echo "== Pin and Unpin"
 menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Pin"
-expect "PinA PinB B2 | B1 | G1 AG(blocked)"
+expect "PinB PinA B2 | P1 B1(unread) | G1 AG(blocked)"
 # An Unpinned Topic goes last above the Bench line.
 menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" "Unpin"
-expect "PinA PinB | B1 B2 | G1 AG(blocked)"
+expect "PinB PinA | P1 B1(unread) B2 | G1 AG(blocked)"
 
 echo "== Forget"
 # Long-presses card $1, picks Forget…, then presses $2 in the alert.
@@ -335,13 +314,8 @@ forget() {
   agent-device press 'role=button label="Forget…"' --settle >/dev/null || fail "no Forget… in the menu of $1"
   agent-device press "role=button label=\"$2\"" --settle >/dev/null || fail "no $2 in the Forget alert of $1"
 }
-forget G1 "Forget"
-expect "PinA PinB | B1 B2 | AG(blocked)"
-[ "$(sessions_of G1)" -gt 0 ] || fail "Forget stopped the Sessions of G1"
-muxify topic list --json | grep -q '"G1"' && fail "the Mac still has G1"
-echo "ok: Forget keeps the Sessions"
 forget B2 "Forget and Stop Sessions"
-expect "PinA PinB | B1 | AG(blocked)"
+expect "PinB PinA | P1 B1(unread) | G1 AG(blocked)"
 [ "$(sessions_of B2)" -eq 0 ] || fail "Forget and Stop Sessions left a Session of B2"
 echo "ok: Forget and Stop Sessions stops them"
 

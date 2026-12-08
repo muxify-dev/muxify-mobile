@@ -297,6 +297,22 @@ describe('the bar at the bottom', () => {
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
+  it('is there before the Topics come, and a Go to typed then lists its rows once the Host answers', async () => {
+    jest.useFakeTimers();
+    mockPaths.mockResolvedValue([path('api')]);
+    await mount({ kind: 'loading', last: null });
+    expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
+    await focusGoTo();
+    await type('api');
+
+    mockReading = { ...mockReading, topics: { kind: 'listed', ...got(snapshot()) } };
+    await act(async () => { renderer.update(<HostScreen />); });
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
+    expect(goToLines()).toEqual(['Session api', 'Session api/fix-login', 'Folder /work/api']);
+  });
+
   it('goes away while a Topic card moves', async () => {
     await mount();
     await act(async () => { row('Move…').props.onPress(); });

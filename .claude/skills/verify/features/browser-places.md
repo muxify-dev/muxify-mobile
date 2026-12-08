@@ -12,7 +12,7 @@ Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `
 - `phone-tabs` lists the pages open on the phone first, a URL that is also a Mac Tab once, and keeps a Phone Tab after an app restart (`phone-tabs`).
 - `host-only-link` loads a link at a Host-only address from the Host, through the app's proxy and an SSH channel (`host-only-link`).
 - `topic-place` opens a Topic again at its Window, Pane and Tab (`topic-place`).
-- `session-place` opens a Session with no Topic again where it was (`session-place`).
+- `session-place` saves the Tab picked in a Session with no Topic, and opens that Session on its page first after a relaunch on a slow link (`session-place`).
 
 ## How to get to it (user POV)
 
