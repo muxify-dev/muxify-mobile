@@ -27,6 +27,8 @@ const mockRelease = jest.fn();
 let mockFocused = true;
 let mockConnections: Record<string, unknown>;
 const mockPalette = AppPalettes.dark;
+/** The Session that the app's Attach holds on this Host, or null for no Attach. */
+let mockAttached: string | null = null;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -100,8 +102,8 @@ jest.mock('@/storage/device-store', () => ({
 }));
 jest.mock('@/tmux/attach-context', () => ({
   useAttachHolder: () => ({ current: () => null, disconnect: jest.fn() }),
-  useCurrentAttach: () => null,
-  useAttachState: () => null,
+  useCurrentAttach: () => (mockAttached === null ? null : { hostId: 'host' }),
+  useAttachState: (attach: unknown) => (attach === null ? null : { sessionName: mockAttached }),
   useOpenSession: jest.fn(),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => mockConnections }));
@@ -211,6 +213,7 @@ async function mount() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = true;
+  mockAttached = null;
   hostCli = { kind: 'idle' };
   problem = null;
   problemListeners.clear();
@@ -445,6 +448,29 @@ describe('a live Host Screen', () => {
     expect(title).toBe('Kill docs?');
     await act(async () => { (buttons as AlertButton[])[0]!.onPress!(); });
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'kill-session', session: '$6' }, expect.any(Function));
+  });
+
+  it('keeps the attached Board Session on the screen as the Bench peek once a Bench write takes its card off the Board', async () => {
+    mockAttached = 'docs';
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    await mount();
+    const item = boardFixtureItem();
+    await server.push(item);
+    expect(labels()).toContain('Session docs');
+
+    // The Host's push after the Bench: no card for the Session, which runs in No Topic.
+    const docs = item.sessions.find((session: { name: string }) => session.name === 'docs')!;
+    const without = (cards: { kind: string; sessions?: string[] }[]) => cards.filter((card) => !(card.kind === 'session' && card.sessions?.[0] === docs.id));
+    await server.push({
+      ...item,
+      no_topic: [docs.id],
+      pinned: without(item.pinned),
+      sessions: item.sessions.map((session: { id: string }) => (session.id === docs.id ? { ...session, topic: null } : session)),
+      unpinned: { ...item.unpinned, above: without(item.unpinned.above) },
+    });
+    // The Bench row is closed. Under it the row of the attached Session offers Disconnect, and the card's menu is gone.
+    expect(labels().slice(-4)).toEqual(['Session notes', 'Session docs', 'Disconnect docs', 'No Topic']);
+    expect(labels().filter((label) => label === 'Session docs')).toHaveLength(1);
   });
 
   it('moves a Board Session card: it moves above the other card above the line, trades with a Benched card and goes to the Bench from the Bench row', async () => {

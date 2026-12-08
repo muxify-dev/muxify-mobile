@@ -1,12 +1,19 @@
 import { HostServerError, type HostServer } from '@/ssh/host-server';
 import { PROTOCOLS, type HostServerCall } from '@/ssh/host-server-channel';
 import type { TopicId } from '@/topics/environment';
-import { environmentRequest } from '@/topics/host-write-request';
-import { actionCommand, addSessionCommand, changeCommand, createCommand, newSessionCommand, settleCommand, wakeCommand } from '@/topics/host-writes';
+import { cardTarget, type BoardCard } from '@/topics/board-card';
+import { environmentRequest, type EnvironmentCommand, type WriteTarget } from '@/topics/host-write-request';
+import {
+  actionCommand, addSessionCommand, changeCommand, createCommand, dropCommand, forgetCommand, newSessionCommand, settleCommand, wakeCommand,
+} from '@/topics/host-writes';
 import { newRequestId, type RequestId } from '@/topics/request';
 import { sessionPathRowsJson } from '@/topics/session-paths';
+import type { CardAction } from '@/topics/topic-action';
+import type { Drop } from '@/topics/topic-drop';
+import type { Wake } from '@/topics/wake-topic';
 
 import {
+  boardPush,
   fakeHostServer,
   hostFailure,
   offeredSession,
@@ -143,6 +150,12 @@ export interface ContractWorld {
   tabsWindow: string;
   plainWindow: string;
   goneWindow: string;
+  /**
+   * Stops the Host's tmux server and starts it again with the one Session
+   * `session`, as a restart of tmux on the Host does: every Session is gone,
+   * and the Host's server links start again. The fake has nothing to stop.
+   */
+  restartHost(): Promise<void>;
 }
 
 /** What a step keeps of its outcome for the steps after it. */
@@ -153,12 +166,14 @@ export interface Kept {
   request?: string;
   /** What `topic_choices` offered for Settle. */
   choices?: object[];
+  /** The id of each card or Session the Board steps named, by its name: a Topic's, a tmux Session's, or a Dormant card's. */
+  ids?: Record<string, string>;
 }
 
 type FakeHostServer = ReturnType<typeof fakeHostServer>;
 
 /** What the phone sends in a step. */
-export type Message = { request: object } | { subscribe: object } | { state: true };
+export type Message = { request: object } | { subscribe: object } | { state: true } | { restartHost: true };
 
 export interface ContractStep {
   /** What the step proves, as the failure names it. */
@@ -205,6 +220,7 @@ function firstItem(server: HostServer, payload: object): Promise<unknown> {
 async function outcomeOf(server: HostServer, message: Message): Promise<Outcome> {
   try {
     if ('state' in message) return { state: server.state() };
+    if ('restartHost' in message) throw new Error('a restart is not a message');
     if ('request' in message) return { ok: await server.request(message.request) };
     return { first: await firstItem(server, message.subscribe) };
   } catch (error) {
@@ -225,7 +241,12 @@ export async function runContract(
 ): Promise<string[]> {
   const problems: string[] = [];
   for (const step of group.steps) {
-    const outcome = await outcomeOf(serverFor(step), step.send(world, kept));
+    const message = step.send(world, kept);
+    let outcome: Outcome;
+    if ('restartHost' in message) {
+      await world.restartHost();
+      outcome = { ok: {} };
+    } else outcome = await outcomeOf(serverFor(step), message);
     const found = [...step.expect(outcome, 'outcome'), ...(step.values?.(outcome, world) ?? [])];
     problems.push(...found.map((problem) => `${group.name} / ${step.name}: ${problem}`));
     step.keep?.(outcome, kept);
@@ -252,13 +273,18 @@ const topicCard = record({
   topic: record(topicFields),
 });
 
+/** A live Board Session's card, and a Dormant one's, which a tmux restart leaves. */
+const sessionCard = record({ kind: exactly('session'), mark: nullable(unchecked), sessions: listOf(text) });
+const dormantSessionCard = record({ kind: exactly('dormant_session'), id: text, name: text, sessions: listOf(text) });
+const boardCard = anyOf(topicCard, sessionCard, dormantSessionCard);
+
 const snapshot = record({
   no_topic: listOf(text),
-  pinned: listOf(topicCard),
+  pinned: listOf(boardCard),
   sessions: listOf(record({ activity: count, id: text, mark: nullable(unchecked), name: text, topic: nullable(text), windows: listOf(record(window)) })),
   sidebar: record({ sessions: flag, topics: flag }),
   tags: listOf(record({ color: record({ dark: text, light: text }), name: text })),
-  unpinned: record({ kind: exactly('bench_line'), above: listOf(topicCard), below: listOf(topicCard) }),
+  unpinned: record({ kind: exactly('bench_line'), above: listOf(boardCard), below: listOf(boardCard) }),
 });
 
 /** `hello`, `ping`, the first `snapshot`, and what the server does with a message it does not know. */
@@ -308,6 +334,18 @@ const topicDetail = record({
   }),
 });
 
+/** The `ok` of `topic_choices`: the Sessions that Settle or Forget offers. */
+const choices = answers(record({
+  sessions: listOf(record({
+    disposition: text,
+    id: text,
+    name: text,
+    remove_worktree: flag,
+    reviewed_windows: mapOf(listOf(text)),
+    worktree: optional(record({ repository_path: text, path: text, branch: nullable(text) })),
+  })),
+}));
+
 /** The `ok` of a Host Write that changed a Topic. */
 const topicChanged = answers(record({ changed: record({ created: flag, topic_id: text }) }));
 
@@ -326,10 +364,15 @@ const sessionMade = (inTopic: boolean) => answers(record({
 
 /** One `environment` request, with a new Request id. */
 function write(command: object, topic?: string, request: string = newRequestId()): Message {
+  return writeTo(command, topic === undefined ? undefined : { topic: topic as TopicId }, request);
+}
+
+/** One `environment` request on a target that is not always a Topic. */
+function writeTo(command: object, target?: WriteTarget, request: string = newRequestId()): Message {
   return {
     request: environmentRequest({
       command: command as Record<string, unknown>,
-      ...(topic === undefined ? {} : { target: { topic: topic as TopicId } }),
+      ...(target === undefined ? {} : { target }),
       request: request as RequestId,
     }),
   };
@@ -426,16 +469,7 @@ export const HOST_WRITES: ContractGroup = {
       fake: (fake) => {
         fake.answer = () => ({ sessions: [offeredSession({ id: '$1', name: 'contract/contract-2' })] });
       },
-      expect: answers(record({
-        sessions: listOf(record({
-          disposition: text,
-          id: text,
-          name: text,
-          remove_worktree: flag,
-          reviewed_windows: mapOf(listOf(text)),
-          worktree: optional(record({ repository_path: text, path: text, branch: nullable(text) })),
-        })),
-      })),
+      expect: choices,
       keep: (outcome, kept) => {
         kept.choices = (outcome as { ok?: { sessions?: object[] } }).ok?.sessions ?? [];
       },
@@ -570,5 +604,263 @@ export const UPLOADS: ContractGroup = {
   ],
 };
 
-/** Every group, in the order a run sends them: the later groups use the Topic of Host Writes. */
-export const CONTRACT: ContractGroup[] = [HELLO, HOST_WRITES, GO_TO, BROWSER_TABS, UPLOADS];
+
+// The Board writes.
+
+/** What the Board writes keep of the Board: its cards in order, and the Sessions that run, as the names of `bw…` cards. */
+export interface BoardLayout {
+  /** Pinned, above the Bench line, below it (the Bench), each as names split by spaces. A Dormant card or Topic has `~` after its name. */
+  pinned: string;
+  above: string;
+  below: string;
+  /** The Sessions in no Topic that run, sorted: a Benched Board Session has no card but stays here. Not checked when left out. */
+  running?: string;
+}
+
+/** A name that starts with `bwTop` is a Topic, any other `bw…` name a tmux Session. The names keep the script's cards apart from the cards of the earlier groups. */
+export const isBoardTopic = (name: string) => name.startsWith('bwTop');
+
+type SnapshotCard = { kind?: string; id?: string; name?: string; sessions?: string[]; topic?: { id?: string; label?: string; state?: string } };
+
+/** The `bw…` cards and Sessions of a `snapshot` item, as a `BoardLayout`, and the id of each by its name. */
+export function boardOf(item: unknown): { layout: Required<BoardLayout>; ids: Record<string, string> } {
+  const snapshot = item as { pinned?: SnapshotCard[]; unpinned?: { above?: SnapshotCard[]; below?: SnapshotCard[] }; sessions?: { id: string; name: string; topic: string | null }[] };
+  const sessions = snapshot.sessions ?? [];
+  const ids: Record<string, string> = {};
+  const running = sessions.filter((session) => session.topic === null && session.name.startsWith('bw'));
+  for (const session of running) ids[session.name] = session.id;
+  const nameOf = (card: SnapshotCard): string | null => {
+    if (card.kind === 'topic') return card.topic?.label === undefined ? null : card.topic.label + (card.topic.state === 'dormant' ? '~' : '');
+    if (card.kind === 'dormant_session') return `${card.name}~`;
+    if (card.kind === 'session') return sessions.find((session) => session.id === card.sessions?.[0])?.name ?? null;
+    return null;
+  };
+  const section = (cards: SnapshotCard[] = []) => cards.flatMap((card) => {
+    const name = nameOf(card);
+    if (name === null || !name.startsWith('bw')) return [];
+    ids[name.replace(/~$/, '')] = card.kind === 'topic' ? card.topic!.id! : card.kind === 'session' ? card.sessions![0]! : card.id!;
+    return [name];
+  }).join(' ');
+  return {
+    layout: {
+      pinned: section(snapshot.pinned),
+      above: section(snapshot.unpinned?.above),
+      below: section(snapshot.unpinned?.below),
+      running: running.map((session) => session.name).sort().join(' '),
+    },
+    ids,
+  };
+}
+
+/** The `bw…` card or Session a Board step names, as the app names it on the wire. */
+type CardOf = (kept: Kept) => BoardCard;
+const idOf = (kept: Kept, name: string): string => {
+  const id = kept.ids?.[name];
+  if (id === undefined) throw new Error(`no card ${name} on the Board yet`);
+  return id;
+};
+const topicOf = (name: string): CardOf => (kept) => ({ kind: 'topic', id: idOf(kept, name) as TopicId });
+const liveCard = (name: string): CardOf => (kept) => ({ kind: 'live-session', session: idOf(kept, name) as never });
+const dormantCard = (name: string): CardOf => (kept) => ({ kind: 'dormant-session', id: idOf(kept, name) as never });
+
+/** A write to a card, with the `ok` it must answer. */
+function boardWrite(
+  name: string,
+  card: CardOf,
+  command: (kept: Kept) => EnvironmentCommand,
+  refusal?: { kind: string; message: string },
+  makes?: 'in a Topic' | 'in no Topic',
+): ContractStep {
+  return {
+    name,
+    send: (_world, kept) => writeTo(command(kept), cardTarget(card(kept))),
+    ...(refusal === undefined ? {} : { fake: (fake: FakeHostServer) => { fake.answer = () => { throw refused(refusal.message, refusal.kind); }; } }),
+    expect: refusal === undefined ? (makes === undefined ? boardChanged : sessionMade(makes === 'in a Topic')) : fails('failed', refusal.kind),
+  };
+}
+
+/** The `ok` of a write to a Topic or a Session card that is no new Session: the Host names what it changed. */
+const boardChanged = answers(record({ changed: record({ created: flag, topic_id: optional(text), session: optional(text) }) }));
+
+const action = (a: CardAction, card: BoardCard['kind']) => () => actionCommand(a, card);
+const drop = (d: (kept: Kept) => Drop) => (kept: Kept) => dropCommand(d(kept));
+const wake = (w: Wake) => () => wakeCommand(w);
+
+/**
+ * The Board as the Host pushes it now: a `snapshot` item whose `bw…` cards are
+ * in this order. It keeps the id of each card for the writes after it.
+ */
+function boardIs(name: string, layout: BoardLayout): ContractStep {
+  return {
+    name: `the Board is ${name}`,
+    send: () => ({ subscribe: { snapshot: {} } }),
+    fake: (fake) => {
+      fake.pushes.snapshot = boardPush(layout);
+    },
+    expect: pushesFirst(snapshot),
+    values: (outcome) => {
+      const { layout: got } = boardOf((outcome as { first?: unknown }).first);
+      const want = { ...layout, running: layout.running ?? got.running };
+      return JSON.stringify(got) === JSON.stringify(want) ? [] : [`outcome.first: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`];
+    },
+    keep: (outcome, kept) => {
+      kept.ids = { ...kept.ids, ...boardOf((outcome as { first?: unknown }).first).ids };
+    },
+  };
+}
+
+const changedOf = (outcome: Outcome) => (outcome as { ok?: { changed?: { topic_id?: string; session?: string } } }).ok?.changed;
+const remember = (name: string) => (outcome: Outcome, kept: Kept) => {
+  const changed = changedOf(outcome);
+  kept.ids = { ...kept.ids, ...(changed?.topic_id === undefined ? {} : { [name]: changed.topic_id }) };
+};
+
+/** An Empty Topic, which the Host puts on the Board. */
+const newTopic = (name: string): ContractStep => ({
+  name: `\`create\` makes ${name}`,
+  send: () => write(createCommand(name, [])),
+  expect: answers(record({ changed: record({ created: flag, shown: record({ empty_topic: record({ id: text }) }), topic_id: text }) })),
+  keep: remember(name),
+});
+
+/** A Session in a Topic, which makes the Topic live. */
+const sessionIn = (topic: string, name: string): ContractStep => ({
+  name: `\`add_session\` makes ${name} in ${topic}`,
+  send: (world, kept) => writeTo(addSessionCommand({ directory: world.folder, worktree: null }, { chosenName: name }), { topic: idOf(kept, topic) as TopicId }),
+  expect: sessionMade(true),
+});
+
+/** A Session in no Topic, and its card above the Bench line: a Board Session. */
+const boardSession = (name: string): ContractStep[] => [
+  {
+    name: `\`new_session\` makes ${name}`,
+    send: (world) => write(newSessionCommand(world.loose, name)),
+    expect: sessionMade(false),
+    keep: (outcome, kept) => {
+      kept.ids = { ...kept.ids, [name]: changedOf(outcome)!.session! };
+    },
+  },
+  boardWrite(`\`unbench_topic\` of the Session ${name} gives it a card`, liveCard(name), action('unbench', 'live-session')),
+];
+
+/** Settle or Forget of a Topic with a Session, with the Sessions that `topic_choices` offers for it kept or stopped. */
+function closing(close: 'settle' | 'forget', stop: boolean): ContractStep[] {
+  const kind = `${close}${stop ? 'Stop' : 'Keep'}`;
+  const topic = `bwTop${kind}`;
+  const session = `bw${kind}`;
+  return [
+    newTopic(topic),
+    sessionIn(topic, session),
+    {
+      name: `\`topic_choices\` offers the Session of ${topic} for ${close}`,
+      send: (_world, kept) => ({ request: { topic_choices: { action: close, target: { topic: { id: idOf(kept, topic) } } } } }),
+      fake: (fake) => {
+        fake.answer = () => ({ sessions: [offeredSession({ id: '$1', name: session })] });
+      },
+      expect: choices,
+      keep: (outcome, kept) => {
+        kept.choices = (outcome as { ok?: { sessions?: object[] } }).ok?.sessions ?? [];
+      },
+    },
+    {
+      name: `\`${close}\` of ${topic}, ${stop ? 'stopping' : 'keeping'} its Session`,
+      send: (_world, kept) => write((close === 'settle' ? settleCommand : forgetCommand)(kept.choices ?? [], stop), idOf(kept, topic)),
+      expect: topicChanged,
+    },
+  ];
+}
+
+/**
+ * The Board writes of the Mac's Sidebar, as the Board and its menus send
+ * them: the Host decides each order, and the Listing it pushes next is what
+ * the phone draws. Each write is followed by the Board it leaves. It runs
+ * last, because it restarts tmux.
+ */
+export const BOARD_WRITES: ContractGroup = {
+  name: 'Board writes',
+  steps: [
+    newTopic('bwTopA'),
+    sessionIn('bwTopA', 'bwsa'),
+    boardWrite('`pin` of a Topic card', topicOf('bwTopA'), action('pin', 'topic')),
+    ...boardSession('bwplace'),
+    ...boardSession('bwpin'),
+    ...boardSession('bwguest'),
+    boardWrite('`pin` of a Board Session card', liveCard('bwpin'), action('pin', 'live-session')),
+    newTopic('bwTopB'),
+    boardWrite('`bench_topic` of a Topic card', topicOf('bwTopB'), action('bench', 'topic')),
+    ...boardSession('bwextra'),
+    boardIs('pinned, above the Bench line and the Bench', { pinned: 'bwTopA bwpin', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
+
+    // Moves and the placing orders, on live Board Sessions and Topics.
+    boardWrite('`move_card` up on a Pinned Board Session card', liveCard('bwpin'), action('move-up', 'live-session')),
+    boardIs('the Pinned Board Session first', { pinned: 'bwpin bwTopA', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
+    boardWrite('`move_card` down on a Pinned Board Session card', liveCard('bwpin'), action('move-down', 'live-session')),
+    boardIs('the Pinned Board Session last', { pinned: 'bwTopA bwpin', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
+    boardWrite('`move_card` down on the last Pinned card', liveCard('bwpin'), action('move-down', 'live-session'), { kind: 'card_at_end', message: 'The card is already last.' }),
+    boardWrite('`move_card` before a card', liveCard('bwextra'), drop((kept) => ({ kind: 'place', side: 'before', anchor: { kind: 'live-session', session: idOf(kept, 'bwplace') as never } }))),
+    boardIs('the card before its anchor', { pinned: 'bwTopA bwpin', above: 'bwextra bwplace bwguest', below: 'bwTopB' }),
+    boardWrite('`move_card` after a card', liveCard('bwextra'), drop((kept) => ({ kind: 'place', side: 'after', anchor: { kind: 'live-session', session: idOf(kept, 'bwguest') as never } }))),
+    boardIs('the card after its anchor', { pinned: 'bwTopA bwpin', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
+    boardWrite('`move_card` before a Pinned Topic card', liveCard('bwpin'), drop((kept) => ({ kind: 'place', side: 'before', anchor: { kind: 'topic', id: idOf(kept, 'bwTopA') as TopicId } }))),
+    boardIs('the Pinned card before the Topic', { pinned: 'bwpin bwTopA', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
+    boardWrite('`unpin` of a Board Session card', liveCard('bwpin'), action('unpin', 'live-session')),
+    boardIs('the unpinned card last above the Bench line', { pinned: 'bwTopA', above: 'bwplace bwguest bwextra bwpin', below: 'bwTopB' }),
+    boardWrite('`pin` of a Board Session card above the Bench line', liveCard('bwguest'), action('pin', 'live-session')),
+    boardIs('the Pinned card last among the Pinned', { pinned: 'bwTopA bwguest', above: 'bwplace bwextra bwpin', below: 'bwTopB' }),
+    boardWrite('`unpin` of a Topic card', topicOf('bwTopA'), action('unpin', 'topic')),
+    boardIs('the unpinned Topic last above the Bench line', { pinned: 'bwguest', above: 'bwplace bwextra bwpin bwTopA', below: 'bwTopB' }),
+    boardWrite('`bench_topic` of a Board Session card', liveCard('bwpin'), action('bench', 'live-session')),
+    boardIs('the Benched Board Session has no card, and its Session runs', { pinned: 'bwguest', above: 'bwplace bwextra bwTopA', below: 'bwTopB', running: 'bwextra bwguest bwpin bwplace' }),
+    boardWrite('`unbench_topic` of a Board Session card', liveCard('bwpin'), action('unbench', 'live-session')),
+    boardIs('the Unbenched Board Session last above the Bench line', { pinned: 'bwguest', above: 'bwplace bwextra bwTopA bwpin', below: 'bwTopB' }),
+    boardWrite('`unbench_topic` of a Topic card', topicOf('bwTopB'), action('unbench', 'topic')),
+    boardIs('the Unbenched Topic last above the Bench line', { pinned: 'bwguest', above: 'bwplace bwextra bwTopA bwpin bwTopB', below: '' }),
+    boardWrite('`bench_topic` of a Topic card on the Board', topicOf('bwTopB'), action('bench', 'topic')),
+    boardIs('the Benched Topic below the Bench line', { pinned: 'bwguest', above: 'bwplace bwextra bwTopA bwpin', below: 'bwTopB' }),
+    boardWrite('`move_card` in trade of a Board Session card with a Benched Topic', liveCard('bwplace'), drop((kept) => ({ kind: 'trade', with: { kind: 'topic', id: idOf(kept, 'bwTopB') as TopicId } }))),
+    boardIs('the Topic in the Board Session\'s place, which runs on the Bench', { pinned: 'bwguest', above: 'bwTopB bwextra bwTopA bwpin', below: '' }),
+
+    // Settle and Forget close a Topic, with its Sessions kept or stopped.
+    ...closing('settle', false),
+    ...closing('settle', true),
+    ...closing('forget', false),
+    ...closing('forget', true),
+    newTopic('bwTopC'),
+    sessionIn('bwTopC', 'bwsc'),
+    ...boardSession('bwfresh'),
+    boardIs('the closed Topics gone, the kept Sessions running', { pinned: 'bwguest', above: 'bwTopB bwextra bwTopA bwpin bwTopC bwfresh', below: '', running: 'bwextra bwforgetKeep bwfresh bwguest bwpin bwplace bwsettleKeep' }),
+
+    // A restart of tmux leaves every Board Session Dormant.
+    { name: 'a restart of tmux', send: () => ({ restartHost: true }), expect: answers(record({})) },
+    boardIs('every card Dormant', { pinned: 'bwguest~', above: 'bwTopB bwextra~ bwTopA~ bwpin~ bwTopC~ bwfresh~', below: '', running: '' }),
+
+    // The writes on Dormant cards.
+    boardWrite('`move_card` before a Dormant card, on a Dormant Board Session card', dormantCard('bwpin'), drop((kept) => ({ kind: 'place', side: 'before', anchor: { kind: 'dormant-session', id: idOf(kept, 'bwextra') as never } }))),
+    boardIs('the Dormant card before its anchor', { pinned: 'bwguest~', above: 'bwTopB bwpin~ bwextra~ bwTopA~ bwTopC~ bwfresh~', below: '', running: '' }),
+    boardWrite('`move_card` after a Topic card, on a Dormant Board Session card', dormantCard('bwextra'), drop((kept) => ({ kind: 'place', side: 'after', anchor: { kind: 'topic', id: idOf(kept, 'bwTopA') as TopicId } }))),
+    boardIs('the Dormant card after the Topic', { pinned: 'bwguest~', above: 'bwTopB bwpin~ bwTopA~ bwextra~ bwTopC~ bwfresh~', below: '', running: '' }),
+    boardWrite('`move_card` up on a Dormant Topic card', topicOf('bwTopA'), action('move-up', 'topic')),
+    boardIs('the Dormant Topic up', { pinned: 'bwguest~', above: 'bwTopB bwTopA~ bwpin~ bwextra~ bwTopC~ bwfresh~', below: '', running: '' }),
+    boardWrite('`pin` of a Dormant Board Session card', dormantCard('bwextra'), action('pin', 'dormant-session')),
+    boardIs('the Pinned Dormant card last among the Pinned', { pinned: 'bwguest~ bwextra~', above: 'bwTopB bwTopA~ bwpin~ bwTopC~ bwfresh~', below: '', running: '' }),
+    boardWrite('`unpin` of a Dormant Board Session card', dormantCard('bwextra'), action('unpin', 'dormant-session')),
+    boardIs('the unpinned Dormant card last above the Bench line', { pinned: 'bwguest~', above: 'bwTopB bwTopA~ bwpin~ bwTopC~ bwfresh~ bwextra~', below: '', running: '' }),
+    boardWrite('`bench_topic` of a Dormant Board Session card', dormantCard('bwextra'), action('bench', 'dormant-session')),
+    boardIs('the Benched Dormant card has no card and makes no Session', { pinned: 'bwguest~', above: 'bwTopB bwTopA~ bwpin~ bwTopC~ bwfresh~', below: '', running: '' }),
+    boardWrite('`bench_topic` of a Topic card above the Bench line', topicOf('bwTopB'), action('bench', 'topic')),
+    boardWrite('`move_card` in trade of a Dormant card with a Benched Topic card', dormantCard('bwfresh'), drop((kept) => ({ kind: 'trade', with: { kind: 'topic', id: idOf(kept, 'bwTopB') as TopicId } }))),
+    boardIs('the Topic in the Dormant card\'s place', { pinned: 'bwguest~', above: 'bwTopA~ bwpin~ bwTopC~ bwTopB', below: '', running: '' }),
+
+    // A wake of a Dormant card makes its Session again.
+    boardWrite('`reopen` of a Dormant Board Session card', dormantCard('bwguest'), wake('reopen'), undefined, 'in no Topic'),
+    boardIs('the woken Board Session live', { pinned: 'bwguest', above: 'bwTopA~ bwpin~ bwTopC~ bwTopB', below: '', running: 'bwguest' }),
+    boardWrite('`start_fresh` of a Dormant Board Session card', dormantCard('bwpin'), wake('start-fresh'), undefined, 'in no Topic'),
+    boardIs('the Session of a fresh start live', { pinned: 'bwguest', above: 'bwTopA~ bwpin bwTopC~ bwTopB', below: '', running: 'bwguest bwpin' }),
+    boardWrite('`reopen` of a Dormant Topic card', topicOf('bwTopC'), wake('reopen'), undefined, 'in a Topic'),
+    boardWrite('`start_fresh` of a Dormant Topic card', topicOf('bwTopA'), wake('start-fresh'), undefined, 'in a Topic'),
+    boardIs('the woken Topics live', { pinned: 'bwguest', above: 'bwTopA bwpin bwTopC bwTopB', below: '', running: 'bwguest bwpin' }),
+  ],
+};
+
+/** Every group, in the order a run sends them: the later groups use the Topic of Host Writes, and the Board writes restart tmux. */
+export const CONTRACT: ContractGroup[] = [HELLO, HOST_WRITES, GO_TO, BROWSER_TABS, UPLOADS, BOARD_WRITES];

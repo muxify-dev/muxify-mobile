@@ -52,6 +52,13 @@ beforeAll(async () => {
     tabsWindow,
     plainWindow: (await runInShell("tmux display -p -t 0:0 '#{window_id}'")).stdout.trim(),
     goneWindow: '@9999',
+    restartHost: async () => {
+      server.close();
+      await runInShell('tmux kill-server');
+      await runInShell("tmux -f /dev/null new-session -d -s 0 -c '/'");
+      server = sandbox.startServer();
+      await until(server, ['live', 'sessions-only']);
+    },
   };
   server = sandbox.startServer();
   await until(server, ['live', 'sessions-only']);
@@ -64,4 +71,4 @@ afterAll(async () => {
 
 it.each(CONTRACT)('a real muxify server keeps the contract of $name', async (group) => {
   expect(await runContract(group, world, kept, () => server)).toEqual([]);
-}, 30_000);
+}, 60_000);
