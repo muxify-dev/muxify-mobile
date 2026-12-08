@@ -1,12 +1,13 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  FlatList, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
   type GestureResponderEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewProps,
   type ViewToken,
 } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
+import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
 import { chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
 import type { ConversationEntries, Entry, EntryThread } from '@/chat/conversation';
@@ -74,6 +75,8 @@ export interface ChatViewProps {
   chat: ChatNotices;
   /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
   statusSince: number | null;
+  /** Set while the Pane's Agent has not reported yet: the view says that it starts, in place of the rows and the Status row. */
+  start?: AgentStart | null;
   palette: TerminalPalette;
   appearance: 'light' | 'dark';
   /** The Pane Swipe, on a Pane's chat. A thread screen has none. */
@@ -90,7 +93,7 @@ export interface ChatViewProps {
   onLink: (url: string) => void;
   /** False while the push of the chat's screen runs: its rows mount after it (ADR 0041). */
   running?: boolean;
-  /** How the Pane's Approval cards answer, and the switch to its Terminal View. Null on a thread screen, which shows no cards. */
+  /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
 }
 
@@ -110,9 +113,11 @@ export interface ChatNotices {
  * conversation that has not come is a Wait, and a page of older Entries that
  * failed is an Event, because the rows already held still work.
  */
-export function useChatNotices({ conversation: held, pending = NO_PENDING, read, onOlder, onLeave }: {
+export function useChatNotices({ conversation: held, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
   conversation: ConversationState | null;
   pending?: readonly PendingMessage[];
+  /** Set while the Pane's Agent starts: the Chat View says so itself, so the conversation does not load yet. */
+  start?: AgentStart | null;
   read: EntryRead | null;
   /** Puts a page of older Entries of the conversation `id` in front of the held ones. */
   onOlder: (id: string, page: ConversationEntries) => void;
@@ -124,7 +129,7 @@ export function useChatNotices({ conversation: held, pending = NO_PENDING, read,
   const rows = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
   const older = useOlderEntries(conversation, read, onOlder);
   const olderFailure = useFailureEvent(older.error);
-  const loading = rows.length === 0 && (held === null || conversation.count > 0);
+  const loading = start === null && rows.length === 0 && (held === null || conversation.count > 0);
   const notices = noticesOf(
     adapterFailure === null ? null : chatAdapterNotice(adapterFailure, onLeave),
     loading && { kind: 'wait', key: 'chat-loading', title: 'Loading the conversation' },
@@ -150,12 +155,15 @@ export function useChatNotices({ conversation: held, pending = NO_PENDING, read,
  * What it waits for and why it cannot go on are Screen Notices of the screen
  * that holds it, which `useChatNotices` gives (ADR 0060).
  *
+ * While the Agent starts (`start`), it says "Starting …" where the rows go;
+ * past 15 s it says that the Agent may wait in its terminal, and offers it.
+ *
  * The open Approvals show as cards at the bottom, under the rows and above
  * the Status row, so at the bottom the user sees a card as it comes. Scrolled
  * up, the pill says "Approval waiting ↓" instead of the count of new rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, palette, appearance, swipe, width, shown, read, onOpenThread, onLink, running = true,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, onLink, running = true,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -310,10 +318,12 @@ export function ChatView({
             {approvals === null ? null : conversation.approvals.map((approval) => (
               <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
             ))}
-            {statusSince === null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
+            {statusSince === null || start !== null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
           </>
         }
-        ListEmptyComponent={loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
+        ListEmptyComponent={start !== null
+          ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
+          : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
         initialNumToRender={SCREENFUL}
         onEndReached={onTop}
         onEndReachedThreshold={1}
@@ -351,6 +361,52 @@ export function ChatView({
         palette={palette}
       />
     </Animated.View>
+  );
+}
+
+/**
+ * What the Chat View shows while the Agent starts. Past `START_HINT_MS` from
+ * its start, it says that the Agent may wait in its terminal, and "Show
+ * terminal" becomes the way on. The view keeps waiting: the start can still end.
+ */
+function Starting({ start, clockOffset, onShowTerminal, palette }: {
+  start: AgentStart;
+  clockOffset: number;
+  onShowTerminal: (() => void) | null;
+  palette: TerminalPalette;
+}) {
+  const [shownAt] = useState(() => systemClock.now());
+  // The time is state that the wait's timer moves on, not a clock read in the render, which the React Compiler would keep.
+  const [now, setNow] = useState(shownAt);
+  const wait = slowStartIn(start, shownAt, now, clockOffset);
+  const slow = wait === 0;
+  useEffect(() => {
+    if (wait === 0) return;
+    const timer = systemClock.after(wait, () => setNow(Math.max(now + wait, systemClock.now())));
+    return () => systemClock.cancel(timer);
+  }, [wait, now]);
+  return (
+    <View style={styles.starting} testID="chat-starting">
+      <View style={styles.loading}>
+        <ActivityIndicator size="small" color={palette.dim} />
+        <Text style={[styles.empty, { color: palette.dim }]}>{startingLine(start.agent)}</Text>
+      </View>
+      {slow ? (
+        <>
+          <Text style={[styles.empty, { color: palette.dim }]} testID="chat-starting-slow">{slowStartLine(start.agent)}</Text>
+          {onShowTerminal === null ? null : (
+            <Pressable
+              onPress={onShowTerminal}
+              accessibilityRole="button"
+              accessibilityLabel="Show terminal"
+              style={[styles.showTerminal, { backgroundColor: palette.foreground }]}
+              testID="chat-show-terminal">
+              <Text style={[styles.showTerminalText, { color: palette.background }]}>Show terminal</Text>
+            </Pressable>
+          )}
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -404,4 +460,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999,
   },
   pillText: { fontSize: 13, fontWeight: '600' },
+  starting: { alignItems: 'center' },
+  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
+  showTerminal: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  showTerminalText: { fontSize: 15, fontWeight: '600' },
 });

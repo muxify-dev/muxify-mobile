@@ -9,6 +9,8 @@ import type { AdapterFailure, AgentStatus, Approval, ConversationEntries, Conver
 export interface ConversationState {
   id: string | null;
   agent: string | null;
+  /** What the last `head` said: the Agent has not reported yet. */
+  starting: boolean;
   status: AgentStatus | null;
   count: number;
   entries: readonly Entry[];
@@ -26,7 +28,7 @@ export interface ConversationState {
 }
 
 export const emptyConversation: ConversationState = {
-  id: null, agent: null, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
+  id: null, agent: null, starting: false, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
   approvals: [], activity: {}, verbs: [], adapterFailure: null,
 };
 
@@ -44,6 +46,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
       return {
         id: head.id,
         agent: head.agent,
+        starting: head.starting,
         status: head.status,
         count: head.count,
         entries: held.entries.filter((entry) => entry.index < head.count),

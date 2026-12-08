@@ -1479,11 +1479,31 @@ _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
 **Agent**:
 A coding-agent program running in a Pane that names itself to Muxify through
 its Extension: Claude Code, Codex, OpenCode, Pi, or any other, such as Membr,
-which brings its own Chat Adapter on the Host. The Host Server's
-`head` says whether one runs in a Pane, and a Topic's push names the Panes of
-the Topic where one runs. Its own conversation is a
-"conversation", never a Session.
+which brings its own Chat Adapter on the Host. The `agents` list on each
+Window of the Host Server's snapshot names the Panes where one runs, with
+its Agent Phase, and the feed's `head` says it again once the feed answers.
+Its own conversation is a "conversation", never a Session.
 _Avoid_: bot, assistant, agent session
+
+**Agent Start**:
+An Agent whose process runs in a Pane and that has not reported yet through its
+Extension. The Host sees it from the Pane's process, so the Pane opens in the
+Chat View before the Agent reports. The Chat View says "Starting <Agent>…" with
+Send off. After 15 s from the Host's `since` it adds that the Agent can be
+waiting for an answer in its terminal, and offers "Show terminal". The view
+keeps waiting: the start can still end. A Host older than the `agents` key says
+nothing of a start, and the phone then learns it from the `head`, whose
+`starting` is true.
+_Avoid_: booting, launching
+
+**Agent Phase**:
+The Host's one answer for a Pane, in the desktop's words: none, `starting` (an
+Agent Start) or `running`. A running Agent has a conversation, or a Codex that
+waits for its first prompt has none: that Pane shows an empty chat with Send
+on. The snapshot sends the phase of each Pane that has an Agent, so the phone
+picks the view for every Session, in a Topic or not, with no wait. When the
+phase goes back to none, the Terminal View shows. See ADR 0045.
+_Avoid_: agent state (Status is what an Agent does in a turn)
 
 **Status**:
 What an Agent is doing: working (a turn is running), blocked (waiting for the

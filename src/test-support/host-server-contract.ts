@@ -237,7 +237,13 @@ export async function runContract(
 
 /** A Browser Tab in a Window of a push. */
 const shownTab = record({ active: flag, title: text, url: text });
-const window = { active: flag, browser_tabs: listOf(shownTab), id: text, index: count, mark: nullable(unchecked), name: text };
+/** An Agent of a Window: a new Host lists them, `[]` for none; an older Host sends no key (ADR 0129 D7 of the desktop). */
+const windowAgent = record({
+  pane: text, kind: text, phase: anyOf(exactly('starting'), exactly('running')), conversation: nullable(text), since: nullable(count),
+});
+const window = {
+  active: flag, agents: optional(listOf(windowAgent)), browser_tabs: listOf(shownTab), id: text, index: count, mark: nullable(unchecked), name: text,
+};
 const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: listOf(text) };
 const topicCard = record({
   kind: exactly('topic'),

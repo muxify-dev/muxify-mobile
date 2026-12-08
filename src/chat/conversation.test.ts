@@ -207,7 +207,7 @@ describe('an Agent with its own Chat Adapter', () => {
     expect(items().find((item) => item.kind === 'head' && item.head.id === 'm-1')).toEqual({
       kind: 'head',
       head: {
-        agent: 'membr', id: 'm-1', count: 4, status: 'working', now: null, approvals: [], verbs: ['say'],
+        agent: 'membr', id: 'm-1', starting: false, count: 4, status: 'working', now: null, approvals: [], verbs: ['say'],
         adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true },
       },
     });
@@ -219,6 +219,13 @@ describe('an Agent with its own Chat Adapter', () => {
     expect(parseConversationItem({ head: { ...head, verbs: ['answer', 'say', 'dance'] } })).toMatchObject({ head: { verbs: ['say'] } });
     expect(parseConversationItem({ head: { ...head, adapter_failure: 'The Adapter cannot start' } }))
       .toMatchObject({ head: { adapterFailure: { reason: 'The Adapter cannot start', restarts: false } } });
+  });
+
+  it('reads a head that says the Agent has not reported yet, with no id, and a head that does not say it as one that has', () => {
+    const head = { agent: 'claude', id: null, count: 0, status: null, approvals: [] };
+    expect(parseConversationItem({ head: { ...head, starting: true } })).toMatchObject({ head: { agent: 'claude', id: null, starting: true } });
+    expect(parseConversationItem({ head })).toMatchObject({ head: { starting: false } });
+    expect(() => parseConversationItem({ head: { ...head, starting: 'yes' } })).toThrow('head.starting');
   });
 
   it('reads every Thread of a call, and the one thread of a Host from before the list', () => {

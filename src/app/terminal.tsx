@@ -25,6 +25,7 @@ import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { ON_PANE } from '@/domain/destinations';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { headerSessionName } from '@/domain/topic-windows';
+import type { AgentStart } from '@/chat/agent-start';
 import type { EntryThread } from '@/chat/conversation';
 import { entryReader } from '@/chat/older-entries';
 import { threadRoute } from '@/navigation/chat-thread-route';
@@ -1340,10 +1341,11 @@ export default function TerminalScreen() {
     if (chatShown) setChatMountedFor(chatKey);
   }, [chatShown, chatKey]);
   const pending = usePendingMessages(attach?.composer ?? null, activePaneId, feed?.conversation ?? null);
-  // A Pane that the Topic names as an Agent's shows its Chat View before the feed answers, as "Loading the conversation".
+  // A Pane that the snapshot names as an Agent's shows its Chat View before the feed answers: "Starting …", or "Loading the conversation".
+  const { start } = paneView;
   const liveChat = feed && (chatShown || chatMountedFor === chatKey)
-    ? { key: chatKey, conversation: feed.conversation, pending, statusSince: feed.statusSince, shown: chatShown }
-    : chatShown ? { key: chatKey, conversation: null, pending, statusSince: null, shown: true } : null;
+    ? { key: chatKey, conversation: feed.conversation, pending, statusSince: feed.statusSince, start, shown: chatShown }
+    : chatShown ? { key: chatKey, conversation: null, pending, statusSince: null, start, shown: true } : null;
   const [lastLiveChat, setLastLiveChat] = useState(liveChat);
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
@@ -1357,7 +1359,7 @@ export default function TerminalScreen() {
   }, [chatLayerKey]);
   const approvals = useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet: onAnswerSheet }), [answers, toTerminal, onAnswerSheet]);
   // With no card, the Composer's line is the way to the Approval in the terminal, by the same switch.
-  const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, toTerminal);
+  const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, chatShown ? start : null, toTerminal);
   // Stop sends Esc into the Pane through its Lane, from the Scrollback too: the Chat View shows none.
   const pressIntoPane = useCallback((key: string) => attach?.view(activePaneId).pressNow(key), [attach, activePaneId]);
   const stop = useStop(chatKey, chatShown && feed ? feed.conversation : null, open, pressIntoPane);
@@ -1403,6 +1405,7 @@ export default function TerminalScreen() {
   const chat = useChatNotices({
     conversation: chatLayer?.conversation ?? null,
     pending: chatLayer?.pending,
+    start: chatLayer?.start ?? null,
     read: readEntries,
     onOlder: paneView.addOlder,
     onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
@@ -1584,6 +1587,7 @@ export default function TerminalScreen() {
               conversation={chatLayer.conversation}
               pending={chatLayer.pending}
               statusSince={chatLayer.statusSince}
+              start={chatLayer.start}
               palette={terminal}
               chat={chat}
               appearance={appearance}
@@ -2401,11 +2405,11 @@ const PANE_ACTIONS: SheetAction[] = [
 
 const NOTHING_PAINTED: ReadonlySet<string> = new Set();
 
-interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number | null; shown: boolean }
+interface ChatLayer { key: string; conversation: unknown; pending: unknown; statusSince: number | null; start: AgentStart | null; shown: boolean }
 
 function sameChat(a: ChatLayer | null, b: ChatLayer | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.key === b.key && a.conversation === b.conversation && a.pending === b.pending && a.statusSince === b.statusSince && a.shown === b.shown;
+  return a.key === b.key && a.conversation === b.conversation && a.pending === b.pending && a.statusSince === b.statusSince && a.start?.agent === b.start?.agent && a.start?.since === b.start?.since && a.shown === b.shown;
 }
 
 function plural(count: number, word: string): string {
