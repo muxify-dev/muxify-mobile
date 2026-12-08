@@ -60,6 +60,9 @@ struct Chord: Equatable {
     case .keyboardSpacebar: return " "
     case .keyboardDeleteOrBackspace: return "\u{8}"
     case .keyboardEscape: return UIKeyCommand.inputEscape
+    // With shift these type { and }, which no stored chord has: ⇧⌘] is "]" with shift.
+    case .keyboardOpenBracket: return "["
+    case .keyboardCloseBracket: return "]"
     default:
       // Without modifiers, so shift-D is "d" with shift, as UIKeyCommand
       // matches it.

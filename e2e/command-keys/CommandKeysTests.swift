@@ -33,11 +33,18 @@ final class CommandKeysTests: XCTestCase {
     hardware("d")
     host("two-panes")
 
+    host("active-pane-1")
+    shifted("]")
+    host("active-pane-0")
+    shifted("[")
+    host("active-pane-1")
+
     hardware(",")
     XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "⌘, opened no Settings")
     rebindSplitRight(to: "e")
     back()
-    back()
+    hardware("[")
+    XCTAssert(app.descendants(matching: .any)["pane-command"].waitForExistence(timeout: 10), "⌘[ did not go back from Settings")
     host("fresh")
     hardware("d")
     host("one-pane")
@@ -62,6 +69,9 @@ final class CommandKeysTests: XCTestCase {
     host("typed")
     bare(XCUIKeyboardKey.upArrow.rawValue)
     host("history-recalled")
+
+    hardware("[")
+    XCTAssert(app.descendants(matching: .any)["Session 0"].waitForExistence(timeout: 10), "⌘[ did not go back to the Host Screen")
   }
 
   private var steps: Int {
@@ -89,6 +99,11 @@ final class CommandKeysTests: XCTestCase {
 
   private func hardware(_ key: String) {
     app.typeKey(key, modifierFlags: .command)
+    sleep(1)
+  }
+
+  private func shifted(_ key: String) {
+    app.typeKey(key, modifierFlags: [.command, .shift])
     sleep(1)
   }
 

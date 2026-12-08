@@ -195,10 +195,11 @@ that starts on the tab control or on the bar at the bottom. The two lists
 follow the finger as one strip, with the numbers of the Pane Swipe, and the
 tab control changes at the commit point, with the tick. A swipe toward no tab
 springs back. The list keeps its own drags: a swipe on a Topic card is its
-swipe action. Only a drag from the left edge goes back.
+swipe action. A swipe action takes a finger only: with a pointer, the row's
+menu has the same action. Only a drag from the left edge goes back.
 
 The row of the Session that the Attach is on shows the phase of the Attach,
-and a swipe on it offers Disconnect.
+and a swipe on it or its menu offers Disconnect.
 
 What happens now to the Host or to the list on show is a Screen Notice at the
 top, and it goes when that ends: the Host Problem, "Updating…" and "Not
@@ -749,9 +750,10 @@ gives a drag right that starts in the edge band, the 24 points at the left
 edge, to the Back Swipe. On the Host Screen, a drag right that starts on the
 tab control or the bar at the bottom changes the tab. The Terminal Screen has
 no Back Swipe while a Selection is open, because a handle can be at the
-edge. On iPad, a two-finger scroll to the right on a trackpad is a Back Swipe
-only when the pointer is in the edge band. Back in the Header always works.
-See ADR 0034.
+edge. Only a finger makes a Back Swipe. A two-finger scroll on a trackpad
+never goes back: it is the content's sideways drag, wherever the pointer is.
+With a pointer or a keyboard, Back is Back in the Header or ⌘[. Back in the
+Header always works. See ADR 0034 and ADR 0063.
 _Avoid_: swipe back, edge swipe, pop gesture
 
 **Pane Swipe**:
@@ -782,9 +784,11 @@ right. A drag that starts on the Grip is still a Pane Swipe.
 
 On iPad, a continuous two-finger scroll on a physical trackpad uses the same
 axis lock and Pane Swipe thresholds. A horizontal gesture cycles from the
-active Pane, also when the pointer is above an inactive Pane. A gesture to
-the right with the pointer in the edge band is the Back Swipe, not a Pane
-Swipe. A vertical gesture scrolls the Pane under the
+active Pane, also when the pointer is above an inactive Pane or in the edge
+band: no scroll is a Back Swipe (ADR 0063). In the Chat View a horizontal
+gesture is the Pane Swipe too, and a vertical one scrolls the conversation.
+⇧⌘] and ⇧⌘[ go to the next and previous Pane in the same order. A vertical
+gesture in the Terminal View scrolls the Pane under the
 pointer when the gesture starts. It keeps
 that Pane and its grid until the gesture ends. It does not select or focus the
 Pane. Fractional lines belong to that gesture only. A vertical gesture during
@@ -793,7 +797,7 @@ Selection changes no Pane.
 
 Trackpad gestures stop when the Attach, Session, Window, active Pane or Layout
 changes, when the app becomes inactive, or when the Terminal Screen loses
-focus. They are disabled while the Composer or a sheet is open, during a Pane Swipe
+focus. In the Terminal View they are disabled while the Composer or a sheet is open, during a Pane Swipe
 transition, and while keys cannot reach the active Pane (see Typing). Direct touch and click-drag do not enter this
 trackpad path. Trackpad gestures add no momentum after release.
 
@@ -1178,9 +1182,10 @@ and Split right at the bottom right, as the Grip's Quick actions grid has. An em
 Shortcut shows its current binding.
 
 **Keyboard Shortcut**:
-A ⌘ chord that does something in Muxify: ⌘, opens Settings, ⌘D and ⇧⌘D split
-the active Pane right and down, ⇧⌘H, ⇧⌘J, ⇧⌘K and ⇧⌘L go to the Pane on that
-side, ⌘C copies the active Pane's text as Copy Pane text does, ⇧⌘C switches the
+A ⌘ chord that does something in Muxify: ⌘[ goes back as Back in the Header
+does, ⌘, opens Settings, ⌘D and ⇧⌘D split the active Pane right and down,
+⇧⌘H, ⇧⌘J, ⇧⌘K and ⇧⌘L go to the Pane on that side, ⇧⌘] and ⇧⌘[ go to the next
+and previous Pane in the order of the Pane Swipe, ⌘C copies the active Pane's text as Copy Pane text does, ⇧⌘C switches the
 active Pane between its Chat View and its Terminal View, and ⌘K clears
 the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.

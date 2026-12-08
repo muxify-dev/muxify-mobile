@@ -83,6 +83,7 @@ agent-device wait absent 'id="notice-dimmed"' 5000 >/dev/null 2>&1 \
   || fail "the Pane is still dimmed by a Screen Notice"
 
 echo "3/6  raising the keyboard from the Key Row"
+agent-device wait 'label="Keyboard" role=button' 10000 >/dev/null 2>&1
 KB=$(agent-device snapshot -i 2>/dev/null | grep -E '^@e[0-9]+ \[button\] "Keyboard"' | head -1 | awk '{print $1}')
 [ -n "$KB" ] || fail "no Keyboard button in the Key Row"
 agent-device press "$KB" >/dev/null 2>&1

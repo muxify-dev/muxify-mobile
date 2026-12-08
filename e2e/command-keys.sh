@@ -13,10 +13,12 @@
 # script through files in $MUXIFY_KEYS_DIR, and this script answers "ok" or
 # what it found instead.
 #
-# Covered: ⌘D splits once (twice would mean the chord ran twice), ⌘, opens
-# Settings, the chord the user recorded for Split right runs and ⌘D then
-# reaches ghostty, ⌘K clears the Pane and its Scrollback, and ⌘←, a chord no
-# Keyboard Shortcut claims, reaches ghostty's keybind for the line. The
+# Covered: ⌘D splits once (twice would mean the chord ran twice), ⇧⌘] and
+# ⇧⌘[ go to the next and previous Pane and come round, ⌘, opens Settings, ⌘[
+# goes back from Settings and from the Terminal Screen, the chord the user
+# recorded for Split right runs and ⌘D then reaches ghostty, ⌘K clears the
+# Pane and its Scrollback, and ⌘←, a chord no Keyboard Shortcut claims,
+# reaches ghostty's keybind for the line. The
 # recorder gets ⌘, although ⌘, is Open Settings. ← and ↑ with no modifier
 # reach the Pane: UIKit names these keys, and the name is not text for UIKit
 # to type.
@@ -62,6 +64,8 @@ typed_is() { [ "$(typed_line)" = "$1" ]; }
 in_pane() { pane | grep -q "^$1\$"; }
 pane_count() { tmux list-panes -t 0:0 | wc -l | tr -d ' '; }
 panes_are() { [ "$(pane_count)" = "$1" ]; }
+active_pane() { tmux display -p -t 0:0 '#{pane_index}'; }
+active_is() { [ "$(active_pane)" = "$1" ]; }
 cleared_all() { [ "$(pane -S -)" = '$' ]; }
 fresh() {
   tmux kill-pane -a -t "$PANE" 2>/dev/null || true
@@ -104,6 +108,10 @@ check() {
       fresh
       tmux send-keys -t "$PANE" -l 'echo one two'
       expect_line '$ echo one two'
+      ;;
+    active-pane-0 | active-pane-1)
+      wait_until 5 "Pane ${1#active-pane-} active" active_is "${1#active-pane-}" 2>/dev/null
+      expect "active Pane" "$(active_pane)" "${1#active-pane-}"
       ;;
     x-at-line-start) expect_line '$ Xecho one two' ;;
     x-before-last) expect_line '$ echo one twXo' ;;

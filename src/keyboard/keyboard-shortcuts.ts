@@ -10,6 +10,7 @@
  */
 
 export const KEYBOARD_ACTIONS = [
+  'back',
   'open-settings',
   'go-to',
   'new-topic',
@@ -21,6 +22,8 @@ export const KEYBOARD_ACTIONS = [
   'pane-down',
   'pane-up',
   'pane-right',
+  'pane-next',
+  'pane-previous',
   'copy-pane',
   'clear-pane',
   'switch-view',
@@ -28,6 +31,7 @@ export const KEYBOARD_ACTIONS = [
 export type KeyboardAction = (typeof KEYBOARD_ACTIONS)[number];
 
 export const KEYBOARD_ACTION_TITLES: Record<KeyboardAction, string> = {
+  back: 'Back',
   'open-settings': 'Open Settings',
   'go-to': 'Go to',
   'new-topic': 'New Topic',
@@ -39,6 +43,8 @@ export const KEYBOARD_ACTION_TITLES: Record<KeyboardAction, string> = {
   'pane-down': 'Pane below',
   'pane-up': 'Pane above',
   'pane-right': 'Pane to the right',
+  'pane-next': 'Next Pane',
+  'pane-previous': 'Previous Pane',
   'copy-pane': 'Copy Pane text',
   'clear-pane': 'Clear Pane',
   'switch-view': 'Switch Chat View and Terminal View',
@@ -61,6 +67,7 @@ export type KeyboardShortcuts = Partial<Record<KeyboardAction, KeyChord>>;
 const chord = (key: string, shift = false, option = false): KeyChord => ({ key, shift, option, control: false });
 
 export const DEFAULT_CHORDS: Readonly<Record<KeyboardAction, KeyChord>> = {
+  back: chord('['),
   'open-settings': chord(','),
   'go-to': chord('p'),
   'new-topic': chord('n'),
@@ -72,6 +79,8 @@ export const DEFAULT_CHORDS: Readonly<Record<KeyboardAction, KeyChord>> = {
   'pane-down': chord('j', true),
   'pane-up': chord('k', true),
   'pane-right': chord('l', true),
+  'pane-next': chord(']', true),
+  'pane-previous': chord('[', true),
   'copy-pane': chord('c'),
   'clear-pane': chord('k'),
   'switch-view': chord('c', true),

@@ -12,8 +12,8 @@ public class TrackpadScrollModule: Module {
       Prop("contextEpoch") { (view: TrackpadScrollView, epoch: Int) in
         view.contextEpoch = epoch
       }
-      Prop("backEdge") { (view: TrackpadScrollView, edge: Double) in
-        view.backEdge = CGFloat(edge)
+      Prop("sidewaysOnly") { (view: TrackpadScrollView, sidewaysOnly: Bool) in
+        view.sidewaysOnly = sidewaysOnly
       }
     }
   }
@@ -27,8 +27,9 @@ internal final class TrackpadScrollView: ExpoView, UIGestureRecognizerDelegate {
   var contextEpoch = 0 {
     didSet { if contextEpoch != oldValue { resetRecognizer() } }
   }
-  /// The back swipe's band at the left edge of the window, in points.
-  var backEdge: CGFloat = 0
+  /// Over a list that scrolls up and down, such as the Chat View: this pan
+  /// takes only a sideways scroll, and an up or down one is the list's.
+  var sidewaysOnly = false
   private var gestureId = 0
   private var activeEpoch: Int?
   private var start = CGPoint.zero
@@ -55,17 +56,21 @@ internal final class TrackpadScrollView: ExpoView, UIGestureRecognizerDelegate {
     resetRecognizer()
   }
 
-  /// A scroll right with the pointer in the band is the stack's back swipe,
-  /// which takes trackpad scrolls too: this pan fails, and the back swipe
-  /// begins. The pointer stays put during a scroll, so where it is now is
-  /// where the gesture started.
   override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard gestureRecognizer === pan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
-    let pointer = pan.location(in: nil)
+    guard sidewaysOnly else { return true }
     let moved = pan.translation(in: self)
-    let backSwipe = pointer.x < backEdge && moved.x > 0 && abs(moved.x) > abs(moved.y)
-    return !backSwipe
+    return abs(moved.x) > abs(moved.y) * Self.horizontalPanRatio
   }
+
+  /// Without it, the list takes a sideways scroll first and the Pane Swipe
+  /// never starts.
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                         shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+    sidewaysOnly && gestureRecognizer === pan && other.view is UIScrollView
+  }
+
+  private static let horizontalPanRatio: CGFloat = 1.5
 
   @objc private func becameInactive() {
     cancelGesture()

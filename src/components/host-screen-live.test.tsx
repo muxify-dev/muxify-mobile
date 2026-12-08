@@ -103,7 +103,7 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('@/tmux/attach-context', () => ({
   useAttachHolder: () => ({ current: () => null, disconnect: jest.fn() }),
   useCurrentAttach: () => (mockAttached === null ? null : { hostId: 'host' }),
-  useAttachState: (attach: unknown) => (attach === null ? null : { sessionName: mockAttached }),
+  useAttachState: (attach: unknown) => (attach === null ? null : { sessionName: mockAttached, phase: { kind: 'connected' } }),
   useOpenSession: jest.fn(),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => mockConnections }));
@@ -468,8 +468,7 @@ describe('a live Host Screen', () => {
       sessions: item.sessions.map((session: { id: string }) => (session.id === docs.id ? { ...session, topic: null } : session)),
       unpinned: { ...item.unpinned, above: without(item.unpinned.above) },
     });
-    // The Bench row is closed. Under it the row of the attached Session offers Disconnect, and the card's menu is gone.
-    expect(labels().slice(-4)).toEqual(['Session notes', 'Session docs', 'Disconnect docs', 'No Topic']);
+    expect(labels().slice(-5)).toEqual(['Session notes', 'Disconnect docs', 'Session docs', 'Disconnect docs', 'No Topic']);
     expect(labels().filter((label) => label === 'Session docs')).toHaveLength(1);
   });
 
