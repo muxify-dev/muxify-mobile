@@ -28,7 +28,7 @@ Preconditions:
 - **Run the Key Row suite.** Run `ios-sim run iphone -- bash e2e/run.sh key-row`. It takes about 130 s (measured).
 - **Press a key.** `agent-device press 'label="Keyboard"'`, then `press 'label="control"'`.
 - **Prove what tmux got.** Read the Pane through the sandbox's tmux in a `wait_until`.
-- **Prove every tmux version.** Run `env -u TMUX -u TMUX_PANE pnpm e2e:tmux-keys`. Older versions need Docker.
+- **Prove every tmux version.** Run `bash e2e/run.sh jest:tmux-keys`. Older versions need Docker.
 
 ## Gotchas
 

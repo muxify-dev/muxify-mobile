@@ -16,6 +16,13 @@
 # runs a suite again only when a known-flake record matches the failure. A
 # record gives the reruns it names, 1 or 2, in either run.
 #
+# A jest: suite needs no simulator. It runs with no `ios-sim`, and a run of
+# only jest: suites does not touch a simulator. Each jest: suite gets a tmux
+# folder of its own under /tmp, and the run stops the tmux servers in it, and
+# only those, before it removes the folder. `--no-jest` leaves the jest: suites
+# out of a run of every suite: scripts/full-run.sh runs them beside the device
+# suites, not in the queue for the simulator.
+#
 # Between suites, it puts the simulator back to a known state: no agent-device
 # session, no system alert, the app not running. A suite that fails half way
 # leaves these behind, and without the reset every suite after it fails too.
@@ -40,6 +47,8 @@
 #   ios-sim run ipad -- bash e2e/run.sh                   # every iPad suite
 #   ios-sim run iphone -- bash e2e/run.sh header go-to    # these suites
 #   ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
+#   ios-sim run iphone -- bash e2e/run.sh --no-jest      # every iPhone suite that needs the simulator
+#   bash e2e/run.sh jest:control-mode                     # a jest: suite: no simulator, no ios-sim
 #   bash e2e/run.sh --list
 #
 # The suites run in a random order that a printed seed fixes; MUXIFY_E2E_SEED
@@ -89,31 +98,52 @@ if [ "${1:-}" = --failed ]; then
   [ $# -gt 0 ] || { echo "run.sh: every suite of the last run passed"; exit 0; }
 fi
 
-DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
-[ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
-# ipad or iphone, from the name of the simulator's device type.
-KIND=$(xcrun simctl list devices --json | python3 -I -c 'import json, sys
+NO_JEST=no
+if [ "${1:-}" = --no-jest ]; then NO_JEST=yes; shift; fi
+
+# A run needs a simulator unless every suite it names is a jest: suite.
+needs_device=no
+[ $# -gt 0 ] || needs_device=yes
+for suite in "$@"; do
+  case "$suite" in jest:*) ;; *) needs_device=yes ;; esac
+done
+
+DEVICE=
+KIND=iphone
+if [ "$needs_device" = yes ]; then
+  DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
+  [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
+  # ipad or iphone, from the name of the simulator's device type.
+  KIND=$(xcrun simctl list devices --json | python3 -I -c 'import json, sys
 devices = [d for found in json.load(sys.stdin)["devices"].values() for d in found if d["udid"] == sys.argv[1]]
 print("ipad" if devices and "iPad" in devices[0].get("deviceTypeIdentifier", "") else "iphone")' "$DEVICE")
-for suite in "$@"; do
-  [ "$(suite_device "$suite")" = "$KIND" ] && continue
-  echo "run.sh: $suite runs on the $(suite_device "$suite") simulator: ios-sim run $(suite_device "$suite") -- bash e2e/run.sh $suite"
-  exit 2
-done
-# An app built from other native code fails suites far from the cause, so a run
-# on one does not start (e2e/native_build.py).
-python3 -I "$HERE/native_build.py" check "$DEVICE" || exit 2
-export MUXIFY_E2E_DEVICE=$DEVICE
-# agent-device reads each of its flags from AGENT_DEVICE_<FLAG>: every command
-# a suite runs goes to this simulator, also when another one is booted.
-export AGENT_DEVICE_UDID=$DEVICE
+  for suite in "$@"; do
+    case "$suite" in jest:*) continue ;; esac
+    [ "$(suite_device "$suite")" = "$KIND" ] && continue
+    echo "run.sh: $suite runs on the $(suite_device "$suite") simulator: ios-sim run $(suite_device "$suite") -- bash e2e/run.sh $suite"
+    exit 2
+  done
+  # An app built from other native code fails suites far from the cause, so a run
+  # on one does not start (e2e/native_build.py).
+  python3 -I "$HERE/native_build.py" check "$DEVICE" || exit 2
+  export MUXIFY_E2E_DEVICE=$DEVICE
+  # agent-device reads each of its flags from AGENT_DEVICE_<FLAG>: every command
+  # a suite runs goes to this simulator, also when another one is booted.
+  export AGENT_DEVICE_UDID=$DEVICE
+fi
 export MUXIFY_E2E_TIME_SCALE=${MUXIFY_E2E_TIME_SCALE:-1}
 # Every tmux of this run is a throwaway server under the run's folder; see AGENTS.md.
 unset TMUX TMUX_PANE
 
-RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)
-RUN_DIR="$REPO/build/e2e/runs/$RUN_ID"
-mkdir -p "$RUN_DIR"
+# Two runs can start together (the jest group and a device run of the full run):
+# each gets a folder of its own, one second apart.
+mkdir -p "$REPO/build/e2e/runs"
+while :; do
+  RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)
+  RUN_DIR="$REPO/build/e2e/runs/$RUN_ID"
+  mkdir "$RUN_DIR" 2>/dev/null && break
+  sleep 1  # absence: no event says that the other run ended its second
+done
 # Short, because a tmux socket path must stay under 104 bytes.
 TMUX_TMPDIR=$(mktemp -d /tmp/muxify-e2e-run.XXXXXX) || exit 1
 export TMUX_TMPDIR
@@ -122,6 +152,7 @@ SUITE_TIMEOUT=$(( 1500 * MUXIFY_E2E_TIME_SCALE ))
 selected=("$@")
 retry=$([ $# -gt 0 ] && echo no || echo yes)
 [ $# -gt 0 ] || while read -r suite; do
+  case "$suite" in jest:*) [ "$NO_JEST" = yes ] && continue ;; esac
   [ "$(suite_device "$suite")" = "$KIND" ] && selected+=("$suite")
 done < <(suites)
 # A random order, so a suite that passes only after another one shows. The seed
@@ -133,6 +164,7 @@ selected=("${ordered[@]}")
 
 # The simulator as a suite expects to find it.
 reset_simulator() {
+  [ -n "$DEVICE" ] || return 0
   # Every agent-device session on this simulator, this repo's or one that
   # another workspace left: `ios-sim run` gave the simulator to this run, and
   # any session still on it makes each `open` fail with DEVICE_IN_USE.
@@ -165,19 +197,40 @@ for document in sys.stdin.read().replace("}\n{", "}\0{").split("\0"):
 # e2e/sandbox.sh, which takes them before it stops the app.
 keep_evidence() {  # $1 = folder
   mkdir -p "$1"
+  [ -n "$DEVICE" ] || return 0
   logs="$(xcrun simctl get_app_container "$DEVICE" "$APP" data 2>/dev/null)/Documents/muxify-logs"
   [ -d "$logs" ] && cp -R "$logs" "$1/app-logs"
 }
 
+# Stops the tmux servers in a throwaway folder, and only those. A server stops
+# only when tmux itself says its socket is in the folder (AGENTS.md).
+stop_tmux_servers() {  # $1 = folder
+  local socket path real
+  # tmux prints the real path: /tmp is /private/tmp on a Mac.
+  real=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+  for socket in "$1"/tmux-*/*; do
+    [ -S "$socket" ] || continue
+    path=$(env -u TMUX -u TMUX_PANE tmux -S "$socket" display -p '#{socket_path}' 2>/dev/null)
+    case "$path" in "$real"/*) env -u TMUX -u TMUX_PANE tmux -S "$socket" kill-server 2>/dev/null ;; esac
+  done
+}
+
 attempt() {  # $1 = suite, $2 = log file
+  local status folder=
   case "$1" in
-    jest:*) cmd=(pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath "e2e/${1#jest:}.test.ts") ;;
+    jest:*)
+      cmd=(pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath "e2e/${1#jest:}.test.ts")
+      # Its own folder: the suite finds no tmux server of an earlier suite.
+      folder=$(mktemp -d /tmp/muxify-e2e-jest.XXXXXX) || return 1
+      ;;
     *) cmd=(bash "e2e/$1.sh") ;;
   esac
   # The stamps say which step of a slow suite took the time (python3 -I e2e/timing.py steps).
-  (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" "${cmd[@]}") 2>&1 \
+  (cd "$REPO" && MUXIFY_E2E_EVIDENCE="${2%.log}.failure" timeout "$SUITE_TIMEOUT" env ${folder:+TMUX_TMPDIR=$folder} "${cmd[@]}") 2>&1 \
     | python3 -I "$HERE/timing.py" stamp >"$2"
-  return "${PIPESTATUS[0]}"
+  status=${PIPESTATUS[0]}
+  [ -z "$folder" ] || { stop_tmux_servers "$folder"; rm -rf "$folder"; }
+  return "$status"
 }
 
 load() {
@@ -260,12 +313,13 @@ rows = [dict(zip(("suite", "verdict", "seconds", "known_flake", "pace"), line.sp
 print(json.dumps([dict(row, **{key: None for key in ("known_flake", "pace") if row[key] == "-"}) for row in rows], indent=1))' >"$RUN_DIR/results.json"
 
 # Stop the tmux servers a suite left in this run's folder, and only those.
-for socket in "$TMUX_TMPDIR"/tmux-*/*; do
-  [ -S "$socket" ] && tmux -S "$socket" kill-server 2>/dev/null
-done
+stop_tmux_servers "$TMUX_TMPDIR"
 rm -rf "$TMUX_TMPDIR"
 
 grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix. One with no known-flake record fails the run (e2e/README.md)."
 [ "$slow" = 0 ] || echo "$slow suite(s) passed, but over their time limit in e2e/timing.json: a warning, the run does not fail. A suite that became slow is a regression to find; when it became slower on purpose, set its limit with python3 -I e2e/timing.py update."
-[ "$failed" = 1 ] && echo "Run the failed suites again: ios-sim run iphone -- bash e2e/run.sh --failed"
+if [ "$failed" = 1 ]; then
+  [ -n "$DEVICE" ] && echo "Run the failed suites again: ios-sim run $KIND -- bash e2e/run.sh --failed" \
+    || echo "Run the failed suites again: bash e2e/run.sh --failed"
+fi
 exit $failed

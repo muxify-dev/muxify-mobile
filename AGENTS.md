@@ -14,7 +14,9 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 ## Before merge
 
-Rebase the branch onto `origin/master`, then run the suites that `pick-suites.py` names for the branch, the proving suites and the smoke suite: the verify skill, step 7. Do not run every suite. `scripts/full-run.sh` runs every suite on `master`, and opens the GitHub issue "Full verify failed on master" when it fails. When that issue is open, read it before you start work.
+Rebase the branch onto `origin/master`, then run the suites that `pick-suites.py` names for the branch, the proving suites and the smoke suite: the verify skill, step 7. Do not run every suite. `make full-run` (`scripts/full-run.sh`) runs every suite on `master`, on the iPhone and the iPad, and opens the GitHub issue "Full verify failed on master" when it fails and closes it when it passes. The human starts it by hand. A release waits for a green full run: no release while that issue is open. When that issue is open, read it before you start work.
+
+At the end of a feature, run `make full-run-status`. When it says to propose `make full-run` (the last full run is more than 1 day old, or there is none), ask the human whether to run it. The human decides.
 
 ## Agent skills
 
