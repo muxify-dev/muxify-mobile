@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApprovalBar, heldApproval } from '@/components/approval-bar';
 import { NoticeLayer } from '@/components/notice-layer';
 import { Presence } from '@/components/presence';
-import { TrackpadScroll } from '@/components/trackpad-scroll';
+import { TrackpadScroll, TrackpadSwipe } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { KeyRow, KEY_ROW_HEIGHT } from '@/components/key-row';
@@ -1113,6 +1113,7 @@ export default function TerminalScreen() {
     ? () => router.push({ pathname: '/go-to', params: { hostId } })
     : undefined, [hostId, router]);
 
+  const swipeTo = swipe.swipe;
   const shortcutHandlers = useMemo<KeyboardHandlers>(() => attach && paneActions ? {
     ...(openGoTo ? { 'go-to': openGoTo } : {}),
     ...paneActions,
@@ -1120,10 +1121,12 @@ export default function TerminalScreen() {
     'pane-down': () => attach.selectPaneToward('down'),
     'pane-up': () => attach.selectPaneToward('up'),
     'pane-right': () => attach.selectPaneToward('right'),
+    'pane-next': () => swipeTo('left'),
+    'pane-previous': () => swipeTo('right'),
     'switch-view': paneView.view === null ? undefined : switchView,
     // ⌘C is the system's Copy wherever a text has the keys.
     'copy-pane': inputElsewhere ? undefined : paneActions['copy-pane'],
-  } : {}, [attach, openGoTo, paneActions, inputElsewhere, paneView.view, switchView]);
+  } : {}, [attach, openGoTo, paneActions, inputElsewhere, paneView.view, switchView, swipeTo]);
   useScreenKeyboardShortcuts(shortcutHandlers);
 
   const quickActions = useMemo(() => {
@@ -1581,24 +1584,31 @@ export default function TerminalScreen() {
           </TrackpadScroll>
 
           {chatLayer ? (
-            <ChatView
-              key={chatLayer.key}
-              scrollKey={chatLayer.key}
-              conversation={chatLayer.conversation}
-              pending={chatLayer.pending}
-              statusSince={chatLayer.statusSince}
-              start={chatLayer.start}
-              palette={terminal}
-              chat={chat}
-              appearance={appearance}
+            <TrackpadSwipe
+              style={StyleSheet.absoluteFill}
+              pointerEvents="box-none"
+              enabled={chatShown && screenFocused && !sheetOpen}
               swipe={swipe}
-              width={containerSize.width}
-              shown={chatLayer.shown}
-              read={readEntries}
-              onOpenThread={openThread}
-              onLink={openChatLink}
-              approvals={approvals}
-            />
+              width={containerSize.width}>
+              <ChatView
+                key={chatLayer.key}
+                scrollKey={chatLayer.key}
+                conversation={chatLayer.conversation}
+                pending={chatLayer.pending}
+                statusSince={chatLayer.statusSince}
+                start={chatLayer.start}
+                palette={terminal}
+                chat={chat}
+                appearance={appearance}
+                swipe={swipe}
+                width={containerSize.width}
+                shown={chatLayer.shown}
+                read={readEntries}
+                onOpenThread={openThread}
+                onLink={openChatLink}
+                approvals={approvals}
+              />
+            </TrackpadSwipe>
           ) : null}
 
           {state?.scrolled && !chatShown ? (

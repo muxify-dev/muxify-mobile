@@ -15,6 +15,7 @@ import { PageOptionsMenu } from '@/components/page-options-menu';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
 import { HeaderBand } from '@/components/header-band';
+import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { headerSessionName } from '@/domain/topic-windows';
 import { HeaderTitleButton, type HeaderTitle } from '@/components/terminal-header';
 import { TitleSheet } from '@/components/title-sheet';
@@ -290,7 +291,10 @@ export default function WebViewScreen() {
       : { kind: 'session', session: state.sessionName, program: pageTitle };
   }, [state, chooser.topic, chooser.topicWindows, pageTitle]);
 
-  const reload = () => view?.reload();
+  const reload = useCallback(() => view?.reload(), [view]);
+  // ⌘W does what a Window pick does: the Pane, and the page waits loaded.
+  // No key closes the page; Close Page is only ever a deliberate tap.
+  useScreenKeyboardShortcuts(useMemo(() => ({ 'leave-page': leave, 'reload-page': reload }), [leave, reload]));
 
   const { raise, notices: raised } = useRaisedNotices('web-view');
 

@@ -39,9 +39,12 @@ export default function RootLayout() {
   );
 }
 
-// Navigate, not push: from Settings it stays put, and from a screen above
-// Settings it goes back to it.
-const OPEN_SETTINGS = { 'open-settings': () => router.navigate('/settings') };
+const APP_KEYS = {
+  'open-settings': () => router.navigate('/settings'),
+  back: () => {
+    if (router.canGoBack()) router.back();
+  },
+};
 
 /**
  * The navigation chrome, painted in whatever the chosen Theme wants.
@@ -52,7 +55,7 @@ const OPEN_SETTINGS = { 'open-settings': () => router.navigate('/settings') };
  */
 function AppStack() {
   const { appearance, palette } = useSettings();
-  useKeyboardShortcuts(OPEN_SETTINGS);
+  useKeyboardShortcuts(APP_KEYS);
 
   const theme = useMemo(() => {
     const base = appearance === 'dark' ? DarkTheme : DefaultTheme;

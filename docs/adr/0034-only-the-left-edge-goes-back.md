@@ -1,5 +1,9 @@
 # Only the left edge goes back
 
+> **Status: superseded in part by [ADR 0063](0063-the-trackpad-does-not-go-back.md).**
+> No trackpad scroll goes back now. The "A trackpad scroll follows the same
+> rule" point no longer applies.
+
 This decision replaces the "Three modes" and "'edge'" parts of ADR 0025. The
 rest of ADR 0025 still applies: the 24-point edge band, and each layer with
 its own sideways drag yields in the band.

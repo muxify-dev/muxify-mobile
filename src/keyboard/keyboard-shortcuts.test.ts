@@ -18,6 +18,13 @@ describe('Keyboard Shortcuts', () => {
     expect(chordLabel(chordFor(undefined, 'pane-left'))).toBe('⇧⌘H');
   });
 
+  it('goes back and steps through the Panes with the keys of an iPad browser', () => {
+    expect(chordLabel(chordFor(undefined, 'back'))).toBe('⌘[');
+    expect(chordLabel(chordFor(undefined, 'pane-next'))).toBe('⇧⌘]');
+    expect(chordLabel(chordFor(undefined, 'pane-previous'))).toBe('⇧⌘[');
+    expect(actionOf(undefined, press('[', { shift: true }))).toBe('pane-previous');
+  });
+
   it('has the keys of the Mac for Split right, Copy Pane text and Clear Pane', () => {
     expect(chordLabel(chordFor(undefined, 'split-right'))).toBe('⌘D');
     expect(chordLabel(chordFor(undefined, 'copy-pane'))).toBe('⌘C');
@@ -29,6 +36,13 @@ describe('Keyboard Shortcuts', () => {
     expect(chordLabel(chordFor(undefined, 'new-topic'))).toBe('⌘N');
     expect(chordLabel(chordFor(undefined, 'switch-tab'))).toBe('⌥⌘T');
     expect(chordLabel(chordFor(undefined, 'new-session-here'))).toBe('⌘↩');
+  });
+
+  it('leaves the page with ⌘W and reloads it with ⌘R, the keys of a browser', () => {
+    expect(chordLabel(chordFor(undefined, 'leave-page'))).toBe('⌘W');
+    expect(chordLabel(chordFor(undefined, 'reload-page'))).toBe('⌘R');
+    expect(actionOf(undefined, press('w'))).toBe('leave-page');
+    expect(actionOf(undefined, press('r'))).toBe('reload-page');
   });
 
   it('writes the List Keys with no ⌘', () => {

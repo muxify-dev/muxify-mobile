@@ -26,6 +26,12 @@ import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
+/** The Attach on a Session row: its phase, and the way to end it from the row's menu. */
+export interface AttachedSession {
+  phase: AttachPhase;
+  onDisconnect: () => void;
+}
+
 /** What a tap on a row does is the screen's to say; the row only draws. */
 export interface RowActions {
   onOpenSession: (name: string) => void;
@@ -111,8 +117,8 @@ export function HostScreenRowView({
 }: {
   row: HostScreenRow;
   palette: Appearance;
-  /** The phase of the Attach on this Session, or undefined when it is not. */
-  attached?: AttachPhase;
+  /** The Attach on this Session, or undefined when it is not. */
+  attached?: AttachedSession;
   actions: RowActions;
   /** Set while the user moves a card. */
   move?: MoveRole;
@@ -455,8 +461,8 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
  * Windows it has.
  *
  * The one that is attached says its phase in place of that line. The way to
- * end the Attach is a swipe away rather than in the row: nothing here starts
- * or stops a Connection, and the row itself is navigation.
+ * end the Attach is a swipe or the row's menu rather than in the row: nothing
+ * here starts or stops a Connection, and the row itself is navigation.
  */
 function SessionRowView({
   row,
@@ -468,8 +474,8 @@ function SessionRowView({
 }: {
   row: SessionRow;
   palette: Appearance;
-  /** The phase of the Attach on this Session, or undefined when it is not. */
-  attached?: AttachPhase;
+  /** The Attach on this Session, or undefined when it is not. */
+  attached?: AttachedSession;
   /** The Session opens from a tap, or a write to the Host for it runs. */
   busy: boolean;
   onPress: () => void;
@@ -491,7 +497,7 @@ function SessionRowView({
           <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
           {attached ? (
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.controlAccent)]}>
-              {phaseLabel(attached)}
+              {phaseLabel(attached.phase)}
             </Text>
           ) : about === '' ? null : (
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{about}</Text>
@@ -503,13 +509,23 @@ function SessionRowView({
     </Button>
   );
   const { onHost } = row;
-  if (onAction === undefined || onHost === undefined) return line;
+  const actions = onAction === undefined || onHost === undefined ? [] : sessionActions(onHost);
+  if (attached === undefined && actions.length === 0) return line;
   return (
     <ContextMenu>
       <ContextMenu.Items>
-        {sessionActions(onHost).map((action) => (
+        {onAction === undefined || onHost === undefined ? null : actions.map((action) => (
           <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
         ))}
+        {attached === undefined ? null : (
+          <Button
+            label="Disconnect"
+            systemImage="bolt.slash"
+            role="destructive"
+            onPress={attached.onDisconnect}
+            modifiers={[accessibilityLabel(`Disconnect ${row.name}`)]}
+          />
+        )}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{line}</ContextMenu.Trigger>
     </ContextMenu>

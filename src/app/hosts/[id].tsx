@@ -277,7 +277,7 @@ export default function HostScreen() {
     }
     return (
       <SwipeActions key={key}>
-        <HostScreenRowView row={row} palette={palette} attached={attachedHere.phase} actions={actions} />
+        <HostScreenRowView row={row} palette={palette} attached={{ phase: attachedHere.phase, onDisconnect: disconnect }} actions={actions} />
         <SwipeActions.Actions>
           <Button
             label="Disconnect"
