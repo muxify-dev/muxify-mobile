@@ -161,7 +161,7 @@ def main(args):
     if ipad:
         print('ipad: these suites run on the iPad simulator: ios-sim run ipad -- bash e2e/run.sh %s' % ' '.join(ipad))
     if jest:
-        print('jest: these suites need no simulator: env -u TMUX -u TMUX_PANE pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath %s' % ' '.join('e2e/%s.test.ts' % suite[5:] for suite in jest))
+        print('jest: these suites need no simulator: bash e2e/run.sh %s' % ' '.join(jest))
     code = [path for path in paths if path.startswith('src/') and re.search(r'\.tsx?$', path)]
     if code:
         print('unit: pnpm exec jest --findRelatedTests %s' % ' '.join(code))

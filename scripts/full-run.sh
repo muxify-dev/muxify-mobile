@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # A full run of master: every e2e suite (e2e/run.sh), the iPhone suites on the
-# iPhone simulator and the iPad suites on the iPad simulator, and the tailnet
+# iPhone simulator and the iPad suites on the iPad simulator, the jest: suites
+# with no simulator, beside them, and the tailnet
 # live test (pnpm test:tailnet), on the newest origin/master. A failure opens the GitHub
 # issue "Full verify failed on master", or adds a comment to it when it is
 # open. A pass closes it. A branch merges after a partial run of its own
@@ -13,22 +14,36 @@
 # exits, and the busy run then runs again on the newest master. So each merge
 # is in a full run soon after it.
 #
-# Usage, from any checkout of this repository, as a background task (a run
-# takes more than an hour):
+# Start it by hand, from any checkout of this repository, as a background task
+# (a run takes more than an hour):
 #
-#   bash scripts/full-run.sh
+#   make full-run
 #
-# A scheduled run starts a copy of this script from origin/master, so a
-# checkout that is behind does not run an old one:
+# `make full-run-status` says how old the last full run is.
 #
-#   git show origin/master:scripts/full-run.sh >"$copy"
-#   MUXIFY_FULL_RUN_REPO=<checkout> bash "$copy"
+# Self-update: it fetches origin/master, and when master's copy of this script
+# differs from the running copy, it runs master's copy instead, once. So a
+# checkout that is behind does not run an old script. MUXIFY_FULL_RUN_UPDATED
+# guards against a loop.
+#
+# At the end of every run that started suites, it writes last-run.json in its
+# state folder: the time, the master commit, passed or failed, and the run id.
+# `make full-run-status` reads it.
+#
+# The jest: suites need no simulator, so they run outside `ios-sim`, one after
+# the other, while the device suites run on the simulators. They start when the
+# worktree is ready, so the simulator is free sooner. Their results reach the
+# issue as one more run, "jest". They do not run in parallel with each other,
+# so that the time of a device suite stays a fair verdict.
 #
 # It needs what a run of e2e/run.sh needs (the verify skill, "Launch"): the
 # Debug app on the iPhone and iPad simulators, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
-# When a Metro of another checkout holds the port, it does not run, and exits
-# with 75. After a native change on master, it builds the Debug app again
+# The Debug app finds Metro on port 8081 only, so the run cannot use another
+# port. When a Metro of another checkout holds the port, the run waits for it
+# to stop, and it waits for the lease of each simulator (`ios-sim`), because
+# an agent is at work. It logs each wait. After MUXIFY_FULL_RUN_WAIT seconds
+# (default 12600) it gives up and exits with 75: no full run now. After a native change on master, it builds the Debug app again
 # on each simulator before its suites (e2e/native_build.py, scripts/build-app.sh).
 #
 #   MUXIFY_FULL_RUN_REPO  the checkout whose origin it runs (default: the one
@@ -37,15 +52,49 @@
 #                         (default ~/.local/state/muxify-mobile/full-run)
 #   MUXIFY_HOST_CLI_DIR   as in e2e/sandbox.sh; the default is the Host CLI of
 #                         the desktop repo next to the checkout that starts it
+#   MUXIFY_FULL_RUN_WAIT  seconds that each wait (Metro port, simulator lease)
+#                         lasts at most (default 12600)
+#   MUXIFY_FULL_RUN_POLL  seconds between two looks at a wait (default 120)
+#
+# To try the script on a small part, limit it. A limited run also reports to
+# the issue, so stub `gh` when you try it:
+#
+#   MUXIFY_FULL_RUN_DEVICES   the simulators to run (default "iphone ipad")
+#   MUXIFY_FULL_RUN_SUITES    the suites to run (default: every suite). The
+#                             jest: ones run in the jest group, the others
+#                             on each simulator.
+#   MUXIFY_FULL_RUN_TAILNET   0: do not run the tailnet test (default 1)
 
 set -uo pipefail
 
+# The Metro lookup (lsof) needs /usr/sbin, which launchd's PATH lacks.
+export PATH="$PATH:/usr/sbin:/sbin"
 HERE=${MUXIFY_FULL_RUN_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 STATE=${MUXIFY_FULL_RUN_DIR:-$HOME/.local/state/muxify-mobile/full-run}
 TREE=$STATE/worktree
 TITLE='Full verify failed on master'
 export MUXIFY_HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$HERE/.." && pwd)/muxify-shell/build/host-cli"}
+WAIT=${MUXIFY_FULL_RUN_WAIT:-12600}
+POLL=${MUXIFY_FULL_RUN_POLL:-120}
+DEVICES=${MUXIFY_FULL_RUN_DEVICES:-"iphone ipad"}
 mkdir -p "$STATE"
+
+# Runs master's copy of this script when it differs from this one. The copy has
+# a name of its own, from its blob id, and is never written twice: bash reads a
+# script while it runs, so a rewrite would break a run that uses it.
+self_update() {
+  local blob copy
+  [ -z "${MUXIFY_FULL_RUN_UPDATED:-}" ] || return 0
+  git -C "$HERE" fetch -q origin master || return 0
+  blob=$(git -C "$HERE" rev-parse -q --verify origin/master:scripts/full-run.sh) || return 0
+  [ "$blob" != "$(git hash-object "$0")" ] || return 0
+  mkdir -p "$STATE/self"
+  copy=$STATE/self/full-run-$blob.sh
+  [ -e "$copy" ] || git -C "$HERE" cat-file blob "$blob" >"$copy" || return 0
+  echo "origin/master has another scripts/full-run.sh: this run uses master's copy."
+  MUXIFY_FULL_RUN_REPO=$HERE MUXIFY_FULL_RUN_UPDATED=1 exec bash "$copy"
+}
+self_update
 
 # The lock is a folder: mkdir makes it, or fails when it is there, in one step.
 # A lock whose process is gone is from a run that a crash stopped.
@@ -77,17 +126,50 @@ trap cleanup EXIT
 metro_pid() { lsof -nP -iTCP:8081 -sTCP:LISTEN -t 2>/dev/null | head -1; }
 folder_of() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'; }
 
+# The run that a log of e2e/run.sh names on its first line, or none.
+run_of() { sed -n 's/^run \([^:]*\):.*/\1/p' "$1" 2>/dev/null | head -1 | grep . || echo none; }
+
+say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+
+# Returns when port 8081 is free or its Metro serves the worktree; 75 after
+# WAIT seconds. An agent's Metro stops when the agent ends its work.
+wait_for_port() {
+  local pid deadline=$((SECONDS + WAIT))
+  while :; do
+    pid=$(metro_pid)
+    if [ -z "$pid" ] || [ "$(folder_of "$pid")" = "$TREE" ]; then return 0; fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      say "Metro on 8081 (pid $pid) still serves $(folder_of "$pid") after ${WAIT}s: no full run now."
+      return 75
+    fi
+    say "Metro on 8081 (pid $pid) serves $(folder_of "$pid"), not $TREE: wait ${POLL}s."
+    sleep "$POLL"
+  done
+}
+
+# Returns when this run holds the lease of the simulator; 75 after WAIT
+# seconds. `ios-sim` itself gives up after 1 hour, so it is tried again.
+wait_for_simulator() {
+  local deadline=$((SECONDS + WAIT))
+  until env -u TMUX -u TMUX_PANE ios-sim run "$1" -- true >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      say "The $1 simulator is still held by another agent after ${WAIT}s."
+      return 75
+    fi
+    say "The $1 simulator is held by another agent: wait ${POLL}s."
+    sleep "$POLL"
+  done
+}
+
 prepare() {
+  wait_for_port || return $?
   git -C "$HERE" fetch -q origin master || return 1
+  git -C "$HERE" worktree prune
   [ -d "$TREE" ] || git -C "$HERE" worktree add -q --detach "$TREE" origin/master || return 1
   git -C "$TREE" checkout -q --detach origin/master && (cd "$TREE" && pnpm install --frozen-lockfile >/dev/null) || return 1
-  local pid
-  pid=$(metro_pid)
-  if [ -n "$pid" ]; then
-    [ "$(folder_of "$pid")" = "$TREE" ] && return 0
-    echo "Metro on 8081 (pid $pid) serves $(folder_of "$pid"), not $TREE: the suites would test that code. Run again when the port is free."
-    return 75
-  fi
+  # Another Metro can have started while the worktree was prepared.
+  wait_for_port || return $?
+  [ -z "$(metro_pid)" ] || return 0
   (cd "$TREE" && exec npx expo start --port 8081 >"$STATE/metro.log" 2>&1) &
   metro=$!
   for _ in $(seq 120); do
@@ -99,7 +181,7 @@ prepare() {
 }
 
 # Opens the issue, or adds a comment to the open one, with what a reader needs
-# to start: the commit, each simulator's run and its seed, the failed checks,
+# to start: the commit, each simulator's run (and the jest group's) and its seed, the failed checks,
 # and the commits since the last full run that passed. $STATE/devices has a
 # line "<device> <build exit> <run>" for each simulator.
 report_failure() {
@@ -111,6 +193,10 @@ tree, commit, tailnet, since, state = sys.argv[1:]
 lines = ['The full run on `%s` failed.' % commit[:12], '']
 for row in pathlib.Path(state, 'devices').read_text().splitlines():
     device, build, run = row.split()
+    if build == 'lease':
+        lines.append('- FAIL the %s simulator was held by another agent until the deadline, so no %s suite ran'
+                     % (device, device))
+        continue
     if build != '0':
         lines.append('- FAIL the build of the Debug app on the %s (exit %s), so no %s suite ran: `%s/build-%s.log`'
                      % (device, build, device, state, device))
@@ -142,6 +228,18 @@ EOF
   fi
 }
 
+# $1 the commit, $2 passed or failed, $3 the runs of $STATE/devices. The record that `make full-run-status` reads.
+write_record() {
+  python3 -I - "$STATE/last-run.json" "$1" "$2" "$STATE/devices" <<'EOF2'
+import json, sys, time
+path, commit, verdict, devices = sys.argv[1:]
+runs = ' '.join('%s:%s' % tuple(row.split()[::2]) for row in open(devices).read().splitlines())
+record = dict(time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), commit=commit, passed=verdict == 'passed',
+              run=runs or 'none')
+open(path, 'w').write(json.dumps(record, indent=2) + '\n')
+EOF2
+}
+
 report_pass() {
   local commit=$1 number
   echo "$commit" >"$STATE/last-pass"
@@ -162,28 +260,72 @@ while :; do
   echo "full run of master at ${commit:0:12}"
   : >"$STATE/devices"
   e2e=0
-  for device in iphone ipad; do
-    before=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
+  ran=0
+  # The suites to run: the jest: ones outside the lease, the others on each simulator.
+  jest_suites=() device_suites=()
+  limited=no
+  for suite in ${MUXIFY_FULL_RUN_SUITES:-}; do
+    limited=yes
+    case "$suite" in jest:*) jest_suites+=("$suite") ;; *) device_suites+=("$suite") ;; esac
+  done
+  if [ "$limited" = no ]; then
+    jest_suites=($(cd "$TREE" && bash e2e/run.sh --list | grep '^jest:'))
+    device_suites=(--no-jest)
+  fi
+  jest_pid=
+  if [ "${#jest_suites[@]}" -gt 0 ]; then
+    (cd "$TREE" && env -u TMUX -u TMUX_PANE bash e2e/run.sh "${jest_suites[@]}") >"$STATE/jest.log" 2>&1 &
+    jest_pid=$!
+    echo "The jest group runs outside the simulator lease: ${jest_suites[*]}"
+  fi
+  # A limit of jest: suites only leaves no device suite: no simulator is needed.
+  devices=$DEVICES
+  if [ "${#device_suites[@]}" = 0 ]; then devices=; ran=1; fi
+  for device in $devices; do
+    if ! wait_for_simulator "$device"; then
+      echo "$device lease none" >>"$STATE/devices"
+      e2e=1
+      continue
+    fi
+    ran=$((ran + 1))
     (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- sh -c \
       'python3 -I e2e/native_build.py check "$SIMULATOR_UDID" || bash scripts/build-app.sh' >"$STATE/build-$device.log" 2>&1)
     build=$?
     if [ "$build" = 0 ]; then
-      (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- bash e2e/run.sh) || e2e=1
+      (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- bash e2e/run.sh "${device_suites[@]}" 2>&1 | tee "$STATE/e2e-$device.log"
+        exit "${PIPESTATUS[0]}") || e2e=1
     else
       echo "The build of the Debug app on the $device failed: $STATE/build-$device.log"
       e2e=1
     fi
-    run=$(ls -1 "$TREE/build/e2e/runs" 2>/dev/null | sort | tail -1)
-    [ "$run" != "$before" ] || run=none
+    run=$(run_of "$STATE/e2e-$device.log")
     echo "$device $build $run" >>"$STATE/devices"
     ios-sim release "$device" >/dev/null 2>&1
   done
-  (cd "$TREE" && pnpm test:tailnet)
-  tailnet=$?
+  if [ -n "$jest_pid" ]; then
+    wait "$jest_pid"
+    jest=$?
+    echo "--- the jest group (outside the lease):"
+    cat "$STATE/jest.log"
+    [ "$jest" = 0 ] || e2e=1
+    echo "jest 0 $(run_of "$STATE/jest.log")" >>"$STATE/devices"
+  fi
+  if [ "$ran" = 0 ]; then
+    echo "No simulator was free: no full run now."
+    status=75
+    break
+  fi
+  tailnet=0
+  if [ "${MUXIFY_FULL_RUN_TAILNET:-1}" != 0 ]; then
+    (cd "$TREE" && pnpm test:tailnet)
+    tailnet=$?
+  fi
   if [ "$e2e" = 0 ] && [ "$tailnet" = 0 ]; then
+    write_record "$commit" passed
     report_pass "$commit"
     status=0
   else
+    write_record "$commit" failed
     report_failure "$commit" "$tailnet"
     status=1
   fi

@@ -32,7 +32,7 @@ Preconditions:
 - **Run the link suite.** Run `ios-sim run iphone -- bash e2e/run.sh direct-terminal`. It takes about 25 s (measured, 2 runs).
 - **Open the Pane.** `agent-device press 'label="Session 0"'`, then `wait 'id="pane-command"'`.
 - **Prove what tmux got.** Read the Pane with the sandbox's `tmux capture-pane -p -t 0:0.0` in a `wait_until`.
-- **Prove the Attach alone.** Run `env -u TMUX -u TMUX_PANE pnpm e2e:control`. It needs no simulator.
+- **Prove the Attach alone.** Run `bash e2e/run.sh jest:control-mode`. It needs no simulator.
 
 ## Gotchas
 

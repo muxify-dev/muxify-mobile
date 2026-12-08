@@ -26,7 +26,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - The sandbox starts with Session 0 and the Sessions tab. A suite about Topic cards takes `hostScreenTabs` out of the settings to get the Board tab.
 
-- **Run the real Host Server suite.** Run `pnpm e2e:host-server`, with no simulator.
+- **Run the real Host Server suite.** Run `bash e2e/run.sh jest:host-server`, with no simulator.
 - **Open the Host.** `agent-device press 'label="Host Dev Host"' --settle`, then `wait 'label="Host Options"'`.
 - **Prove a write.** After each step, a suite asks the sandbox's `muxify` or `tmux` until the Host has the change, then asserts the row.
 
