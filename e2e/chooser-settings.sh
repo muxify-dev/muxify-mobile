@@ -21,13 +21,8 @@ ad open "$APP" --platform ios --relaunch "${device[@]}"
 ad wait 'label="Host Dev Host"' 15000
 ad press 'label="Host Dev Host"'
 ad wait 'label="Host Options"' 8000
-# A Host Server serves Go to, so New Topic is in the ＋ menu of its bar.
-ad press 'role=button label="New"'
-ad wait 'role=button label="New Topic"' 8000
-ad press 'role=button label="New Topic"'
-ad wait 'label="Tag #work"' 15000
-ad press 'role=button label="Cancel"'
-ad wait 'label="Host Options"' 8000
+# That New Topic is in the ＋ menu of the bar, and opens its sheet, is
+# src/topics/new-topic-journey.test.tsx.
 ad press 'label="Host Options"'
 ad wait 'role=button label="Configure chooser"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
@@ -38,7 +33,7 @@ labels = [node.get('label') for node in nodes]
 assert 'Configure chooser' in labels, labels
 assert 'New Session' not in labels and 'New Topic' not in labels, labels
 assert 'Configure panels' not in labels, labels
-print('Options has Configure chooser, and New Session and New Topic are in the ＋ menu.')
+print('Options has Configure chooser, and neither New Session nor New Topic.')
 PY
 ad press 'role=button label="Configure chooser"'
 ad wait 'id="chooser-hidden-sessions"' 8000

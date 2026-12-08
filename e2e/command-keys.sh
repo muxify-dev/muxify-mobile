@@ -27,8 +27,8 @@
 # instead.
 #
 # The Key Row's ⌘ chords go through the same native module as a hardware
-# keyboard's. e2e/key-row.sh presses ⌘ and k, a Keyboard Shortcut, and ⌘ and
-# delete, which reaches ghostty. src/lib/modifier-keys.test.ts proves that the
+# keyboard's. e2e/key-row.sh presses ⌘ and delete, which reaches ghostty, and ⌘
+# and v. src/lib/modifier-keys.test.ts proves that the
 # Key Row makes the chord a hardware keyboard makes, and
 # src/keyboard/keyboard-shortcuts.test.ts that a recorded chord takes the
 # place of the default.

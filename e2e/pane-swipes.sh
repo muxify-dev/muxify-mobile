@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:swipe
-# e2e proves: `src/hooks/use-pane-swipe.ts` `src/tmux/pane-swipe.ts` `src/tmux/pane-swipe-state.ts` `src/tmux/pane-layout.ts` `src/components/layout-map.tsx` `src/components/trackpad-scroll.tsx` `src/lib/pan-axis.ts` `src/navigation/back-swipe.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `modules/trackpad-scroll/*`
+# e2e proves: `src/hooks/use-pane-swipe.ts` `src/tmux/pane-swipe.ts` `src/tmux/pane-swipe-state.ts` `src/tmux/pane-layout.ts` `src/components/layout-map.tsx` `src/components/trackpad-scroll.tsx` `src/lib/pan-axis.ts` `src/navigation/back-swipe.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `modules/trackpad-scroll/*` `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/lib/options-table.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts`
 #
 # Pane swipes and the Layout map on the Terminal Screen.
 #

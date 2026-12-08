@@ -2,13 +2,13 @@
 
 The Terminal Screen shows one Pane in the Surface over an Attach to tmux. The Header shows the Session and the program. Its Title Sheet lists Windows, Topics and Sessions, and Options. The user types into the Pane, selects and copies text, splits a Window, and opens a Pane from a link.
 
-Suites: `ls-round-trip` `header` `pickers` `selection` `open-links` `split-focus` `regressions` `direct-terminal` `jest:control-mode`
+Suites: `ls-round-trip` `header` `selection` `open-links` `split-focus` `regressions` `direct-terminal` `jest:control-mode`
 
 ## Sub-features
 
 - `round-trip` opens Session 0, types `ls` and Enter, reads the bytes back on the Surface, and opens the Session again after Back (`ls-round-trip`).
 - `header` shows the Title Sheet and the Options (`header`).
-- `pickers` opens the Panes sheet and turns the Zoom off (`pickers`).
+- The Panes sheet and its Zoom switch are proved in Jest (`src/components/picker-sheet.test.tsx`) and on tmux by `pane-swipes` (the Layout map opens the sheet, Zoom Pane turns the Zoom off).
 - `selection` selects text with a long press, copies it, and pastes into the Pane (`selection`).
 - `open-links` opens a tapped http or https link in the Web View as a Phone Tab, and sends the Pane no click (`open-links`).
 - `split-focus` gives the keyboard to the new Pane after a split (`split-focus`).

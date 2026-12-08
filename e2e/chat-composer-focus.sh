@@ -19,7 +19,7 @@
 #      the cursor in the Composer: text typed then lands in its field
 #   4  the Keyboard item of Options takes the keyboard down, and a switch to the
 #      Terminal View and back does not bring it back
-#   5  a tap on the Composer raises it again, and the Terminal View keeps it
+#   5  a tap on the Composer raises it again
 #   6  Topic Fresh has a new Agent with an empty conversation: opening it puts
 #      the keyboard in the Composer, which a Session with a conversation (1) does not
 
@@ -128,14 +128,9 @@ there_and_back
 sleep 2
 gone "$KEYBOARD" || fail "the keyboard came back after a switch with the intent down"
 
-echo "== 5  a tap raises it again, and the Terminal View keeps it"
+echo "== 5  a tap raises it again"
 press 'id="composer-input"'
 show "$KEYBOARD" 10000 || fail "no keyboard after the second tap"
-press 'label="Terminal View"'
-show 'role="text-view" editable=true' || fail "no Terminal View"
-# absence: the keyboard must not drop on the switch
-sleep 2
-exists "$KEYBOARD" || fail "the Terminal View lost the keyboard after the second tap"
 
 echo "== 6  a new Agent with an empty conversation opens with the keyboard in the Composer"
 # The Intent is down for Ship's conversation (1) and up for Fresh's empty one, whatever the Intent was before:

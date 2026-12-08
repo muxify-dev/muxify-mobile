@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts`
+# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -12,8 +12,8 @@
 #   offered only for the Session in a Topic, and Kill asks first.
 # - The Title Sheet's Windows: Rename Window… and Close Window… in a Window
 #   row's long-press menu. Close asks first.
-# - Host Options: Mark All as Read. The Topic card's menu then offers Mark as
-#   Unread in place of Mark as Read.
+# - Host Options: Mark All as Read. Mark as Unread on a Topic card is
+#   e2e/topic-actions.sh.
 #
 #   bash e2e/session-window-actions.sh
 
@@ -150,10 +150,8 @@ echo "== Mark All as Read"
 agent-device press 'label="Host Options"' --settle >/dev/null
 agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Host Options"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
-agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
-menu "Topic Ship" "Mark as Unread" "Mark as Unread"
-wait_until 10 "one Unread Topic on the Mac" unread_topics_are 1 || fail "Mark as Unread did not reach the Mac"
-echo "ok: Mark All as Read, and the card's menu follows"
+# Mark as Unread on a Topic card is e2e/topic-actions.sh.
+echo "ok: Mark All as Read"
 
 echo "== Title Sheet Windows"
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"

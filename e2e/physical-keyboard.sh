@@ -4,6 +4,7 @@
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"
+. "$(dirname "$0")/wait.sh"
 ad() { agent-device "$@" --session muxify-keyboard-check; }
 trap 'ad close >/dev/null 2>&1 || true' EXIT
 # Presses an item of the open Options menu. The Key Row has a Panes and a
@@ -28,11 +29,22 @@ ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-tree.json"
-ad press 'label="Options"'
-ad wait 'label="Copy log"' 8000
-ad press 'label="Copy log"' --settle
-ad wait 'label="Log copied"' 8000
-xcrun simctl pbpaste "$MUXIFY_E2E_DEVICE" > "$MUXIFY_E2E_ROOT/keyboard-app.log"
+# The newest launch's Log file, as keyboard-latch.sh reads it, in place of the Copy log item of Options
+# (which src/hooks/use-copy-log.ts and e2e/connect-log.sh prove). The file takes the state a moment after it is said.
+LOGS="$(xcrun simctl get_app_container "$MUXIFY_E2E_DEVICE" dev.muxify.app data)/Documents/muxify-logs"
+launch_log() {
+  python3 -I - "$LOGS" <<'LOG'
+import json, pathlib, sys
+files = sorted(pathlib.Path(sys.argv[1]).glob('*.jsonl'), key=lambda f: f.stat().st_mtime)
+for line in files[-1].read_text().splitlines() if files else []:
+    entry = json.loads(line)
+    if entry.get('kind') == 'entry':
+        print(f"{entry['tag']} {entry['text']}")
+LOG
+}
+has_keyboard_state() { [ -n "$(launch_log | grep 'physical keyboard ' || true)" ]; }
+wait_until 15 "the keyboard state in the Log" has_keyboard_state || { echo "FAIL: the Log has no native keyboard state"; exit 1; }
+launch_log > "$MUXIFY_E2E_ROOT/keyboard-app.log"
 python3 - "$MUXIFY_E2E_ROOT" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])

@@ -72,7 +72,6 @@
     "e2e:all": "bash e2e/run.sh",
     "e2e:keyboard-latch": "bash e2e/keyboard-latch.sh",
     "e2e:roundtrip": "bash e2e/ls-round-trip.sh",
-    "e2e:pickers": "bash e2e/pickers.sh",
     "e2e:session-actions": "bash e2e/session-window-actions.sh",
     "e2e:unread-on-visit": "bash e2e/unread-on-visit.sh",
     "e2e:regressions": "bash e2e/regressions.sh",
