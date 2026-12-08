@@ -27,6 +27,8 @@ export const KEYBOARD_ACTIONS = [
   'copy-pane',
   'clear-pane',
   'switch-view',
+  'leave-page',
+  'reload-page',
 ] as const;
 export type KeyboardAction = (typeof KEYBOARD_ACTIONS)[number];
 
@@ -48,6 +50,8 @@ export const KEYBOARD_ACTION_TITLES: Record<KeyboardAction, string> = {
   'copy-pane': 'Copy Pane text',
   'clear-pane': 'Clear Pane',
   'switch-view': 'Switch Chat View and Terminal View',
+  'leave-page': 'Leave the page for the Pane',
+  'reload-page': 'Reload Page',
 };
 
 /**
@@ -84,6 +88,8 @@ export const DEFAULT_CHORDS: Readonly<Record<KeyboardAction, KeyChord>> = {
   'copy-pane': chord('c'),
   'clear-pane': chord('k'),
   'switch-view': chord('c', true),
+  'leave-page': chord('w'),
+  'reload-page': chord('r'),
 };
 
 export function chordFor(shortcuts: KeyboardShortcuts | undefined, action: KeyboardAction): KeyChord {

@@ -1191,7 +1191,9 @@ the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.
 On the Host Screen, ⌘P puts the keys in the Go to field, ⌘N opens New Topic
 and ⌥⌘T goes to the other tab. In the Terminal and the Web View, ⌘P opens the Go to
-sheet. In the Go to list, ⌘↩ is New Session here
+sheet. On the Web View, ⌘W leaves the page for the Pane as a Window pick in
+the Title Sheet does, and the Live Page stays loaded; ⌘R reloads the page. No
+key closes the page. In the Go to list, ⌘↩ is New Session here
 for the row.
 Settings > Keyboard Shortcuts changes the key of each one. Every one holds ⌘,
 because tmux has no ⌘ to give a Pane, and no two share a key.

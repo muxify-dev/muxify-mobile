@@ -38,6 +38,13 @@ describe('Keyboard Shortcuts', () => {
     expect(chordLabel(chordFor(undefined, 'new-session-here'))).toBe('⌘↩');
   });
 
+  it('leaves the page with ⌘W and reloads it with ⌘R, the keys of a browser', () => {
+    expect(chordLabel(chordFor(undefined, 'leave-page'))).toBe('⌘W');
+    expect(chordLabel(chordFor(undefined, 'reload-page'))).toBe('⌘R');
+    expect(actionOf(undefined, press('w'))).toBe('leave-page');
+    expect(actionOf(undefined, press('r'))).toBe('reload-page');
+  });
+
   it('writes the List Keys with no ⌘', () => {
     expect(LIST_KEYS.map(listKeyLabel)).toEqual(['↑', '↓', '↩', '⎋', '⌥↩']);
   });
