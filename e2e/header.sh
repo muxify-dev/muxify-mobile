@@ -1,28 +1,25 @@
 #!/bin/bash
 # e2e: seam:tmux-control
-# e2e proves: `src/app/terminal.tsx` `src/components/terminal-header.tsx` `src/components/title-sheet.tsx` `src/components/options-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/hooks/use-terminal-actions.ts` `src/tmux/attach.ts` `src/tmux/topology.ts` `src/tmux/client-sizing.ts`
+# e2e proves: `src/app/terminal.tsx` `src/components/terminal-header.tsx` `src/components/options-sheet.tsx` `src/hooks/use-terminal-actions.ts` `src/tmux/attach.ts` `src/tmux/topology.ts` `src/tmux/client-sizing.ts`
 #
-# The Terminal Screen's Header: the title, the Title Sheet and the ⋯ Options.
+# The Terminal Screen's Header: the ⋯ Options.
 #
 # What this proves, against the sandbox's Session 0:
 #
-#   1  a Window made on the Host is a row of the Title Sheet
-#   2  Font size − and + change the setting live: the Surface reflows, reports
+#   1  Font size − and + change the setting live: the Surface reflows, reports
 #      a new grid, and tmux's Window follows it both ways
-#   3  Copy Pane text puts the Pane's text on the clipboard
-#   4  Disconnect ends the Attach, so the Host has no Client of it left, and
-#      lands on Home
+#   2  Copy Pane text puts the Pane's text on the clipboard
+#   3  Disconnect ends the Attach, so the Host has no Client of it left, and
+#      lands on Home, and the Last Place is cleared
 #
 # Not here: the title, the Session name over the program, is
-# src/components/terminal-header.test.tsx. A Topic opened from the chooser
+# src/components/terminal-header.test.tsx, and the Title Sheet's Windows are
+# e2e/session-window-actions.sh. A Topic opened from the chooser
 # in the current Attach is e2e/unread-on-visit.sh and e2e/topic-place.sh.
 #
 # The Surface renders with Metal, so what it shows is never in the
 # accessibility tree. Each check reads the Host instead: tmux's Window size for
 # the font, the clipboard for the Pane text, `list-clients` for the Attach.
-#
-# The Title Sheet has only Windows by default, so the app's settings get its
-# Sessions list for the run. The sandbox puts the settings back.
 #
 # Requires a configured .env.local and a booted simulator.
 # Usage:  bash e2e/header.sh
@@ -48,6 +45,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 # that can be a Session made after Session 0.
 window() { on_host "tmux display-message -p -t '=$SESSION:' '#{window_width}x#{window_height}'"; }
 window_is() { [ "$(window)" = "$1" ]; }
+window_sized() { ! window_is 80x24; }
 # The Window is wider and taller than $1, a `<width>x<height>`.
 window_grew() {
   python3 - "$1" "$(window)" <<'PY'
@@ -62,6 +60,9 @@ pane_has_line() { on_host "tmux capture-pane -p -t '=$SESSION:'" | grep -qx "$1"
 # Session: it is not the Attach's.
 attach_clients() { on_host "tmux list-clients -F '#{client_flags}'" | grep -vc ignore-size; }
 no_attach_clients() { [ "$(attach_clients)" = 0 ]; }
+# Disconnect forgets the Last Place, which a cold start with Reconnect on start would open.
+RECORDS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-records.json"
+no_last_place() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("lastPlace") is not None)' "$RECORDS"; }
 
 attach() {
   agent-device close >/dev/null 2>&1
@@ -74,17 +75,6 @@ attach() {
   # Attach reads only after it is connected on a settled grid.
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
-}
-
-# Taps the title until the Title Sheet is up. A press during a push, a pop or
-# a sheet's move can be lost, so the screen stands still first.
-open_title_sheet() {
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  for _ in 1 2 3; do
-    agent-device press 'id="header-title"' >/dev/null 2>&1
-    agent-device wait 'label="Close Choose"' 3000 >/dev/null 2>&1 && return 0
-  done
-  fail "the Title Sheet never opened"
 }
 
 # Opens ⋯ and presses one of its items. Pressed again if the menu did not come
@@ -119,31 +109,18 @@ noted() {
   agent-device wait "label=\"$2\"" 8000 >/dev/null 2>&1 || fail "$1 showed no Note"
 }
 
-echo "0/4  a Session with one Window, and the Pane at a prompt"
-python3 - "$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json" <<'PY'
-import json, sys
-path = sys.argv[1]
-settings = json.load(open(path))
-records = json.load(open(path.replace('muxify-settings.json', 'muxify-records.json')))
-settings['chooserListPreferences'] = {host['id']: ['sessions', 'windows'] for host in records['hosts']}
-json.dump(settings, open(path, "w"))
-PY
+echo "0/3  a Session with one Window, and the Pane at a prompt"
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; \
     tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter; true" \
   || fail "could not reach the dev Host"
 attach
+# The Attach sizes the Window to the Surface a moment after it connects, and
+# the screen still moves then. Until it stands still, the Window can change
+# again and a press of ⋯ can be lost, so the font step waits for both.
+agent-device wait stable 500 8000 >/dev/null 2>&1
+wait_until 10 "the Window at the Surface's size" window_sized || fail "the Attach never sized the Window: $(window)"
 
-echo "1/4  a Window made on the Host is a row of the Title Sheet"
-on_host "tmux new-window -t '$SESSION:' -n logs; tmux select-window -t '$SESSION:0'"
-open_title_sheet
-agent-device press 'label="Windows"' >/dev/null 2>&1
-agent-device wait 'label="logs"' 8000 >/dev/null 2>&1 || fail "the logs Window is not in the Title Sheet"
-agent-device is exists 'label="Sessions"' >/dev/null 2>&1 || fail "the chooser has no Sessions tab"
-agent-device press 'label="Close Choose"' >/dev/null 2>&1
-agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet did not close"
-echo "     logs listed in Windows"
-
-echo "2/4  Font size − grows the Window, and Font size + brings it back"
+echo "1/3  Font size − grows the Window, and Font size + brings it back"
 BEFORE=$(window)
 option "Font size −"
 wait_until 10 "the Window to grow" window_grew "$BEFORE" || fail "Font size − did not grow the Window: $BEFORE → $(window)"
@@ -153,7 +130,7 @@ option "Font size +"
 wait_until 10 "the Window back at $BEFORE" window_is "$BEFORE" || fail "Font size + did not bring the Window back: $BEFORE → $(window)"
 echo "     and back to $BEFORE"
 
-echo "3/4  Copy Pane text puts the Pane on the clipboard"
+echo "2/3  Copy Pane text puts the Pane on the clipboard"
 on_host "tmux send-keys -t '$SESSION:' 'echo $MARKER' Enter"
 # Copy Pane text reads the Pane from tmux, so the echo's output must be there.
 wait_until 5 "the marker in the Pane" pane_has_line "$MARKER" || fail "echo $MARKER did not run"
@@ -163,16 +140,17 @@ xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -q "$MARKER" \
   || fail "the clipboard does not hold the Pane's text"
 echo "     the marker is on the clipboard"
 
-echo "4/4  Disconnect ends the Attach and returns to the Host Screen"
+echo "3/3  Disconnect ends the Attach and returns to the Host Screen"
 option "Disconnect" bottom
 agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Disconnect did not return to the Host Screen"
 wait_until 10 "no Client of the Attach on the Host" no_attach_clients \
   || fail "the Host still has $(attach_clients) Client(s) on Session $SESSION after Disconnect"
-echo "     Host Screen, and no Client left on the Host"
+wait_until 5 "no Last Place in the records" no_last_place || fail "the Last Place survived the Disconnect"
+echo "     Host Screen, no Client left on the Host, and no Last Place"
 
 agent-device close >/dev/null 2>&1
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true"
 echo
-echo "PASS: the Title Sheet lists the Host's Windows, the font follows the"
+echo "PASS: the font follows the"
 echo "      Options menu live both ways, Copy Pane text reaches the clipboard,"
-echo "      and Disconnect leaves no Client behind."
+echo "      and Disconnect leaves no Client and no Last Place behind."

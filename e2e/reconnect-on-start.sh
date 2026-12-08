@@ -38,21 +38,13 @@ PY
 set_key "$SETTINGS" reconnectOnStart true
 agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 
-# With the switch off, a cold start opens Home: Jest proves it with the
-# whole app (src/navigation/reconnect-off-journey.test.tsx).
-set_key "$SETTINGS" reconnectOnStart true
+# Jest proves the rest, with the whole app: a cold start with the switch off
+# opens Home (src/navigation/reconnect-off-journey.test.tsx), a Last Place
+# that the Host lacks stops at the failure, and Choose a Session reads the
+# Sessions again (src/navigation/reconnect-failed-journey.test.tsx), and Go to
+# Host opens the Host Screen (src/navigation/reconnect-go-to-host-journey.test.tsx).
+# Disconnect clearing the Last Place is e2e/header.sh.
 host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPlace"]["hostId"])' "$RECORDS")
-set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-later\", \"topicId\": null}"
-agent-device test ./e2e/reconnect-failed.ad "${device[@]}" || exit 1
-tmux new-session -d -s "$SESSION-later" || exit 1
-agent-device test ./e2e/reconnect-choose-session.ad "${device[@]}" || exit 1
-
-set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-gone\", \"topicId\": null}"
-agent-device test ./e2e/reconnect-go-home.ad "${device[@]}" || exit 1
-
-# The suite's Disconnect must have cleared the Last Place.
-no_last_place() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("lastPlace") is not None)' "$RECORDS"; }
-wait_until 5 "no Last Place in the records" no_last_place || { echo "the Last Place survived the Disconnect"; exit 1; }
 
 # A Session that ends on the Host while it is on screen.
 tmux new-session -d -s "$SESSION-ends" || exit 1

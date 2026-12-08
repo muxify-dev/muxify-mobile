@@ -3,20 +3,19 @@
 # e2e proves: `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
 #
 # Live Pages: a page left and opened again is as the user left it, a form half
-# filled in included, and no Topic sees another Topic's page.
+# filled in included.
 #
-# What this proves, against two Topics in the sandbox:
+# What this proves, against one Topic in the sandbox:
 #
-#   1  a Tab opened in Topic A loads its page, and text goes into its form
-#   2  Back to the Host Screen, then Topic A again: the page is on top with the
-#      text still in the form, and the page did not load again
-#   3  a Window picked in the Web View's Title Sheet, then the same Tab again:
-#      the same page, the text still there
-#   4  the same Tab in Topic B is a page of its own, with an empty form
-#   5  Topic A again has its own text, and not Topic B's
-#   6  Close Page goes to the Terminal Screen, and the Tab opened again loads
-#      a new page with an empty form
-#   7  a Topic settled on the Mac releases its pages: the app's log says so
+#   1  a Tab opened in the Topic loads its page, and text goes into its form
+#   2  Back to the Host Screen, then the Topic again: the page is on top with
+#      the text still in the form, and the page did not load again
+#
+# Jest proves the rest, with the WebView as a host element
+# (src/browser/live-pages-context.test.tsx): each Topic has its own page of a
+# Tab, and a Topic that the Listing no longer has releases its page. A Window
+# pick keeps the page (src/browser/live-pages.test.ts, e2e/topic-place.sh), and
+# Close Page releases it (e2e/phone-tabs.sh).
 #
 # A page that loads again gets a new load id from its script, so the same id
 # means the same page. The form's text shows in a line under it, which the
@@ -42,9 +41,7 @@ device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 ROOT=$MUXIFY_E2E_ROOT
 MARKER=live-pages-e2e-marker
-TOPIC_A="e2e Live Topic A"
-TOPIC_B="e2e Live Topic B"
-WINDOW_NAME=live-window
+TOPIC_A="e2e Live Topic"
 
 on_host() { sh -c "$*" 2>/dev/null; }
 
@@ -115,12 +112,7 @@ has_draft() {
   agent-device wait "text=\"typed: $1\"" 8000 >/dev/null 2>&1 || fail "$2"
 }
 
-no_draft() {
-  agent-device is exists "text=\"typed: $1\"" >/dev/null 2>&1 && fail "$2"
-  return 0
-}
-
-echo "0/7  two Topics, and a page with a form at this Mac's Tailscale address"
+echo "0/2  a Topic, and a page with a form at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -156,14 +148,8 @@ settings["chooserListPreferences"] = {host["id"]: ["windows", "topics"] for host
 json.dump(settings, open(path, "w"))
 PY
 A_ID=$(topic_new "$TOPIC_A") || fail "could not make $TOPIC_A"
-A_SESSION=$(add_session "$A_ID" live-a) || fail "could not add a Session to $TOPIC_A"
-B_ID=$(topic_new "$TOPIC_B") || fail "could not make $TOPIC_B"
-B_SESSION=$(add_session "$B_ID" live-b) || fail "could not add a Session to $TOPIC_B"
-muxify topic pin --topic "$B_ID" --json >/dev/null || fail "could not pin $TOPIC_B"
+add_session "$A_ID" live-a >/dev/null || fail "could not add a Session to $TOPIC_A"
 muxify topic pin --topic "$A_ID" --json >/dev/null || fail "could not pin $TOPIC_A"
-for session in "$A_SESSION" "$B_SESSION"; do
-  on_host "tmux rename-window -t '$session:0' $WINDOW_NAME" || fail "could not name the Window of $session"
-done
 for window in $(on_host "tmux list-windows -a -F '#{window_id}'"); do
   stored-tabs "$window" 0 "$URL" || fail "could not store the Tabs of $window"
 done
@@ -173,7 +159,7 @@ agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
 agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
 
-echo "1/7  a Tab in $TOPIC_A loads its page, and text goes into its form"
+echo "1/2  a Tab in $TOPIC_A loads its page, and text goes into its form"
 open_topic "$TOPIC_A"
 open_tab
 LOAD_A=$(load_id)
@@ -181,7 +167,7 @@ LOAD_A=$(load_id)
 type_draft draft-a
 echo "     $LOAD_A, with draft-a in the form"
 
-echo "2/7  Back, then $TOPIC_A again: the same page, the text still there"
+echo "2/2  Back, then $TOPIC_A again: the same page, the text still there"
 back_to_host
 open_topic "$TOPIC_A"
 page_on_top "$TOPIC_A opened again did not have its page on top"
@@ -189,63 +175,7 @@ has_draft draft-a "the form lost its text after Back and the Topic opened again"
 [ "$(load_id)" = "$LOAD_A" ] || fail "the page loaded again after Back: $(load_id), not $LOAD_A"
 echo "     $LOAD_A, draft-a"
 
-echo "3/7  a Window pick, then the Tab again: the same page"
-open_title_sheet web-view-title
-agent-device press 'label="Windows"' >/dev/null 2>&1
-agent-device wait "role=button label=\"$WINDOW_NAME\"" 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Window"
-agent-device press "role=button label=\"$WINDOW_NAME\"" >/dev/null 2>&1
-agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
-open_tab
-has_draft draft-a "the form lost its text after a Window pick"
-[ "$(load_id)" = "$LOAD_A" ] || fail "the page loaded again after a Window pick: $(load_id), not $LOAD_A"
-echo "     $LOAD_A, draft-a"
-
-echo "4/7  the same Tab in $TOPIC_B is a page of its own"
-back_to_host
-open_topic "$TOPIC_B"
-open_tab
-no_draft draft-a "$TOPIC_B shows the text typed in $TOPIC_A"
-LOAD_B=$(load_id)
-[ -n "$LOAD_B" ] && [ "$LOAD_B" != "$LOAD_A" ] || fail "$TOPIC_B shows the page of $TOPIC_A ($LOAD_B)"
-type_draft draft-b
-echo "     $LOAD_B, with draft-b in the form"
-
-echo "5/7  $TOPIC_A again has its own text"
-back_to_host
-open_topic "$TOPIC_A"
-page_on_top "$TOPIC_A opened again did not have its page on top"
-has_draft draft-a "$TOPIC_A lost its text after $TOPIC_B"
-no_draft draft-b "$TOPIC_A shows the text typed in $TOPIC_B"
-[ "$(load_id)" = "$LOAD_A" ] || fail "$TOPIC_A's page loaded again: $(load_id), not $LOAD_A"
-echo "     $LOAD_A, draft-a, and no draft-b"
-
-echo "6/7  Close Page goes to the terminal, and the Tab opens a new page"
-# A press on the Header while the push onto the page still moves is lost.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press 'label="Close Page"' >/dev/null 2>&1
-agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not go to the Terminal Screen"
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the page is still on screen after Close Page"
-open_tab
-no_draft draft-a "the Tab opened after Close Page still has the text"
-LOAD_NEW=$(load_id)
-[ -n "$LOAD_NEW" ] && [ "$LOAD_NEW" != "$LOAD_A" ] || fail "the Tab opened after Close Page is the closed page ($LOAD_NEW)"
-echo "     $LOAD_NEW, an empty form"
-
-echo "7/7  $TOPIC_B settled on the Mac releases its page"
-back_to_host
-muxify topic settle --topic "$B_ID" --json >/dev/null || fail "could not settle $TOPIC_B"
-agent-device wait absent "label=\"Topic $TOPIC_B\"" 20000 >/dev/null 2>&1 || fail "the Host Screen still lists $TOPIC_B"
-wait_until 10 "the log line of the released page" \
-  grep -rqsF "releasing the page of $URL (its owner is gone from the Host)" "$DATA/Documents/muxify-logs" \
-  || fail "the app's log does not say that $TOPIC_B's page was released"
-open_topic "$TOPIC_A"
-page_on_top "$TOPIC_A lost its page when $TOPIC_B was settled"
-no_draft draft-a "$TOPIC_A's page is the closed one"
-[ "$(load_id)" = "$LOAD_NEW" ] || fail "$TOPIC_A's page loaded again when $TOPIC_B was settled"
-echo "     released; $TOPIC_A keeps $LOAD_NEW"
-
 agent-device close >/dev/null 2>&1
 echo
-echo "PASS: a page left by Back or a Window pick comes back as it was, form"
-echo "      text and all, with no reload; each Topic has its own page of a Tab;"
-echo "      Close Page releases the page; a settled Topic releases its pages."
+echo "PASS: a page left by Back comes back as it was, form text and all,"
+echo "      with no reload."

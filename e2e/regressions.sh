@@ -225,8 +225,8 @@ agree() {
 toggle_keyboard() {
   local before
   before=$(keyboard_up)
-  # Pressed again rather than once, for the same reason e2e/pickers.sh opens a
-  # sheet in a loop: a press landing while the screen is still settling after
+  # Pressed again rather than once, for the same reason a sheet of the old
+  # Panes suite opened in a loop: a press landing while the screen is still settling after
   # an attach does nothing at all, and one swallowed press here leaves every
   # later step off by one.
   for _ in 1 2 3; do

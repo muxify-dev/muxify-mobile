@@ -7,14 +7,15 @@
 # What this proves, against the sandbox's Session 0, with Quick actions in the
 # Fan's 11 o'clock slot and the default tiles (Zoom Pane and New Window on the
 # top row, Split down and Split right on the bottom one), Split right in the
-# bottom right tile and New Window in the top right one, the two that a
-# straight line reaches:
+# bottom right tile, which a straight line reaches:
 #
 #   1  a slide to the Quick actions slot opens the grid under the finger, and a
 #      lift outside the tiles runs nothing
 #   2  a slide on to the bottom right tile and a lift there runs Split right:
 #      the Window has two Panes
-#   3  a slide on to the top right tile and a lift there runs New Window
+#
+# New Window in the top right tile is the same slide to another tile: the tile's
+# action is src/lib/grip-actions.test.ts and e2e/control-mode.test.ts.
 #
 # agent-device draws straight lines only, and the Fan wants a bend. So the slide
 # starts at the button's lower right corner and crosses the 44 points round its
@@ -128,8 +129,6 @@ if abs(x - cx) < w / 2 - 10 and abs(y - cy) < h / 2 - 10:
 
 panes_are() { [ "$(panes)" = "$1" ]; }
 panes() { on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'"; }
-windows_are() { [ "$(windows)" = "$1" ]; }
-windows() { on_host "tmux display-message -p -t '$SESSION:' '#{session_windows}'"; }
 
 # Opens the grid with a slide that lifts just past the slot, outside the tiles, and leaves its place in $GRID.
 probe() {
@@ -154,7 +153,7 @@ PY
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
 [ "$(panes)" = 1 ] || fail "Window 0 does not start with one Pane"
 
-echo "1/3  a slide to Quick actions opens the grid, and a lift outside the tiles runs nothing"
+echo "1/2  a slide to Quick actions opens the grid, and a lift outside the tiles runs nothing"
 attach
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
@@ -168,7 +167,7 @@ read -r L T R B <<<"$GRID"
 [ "$(panes)" = 1 ] || fail "a lift outside the tiles split the Window"
 echo "      the grid opened at $GRID, and the lift ran nothing"
 
-echo "2/3  a slide to the bottom right tile and a lift there runs Split right"
+echo "2/2  a slide to the bottom right tile and a lift there runs Split right"
 POINT=$(tile_point 3 $GRID)
 [ -n "$POINT" ] || fail "the line misses the bottom right tile of the grid at $GRID"
 RAN=$(said "the Quick actions ran split-right")
@@ -177,23 +176,4 @@ said_more "the Quick actions ran split-right" "$RAN" || fail "the lift on the bo
 wait_until 10 "two Panes" panes_are 2 || fail "Split right left $(panes) Panes in Window 0"
 echo "      the lift ran Split right: Window 0 has two Panes"
 
-echo "3/3  a slide to the top right tile runs New Window"
-agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 || fail "the Surface did not come back after the split"
-wait_until 10 "the Grip in the tree" grip_in_tree || fail "the Grip is not in the accessibility tree"
-read -r GX GY <<<"$(grip_centre)"
-probe
-POINT=$(tile_point 1 $GRID)
-[ -n "$POINT" ] || fail "the line misses the top right tile of the grid at $GRID"
-RAN=$(said "the Quick actions ran new-window")
-OPENED=$(said "the Quick actions grid is at ")
-slide "$((GX + 20))" "$((GY + 20))" $POINT &
-SLIDE=$!
-# The finger is still on its way to the tile, so the grid is on screen.
-said_more "the Quick actions grid is at " "$OPENED" || fail "the slide to the tile opened no grid"
-# simctl, not agent-device: its screenshot takes longer than the slide.
-[ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_SHOTS/quick-actions-grid.png" >/dev/null 2>&1; }
-wait "$SLIDE"
-said_more "the Quick actions ran new-window" "$RAN" || fail "the lift on the top right tile ran no New Window"
-wait_until 10 "a second Window" windows_are 2 || fail "New Window left $(windows) Windows in the Session"
-echo "      the lift ran New Window: the Session has two Windows"
 echo "PASS"
