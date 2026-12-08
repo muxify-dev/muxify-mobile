@@ -190,7 +190,7 @@ describe('the Host Server link against a real muxify server', () => {
     }
   }, 60_000);
 
-  it("lists a Window's stored Browser Tabs, only those the phone can reach", async () => {
+  it("lists every http and https Browser Tab of a Window, Host-only Tabs too (ADR 0062)", async () => {
     const HOST = { id: 'sandbox', displayName: 'Sandbox' } as Host;
     const server = startServer();
     await until(server, ['live']);
@@ -204,8 +204,10 @@ describe('the Host Server link against a real muxify server', () => {
       expect(await browserTabsOn(HOST, window, connections)).toEqual({
         kind: 'listed',
         tabs: [
+          { url: 'http://localhost:3000/', title: '', active: false },
           { url: 'http://100.101.102.103:8080/', title: '', active: true },
           { url: 'https://github.com/', title: '', active: false },
+          { url: 'http://192.168.1.10:8080/', title: '', active: false },
         ],
       });
       // A Window whose Browser has no Tabs lists none; a Window that is gone fails with the Host's reason.
