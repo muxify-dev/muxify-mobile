@@ -9,7 +9,7 @@ Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-app
 - `chat-view` shows the rows and sends text from the Composer (`chat-view`).
 - `chat-stop` shows Stop in the docked Composer while the Agent works, and sends Esc into the Pane (`chat-stop`).
 - `chat-composer-focus` shows the docked Composer taking the keyboard by the Pane's rule, and the intent following taps and dismisses (`chat-composer-focus`).
-- `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`). Its cases: ⇧⌘C, a printable key, the first key of a burst typed before any field has the keys (kept, in order, typed once), ↩ sends, ⇧↩ and ⌥↩ make a new line, ↩ in an empty field, ↩ that confirms an input method, and a tap on the docked Composer gives it the keys. Run one case with `MUXIFY_E2E_ONLY=<test name>`.
+- `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`). Its three launches: a burst typed before any field has the keys (kept, in order, typed once; it also proves a printable key and the first key) with ⇧⌘C; a tap on the docked Composer gives it the keys, ⇧↩ and ⌥↩ make a new line, and ↩ sends; ↩ that confirms an input method. Jest proves ↩ in an empty field. Run one case with `MUXIFY_E2E_ONLY=<test name>`.
 - `approvals` shows Claude Code and Codex Approvals as cards and answers the hook (`chat-approvals`).
 - `adapter` shows an Agent that brings its own Chat Adapter (`chat-adapter`).
 - `sub-agents` counts working sub-agents and lists them in a sheet (`sub-agents`).

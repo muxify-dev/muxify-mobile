@@ -21,8 +21,8 @@
 #
 #   1  Tool: the card shows within 2 s with its options; "Allow once" makes
 #      the hook print the allow decision and exit 0, and the card goes within 2 s
-#   2  Questions: two questions take picks and "Other…" texts, and "Send
-#      answers" prints them in Claude Code's form
+#   2  Questions: two questions take a pick, picks and one "Other…" text, and
+#      "Send answers" prints them in Claude Code's form
 #   3  Plan: "Change the plan…" prints deny with the text; a long plan stays in
 #      a box of at most 40% of the screen, and flings in the box scroll it to
 #      its last step while the chat list stays in place; "Approve in Terminal"
@@ -33,6 +33,8 @@
 #   6  Perf: ten runs of hook start to card, and of tap to decision
 #
 # Jest proves the rest of the card (src/components/approval-card.test.tsx):
+# "Other…" of a question that takes one answer sends its typed text in `other`
+# (line 351), and a tap on a label of such a question answers it (line 331);
 # "Deny…" opens the Answer sheet and Send sends its text, "Always allow…"
 # answers only on a second tap within 4 s, and a tap on a label answers a
 # question that takes one answer. It also proves that the Log names the
@@ -354,26 +356,21 @@ echo "== 2  Questions"
 hook questions "$(payload question '[["Which colour?", ["Red", "Green", "Blue"], false], ["Which fruits?", ["Apple", "Plum", "Fig"], true]]')"
 poll 'has approval-other-1' 5 >/dev/null || fail "the questions did not show with Other…"
 shot approval-question
-press approval-other-0
-poll 'has approval-text' 5 >/dev/null || fail "Other… opened no text sheet"
-fill approval-text "Purple, dark" || fail "could not type the first answer"
-poll '[[ "$(words_of approval-text)" == *Purple* ]]' 5 >/dev/null || fail "the sheet does not hold the first answer"
-press approval-text-send
-poll '! has approval-text' 5 >/dev/null || fail "the sheet stayed after Done"
+press approval-pick-0-1
 press approval-pick-1-0
 press approval-pick-1-1
 press approval-other-1
-poll 'has approval-text' 5 >/dev/null || fail "the second Other… opened no text sheet"
-fill approval-text "Kiwi, gold" || fail "could not type the second answer"
-poll '[[ "$(words_of approval-text)" == *Kiwi* ]]' 5 >/dev/null || fail "the sheet does not hold the second answer"
+poll 'has approval-text' 5 >/dev/null || fail "Other… opened no text sheet"
+fill approval-text "Kiwi, gold" || fail "could not type the answer"
+poll '[[ "$(words_of approval-text)" == *Kiwi* ]]' 5 >/dev/null || fail "the sheet does not hold the answer"
 press approval-text-send
-poll '! has approval-text' 5 >/dev/null || fail "the second sheet stayed after Done"
+poll '! has approval-text' 5 >/dev/null || fail "the sheet stayed after Done"
 [ -f "$HOOKS/questions.exit" ] && fail "the answers went before Send answers"
 press approval-send-answers
 hook_ends questions 5 || fail "the hook did not end after Send answers"
-answered questions '{"Which colour?": "Purple, dark", "Which fruits?": "Apple, Plum, \"Kiwi, gold\""}' \
+answered questions '{"Which colour?": "Green", "Which fruits?": "Apple, Plum, \"Kiwi, gold\""}' \
   || fail "the hook printed '$(hook_out questions)'"
-echo "ok: picks and Other… texts answered two questions"
+echo "ok: picks and an Other… text answered two questions"
 
 echo "== 3  Plans"
 printf '# Plan\n\n1. Make the file **x**\n2. Check it with `ls`\n' >"$MUXIFY_E2E_ROOT/plan.md"
@@ -408,10 +405,13 @@ title_y=$(rect_of approval-title | cut -d' ' -f2)
 flings=0
 until shows_inside 'Step 1999:' approval-plan-box; do
   [ "$flings" -lt 40 ] || fail "40 flings in the plan box did not show its last step"
-  # A pan of 40 ms is fast enough to leave momentum: about 190 steps a fling.
-  agent-device gesture pan $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) 0 -$(( bh * 8 / 10 )) 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/fling.log" 2>&1 \
-    || { cat "$MUXIFY_E2E_ROOT/fling.log"; fail "could not fling in the plan box"; }
-  flings=$(( flings + 1 ))
+  # Two flings for each snapshot: a snapshot costs about as much as a fling. A pan of 40 ms is fast enough to leave
+  # momentum: about 190 steps a fling.
+  for _ in 1 2; do
+    agent-device gesture pan $(( bx + bw / 2 )) $(( by + bh * 9 / 10 )) 0 -$(( bh * 8 / 10 )) 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/fling.log" 2>&1 \
+      || { cat "$MUXIFY_E2E_ROOT/fling.log"; fail "could not fling in the plan box"; }
+    flings=$(( flings + 1 ))
+  done
   snap || fail "no snapshot after a fling"
   [ "$(rect_of approval-title | cut -d' ' -f2)" = "$title_y" ] || fail "a fling in the plan box moved the chat list"
 done
