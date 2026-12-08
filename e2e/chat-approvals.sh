@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:approvals
+# e2e proves: `src/components/approval-bar.tsx` `src/components/approval-card.tsx` `src/components/answer-text-sheet.tsx` `src/chat/answer.ts` `src/chat/question-picks.ts` `e2e/lib/approval-payload.py` `e2e/lib/codex-approvals.sh` `e2e/chat-approvals/*`
 #
 # Claude Code Approvals as cards in the phone's Chat View, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI

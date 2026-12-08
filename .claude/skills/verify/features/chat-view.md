@@ -3,7 +3,6 @@
 The Chat View shows an Agent Pane's conversation as rows in the Surface's place. The user switches between the Chat View and the Terminal View, types into the docked Composer and presses Send, and answers Approval cards. An Agent can bring its own Chat Adapter. The Status row counts the sub-agents that work.
 
 Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-approvals` `chat-adapter` `sub-agents` `jest:conversation-feed` `jest:composer`
-Guards: `src/chat/*` `src/composer/*` `src/components/chat-*.tsx` `src/components/approval-*.tsx` `src/components/answer-text-sheet.tsx` `src/components/sub-agents-sheet.tsx` `src/components/whole-entry-sheet.tsx` `src/app/chat-thread.tsx` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-send-off.ts` `src/hooks/use-stop.ts` `src/ssh/conversation-feed.ts` `src/lib/chat-view-option.ts` `src/navigation/chat-thread-route.ts` `modules/composer-input/*`
 
 ## Sub-features
 

@@ -1,4 +1,5 @@
 // e2e: seam:tmux-keys
+// e2e proves: `src/tmux/key-press.ts` `src/tmux/commands.ts` `src/tmux/input-lane.ts` `src/tmux/control-connection.ts` `src/tmux/tmux-client.ts` `src/tmux/transport.ts` `src/lib/terminal-input.ts`
 /**
  * Every hardware-keyboard press, through the app's own path, into real tmux of
  * every version Muxify meets: 3.0a to the latest.

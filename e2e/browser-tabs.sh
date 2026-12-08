@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:browser-tabs
+# e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts`
 #
 # The Title Sheet's Browser tabs, and the Web View a tap on one opens.
 #

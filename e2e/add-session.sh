@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:topic-life
+# e2e proves: `src/app/topic-add-session.tsx` `src/topics/add-session.ts` `src/topics/new-window.ts`
 #
 # Runs e2e/add-session.ad against a pinned, Empty Topic in a sandboxed Muxify
 # on this Mac, the dev Host (see e2e/sandbox.sh), then checks that the Topic

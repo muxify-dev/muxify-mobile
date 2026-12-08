@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:selection
+# e2e proves: `src/tmux/selection-rows.ts` `src/lib/trackpad-gesture.ts` `src/lib/confirm-run-lines.ts` `patches/expo-libghostty.patch`
 #
 # The Selection on the Terminal Screen: a long press selects text the iOS way,
 # and the system menu copies it and pastes into the Pane.

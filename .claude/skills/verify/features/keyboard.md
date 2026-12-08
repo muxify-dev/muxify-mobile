@@ -3,7 +3,6 @@
 The Key Row sits over the software keyboard: key pairs, sticky modifiers, arrows and ⌘. Keyboard Shortcuts such as Copy Pane text and Clear Pane run from it and from a hardware keyboard. Every key press must reach tmux as the program in the Pane expects, on every tmux version.
 
 Suites: `key-row` `command-keys` `physical-keyboard` `keyboard-latch` `jest:tmux-keys`
-Guards: `src/components/key-row.tsx` `src/keyboard/*` `src/app/keyboard-shortcuts.tsx` `src/hooks/use-keyboard.ts` `src/hooks/use-cover-action.ts` `src/domain/keyboard.ts` `src/domain/typing.ts` `src/domain/cover.ts` `src/lib/modifier-keys.ts` `src/lib/terminal-input.ts` `src/lib/input-notice-copy.ts` `src/tmux/key-press.ts` `src/tmux/input-*.ts` `src/tmux/verb-guard.ts` `modules/key-commands/*` `modules/keyboard-snapshot/*`
 
 ## Sub-features
 

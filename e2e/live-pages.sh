@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:webkit
+# e2e proves: `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
 #
 # Live Pages: a page left and opened again is as the user left it, a form half
 # filled in included, and no Topic sees another Topic's page.

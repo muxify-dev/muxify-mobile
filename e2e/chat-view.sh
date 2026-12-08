@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
+# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the

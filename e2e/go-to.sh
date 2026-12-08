@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: drawing:go-to
+# e2e proves: `src/app/go-to.tsx` `src/app/hosts/*` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts`
 #
 # Runs Go to and the bar at the bottom of the Host Screen against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh).

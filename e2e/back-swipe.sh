@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:swipe
+# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/components/tab-swipe.tsx` `src/lib/tab-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts` `modules/tab-swipe/*`
 #
 # The back swipe: only the left edge goes back. See ADR 0034.
 #

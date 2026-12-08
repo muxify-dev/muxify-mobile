@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:place
+# e2e proves: `src/topics/open-topic.ts` `src/topics/visit.ts` `src/browser/place-tab-route.ts` `src/hooks/use-route-session.ts` `src/hooks/use-open-pages.ts` `src/domain/reconnect.ts`
 #
 # The Topic Place: a Topic opened again on the phone is where it was left, a
 # Browser Tab included, and the Web View reaches the Topics list.

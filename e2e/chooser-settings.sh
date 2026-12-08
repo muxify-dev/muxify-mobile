@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:shown-lists
+# e2e proves: `src/app/chooser-lists.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/components/more-rows.tsx`
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 APP=dev.muxify.app

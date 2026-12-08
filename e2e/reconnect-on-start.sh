@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:place
+# e2e proves: `src/domain/reconnect.ts` `src/app/index.tsx` `src/storage/store.ts` `src/storage/records.ts` `src/domain/cover.ts` `src/components/notice-layer.tsx`
 #
 # Runs the Reconnect on start suites against a sandboxed Muxify on this Mac,
 # the dev Host (see e2e/sandbox.sh), in a Session named e2e-reconnect. The

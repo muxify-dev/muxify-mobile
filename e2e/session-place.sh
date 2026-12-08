@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:place
+# e2e proves: `src/browser/place-tab-route.ts` `src/hooks/use-route-session.ts` `src/domain/window-pages.ts` `src/topics/visit.ts`
 #
 # The Session Place: a Session with no Topic, opened again on the phone, is
 # where it was left, a Browser Tab included, as a Topic is (e2e/topic-place.sh).

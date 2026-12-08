@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: focus:split
+# e2e proves: `src/tmux/input-lane.ts` `src/tmux/verb-guard.ts` `src/hooks/use-shown-verbs.ts` `src/hooks/use-terminal-actions.ts` `src/domain/typing.ts`
 #
 # The keyboard after a split: the new Pane takes it, and the keys typed on
 # the way there reach the new Pane and never the old one (ADR 0039).

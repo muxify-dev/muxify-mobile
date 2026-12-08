@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:topic-life
+# e2e proves: `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts` `src/components/tag-choice.tsx` `src/hooks/use-config-tags.ts`
 #
 # Runs e2e/edit-topic.ad against a live Topic in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): the Topic Screen attaches the Topic's

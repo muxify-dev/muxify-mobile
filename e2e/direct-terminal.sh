@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:url-scheme
+# e2e proves: `app.json` `src/app/_layout.tsx`
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 . "$(dirname "$0")/wait.sh"

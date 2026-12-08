@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
+# e2e proves: `src/domain/host-screen.ts` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on

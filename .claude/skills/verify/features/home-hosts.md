@@ -3,7 +3,6 @@
 Home lists the saved Hosts. The user adds and orders Hosts, opens a Connection to one, and sees one Host Problem when a Host cannot be reached. Settings holds Reconnect on start and the Logs, which the user copies to send. Under it is the Host Server link and the phone's Host CLI install.
 
 Suites: `hosts` `host-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
-Guards: `src/app/index.tsx` `src/app/host-form.tsx` `src/app/settings.tsx` `src/app/logs.tsx` `src/app/_layout.tsx` `src/components/hosts-section.tsx` `src/components/tailscale-section.tsx` `src/components/connection-screen.tsx` `src/components/banner.tsx` `src/components/log-menu.tsx` `src/ssh/connect-host.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/ssh/host-key.ts` `src/ssh/host-server*.ts` `src/test-support/fake-host-server*.ts` `src/test-support/host-server-contract.ts` `src/domain/reconnect.ts` `src/domain/host-order.ts` `src/domain/validate-host-draft.ts` `src/hooks/use-host-entry.ts` `src/hooks/use-copy-log.ts` `src/diagnostics/*` `src/storage/*` `src/settings/*` `src/tailnet/*` `src/topics/host-cli-install.ts` `modules/diagnostics/*` `modules/tailnet/*`
 
 ## Sub-features
 

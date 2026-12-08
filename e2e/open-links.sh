@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:link-tap
+# e2e proves: `src/tmux/row-links.ts`
 #
 # A tap on a link in the active Pane opens the page on the phone, in the Web
 # View, as a Phone Tab. The program in the Pane gets no click.

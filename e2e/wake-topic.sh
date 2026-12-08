@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:topic-life
+# e2e proves: `src/topics/wake-topic.ts` `src/hooks/use-host-entry.ts`
 #
 # Runs e2e/wake-topic.ad against a Dormant Topic in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): a tap on its card offers Reopen and

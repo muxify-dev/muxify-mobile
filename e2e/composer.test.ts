@@ -1,4 +1,5 @@
 // e2e: seam:agent-input
+// e2e proves: `src/composer/upload.ts` `src/composer/staging.ts` `src/tmux/control-connection.ts` `src/tmux/tmux-client.ts` `src/tmux/commands.ts` `src/tmux/transport.ts`
 /** Real shell, binary files and tmux: protocol behaviour a mock cannot prove. */
 import { spawn, execFileSync, type ChildProcess } from 'child_process';
 import { mkdtempSync, readFileSync, rmSync, existsSync, readdirSync } from 'fs';

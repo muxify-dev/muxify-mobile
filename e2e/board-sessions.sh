@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
+# e2e proves: `src/app/hosts/*` `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-card-writes.ts`
 #
 # Runs the Board Session cards on the Host Screen against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): their menus, moves and writes,

@@ -1,5 +1,6 @@
 #!/bin/bash
 # e2e: gesture:key-row
+# e2e proves: `src/components/key-row.tsx` `src/constants/row-keys.ts` `src/lib/modifier-keys.ts` `src/lib/arrow-stick.ts` `src/lib/terminal-input.ts` `src/tmux/key-press.ts`
 #
 # The Terminal Screen's Key Row: the pairs, the arrow key, and a modifier
 # armed for the next key, with ⌘ for Paste and a Keyboard Shortcut.

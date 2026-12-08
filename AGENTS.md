@@ -14,7 +14,7 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 ## Before merge
 
-Rebase the branch onto `origin/master`, then run the e2e suites of the branch: the verify skill, step 7. Do not run every suite. `scripts/full-run.sh` runs every suite on `master`, and opens the GitHub issue "Full verify failed on master" when it fails. When that issue is open, read it before you start work.
+Rebase the branch onto `origin/master`, then run the suites that `pick-suites.py` names for the branch, the proving suites and the smoke suite: the verify skill, step 7. Do not run every suite. `scripts/full-run.sh` runs every suite on `master`, and opens the GitHub issue "Full verify failed on master" when it fails. When that issue is open, read it before you start work.
 
 ## Agent skills
 
