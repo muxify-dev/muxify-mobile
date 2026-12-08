@@ -146,7 +146,7 @@ export const lost = () => channelEnded();
 /**
  * The `ok` of a Host Write as the Host gives it when the write succeeds: a
  * `create` makes the Topic with the Request's id, `add_session`,
- * `new_session` and `reopen` make a Session with one Window and one Pane, `mark_read`
+ * `new_session`, `reopen` and `start_fresh` make a Session with one Window and one Pane, `mark_read`
  * says what it marked, and any other write names the Topic it acted on.
  */
 export function environmentAnswer(write: SentWrite): object {
@@ -162,6 +162,7 @@ export function environmentAnswer(write: SentWrite): object {
     case 'add_session':
     case 'new_session':
     case 'reopen':
+    case 'start_fresh':
       return { changed: {
         created: false, pane: '%1', session: '$1', session_name: args.chosen_name ?? args.name ?? 'shell',
         shown: { window: { id: '@1' } }, ...inTopic, window: '@1',
@@ -215,6 +216,39 @@ export function snapshotPush(options: {
       above: (options.topics ?? []).filter((topic) => topic.benched === false).map(card),
       below: (options.topics ?? []).filter((topic) => topic.benched !== false).map(card),
     },
+  };
+}
+
+/**
+ * A `snapshot` push of the Board's `bw…` cards, with the Sessions that run: a
+ * name that starts with `bwTop` is a Topic, a name with `~` after it is
+ * Dormant, and any other name is a live Board Session. `running` names the
+ * Sessions in no Topic that run, which a Benched Board Session is one of.
+ */
+export function boardPush(layout: { pinned: string; above: string; below: string; running?: string }): object {
+  const names = (list: string) => list.split(' ').filter((name) => name !== '');
+  const live = new Set<string>(names(layout.running ?? ''));
+  const card = (name: string) => {
+    const dormant = name.endsWith('~');
+    const bare = name.replace(/~$/, '');
+    if (bare.startsWith('bwTop')) {
+      return { kind: 'topic', mark: null, sessions: [], topic: { id: `topic-${bare}`, label: bare, note: null, state: dormant ? 'dormant' : 'empty', tags: [] } };
+    }
+    if (dormant) return { kind: 'dormant_session', id: `board-${bare}`, name: bare, sessions: [] };
+    live.add(bare);
+    return { kind: 'session', mark: null, sessions: [`$${bare}`] };
+  };
+  const board = { pinned: names(layout.pinned).map(card), above: names(layout.above).map(card), below: names(layout.below).map(card) };
+  return {
+    no_topic: [...live].map((name) => `$${name}`),
+    pinned: board.pinned,
+    sessions: [...live].map((name) => ({
+      activity: 1763100000, id: `$${name}`, mark: null, name, topic: null,
+      windows: [{ active: true, browser_tabs: [], id: '@1', index: 0, mark: null, name: 'shell' }],
+    })),
+    sidebar: { sessions: true, topics: true },
+    tags: [],
+    unpinned: { kind: 'bench_line', above: board.above, below: board.below },
   };
 }
 

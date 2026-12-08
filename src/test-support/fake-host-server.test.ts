@@ -21,6 +21,7 @@ const WORLD: ContractWorld = {
   tabsWindow: '@2',
   plainWindow: '@0',
   goneWindow: '@9999',
+  restartHost: async () => {},
 };
 
 const kept: Kept = {};

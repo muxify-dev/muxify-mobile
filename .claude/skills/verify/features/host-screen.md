@@ -2,12 +2,12 @@
 
 The Host Screen shows one Host: the Board of Topic cards, the Sessions tab, and Go to at the bottom. The user moves Board Sessions, runs Session and Window Actions, chooses the shown lists, and sees Topics that the Host makes while the screen is open.
 
-Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `jest:host-server`
+Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `jest:host-server` `jest:host-server-contract`
 
 ## Sub-features
 
 - `go-to` opens Go to and the tab control at the bottom of the Host Screen (`go-to`).
-- `board-sessions` moves Board Session cards, runs their menus, and Move to Topic from the Terminal's Session menu (`board-sessions`).
+- `board-sessions` moves one Board Session card by a drawn target, taps a live and a Dormant card, and runs Move to Topic from the Terminal's Session menu (`board-sessions`). The other Board writes are in the Host Server contract (`jest:host-server-contract`).
 - `session-window-actions` renames, kills and makes Sessions and Windows, and Mark All as Read (`session-window-actions`).
 - `shown-lists` chooses the lists that the Host Screen shows (`chooser-settings`).
 - `live` shows a Topic that `muxify topic new` made while the screen is open: a real `muxify server` pushes it (`jest:host-server`), and the open Host Screen shows the push (Jest, `src/topics/live-host-screen-journey.test.tsx`).
@@ -32,6 +32,6 @@ Preconditions:
 
 ## Gotchas
 
-- `board-sessions` is long, about 345 s (measured, 4 runs). Run it only for Board Session changes.
+- `board-sessions` takes a part of the 345 s it took before the Board writes moved into the Host Server contract (measured, 4 runs). Run it only for Board Session changes.
 - A menu item is first a cell and later a button. Wait for `role=button label="X"` before you press it.
 - `close` and `New` each match two elements. Press them by role.
