@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 
 import {
@@ -41,7 +41,6 @@ import {
   rowKey,
   type MoveRole,
   type RowActions,
-  type TopicRow,
 } from '@/components/host-screen-row-view';
 import { HeaderBand } from '@/components/header-band';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -84,7 +83,6 @@ import type { BoardCard } from '@/topics/board-card';
 import { lastReceived, lastSnapshot } from '@/topics/host-topics';
 import {
   allowsFullSwipe,
-  closeAlert,
   readAction,
   SWIPE_LABEL,
   TOPIC_ACTION_ICON,
@@ -194,14 +192,6 @@ export default function HostScreen() {
     void (target.kind === 'drop' ? dropOnHost(card, target.drop) : actFromMenu(card, target.action));
   };
 
-  const askClose = (close: 'settle' | 'forget') => (row: TopicRow) => {
-    const alert = closeAlert(close, row.label);
-    Alert.alert(alert.title, alert.message, [
-      { text: TOPIC_ACTION_LABEL[alert.keep], onPress: () => void cardWrites.close(row.id, alert.keep) },
-      { text: TOPIC_ACTION_LABEL[alert.stop], style: 'destructive', onPress: () => void cardWrites.close(row.id, alert.stop) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  };
 
   const sessionActions = useSessionActions(id, useCallback((sheet: SessionSheet) => router.push(sheet), [router]));
 
@@ -223,8 +213,8 @@ export default function HostScreen() {
     onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId: id, topicId: row.id,
       topic: fieldsParam({ title: row.label, note: row.note, tags: row.seed.tags }) } }),
     onAddSession: (row) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, seed: topicSeedParam(row.seed) } }),
-    onSettle: askClose('settle'),
-    onForget: askClose('forget'),
+    onSettle: (row) => cardWrites.askClose('settle', row),
+    onForget: (row) => cardWrites.askClose('forget', row),
     onToggle: toggleOpened,
   };
 

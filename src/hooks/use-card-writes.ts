@@ -1,9 +1,12 @@
+import { useMemo } from 'react';
+import { Alert } from 'react-native';
+
 import type { HostWrite } from '@/domain/host-write';
 import { closeTopic, orderLabel, sendCardOrder, type CardOrder } from '@/topics/act-on-card';
 import { cardKey, type BoardCard } from '@/topics/board-card';
 import type { TopicId } from '@/topics/environment';
 import type { ClosingAction } from '@/topics/host-writes';
-import { TOPIC_ACTION_LABEL } from '@/topics/topic-action';
+import { closeAlert, TOPIC_ACTION_LABEL } from '@/topics/topic-action';
 import type { TopicWrite } from '@/topics/topic-edit';
 
 import { useHostWrites, type HostWriteRun } from './use-host-write';
@@ -28,29 +31,46 @@ const HOST_SENDS: CardSends = { order: sendCardOrder, close: closeTopic };
 export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS) {
   const writes = useHostWrites(hostId);
   const { raise, notices } = useRaisedNotices('card-write');
-  const report = (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>) =>
-    reportWrite(raise, label, () => writes.sendAndReport(cardKey(card), async (run) => {
-      const write = await send(run);
-      if (write.kind === 'failed') run.refuse(write.error);
-      if (write.kind === 'unknown') run.unsure(write.message);
-    }));
-  const order = (card: BoardCard, order: CardOrder) =>
-    report(card, orderLabel(order), ({ host, step }) => sends.order(host, card, order, () => step('sending')));
-  const close = (topic: TopicId, action: ClosingAction) =>
-    report({ kind: 'topic', id: topic }, TOPIC_ACTION_LABEL[action], ({ host, step }) =>
-      sends.close(host, topic, action, () => step('sending')));
-  return { order, close, writing: (key: string) => writes.state(key).kind === 'running', notices };
+  return useMemo(() => {
+    const report = (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>, done?: () => void) =>
+      reportWrite(raise, label, () => writes.sendAndReport(cardKey(card), async (run) => {
+        const write = await send(run);
+        if (write.kind === 'failed') run.refuse(write.error);
+        if (write.kind === 'unknown') run.unsure(write.message);
+      }), done);
+    const order = (card: BoardCard, order: CardOrder) =>
+      report(card, orderLabel(order), ({ host, step }) => sends.order(host, card, order, () => step('sending')));
+    /** `done` runs once the Host has closed the Topic, also after a Try again. */
+    const close = (topic: TopicId, action: ClosingAction, done?: () => void) =>
+      report({ kind: 'topic', id: topic }, TOPIC_ACTION_LABEL[action], ({ host, step }) =>
+        sends.close(host, topic, action, () => step('sending')), done);
+    /**
+     * Settle… and Forget…: the confirm alert first, which offers to keep the
+     * Topic's Sessions running or to stop them, and the close only on a pick.
+     */
+    const askClose = (kind: 'settle' | 'forget', topic: { id: TopicId; label: string }, done?: () => void) => {
+      const alert = closeAlert(kind, topic.label);
+      Alert.alert(alert.title, alert.message, [
+        { text: TOPIC_ACTION_LABEL[alert.keep], onPress: () => void close(topic.id, alert.keep, done) },
+        { text: TOPIC_ACTION_LABEL[alert.stop], style: 'destructive', onPress: () => void close(topic.id, alert.stop, done) },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+    };
+    return { order, close, askClose, writing: (key: string) => writes.state(key).kind === 'running', notices };
+  }, [writes, sends, raise, notices]);
 }
 
 /**
  * Sends a write that reports its end once, and raises how it ended. `write`
  * resolves to undefined when a write of the same target already runs. A tap
  * then does nothing, but Try again says so, since the user waits for an answer.
+ * `done` runs when the write, or its Try again, went through.
  */
-export function reportWrite(raise: Pick<Raise, 'fail'>, label: string, write: () => Promise<HostWrite | undefined>): Promise<void> {
+export function reportWrite(raise: Pick<Raise, 'fail'>, label: string, write: () => Promise<HostWrite | undefined>, done?: () => void): Promise<void> {
   const send = async (again: boolean): Promise<void> => {
     const end = await write();
     const retry = () => void send(true);
+    if (end?.kind === 'idle') done?.();
     if (end !== undefined) raiseCardWrite(raise, label, end, { retry });
     else if (again) raise.fail({ title: `Could not ${label}`, reason: 'Another write to it is still running.', tryAgain: retry });
   };
