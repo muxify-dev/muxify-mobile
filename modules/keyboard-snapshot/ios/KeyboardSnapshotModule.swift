@@ -19,6 +19,8 @@ public class KeyboardSnapshotModule: Module {
   private var sent: SnapshotPayload?
   private var keyboardObservers: [NSObjectProtocol] = []
   private var gameControllerObservers: [NSObjectProtocol] = []
+  /// GameController's answer as a test fixes it, or nil for GameController's own.
+  private let fixedGameController = GameControllerFixture.read()
 
   public func definition() -> ModuleDefinition {
     Name("KeyboardSnapshot")
@@ -34,6 +36,7 @@ public class KeyboardSnapshotModule: Module {
     // answer GameController settled on.
     OnCreate { [weak self] in
       self?.observeKeyboard()
+      guard self?.fixedGameController == nil else { return }
       self?.observeGameController()
       _ = GCKeyboard.coalesced
     }
@@ -102,8 +105,9 @@ public class KeyboardSnapshotModule: Module {
   }
 
   private func check(event: String) {
-    let connected = GCKeyboard.coalesced != nil
-    apply(.check(connected: connected), "\(event), \(connected ? "connected" : "not connected")")
+    let connected = fixedGameController ?? (GCKeyboard.coalesced != nil)
+    let fixed = fixedGameController == nil ? "" : " (fixed by the e2e sandbox)"
+    apply(.check(connected: connected), "\(event), \(connected ? "connected" : "not connected")\(fixed)")
   }
 
   /// Changes the state, and tells JS when the snapshot is not what JS holds.
