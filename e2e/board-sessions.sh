@@ -258,9 +258,9 @@ attaches() {
 wake_by_tap() {
   reveal "Session $1" || fail "no card $1"
   agent-device press "label=\"Session $1\"" >/dev/null
-  agent-device wait 'label="Reopen" hittable=true' 8000 >/dev/null || fail "a tap on Dormant $1 gave no Reopen"
+  agent-device wait 'role=button label="Reopen" hittable=true' 8000 >/dev/null || fail "a tap on Dormant $1 gave no Reopen"
   echo "ok: a tap on Dormant $1 asks Reopen"
-  agent-device press "label=\"$2\" hittable=true" --settle >/dev/null || fail "no $2 in the sheet of $1"
+  agent-device press "role=button label=\"$2\" hittable=true" --settle >/dev/null || fail "no $2 in the sheet of $1"
 }
 
 # Checks that the row of card $2 shows the word Dormant when $1 is yes, and does not when $1 is no.
