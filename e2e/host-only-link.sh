@@ -28,6 +28,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 device=()
@@ -44,19 +45,6 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 SERVER=
 trap '[ -n "$SERVER" ] && kill $SERVER 2>/dev/null' EXIT
-
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected"
-  agent-device wait stable 500 10000 >/dev/null 2>&1
-}
 
 pane() { on_host "tmux capture-pane -p -t '$PANE'" | grep -v '^[[:space:]]*$'; }
 shown() { local now; now=$(pane); [ -n "$now" ] && ! grep -q 'clear; ' <<<"$now"; }
@@ -95,7 +83,7 @@ SERVER=$!
 wait_until 5 "the page server answers" curl -s -o /dev/null "http://127.0.0.1:$PORT/index.html" || fail "the page server never answered"
 : >"$ROOT/www.log"
 URL="http://localhost:$PORT/index.html"
-attach
+attach_session "$SESSION" "${device[@]}"
 read -r X0 Y0 WIDTH HEIGHT <<<"$(surface_frame)"
 [ -n "${HEIGHT:-}" ] || fail "no Surface area on screen"
 read -r COLS ROWS <<<"$(on_host "tmux display-message -p -t '$PANE' '#{pane_width} #{pane_height}'")"

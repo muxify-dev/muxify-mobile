@@ -92,6 +92,12 @@ the change. To find which steps of a suite take the time, run
 with the seconds since the suite's start, and `steps` lists the longest gaps.
 `e2e/timing.py` has the details.
 
+**A suite opens a Session with `attach_session`, never with its own copy.**
+`e2e/lib/attach.sh` goes from Home to the Terminal Screen and returns only
+when the open has settled. On the simulator the open raises the keyboard and
+drops it again about a second later (ADR 0043), and a press in that second is
+lost. `pnpm lint` fails a suite that defines `attach()`.
+
 **A known-flake record is a debt, not a permission.** When you cannot fix a
 flake yet, write its record at the suite, in comment lines:
 `# known-flake symptom:` (a regex of the failed try's output), `cause:`,

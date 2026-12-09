@@ -34,6 +34,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -51,15 +52,8 @@ shot() {
   agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" >/dev/null 2>&1 || echo "no screenshot $1"
 }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+attach_to_grip() {
+  attach_session "$SESSION" "${DEVICE_ARGS[@]}"
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 || { shot attach-failed; fail "never reached Connected"; }
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 || fail "the Surface never became ready for input"
   wait_until 10 "the Grip in the tree" grip_in_tree || fail "the Grip is not in the accessibility tree"
@@ -154,7 +148,7 @@ DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data
 [ "$(panes)" = 1 ] || fail "Window 0 does not start with one Pane"
 
 echo "1/2  a slide to Quick actions opens the grid, and a lift outside the tiles runs nothing"
-attach
+attach_to_grip
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
 RAN=$(said "the Quick actions ran")

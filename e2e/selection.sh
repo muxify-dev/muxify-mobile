@@ -40,6 +40,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -70,23 +71,12 @@ window_at_surface() { local s; s=$(surface); [ -n "$s" ] && [ "$s" = "$(window)"
 window_now() { on_host "tmux display-message -p -t '$WINDOW' '#{pane_index} #{window_zoomed_flag}'"; }
 window_is() { [ "$(window_now)" = "$1" ]; }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  # Home is under the Host Screen until the push settles, with a Session row of its own.
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected"
-  # measure reads the grid from the Host, so the Window must have the Surface's
-  # grid first. That is a report from the Surface and a round trip to the Host.
+# measure reads the grid from the Host, so the Window must have the Surface's
+# grid first. That is a report from the Surface and a round trip to the Host.
+attach_at_surface_grid() {
+  attach_session "$SESSION"
   wait_until 15 "the Window at the Surface's grid" window_at_surface \
     || fail "the Window never took the Surface's grid: $(window), Surface $(surface)"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # The Pane's lines, without the empty ones under the prompt.
@@ -232,7 +222,7 @@ tap_outside() {
 }
 
 echo "1/9  a long press on a word selects it, and Copy takes it and ends the Selection"
-attach
+attach_at_surface_grid
 measure
 show "echo hello world; echo second line here" "second line here"
 agent-device clipboard write "nothing yet" >/dev/null 2>&1
@@ -325,7 +315,7 @@ echo "     hello is on the clipboard, and the program got nothing"
 echo "7/9  no Pane Swipe under a Selection, and a change of Pane ends it"
 show "echo hello world" "hello world"
 on_host "tmux split-window -h -t '$PANE'; tmux select-pane -t '$PANE'"
-attach
+attach_at_surface_grid
 # measure reads the zoomed Pane's grid.
 wait_until 10 "the Window zoomed on Pane 0" window_is "0 1" \
   || fail "the Window is at '$(window_now)' after the Attach"
