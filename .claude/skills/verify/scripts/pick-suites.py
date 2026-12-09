@@ -12,7 +12,9 @@ A value is an fnmatch glob from the repo root; `*` also matches `/`.
 Output: the suites whose proves globs match a changed file, the suites that a changed e2e file belongs
 to (e2e/<suite>.sh, e2e/<name>.test.ts, an .ad replay), and SMOKE, which runs whenever a counted file
 changed. A suite whose header has `# e2e device: ipad` runs on the iPad simulator: a line gives its
-command. For changed src/ files it prints the Jest command, which needs no simulator. A counted
+command. A suite that the branch changed itself (its own .sh, .swift or .ts file, or a file under e2e/<suite>/)
+also gets a `repeat:` line: the command that proves it with 5 runs under load (`--repeat 5`, MUXIFY_E2E_TIME_SCALE=2).
+For changed src/ files it prints the Jest command, which needs no simulator. A counted
 path that no suite proves goes to stderr: grep e2e/*.sh for its terms, and add it to a proves line.
 The feature files in ../features/ group the suites by feature with a `Suites:` line. They do not pick.
 """
@@ -36,6 +38,9 @@ COUNTED = ('src/', 'modules/', 'patches/', 'ios/', 'e2e/', 'app.json', 'package.
 NATIVE = ('modules/', 'patches/', 'ios/', 'app.json', 'package.json')
 # The header lines are in the first lines of the suite's file.
 HEADER_LINES = 40
+# A changed suite must pass this many runs in a row, with the time scale below, before merge.
+REPEATS = 5
+TIME_SCALE = 2
 
 
 def values(text, label):
@@ -85,7 +90,10 @@ def changed_files():
 
 def own_suites(path, suites):
     """The suites that a changed file under e2e/ is part of: its own name, or the scripts that run it."""
-    name = pathlib.PurePath(path).name
+    parts = pathlib.PurePath(path).parts
+    if len(parts) > 2 and parts[1] in suites:
+        return [parts[1]]
+    name = parts[-1]
     stem = name.split('.')[0]
     if stem in suites:
         return [stem]
@@ -139,7 +147,7 @@ def main(args):
         return 0
     suites = every_suite()
     globs = {suite: proves(suite) or [] for suite in suites}
-    picked, unproven = [], []
+    picked, unproven, changed = [], [], []
     for path in paths:
         mine = own_suites(path, suites) if path.startswith('e2e/') else []
         hits = [suite for suite in suites if any(fnmatch.fnmatch(path, glob) for glob in globs[suite])]
@@ -149,7 +157,8 @@ def main(args):
             print('%s: changed suite %s' % (path, ' '.join(mine)))
         elif not hits and not is_unit_test(path):
             unproven.append(path)
-        picked += [suite for suite in mine + hits if suite not in picked]
+        changed += [suite for suite in mine if suite not in changed]
+        picked += [suite for suite in dict.fromkeys(mine + hits) if suite not in picked]
     if SMOKE not in picked:
         picked.append(SMOKE)
     print('smoke: %s runs with every change' % SMOKE)
@@ -162,6 +171,15 @@ def main(args):
         print('ipad: these suites run on the iPad simulator: ios-sim run ipad -- bash e2e/run.sh %s' % ' '.join(ipad))
     if jest:
         print('jest: these suites need no simulator: bash e2e/run.sh %s' % ' '.join(jest))
+    repeat = 'bash e2e/run.sh --repeat %d' % REPEATS
+    scaled = 'env MUXIFY_E2E_TIME_SCALE=%d %s' % (TIME_SCALE, repeat)
+    for label, device, command in (('iphone', 'iphone', scaled), ('ipad', 'ipad', scaled), ('jest', None, repeat)):
+        group = [suite for suite in changed if (
+            suite.startswith('jest:') if device is None
+            else not suite.startswith('jest:') and (suite in ipad_suites(changed)) == (device == 'ipad'))]
+        if group:
+            print('repeat %s: changed suites, %d runs each: %s%s %s' % (
+                label, REPEATS, 'ios-sim run %s -- ' % device if device else '', command, ' '.join(group)))
     code = [path for path in paths if path.startswith('src/') and re.search(r'\.tsx?$', path)]
     if code:
         print('unit: pnpm exec jest --findRelatedTests %s' % ' '.join(code))
