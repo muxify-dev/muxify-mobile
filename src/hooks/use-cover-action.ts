@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { actionLabel, type CoverAction } from '@/domain/cover';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Attach } from '@/tmux/attach';
+import type { TopicId } from '@/topics/environment';
 
 import type { RouteSessionState } from './use-route-session';
 
@@ -20,11 +21,11 @@ export function useGoHost(hostId: string | undefined): () => void {
  * A Cover's button, on the Terminal Screen or on the Web View a cold start
  * opened. Each is the same act wherever it shows: the Connection Screen or a card.
  */
-export function useCoverAction({ opening, attach, hostId, openSessionsOnly, say }: {
+export function useCoverAction({ opening, attach, hostId, chooseSession, say }: {
   opening: RouteSessionState;
   attach: Attach | null;
   hostId: string | undefined;
-  openSessionsOnly: () => void;
+  chooseSession: (topicId: TopicId | null) => void;
   say: (line: string) => void;
 }): (action: CoverAction) => void {
   const router = useRouter();
@@ -55,7 +56,8 @@ export function useCoverAction({ opening, attach, hostId, openSessionsOnly, say 
         }
         return;
       case 'choose-session':
-        openSessionsOnly();
+        // The Topic of the Attach that stopped, or before there is one, the Topic the cold start asked for.
+        chooseSession(attach ? attach.state().topic?.id ?? null : opening.topicId);
         return;
       case 'go-to-host':
         goHost();
@@ -64,5 +66,5 @@ export function useCoverAction({ opening, attach, hostId, openSessionsOnly, say 
         router.dismissTo('/');
         return;
     }
-  }, [lookup, attach, hostId, router, tryAgain, openSessionsOnly, goHost, say]);
+  }, [lookup, attach, hostId, router, tryAgain, chooseSession, opening.topicId, goHost, say]);
 }

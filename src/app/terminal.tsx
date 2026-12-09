@@ -184,7 +184,7 @@ export default function TerminalScreen() {
   const state = useAttachState(attach);
   const hostId = attach?.hostId ?? routeSession.hostId;
   const opening = useRouteSession(routeSession, 'terminal', say);
-  const { missing, lookup, forgetLookup } = opening;
+  const { missing, lookup } = opening;
 
   const goHost = useGoHost(hostId);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
@@ -256,8 +256,8 @@ export default function TerminalScreen() {
     if (tab) router.replace(placeTabRoute(tab));
   }, [router]);
   const chooser = useTitleSheet({ attach, state, hostId, onOpenTab: showTab, onMoved: moved, beforeOpen: closePicker,
-    onReplacingStopped: forgetLookup, onScreen: ON_PANE });
-  const { closeChooser, openTitleSheet, openSessionsOnly, topic, attachedSession, actOnAttachedSession } = chooser;
+    onScreen: ON_PANE });
+  const { closeChooser, openTitleSheet, chooseSession, topic, attachedSession, actOnAttachedSession } = chooser;
   const switcher = useEdgeSwitcher(chooser.drawer, chooser.openDrawer);
   /** The Grip's Fan is open under a held finger. */
   const [fanOpen, setFanOpen] = useState(false);
@@ -1404,7 +1404,7 @@ export default function TerminalScreen() {
     place,
   });
 
-  const runCoverAction = useCoverAction({ opening, attach, hostId, openSessionsOnly, say });
+  const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession, say });
   const chat = useChatNotices({
     conversation: chatLayer?.conversation ?? null,
     pending: chatLayer?.pending,

@@ -34,7 +34,10 @@ import { useChooserLists, useSettings } from '@/settings/settings-context';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
-import { lastTopic } from '@/topics/topic-detail';
+import type { TopicId } from '@/topics/environment';
+import { readTopic } from '@/topics/read-topic';
+import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
+import { markTopicRead } from '@/topics/unread-on-visit';
 import { MENU_ITEM, sessionActions, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
 
 const say = speakingAs(deviceLog(), 'screen');
@@ -66,8 +69,6 @@ export interface TitleSheetOptions {
   onMoved?: (tab: PlaceTab | null) => void;
   /** The sheet is about to open: a screen closes its other sheets. */
   beforeOpen?: () => void;
-  /** A Session picked while the Attach has stopped, which opens a new Attach. */
-  onReplacingStopped?: () => void;
   /** What the screen shows, for the Edge Drawer to mark that row. */
   onScreen: OnScreen;
 }
@@ -83,7 +84,7 @@ function actError(error: unknown): ActError {
  * two screens cannot drift apart, and a pick in the drawer does what the
  * same pick in the sheet does.
  */
-export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, beforeOpen, onReplacingStopped, onScreen }: TitleSheetOptions) {
+export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, beforeOpen, onScreen }: TitleSheetOptions) {
   const holder = useAttachHolder();
   const navigation = useNavigation();
   const router = useRouter();
@@ -369,17 +370,39 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     }
     // The Attach has stopped, so the pick is a new one.
     say(`choosing ${session} in place of a Session that has stopped`);
-    onReplacingStopped?.();
     hostEntry.openSession(session);
-  }, [choose, sessionsFromHost, hostEntry, onReplacingStopped]);
+  }, [choose, sessionsFromHost, hostEntry]);
 
-  /** Choose a Session, from a Session that has ended: the Title Sheet with its Sessions only. */
   const openSessionsOnly = useCallback(() => {
     systemClock.cancel(handover.current);
     beforeOpen?.();
     setTitleSheet({ open: true, via: 'sheet', revision: ++chooserRevision.current, sessionsOnly: true });
     void readHost();
   }, [readHost, beforeOpen]);
+  const readingTopic = useRef(false);
+  /**
+   * Choose a Session, from a Session that has ended in `topicId`. A Topic
+   * with no Session left opens Add a Session for it, as its card on the Host
+   * Screen does, so the Session made there goes into the Topic. Any other
+   * Topic, no Topic, or a failed read opens the Title Sheet with its Sessions only.
+   */
+  const chooseSession = useCallback((topicId: TopicId | null) => {
+    if (!topicId || !hostId) { openSessionsOnly(); return; }
+    if (readingTopic.current) return;
+    readingTopic.current = true;
+    void readTopic(hostId, topicId).then((read) => {
+      readingTopic.current = false;
+      if (read.kind !== 'shown' || read.topic.state !== 'empty') {
+        if (read.kind === 'failed') say(`Choose a Session could not read the Topic: ${read.error}`);
+        openSessionsOnly();
+        return;
+      }
+      // Add a Session is the phone's Empty Topic page: opening it is the Mac's visit to that page.
+      markTopicRead(hostId, topicId);
+      const fromAttach = holder.current() ? { fromAttach: '1' } : {};
+      router.push({ pathname: '/topic-add-session', params: { hostId, topicId, seed: topicSeedParam(read.topic), ...fromAttach } });
+    });
+  }, [hostId, holder, router, openSessionsOnly]);
   const pickTitleRow = useCallback((pick: TitlePick) => choose(pick, true), [choose]);
 
   /**
@@ -504,7 +527,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   return {
     going, pushed, topicWindows,
     notices: toScreen,
-    sheet, openTitleSheet, openSessionsOnly, closeChooser, topic, rereadTopic, openingTopic,
+    sheet, openTitleSheet, chooseSession, closeChooser, topic, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,
     drawer: {
       open: drawerOpen,
