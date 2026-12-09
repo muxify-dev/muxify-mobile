@@ -76,12 +76,26 @@ serve() {
     || fail "the page is not up at the Tailscale address"
 }
 
+# The centre of the Session's row on the Host Screen, "x y", or nothing when
+# the snapshot has no row. agent-device's XCTest snapshot, which it falls back
+# to under load, can leave the rows of that list out while they show; back()
+# then presses the row where the attach saw it.
+ROW=
+row_place() {
+  agent-device snapshot -i --json 2>/dev/null | python3 -c '
+import json, sys
+for n in json.load(sys.stdin)["data"]["nodes"]:
+    if n.get("label") == sys.argv[1] and n.get("rect"):
+        r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break' "Session $SESSION"
+}
+
 attach() {
   agent-device close >/dev/null 2>&1
   agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
   agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
   agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
+  [ -n "$ROW" ] || ROW=$(row_place)
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
@@ -110,9 +124,16 @@ back() {
   agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to the Host Screen"
   [ "$(clients)" = 1 ] || fail "the Session is not attached under the Host Screen after Back from the Web View"
   # Host Options shows while the pop still moves, and a press then is lost.
-  agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1 || fail "the Host Screen has no row of Session $SESSION"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
+  if agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1; then
+    agent-device wait stable 500 8000 >/dev/null 2>&1
+    agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
+  else
+    [ -n "$ROW" ] || fail "the Host Screen has no row of Session $SESSION, and the attach saw none either"
+    echo "the snapshot has no row of Session $SESSION; pressing it at $ROW, where the attach saw it"
+    agent-device wait stable 500 8000 >/dev/null 2>&1
+    # shellcheck disable=SC2086 # "x y", two arguments
+    agent-device press $ROW >/dev/null 2>&1 || fail "the place of Session $SESSION's row took no press"
+  fi
   agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "the Session opened again did not show its page"
   # A press on the Header while the push still moves is lost.
   agent-device wait stable 500 8000 >/dev/null 2>&1
