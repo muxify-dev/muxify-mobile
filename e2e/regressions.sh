@@ -58,6 +58,7 @@ set -uo pipefail
 # known-flake remedy: run it again; when it fails twice, check that the Keyboard button logs its press
 # known-flake reruns: 1
 # known-flake seen: 2026-12-06 run 20261206T065841Z
+# known-flake issue: #189
 
 APP=dev.muxify.app
 device=()

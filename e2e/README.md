@@ -94,7 +94,8 @@ with the seconds since the suite's start, and `steps` lists the longest gaps.
 flake yet, write its record at the suite, in comment lines:
 `# known-flake symptom:` (a regex of the failed try's output), `cause:`,
 `certainty:` (known, likely or guess), `remedy:`, `reruns:` (1 or 2) and
-`seen:` (the date and the run). A record in `e2e/sandbox.sh`, `e2e/wait.sh` or
+`seen:` (the date and the run) and `issue:` (the GitHub issue that owns the
+flake, as `#168`). A record in `e2e/sandbox.sh`, `e2e/wait.sh` or
 `e2e/lib/` applies to every suite. `e2e/known_flakes.py` has the details, and
 `pnpm lint` fails a record with a bad field or one not seen for 30 days. When
 a record excuses a FLAKY suite, the run prints the `seen` value to write.

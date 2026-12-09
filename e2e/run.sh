@@ -331,5 +331,6 @@ grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a s
 if [ "$failed" = 1 ]; then
   [ -n "$DEVICE" ] && echo "Run the failed suites again: ios-sim run $KIND -- bash e2e/run.sh --failed" \
     || echo "Run the failed suites again: bash e2e/run.sh --failed"
+  echo "A suite that fails on origin/master too is not from your change, and it still needs an owner: add it to the open issue \"Full verify failed on master\", or open that issue. A line in a PR body is not enough."
 fi
 exit $failed
