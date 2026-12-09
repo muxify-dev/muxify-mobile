@@ -145,8 +145,6 @@ function fakeSurface() {
 
   const surface: PaneSurface = {
     write: (data) => written.push(data),
-    focus: () => {},
-    blur: () => {},
     showSelection: (rows, press) => selections.push({ rows, press }),
     endSelection: () => selections.push('ended'),
     followSelectionPress: (point, lifted) => follows.push({ point, lifted }),

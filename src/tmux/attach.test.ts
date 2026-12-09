@@ -569,8 +569,6 @@ function fakeSurface(): PaneSurface & { written: Uint8Array[] } {
   return {
     written,
     write: (bytes) => written.push(bytes),
-    focus: () => {},
-    blur: () => {},
     showSelection: () => {},
     endSelection: () => {},
     followSelectionPress: () => {},

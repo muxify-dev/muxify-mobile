@@ -166,6 +166,49 @@ export function openIntent(feed: PaneConversation, late: boolean): 'up' | 'down'
 }
 
 /**
+ * The Surface that must stay mounted, out of sight, so that the system
+ * keyboard does not go down: the one that last took the keyboard (`holder`),
+ * while the target's Surface (`taker`) is on screen and has not said that it
+ * took it, and the holder is no longer on screen. Null when there is none.
+ * UIKit takes the keyboard down when its first responder leaves the window,
+ * also when a new first responder comes in the same pass, so the holder
+ * leaves only after the taker has taken first responder from it (ADR 0057).
+ */
+export function keyboardHandOver<Slot extends { readonly pane: { readonly id: string } }>(
+  holder: Slot | null,
+  taker: Slot | undefined,
+  onScreen: readonly Slot[],
+): Slot | null {
+  if (holder === null || taker === undefined || holder.pane.id === taker.pane.id) return null;
+  return onScreen.some((slot) => slot.pane.id === holder.pane.id) ? null : holder;
+}
+
+/**
+ * What one Pane's Surface does with the system keyboard, for the plan's
+ * target. The Surface applies it natively, and again each time it enters the
+ * window: so the new Surface of a split takes first responder in the native
+ * pass that mounts it, while keyboardHandOver keeps the old one in the
+ * window (ADR 0057).
+ *
+ * The target's Surface takes it. Another Pane's Surface keeps what it has: the
+ * target's Surface takes first responder from it, and a give that came first
+ * would take the keyboard down. With no target, or the docked Composer as
+ * the target, every Surface gives it up. When input is elsewhere, no Surface
+ * touches it.
+ */
+export function surfaceKeyboard(target: KeyboardTarget, paneId: string): 'take' | 'give' | 'keep' {
+  switch (target.kind) {
+    case 'pane':
+      return target.paneId === paneId ? 'take' : 'keep';
+    case 'none':
+    case 'composer':
+      return 'give';
+    case 'elsewhere':
+      return 'keep';
+  }
+}
+
+/**
  * What the user wants after the native Composer says that the user, not the
  * app, put the keyboard up (`focused`) or took it down: a tap on the field, the
  * hide key, a drag down. Null when something else has input (a sheet, the Edge

@@ -8,8 +8,10 @@
 # What this proves, against the sandbox's Session 0:
 #
 #   1  with the keyboard up on Pane A, Split → puts the keyboard on the new
-#      Pane: it stays up, the new Pane is the active one, and a key typed at
-#      once after the tap, before the new Pane is painted, reaches it
+#      Pane: it stays up, and the app's Log has no keyboard that went down
+#      on the way (ADR 0057: the new Surface takes it in the mount that
+#      removes the old one). The new Pane is the active one, and a key typed
+#      at once after the tap, before the new Pane is painted, reaches it
 #   2  with the keyboard down, a Pane swipe leaves it down
 #
 # Jest proves the rest. src/tmux/attach.test.ts ("while a Pane is being
@@ -35,6 +37,7 @@ set -uo pipefail
 . "$(dirname "$0")/wait.sh"
 
 APP=dev.muxify.app
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
 SESSION=0
 WINDOW="$SESSION:0"
 KEY=q
@@ -78,6 +81,22 @@ keyboard_down() { ! keyboard_up; }
 # that moment sees one that is about to go. The open is settled when the Key
 # Row shows and the keyboard is down.
 open_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
+# The keyboard lines of the app's Log from $1 (ms since the epoch) on that say
+# the software keyboard is gone: the drop that a split must not make.
+keyboard_drops() {
+  python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs" "$1" <<'PY'
+import json, pathlib, sys
+for file in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl")):
+    for line in file.read_text().splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("kind") == "entry" and record.get("tag") == "keyboard" and record.get("at", 0) >= int(sys.argv[2]) \
+                and "software none" in record.get("text", ""):
+            print(record["text"])
+PY
+}
 # The Pane holds the prompt and nothing else.
 bare_prompt() { [ "$(pane_text "$1" | grep -v '^$')" = '$' ]; }
 pane_has() { pane_text "$1" | grep -q "$2"; }
@@ -114,6 +133,7 @@ agent-device press 'label="Options"' >/dev/null 2>&1
 agent-device wait 'label="Split Pane"' 8000 >/dev/null 2>&1 || fail "no Split Pane in Options"
 agent-device press 'label="Split Pane"' >/dev/null 2>&1
 agent-device wait 'label="Split →"' 8000 >/dev/null 2>&1 || fail "no Split → in Split Pane"
+TAPPED_MS=$(python3 -c 'import time; print(int(time.time() * 1000))')
 agent-device press 'label="Split →"' >/dev/null 2>&1
 # At once, before the new Pane is painted. A key that finds the keyboard gone
 # is lost to the test, not to the app, so the wait is for the keyboard.
@@ -124,10 +144,10 @@ NEW=$(active_pane)
 # The first key reaches the new Pane only after the app has moved to it.
 wait_until 10 "the key in the new Pane" pane_has "$NEW" "$KEY" \
   || fail "the key typed before the paint did not reach the new Pane $NEW: $(pane_text "$NEW" | grep -v '^$' | tail -3)"
-# The keyboard drops and rises again when the new Pane's view comes. A key
-# pressed in that gap is lost to the test.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 keyboard_up || fail "the keyboard is not up on the new Pane after it painted"
+DROPS=$(keyboard_drops "$TAPPED_MS")
+[ -z "$DROPS" ] || fail "the keyboard went down on the way to the new Pane: $DROPS"
 echo "     the keyboard is up, $NEW is the active Pane and has the $KEY"
 
 echo "2/2  with the keyboard down, a Pane swipe leaves it down"
