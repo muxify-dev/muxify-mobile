@@ -118,9 +118,27 @@ RECORDS="$DOCUMENTS/muxify-records.json"
 SETTINGS="$DOCUMENTS/muxify-settings.json"
 GO_TO_CACHES=(muxify-go-to.json muxify-go-to-sections.json)
 
-# The app holds its records in memory and writes them back, so it must not run
-# while the files are swapped under it.
-stop_app() { timeout 30 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1; }
+# The app holds its records and settings in memory and writes them back, so it
+# must not run while the files are swapped under it. An app that still runs
+# after the files are put back writes the run's settings into the simulator's
+# own file, and every later run starts from them: in December a suite's font
+# size stayed so, and the selection suite failed for days. `simctl terminate`
+# can time out on a busy Mac and say nothing, so this asks launchd whether the
+# app still has a process, and fails when it has one after a second stop.
+app_pid() {
+  xcrun simctl spawn "${MUXIFY_E2E_DEVICE:-booted}" launchctl list 2>/dev/null \
+    | awk -v job="UIKitApplication:$APP[" 'index($3, job) == 1 && $1 != "-" { print $1 }'
+}
+app_stopped() { [ -z "$(app_pid)" ]; }
+stop_app() {
+  local _
+  for _ in 1 2; do
+    timeout 30 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+    wait_until 10 "the app to stop" app_stopped 2>/dev/null && return 0
+  done
+  echo "FAIL: the app still runs after two stops (pid $(app_pid)), so it can write the run's records and settings over the simulator's own" >&2
+  return 1
+}
 
 # iOS minimizes the software keyboard to a bar with no keys while it believes
 # a hardware keyboard is attached, and the simulator attaches and detaches its
@@ -152,7 +170,7 @@ cleanup() {
     xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_EVIDENCE/screen.png" >/dev/null 2>&1
     evidence_tree >"$MUXIFY_E2E_EVIDENCE/tree.txt" 2>&1
   fi
-  stop_app
+  stop_app || still_running=1
   socket=$(TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux display -p '#{socket_path}' 2>/dev/null)
   case "$socket" in
     "$ROOT"/*) TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux kill-server >/dev/null 2>&1 ;;
@@ -175,6 +193,8 @@ cleanup() {
   esac
   agent_device_server_stop
   rm -rf "$ROOT"
+  # The files are back, but an app that still runs can write over them.
+  [ -z "${still_running:-}" ] || exit $(( status ? status : 1 ))
 }
 trap cleanup EXIT
 
@@ -241,7 +261,7 @@ chmod +x "$ROOT/bin/stored-tabs"
 wait_until 5 "the sandbox sshd on port $PORT" nc -z 127.0.0.1 "$PORT" \
   || { echo "the sandbox sshd did not start"; cat "$ROOT/sshd.log"; exit 1; }
 
-stop_app
+stop_app || exit 1
 cp "$RECORDS" "$SETTINGS" "$ROOT/saved/" || exit 1
 # The saved Dev Host and the sandbox use the same Host id. Give the sandbox
 # empty Go to caches, then return both caches to their state before the run.
