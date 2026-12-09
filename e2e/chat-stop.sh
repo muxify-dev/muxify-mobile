@@ -28,6 +28,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
+. "$HERE/lib/open-settled.sh"
 . "$HERE/wait.sh"
 
 APP=dev.muxify.app
@@ -66,12 +67,16 @@ SHIP_AGENT_LINE="stty raw -echo; exec $MUXIFY_E2E_ROOT/claude >>$KEYS"
 seed_ship || fail "could not seed Ship"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+OPENED=$(now_ms)
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 show 'label="Host Dev Host"' 25000 || fail "no Dev Host"
 agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'label="Topic Ship"' || fail "no Topic Ship on the Host Screen"
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'id="chat-view"' 20000 || fail "Ship has no Chat View"
+# The Composer moves up and back with the keyboard of the open: a tap on Stop then lands where Stop was.
+wait_until 10 "the open to settle, the keyboard up and down again" open_settled "$OPENED" \
+  || fail "the open did not settle: the app's Log has no keyboard that came and went"
 
 STOP='role="button" label="Stop"'
 STOPPING='label="Stopping…"'
