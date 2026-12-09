@@ -1,18 +1,24 @@
 import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { threadActivityLine, threadLine, type ThreadRow } from '@/chat/chat-rows';
-import type { EntryThread } from '@/chat/conversation';
+import { subagentActivityLine, type ListedSubagent } from '@/chat/chat-rows';
+import type { Subagent } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
 
+/** How far each depth of the list moves right, in points. */
+const INDENT = 16;
+
 /**
- * The sub-agents that work, one row each: its name and title, and what it does now in a Tool group's
- * words. A tap on one hands its thread to `onOpen`, which opens its Thread Screen after the sheet closes.
+ * The sub-agents that work, as the Host's list says, one row each and a nested one under its parent: its name and
+ * title, and what it does now in a Tool group's words. A parent that does not run is dimmed. A tap on one hands it to
+ * `onOpen`, which opens its Thread Screen after the sheet closes.
  */
-export function SubAgentsSheet({ threads, visible, onOpen, onClose, onDismissed, palette }: {
-  threads: readonly ThreadRow[];
+export function SubAgentsSheet({ listed, count, visible, onOpen, onClose, onDismissed, palette }: {
+  listed: readonly ListedSubagent[];
+  /** How many of them run. */
+  count: number;
   visible: boolean;
-  onOpen: (thread: EntryThread) => void;
+  onOpen: (subagent: Subagent) => void;
   onClose: () => void;
   /** The sheet is gone from the screen: what a tap on a row waited for. */
   onDismissed: () => void;
@@ -23,29 +29,29 @@ export function SubAgentsSheet({ threads, visible, onOpen, onClose, onDismissed,
       <View style={[styles.sheet, { backgroundColor: palette.background }]} testID="sub-agents-sheet">
         <View style={styles.bar}>
           <Text style={[styles.title, { color: palette.foreground }]}>
-            {threads.length === 1 ? '1 sub-agent active' : `${threads.length} sub-agents active`}
+            {count === 1 ? '1 sub-agent active' : `${count} sub-agents active`}
           </Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" hitSlop={8}>
             <Text style={[styles.done, { color: palette.foreground }]}>Done</Text>
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.list}>
-          {threads.map((row) => {
-            const { name, title } = threadLine(row);
-            const live = threadActivityLine(row);
-            const now = live === null ? 'working' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
+          {listed.map(({ subagent, depth }) => {
+            const live = subagentActivityLine(subagent);
+            const now = !subagent.running ? '' : live === null ? 'working' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
+            const tint = subagent.running ? palette.foreground : palette.dim;
             return (
               <Pressable
-                key={row.key}
-                onPress={() => onOpen(row.thread)}
+                key={subagent.thread}
+                onPress={() => onOpen(subagent)}
                 accessibilityRole="button"
-                accessibilityLabel={[name, title, now].filter((part) => part !== '').join(', ')}
-                style={[styles.row, { borderColor: palette.grey + '55' }]}
+                accessibilityLabel={[subagent.name, subagent.title, now].filter((part) => part !== '').join(', ')}
+                style={[styles.row, { borderColor: palette.grey + '55', marginLeft: INDENT * depth }]}
                 testID="sub-agent-row">
                 <View style={styles.words}>
-                  <Text numberOfLines={1} style={[styles.name, { color: palette.foreground }]}>{name}</Text>
-                  {title === '' ? null : <Text numberOfLines={1} style={[styles.line, { color: palette.foreground }]}>{title}</Text>}
-                  <Text numberOfLines={2} style={[styles.line, { color: palette.dim }]}>{now}</Text>
+                  <Text numberOfLines={1} style={[styles.name, { color: tint }]}>{subagent.name}</Text>
+                  {subagent.title === '' ? null : <Text numberOfLines={1} style={[styles.line, { color: tint }]}>{subagent.title}</Text>}
+                  {now === '' ? null : <Text numberOfLines={2} style={[styles.line, { color: palette.dim }]}>{now}</Text>}
                 </View>
                 <SymbolView name="chevron.right" tintColor={palette.dim} size={11} style={styles.chevron} />
               </Pressable>

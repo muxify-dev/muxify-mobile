@@ -40,12 +40,22 @@ export interface EntryNotice {
   durationMs: number | null;
 }
 
-/** What a running sub-agent does now, as its Transcript grows. */
-export interface ThreadActivity {
+/**
+ * One sub-agent of a Pane's conversation, at any depth, as the Host says it stands (ADR 0131 of the desktop). The
+ * `subagents` item holds all of them, and the phone draws them as they are: it has no rule of its own.
+ */
+export interface Subagent {
+  /** The id of the sub-agent's conversation: `EntryThread.id`. */
   thread: string;
-  /** The tools the sub-agent has used so far. */
+  /** The sub-agent that started this one. Null for a sub-agent of the Pane's Agent. */
+  parent: string | null;
+  title: string;
+  /** The kind of sub-agent that its call asked for, else the Agent's name. */
+  name: string;
+  running: boolean;
+  /** The tool calls of its own Transcript that have their result. */
   tools: number;
-  /** The tool in use and its call's summary; null while the sub-agent is idle between tools. */
+  /** The call that runs now and its summary. Null while it thinks, and when it does not run. */
   now: { tool: string; summary: string } | null;
 }
 
@@ -171,7 +181,8 @@ export type ConversationItem =
   | { kind: 'entry'; entry: Entry }
   | { kind: 'marker'; marker: Marker }
   | { kind: 'turn'; turn: TurnSpan }
-  | { kind: 'thread_activity'; activity: ThreadActivity }
+  /** The whole list of the Pane's sub-agents: it replaces the one before. */
+  | { kind: 'subagents'; list: Subagent[] }
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
 
@@ -299,13 +310,17 @@ function parseTurn(value: unknown, at: string): TurnSpan | null {
   };
 }
 
-function parseActivity(value: unknown): ThreadActivity {
-  const activity = object(value, 'thread_activity');
-  const now = activity.now === undefined || activity.now === null ? null : object(activity.now, 'thread_activity.now');
+function parseSubagent(value: unknown, at: string): Subagent {
+  const subagent = object(value, at);
+  const now = subagent.now === undefined || subagent.now === null ? null : object(subagent.now, `${at}.now`);
   return {
-    thread: string(activity.thread, 'thread_activity.thread'),
-    tools: number(activity.tools, 'thread_activity.tools'),
-    now: now === null ? null : { tool: string(now.tool, 'thread_activity.now.tool'), summary: optionalString(now.summary, 'thread_activity.now.summary') ?? '' },
+    thread: string(subagent.thread, `${at}.thread`),
+    parent: optionalString(subagent.parent, `${at}.parent`),
+    title: string(subagent.title, `${at}.title`),
+    name: string(subagent.name, `${at}.name`),
+    running: bool(subagent.running, `${at}.running`),
+    tools: number(subagent.tools, `${at}.tools`),
+    now: now === null ? null : { tool: string(now.tool, `${at}.now.tool`), summary: optionalString(now.summary, `${at}.now.summary`) ?? '' },
   };
 }
 
@@ -396,7 +411,7 @@ export function parseConversationItem(json: unknown): ConversationItem | null {
     const turn = parseTurn(item.turn, 'turn');
     return turn && { kind: 'turn', turn };
   }
-  if ('thread_activity' in item) return { kind: 'thread_activity', activity: parseActivity(item.thread_activity) };
+  if ('subagents' in item) return { kind: 'subagents', list: array(item.subagents, 'subagents').map((each, i) => parseSubagent(each, `subagents[${i}]`)) };
   if ('approval' in item) return { kind: 'approval', approval: parseApproval(item.approval) };
   if ('approval_closed' in item) {
     const closed = object(item.approval_closed, 'approval_closed');

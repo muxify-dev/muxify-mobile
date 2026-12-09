@@ -9,8 +9,8 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
-import { chatRows, flattenGroups, groupToolRows, runningThreads, type ChatRow } from '@/chat/chat-rows';
-import type { ConversationEntries, Entry, EntryThread } from '@/chat/conversation';
+import { activeSubagentCount, chatRows, flattenGroups, groupToolRows, listedSubagents, type ChatRow } from '@/chat/chat-rows';
+import type { ConversationEntries, Entry, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
 import { chatAdapterNotice } from '@/chat/adapter-notice';
@@ -102,6 +102,8 @@ export interface ChatNotices {
   notices: ScreenNotice[];
   /** The rows of the conversation, before the Tool groups. */
   rows: ChatRow[];
+  /** The Host's list of the Pane's sub-agents that the rows read: null while the Host sent none. */
+  subagents: readonly Subagent[] | null;
   older: OlderEntries;
   /** The conversation has no row yet, and says that it loads. */
   loading: boolean;
@@ -113,8 +115,13 @@ export interface ChatNotices {
  * conversation that has not come is a Wait, and a page of older Entries that
  * failed is an Event, because the rows already held still work.
  */
-export function useChatNotices({ conversation: held, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
+export function useChatNotices({ conversation: held, subagents: paneSubagents, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
   conversation: ConversationState | null;
+  /**
+   * The Host's list of the Pane's sub-agents. A sub-agent's chat passes its Pane's, since the Host sends the list only
+   * on the Pane's feed. Left out, the conversation's own list.
+   */
+  subagents?: readonly Subagent[] | null;
   pending?: readonly PendingMessage[];
   /** Set while the Pane's Agent starts: the Chat View says so itself, so the conversation does not load yet. */
   start?: AgentStart | null;
@@ -125,8 +132,9 @@ export function useChatNotices({ conversation: held, pending = NO_PENDING, start
   onLeave: { label: string; onPress: () => void };
 }): ChatNotices {
   const conversation = held ?? emptyConversation;
-  const { entries, markers, agent, activity, turns, adapterFailure } = conversation;
-  const rows = useMemo(() => chatRows({ entries, markers, agent, activity, turns }, pending), [entries, markers, agent, activity, turns, pending]);
+  const { entries, markers, agent, turns, adapterFailure } = conversation;
+  const subagents = paneSubagents === undefined ? conversation.subagents : paneSubagents;
+  const rows = useMemo(() => chatRows({ entries, markers, agent, subagents, turns }, pending), [entries, markers, agent, subagents, turns, pending]);
   const older = useOlderEntries(conversation, read, onOlder);
   const olderFailure = useFailureEvent(older.error);
   const loading = start === null && rows.length === 0 && (held === null || conversation.count > 0);
@@ -137,7 +145,7 @@ export function useChatNotices({ conversation: held, pending = NO_PENDING, start
       key: 'chat-older', read: older, doing: 'Loading earlier messages', failure: 'event', at: olderFailure.at, onClose: olderFailure.close,
     }),
   );
-  return { notices, rows, older, loading };
+  return { notices, rows, subagents, older, loading };
 }
 
 /**
@@ -171,11 +179,12 @@ export function ChatView({
   const { rows: logical, older } = chat;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
   const rows = useMemo(() => groupToolRows(logical), [logical]);
-  // The sub-agents that work, over every Entry held, so the Status row counts also those whose row is scrolled away.
-  const subAgents = useMemo(() => runningThreads(logical), [logical]);
+  // The Host's list of the sub-agents at every depth: the Status row counts the running ones, and its sheet lists them.
+  const subAgents = activeSubagentCount(chat.subagents);
+  const subAgentRows = useMemo(() => listedSubagents(chat.subagents), [chat.subagents]);
   const [listing, setListing] = useState(false);
   // The last sub-agent ended: the sheet has nothing to list and must not come back with the next one.
-  if (listing && subAgents.length === 0) setListing(false);
+  if (listing && subAgents === 0) setListing(false);
   // A tap on a sub-agent closes the sheet first: the Thread Screen opens when the sheet is gone.
   const toOpen = useRef<EntryThread | null>(null);
   const openedFromSheet = useCallback(() => {
@@ -318,7 +327,7 @@ export function ChatView({
             {approvals === null ? null : conversation.approvals.map((approval) => (
               <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
             ))}
-            {statusSince === null || start !== null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents.length} onSubAgents={() => setListing(true)} palette={palette} />}
+            {statusSince === null || start !== null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents} onSubAgents={() => setListing(true)} palette={palette} />}
           </>
         }
         ListEmptyComponent={start !== null
@@ -353,9 +362,14 @@ export function ChatView({
       ) : null}
       <WholeEntrySheet whole={whole} palette={palette} />
       <SubAgentsSheet
-        threads={subAgents}
+        listed={subAgentRows}
+        count={subAgents}
         visible={listing}
-        onOpen={(thread) => { toOpen.current = thread; setListing(false); }}
+        onOpen={(subagent) => {
+          // A sub-agent at any depth is a thread of the Pane's Agent kind.
+          if (conversation.agent !== null) toOpen.current = { id: subagent.thread, kind: conversation.agent, title: subagent.title };
+          setListing(false);
+        }}
         onClose={() => setListing(false)}
         onDismissed={openedFromSheet}
         palette={palette}

@@ -1,4 +1,4 @@
-import { agentName, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type ThreadActivity, type TurnSpan } from './conversation';
+import { agentName, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type Subagent, type TurnSpan } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -10,12 +10,12 @@ export type ChatRow =
   | { kind: 'tool'; key: string; call: Entry | null; result: Entry | null; nested?: true }
   /**
    * One sub-agent that a tool call started: a call that started several has a row for each, which share its
-   * result. A tap opens the sub-agent's own chat. `notice` is the task notification that ended it, and
-   * `activity` what the Host last said it does (see `threadRunning`).
+   * result. A tap opens the sub-agent's own chat. `notice` is the last task notification of its thread, and
+   * `subagent` what the Host's list says of it: null when the list does not have it, or the Host sent none.
    */
   | {
     kind: 'thread'; key: string; call: Entry; thread: EntryThread; result: Entry | null; notice: EntryNotice | null;
-    activity: ThreadActivity | null;
+    subagent: Subagent | null;
   }
   | { kind: 'marker'; key: string; marker: MarkerKind }
   | { kind: 'turn'; key: string; span: EndedTurnSpan }
@@ -41,10 +41,11 @@ const META_MARKER = { compact_summary: 'compacted', interrupt: 'aborted' } as co
  * are one row at the call's place. A Marker sits before the Entry it names. A
  * user Entry with a `meta` is part of its Marker line and no bubble: it draws
  * as the Marker, and a Marker of the same kind just before it is that line.
- * The Pending Messages come last, after the Entries.
+ * The Pending Messages come last, after the Entries. `subagents` is the
+ * Host's list of the Pane's sub-agents, which a sub-agent's chat reads too.
  */
 export function chatRows(
-  conversation: Pick<ConversationState, 'entries' | 'markers'> & Partial<Pick<ConversationState, 'agent' | 'activity' | 'turns'>>,
+  conversation: Pick<ConversationState, 'entries' | 'markers'> & Partial<Pick<ConversationState, 'agent' | 'subagents' | 'turns'>>,
   pending: readonly PendingMessage[] = [],
 ): ChatRow[] {
   const rows: ChatRow[] = [];
@@ -55,6 +56,7 @@ export function chatRows(
     if (conversation.turns?.[entry.turn]?.ended != null) lastEntryOfTurn.set(entry.turn, entry.index);
   }
   const calls = new Set(conversation.entries.flatMap((entry) => (entry.role === 'tool_call' && entry.call !== null ? [entry.call] : [])));
+  const subagentOf = new Map((conversation.subagents ?? []).map((subagent) => [subagent.thread, subagent]));
   // A task notice names its thread by id: the thread's row says how its task ended.
   const noticeOf = new Map<string, EntryNotice>();
   for (const entry of conversation.entries) {
@@ -80,7 +82,7 @@ export function chatRows(
         if (entry.threads.length === 0) rows.push({ kind: 'tool', key: `entry ${entry.index}`, call: entry, result });
         entry.threads.forEach((thread, at) => rows.push({
           kind: 'thread', key: at === 0 ? `entry ${entry.index}` : `entry ${entry.index} thread ${at}`, call: entry, thread, result,
-          notice: noticeOf.get(thread.id) ?? null, activity: conversation.activity?.[thread.id] ?? null,
+          notice: noticeOf.get(thread.id) ?? null, subagent: subagentOf.get(thread.id) ?? null,
         }));
         break;
       }
@@ -188,30 +190,50 @@ export function toolGroupLine(members: readonly ToolRow[]): ToolGroupLine {
   return { title: used, detail: [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(' · ') };
 }
 
-/** What a background launch's at-once result starts with: the call has a result, and the agent still runs. */
-const BACKGROUND_LAUNCH = 'Async agent launched';
+/** Whether the Host's list says that the sub-agent of a thread row runs. A thread that the list does not have does not run. */
+export function threadRunning(row: ThreadRow): boolean {
+  return row.subagent?.running ?? false;
+}
+
+/** How many sub-agents run, at every depth, by the Host's list. None with no list. */
+export function activeSubagentCount(list: readonly Subagent[] | null): number {
+  return list?.filter((subagent) => subagent.running).length ?? 0;
+}
+
+/** One row of the Status row's list: a running sub-agent, or a parent that does not run with a running one under it. */
+export interface ListedSubagent {
+  subagent: Subagent;
+  /** 0 for a sub-agent of the Pane's Agent, 1 for one that it started, and so on. */
+  depth: number;
+}
 
 /**
- * Whether the sub-agent of a thread row still works. It runs until its call has a result that is not
- * a background launch, or until a task notice with its id arrives: a background launch has its result
- * at once, and only the notice says when the task really ends.
+ * The running sub-agents, each one under its parent, depth first in the order of the list. A parent that does not
+ * run is listed when a running one is under it, so a nested one is never out of its place. A parent that the list
+ * does not have puts its sub-agent at the top.
  */
-export function threadRunning(row: ThreadRow): boolean {
-  if (row.notice !== null) return false;
-  return row.result === null || row.result.text.trimStart().startsWith(BACKGROUND_LAUNCH);
+export function listedSubagents(list: readonly Subagent[] | null): ListedSubagent[] {
+  if (list === null) return [];
+  const known = new Set(list.map((subagent) => subagent.thread));
+  const children = new Map<string | null, Subagent[]>();
+  for (const subagent of list) {
+    const parent = subagent.parent !== null && known.has(subagent.parent) ? subagent.parent : null;
+    children.set(parent, [...(children.get(parent) ?? []), subagent]);
+  }
+  const runs = (subagent: Subagent): boolean => subagent.running || (children.get(subagent.thread) ?? []).some(runs);
+  const rows = (parent: string | null, depth: number): ListedSubagent[] =>
+    (children.get(parent) ?? []).filter(runs).flatMap((subagent) => [{ subagent, depth }, ...rows(subagent.thread, depth + 1)]);
+  return rows(null, 0);
 }
 
-/** The thread rows whose sub-agent still works, oldest first. The Status row's count and its list both come from here. */
-export function runningThreads(rows: readonly ChatRow[]): ThreadRow[] {
-  return rows.flatMap((row) => (row.kind === 'thread' && threadRunning(row) ? [row] : []));
-}
-
-/** What a running sub-agent does, in a Tool group's words: "Used 12 tools, now using Bash" and the call's summary. Null with no activity reported. */
-export function threadActivityLine(row: ThreadRow): ToolGroupLine | null {
-  const { activity } = row;
-  if (activity === null || !threadRunning(row)) return null;
-  const used = usedTools(activity.tools);
-  return activity.now === null ? { title: used, detail: '' } : { title: `${used}, now using ${activity.now.tool}`, detail: activity.now.summary };
+/**
+ * What a running sub-agent does, in a Tool group's words: "Used 12 tools, now using Bash" and the call's summary.
+ * Null when it does not run, or has used no tool and runs none: then it is only "working".
+ */
+export function subagentActivityLine(subagent: Subagent | null): ToolGroupLine | null {
+  if (subagent === null || !subagent.running || (subagent.tools === 0 && subagent.now === null)) return null;
+  const used = usedTools(subagent.tools);
+  return subagent.now === null ? { title: used, detail: '' } : { title: `${used}, now using ${subagent.now.tool}`, detail: subagent.now.summary };
 }
 
 /** The notice row's trailing words: "33 tools · 9 min", whatever the usage says. */
@@ -277,11 +299,15 @@ export function threadLine({ call, thread, result }: Pick<ThreadRow, 'call' | 't
   return { name, title, toolUses: uses === undefined ? null : Number(uses) };
 }
 
-/** What ends a thread row's line: the usage its task notice gave, "working" while it runs and says nothing more, the tool count of its result, or nothing. */
+/**
+ * What ends a thread row's line: "working" while it runs and has no activity line, nothing more while it runs, else
+ * the usage its last task notice gave, the tool count of its result, or nothing. A sub-agent that woke after its
+ * notice runs again, so the list's word comes before the notice's.
+ */
 export function threadTrail(row: ThreadRow): string {
+  if (threadRunning(row)) return subagentActivityLine(row.subagent) === null ? 'working' : '';
   const usage = row.notice === null ? '' : noticeUsage(row.notice);
   if (usage !== '') return usage;
-  if (threadRunning(row)) return row.activity === null ? 'working' : '';
   const { toolUses } = threadLine(row);
   return toolUses !== null ? toolUsesText(toolUses) : '';
 }

@@ -1563,23 +1563,26 @@ _Avoid_: system message, XML bubble
 The Chat View's one line for a finished background task: a mark for its status,
 its summary, and "33 tools · 9 min" when the usage is known. A tap opens the
 task's result. Its `task_id` is the id of the thread whose task ended: that
-thread's row stops running and shows the usage.
+thread's row shows the usage when the Host's list says that it does not run.
 _Avoid_: notification (that is the Host's word for the record)
 
-**Sub-agent activity**:
-What the Host says a running sub-agent does: a `thread_activity` item of the
-Conversation Feed with the thread id, the tools used so far and, when one runs,
-the tool in use with its call's summary. The latest item for a thread wins. A
-thread row that runs says it as a Tool group does: "Used 12 tools, now using
-Bash · make test".
+**Sub-agent list**:
+The Host's list of every sub-agent of a Pane's conversation, at every depth: for
+each, its thread id, its parent sub-agent (none for a sub-agent of the Pane's
+Agent), its title, its name, whether it runs, the tools it used and, when one
+runs, the tool in use with its call's summary. The Conversation Feed of the Pane
+sends the whole list as a `subagents` item each time it changes, and the last
+one wins. Only the Host decides which sub-agents run. A thread row that runs
+says what it does as a Tool group does: "Used 12 tools, now using Bash · make
+test".
+_Avoid_: thread activity
 
 **Active sub-agent**:
-A thread row whose sub-agent still works: its call has no result, or its result
-is a background launch ("Async agent launched…") that no Notice has ended. One pure function over the rows decides it, for every
-Entry held, also those scrolled away. The Status row counts them ("working · 2
-min · 3 sub-agents active", nothing at 0) and, with any, is a button that opens a
-sheet of them: name, title and what each does now. A tap on one opens its Thread
-Screen.
+A sub-agent that the Sub-agent list says runs. The Status row counts them at
+every depth ("working · 2 min · 3 sub-agents active", nothing at 0, nothing with
+no list) and, with any, is a button that opens a sheet of them, each one under its
+parent: name, title and what each does now. A parent that does not run shows,
+dimmed, over a running one. A tap on one opens its Thread Screen.
 _Avoid_: running agent, child
 
 **Tool group**:

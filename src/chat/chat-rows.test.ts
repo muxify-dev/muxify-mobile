@@ -1,7 +1,8 @@
-import type { EndedTurnSpan, Entry, MarkerKind } from './conversation';
+import type { EndedTurnSpan, Entry, MarkerKind, Subagent } from './conversation';
 import {
   chatRows, flattenGroups, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
-  runningThreads, threadActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
+  activeSubagentCount, listedSubagents, subagentActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
+  type ThreadRow,
 } from './chat-rows';
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
@@ -295,66 +296,57 @@ describe('the Tool group', () => {
   });
 });
 
-describe('the sub-agents that work', () => {
+describe('the sub-agents that work, as the Host lists them', () => {
   const thread = (id: string) => ({ id, kind: 'claude', title: `task ${id}` });
   const call = (index: number, id: string) => entry(index, {
     role: 'tool_call', tool: 'Agent', call: `call-${id}`, text: '{"subagent_type":"Explore"}', threads: [thread(id)],
   });
-  const result = (index: number, id: string, text: string) => entry(index, { role: 'tool_result', call: `call-${id}`, text });
-  const launched = (index: number, id: string) => result(index, id, 'Async agent launched successfully.\nagentId: ' + id);
+  const launched = (index: number, id: string) => entry(index, { role: 'tool_result', call: `call-${id}`, text: 'Async agent launched successfully.\nagentId: ' + id });
   const notice = (index: number, taskId: string | null) => entry(index, {
     role: 'notice', text: 'done', notice: { status: 'completed', summary: 'Agent done', taskId, toolUses: 33, durationMs: 555_586 },
   });
-  const activity = (id: string, tools: number, now: { tool: string; summary: string } | null = null) => ({ [id]: { thread: id, tools, now } });
-  const running = (entries: Entry[], active = {}) => runningThreads(chatRows({ entries, markers: [], activity: active })).map((row) => row.thread.id);
+  const sub = (id: string, over: Partial<Subagent> = {}): Subagent => ({
+    thread: id, parent: null, title: `task ${id}`, name: 'Explore', running: true, tools: 0, now: null, ...over,
+  });
+  const threadRow = (entries: Entry[], subagents: Subagent[] | null) =>
+    chatRows({ entries, markers: [], subagents }).find((row) => row.kind === 'thread') as ThreadRow;
+  const listed = (list: Subagent[] | null) => listedSubagents(list).map(({ subagent, depth }) => `${depth} ${subagent.thread}`);
 
-  it('counts a thread whose call has no result', () => {
-    expect(running([call(0, 'a')])).toEqual(['a']);
+  it('counts the running sub-agents at every depth, and none with no list', () => {
+    expect(activeSubagentCount([sub('a'), sub('b', { parent: 'a' }), sub('c', { running: false }), sub('d', { parent: 'b' })])).toBe(3);
+    expect(activeSubagentCount(null)).toBe(0);
+    expect(activeSubagentCount([])).toBe(0);
   });
 
-  it('stops counting a thread once its call has an ordinary result', () => {
-    expect(running([call(0, 'a'), call(1, 'b'), result(2, 'a', 'Found 3 callers.')])).toEqual(['b']);
+  it('lists each running one under its parent, depth first, and a parent that does not run only for a running one under it', () => {
+    expect(listed([
+      sub('a', { running: false }), sub('b'), sub('a1', { parent: 'a' }), sub('a1x', { parent: 'a1' }),
+      sub('c', { running: false }), sub('c1', { parent: 'c', running: false }), sub('b1', { parent: 'b', running: false }),
+    ])).toEqual(['0 a', '1 a1', '2 a1x', '0 b']);
+    // A parent that the list does not have puts its sub-agent at the top.
+    expect(listed([sub('x', { parent: 'gone' })])).toEqual(['0 x']);
+    expect(listed(null)).toEqual([]);
   });
 
-  it('keeps a background launch running until its task notice names the thread', () => {
-    const entries = [call(0, 'a'), launched(1, 'a'), call(2, 'b'), launched(3, 'b')];
-    const active = { ...activity('a', 3), ...activity('b', 1) };
-    expect(running(entries, active)).toEqual(['a', 'b']);
-    expect(running([...entries, entry(4), notice(5, 'a')], active)).toEqual(['b']);
+  it("takes a thread row's running from the list, also after its notice, and not from the Entries", () => {
+    expect(threadTrail(threadRow([call(0, 'a'), launched(1, 'a'), notice(2, 'a')], [sub('a')]))).toBe('working');
+    expect(threadTrail(threadRow([call(0, 'a')], [sub('a', { running: false })]))).toBe('');
+    // A thread that the list does not have, or no list at all, does not run.
+    expect(threadTrail(threadRow([call(0, 'a')], [sub('b')]))).toBe('');
+    expect(threadTrail(threadRow([call(0, 'a'), launched(1, 'a')], null))).toBe('');
   });
 
-  it('counts every thread of the conversation, whatever rows the list mounts', () => {
-    const entries = Array.from({ length: 5 }, (_, i) => [call(i * 2, `t${i}`), launched(i * 2 + 1, `t${i}`)]).flat();
-    const active = Object.assign({}, ...entries.flatMap((e) => e.threads.map((thread) => activity(thread.id, 1))));
-    expect(running(entries, active)).toHaveLength(5);
-  });
-
-  it('keeps a background launch running with no activity reported, until a notice names it', () => {
-    expect(running([call(0, 'a'), launched(1, 'a')])).toEqual(['a']);
-    // A notice with no task_id names no thread.
-    expect(running([call(0, 'a'), launched(1, 'a'), notice(2, null)])).toEqual(['a']);
-    expect(running([call(0, 'a'), launched(1, 'a'), notice(2, 'a')])).toEqual([]);
-  });
-
-  it('says what a running thread does in the words of a Tool group', () => {
-    const rows = chatRows({
-      entries: [call(0, 'a'), launched(1, 'a')], markers: [], activity: activity('a', 12, { tool: 'Bash', summary: 'make test' }),
-    });
-    const [row] = runningThreads(rows);
-    expect(threadActivityLine(row)).toEqual({ title: 'Used 12 tools, now using Bash', detail: 'make test' });
+  it('says what a running sub-agent does in the words of a Tool group', () => {
+    const row = threadRow([call(0, 'a'), launched(1, 'a')], [sub('a', { tools: 12, now: { tool: 'Bash', summary: 'make test' } })]);
+    expect(subagentActivityLine(row.subagent)).toEqual({ title: 'Used 12 tools, now using Bash', detail: 'make test' });
     expect(threadTrail(row)).toBe('');
-    const idle = chatRows({ entries: [call(0, 'a'), launched(1, 'a')], markers: [], activity: activity('a', 1) });
-    expect(threadActivityLine(runningThreads(idle)[0])).toEqual({ title: 'Used 1 tool', detail: '' });
+    expect(subagentActivityLine(sub('a', { tools: 1 }))).toEqual({ title: 'Used 1 tool', detail: '' });
+    expect(subagentActivityLine(sub('a'))).toBeNull();
+    expect(subagentActivityLine(sub('a', { running: false, tools: 5 }))).toBeNull();
   });
 
-  it('ends a thread row with the usage of its notice, and "working" with no activity', () => {
-    const done = chatRows({ entries: [call(0, 'a'), launched(1, 'a'), notice(2, 'a')], markers: [], activity: activity('a', 33) });
-    expect(done[0]).toMatchObject({ kind: 'thread' });
-    expect(threadTrail(done[0] as never)).toBe('33 tools · 9 min');
-    const bare = chatRows({ entries: [call(0, 'a')], markers: [] });
-    expect(threadTrail(bare[0] as never)).toBe('working');
-    const quiet = chatRows({ entries: [call(0, 'a'), launched(1, 'a')], markers: [] });
-    expect(threadTrail(quiet[0] as never)).toBe('working');
+  it('ends the row of a sub-agent that stopped with the usage of its notice', () => {
+    expect(threadTrail(threadRow([call(0, 'a'), launched(1, 'a'), notice(2, 'a')], [sub('a', { running: false, tools: 33 })]))).toBe('33 tools · 9 min');
   });
 
   it('adds the count to the Status line', () => {
@@ -371,8 +363,9 @@ describe('a call that started several sub-agents', () => {
   const result = entry(11, { role: 'tool_result', call: 'toolu_1', text: 'started 2' });
 
   it('draws a thread row for each, in order, which share its result and open each its own Thread', () => {
-    const rows = chatRows({ entries: [call, result], markers: [], activity: { 'log-reader': { thread: 'log-reader', tools: 2, now: null } } });
-    expect(rows.map((row) => (row.kind === 'thread' ? [row.key, row.thread.id, row.result?.index, row.activity?.tools ?? null] : row.kind)))
+    const log = { thread: 'log-reader', parent: null, title: 'log-reader', name: 'membr', running: true, tools: 2, now: null };
+    const rows = chatRows({ entries: [call, result], markers: [], subagents: [log] });
+    expect(rows.map((row) => (row.kind === 'thread' ? [row.key, row.thread.id, row.result?.index, row.subagent?.tools ?? null] : row.kind)))
       .toEqual([['entry 10', 'store-reader', 11, null], ['entry 10 thread 1', 'log-reader', 11, 2]]);
   });
 

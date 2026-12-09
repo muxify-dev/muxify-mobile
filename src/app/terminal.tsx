@@ -1407,9 +1407,10 @@ export default function TerminalScreen() {
     if (hostId === undefined || parentConversation === null) return;
     say(`opens a sub-agent's chat (${thread.kind})`);
     router.push(threadRoute({
-      hostId, thread, parent: parentConversation, title: headerTitle, window: attach?.state().topology.activeWindow?.id ?? null,
+      hostId, thread, parent: parentConversation, pane: activePaneId || null, title: headerTitle,
+      window: attach?.state().topology.activeWindow?.id ?? null,
     }));
-  }, [hostId, parentConversation, router, headerTitle, attach]);
+  }, [hostId, parentConversation, activePaneId, router, headerTitle, attach]);
   /** A tap on a link in the Chat View: a web link is a Phone Tab, any other is iOS's (ADR 0061). */
   const openChatLink = useCallback((url: string) => {
     const open = linkOpen(url, 'chat');

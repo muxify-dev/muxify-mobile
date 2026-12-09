@@ -2,7 +2,7 @@ import React, { useEffect, useState, type ComponentProps } from 'react';
 import { FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
-import type { ConversationEntries, Entry } from '@/chat/conversation';
+import type { ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
@@ -568,9 +568,9 @@ describe('the Chat View reads from the Host', () => {
     const two = { id: 'log-reader', kind: 'membr', title: 'log-reader' };
     await mountScreen(conversation([entry(0, { role: 'tool_call', tool: 'spawn', call: 't1', text: '{}', threads: [one, two] })], { agent: 'membr' }));
     // The list is inverted: the row at the bottom of the screen comes first.
-    expect(byTestID('chat-thread-row').map((row) => row.props.accessibilityLabel)).toEqual(['spawn · log-reader, working', 'spawn · store-reader, working']);
-    await press('spawn · log-reader, working');
-    await press('spawn · store-reader, working');
+    expect(byTestID('chat-thread-row').map((row) => row.props.accessibilityLabel)).toEqual(['spawn · log-reader', 'spawn · store-reader']);
+    await press('spawn · log-reader');
+    await press('spawn · store-reader');
     expect(opened).toEqual([two, one]);
   });
 
@@ -590,13 +590,18 @@ describe('the Chat View reads from the Host', () => {
   });
 });
 
-describe('the sub-agents that work', () => {
+describe('the sub-agents that work, as the Host lists them', () => {
   const thread = (id: string) => ({ id, kind: 'claude', title: `Task ${id}` });
   const launch = (index: number, id: string) => [
     entry(index, { role: 'tool_call', tool: 'Agent', call: `c-${id}`, text: '{"subagent_type":"Explore"}', threads: [thread(id)] }),
     entry(index + 1, { role: 'tool_result', call: `c-${id}`, text: 'Async agent launched successfully.' }),
   ];
-  const active = (id: string, tools: number, now: { tool: string; summary: string } | null) => ({ thread: id, tools, now });
+  const notice = (index: number, id: string) => entry(index, {
+    role: 'notice', text: 'r', notice: { status: 'completed', summary: 'Agent done', taskId: id, toolUses: 33, durationMs: 555_586 },
+  });
+  const sub = (id: string, over: Partial<Subagent> = {}): Subagent => ({
+    thread: id, parent: null, title: `Task ${id}`, name: 'Explore', running: true, tools: 0, now: null, ...over,
+  });
   let opened: unknown[];
   const tap = (id: string, nth = 0) => act(async () => {
     renderer.root.findAll((node) => node.props.testID === id && typeof node.props.onPress === 'function')[nth]!.props.onPress();
@@ -613,20 +618,18 @@ describe('the sub-agents that work', () => {
     });
     await frames(12);
   };
-  const state = (finished: boolean) => conversation([
-    ...launch(0, 'a'), ...launch(2, 'b'), ...launch(4, 'c'),
-    ...(finished ? [entry(6, { role: 'notice', text: 'r', notice: { status: 'completed', summary: 'Agent done', taskId: 'c', toolUses: 33, durationMs: 555_586 } })] : []),
-  ], {
-    activity: {
-      a: active('a', 12, { tool: 'Bash', summary: 'make test' }), b: active('b', 3, null), c: active('c', 30, null),
-    },
+  const statusLabel = () => byTestID('chat-status')[0]!.props.accessibilityLabel as string;
+  const three = conversation([...launch(0, 'a'), ...launch(2, 'b'), ...launch(4, 'c')], {
+    subagents: [
+      sub('a', { tools: 12, now: { tool: 'Bash', summary: 'make test' } }), sub('b', { tools: 3 }), sub('c', { tools: 30 }),
+    ],
   });
 
   it('says the count in the Status row, which opens the list, and the row of a thread says what it does', async () => {
-    await mountWith(state(false));
+    await mountWith(three);
     const status = byTestID('chat-status')[0]!;
     expect(status.props.accessibilityRole).toBe('button');
-    expect(status.props.accessibilityLabel).toMatch(/working · .* · 3 sub-agents active$/);
+    expect(statusLabel()).toMatch(/working · .* · 3 sub-agents active$/);
     expect(texts()).toContain('Used 12 tools, now using Bash · make test');
     expect(byTestID('sub-agents-sheet')).toHaveLength(0);
 
@@ -636,7 +639,7 @@ describe('the sub-agents that work', () => {
   });
 
   it('opens the sub-agent that is tapped, once the sheet is gone', async () => {
-    await mountWith(state(false));
+    await mountWith(three);
     await tap('chat-status');
     await tap('sub-agent-row', 1);
     expect(byTestID('sub-agents-sheet')).toHaveLength(0);
@@ -644,17 +647,42 @@ describe('the sub-agents that work', () => {
     expect(opened).toEqual([thread('b')]);
   });
 
-  it('counts one less when a task notice ends a sub-agent, and shows the usage on its row', async () => {
-    await mountWith(state(true));
-    expect(byTestID('chat-status')[0]!.props.accessibilityLabel).toMatch(/2 sub-agents active$/);
+  it('counts a nested running sub-agent, and lists it under its parent, which is dimmed when it does not run', async () => {
+    await mountWith(conversation([...launch(0, 'a'), notice(2, 'a')], {
+      subagents: [sub('a', { running: false }), sub('n', { parent: 'a', title: 'Read the parser tests', name: 'general-purpose' })],
+    }));
+    expect(statusLabel()).toMatch(/· 1 sub-agent active$/);
+    await tap('chat-status');
+    expect(byTestID('sub-agent-row').map((row) => row.props.accessibilityLabel))
+      .toEqual(['Explore, Task a', 'general-purpose, Read the parser tests, working']);
+    const [parent, nested] = byTestID('sub-agent-row');
+    expect(parent!.props.style).toContainEqual(expect.objectContaining({ marginLeft: 0 }));
+    expect(nested!.props.style).toContainEqual(expect.objectContaining({ marginLeft: 16 }));
+    // A nested sub-agent opens as a thread of the Pane's Agent kind.
+    await tap('sub-agent-row', 1);
+    await act(async () => renderer.root.findByProps({ presentationStyle: 'pageSheet', animationType: 'slide' }).props.onDismiss?.());
+    expect(opened).toEqual([{ id: 'n', kind: 'claude', title: 'Read the parser tests' }]);
+  });
+
+  it('counts a sub-agent that woke after its notice, and its row says it works', async () => {
+    await mountWith(conversation([...launch(0, 'a'), notice(2, 'a')], { subagents: [sub('a', { tools: 34, now: { tool: 'Read', summary: 'a.ts' } })] }));
+    expect(statusLabel()).toMatch(/· 1 sub-agent active$/);
+    // The notice's usage stays on the notice's own row, and the thread row says what the sub-agent does now.
+    expect(byTestID('chat-thread-row')[0]!.props.accessibilityLabel).toBe('Agent · Explore, Task a, Used 34 tools, now using Read · a.ts');
+  });
+
+  it('counts one less when the list says a sub-agent stopped, and shows the usage of its notice on its row', async () => {
+    await mountWith({ ...three, entries: [...three.entries, notice(6, 'c')], subagents: [three.subagents![0]!, three.subagents![1]!, sub('c', { running: false })] });
+    expect(statusLabel()).toMatch(/2 sub-agents active$/);
     expect(texts()).toContain('33 tools · 9 min');
   });
 
-  it('is plain text with nothing to list', async () => {
-    await mountWith(conversation([entry(0)]));
+  it('shows no count and no running row with no list from the Host, whatever the Entries say', async () => {
+    await mountWith(conversation([entry(0, { role: 'tool_call', tool: 'Agent', call: 'c-a', text: '{"subagent_type":"Explore"}', threads: [thread('a')] })]));
     const status = byTestID('chat-status')[0]!;
     expect(status.props.accessibilityRole).toBeUndefined();
     expect(texts().join(' ')).not.toContain('sub-agent');
+    expect(texts()).not.toContain('working');
   });
 });
 
