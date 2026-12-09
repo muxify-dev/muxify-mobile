@@ -12,9 +12,12 @@ describe('the pinned conversation frames', () => {
     );
     const items = frames.filter((frame) => frame.kind === 'item' && subscriptions.has(frame.id));
     expect(items.length).toBeGreaterThan(8);
-    const parsed = items.map((frame) => parseConversationItem(frame.item));
+    // The phone declares `subagents`, so the Host never sends it the `thread_activity` of older clients: it is unknown here.
+    const known = items.filter((frame) => !('thread_activity' in frame.item));
+    expect(items.map((frame) => parseConversationItem(frame.item)).filter((item) => item === null)).toHaveLength(items.length - known.length);
+    const parsed = known.map((frame) => parseConversationItem(frame.item));
     expect(parsed).not.toContain(null);
-    expect(parsed.map((item) => item!.kind)).toEqual(items.map((frame) => Object.keys(frame.item)[0]));
+    expect(parsed.map((item) => item!.kind)).toEqual(known.map((frame) => Object.keys(frame.item)[0]));
   });
 
   it('reads a head with explicit nulls, a clipped Entry, a sub-agent thread and a Marker', () => {
@@ -46,18 +49,11 @@ describe('the pinned conversation frames', () => {
     });
   });
 
-  it('reads a thread_activity with and without what it does now, and the task_id of a notice', () => {
-    const items = frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
-    const activity = items.filter((item) => item.kind === 'thread_activity');
-    expect(activity.map((item) => item.activity)).toEqual([
-      { thread: 'a1b2c3', tools: 12, now: { tool: 'Bash', summary: 'make test' } },
-      { thread: 'a1b2c3', tools: 13, now: null },
-    ]);
+  it('reads the task_id of a notice', () => {
     const notice = { notice: { summary: 'Agent done', task_id: 'a1b2c3', tool_uses: 1 } };
     expect(parseEntry({ index: 0, role: 'notice', text: '', turn: 1, ...notice })?.notice)
       .toEqual({ status: null, summary: 'Agent done', taskId: 'a1b2c3', toolUses: 1, durationMs: null });
     expect(parseEntry({ index: 0, role: 'notice', text: '', turn: 1, notice: { summary: 's', extra: 1 } })?.notice?.taskId).toBeNull();
-    expect(() => parseConversationItem({ thread_activity: { thread: 'a', tools: 'x' } })).toThrow('thread_activity.tools');
   });
 
   it('reads the entries of a conversation_entries answer', () => {
@@ -65,6 +61,29 @@ describe('the pinned conversation frames', () => {
     const { entries, turns } = parseConversationEntries(end.end.ok);
     expect(entries.map((entry) => entry.index)).toEqual([0, 1]);
     expect(turns).toEqual([]);
+  });
+});
+
+describe('the pinned subagents frames', () => {
+  const frames = protocolFrames('16-subagents');
+
+  it('reads each whole list, a nested sub-agent with its parent, and what a running one does now', () => {
+    const items = frames.filter((frame) => frame.kind === 'item' && 'subagents' in frame.item).map((frame) => parseConversationItem(frame.item));
+    expect(items).toEqual([
+      {
+        kind: 'subagents', list: [
+          { thread: 'a7c3e9d2b14f', parent: null, title: 'Find callers of Parse', name: 'Explore', running: true, tools: 4, now: { tool: 'Bash', summary: 'rg -n Parse' } },
+          { thread: 'b19e04c2d77a', parent: 'a7c3e9d2b14f', title: 'Read the parser tests', name: 'general-purpose', running: true, tools: 1, now: null },
+        ],
+      },
+      {
+        kind: 'subagents', list: [
+          { thread: 'a7c3e9d2b14f', parent: null, title: 'Find callers of Parse', name: 'Explore', running: true, tools: 6, now: null },
+          { thread: 'b19e04c2d77a', parent: 'a7c3e9d2b14f', title: 'Read the parser tests', name: 'general-purpose', running: false, tools: 3, now: null },
+        ],
+      },
+    ]);
+    expect(() => parseConversationItem({ subagents: [{ thread: 'a', title: '', name: 'x', running: 'yes', tools: 0 }] })).toThrow('subagents[0].running');
   });
 });
 
@@ -201,7 +220,7 @@ describe('the pinned Approval frames', () => {
 });
 
 describe('an Agent with its own Chat Adapter', () => {
-  const items = () => frames.filter((frame) => frame.kind === 'item').map((frame) => parseConversationItem(frame.item)!);
+  const items = () => frames.filter((frame) => frame.kind === 'item').flatMap((frame) => parseConversationItem(frame.item) ?? []);
 
   it('reads the pinned head of a named Agent: its verbs, and the failure of its Adapter that waits for a restart', () => {
     expect(items().find((item) => item.kind === 'head' && item.head.id === 'm-1')).toEqual({

@@ -23,11 +23,13 @@ describe('the conversation store', () => {
     expect(resumed.count).toBe(842);
   });
 
-  it('keeps the latest activity of each thread, and drops it with a new conversation', () => {
-    const activity = (thread: string, tools: number) => ({ kind: 'thread_activity' as const, activity: { thread, tools, now: null } });
-    const held = play([head(), activity('a', 1), activity('b', 4), activity('a', 2)]);
-    expect(held.activity).toEqual({ a: { thread: 'a', tools: 2, now: null }, b: { thread: 'b', tools: 4, now: null } });
-    expect(play([head({ id: 'c2' })], held).activity).toEqual({});
+  it('keeps the latest list of sub-agents, through a head of the same conversation, and drops it with a new conversation', () => {
+    const sub = (thread: string, running: boolean) => ({ thread, parent: null, title: thread, name: 'Explore', running, tools: 0, now: null });
+    expect(play([head()]).subagents).toBeNull();
+    const held = play([head(), { kind: 'subagents', list: [sub('a', true), sub('b', true)] }, { kind: 'subagents', list: [sub('a', false)] }]);
+    expect(held.subagents).toEqual([sub('a', false)]);
+    expect(play([head({ status: 'done' })], held).subagents).toEqual([sub('a', false)]);
+    expect(play([head({ id: 'c2' })], held).subagents).toBeNull();
   });
 
   it('has no cursor before an Entry', () => {

@@ -1,4 +1,4 @@
-import type { AdapterFailure, AgentStatus, Approval, ConversationEntries, ConversationItem, Entry, Head, HeadVerb, Marker, ThreadActivity, TurnSpan } from './conversation';
+import type { AdapterFailure, AgentStatus, Approval, ConversationEntries, ConversationItem, Entry, Head, HeadVerb, Marker, Subagent, TurnSpan } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -19,8 +19,11 @@ export interface ConversationState {
   /** Add this to the phone's clock to compare it with Transcript times. */
   clockOffset: number;
   approvals: readonly Approval[];
-  /** The latest `thread_activity` of each sub-agent, by thread id. */
-  activity: Readonly<Record<string, ThreadActivity>>;
+  /**
+   * The Host's last list of the conversation's sub-agents at every depth. Null while the Host sent none: an older Host,
+   * which the phone shows with no sub-agent running.
+   */
+  subagents: readonly Subagent[] | null;
   /** What the last `head` said the Agent's Chat Adapter takes. */
   verbs: readonly HeadVerb[];
   /** What the last `head` said: the Agent's Chat Adapter cannot run. */
@@ -29,7 +32,7 @@ export interface ConversationState {
 
 export const emptyConversation: ConversationState = {
   id: null, agent: null, starting: false, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
-  approvals: [], activity: {}, verbs: [], adapterFailure: null,
+  approvals: [], subagents: null, verbs: [], adapterFailure: null,
 };
 
 /**
@@ -54,7 +57,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         turns: head.count < held.count ? turnsBefore(held, head.count) : held.turns,
         clockOffset: held.clockOffset,
         approvals: held.approvals.filter((approval) => head.approvals.includes(approval.id)),
-        activity: held.activity,
+        subagents: held.subagents,
         verbs: head.verbs,
         adapterFailure: head.adapterFailure,
       };
@@ -78,8 +81,8 @@ export function reduceConversation(state: ConversationState, item: ConversationI
     }
     case 'turn':
       return { ...state, turns: { ...state.turns, [item.turn.turn]: item.turn } };
-    case 'thread_activity':
-      return { ...state, activity: { ...state.activity, [item.activity.thread]: item.activity } };
+    case 'subagents':
+      return { ...state, subagents: item.list };
     case 'approval':
       return {
         ...state,

@@ -18,7 +18,7 @@ async function pushThreads(hostId: string, depth: number) {
   await act(async () => router.push({ pathname: '/hosts/[id]', params: { id: hostId } }));
   await act(async () => router.push({ pathname: '/terminal', params: { hostId, session: '0' } }));
   for (let i = 0; i < depth; i += 1) {
-    await act(async () => router.push(threadRoute({ hostId, thread: { ...thread, id: `agent-${i}` }, parent: 'conv-1', title: null, window: '@3' })));
+    await act(async () => router.push(threadRoute({ hostId, thread: { ...thread, id: `agent-${i}` }, parent: 'conv-1', pane: '%1', title: null, window: '@3' })));
   }
 }
 

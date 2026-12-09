@@ -8,10 +8,15 @@ import type { ConversationTarget } from '@/ssh/conversation-feed';
 /** The params of the `chat-thread` route, as strings in the URL. */
 export interface ChatThreadParams {
   hostId: string;
-  /** The sub-agent's conversation id, its Agent kind, and its parent's conversation id. */
+  /**
+   * The sub-agent's conversation id, its Agent kind, and the conversation id of the Pane's Agent, at every depth: the
+   * Host finds a nested sub-agent from the Pane's conversation.
+   */
   id: string;
   kind: string;
   parent: string;
+  /** The Pane the thread belongs to: its feed carries the Host's list of sub-agents, which the thread's rows read. */
+  pane?: string;
   /** What the sub-agent's row named it. */
   label: string;
   /** The Pane's Header title: a Topic's name with its Session, or a Session's name. */
@@ -21,11 +26,15 @@ export interface ChatThreadParams {
   window?: string;
 }
 
-/** The push of a sub-agent's chat from its thread row, in the Pane that `title`, a Pane's or a sub-agent's, names. */
-export function threadRoute({ hostId, thread, parent, title, window }: {
+/**
+ * The push of a sub-agent's chat from its thread row, in the Pane that `title`, a Pane's or a sub-agent's, names.
+ * `parent` is the conversation id of the Pane's Agent, also from a sub-agent's chat.
+ */
+export function threadRoute({ hostId, thread, parent, pane, title, window }: {
   hostId: string;
   thread: EntryThread;
   parent: string;
+  pane: string | null;
   title: HeaderTitle | null;
   window: string | null;
 }): Href {
@@ -35,6 +44,7 @@ export function threadRoute({ hostId, thread, parent, title, window }: {
     kind: thread.kind,
     parent,
     label: thread.title || thread.kind,
+    ...(pane === null ? {} : { pane }),
     ...(window === null ? {} : { window }),
     ...(title === null ? {} : { session: title.session }),
     ...(title === null || title.kind === 'session' || title.topic === null ? {} : { topic: title.topic }),
@@ -46,6 +56,8 @@ export function threadRoute({ hostId, thread, parent, title, window }: {
 export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, string | string[]>>): {
   hostId: string;
   target: Extract<ConversationTarget, { thread: unknown }>;
+  /** Null for a route from before it named its Pane. */
+  pane: string | null;
   title: HeaderTitle | null;
   window: string | null;
 } | null {
@@ -59,7 +71,7 @@ export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, 
   const title: HeaderTitle | null = session === null
     ? null
     : { kind: 'thread', name: one(params.label) ?? kind, topic: one(params.topic), session };
-  return { hostId, target: { thread: { id, kind, parent } }, title, window: one(params.window) };
+  return { hostId, target: { thread: { id, kind, parent } }, pane: one(params.pane), title, window: one(params.window) };
 }
 
 /**

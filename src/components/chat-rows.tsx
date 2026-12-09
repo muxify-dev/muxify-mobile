@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, statusLine, textBytes, threadActivityLine, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
+  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, statusLine, subagentActivityLine, textBytes, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
   type ChatRow, type ThreadRow, type ToolRow,
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
@@ -82,7 +82,7 @@ function sameRow(a: ChatRow, b: ChatRow): boolean {
     return a.members.length === b.members.length && a.members.every((member, i) => sameRow(member, b.members[i]));
   }
   if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
-  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.activity === b.activity;
+  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.subagent === b.subagent;
   if ('entry' in a && 'entry' in b) return a.entry === b.entry;
   if (a.kind === 'turn' && b.kind === 'turn') return a.span === b.span;
   if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
@@ -295,7 +295,7 @@ function ThreadRowView({ row, onOpenThread, palette }: RowStyle & {
 }) {
   const { name, title } = threadLine(row);
   const trail = threadTrail(row);
-  const live = threadActivityLine(row);
+  const live = subagentActivityLine(row.subagent);
   const liveText = live === null ? '' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
   const { thread } = row;
   return (

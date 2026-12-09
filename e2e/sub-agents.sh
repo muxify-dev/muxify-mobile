@@ -8,14 +8,14 @@
 #   ios-sim run iphone -- bash e2e/sub-agents.sh
 #
 # Topic Crew has one Pane whose Transcript has four Agent calls: three with no
-# result yet (they work) and one with its result (it is done).
+# result yet (they work) and one with its result (it is done). The first of them,
+# Find callers, started a sub-agent of its own, Read the parser, which works too.
+# The Host decides which sub-agents run and sends the list; the app only draws it.
 #
-#   1  the Chat View opens, and its Status row says "3 sub-agents active" and is a button
-#   2  a tap on the Status row opens a sheet with one row for each of the three
+#   1  the Chat View opens, and its Status row says "4 sub-agents active" and is a button
+#   2  a tap on the Status row opens a sheet with one row for each of the four, the nested one under its parent
 #   3  a tap on a row closes the sheet and opens that sub-agent's own chat
-#
-# The Host CLI of the desktop branch sends `thread_activity`, so each row also
-# says "Used 0 tools". A call with no result counts as running without it too.
+#   4  in that chat, the row of the sub-agent it started says that it works, from the Pane's list, and opens its chat
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -85,8 +85,19 @@ for n, (name, done) in enumerate([("Find callers", False), ("Read the tests", Fa
         records.append({**base(), "type": "user", "message": {"role": "user", "content": [{"tool_use_id": call, "type": "tool_result", "content": "Done.", "is_error": False}]}})
     with open("%s/agent-%s.meta.json" % (folder, agent), "w") as out:
         json.dump({"agentType": "Explore", "description": name, "toolUseId": call, "finished": done}, out)
+    own = [{**base(), "isSidechain": True, "agentId": agent, "type": "user", "message": {"role": "user", "content": "SUB-%d %s" % (n, name)}}]
+    if n == 0:
+        # Find callers started a sub-agent of its own, which has no result yet: it works.
+        nested, nested_call = "a1b2c3d4e5f6ffff", "toolu_CREWNEST"
+        own.append({**assistant([{"type": "tool_use", "id": nested_call, "name": "Agent", "input": {"description": "Read the parser", "subagent_type": "general-purpose", "prompt": "Read the parser"}}]),
+                    "isSidechain": True, "agentId": agent})
+        with open("%s/agent-%s.meta.json" % (folder, nested), "w") as out:
+            json.dump({"agentType": "general-purpose", "description": "Read the parser", "toolUseId": nested_call, "parentAgentId": agent}, out)
+        with open("%s/agent-%s.jsonl" % (folder, nested), "w") as out:
+            out.write(json.dumps({**base(), "isSidechain": True, "agentId": nested, "type": "user", "message": {"role": "user", "content": "NESTED Read the parser"}}) + "\n")
     with open("%s/agent-%s.jsonl" % (folder, agent), "w") as out:
-        out.write(json.dumps({**base(), "isSidechain": True, "agentId": agent, "type": "user", "message": {"role": "user", "content": "SUB-%d %s" % (n, name)}}) + "\n")
+        for record in own:
+            out.write(json.dumps(record) + "\n")
 with open(path, "w") as out:
     for record in records:
         out.write(json.dumps(record) + "\n")
@@ -122,29 +133,43 @@ agent-device press 'label="Topic Crew"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "== 1  the Status row counts the sub-agents that work"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Crew has no Chat View"
 until_true 'shows "Look at the parser from four sides"' 10 || fail "the first Entry of Crew is not on screen"
-until_true 'snap && texts | grep -q "3 sub-agents active$"' 10 || { shot status-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the Status row does not say 3 sub-agents active"; }
+until_true 'snap && texts | grep -q "4 sub-agents active$"' 10 || { shot status-fail; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the Status row does not say 4 sub-agents active"; }
 # The row's button role is proved in src/components/chat-view.test.tsx: agent-device's snapshot gives its node the
 # type Button in one snapshot and Other in the next. Step 2 taps it.
 shot sub-agents-status
-echo "ok: the Status row says 3 sub-agents active"
+echo "ok: the Status row says 4 sub-agents active, the nested one too"
 
 echo "== 2  a tap opens the list"
 agent-device press 'id="chat-status"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Status row to press"
 agent-device wait 'id="sub-agents-sheet"' 5000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Status row opened no sheet"
-until_true 'snap && [ "$(texts | grep -c "^Agent · Explore, ")" = 3 ]' 10 || { snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the sheet does not list the three sub-agents"; }
-snap; texts | grep -q "Count the files" && fail "the sheet lists the sub-agent that is done"
+until_true 'snap && [ "$(texts | grep -c "^Explore, ")" = 3 ]' 10 || { snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the sheet does not list the three sub-agents of the Pane's Agent"; }
+snap; texts | grep -qx "general-purpose, Read the parser, working" || fail "the sheet does not list the nested sub-agent"
+texts | grep -q "Count the files" && fail "the sheet lists the sub-agent that is done"
+# The nested one comes right after its parent.
+texts | grep -E "^(Explore|general-purpose), " | head -2 | tr '\n' '|' | grep -qx "Explore, Find callers, Used 0 tools, now using Agent · Read the parser|general-purpose, Read the parser, working|" \
+  || fail "the nested sub-agent is not under its parent"
 shot sub-agents-sheet
-echo "ok: the sheet lists three sub-agents, and not the one that is done"
+echo "ok: the sheet lists four sub-agents, the nested one under its parent, and not the one that is done"
 
 echo "== 3  a tap on one opens its chat"
-agent-device press 'label="Agent · Explore, Read the tests, Used 0 tools"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no row for Read the tests"
+# Find callers waits on the call that started Read the parser, so the Host says that it uses Agent now.
+agent-device press 'label="Explore, Find callers, Used 0 tools, now using Agent · Read the parser"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no row for Find callers"
 agent-device wait 'id="chat-thread"' 8000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the row opened no sub-agent chat"
-agent-device is text 'id="thread-name"' "Read the tests" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the chat is not the sub-agent's"
-until_true 'shows "SUB-1 Read the tests"' 10 || fail "the sub-agent's own rows are not on screen"
+agent-device is text 'id="thread-name"' "Find callers" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the chat is not the sub-agent's"
+until_true 'shows "SUB-0 Find callers"' 10 || fail "the sub-agent's own rows are not on screen"
 exists() { agent-device is exists "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 exists 'id="sub-agents-sheet"' && fail "the sheet is still open"
 shot sub-agents-thread
 echo "ok: the sub-agent's own chat"
+
+echo "== 4  the sub-agent it started works, and opens"
+until_true 'shows "Agent · general-purpose, Read the parser, working"' 10 \
+  || { snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "the nested sub-agent's row does not say that it works"; }
+agent-device press 'label="Agent · general-purpose, Read the parser, working"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no row for Read the parser"
+until_true 'shows "NESTED Read the parser"' 10 || fail "the nested sub-agent's own rows are not on screen"
+agent-device is text 'id="thread-name"' "Read the parser" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the chat is not the nested sub-agent's"
+shot sub-agents-nested
+echo "ok: the nested sub-agent's own chat"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "PASS"
