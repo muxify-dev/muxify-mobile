@@ -71,6 +71,13 @@ press_at() {
 
 keyboard_up() { [ -n "$(frame_of return)" ]; }
 keyboard_down() { ! keyboard_up; }
+# The open first moves the keyboard by a read that can be stale. The simulator
+# says that a hardware keyboard is connected, so the app focuses the Pane for
+# it; the full keyboard that rises proves the read stale, the Key Row shows,
+# and the keyboard goes down again (ADR 0043). A check of the keyboard in
+# that moment sees one that is about to go. The open is settled when the Key
+# Row shows and the keyboard is down.
+open_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
 # The Pane holds the prompt and nothing else.
 bare_prompt() { [ "$(pane_text "$1" | grep -v '^$')" = '$' ]; }
 pane_has() { pane_text "$1" | grep -q "$2"; }
@@ -94,6 +101,7 @@ on_host "tmux send-keys -t '$WINDOW' C-c; tmux send-keys -t '$WINDOW' 'clear' En
 OLD=$(active_pane)
 wait_until 5 "a bare prompt in the Pane" bare_prompt "$OLD" || fail "the Pane did not clear: $(pane_text "$OLD" | tail -3)"
 attach
+wait_until 10 "the open to settle, the Key Row up and the keyboard down" open_settled || fail "the open did not settle: no Key Row, or the keyboard stayed up"
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1

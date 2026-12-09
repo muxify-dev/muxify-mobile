@@ -24,7 +24,16 @@ final class CommandKeysTests: XCTestCase {
     // software keyboard on the Pane.
     let keyRowShown = app.buttons.matching(NSPredicate(format: "label == 'command'")).firstMatch
       .waitForExistence(timeout: 5)
-    if keyRowShown { focusPane() }
+    if keyRowShown {
+      // The open focused the Pane for the hardware keyboard that the simulator
+      // says is connected. The full keyboard that rose proved that stale, so
+      // the Key Row shows and the keyboard goes down. A keyboard seen now is
+      // about to go, and a ⌘D with no first responder also opens React
+      // Native's Dev Menu.
+      let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+      wait(for: [gone], timeout: 10)
+      focusPane()
+    }
     hardwareKeyboard()
   }
 

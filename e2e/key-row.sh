@@ -130,6 +130,14 @@ stick() {
 }
 
 keyboard_up() { [ -n "$(frame_of return)" ]; }
+keyboard_down() { ! keyboard_up; }
+# The open first moves the keyboard by a read that can be stale. The simulator
+# says that a hardware keyboard is connected, so the app focuses the Pane for
+# it; the full keyboard that rises proves the read stale, the Key Row shows,
+# and the keyboard goes down again (ADR 0043). A check of the keyboard in
+# that moment sees one that is about to go. The open is settled when the Key
+# Row shows and the keyboard is down.
+open_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
 
 attach() {
   agent-device close >/dev/null 2>&1
@@ -146,6 +154,7 @@ echo "0/5  a Session with one Window, the Pane at a prompt, the keyboard up"
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true"
 fresh_prompt
 attach
+wait_until 10 "the open to settle, the Key Row up and the keyboard down" open_settled || fail "the open did not settle: no Key Row, or the keyboard stayed up"
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
