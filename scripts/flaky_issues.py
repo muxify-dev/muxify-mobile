@@ -2,9 +2,10 @@
 
     python3 -I scripts/flaky_issues.py verdict <state folder> <worktree>
     python3 -I scripts/flaky_issues.py report <state folder> <worktree> --commit <sha> [--unlimited]
+    python3 -I scripts/flaky_issues.py tool <state folder> <worktree>
 
 Both read `<state folder>/devices`, with a line "<device> <build exit> <run>" for each simulator and for the jest group,
-and the `results.json` of each run in `<worktree>/build/e2e/runs/`. `verdict` prints `fail` when a suite failed, a
+and the `results.json` of each run in `<worktree>/build/e2e/runs/`. `verdict` prints `fail` when a suite failed (a TOOL suite did not: see `tool`), a
 build failed, a simulator was never free or a run left no results, or `pass`. A FLAKY suite does not fail the run: it
 goes to its own issue. `report` keeps the issues. The contract is the same in the desktop repo (scripts/flaky_issues.py
 there). The check of a mobile run is the suite, because its verdicts are per suite:
@@ -17,6 +18,12 @@ there). The check of a mobile run is the suite, because its verdicts are per sui
 - A person closes the issue, with the PR that fixes the flake. A passed suite never closes it.
 - An unlimited run (--unlimited) closes, with a comment, each open issue whose suite is not in
   `bash e2e/run.sh --list` of the worktree any more.
+
+A TOOL suite failed because agent-device failed (e2e/failure_cause.py), not the app or the suite. It does not fail
+the run, and it has no issue: a run that fails for another reason still lists it. `tool` appends each TOOL row of the
+runs to `<state folder>/tool-failures.tsv` (a run and a suite once), and prints the count for each suite and cause, so
+that the counts can back a report to the agent-device maintainers. It is the one place where the run shows a TOOL suite
+that no other failure surrounds.
 
 With MUXIFY_FULL_RUN_DRY_RUN=1 each gh command that writes is printed and not run. MUXIFY_FULL_RUN_GH_REPO names
 the repository for gh (default: the one of the current folder)."""
@@ -35,7 +42,7 @@ LABEL = 'flaky'
 MARKER = re.compile(r'<!-- muxify-flaky: (.+?) -->')
 STATE = re.compile(r'<!-- muxify-flaky-state: (\{.*?\}) -->')
 SYMPTOM_LINES = 12
-OK = ('PASS', 'XFAIL', 'FLAKY')
+OK = ('PASS', 'XFAIL', 'FLAKY', 'TOOL')
 
 
 def device_runs(state, tree):
@@ -52,7 +59,7 @@ def device_runs(state, tree):
 
 
 def run_failed(runs):
-    """Whether a suite failed, or a run could not give a verdict. FLAKY and XFAIL suites do not fail the run."""
+    """Whether a suite failed, or a run could not give a verdict. FLAKY, XFAIL and TOOL suites do not fail the run."""
     return any(build != '0' or rows is None or any(row['verdict'] not in OK for row in rows)
                for _, build, _, rows in runs)
 
@@ -76,6 +83,33 @@ def flaky_suites(runs, tree):
             if row['verdict'] == 'FLAKY':
                 found.setdefault(row['suite'], (symptom_of(tree, run, row['suite']), run))
     return found
+
+
+def tool_failures(runs):
+    """[(run, suite, cause)] of the TOOL rows of the runs."""
+    return [(run, row['suite'], row.get('cause') or '?') for _, _, run, rows in runs for row in rows or []
+            if row['verdict'] == 'TOOL']
+
+
+def record_tool_failures(state, failures):
+    """Appends the failures that `tool-failures.tsv` of the state folder does not have, and returns its lines:
+    (run, suite, cause). A run is counted once, however often it is reported."""
+    path = pathlib.Path(state, 'tool-failures.tsv')
+    have = [tuple(line.split('\t')) for line in path.read_text().splitlines()] if path.exists() else []
+    new = [one for one in failures if one not in have]
+    if new:
+        with path.open('a') as file:
+            file.writelines('\t'.join(one) + '\n' for one in new)
+    return have + new
+
+
+def tool_counts(failures):
+    """The lines of the count of TOOL failures for each suite and cause, the most first."""
+    counts = {}
+    for _, suite, cause in failures:
+        counts[(suite, cause)] = counts.get((suite, cause), 0) + 1
+    return ['TOOL: %d x %s: %s' % (count, suite, cause)
+            for (suite, cause), count in sorted(counts.items(), key=lambda one: (-one[1], one[0]))]
 
 
 class Gh:
@@ -170,7 +204,7 @@ def master_suites(tree):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('command', choices=('verdict', 'report'))
+    parser.add_argument('command', choices=('verdict', 'report', 'tool'))
     parser.add_argument('state')
     parser.add_argument('tree')
     parser.add_argument('--commit')
@@ -179,6 +213,9 @@ def main(argv):
     runs = device_runs(args.state, args.tree)
     if args.command == 'verdict':
         print('fail' if run_failed(runs) else 'pass')
+        return 0
+    if args.command == 'tool':
+        print('\n'.join(tool_counts(record_tool_failures(args.state, tool_failures(runs)))))
         return 0
     report(Gh(os.environ.get('MUXIFY_FULL_RUN_GH_REPO'), os.environ.get('MUXIFY_FULL_RUN_DRY_RUN') == '1'),
            flaky_suites(runs, args.tree), master_suites(args.tree) if args.unlimited else set(), args.commit,

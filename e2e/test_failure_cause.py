@@ -6,13 +6,63 @@ import sys
 import tempfile
 import unittest
 
-from failure_cause import environment_cause
+from failure_cause import environment_cause, tool_cause
 
 HERE = pathlib.Path(__file__).resolve().parent
 
 
 def log(*lines):
     return ''.join('[%3ds] %s\n' % (i, line) for i, line in enumerate(lines))
+
+
+# Lines of the logs of the runs 20261206T000327Z (chat-view-keys, chat-approvals.rerun) and 20261209T120824Z (chat-view).
+RUNNER_CRASH = ('Building the runner with the chat-view-keys test\n'
+                'Testing failed:\n'
+                '\tAgentDeviceRunnerUITests-Runner encountered an error (Test crashed with signal kill before'
+                ' establishing connection.)\n'
+                'FAIL: see the lines above\n')
+CLEAR_FAILED = ('== 5  Plans\n'
+                'Error (TEXT_INPUT_CLEAR_NOT_OBSERVED): The runner could not clear the field before typing, so it typed'
+                ' nothing.\n'
+                'FAIL: could not type the change\n')
+
+
+class ToolCauseTest(unittest.TestCase):
+    def test_a_crashed_runner(self):
+        self.assertIn('runner crashed', tool_cause(RUNNER_CRASH))
+
+    def test_a_field_the_runner_could_not_clear(self):
+        self.assertIn('could not clear', tool_cause(log(*CLEAR_FAILED.splitlines())))
+
+    def test_a_daemon_that_did_not_answer(self):
+        self.assertIn('did not answer', tool_cause(log('Error (COMMAND_FAILED): Daemon request timed out',
+                                                       'FAIL: the Terminal does not show gamma')))
+
+    def test_errors_of_the_suites_own_selectors_and_waits_are_no_tool_cause(self):
+        for line in ('Error (AMBIGUOUS_MATCH): Selector matched 3 distinct actionable elements: label="Cancel"',
+                     'Error (COMMAND_FAILED): wait timed out for selector: label="Host Dev Host"',
+                     'Error (COMMAND_FAILED): wait timed out for selector: label="Sessions". Current surface: Toolbar,'
+                     ' Back, Session, Open Terminal chooser.',
+                     'Error (TEXT_ENTRY_MISMATCH): text entry read-back did not match the requested text'):
+            with self.subTest(line=line):
+                self.assertIsNone(tool_cause(log(line, 'FAIL: no Topic Ship on the Host Screen')))
+
+    def test_an_environment_cause_wins(self):
+        self.assertIsNone(tool_cause(RUNNER_CRASH + 'Error (DEVICE_IN_USE): Device is already in use.\n'))
+
+    def test_a_tool_cause_is_no_environment_cause(self):
+        self.assertIsNone(environment_cause(RUNNER_CRASH))
+
+    def test_the_command_line(self):
+        with tempfile.NamedTemporaryFile('w', suffix='.log') as file:
+            file.write(RUNNER_CRASH)
+            file.flush()
+            found = subprocess.run([sys.executable, '-I', str(HERE/'failure_cause.py'), 'tool', file.name],
+                                   capture_output=True, text=True)
+            self.assertEqual((found.returncode, found.stdout.startswith('the agent-device runner crashed')), (0, True))
+            found = subprocess.run([sys.executable, '-I', str(HERE/'failure_cause.py'), 'env', file.name],
+                                   capture_output=True, text=True)
+            self.assertEqual((found.returncode, found.stdout), (1, ''))
 
 
 class EnvironmentCauseTest(unittest.TestCase):

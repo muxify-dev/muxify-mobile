@@ -132,6 +132,21 @@ class FlakyIssueTests(unittest.TestCase):
         self.assertTrue(flaky_issues.run_failed([('ipad', 'lease', 'none', None)]))
         self.assertTrue(flaky_issues.run_failed([('iphone', '0', 'r1', None)]))
 
+    def test_a_tool_suite_does_not_fail_the_run_and_is_counted_once_for_each_suite(self):
+        rows = [dict(suite='chat-view-keys', verdict='TOOL', cause='the agent-device runner crashed'),
+                dict(suite='chat-approvals', verdict='TOOL', cause='the agent-device runner could not clear a text field'),
+                dict(suite='header', verdict='PASS')]
+        runs = [('iphone', '0', 'r1', rows), ('iphone', '0', 'r2', rows[:1])]
+        self.assertFalse(flaky_issues.run_failed(runs))
+        failures = flaky_issues.tool_failures(runs)
+        self.assertEqual(len(failures), 3)
+        for _ in range(2):  # a report that runs again adds nothing
+            kept = flaky_issues.record_tool_failures(self.tmp, failures)
+        self.assertEqual(len(kept), 3)
+        self.assertEqual(flaky_issues.tool_counts(kept), [
+            'TOOL: 2 x chat-view-keys: the agent-device runner crashed',
+            'TOOL: 1 x chat-approvals: the agent-device runner could not clear a text field'])
+
     def test_a_real_run_calls_gh_for_writes(self):
         self.report({'header': (SYMPTOM, 'r1')}, dry=False)
         self.assertIn('issue create --title Flaky: header --label flaky --body', self.calls())
