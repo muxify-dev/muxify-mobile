@@ -42,7 +42,11 @@ host_screen_open() {  # [agent-device flags...]
   ATTACH_SINCE=$(now_ms)
   agent-device close "$@" >/dev/null 2>&1
   agent-device open "${APP:-dev.muxify.app}" --platform ios --relaunch "$@" >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' "$(attach_ms 25)" "$@" >/dev/null 2>&1 || fail "no Dev Host on Home"
+  # A text wait, not a wait for the row's label: with the label wait, the
+  # selection suite read an empty edit menu in 3 of 5 runs, and with this one
+  # in none. agent-device then reads the rest of the launch through XCTest,
+  # which leaves the edit menu out.
+  agent-device wait text "Dev Host" "$(attach_ms 25)" "$@" >/dev/null 2>&1 || fail "no Dev Host on Home"
   agent-device press 'label="Host Dev Host"' "$@" >/dev/null 2>&1
   agent-device wait 'label="Host Options"' "$(attach_ms 15)" "$@" >/dev/null 2>&1 || fail "the Host Screen did not open"
   agent-device wait stable 500 "$(attach_ms 8)" "$@" >/dev/null 2>&1
