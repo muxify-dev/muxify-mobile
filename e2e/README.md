@@ -66,6 +66,7 @@ so their load does not change what it measures.
 | PASS | It passed. |
 | FLAKY | It failed, then passed when it ran again. It fails the run, unless a known-flake record at the suite excuses it. |
 | FAIL | It failed in every try, or it passed with an open escape record. |
+| TOOL | It failed with a signature that agent-device caused, not the app or the suite (`e2e/failure_cause.py`). It gets no second try. The run fails, because the suite proved nothing, and the full run does not count it as a failure of master: it counts TOOL failures for each suite in `tool-failures.tsv` of its state folder, for a report to the agent-device maintainers. |
 | XFAIL | It failed, as its open escape record says. The run does not fail on it. |
 
 A run of every suite runs a failed suite once more, unless its log shows a

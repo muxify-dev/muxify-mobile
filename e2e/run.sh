@@ -8,6 +8,10 @@
 #          the suite excuses it (e2e/known_flakes.py).
 #   FAIL   it failed in every try, or it passed with an open escape record,
 #          or failed at another step than the record says
+#   TOOL   it failed with a signature that agent-device caused (e2e/failure_cause.py):
+#          not the app or the suite. It gets no second try, and it fails the run,
+#          because the suite proved nothing. scripts/full-run.sh counts it for
+#          each suite and does not count it as a failure of master.
 #   XFAIL  it failed as its open escape record says (e2e/escapes.py): the
 #          bug it reproduces is not fixed yet. The run does not fail on it.
 #
@@ -281,6 +285,11 @@ for suite in "${selected[@]}"; do
         reruns=0
         printf '%s\t%s\n' "$suite" "$cause" >>"$RUN_DIR/causes.tsv"
         echo "$suite: no second try, because the cause is outside the suite: $cause" | tee -a "$RUN_DIR/summary.txt"
+      elif cause=$(python3 -I "$HERE/failure_cause.py" tool "$RUN_DIR/$name.log"); then
+        reruns=0
+        verdict=TOOL
+        printf '%s\t%s\n' "$suite" "$cause" >>"$RUN_DIR/causes.tsv"
+        echo "$suite: agent-device failed, not the app or the suite: $cause" | tee -a "$RUN_DIR/summary.txt"
       elif [ "$retry" = yes ]; then reruns=1
       else reruns=0
       fi

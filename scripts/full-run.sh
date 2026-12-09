@@ -5,7 +5,9 @@
 # with no simulator, beside them, and the tailnet
 # live test (pnpm test:tailnet), on the newest origin/master. A failed suite opens the
 # GitHub issue "Full verify failed on master", or adds a comment to it when it is
-# open. A pass closes it. A FLAKY suite never fails the run: it goes to its own
+# open. A pass closes it. A TOOL suite (agent-device failed, not the app or the suite) is not a failure of the run
+# either: the run prints the count of TOOL failures for each suite (scripts/flaky_issues.py tool), and the failure
+# issue lists the TOOL suites of a run that fails for another reason. A FLAKY suite never fails the run: it goes to its own
 # issue, "Flaky: <suite>", which scripts/flaky_issues.py keeps (one issue for each
 # flaky suite; its docstring has the whole contract). Whether the run failed comes
 # from the verdicts in the results.json of each run, not from the exit status of
@@ -354,6 +356,8 @@ while :; do
     status=1
   fi
   report_flaky "$commit"
+  python3 -I "$TREE/scripts/flaky_issues.py" tool "$STATE" "$TREE" \
+    || echo "scripts/flaky_issues.py failed: the TOOL counts are not up to date."
   [ -e "$STATE/again" ] || break
   echo "A start came while this run was busy: one more run, on the newest master."
 done
