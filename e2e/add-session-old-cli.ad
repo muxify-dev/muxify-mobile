@@ -18,6 +18,11 @@ fill "role=text-field" "/tmp/muxify e2e add"
 press "label=\"Create and open\""
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "muxifye2eadd/e2e-add-session"
+# The open moves the keyboard after the Header shows the program: a menu that
+# opens while the keyboard rises closes again. The Key Row shows once the app
+# chose the keyboard, and the screen stands still once the keyboard moved.
+wait "label=\"Keyboard\" role=button" 15000
+wait stable 500 10000
 press "label=\"Options\""
 wait "label=\"Topic\" role=button" 8000
 press "label=\"Topic\" role=button"
