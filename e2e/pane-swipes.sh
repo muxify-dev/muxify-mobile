@@ -234,7 +234,11 @@ on_host "tmux capture-pane -p -t '$WINDOW.0'" | grep -q '\[<6[45];' \
 window_is "0 1" || fail "a vertical drag on the mouse layer: the Window is at '$(window_now)', not '0 1'"
 on_host "tmux send-keys -t '$WINDOW.0' C-c"
 wait_until 5 "bash back in the Pane" runs bash || fail "C-c did not stop cat -v"
-on_host "tmux send-keys -t '$WINDOW.0' 'printf \"\\033[?1006l\\033[?1000l\\033[?1049l\"; clear' Enter"
+# The app can still send the drag's wheel after the first one arrived, as raw
+# bytes, and after C-c they land in bash's line: a command typed there can
+# lose its start. So the modes go off as the Pane's own output, written to
+# its tty, which no input can change.
+on_host "printf '\\033[?1006l\\033[?1000l\\033[?1049l' >\"\$(tmux display-message -p -t '$WINDOW.0' '#{pane_tty}')\""
 wait_until 5 "the Pane to stop asking for the mouse" mouse_flag_is 0 || fail "the Pane still asks for the mouse"
 echo "     the swipes sent the program nothing, the drag sent it the wheel"
 
@@ -262,7 +266,8 @@ echo "     0 → 1 → 0, never zoomed, and every Surface drew the same cell"
 
 echo "8/8  a press that drifts a little opens a Selection, not a swipe or a scroll"
 # Rows of text wide enough that the press and its drift both land on a word.
-on_host "tmux send-keys -t '$WINDOW.0' 'clear; seq -f \"selectable-text-%g\" 1 300' Enter"
+# C-c first: bash drops what the wheel of step 6 left on its line.
+on_host "tmux send-keys -t '$WINDOW.0' C-c 'clear; seq -f \"selectable-text-%g\" 1 300' Enter"
 wait_until 5 "the last row of seq" in_pane selectable-text-300 || fail "seq did not print its rows"
 # 18 points in half a second: past the 10 points of an iOS long press, inside
 # the 20 of the Selection's. Before ADR 0035 this drift was a drag.
