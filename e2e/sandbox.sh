@@ -23,6 +23,8 @@
 #   because the sandbox is a Host the app has never seen. Its Host Screen
 #   starts on the Sessions tab, where Session 0 is. A suite about Topic cards
 #   takes hostScreenTabs out of the settings, which gives the Board tab.
+#   The run starts from the default settings, whatever the simulator's file
+#   holds, and the file is put back at the end.
 #   The sshd takes the keys in your ~/.ssh/authorized_keys, and the app's
 #   Dev Host Identity, whose public key e2e/lib/app-identity.sh reads from
 #   .env.local: the Identity logs in as you for the run. With
@@ -276,9 +278,10 @@ for key in ("places", "topicPlaces"):
     if key in records:
         records[key] = [p for p in records[key] if p.get("hostId") not in ids]
 json.dump(records, open(path, "w"))
-settings = json.load(open(settings_path))
-settings["hostScreenTabs"] = {**settings.get("hostScreenTabs", {}), **{host: "sessions" for host in ids}}
-json.dump(settings, open(settings_path, "w"))
+# Every run starts from the default settings, not from the simulator's file:
+# a font size or a Chat View setting left there by a suite, or by hand, would
+# change what each later suite sees.
+json.dump({"hostScreenTabs": {host: "sessions" for host in ids}}, open(settings_path, "w"))
 PY
 
 sandboxed() {
