@@ -36,6 +36,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 device=()
@@ -51,18 +52,6 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 SERVER=
 trap '[ -n "$SERVER" ] && kill $SERVER 2>/dev/null' EXIT
-
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "the header never showed a program, so the Attach never connected"
-  agent-device wait stable 500 10000 >/dev/null 2>&1
-}
 
 # One fact about the screen from the accessibility tree.
 tree() { agent-device snapshot --json 2>/dev/null | python3 -c "$1"; }
@@ -129,7 +118,7 @@ WINDOW=$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_id}'")
 on_host "tmux rename-window -t '$SESSION:0' $WINDOW_NAME" || fail "could not name $WINDOW"
 stored-tabs "$WINDOW" 0 "$OTHER_TAB" "$MAC_TAB" || fail "could not store the Tabs of $WINDOW"
 on_host "tmux send-keys -t '$PANE' 'clear; echo $LINK' Enter"
-attach
+attach_session "$SESSION" "${device[@]}"
 echo "     serving $BASE, Mac Tabs $OTHER_TAB and $MAC_TAB, a link in the Pane"
 
 read -r X0 Y0 WIDTH HEIGHT <<<"$(tree "
@@ -166,7 +155,7 @@ agent-device press 'label="Close Page"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not go to the Terminal Screen"
 
 echo "2/3  after an app restart the Phone Tab row is there, and a tap loads the page"
-attach
+attach_session "$SESSION" "${device[@]}"
 open_sheet header-title
 expect_rows "Tab $LINK|on this phone, also on the Mac
 Tab $OTHER_TAB|

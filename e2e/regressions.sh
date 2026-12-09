@@ -50,6 +50,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 # known-flake symptom: the Keyboard button did not move the keyboard
 # known-flake cause: the presses of the Key Row's Keyboard button did not reach the app: its log has no
@@ -259,21 +260,9 @@ ensure_keyboard() {
   esac
 }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  # The real flow: a saved Host, its Sessions, then one of them.
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  # The program line renders once the Topology is in, which is after Connected.
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  # The Surface reports its grid, and the Window takes it over a round trip to the Host.
+# The Surface reports its grid, and the Window takes it over a round trip to the Host.
+attach_at_surface_grid() {
+  attach_session "$SESSION" "${device[@]}"
   wait_until 15 "the Window at the Surface's grid" window_at_surface
 }
 window_at_surface() { local s; s=$(surface); [ -n "$s" ] && [ "$s" = "$(window)" ]; }
@@ -294,7 +283,7 @@ echo "0/7  putting the Session somewhere known"
 on_host "tmux send-keys -t '$SESSION' C-c; tmux send-keys -t '$SESSION' 'clear' Enter" \
   || fail "could not reach the dev Host"
 wait_until 5 "a bare prompt" bare_prompt || fail "the Pane did not come back to a bare prompt"
-attach
+attach_at_surface_grid
 
 echo "1/7  the native Header leaves the Surface below it"
 agent-device snapshot --json 2>/dev/null | python3 -c '

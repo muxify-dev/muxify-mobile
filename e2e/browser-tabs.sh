@@ -46,6 +46,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 device=()
@@ -89,16 +90,12 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
         r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break' "Session $SESSION"
 }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
+# The attach, with the Session's row read from the Host Screen on the way.
+attach_noting_row() {
+  host_screen_open "${device[@]}"
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   [ -n "$ROW" ] || ROW=$(row_place)
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "the header never showed a program, so the Attach never connected"
+  session_open "$SESSION" "${device[@]}"
 }
 
 # A press during a push or a pop can be lost, so the screen stands still
@@ -182,7 +179,7 @@ stored-tabs "$WINDOW" 1 http://localhost:3000/ "$BY_ADDRESS" "$BY_NAME" "$PUBLIC
 # A second Window, behind the first, whose Tab the Title Sheet must not list.
 OTHER=$(on_host "tmux new-window -d -P -F '#{window_id}' -t '$SESSION:'") || fail "could not add a second Window"
 stored-tabs "$OTHER" 0 "$OTHER_WINDOW_TAB" || fail "could not store the Tabs of $OTHER"
-attach
+attach_noting_row
 
 echo "1/7  the Title Sheet lists every web Tab, and no other"
 open_title_sheet

@@ -7,6 +7,10 @@
 # comment on its line or the line above that says what must stay away. Use
 # wait_until (e2e/wait.sh) or `agent-device wait <selector>` for the rest.
 #
+# It fails too when a suite defines its own `attach()`. A suite opens a Session
+# with attach_session (e2e/lib/attach.sh), which returns only once the open has
+# settled, and a copy of that flow would not wait for it.
+#
 # The suites had many fixed waits when this check came. e2e/sleeps-baseline.txt
 # holds how many each file may still have, and it only goes down: a file over
 # its number fails, and a file under it asks for the lower number.
@@ -26,6 +30,8 @@ fixed = {'.sh': re.compile(r'(^|[\s;&|(])sleep\s+[0-9.]+'), '.ad': re.compile(r'
 # `wait_until <s> "<what>" test "$(read)" = x` runs read once, before the wait.
 frozen = re.compile(r'wait_until\s+\S+\s+"[^"]*"\s+(test|\[)\s[^|]*\$\(')
 frozen_waits = []
+own_attach = re.compile(r'^attach\(\)')
+own_attaches = []
 
 counts = {}
 for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')):
@@ -35,6 +41,8 @@ for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')):
     count = 0
     for i, line in enumerate(lines):
         code = line.split('#', 1)[0] if path.suffix == '.sh' else line
+        if path.suffix == '.sh' and own_attach.match(line):
+            own_attaches.append(f'{path.name}:{i + 1}')
         if path.suffix == '.sh' and frozen.search(code):
             frozen_waits.append(f'{path.name}:{i + 1}')
         if not fixed[path.suffix].search(code):
@@ -60,6 +68,9 @@ failed = False
 for where in frozen_waits:
     failed = True
     print(f'{where}: the shell runs each $(...) once, before wait_until starts, so every try sees that first value. Put the read in a function, e.g. keys_are() {{ [ "$(keys)" = "$1" ]; }}, and wait on it.')
+for where in own_attaches:
+    failed = True
+    print(f'{where}: a suite does not define attach(). Call attach_session (e2e/lib/attach.sh), which waits for the open to settle.')
 for name in sorted(set(counts) | set(baseline)):
     now, allowed = counts.get(name, 0), baseline.get(name, 0)
     if now > allowed:

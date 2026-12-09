@@ -1,5 +1,6 @@
 # The open of a Session moves the keyboard once, by itself, on the simulator.
 #
+#   . "$HERE/wait.sh"               # for now_ms and wait_until
 #   . "$HERE/lib/open-settled.sh"
 #   OPENED=$(now_ms)                 # just before `agent-device open`
 #   wait_until 10 "the open to settle" open_settled "$OPENED"
@@ -11,9 +12,8 @@
 # Composer or the Surface moves up and back. A press or a drag in that second
 # lands where the control was, and is lost. An Attach that keeps the keyboard
 # down is settled when the app's Log says so: the physical keyboard is gone,
-# and the software keyboard after it is gone too.
-
-now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
+# and the software keyboard after it is gone too. A suite that opens a Session
+# from Home calls attach_session (e2e/lib/attach.sh), which waits for this.
 
 # Holds when the app's Log, from $1 (ms since the epoch) on, says that the
 # stale keyboard report was disproved and that the last software keyboard went

@@ -29,6 +29,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 device=()
@@ -63,19 +64,6 @@ no_attach_clients() { [ "$(attach_clients)" = 0 ]; }
 # Disconnect forgets the Last Place, which a cold start with Reconnect on start would open.
 RECORDS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-records.json"
 no_last_place() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("lastPlace") is not None)' "$RECORDS"; }
-
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  # The program line renders once the Topology has an active Pane, which the
-  # Attach reads only after it is connected on a settled grid.
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "the header never showed a program, so the Attach never connected"
-}
 
 # Opens ⋯ and presses one of its items. Pressed again if the menu did not come
 # up: a press landing while the screen is still settling does nothing at all.
@@ -113,7 +101,7 @@ echo "0/3  a Session with one Window, and the Pane at a prompt"
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; \
     tmux send-keys -t '$SESSION:' C-c; tmux send-keys -t '$SESSION:' 'clear' Enter; true" \
   || fail "could not reach the dev Host"
-attach
+attach_session "$SESSION" "${device[@]}"
 # The Attach sizes the Window to the Surface a moment after it connects, and
 # the screen still moves then. Until it stands still, the Window can change
 # again and a press of ⋯ can be lost, so the font step waits for both.

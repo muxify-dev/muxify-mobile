@@ -40,6 +40,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 . "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
@@ -70,27 +71,16 @@ on_home() { agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1 && ! 
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-open_host() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen did not open"
-  # Home is under the Host Screen until the push settles, with a Session row of its own.
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-}
-
-attach() {
-  open_host
-  # Step 4 left the Host Screen on Board, and it keeps the tab.
+# Step 4 left the Host Screen on Board, and it keeps the tab, so the Sessions
+# tab is pressed first.
+attach_from_sessions_tab() {
+  host_screen_open "${DEVICE_ARGS[@]}"
   agent-device press 'label="Sessions"' >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  session_open "$SESSION" "${DEVICE_ARGS[@]}"
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # A drag while the screen still moves, after a push, a pop or a change of
@@ -123,7 +113,7 @@ on_host "tmux send-keys -t '$PANE' 'echo hello world' Enter; \
     tmux select-pane -t '$PANE'"
 
 echo "1/5  on the Terminal Screen, a drag from the left edge goes back"
-attach
+attach_from_sessions_tab
 expect_window "0 1" "after the Attach"
 drag 2 400 220 0
 wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the left edge did not leave the Terminal Screen"
@@ -133,7 +123,7 @@ echo "     the Host Screen is on top, and the Pane did not change"
 
 echo "2/5  with a Selection open, a drag from the edge does not go back"
 # Step 1 went back to the Host Screen.
-attach
+attach_from_sessions_tab
 expect_window "0 1" "after the second Attach"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device longpress 30 140 800 >/dev/null 2>&1
@@ -174,7 +164,7 @@ for n in json.load(sys.stdin)['data']['nodes']:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
 " "$1"
 }
-open_host
+host_screen_open "${DEVICE_ARGS[@]}"
 expect_tab sessions "after the Host Screen opened"
 read -r _ CONTROL_Y < <(centre SegmentedControl)
 read -r _ BAR_Y < <(centre SearchField)
@@ -206,7 +196,7 @@ stays on_host_screen || fail "a drag right from the middle of the list left the 
 tab_is board || fail "a drag right from the middle of the list: the Host Screen is on '$(tab_now)', not 'board'"
 drag 2 500 220 0
 wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the list did not go back to Home"
-open_host
+host_screen_open "${DEVICE_ARGS[@]}"
 drag 2 "$CONTROL_Y" 220 0
 wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the tab control did not go back to Home"
 echo "     the control and the bar changed the tab, the row, the list and the tap kept theirs, the edge went back"
@@ -238,7 +228,7 @@ on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 # Sheet then opens the Tab.
 open_page() {
   stored-tabs "$WINDOW_ID" "$2" "$NARROW" "$WIDE" || fail "could not store the Tabs of $WINDOW_ID"
-  open_host
+  host_screen_open "${DEVICE_ARGS[@]}"
   # Step 4 left the Host Screen on Board, and it keeps the tab.
   agent-device press 'label="Sessions"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1

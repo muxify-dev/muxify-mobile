@@ -35,6 +35,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -47,23 +48,14 @@ on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  # Home is under the Host Screen until the push settles, with a Session row of its own.
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+attach_to_bash() {
+  attach_session "$SESSION" "${DEVICE_ARGS[@]}"
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
   agent-device wait 'text="bash"' 20000 >/dev/null 2>&1 \
     || fail "the Header never reported the sandbox Pane program"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
@@ -125,7 +117,7 @@ cells_reported() {
 }
 
 echo "1/8  a Window with one Pane shows no Layout map"
-attach
+attach_to_bash
 [ -z "$(map_label)" ] || fail "one Pane, and there is a Layout map: $(map_label)"
 swipe_left
 keeps_window "0 0" "a swipe with one Pane"
@@ -140,7 +132,7 @@ on_host "tmux send-keys -t '$WINDOW.0' 'seq 1 300' Enter; \
     tmux select-pane -t '$WINDOW.0'"
 [ "$(on_host "tmux display-message -p -t '$WINDOW' '#{window_panes}'")" = 3 ] \
   || fail "the Window did not get its three Panes"
-attach
+attach_to_bash
 expect_window "0 1" "after the Attach"
 BLANK=$(no_windows)
 swipe_left;  expect_window "1 1" "a swipe left from Pane 0"

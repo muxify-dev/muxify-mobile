@@ -35,6 +35,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -78,9 +79,10 @@ keyboard_down() { ! keyboard_up; }
 # says that a hardware keyboard is connected, so the app focuses the Pane for
 # it; the full keyboard that rises proves the read stale, the Key Row shows,
 # and the keyboard goes down again (ADR 0043). A check of the keyboard in
-# that moment sees one that is about to go. The open is settled when the Key
-# Row shows and the keyboard is down.
-open_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
+# that moment sees one that is about to go. attach_session returns once the
+# open has settled by the app's Log. The Key Row shows and the keyboard is
+# down once it has.
+key_row_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
 # The keyboard lines of the app's Log from $1 (ms since the epoch) on that say
 # the software keyboard is gone: the drop that a split must not make.
 keyboard_drops() {
@@ -103,24 +105,13 @@ pane_has() { pane_text "$1" | grep -q "$2"; }
 new_pane_active() { [ "$(active_pane)" != "$OLD" ]; }
 active_is() { [ "$(active_pane)" = "$1" ]; }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "the header never showed a program, so the Attach never connected"
-}
-
 echo "0/2  a Session with one Window and one Pane at a prompt, the keyboard up"
 on_host "tmux kill-window -a -t '$WINDOW' 2>/dev/null; tmux kill-pane -a -t '$WINDOW' 2>/dev/null; true"
 on_host "tmux send-keys -t '$WINDOW' C-c; tmux send-keys -t '$WINDOW' 'clear' Enter"
 OLD=$(active_pane)
 wait_until 5 "a bare prompt in the Pane" bare_prompt "$OLD" || fail "the Pane did not clear: $(pane_text "$OLD" | tail -3)"
-attach
-wait_until 10 "the open to settle, the Key Row up and the keyboard down" open_settled || fail "the open did not settle: no Key Row, or the keyboard stayed up"
+attach_session "$SESSION" "${device[@]}"
+wait_until 10 "the Key Row up and the keyboard down" key_row_settled || fail "no Key Row, or the keyboard stayed up after the open"
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1

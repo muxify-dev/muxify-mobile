@@ -57,6 +57,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -88,30 +89,25 @@ extra_windows() {
   done
 }
 
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait stable 500 8000 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+# The Terminal Screen is ready for input and has its Grip. $1 is when, for the failure messages.
+grip_ready() {
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected"
+    || fail "never reached Connected${1:+ $1}"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
-    || fail "the Surface never became ready for input"
+    || fail "the Surface never became ready for input${1:+ $1}"
   wait_until 10 "the Grip on screen" grip_shown || fail "the Grip is not in the accessibility tree"
 }
 
-# Opens Session 0 from the Host Screen, which a Back went to, and reads the Grip again.
+attach_to_grip() {
+  attach_session "$SESSION" "${DEVICE_ARGS[@]}"
+  grip_ready
+}
+
+# Opens Session 0 from the Host Screen, which a Back went to, and reads the Grip again. The app
+# does not launch again, so its Log has no keyboard of this open to wait for (e2e/lib/attach.sh).
 reattach() {
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected after the Back"
-  agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
-    || fail "the Surface never became ready for input after the Back"
-  wait_until 10 "the Grip on screen" grip_shown || fail "the Grip is not in the accessibility tree"
+  grip_ready "after the Back"
   read -r GX GY <<<"$(grip_centre)"
 }
 
@@ -344,7 +340,7 @@ PY
 # escape layer: e2e
 # escape state: fixed
 echo "1/7  a slide to Go to runs it, opens the Go to sheet with no Host Screen, and a pick goes to the Session"
-attach
+attach_to_grip
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
 RAN=$(said "the Fan ran go-to")

@@ -36,6 +36,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 device=()
@@ -53,19 +54,6 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 SERVER=
 trap '[ -n "$SERVER" ] && kill $SERVER 2>/dev/null' EXIT
-
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "never reached Connected"
-  agent-device wait stable 500 10000 >/dev/null 2>&1
-}
 
 # The Pane's lines, without the empty ones under the prompt.
 pane() { on_host "tmux capture-pane -p -t '$PANE'" | grep -v '^[[:space:]]*$'; }
@@ -140,7 +128,6 @@ back_to_pane() {
   agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
-
 echo "0/4  pages at 127.0.0.1, and a Pane with links in it"
 PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 mkdir -p "$ROOT/www"
@@ -169,7 +156,7 @@ echo "no link in this row"
 SH
 echo hello >/tmp/e2e-open-links.txt
 on_host "tmux rename-window -t '$WINDOW' $WINDOW_NAME"
-attach
+attach_session "$SESSION" "${device[@]}"
 measure
 echo "     serving $BASE, the Surface is $COLS by $ROWS"
 # A URL one and a half rows long, so that tmux wraps it onto one more row.

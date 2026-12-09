@@ -45,6 +45,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
 SESSION=0
@@ -135,26 +136,16 @@ keyboard_down() { ! keyboard_up; }
 # says that a hardware keyboard is connected, so the app focuses the Pane for
 # it; the full keyboard that rises proves the read stale, the Key Row shows,
 # and the keyboard goes down again (ADR 0043). A check of the keyboard in
-# that moment sees one that is about to go. The open is settled when the Key
-# Row shows and the keyboard is down.
-open_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
-
-attach() {
-  agent-device close >/dev/null 2>&1
-  agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-  agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-  agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-  agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
-  agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
-    || fail "the header never showed a program, so the Attach never connected"
-}
+# that moment sees one that is about to go. attach_session returns once the
+# open has settled by the app's Log. The Key Row shows and the keyboard is
+# down once it has.
+key_row_settled() { [ -n "$(frame_of Keyboard)" ] && keyboard_down; }
 
 echo "0/5  a Session with one Window, the Pane at a prompt, the keyboard up"
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true"
 fresh_prompt
-attach
-wait_until 10 "the open to settle, the Key Row up and the keyboard down" open_settled || fail "the open did not settle: no Key Row, or the keyboard stayed up"
+attach_session "$SESSION" "${device[@]}"
+wait_until 10 "the Key Row up and the keyboard down" key_row_settled || fail "no Key Row, or the keyboard stayed up after the open"
 for _ in 1 2 3; do
   keyboard_up && break
   agent-device press 'label="Keyboard"' >/dev/null 2>&1
