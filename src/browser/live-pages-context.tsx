@@ -10,7 +10,7 @@ import type { PlaceTab } from '@/storage/records';
 import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
 import { appConnections } from '@/tmux/ssh-connection';
 
-import { webProxyPort } from './web-proxy';
+import { watchWebProxyPort } from './web-proxy';
 import { createLivePages, type LivePage, type LivePages } from './live-pages';
 
 const say = speakingAs(deviceLog(), 'browser');
@@ -190,32 +190,38 @@ function pageViewState(start: Where): PageViewState {
  */
 function useWebProxy(hostId: string): { id: string; port: number } | null | undefined {
   const [proxy, setProxy] = useState<{ id: string; port: number } | null | undefined>(undefined);
-  useEffect(() => {
-    let current = true;
-    void webProxyPort(hostId).then((port) => {
-      if (current) setProxy(port === null ? null : { id: hostId, port });
-    });
-    return () => {
-      current = false;
-    };
-  }, [hostId]);
+  useEffect(
+    () => watchWebProxyPort(hostId, (port) => setProxy(port === null ? null : { id: hostId, port })),
+    [hostId],
+  );
   return proxy;
 }
 
-/** One page's WebView, in the Web View that shows it or out of sight here. */
+/**
+ * One page's WebView, in the Web View that shows it or out of sight here.
+ * WebKit reads the proxy when it makes the WKWebView, so a new port of the
+ * Host's proxy makes the page again, where it was.
+ */
 function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
-  const scrolled = useRef(page.start.scrollY === 0);
-  const settle = useRef<Timer | null>(null);
-  useEffect(() => () => systemClock.cancel(settle.current), []);
   const proxy = useWebProxy(page.hostId);
   // The proxy is read when the WKWebView is made, so the page waits for it.
   if (proxy === undefined) return null;
+  return <ProxiedPage key={proxy?.port ?? 'no proxy'} page={page} view={view} proxy={proxy} />;
+}
+
+function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewState; proxy: { id: string; port: number } | null }) {
+  // Where the page is when this WKWebView is made: the Live Page's start, or
+  // where the page was when the proxy changed.
+  const [start] = useState(() => view.where());
+  const scrolled = useRef(start.scrollY === 0);
+  const settle = useRef<Timer | null>(null);
+  useEffect(() => () => systemClock.cancel(settle.current), []);
 
   return (
     <Portal hostName={livePageHost(page.id)} style={StyleSheet.absoluteFill}>
       <WebView
         ref={(webView) => view.bind(webView)}
-        source={{ uri: page.start.page }}
+        source={{ uri: start.page }}
         proxy={proxy ?? undefined}
         style={styles.fill}
         pullToRefreshEnabled
@@ -226,13 +232,13 @@ function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
           }
         }}
         onLoadEnd={({ nativeEvent }) => {
-          // Back where a Place left the page, once, and only on that page: a
-          // link followed since makes the old offset meaningless.
+          // Back where the page was, once, and only on that page: a link
+          // followed since makes the old offset meaningless.
           if (scrolled.current) return;
           scrolled.current = true;
-          if (nativeEvent.url !== page.start.page) return;
-          say(`scrolling ${page.start.page} back to ${Math.round(page.start.scrollY)}`);
-          view.scrollTo(page.start.scrollY);
+          if (nativeEvent.url !== start.page) return;
+          say(`scrolling ${start.page} back to ${Math.round(start.scrollY)}`);
+          view.scrollTo(start.scrollY);
         }}
         onScroll={({ nativeEvent }) => {
           view.move({ ...view.where(), scrollY: nativeEvent.contentOffset.y });

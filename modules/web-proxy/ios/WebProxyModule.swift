@@ -24,7 +24,7 @@ public class WebProxyModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("WebProxy")
-    Events("onConnect")
+    Events("onConnect", "onPort")
 
     /// The loopback port of the Host's proxy. A second call for the same Host gives the same port.
     AsyncFunction("start") { (hostId: String, promise: Promise) in
@@ -36,8 +36,12 @@ public class WebProxyModule: Module {
         let server = SocksServer(queue: self.queue) { [weak self] session, host, port in
           self?.asked(hostId: hostId, session: session, host: host, port: port)
         }
+        server.onLost = { [weak self, weak server] reason in
+          guard let self, let server else { return }
+          self.listenAgain(hostId: hostId, server: server, reason: reason)
+        }
         self.servers[hostId] = server
-        server.start { port in
+        server.listen(on: nil) { port in
           if let port {
             promise.resolve(Int(port))
           } else {
@@ -72,12 +76,44 @@ public class WebProxyModule: Module {
       }
     }
 
+    // iOS takes back the listening socket of an app that is suspended while the
+    // phone is locked, and the listener still says it is ready: a connection to
+    // its port is refused. So each proxy tries its own port when the app comes back.
+    OnAppEntersForeground {
+      self.queue.async {
+        for (hostId, server) in self.servers {
+          server.check { [weak self, weak server] dead in
+            guard let self, let server, let dead, self.servers[hostId] === server else { return }
+            self.listenAgain(hostId: hostId, server: server, reason: dead)
+          }
+        }
+      }
+    }
+
     OnDestroy {
       self.queue.async {
         for server in self.servers.values { server.stop() }
         self.servers = [:]
         self.waiting = [:]
       }
+    }
+  }
+
+  /// Runs on `queue`. The Web Views of the Host have the port in their data
+  /// store, so the proxy listens on the same port again when it can.
+  /// `onPort` tells JavaScript the port it has now, or null when it has none.
+  private func listenAgain(hostId: String, server: SocksServer, reason: String) {
+    let before = server.port
+    server.listenAgain { [weak self] port in
+      guard let self else { return }
+      if port == nil, self.servers[hostId] === server {
+        self.servers[hostId] = nil
+        server.stop()
+      }
+      var event: [String: Any] = ["hostId": hostId, "reason": reason]
+      event["port"] = port.map { Int($0) }
+      event["before"] = before.map { Int($0) }
+      self.sendEvent("onPort", event)
     }
   }
 
@@ -108,10 +144,15 @@ final class SocksServer {
     self.onRequest = onRequest
   }
 
-  /// `done` gets the port once the listener is ready, or nil when it cannot listen.
-  func start(done: @escaping (UInt16?) -> Void) {
+  /// Called on `queue` when the listener fails after it was ready.
+  var onLost: ((String) -> Void)?
+
+  /// Listens on `port`, or on any free port when it is nil. `done` gets the
+  /// port once the listener is ready, or nil when it cannot listen.
+  func listen(on port: UInt16?, done: @escaping (UInt16?) -> Void) {
     let parameters = NWParameters.tcp
-    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    parameters.allowLocalEndpointReuse = true
+    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port.flatMap(NWEndpoint.Port.init) ?? .any)
     guard let listener = try? NWListener(using: parameters) else {
       done(nil)
       return
@@ -119,14 +160,24 @@ final class SocksServer {
     self.listener = listener
     var reported = false
     listener.stateUpdateHandler = { [weak self] state in
+      // A listener that `listenAgain` or `stop` replaced says nothing more.
+      guard let self, self.listener === listener else { return }
       switch state {
       case .ready:
-        self?.port = listener.port?.rawValue
+        self.port = listener.port?.rawValue
         if !reported {
           reported = true
-          done(self?.port)
+          done(self.port)
         }
-      case .failed, .cancelled:
+      case .failed(let error):
+        if reported {
+          self.onLost?("the listener failed: \(error)")
+        } else {
+          reported = true
+          listener.cancel()
+          done(nil)
+        }
+      case .cancelled:
         if !reported {
           reported = true
           done(nil)
@@ -151,9 +202,47 @@ final class SocksServer {
     listener.start(queue: queue)
   }
 
-  func stop() {
+  /// A new listener in place of the old one, on the old port when it is free,
+  /// else on any port. The connections that are open stay as they are.
+  func listenAgain(done: @escaping (UInt16?) -> Void) {
+    let before = port
     listener?.cancel()
     listener = nil
+    port = nil
+    listen(on: before) { [weak self] port in
+      guard let self else { return }
+      if port != nil || before == nil { return done(port) }
+      self.listen(on: nil, done: done)
+    }
+  }
+
+  /// Connects to the listener's own port. `done` gets nil when it answers,
+  /// or why it does not.
+  func check(done: @escaping (String?) -> Void) {
+    guard let port, let endpoint = NWEndpoint.Port(rawValue: port) else { return }
+    let probe = NWConnection(to: .hostPort(host: "127.0.0.1", port: endpoint), using: .tcp)
+    var answered = false
+    let answer = { (dead: String?) in
+      if answered { return }
+      answered = true
+      probe.cancel()
+      done(dead)
+    }
+    probe.stateUpdateHandler = { state in
+      switch state {
+      case .ready: answer(nil)
+      case .waiting(let error), .failed(let error): answer("127.0.0.1:\(port) refused a connection: \(error)")
+      default: break
+      }
+    }
+    probe.start(queue: queue)
+    queue.asyncAfter(deadline: .now() + 2) { answer("127.0.0.1:\(port) did not answer in 2 s") }
+  }
+
+  func stop() {
+    let listener = self.listener
+    self.listener = nil
+    listener?.cancel()
     for session in sessions { session.cancel() }
     sessions = []
   }
