@@ -52,8 +52,11 @@ The user chose the goal and the rules of the intent on the planning page
 
 ## Consequences
 
-- A zoomed split removes the old Surface, and the system keyboard can drop for
-  a moment before the new Surface takes it. This needs a check on a device.
+- A zoomed split removes the old Surface. The old Surface stays mounted, out
+  of sight, until the new Surface takes the keyboard from it, so the system
+  keyboard does not go down. (At first, this record accepted a short drop. On
+  the iPhone simulator the drop lost a key in 9 of 10 runs. ADR 0057,
+  amendment of 2026-12-09, removes it.)
 - The Edge Drawer counts as input elsewhere: the rule does not move the
   keyboard while the drawer is open.
 - A Composer that closes with the intent `up` gives the keyboard back to the

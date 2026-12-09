@@ -37,10 +37,6 @@ export interface PaneReader {
  */
 export interface PaneSurface {
   write(bytes: Uint8Array): void;
-  /** Takes the keyboard. */
-  focus(): void;
-  /** Gives it up. */
-  blur(): void;
   /**
    * Gives the Selection Layer the text of these rows, and says which line the
    * Surface's first row is. `press` is where a long press landed: the Layer

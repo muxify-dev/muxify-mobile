@@ -1,4 +1,4 @@
-import { TerminalView, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
+import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
 import { File } from 'expo-file-system';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
@@ -49,7 +49,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
-import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
+import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
@@ -691,24 +691,39 @@ export default function TerminalScreen() {
   /** The Pane the mouse layer belongs to, and only its rectangle. */
   const activeSlot = slots.find((slot) => slot.pane.id === activePaneId);
 
-  /**
-   * Each Pane's Surface, as the Pane view sees it. Kept here as well, because
-   * the keyboard rule below must reach the Surface after a lost Connection
-   * has released its view, and because a key is pressed into it.
-   */
+  /** Each Pane's Surface, as the Pane view sees it. Kept here as well, because a key is pressed into it. */
   const surfaces = useRef(new Map<string, ScreenSurface>());
   const targetKind = plan.target.kind;
   const targetPaneId = plan.target.kind === 'pane' ? plan.target.paneId : null;
   const hasActiveSlot = activeSlot !== undefined;
+  /** The slot of the Surface that last said it took the keyboard. It stays mounted until the next one takes it: see keyboardHandOver. */
+  const [keyboardHolder, setKeyboardHolder] = useState<PaneSlot | null>(null);
+  const takerSlot = targetPaneId === null ? undefined : activeSlot;
+  const handingOver = keyboardHandOver(keyboardHolder, takerSlot, slots);
+  /** The slots on screen, and first the Surface that hands the keyboard over, off the screen. See keyboardHolder. */
+  const mountedSlots = useMemo(
+    (): PaneSlot[] => (handingOver ? [{ ...handingOver, fillsWindow: false, swipe: 'waits' }, ...slots] : slots),
+    [handingOver, slots],
+  );
+  const mountedSlotsRef = useRef(mountedSlots);
+  useEffect(() => {
+    mountedSlotsRef.current = mountedSlots;
+  }, [mountedSlots]);
+  const keyboardTaken = useCallback((paneId: string, taken: boolean) => {
+    say(`keyboard: Surface for ${paneId} ${taken ? 'took it' : 'was refused it'}`);
+    const slot = mountedSlotsRef.current.find((each) => each.pane.id === paneId);
+    if (slot) setKeyboardHolder((held) => (held?.pane.id === paneId ? held : slot));
+  }, []);
   const optionsComposer = composerOpen && !chatShown && !otherInput;
   /**
-   * The one place the system keyboard is moved: nothing else calls `focus` or
-   * `blur` on a Surface or on the Composer's field. Only the active Pane's
-   * Surface holds it, so a Pane that takes it from another needs no blur first:
-   * a first responder gives way to the next. The docked Composer takes it by
-   * the same rule, and the Surfaces let go of it then. Every other part of the
-   * screen sets the Keyboard Intent, or asks this effect again with
-   * `askKeyboardAgain`. See keyboardPlan.
+   * The plan moves the system keyboard in two places, and nothing else moves
+   * it. Each Pane's Surface gets the plan's target as its `keyboard` prop
+   * (surfaceKeyboard), which the Surface applies natively, also as it enters
+   * the window: the new Surface of a split takes the keyboard from the old
+   * one before the old one leaves (keyboardHandOver). This effect moves the Composer's field,
+   * and nothing else calls `focus` or `blur` on it. Every other part of the
+   * screen sets the Keyboard Intent, or asks the plan again with
+   * `askKeyboardAgain`. See keyboardPlan and ADR 0057.
    */
   useEffect(() => {
     if (targetKind === 'elsewhere') {
@@ -717,7 +732,6 @@ export default function TerminalScreen() {
       return;
     }
     if (targetKind === 'composer') {
-      for (const surface of surfaces.current.values()) surface.blur();
       say(`keyboard: docked Composer${composerInput.current ? '' : ' (no field yet)'}`);
       composerInput.current?.focus().then(
         (taken) => say(`keyboard: docked Composer took it: ${taken}`),
@@ -726,14 +740,12 @@ export default function TerminalScreen() {
       return;
     }
     if (targetPaneId !== null) {
-      // Its Surface is not on screen yet: this runs again when it is.
+      // The Surface takes it by its prop. This is said when the Surface is on screen.
       if (!hasActiveSlot) return;
       say('keyboard: focus');
-      surfaces.current.get(targetPaneId)?.focus();
       return;
     }
     say('keyboard: blur');
-    for (const surface of surfaces.current.values()) surface.blur();
     // The docked Composer too: a keyboard that nobody wants is down, whichever field had it.
     if (chatShown) void composerInput.current?.blur().catch(() => {});
   }, [chatShown, targetKind, targetPaneId, hasActiveSlot, activePaneId, optionsComposer, optionsKeyboardUp, keyboardAsked]);
@@ -1531,12 +1543,14 @@ export default function TerminalScreen() {
             selectionPane={frozenView.current?.paneId() ?? null}
             attach={attach}
             swipe={swipe}>
-            {slots.map((slot) => (
+            {mountedSlots.map((slot) => (
               <PaneSurfaceView
                 key={slot.pane.id}
                 slot={slot}
                 painted={painted.has(slot.pane.id)}
                 shortcutBar={plan.shortcutBar}
+                keyboard={surfaceKeyboard(plan.target, slot.pane.id)}
+                keyboardAsked={keyboardAsked}
                 font={fontSize}
                 ligatures={settings.ligatures}
                 terminal={terminal}
@@ -1555,6 +1569,7 @@ export default function TerminalScreen() {
                 onSelectionEdge={scrollSelection}
                 onPaste={pasteFromSurface}
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
+                onKeyboardTaken={keyboardTaken}
                 onLinkTap={openTerminalLink}
               />
             ))}
@@ -1758,8 +1773,6 @@ interface ScreenSurface extends PaneSurface {
 function surfaceFor(ref: TerminalViewRef): ScreenSurface {
   return {
     write: (bytes) => void ref.write(bytesToBase64(bytes)),
-    focus: () => void ref.focus(),
-    blur: () => void ref.blur(),
     showSelection: (rows, press) => void ref.showSelection(rows.rows, rows.top, press),
     endSelection: () => void ref.endSelection(),
     followSelectionPress: (point, lifted) => void ref.followSelectionPress(point.x, point.y, lifted),
@@ -1788,6 +1801,8 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
 function PaneSurfaceView({
   slot,
   shortcutBar,
+  keyboard,
+  keyboardAsked,
   painted,
   font,
   ligatures,
@@ -1807,11 +1822,16 @@ function PaneSurfaceView({
   onSelectionEdge,
   onPaste,
   onKeyboardTap,
+  onKeyboardTaken,
   onLinkTap,
 }: {
   slot: PaneSlot;
   /** The Surface's iPad shortcut bar is on. See keyboardPlan. */
   shortcutBar: boolean;
+  /** What the Surface does with the system keyboard. See surfaceKeyboard. */
+  keyboard: TerminalKeyboard['hold'];
+  /** Counts the asks of the keyboard rule: a new one applies `keyboard` again. */
+  keyboardAsked: number;
   /** Whether the Attach has painted this Pane's Surface. */
   painted: boolean;
   font: number;
@@ -1839,6 +1859,8 @@ function PaneSurfaceView({
   onPaste: (paneId: string, pasted: TerminalPasteEvent) => void;
   /** A tap on the Surface raised the keyboard (true) or dismissed it (false). */
   onKeyboardTap: (focused: boolean) => void;
+  /** The Surface applied `take` in the window, and became first responder or was refused. See keyboardHolder. */
+  onKeyboardTaken: (paneId: string, taken: boolean) => void;
   /** A tap on the Surface landed on an http or https link, and was no tap for the keyboard. */
   onLinkTap: (url: string) => void;
 }) {
@@ -1880,6 +1902,8 @@ function PaneSurfaceView({
     [onRef, paneId],
   );
 
+  const surfaceKeyboardProp = useMemo(() => ({ hold: keyboard, asked: keyboardAsked }), [keyboard, keyboardAsked]);
+
   const { offset } = swipe;
   const part = slot.swipe;
   const { width } = slot.box;
@@ -1906,6 +1930,7 @@ function PaneSurfaceView({
         // patch. The Key Row stands in their place; see ADR 0003.
         accessoryBar={false}
         shortcutBar={shortcutBar}
+        keyboard={surfaceKeyboardProp}
         theme={{
           background: terminal.background,
           foreground: terminal.foreground,
@@ -1955,6 +1980,7 @@ function PaneSurfaceView({
         }
         onPaste={({ nativeEvent }) => onPaste(slot.pane.id, nativeEvent)}
         onKeyboardTap={({ nativeEvent }) => onKeyboardTap(nativeEvent.focused)}
+        onKeyboardTaken={({ nativeEvent }) => onKeyboardTaken(paneId, nativeEvent.taken)}
         // A tap on a link, which the local patch finds with ghostty's own link
         // finding before the tap can raise the keyboard.
         onLinkTap={({ nativeEvent }) => onLinkTap(nativeEvent.url)}

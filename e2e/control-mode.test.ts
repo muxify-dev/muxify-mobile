@@ -178,8 +178,6 @@ function recordingSurface() {
   const selections: SelectionRows[] = [];
   const surface: PaneSurface = {
     write: (bytes) => written.push(bytes),
-    focus: () => {},
-    blur: () => {},
     showSelection: (rows) => selections.push(rows),
     endSelection: () => {},
     followSelectionPress: () => {},

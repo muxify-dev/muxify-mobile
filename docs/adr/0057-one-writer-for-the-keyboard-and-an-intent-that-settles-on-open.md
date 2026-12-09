@@ -25,3 +25,26 @@ Four parts of the code moved the keyboard, and they did not agree. The plan's ef
 - Code that needs the keyboard sets the Intent and calls `askKeyboardAgain`. It does not call `focus`. A new caller of `focus` outside the plan's effect is a bug.
 - The Keyboard button in the Composer that Options opens has its own state, because that Composer has no Intent of the Attach.
 - The `PaneView` has no `focusKeyboard`, `toggleKeyboard` or `keyboardFocused`, and the Surface seam has no `isFocused`.
+
+## Amendment, 2026-12-09: the plan reaches a Surface as a prop, and the old Surface stays until the new one has the keyboard
+
+A split of a zoomed Pane took the system keyboard down for 0.07 to 0.3 s. A key that the user typed in that time was lost. For this reason, the e2e suite `split-focus` failed in 9 of 10 runs on the iPhone.
+
+The cause is in UIKit and Fabric:
+
+- UIKit hides the keyboard when its first responder leaves the window. It also does this when a new first responder comes in the same native pass. The log of the device showed the old view resign in `__UIViewWillBeRemovedFromSuperview` and the new view become first responder 60 ms later in the same `performTransaction`. The keyboard went down and came back 270 ms later.
+- Fabric removes views before it inserts views in one transaction, and it puts React commits that come quickly into one transaction. Thus a mount that keeps the old Surface for one more React commit does not help.
+
+Decision:
+
+- **The plan is still the one source.** `keyboardPlan` decides the target, as before. No other code decides which input has the keyboard.
+- **A Surface gets the target as its `keyboard` prop, not as a call.** `surfaceKeyboard(target, paneId)` gives each Surface `take`, `give` or `keep`. The target's Surface takes. The Surface of another Pane keeps: the target's Surface takes first responder from it, and a `give` that came first would take the keyboard down. When the target is `none` or the docked Composer, each Surface gives. When input is elsewhere, each Surface keeps. The prop also has `asked`, the count of `askKeyboardAgain`. A new count applies the hold again.
+- **The Surface applies the prop natively, and says when it took the keyboard.** The patch of `expo-libghostty` applies each change of the prop, and applies `take` again in `didMoveToWindow`. After a `take`, the Surface sends `onKeyboardTaken`.
+- **The old Surface leaves after the new one took the keyboard.** The Terminal Screen keeps the slot of the Surface that last sent `onKeyboardTaken`. When that Pane is no longer on screen and another Surface is the target, `keyboardHandOver` keeps the old Surface mounted, out of sight and with no swipe. The new Surface takes first responder from it while it is still in the window, so the first responder is never nil. When the new Surface sends `onKeyboardTaken`, the old Surface unmounts.
+- **The effect moves only the Composer's field.** It calls `focus` and `blur` on that field, as before, and it writes the Log lines `keyboard: focus` and `keyboard: blur`. The Surface seam (`PaneSurface`) and the `expo-libghostty` view have no `focus`, `blur` or `isFocused` now.
+
+Consequences:
+
+- Code that needs the keyboard still sets the Intent and calls `askKeyboardAgain`. A Surface takes first responder only by its prop, by a tap (ADR 0039), or by its Selection Layer (ADR 0014).
+- For one native round trip after a zoomed split, two Surfaces are mounted. The old one is out of sight and gets no input. If the new Surface cannot take the keyboard, it sends `onKeyboardTaken` with `taken: false`. The old Surface unmounts also then, so that it does not stay mounted with no end, and the Log has the line `keyboard: Surface for <pane> was refused it`.
+- `e2e/split-focus.sh` reads the app's Log. It fails when the software keyboard goes down after the tap on Split →.

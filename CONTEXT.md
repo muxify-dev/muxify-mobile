@@ -1409,9 +1409,10 @@ docked Composer is the active Pane's input, so the same rule gives the keyboard
 to it instead of the Surface: a physical keyboard types into it, and the
 software keyboard comes up in it while the intent is `up`. The app's own focus
 and blur of the Composer (the lock during a Send, focus after a Send or a
-picker) never change the intent. Only the plan's effect in the Terminal Screen
-focuses or blurs a Surface or the Composer's field: everything else sets the
-intent or asks the plan again (ADR 0057). A key from any other
+picker) never change the intent. Only the plan moves the keyboard: a Surface
+by its `keyboard` prop, and the Composer's field by the plan's effect in the
+Terminal Screen. Everything else sets the intent or asks the plan again (ADR
+0057). A key from any other
 Surface goes to the active Pane. See ADR 0039 and ADR 0046.
 _Avoid_: keyboard state, keyboard visible (the system's own fact, which the Keyboard Snapshot holds)
 

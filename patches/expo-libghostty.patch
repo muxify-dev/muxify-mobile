@@ -1,8 +1,8 @@
 diff --git a/build/ExpoLibghostty.types.d.ts b/build/ExpoLibghostty.types.d.ts
-index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4fdac83fbe 100644
+index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa7083112b74ab6 100644
 --- a/build/ExpoLibghostty.types.d.ts
 +++ b/build/ExpoLibghostty.types.d.ts
-@@ -10,6 +10,12 @@ export type TerminalResizeEvent = {
+@@ -10,6 +10,26 @@ export type TerminalResizeEvent = {
      /** New grid size in cells. */
      cols: number;
      rows: number;
@@ -12,19 +12,27 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
 +     * fill it, and the remainder is a whole row by the bottom of a phone. */
 +    cellWidth: number;
 +    cellHeight: number;
++};
++/**
++ * What a terminal view does with the system keyboard, as a prop.
++ *
++ * `take` makes the view first responder at once, and again each time it
++ * enters a window. A view that replaces the one with the keyboard thus
++ * takes it in the same mount that removes the other, and the keyboard does
++ * not go down between them. `give` resigns first responder. `keep` leaves
++ * first responder as it is. A new `asked` applies `hold` again, with no
++ * other change: for a view that has `take` and lost the keyboard.
++ */
++export type TerminalKeyboard = {
++    hold: 'take' | 'give' | 'keep';
++    asked: number;
  };
  export type TerminalViewRef = {
      /** Feed base64-encoded PTY output into the terminal grid. */
-@@ -18,7 +24,63 @@ export type TerminalViewRef = {
+@@ -18,7 +38,57 @@ export type TerminalViewRef = {
      writeText(text: string): Promise<void>;
      /** Mark the underlying PTY as exited. */
      finish(exitCode: number): Promise<void>;
-+    /** Make the terminal first responder, raising the system keyboard. */
-+    focus(): Promise<boolean>;
-+    /** Resign first responder, dismissing the system keyboard. */
-+    blur(): Promise<boolean>;
-+    /** Whether the terminal currently holds first responder. */
-+    isFocused(): Promise<boolean>;
 +    /**
 +     * Give the Selection Layer rows of text, and say which line is drawn in the
 +     * view's first row. `press` is the long press these rows answer: a
@@ -79,7 +87,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
  export type TerminalTheme = {
      /**
       * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -42,8 +104,8 @@ export type TerminalViewProps = {
+@@ -42,8 +112,8 @@ export type TerminalViewProps = {
      /**
       * Base font size in density-independent units (default 14, clamped to
       * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -90,7 +98,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
       */
      fontSize?: number;
      /**
-@@ -52,10 +114,107 @@ export type TerminalViewProps = {
+@@ -52,10 +122,119 @@ export type TerminalViewProps = {
       * pass undefined fields to keep ghostty's defaults.
       */
      theme?: TerminalTheme;
@@ -163,6 +171,17 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
 +     */
 +    swipes?: boolean;
 +    /**
++     * What the view does with the system keyboard. Defaults to `keep`. iOS
++     * only.
++     */
++    keyboard?: TerminalKeyboard;
++    /**
++     * The view applied `take` in a window: it became first responder
++     * (`taken: true`), or iOS refused it. A view that had the keyboard can
++     * leave the window after this, and the keyboard stays up. iOS only.
++     */
++    onKeyboardTaken?: (event: { nativeEvent: { taken: boolean } }) => void;
++    /**
 +     * A long press on the terminal with no selection rows to select in. Answer
 +     * with `showSelection`, passing this point as `press`.
 +     */
@@ -185,8 +204,9 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
 +    onPaste?: (event: { nativeEvent: TerminalPasteEvent }) => void;
 +    /**
 +     * A tap on the terminal raised the system keyboard (`focused: true`) or
-+     * dismissed it (`false`). Only a user's tap sends it, not `focus` or
-+     * `blur`, so the app can tell what the user wants from what it did.
++     * dismissed it (`false`). Only a user's tap sends it, not the
++     * `keyboard` prop, so the app can tell what the user wants from what it
++     * did.
 +     */
 +    onKeyboardTap?: (event: { nativeEvent: { focused: boolean } }) => void;
 +    /**
@@ -199,16 +219,13 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f02c91cb4723bf1f11c53ddbcb98bc4f
      onResize?: (event: {
          nativeEvent: TerminalResizeEvent;
 diff --git a/build/ExpoLibghosttyView.js b/build/ExpoLibghosttyView.js
-index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..09987ae163b6876110f7c7a4eba5389ee36623cc 100644
+index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..1027ab0688886e2d0ea89290efb3374b9c390452 100644
 --- a/build/ExpoLibghosttyView.js
 +++ b/build/ExpoLibghosttyView.js
-@@ -22,6 +22,14 @@ export default function TerminalView({ ref, onResize, ...props }) {
+@@ -22,6 +22,11 @@ export default function TerminalView({ ref, onResize, ...props }) {
              write: whenReady((base64) => native.current.write(base64)),
              writeText: whenReady((text) => native.current.writeText(text)),
              finish: whenReady((exitCode) => native.current.finish(exitCode)),
-+            focus: whenReady(() => native.current.focus()),
-+            blur: whenReady(() => native.current.blur()),
-+            isFocused: whenReady(() => native.current.isFocused()),
 +            showSelection: whenReady((rows, top, press) => native.current.showSelection(rows, top, press)),
 +            endSelection: whenReady(() => native.current.endSelection()),
 +            followSelectionPress: whenReady((x, y, lifted) => native.current.followSelectionPress(x, y, lifted)),
@@ -266,10 +283,10 @@ index 0000000000000000000000000000000000000000..666b1d18e7ee1502bab7cd85be5d0d3d
 +    void native?.swipeTick?.();
 +}
 diff --git a/ios/ExpoLibghosttyModule.swift b/ios/ExpoLibghosttyModule.swift
-index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e9ac9d703 100644
+index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca95a74879 100644
 --- a/ios/ExpoLibghosttyModule.swift
 +++ b/ios/ExpoLibghosttyModule.swift
-@@ -1,14 +1,24 @@
+@@ -1,14 +1,25 @@
  import ExpoModulesCore
 +import GhosttyTerminal
  
@@ -287,7 +304,8 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
 -      Events("onInput", "onResize")
 +      Events(
 +        "onInput", "onResize", "onScroll", "onSwipe", "onSwipeProgress", "onSwipeCancel",
-+        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap", "onLinkTap"
++        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap", "onKeyboardTaken",
++        "onLinkTap"
 +      )
  
 -      // Base font size in points (default 14). Changing it after mount
@@ -297,7 +315,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
        Prop("fontSize") { (view: ExpoLibghosttyView, size: Float?) in
          view.fontSize = size
        }
-@@ -16,7 +26,19 @@ public class ExpoLibghosttyModule: Module {
+@@ -16,7 +27,19 @@ public class ExpoLibghosttyModule: Module {
        // Theme colors (ghostty config syntax); nil clears to the defaults.
        // App-wide on iOS: applied through the shared controller's config.
        Prop("theme") { (view: ExpoLibghosttyView, theme: TerminalThemeRecord?) in
@@ -318,25 +336,10 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
        }
  
        // PTY output bytes (base64) → terminal grid.
-@@ -36,6 +58,80 @@ public class ExpoLibghosttyModule: Module {
+@@ -36,6 +59,70 @@ public class ExpoLibghosttyModule: Module {
        AsyncFunction("finish") { (view: ExpoLibghosttyView, exitCode: UInt32) in
          view.finish(exitCode: exitCode)
        }.runOnQueue(.main)
-+
-+      // Raise the system keyboard by making the terminal first responder.
-+      AsyncFunction("focus") { (view: ExpoLibghosttyView) -> Bool in
-+        view.focusTerminal()
-+      }.runOnQueue(.main)
-+
-+      // Dismiss the system keyboard by resigning first responder.
-+      AsyncFunction("blur") { (view: ExpoLibghosttyView) -> Bool in
-+        view.blurTerminal()
-+      }.runOnQueue(.main)
-+
-+      // Whether the terminal currently holds first responder.
-+      AsyncFunction("isFocused") { (view: ExpoLibghosttyView) -> Bool in
-+        view.isTerminalFocused
-+      }.runOnQueue(.main)
 +
 +      // Rows of text for the Selection Layer. `press` starts a selection.
 +      AsyncFunction("showSelection") {
@@ -396,10 +399,15 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
 +      Prop("ownsScrollGesture") { (view: ExpoLibghosttyView, owned: Bool?) in
 +        view.scrollGestureOwnedByJS = owned ?? false
 +      }
++
++      // What the view does with the system keyboard. See KeyboardRecord.
++      Prop("keyboard") { (view: ExpoLibghosttyView, keyboard: KeyboardRecord?) in
++        view.setKeyboard(hold: keyboard?.hold ?? .keep, asked: keyboard?.asked ?? 0)
++      }
      }
    }
  }
-@@ -46,6 +142,37 @@ internal final class InvalidBase64Exception: Exception {
+@@ -46,6 +133,53 @@ internal final class InvalidBase64Exception: Exception {
    }
  }
  
@@ -407,6 +415,22 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
 +  override var reason: String {
 +    "'\(param)' is not a key the terminal can press"
 +  }
++}
++
++/// What a terminal view does with the system keyboard.
++internal enum KeyboardHold: String, Enumerable {
++  /// Be first responder: now, and each time the view enters a window.
++  case take
++  /// Resign first responder.
++  case give
++  /// Leave first responder as it is.
++  case keep
++}
++
++/// The `keyboard` prop. A new `asked` applies `hold` again with no other change.
++internal struct KeyboardRecord: Record {
++  @Field var hold: KeyboardHold = .keep
++  @Field var asked: Int = 0
 +}
 +
 +/// The modifiers held with a pressed key.
@@ -438,7 +462,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..1744a02030f6c97e6f892ae589967b6e
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdda4a463c1 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255ba798014 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
 @@ -4,29 +4,96 @@ import GhosttyTerminal
@@ -553,7 +577,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -39,11 +106,83 @@ class ExpoLibghosttyView: ExpoView {
+@@ -39,11 +106,86 @@ class ExpoLibghosttyView: ExpoView {
          }
        }
      }
@@ -579,6 +603,9 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
 +  let onSelectionEdge = EventDispatcher()
 +  let onPaste = EventDispatcher()
 +  let onKeyboardTap = EventDispatcher()
++  /// Sent each time `take` is applied in a window. Until then, the Surface
++  /// that had the keyboard must stay in the window: see `keyboard`.
++  let onKeyboardTaken = EventDispatcher()
 +  let onLinkTap = EventDispatcher()
 +
 +  /// Take the one-finger pan for this view: a vertical pan as a scroll, in
@@ -637,7 +664,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
  
    required init(appContext: AppContext? = nil) {
      super.init(appContext: appContext)
-@@ -51,13 +190,27 @@ class ExpoLibghosttyView: ExpoView {
+@@ -51,13 +193,27 @@ class ExpoLibghosttyView: ExpoView {
  
      let session = InMemoryTerminalSession(
        write: { [weak self] data in
@@ -667,7 +694,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
        }
      )
      self.session = session
-@@ -66,21 +219,328 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +222,347 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -941,22 +968,41 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
 +
 +  // MARK: - Keyboard
 +
-+  /// Make the terminal first responder, raising the system keyboard and its
-+  /// accessory bar. Also tells ghostty's core it has focus.
-+  @discardableResult
-+  func focusTerminal() -> Bool {
-+    terminalView.becomeFirstResponder()
++  /// What the app wants this view to do with the system keyboard. A prop and
++  /// not a call, so that `take` applies as the view enters the window, in
++  /// the native pass that mounts it. UIKit takes the keyboard down when its
++  /// first responder leaves the window, also when another view becomes first
++  /// responder later in the same pass. So the keyboard stays up only when
++  /// the new view takes first responder while the old one is still in the
++  /// window, and the old one leaves after `onKeyboardTaken`.
++  private var keyboardHold = KeyboardHold.keep
++  private var keyboardAsked = 0
++
++  /// Applies only a change: React can set the same prop again.
++  func setKeyboard(hold: KeyboardHold, asked: Int) {
++    guard hold != keyboardHold || asked != keyboardAsked else { return }
++    keyboardHold = hold
++    keyboardAsked = asked
++    applyKeyboard()
 +  }
 +
-+  /// Resign first responder, dismissing the keyboard.
-+  @discardableResult
-+  func blurTerminal() -> Bool {
-+    terminalView.resignFirstResponder()
++  override func didMoveToWindow() {
++    super.didMoveToWindow()
++    if window != nil, keyboardHold == .take { applyKeyboard() }
 +  }
 +
-+  /// Whether the terminal currently holds first responder.
-+  var isTerminalFocused: Bool {
-+    terminalView.isFirstResponder
++  /// Becoming first responder also tells ghostty's core it has focus, and
++  /// raises the system keyboard unless a hardware keyboard is in use.
++  private func applyKeyboard() {
++    switch keyboardHold {
++    case .take:
++      guard window != nil else { return }
++      onKeyboardTaken(["taken": terminalView.becomeFirstResponder()])
++    case .give:
++      terminalView.resignFirstResponder()
++    case .keep:
++      break
++    }
 +  }
 +
 +  /// Show or hide the accessory bar the library puts above the keyboard.
@@ -999,7 +1045,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..036283c763be90d18d53e8e5ed571bdd
  }
 diff --git a/ios/TerminalSelectionLayer.swift b/ios/TerminalSelectionLayer.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..313214fe6f3f5fa56460573d2ecbdea3cb4e2986
+index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b691563d3a
 --- /dev/null
 +++ b/ios/TerminalSelectionLayer.swift
 @@ -0,0 +1,888 @@
@@ -2948,10 +2994,10 @@ index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7
          pendingImmediateTick = true
          lastTickTimestamp = 0
 diff --git a/src/ExpoLibghostty.types.ts b/src/ExpoLibghostty.types.ts
-index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff61148998 100644
+index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1f52eff46 100644
 --- a/src/ExpoLibghostty.types.ts
 +++ b/src/ExpoLibghostty.types.ts
-@@ -12,6 +12,12 @@ export type TerminalResizeEvent = {
+@@ -12,8 +12,28 @@ export type TerminalResizeEvent = {
    /** New grid size in cells. */
    cols: number;
    rows: number;
@@ -2963,17 +3009,27 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
 +  cellHeight: number;
  };
  
++/**
++ * What a terminal view does with the system keyboard, as a prop.
++ *
++ * `take` makes the view first responder at once, and again each time it
++ * enters a window. A view that replaces the one with the keyboard thus
++ * takes it in the same mount that removes the other, and the keyboard does
++ * not go down between them. `give` resigns first responder. `keep` leaves
++ * first responder as it is. A new `asked` applies `hold` again, with no
++ * other change: for a view that has `take` and lost the keyboard.
++ */
++export type TerminalKeyboard = {
++  hold: 'take' | 'give' | 'keep';
++  asked: number;
++};
  export type TerminalViewRef = {
-@@ -21,8 +27,60 @@ export type TerminalViewRef = {
+   /** Feed base64-encoded PTY output into the terminal grid. */
+   write(base64: string): Promise<void>;
+@@ -21,8 +41,54 @@ export type TerminalViewRef = {
    writeText(text: string): Promise<void>;
    /** Mark the underlying PTY as exited. */
    finish(exitCode: number): Promise<void>;
-+  /** Make the terminal first responder, raising the system keyboard. */
-+  focus(): Promise<boolean>;
-+  /** Resign first responder, dismissing the system keyboard. */
-+  blur(): Promise<boolean>;
-+  /** Whether the terminal currently holds first responder. */
-+  isFocused(): Promise<boolean>;
 +  /**
 +   * Give the Selection Layer rows of text, and say which line is drawn in the
 +   * view's first row. `press` is the long press these rows answer: a
@@ -2997,8 +3053,8 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
 +   * Any other name rejects. iOS only.
 +   */
 +  pressKey(key: string, modifiers: TerminalKeyModifiers): Promise<void>;
- };
- 
++};
++
 +/** The modifiers held with a key. `cmd` is ghostty's `super`. */
 +export type TerminalKeyModifiers = { ctrl: boolean; alt: boolean; cmd: boolean };
 +
@@ -3014,8 +3070,8 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
 +  cells?: number[];
 +  /** Whether the row runs on into the next one, so a copy joins the two. */
 +  wraps: boolean;
-+};
-+
+ };
+ 
 +/** A place on the view, in points from its top left. */
 +export type TerminalPoint = { x: number; y: number };
 +
@@ -3025,7 +3081,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
  export type TerminalTheme = {
    /**
     * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -47,8 +105,8 @@ export type TerminalViewProps = {
+@@ -47,8 +113,8 @@ export type TerminalViewProps = {
    /**
     * Base font size in density-independent units (default 14, clamped to
     * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -3036,7 +3092,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
     */
    fontSize?: number;
    /**
-@@ -57,8 +115,89 @@ export type TerminalViewProps = {
+@@ -57,8 +123,101 @@ export type TerminalViewProps = {
     * pass undefined fields to keep ghostty's defaults.
     */
    theme?: TerminalTheme;
@@ -3097,6 +3153,17 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
 +   */
 +  swipes?: boolean;
 +  /**
++   * What the view does with the system keyboard. Defaults to `keep`. iOS
++   * only.
++   */
++  keyboard?: TerminalKeyboard;
++  /**
++   * The view applied `take` in a window: it became first responder
++   * (`taken: true`), or iOS refused it. A view that had the keyboard can
++   * leave the window after this, and the keyboard stays up. iOS only.
++   */
++  onKeyboardTaken?: (event: { nativeEvent: { taken: boolean } }) => void;
++  /**
 +   * A long press on the terminal with no selection rows to select in. Answer
 +   * with `showSelection`, passing this point as `press`.
 +   */
@@ -3119,15 +3186,16 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..99ba15c505cdc66204818039ffa50aff
 +  onPaste?: (event: { nativeEvent: TerminalPasteEvent }) => void;
 +  /**
 +   * A tap on the terminal raised the system keyboard (`focused: true`) or
-+   * dismissed it (`false`). Only a user's tap sends it, not `focus` or
-+   * `blur`, so the app can tell what the user wants from what it did.
++   * dismissed it (`false`). Only a user's tap sends it, not the
++   * `keyboard` prop, so the app can tell what the user wants from what it
++   * did.
 +   */
 +  onKeyboardTap?: (event: { nativeEvent: { focused: boolean } }) => void;
    /** Grid resized (layout, rotation, font change); forward to the PTY. */
    onResize?: (event: { nativeEvent: TerminalResizeEvent }) => void;
    ref?: Ref<TerminalViewRef>;
 diff --git a/src/ExpoLibghosttyView.tsx b/src/ExpoLibghosttyView.tsx
-index 80ad4b1600444c2fe9cc1e1bfd8058fba98e9546..1613bc1d0a83bb5fb582aa103f652c90e6a49e8c 100644
+index 80ad4b1600444c2fe9cc1e1bfd8058fba98e9546..a0bd2888fa5437c6b16a6da830167ea4391986a7 100644
 --- a/src/ExpoLibghosttyView.tsx
 +++ b/src/ExpoLibghosttyView.tsx
 @@ -2,7 +2,13 @@ import { requireNativeView } from 'expo';
@@ -3145,13 +3213,10 @@ index 80ad4b1600444c2fe9cc1e1bfd8058fba98e9546..1613bc1d0a83bb5fb582aa103f652c90
  
  const NativeView: React.ComponentType<TerminalViewProps> = requireNativeView('ExpoLibghostty');
  
-@@ -28,6 +34,17 @@ export default function TerminalView({ ref, onResize, ...props }: TerminalViewPr
+@@ -28,6 +34,14 @@ export default function TerminalView({ ref, onResize, ...props }: TerminalViewPr
        write: whenReady((base64: string) => native.current!.write(base64)),
        writeText: whenReady((text: string) => native.current!.writeText(text)),
        finish: whenReady((exitCode: number) => native.current!.finish(exitCode)),
-+      focus: whenReady(() => native.current!.focus()),
-+      blur: whenReady(() => native.current!.blur()),
-+      isFocused: whenReady(() => native.current!.isFocused()),
 +      showSelection: whenReady((rows: TerminalSelectionRow[], top: number, press: TerminalPoint | null) =>
 +        native.current!.showSelection(rows, top, press),
 +      ),

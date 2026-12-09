@@ -1,9 +1,11 @@
 import {
   intentFromComposer,
+  keyboardHandOver,
   keyboardPlan,
   openIntent,
   physicalKeyboardLeft,
   sameKeyboardTarget,
+  surfaceKeyboard,
   UNKNOWN_KEYBOARD,
   type KeyboardIntent,
   type KeyboardPlan,
@@ -147,6 +149,46 @@ describe('sameKeyboardTarget', () => {
     expect(sameKeyboardTarget({ kind: 'pane', paneId: '%1' }, { kind: 'pane', paneId: '%2' })).toBe(false);
     expect(sameKeyboardTarget({ kind: 'none' }, { kind: 'elsewhere' })).toBe(false);
     expect(sameKeyboardTarget({ kind: 'none' }, { kind: 'none' })).toBe(true);
+  });
+});
+
+describe('keyboardHandOver', () => {
+  const slot = (id: string) => ({ pane: { id } });
+  const a = slot('%0');
+  const b = slot('%1');
+
+  it('keeps the Surface that had the keyboard until the new one takes it, when a split takes the old one off the screen', () => {
+    expect(keyboardHandOver(a, b, [b])).toBe(a);
+  });
+
+  it('lets it go when the new Surface has taken the keyboard', () => {
+    expect(keyboardHandOver(b, b, [b])).toBeNull();
+  });
+
+  it('keeps nothing extra while the old Surface is still on screen, as in a split that is not zoomed', () => {
+    expect(keyboardHandOver(a, b, [a, b])).toBeNull();
+  });
+
+  it('keeps nothing when no Surface takes the keyboard', () => {
+    expect(keyboardHandOver(a, undefined, [b])).toBeNull();
+    expect(keyboardHandOver(null, b, [b])).toBeNull();
+  });
+});
+
+describe('surfaceKeyboard', () => {
+  it('gives the keyboard to the target Pane, and has the other Surfaces keep what they have so the target takes it from them', () => {
+    const target = { kind: 'pane', paneId: '%2' } as const;
+    expect(surfaceKeyboard(target, '%2')).toBe('take');
+    expect(surfaceKeyboard(target, '%1')).toBe('keep');
+  });
+
+  it('has every Surface give it up when nothing or the docked Composer is the target', () => {
+    expect(surfaceKeyboard({ kind: 'none' }, '%1')).toBe('give');
+    expect(surfaceKeyboard({ kind: 'composer' }, '%1')).toBe('give');
+  });
+
+  it('touches nothing while input is elsewhere', () => {
+    expect(surfaceKeyboard({ kind: 'elsewhere' }, '%1')).toBe('keep');
   });
 });
 
