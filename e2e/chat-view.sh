@@ -85,6 +85,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
+. "$HERE/lib/open-settled.sh"
 . "$HERE/wait.sh"
 
 APP=dev.muxify.app
@@ -147,6 +148,7 @@ settled() {
 open_ship() {
   local topic=${1:-Ship}
   agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  OPENED=$(now_ms)
   agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
   agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
   agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -354,6 +356,8 @@ open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View"
 until_true 'shows "$TEXT"' 10 || fail "the last assistant text '$TEXT' is not on screen"
 until_true 'exists "label=\"Terminal View\""' 5 || fail "the Header has no Terminal View icon"
+# The Chat View moves up and back with the keyboard of the open: a swipe then is lost.
+until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
 echo "ok: the Chat View shows '$TEXT', and the Header offers the Terminal View"
 trace_stop
 
@@ -574,6 +578,8 @@ echo "== 7  a drag at the side of a wide screen scrolls the Chat View"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for the wide screen"
+# A turn while the keyboard of the open comes and goes lays the Chat View out twice: the drag then finds no scroll.
+until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
 # Landscape right: the Dynamic Island is then at the right edge. At the left edge it takes the drag's touch.
 agent-device orientation landscape-right "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not turn the phone on its side"
 wait_until 10 "the Chat View to stop moving on its side" settled || fail "the Chat View did not stop moving on its side"
