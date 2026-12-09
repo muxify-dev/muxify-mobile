@@ -50,6 +50,7 @@ import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent } from '@/domain/keyboard';
+import { useCardWrites } from '@/hooks/use-card-writes';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
@@ -62,6 +63,7 @@ import { useStop } from '@/hooks/use-stop';
 import { clampFontSize, fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
+import { cardKey } from '@/topics/board-card';
 import { MENU_ITEM } from '@/topics/session-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
@@ -1073,16 +1075,21 @@ export default function TerminalScreen() {
     setArmed((previous) => ({ ...previous, [modifier]: !previous[modifier] }));
   }, []);
 
+  // Settle… from Options: the Host Screen card's confirm and write. Once the Topic is Settled the Terminal leaves it as Disconnect does.
+  const topicWrites = useCardWrites(hostId ?? '');
+  const settling = state?.topic ? topicWrites.writing(cardKey({ kind: 'topic', id: state.topic.id })) : false;
+
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
     const program = topology?.activePane?.command ?? null;
-    const doing = verbDoing ?? (chooser.going === null ? undefined : `Going to ${chooser.going}`);
+    const doing = verbDoing
+      ?? (chooser.going !== null ? `Going to ${chooser.going}` : settling ? 'Settling the Topic' : undefined);
     const title: HeaderTitle = topic
       ? { kind: 'topic', topic: topic.label, program, session: headerSessionName(topic, state.sessionName, chooser.topicWindows) }
       : { kind: 'session', session: state.sessionName, program };
     return doing === undefined ? title : { ...title, doing };
-  }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows]);
+  }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows, settling]);
 
 
   /**
@@ -1208,6 +1215,9 @@ export default function TerminalScreen() {
             router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id,
               fromAttach: '1', ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
           }),
+          action('settle', 'Settle…', 'checkmark.circle', () => {
+            if (topic) topicWrites.askClose('settle', topic, disconnect);
+          }, { disabled: !topic || settling }),
         ],
       }] : []),
       ...(attachedSession ? [{
@@ -1305,6 +1315,8 @@ export default function TerminalScreen() {
     copyPaneText,
     copyLog,
     disconnect,
+    topicWrites,
+    settling,
     closeChooser,
   ]);
 
@@ -1418,6 +1430,7 @@ export default function TerminalScreen() {
     cover.kind !== 'connection-screen' && heldNotice,
     attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
+    ...topicWrites.notices,
     ...chooser.notices,
     saveNotice,
     ...(chatLayer?.shown ? chat.notices : []),

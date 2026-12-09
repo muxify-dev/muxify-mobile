@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Alert, Text, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { AppPalettes } from '@/constants/app-theme';
@@ -210,6 +210,50 @@ describe('a write from a card', () => {
     await mount({ close: host({ kind: 'unknown', message: 'The Request changed the records and did not finish.' }) });
     await act(async () => { await card.close(TOPIC, 'forget'); });
     expect(noticeTexts(renderer)).toEqual(['Forget may have happened', expect.stringContaining('The Request changed the records and did not finish.')]);
+  });
+
+  it('asks before a Settle, and the pick says whether the Sessions keep running', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const send = host({ kind: 'changed' });
+    await mount({ close: send });
+    card.askClose('settle', { id: TOPIC, label: 'Fix login' });
+    const [title, message, buttons] = alert.mock.calls[0]!;
+    expect(title).toBe('Settle Fix login?');
+    expect(message).toBe('Settle keeps its Sessions running. Its Worktrees stay in both cases.');
+    expect((buttons as AlertButton[]).map((choice) => [choice.text, choice.style])).toEqual([
+      ['Settle', undefined], ['Settle and Stop Sessions', 'destructive'], ['Cancel', 'cancel'],
+    ]);
+    await act(async () => { (buttons as AlertButton[])[1]!.onPress!(); });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC, 'settle-stopping-sessions', expect.any(Function));
+    alert.mockRestore();
+  });
+
+  it('sends nothing when the user cancels the Settle', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const send = host();
+    await mount({ close: send });
+    card.askClose('settle', { id: TOPIC, label: 'Fix login' });
+    const buttons = alert.mock.calls[0]![2] as AlertButton[];
+    expect(buttons[2]!.onPress).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  it('runs what follows a close only once the Host closed the Topic, also after a Try again', async () => {
+    const done = jest.fn();
+    await mount({ close: host({ kind: 'failed', error: 'The Host is busy.' }, { kind: 'changed' }) });
+    await act(async () => { await card.close(TOPIC, 'settle', done); });
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run what follows a close that the Host has in doubt', async () => {
+    const done = jest.fn();
+    await mount({ close: host({ kind: 'unknown', message: 'The Request changed the records and did not finish.' }) });
+    await act(async () => { await card.close(TOPIC, 'settle', done); });
+    expect(done).not.toHaveBeenCalled();
+    expect(noticeTexts(renderer)).toEqual(['Settle may have happened', expect.stringContaining('did not finish')]);
   });
 
   it('fails without a question when the Connection breaks before the order leaves the phone', async () => {

@@ -1,0 +1,27 @@
+context platform=ios kind=simulator
+
+open "dev.muxify.app" --relaunch
+wait "text" "Dev Host" 15000
+press "label=\"Host Dev Host\""
+wait "label=\"Host Options\"" 15000
+# Home is under the Host Screen until the push ends, with the same rows.
+wait stable 500 10000
+
+wait "label=\"Topic e2e Edited it's\"" 15000
+press "label=\"Topic e2e Edited it's\""
+wait "id=\"topic-title\"" 20000
+# The Header takes a press once the push onto the Topic Screen has ended.
+wait stable 500 10000
+press "label=\"Options\""
+wait "label=\"Topic\" role=button" 8000
+press "label=\"Topic\" role=button"
+wait "label=\"Settle…\" role=button" 8000
+press "label=\"Settle…\" role=button"
+# The confirm offers to keep the Sessions running or to stop them. Settle keeps them.
+wait "text=\"Settle keeps its Sessions running. Its Worktrees stay in both cases.\"" 8000
+press "label=\"Settle\" role=button"
+# Settled, the Terminal leaves for the Host Screen, and the Topic's card is gone.
+wait "label=\"Host Options\"" 20000
+wait absent "label=\"Topic e2e Edited it's\"" 15000
+
+close

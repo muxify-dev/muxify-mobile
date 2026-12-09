@@ -1114,7 +1114,9 @@ _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:
 The Header's ⋯ menu starts with Compose. For an Attach with a Topic, Topic
-follows with Edit Topic and Add a Session. Session follows, with the Session
+follows with Edit Topic, Add a Session and Settle…. Settle… asks first, as the
+Topic card's Settle… does, and once the Host has Settled the Topic, it ends the
+Attach and returns to the Host Screen, as Disconnect does. Session follows, with the Session
 Actions of the Session the Attach is on. Then come Zoom Pane, Chat View (a toggle, only for
 a Pane where an Agent runs), New Window, Split
 Pane (Split → and Split ↓), Font size − and +, Copy Pane text, then Copy log

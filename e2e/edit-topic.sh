@@ -1,11 +1,14 @@
 #!/bin/bash
 # e2e: journey:topic-life
-# e2e proves: `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts` `src/components/tag-choice.tsx` `src/hooks/use-config-tags.ts`
+# e2e proves: `src/app/terminal.tsx` `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts` `src/components/tag-choice.tsx` `src/hooks/use-config-tags.ts`
 #
 # Runs e2e/edit-topic.ad against a live Topic in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): the Topic Screen attaches the Topic's
 # Session and shows its title, and the Edit sheet changes the title, the Note
 # and the Tags. Then it checks that the Mac has the values the phone saved.
+# Last, Settle… in the Options menu Settles the Topic and keeps its Session,
+# and the phone goes to the Host Screen: the Mac lists the Topic no more, and
+# the Session runs with no Topic.
 #
 # The Topic starts with a Note, #work and #e2eold, a Tag that the Config does
 # not define: the script gives it that Tag through a copy of the Config that
@@ -50,3 +53,18 @@ muxify topic add-session "$MUXIFY_E2E_ROOT/edit-topic" --topic "$id" --json >/de
 
 agent-device test ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note' and sorted(topic['tags']) == ['personal', 'work']" || exit 1
+
+agent-device test ./e2e/settle-from-options.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
+muxify topic list --json | python3 -c '
+import json, sys
+ids = [topic["id"] for topic in json.load(sys.stdin)["topics"]]
+assert sys.argv[1] not in ids, ids
+print("the Mac lists the Topic no more")
+' "$id" || exit 1
+tmux list-sessions -F '#{session_name} #{@muxify_topic_id}' | python3 -c '
+import sys
+rows = [line.split(" ", 1) for line in sys.stdin.read().splitlines()]
+kept = [name for name, topic in rows if name.startswith("edit-topic") and not topic.strip()]
+assert kept, rows
+print("the Session runs with no Topic:", kept)
+' || exit 1
