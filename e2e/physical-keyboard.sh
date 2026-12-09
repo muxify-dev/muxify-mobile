@@ -5,6 +5,8 @@
 set -euo pipefail
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/open-settled.sh"
+DEVICE=$MUXIFY_E2E_DEVICE APP=dev.muxify.app
 ad() { agent-device "$@" --session muxify-keyboard-check; }
 trap 'ad close >/dev/null 2>&1 || true' EXIT
 # Presses an item of the open Options menu. The Key Row has a Panes and a
@@ -22,12 +24,18 @@ print(next(n["ref"] for n in nodes if n.get("label") == sys.argv[1] and kind.get
 # The sandbox turns minimization off, which makes iOS show the full keyboard over a connected one and
 # the Key Row come back (e2e/keyboard-latch.sh). Here the keyboard is the one in use.
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true
+OPENED=$(now_ms)
 ad open dev.muxify.app --platform ios --udid "$MUXIFY_E2E_DEVICE" --relaunch
 ad wait 'label="Host Dev Host"' 15000
 ad press 'label="Host Dev Host"'
 ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000
+# The tree and the Log below must show the same moment. On the simulator the
+# open raises the full keyboard and drops it again (ADR 0043), so the tree is
+# read once that has happened, and the Log has its last word.
+wait_until 10 "the open to settle, the keyboard up and down again" open_settled "$OPENED" \
+  || { echo "FAIL: the keyboard of the open did not come and go"; exit 1; }
 ad snapshot --json > "$MUXIFY_E2E_ROOT/keyboard-tree.json"
 # The newest launch's Log file, as keyboard-latch.sh reads it, in place of the Copy log item of Options
 # (which src/hooks/use-copy-log.ts and e2e/connect-log.sh prove). The file takes the state a moment after it is said.
