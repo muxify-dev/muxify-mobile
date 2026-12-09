@@ -109,7 +109,10 @@ back() {
   agent-device press 'id="BackButton"' >/dev/null 2>&1
   agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to the Host Screen"
   [ "$(clients)" = 1 ] || fail "the Session is not attached under the Host Screen after Back from the Web View"
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  # Host Options shows while the pop still moves, and a press then is lost.
+  agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1 || fail "the Host Screen has no row of Session $SESSION"
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
   agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "the Session opened again did not show its page"
   # A press on the Header while the push still moves is lost.
   agent-device wait stable 500 8000 >/dev/null 2>&1
