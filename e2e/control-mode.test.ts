@@ -827,7 +827,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     await reaches(attach, 'connected');
     await until('a discarded notice', () => attach.state().input.length > 0);
     expect(attach.state().input).toEqual([
-      { kind: 'discarded', paneId, preview: 'zzz', reason: 'server-restarted', message: false },
+      { kind: 'discarded', paneId, preview: 'zzz', at: expect.any(Number), reason: 'server-restarted', message: false },
     ]);
     await wait(700);
     expect(screen()).toBe('');
