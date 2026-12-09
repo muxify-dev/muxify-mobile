@@ -2,8 +2,8 @@
 
 The suites drive the Debug app on one iOS simulator with `agent-device`, against
 a throwaway Host that `e2e/sandbox.sh` makes on this Mac. They follow the same
-rules as the desktop repo's tests (`docs/testing.md` and
-`scripts/verify/README.md` in muxify).
+rules as the desktop repo's tests (`docs/test-strategy.md` here, which links
+to the shared rules).
 
 ## Run them
 
@@ -115,22 +115,9 @@ bug gives: the suite gets XFAIL only when it fails with that line, and FAIL when
 it fails at another step. A fixed record stays. `pnpm escapes` lists
 them by layer, and `pnpm lint` checks them (`e2e/escapes.py`).
 
-**A FLAKY suite is a bug to fix, not noise.** It depends on timing, on state
-that another suite left, or on the environment. Find the first place where the
-run went wrong, in the evidence that the run kept, and fix it there. A retry, a
-longer wait or a sleep that only hides the flake is not a fix. A single pass
-proves nothing about a flaky suite: a fix is proven when the suite passes 10
-runs in a row, `bash e2e/run.sh --repeat 10 <suite>`, with
-`MUXIFY_E2E_TIME_SCALE=2` too.
-
-**Ask whether a flake needs a test seam.** When the cause is a dependency that
-the suite does not test (a signal from the simulator, `agent-device`'s view of
-the screen, the pasteboard, the load of the Mac), the suite can fail for a
-reason that has nothing to do with what it proves. Then make a seam: in Debug
-builds only, the sandbox gives a fixed value at the one place where that
-dependency enters the app, and the app's Log says that the seam is on. The
-suites that test that dependency on purpose keep the real one. Record each seam
-in an ADR.
+**A FLAKY suite is a bug to fix, not noise.** Fix it at its root cause, and
+ask whether it needs a test seam: `docs/test-strategy.md` has the rules, and
+how to prove a fix.
 
 ## Flaky issues
 
