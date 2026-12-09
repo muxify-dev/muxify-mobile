@@ -61,6 +61,15 @@
 # The suites run in a random order that a printed seed fixes; MUXIFY_E2E_SEED
 # gives that order again. A speed suite (catalogue kind perf) runs last.
 #
+# `--repeat N` runs each named suite N times, in a random order that mixes the
+# suites, and each run keeps its own log (<suite>.run<k>.log). It is the proof of
+# a changed suite: a suite can pass one run and fail one run in three
+# (verify skill, step 7). It runs no second try of its own. The summary ends with
+# a tally for each suite, and each row of results.json has a `repeat` field, the
+# number of the run (null with no --repeat). It needs named suites or --failed.
+#
+#   ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header go-to
+#
 # A suite that passes but takes longer than its limit in e2e/timing.json gets
 # SLOW: a warning, not a verdict (e2e/timing.py).
 #
@@ -85,6 +94,18 @@ suites() {
   done
 }
 
+# --repeat N, from anywhere in the arguments.
+REPEAT=1
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repeat) REPEAT=${2:-}; shift; [ $# -eq 0 ] || shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+case "$REPEAT" in ''|0|*[!0-9]*) echo "run.sh: --repeat takes a number of runs, 1 or more"; exit 2 ;; esac
+set -- ${args[@]+"${args[@]}"}
+
 if [ "${1:-}" = --list ]; then suites; exit 0; fi
 
 # The simulator a suite runs on: ipad or iphone.
@@ -98,7 +119,7 @@ last_failed() {
   results=$(ls -1d "$REPO"/build/e2e/runs/*/results.json 2>/dev/null | sort | tail -1)
   [ -n "$results" ] || { echo "run.sh: no finished run in build/e2e/runs" >&2; exit 2; }
   python3 -I -c 'import json, sys
-print("\n".join(r["suite"] for r in json.load(open(sys.argv[1])) if r["verdict"] not in ("PASS", "XFAIL")))' "$results"
+print("\n".join(dict.fromkeys(r["suite"] for r in json.load(open(sys.argv[1])) if r["verdict"] not in ("PASS", "XFAIL"))))' "$results"
 }
 if [ "${1:-}" = --failed ]; then
   set -- $(last_failed)
@@ -107,6 +128,11 @@ fi
 
 NO_JEST=no
 if [ "${1:-}" = --no-jest ]; then NO_JEST=yes; shift; fi
+
+if [ "$REPEAT" -gt 1 ] && [ $# -eq 0 ]; then
+  echo "run.sh: --repeat needs named suites, or --failed with failed suites"
+  exit 2
+fi
 
 # A run needs a simulator unless every suite it names is a jest: suite.
 needs_device=no
@@ -157,6 +183,11 @@ export TMUX_TMPDIR
 SUITE_TIMEOUT=$(( 1500 * MUXIFY_E2E_TIME_SCALE ))
 
 selected=("$@")
+if [ "$REPEAT" -gt 1 ]; then
+  once=("${selected[@]}")
+  selected=()
+  for (( i = 0; i < REPEAT; i++ )); do selected+=("${once[@]}"); done
+fi
 retry=$([ $# -gt 0 ] && echo no || echo yes)
 [ $# -gt 0 ] || while read -r suite; do
   case "$suite" in jest:*) [ "$NO_JEST" = yes ] && continue ;; esac
@@ -257,6 +288,13 @@ echo "run $RUN_ID: ${#selected[@]} suite(s), seed $SEED, evidence in ${RUN_DIR#"
 echo "The same order again: MUXIFY_E2E_SEED=$SEED"
 for suite in "${selected[@]}"; do
   name=${suite//:/-}
+  repeat=-
+  if [ "$REPEAT" -gt 1 ]; then
+    counter=count_${name//[^a-zA-Z0-9]/_}
+    repeat=$(( ${!counter:-0} + 1 ))
+    printf -v "$counter" %s "$repeat"
+    name=$name.run$repeat
+  fi
   start=$(date +%s) start_load=$(load)
   reset_simulator
   record=
@@ -311,7 +349,7 @@ for suite in "${selected[@]}"; do
     failed=1
   fi
   seconds=$(( $(date +%s) - start ))
-  printf '%-7s %-26s %5ss%s\n' "$verdict" "$suite" "$seconds" "$([ "$excused" = - ] || echo "  excused by $excused")" | tee -a "$RUN_DIR/summary.txt"
+  printf '%-7s %-26s %5ss%s%s\n' "$verdict" "$suite" "$seconds" "$([ "$repeat" = - ] || echo "  run $repeat/$REPEAT")" "$([ "$excused" = - ] || echo "  excused by $excused")" | tee -a "$RUN_DIR/summary.txt"
   [ "$excused" = - ] || echo "        set its seen to: $(date +%Y-%m-%d) run $RUN_ID"
   pace=-
   if [ "$verdict" = PASS ]; then
@@ -319,7 +357,7 @@ for suite in "${selected[@]}"; do
     [ -z "$message" ] || echo "$message" | tee -a "$RUN_DIR/summary.txt"
     [ "$pace" = SLOW ] && slow=$((slow + 1))
   fi
-  results+=("$suite $verdict $seconds $excused $pace")
+  results+=("$suite $verdict $seconds $excused $pace $repeat")
 done
 reset_simulator
 
@@ -327,13 +365,22 @@ printf '%s\n' "${results[@]}" | python3 -I -c '
 import json, pathlib, sys
 causes = pathlib.Path(sys.argv[1])
 causes = dict(line.split("\t", 1) for line in causes.read_text().splitlines()) if causes.exists() else {}
-rows = [dict(zip(("suite", "verdict", "seconds", "known_flake", "pace"), line.split())) for line in sys.stdin]
-rows = [dict(row, **{key: None for key in ("known_flake", "pace") if row[key] == "-"}) for row in rows]
+rows = [dict(zip(("suite", "verdict", "seconds", "known_flake", "pace", "repeat"), line.split())) for line in sys.stdin]
+rows = [dict(row, **{key: None for key in ("known_flake", "pace", "repeat") if row[key] == "-"}) for row in rows]
+rows = [dict(row, repeat=None if row["repeat"] is None else int(row["repeat"])) for row in rows]
 print(json.dumps([dict(row, cause=causes.get(row["suite"])) for row in rows], indent=1))' "$RUN_DIR/causes.tsv" >"$RUN_DIR/results.json"
 
 # Stop the tmux servers a suite left in this run's folder, and only those.
 stop_tmux_servers "$TMUX_TMPDIR"
 rm -rf "$TMUX_TMPDIR"
+
+# With --repeat: how many of its runs each suite passed.
+[ "$REPEAT" -gt 1 ] && python3 -I -c '
+import json, sys
+rows = json.load(open(sys.argv[1]))
+for suite in dict.fromkeys(row["suite"] for row in rows):
+    verdicts = [row["verdict"] for row in rows if row["suite"] == suite]
+    print("%s: %d of %d runs PASS (%s)" % (suite, verdicts.count("PASS"), len(verdicts), " ".join(verdicts)))' "$RUN_DIR/results.json" | tee -a "$RUN_DIR/summary.txt"
 
 grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix. One with no known-flake record fails the run (e2e/README.md)."
 [ "$slow" = 0 ] || echo "$slow suite(s) passed, but over their time limit in e2e/timing.json: a warning, the run does not fail. A suite that became slow is a regression to find; when it became slower on purpose, set its limit with python3 -I e2e/timing.py update."

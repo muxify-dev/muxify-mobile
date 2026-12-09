@@ -14,6 +14,7 @@ ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
 ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
 ios-sim run iphone -- bash e2e/run.sh --no-jest     # every iPhone suite that needs the simulator
 bash e2e/run.sh jest:control-mode                   # a jest: suite: no simulator, no ios-sim
+ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header  # a suite 5 times
 bash e2e/run.sh --list                             # the suite names
 ```
 
@@ -117,7 +118,7 @@ them by layer, and `pnpm lint` checks them (`e2e/escapes.py`).
 **A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
 that another suite left. Find the cause and fix it. A single pass proves
 nothing about a flaky suite: a fix is proven when the suite passes 10 runs in a
-row, `bash e2e/run.sh <suite> <suite> …`, with `MUXIFY_E2E_TIME_SCALE=2` too.
+row, `bash e2e/run.sh --repeat 10 <suite>`, with `MUXIFY_E2E_TIME_SCALE=2` too.
 
 ## Flaky issues
 
