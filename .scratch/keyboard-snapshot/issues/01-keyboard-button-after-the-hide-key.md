@@ -14,6 +14,12 @@ responder after iOS hides its keyboard, so the first tap blurs a keyboard that
 is already down. The Keyboard Intent stays `up` after the hide key. The user
 must tap again to raise the keyboard.
 
+Since #89 (5 Dec 2026) the button reads the keyboard plan, not the Surface. The
+Log says `screen Keyboard button, up`, and then `keyboard: focus` and `Surface
+for %0 took it`, but no keyboard frame comes: the Surface already has the
+focus, so iOS shows nothing. `e2e/keyboard-latch.sh` step 5 records this on
+each run (9 Dec 2026).
+
 Seen on an iPad Pro 11-inch (M5) simulator, iOS 27.2, in `e2e/keyboard-latch.sh`
 phase 5.
 

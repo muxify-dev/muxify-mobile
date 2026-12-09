@@ -37,6 +37,7 @@
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
 set -uo pipefail
+. "$(dirname "$0")/wait.sh"
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to an iPad simulator UDID}"
 
 APP=dev.muxify.app
@@ -72,7 +73,7 @@ fail() {
   echo "--- the screen"
   ad snapshot -i 2>&1 | head -25
   echo "--- keyboard lines of the Log"
-  launch_log | grep -E '^(keyboard|screen Key Row|screen keyboard|holder|attach keyboard)' | tail -30
+  launch_log | grep -E '^(keyboard|screen Key Row|screen keyboard|screen Keyboard button|holder|attach keyboard)' | tail -30
   exit 1
 }
 
@@ -105,6 +106,12 @@ wait_row() {
 # Not `grep -q`: it stops at the first match, and pipefail then reports the writer's broken pipe.
 log_has() { launch_log | tail -n +"$((${2:-0} + 1))" | grep -E "$1" >/dev/null; }
 log_count() { launch_log | wc -l | tr -d ' '; }
+# Whether the software keyboard is up: after the line number $1, the last
+# keyboard frame of the Log is on the screen. A keyboard that comes back while
+# the Key Row shows sends only a frame change, with no keyboardDidShow.
+keyboard_up() {
+  launch_log | tail -n +"$(($1 + 1))" | grep -E '^keyboard keyboard(Will|Did)' | tail -1 | grep -E 'shows [1-9]' >/dev/null
+}
 
 # Opens the app afresh. agent-device sometimes loses a session as it opens, so it is tried again.
 start() {
@@ -159,12 +166,18 @@ log_has 'keyboardDidShow.*staleSuspected true' || fail "the Log has no full keyb
 echo "     ok: Key Row shown"
 
 echo "3/5  the iPad's hide key: iOS reports the hiding keyboard below the screen, and the Key Row stays"
+# The keyboard of the open came and went by itself once the Key Row showed
+# (ADR 0043, the bounce), so the Keyboard button brings it back for the hide key.
+shown_at=$(log_count)
+ad press 'label="Keyboard"' >/dev/null 2>&1 || fail "agent-device could not press the Keyboard button"
+wait_until 10 "the software keyboard back" keyboard_up "$shown_at" \
+  || fail "the Keyboard button did not bring the software keyboard back"
 before=$(log_count)
 ad keyboard dismiss >/dev/null 2>&1 || fail "agent-device could not press the keyboard's hide key"
 sleep 3
 log_has 'software none.*staleSuspected true' "$before" || fail "the hide did not arrive as no software keyboard"
 wait_row shown 8 || fail "the Key Row went when the keyboard did"
-log_has '^screen Key Row hidden' "$before" && fail "the Log says the Key Row hid"
+log_has '^screen Key Row hidden' "$shown_at" && fail "the Log says the Key Row hid"
 echo "     ok: Key Row shown with the keyboard down"
 
 echo "4/5  Home and back: the GameController check agrees with the old answer, and changes nothing"
@@ -177,13 +190,21 @@ wait_row shown 8 || fail "the Key Row went with a trip to Home"
 log_has '^screen Key Row hidden' "$before" && fail "the Log says the Key Row hid"
 echo "     ok: Key Row shown after the return"
 
-echo "5/5  the Keyboard button after the hide key: what the Surface says"
+echo "5/5  the Keyboard button after the hide key: what it does"
 if wait_row shown 8; then
-  ad press 'label="Keyboard"' --settle >/dev/null 2>&1
-  sleep 2
-  answer=$(launch_log | grep -E '^pane %[0-9]+ keyboard: toggle, Surface' | tail -1)
-  [ -n "$answer" ] || fail "the Keyboard button wrote no answer of the Surface"
-  echo "     $answer"
+  # The return from Home gives the Pane the focus again, and the screen moves
+  # for a moment. A press in that moment is lost.
+  ad wait stable 500 8000 >/dev/null 2>&1
+  before=$(log_count)
+  ad press 'label="Keyboard"' >/dev/null 2>&1 || fail "agent-device could not press the Keyboard button"
+  wait_until 10 "the Keyboard button's line in the Log" log_has '^screen Keyboard button, ' "$before" \
+    || fail "the press did not get to the Keyboard button"
+  # A record, not a check: the Surface stays first responder after the hide key,
+  # so its focus raises no keyboard (.scratch/keyboard-snapshot/issues/01).
+  sleep 2  # absence: a keyboard that comes up sends its frame in this time; none may come
+  answer=$(launch_log | tail -n +"$((before + 1))" | grep -E '^screen Keyboard button, ' | tail -1)
+  if keyboard_up "$before"; then echo "     ${answer#screen }: the keyboard came up"
+  else echo "     ${answer#screen }: no keyboard came up (issues/01)"; fi
 fi
 
 echo "SKIP a key pressed on a physical keyboard: nothing here sends a hardware key to a simulator (see the head of this file)"

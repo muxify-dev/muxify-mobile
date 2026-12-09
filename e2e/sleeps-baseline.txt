@@ -1,1 +1,1 @@
-keyboard-latch.sh 7
+keyboard-latch.sh 6
