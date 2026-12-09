@@ -15,7 +15,10 @@ RECORD = '''# known-flake symptom: no "the sheet's rows"
 # known-flake remedy: run it again; when it fails twice, the push is broken
 # known-flake reruns: 1
 # known-flake seen: 2026-12-01 run 20261201T101010Z
+# known-flake issue: #168
 '''
+# The record as comment lines of a .ts check: only the comment mark changes, not the issue's #.
+TS_RECORD = RECORD.replace('\n#', '\n//').replace('# known', '// known', 1)
 
 
 def fields(record):
@@ -39,21 +42,27 @@ class KnownFlakesTest(unittest.TestCase):
         self.assertEqual(known_flakes.problems_of(fields(record), TODAY), [])
 
     def test_a_ts_record_uses_slashes(self):
-        root = self.tree({'feed.test.ts': RECORD.replace('#', '//')})
+        root = self.tree({'feed.test.ts': TS_RECORD})
         [record] = known_flakes.records_in(root/'e2e/feed.test.ts', root)
         self.assertEqual(record['reruns'], '1')
 
     def test_the_lint_names_each_bad_field(self):
         record = {'symptom': '(', 'cause': 'x', 'certainty': 'sure', 'remedy': '', 'reruns': '3',
-                  'seen': 'yesterday', 'owner': 'me'}
+                  'seen': 'yesterday', 'issue': '168', 'owner': 'me'}
         self.assertEqual(known_flakes.problems_of(record, TODAY), [
             'it has no remedy',
             'owner is not a field',
             'its symptom is not a regular expression: missing ), unterminated subpattern at position 0',
             "its certainty is 'sure', not one of known, likely, guess",
             "its reruns is '3', not one of 1, 2",
+            "its issue '168' is not \"#<number>\"",
             "its seen 'yesterday' is not \"<YYYY-MM-DD> <evidence>\"",
         ])
+
+    def test_a_record_with_no_issue_fails(self):
+        record = fields(known_flakes.records_in(self.write(RECORD.replace('# known-flake issue: #168\n', '')),
+                                                self.root)[0])
+        self.assertEqual(known_flakes.problems_of(record, TODAY), ['it has no issue'])
 
     def test_a_record_not_seen_for_30_days_fails(self):
         record = fields(known_flakes.records_in(self.write(RECORD), self.root)[0])
@@ -74,7 +83,7 @@ class KnownFlakesTest(unittest.TestCase):
         self.assertEqual(known_flakes.match(root, 'other', 'FAIL: the app never launched')['where'], 'e2e/sandbox.sh:1')
 
     def test_a_jest_check_finds_its_file(self):
-        root = self.tree({'feed.test.ts': RECORD.replace('#', '//')})
+        root = self.tree({'feed.test.ts': TS_RECORD})
         log = 'no "the sheet\'s rows"'
         self.assertEqual(known_flakes.match(root, 'jest:feed', log)['where'], 'e2e/feed.test.ts:1')
 

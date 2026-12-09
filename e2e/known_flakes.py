@@ -14,6 +14,8 @@ symptom the failed attempt's log matches, and the suite passed within the record
     remedy     how to make it pass: what to check before a rerun, what to do, and when it is a regression, not the flake
     reruns     how many reruns it may need: 1 or 2
     seen       the date of the last failure and its evidence: '2026-12-05 run 20261205T203243Z'
+    issue      the GitHub issue that owns the flake until a fix ends it: '#168'. A flake that only a record names
+               has no owner, and nobody fixes it
 
 A record is a block of comment lines in the check's file, one field on each:
 
@@ -35,13 +37,14 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FIELDS = ('symptom', 'cause', 'certainty', 'remedy', 'reruns', 'seen')
+FIELDS = ('symptom', 'cause', 'certainty', 'remedy', 'reruns', 'seen', 'issue')
 CERTAINTY = ('known', 'likely', 'guess')
 RERUNS = (1, 2)
 # The same as the desktop's: a record that nobody saw fail for 30 days of runs names a flake that is gone, or one too
 # rare to excuse.
 STALE_DAYS = 30
 SEEN = re.compile(r'^(\d{4}-\d{2}-\d{2}) \S.*$')
+ISSUE = re.compile(r'^#[1-9]\d*$')
 FIELD = re.compile(r'^\s*(?:#|//) known-flake (\w+): (.*)$')
 MORE = re.compile(r'^\s*(?:#|//)   \s*(\S.*)$')
 HARNESS = ('sandbox.sh', 'wait.sh', 'lib/*')
@@ -61,6 +64,8 @@ def problems_of(fields, today=None):
         out.append('its certainty is %r, not one of %s' % (fields['certainty'], ', '.join(CERTAINTY)))
     if fields.get('reruns') and fields['reruns'] not in [str(n) for n in RERUNS]:
         out.append('its reruns is %r, not one of %s' % (fields['reruns'], ', '.join(map(str, RERUNS))))
+    if fields.get('issue') and not ISSUE.match(fields['issue']):
+        out.append('its issue %r is not "#<number>"' % fields['issue'])
     if fields.get('seen'):
         match = SEEN.match(fields['seen'])
         date = None
