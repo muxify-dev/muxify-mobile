@@ -42,6 +42,12 @@ class EnvironmentCauseTest(unittest.TestCase):
             "host_cli: muxify-linux-aarch64 is not a build of 'muxify 10018511 1796120189': build every part"
             ' again with (cd ../muxify && git pull && make host-cli)\n'))
 
+    def test_a_full_disk(self):
+        for line in ("Error (UNKNOWN): ENOSPC: no space left on device, open '/x/.agent-device/test-artifacts/a/result.txt'",
+                     'cp: /tmp/muxify-e2e.x/t.jsonl: No space left on device'):
+            with self.subTest(line=line):
+                self.assertIn('disk is full', environment_cause(log('sandbox: /tmp/x', line)))
+
     def test_a_failed_check_is_no_cause(self):
         self.assertIsNone(environment_cause(log('ok: the card', "FAIL: the card stayed 2 s after its answer")))
         self.assertIsNone(environment_cause(''))

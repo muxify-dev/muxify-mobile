@@ -26,6 +26,9 @@ CAUSES = (
     ('another agent-device session holds the simulator', 'log', re.compile(r'\bDEVICE_IN_USE\b')),
     ("the Host CLI build is older than the protocol of the app's tests", 'log', re.compile(
         r'host_cli: .* is not a build of ')),
+    # A tool that could not write its file says nothing about the suite. The suite can pass on a second try only
+    # when something else freed the disk in the meantime, which is no proof that it passed for a reason of its own.
+    ("this Mac's disk is full", 'log', re.compile(r'\bENOSPC\b|[Nn]o space left on device')),
 )
 
 FAIL_LINE = re.compile(r'^(?:\[ *\d+s\] )?FAIL: ', re.M)
