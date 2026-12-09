@@ -11,7 +11,7 @@ import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { pushedWebTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { NoticeLayer } from '@/components/notice-layer';
-import { PageOptionsMenu } from '@/components/page-options-menu';
+import { pageOptionsMenu } from '@/components/page-options-menu';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
 import { HeaderBand } from '@/components/header-band';
@@ -303,7 +303,7 @@ export default function WebViewScreen() {
       <Stack.Screen options={{ title: pageTitle }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel="Reload" onPress={reload} />
-        <PageOptionsMenu url={livePage || shown.page} raise={raise} />
+        {pageOptionsMenu({ url: livePage || shown.page, raise })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
       {headerTitle === null ? null : (

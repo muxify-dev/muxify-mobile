@@ -18,8 +18,11 @@ const say = speakingAs(deviceLog(), 'browser');
  *
  * Open in Safari is off for a Host-only address: Safari is on the phone, and
  * such an address is the phone, or a network the phone is not on.
+ *
+ * A function and not a component: Stack.Toolbar keeps only children whose
+ * type is its own item, and drops a wrapper component with a warning.
  */
-export function PageOptionsMenu({ url, raise }: { url: string; raise: Pick<Raise, 'tell' | 'fail'> }) {
+export function pageOptionsMenu({ url, raise }: { url: string; raise: Pick<Raise, 'tell' | 'fail'> }) {
   const copy = () => {
     void Clipboard.setStringAsync(url).then(
       () => raise.tell('Link copied'),

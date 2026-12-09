@@ -5,7 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { mockStack, toolbarMenuActions } from '@/test-support/toolbar';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 
-import { PageOptionsMenu } from './page-options-menu';
+import { pageOptionsMenu } from './page-options-menu';
 
 jest.mock('expo-router', () => ({ Stack: mockStack.Stack }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
@@ -20,10 +20,15 @@ beforeEach(() => { copied.length = 0; seen = []; });
 function Menu({ url }: { url: string }) {
   const { raise, notices } = useRaisedNotices('web-view');
   useEffect(() => { seen = notices; }, [notices]);
-  return <PageOptionsMenu url={url} raise={raise} />;
+  return pageOptionsMenu({ url, raise });
 }
 const mount = (url: string) => act(async () => { renderer = create(<Menu url={url} />); });
 const action = (words: string) => toolbarMenuActions(renderer).get(words)!;
+
+it('is a toolbar Menu item itself, which Stack.Toolbar keeps, and not a wrapper that it drops', () => {
+  const raise = { tell: () => {}, fail: () => {} };
+  expect(pageOptionsMenu({ url: 'https://github.com', raise }).type).toBe(mockStack.Stack.Toolbar.Menu);
+});
 
 it('copies the link of the page and tells it as a Note', async () => {
   await mount('https://github.com/muxify-dev/muxify/pull/171');
