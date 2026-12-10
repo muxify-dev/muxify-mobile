@@ -7,12 +7,11 @@
 #   . "$(dirname "$0")/lib/attach.sh"
 #   attach_session "$SESSION" "${device[@]}"
 #
-# Each call ends only when the open has settled (e2e/lib/open-settled.sh). On
-# the simulator the open raises the full keyboard and drops it again about a
-# second later, and a press, a drag or a read in that second is lost or reads
-# the wrong moment. So no suite acts on the screen before this returns. A
-# suite does not write its own copy of this flow, and e2e/check-sleeps.sh
-# fails on an `attach()` in a suite.
+# Each call ends only when the open has settled (e2e/lib/open-settled.sh): the
+# keyboard is where the open's Keyboard Intent puts it. A press, a drag or a
+# read before that can land while the keyboard moves. So no suite acts on the
+# screen before this returns. A suite does not write its own copy of this
+# flow, and e2e/check-sleeps.sh fails on an `attach()` in a suite.
 #
 # The arguments after the Session's name go to each agent-device call, such
 # as `--udid <UDID>` or `--session <name>`. The waits scale with
@@ -21,10 +20,9 @@
 # A suite that must act between two of the steps calls them apart:
 # host_screen_open, then session_open.
 #
-# The app's Log says "physical keyboard disconnected" once for each launch of
-# the app, so the settle is proved for the first open after a launch only.
-# host_screen_open launches the app, and takes the time that session_open
-# reads the Log from. An open without a launch before it is not covered.
+# open_settled reads the app's Log from the launch of host_screen_open on, so
+# the first open after a launch is covered. An open without a launch before it
+# is not.
 
 . "$(dirname "${BASH_SOURCE[0]}")/open-settled.sh"
 
@@ -54,8 +52,8 @@ host_screen_open() {  # [agent-device flags...]
 
 # Presses the Session's row on the Host Screen and returns when the open has
 # settled: the header shows a program, which it does only once the Attach is
-# connected, and the app's Log has the keyboard of the open come and go since
-# the launch of host_screen_open, so no keyboard of an earlier launch counts.
+# connected, and open_settled holds for the app's Log since the launch of
+# host_screen_open, so no keyboard of an earlier launch counts.
 # The row is not a failure when it is missing from the snapshot,
 # because agent-device's XCTest snapshot, which it falls back to under load,
 # can leave the rows out while they show: the press says if there is none.
@@ -68,8 +66,8 @@ session_open() {  # <session> [agent-device flags...]
   agent-device press "label=\"Session $session\"" "$@" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' "$(attach_ms 20)" "$@" >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
-  wait_until 10 "the open to settle, the keyboard up and down again" open_settled "$ATTACH_SINCE" \
-    || fail "the open did not settle: the app's Log has no keyboard that came and went"
+  wait_until 10 "the open to settle" open_settled "$ATTACH_SINCE" \
+    || fail "the open did not settle: the app's Log has no Keyboard Intent settled by the open, with the keyboard where it says"
   agent-device wait stable 500 "$(attach_ms 8)" "$@" >/dev/null 2>&1
 }
 

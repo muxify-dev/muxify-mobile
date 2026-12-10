@@ -1427,6 +1427,9 @@ One pure rule, `keyboardPlan`, turns the snapshot, the Keyboard Intent and the
 open screens into every decision about the keyboard: the Key Row, the shortcut
 bar, the Surface that holds the keyboard and the room the Window leaves. The
 Log has a line for each snapshot, with the event that changed it. See ADR 0043.
+In an e2e run, a Debug build takes GameController's answer from the sandbox
+("no keyboard", what UIKit on the simulator says), except in a
+`seam:ios-keyboard` suite. See ADR 0065.
 _Avoid_: presence, keyboard frame
 
 **Cover**:

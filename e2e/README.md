@@ -126,6 +126,15 @@ that another suite left. Find the cause and fix it. A single pass proves
 nothing about a flaky suite: a fix is proven when the suite passes 10 runs in a
 row, `bash e2e/run.sh --repeat 10 <suite>`, with `MUXIFY_E2E_TIME_SCALE=2` too.
 
+**A run fixes GameController's answer to "no keyboard".** The simulator's
+GameController always reports the Mac's keyboard, while UIKit has none, and
+the app's proof that the report is stale moves the keyboard on each open and
+split. So `e2e/sandbox.sh` writes `Documents/muxify-e2e.json`, and a Debug
+build takes the answer from it, as UIKit gives it (ADR 0065). The app's Log
+says `(fixed by the e2e sandbox)` at its first check. A suite of catalogue kind
+`seam:ios-keyboard` keeps the real answer, because it tests that boundary.
+`MUXIFY_E2E_REAL_GAMECONTROLLER=1` keeps the real answer for every suite.
+
 ## Flaky issues
 
 `make full-run` keeps one GitHub issue for each FLAKY suite (`scripts/flaky_issues.py`). The issue is the work item of a person who fixes the flake. The same rules hold in the desktop repo. Here the check is the suite, because the verdicts are per suite.
