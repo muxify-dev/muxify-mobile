@@ -58,6 +58,32 @@ export interface HostServerSandbox {
   stop(): Promise<void>;
 }
 
+/** Stops a channel's process and resolves once it exited. */
+function exited(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((done) => {
+    child.once('exit', () => done());
+    child.kill();
+  });
+}
+
+/** Resolves once none of the processes runs, or fails after 10 seconds. */
+async function gone(pids: number[]): Promise<void> {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const deadline = Date.now() + 10_000;
+  while (pids.some(alive)) {
+    if (Date.now() > deadline) throw new Error(`the sandbox's tmux processes did not exit: ${pids.filter(alive).join(' ')}`);
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}
+
 /** A sandbox in a new folder `/tmp/muxify-e2e-<name>.*`. */
 export function hostServerSandbox(name: string): HostServerSandbox {
   // /tmp, not os.tmpdir(): a tmux socket path must stay under 104 bytes.
@@ -124,10 +150,17 @@ export function hostServerSandbox(name: string): HostServerSandbox {
       await runInShell('tmux -f /dev/null new-session -d -s 0');
     },
     stop: async () => {
-      for (const child of children) if (child.exitCode === null) child.kill();
+      await Promise.all(children.map(exited));
       // Only the sandbox's own server: never one whose socket is outside root.
       const socket = (await runInShell("tmux display -p '#{socket_path}'")).stdout.trim();
-      if (socket.startsWith(`${root}/`)) await runInShell('tmux kill-server');
+      if (socket.startsWith(`${root}/`)) {
+        // kill-server returns before the server and its Panes' shells exit, and a shell that exits still writes in
+        // root, such as mise's state under XDG_STATE_HOME: root goes only once they are gone.
+        const pids = (await runInShell("tmux display -p '#{pid}'; tmux list-panes -a -F '#{pane_pid}'")).stdout
+          .split(/\s+/).filter((pid) => pid !== '').map(Number);
+        await runInShell('tmux kill-server');
+        await gone(pids);
+      }
       rmSync(root, { recursive: true, force: true });
     },
   };
