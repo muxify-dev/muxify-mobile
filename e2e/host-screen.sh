@@ -48,7 +48,12 @@ open_go_to() {  # $1 = when, for the failure message
   agent-device wait stable 500 8000 >/dev/null 2>&1
   for _ in 1 2 3; do
     agent-device press 'label="Go to"' >/dev/null 2>&1
-    wait_until 3 "Go to to have the keys" go_to_has_keys 2>/dev/null && return 0
+    if wait_until 3 "Go to to have the keys" go_to_has_keys 2>/dev/null; then
+      # The bar with close rides on the keyboard, which is still going up when the field has the keys: a press
+      # read from the screen now lands where close was, not where it stops.
+      agent-device wait stable 500 8000 >/dev/null 2>&1
+      return 0
+    fi
   done
   fail "a tap on Go to did not give it the keys${1:+ ($1)}"
 }
