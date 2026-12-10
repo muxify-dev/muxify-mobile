@@ -77,7 +77,13 @@ Host CLI build, or a full disk (`e2e/failure_cause.py`). Such a suite gets FAIL 
 `summary.txt`, `results.json` and the full run's issue give the cause. A run
 of named suites is the loop of an edit: there, a second try doubles the wait for a failure and
 hides a flaky suite, so it runs a suite again only when a known-flake record
-matches the failure. To run the failed suites of the last run again, run
+matches the failure.
+
+A suite that failed after this Mac slept gets one second try in every run,
+and a pass then is PASS, not FLAKY: a sleep stops the app and the suite's
+clock together, so the first try proved nothing (`e2e/slept.py`). The cause
+goes to `results.json`, and the time of a suite that a sleep made longer is
+not judged. To run the failed suites of the last run again, run
 `ios-sim run iphone -- bash e2e/run.sh --failed`.
 
 **A suite has a time limit.** A suite that passes, but takes longer than its
