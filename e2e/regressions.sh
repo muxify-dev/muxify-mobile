@@ -52,15 +52,6 @@ set -uo pipefail
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/lib/attach.sh"
 
-# known-flake symptom: the Keyboard button did not move the keyboard
-# known-flake cause: the presses of the Key Row's Keyboard button did not reach the app: its log has no
-#   "Keyboard button" line after them, and no warning toast was on screen. Why the presses got lost is not known
-# known-flake certainty: guess
-# known-flake remedy: run it again; when it fails twice, check that the Keyboard button logs its press
-# known-flake reruns: 1
-# known-flake seen: 2026-12-06 run 20261206T065841Z
-# known-flake issue: #189
-
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
