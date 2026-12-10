@@ -153,7 +153,9 @@ echo "ok: the sheet lists four sub-agents, the nested one under its parent, and 
 
 echo "== 3  a tap on one opens its chat"
 # Find callers waits on the call that started Read the parser, so the Host says that it uses Agent now.
-agent-device press 'label="Explore, Find callers, Used 0 tools, now using Agent · Read the parser"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no row for Find callers"
+# The id keeps the press on the row: when agent-device falls back to its XCTest snapshot, the list's containers take
+# the label of their first row too, and the label alone matches three elements.
+agent-device press 'id="sub-agent-row" label="Explore, Find callers, Used 0 tools, now using Agent · Read the parser"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no row for Find callers"
 agent-device wait 'id="chat-thread"' 8000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the row opened no sub-agent chat"
 agent-device is text 'id="thread-name"' "Find callers" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the chat is not the sub-agent's"
 until_true 'shows "SUB-0 Find callers"' 10 || fail "the sub-agent's own rows are not on screen"
