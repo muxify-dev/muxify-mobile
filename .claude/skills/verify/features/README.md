@@ -31,7 +31,7 @@ A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value i
 
 ## Proof and skip reporting
 
-- The proof of a run is `build/e2e/runs/<run>/`: `summary.txt`, `results.json`, `<suite>.log`, and for a failure `<suite>.failure/` with `screen.png`, `tree.txt` and `app-logs/`. Nothing deletes them.
+- The proof of a run is `build/e2e/runs/<run>/`: `summary.txt`, `results.json`, `<suite>.log`, and for a failure `<suite>.failure/` with `screen.png`, `tree.txt`, `app-logs/` and `threads.txt`. Nothing deletes them.
 - Report the run id, the suites, and the verdict of each: `PASS`, `FLAKY` or `FAIL`.
 - A suite asserts what the user sees in the accessibility tree, and what the Host has after it: tmux state, or Topic records through `muxify`.
 - A suite that cannot run because a precondition is missing fails. Write the missing precondition in the feature's `Gotchas`. Do not make the suite weaker.
