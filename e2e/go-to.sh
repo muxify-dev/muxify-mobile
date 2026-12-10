@@ -78,6 +78,7 @@ bar_on_screen && fail "the bar shows on the Topic Screen"
 back_to_host_screen
 open_go_to "after the Topic Screen"
 agent-device press 'role=button label="close"' --settle >/dev/null
+agent-device wait 'label="Host Screen view"' 5000 >/dev/null || fail "no tab control after Go to closed (after the Topic Screen)"
 echo "ok: the bar is not on the Topic Screen, and takes a tap after it"
 
 echo "== The tab control and Go to"
