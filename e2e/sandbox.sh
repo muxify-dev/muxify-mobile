@@ -171,6 +171,10 @@ cleanup() {
     mkdir -p "$MUXIFY_E2E_EVIDENCE"
     xcrun simctl io "${MUXIFY_E2E_DEVICE:-booted}" screenshot "$MUXIFY_E2E_EVIDENCE/screen.png" >/dev/null 2>&1
     evidence_tree >"$MUXIFY_E2E_EVIDENCE/tree.txt" 2>&1
+    # Each thread's stack, 3 s: a frozen app shows what holds its JS thread
+    # (com.facebook.react.runtime.JavaScript) or its main thread.
+    pid=$(app_pid)
+    [ -n "$pid" ] && timeout 30 sample "$pid" 3 -file "$MUXIFY_E2E_EVIDENCE/threads.txt" >/dev/null 2>&1
   fi
   stop_app || still_running=1
   socket=$(TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux display -p '#{socket_path}' 2>/dev/null)
