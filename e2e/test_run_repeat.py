@@ -1,4 +1,4 @@
-"""Tests of `e2e/run.sh --repeat`, on a copy of e2e/ with a stub of pnpm, so that a jest: suite needs no simulator:
+"""Tests of `e2e/run.sh --repeat` and of a run that this Mac slept in, on a copy of e2e/ with a stub of pnpm, so that a jest: suite needs no simulator:
 python3 -I -m unittest discover -s e2e -p 'test_*.py'"""
 
 import json
@@ -11,9 +11,11 @@ import unittest
 
 E2E = pathlib.Path(__file__).resolve().parent
 
-# The stub passes, except that the run listed in $TMP/fails-<n> fails: n counts the calls of the stub.
+# The stub passes, except that the run listed in $TMP/fails-<n> fails: n counts the calls of the stub. Before call n,
+# this Mac sleeps the seconds in $TMP/sleeps-<n>, as e2e/slept.py reads them from MUXIFY_E2E_SLEPT_FILE.
 PNPM = '''#!/bin/bash
 n=$(( $(cat "$STUB_DIR/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$STUB_DIR/calls"
+[ -e "$STUB_DIR/sleeps-$n" ] && echo $(( $(cat "$STUB_DIR/asleep") + $(cat "$STUB_DIR/sleeps-$n") )) >"$STUB_DIR/asleep"
 echo "call $n: $*"
 [ -e "$STUB_DIR/fails-$n" ] && { echo "FAIL: stubbed"; exit 1; }
 exit 0
@@ -28,11 +30,12 @@ class RunRepeatTest(unittest.TestCase):
         (self.root/'bin/pnpm').write_text(PNPM)
         (self.root/'bin/pnpm').chmod(0o755)
         (self.root/'stub').mkdir()
+        (self.root/'stub/asleep').write_text('0')
         self.addCleanup(shutil.rmtree, self.root, True)
 
     def run_sh(self, *args):
         env = {**os.environ, 'PATH': '%s:%s' % (self.root/'bin', os.environ['PATH']), 'STUB_DIR': str(self.root/'stub'),
-               'MUXIFY_E2E_SEED': '1'}
+               'MUXIFY_E2E_SEED': '1', 'MUXIFY_E2E_SLEPT_FILE': str(self.root/'stub/asleep')}
         for name in ('TMUX', 'TMUX_PANE', 'SIMULATOR_UDID', 'MUXIFY_E2E_DEVICE'):
             env.pop(name, None)
         done = subprocess.run(['bash', str(self.root/'e2e/run.sh'), *args], cwd=self.root, env=env, capture_output=True, text=True)
@@ -78,6 +81,31 @@ class RunRepeatTest(unittest.TestCase):
         self.run_sh('--repeat', '2', 'jest:composer')
         done, _ = self.run_sh('--failed')
         self.assertIn('1 suite(s)', done.stdout)
+
+    def test_a_failure_after_a_sleep_gets_a_second_try_and_a_pass_then_is_no_flake(self):
+        (self.root/'stub/sleeps-1').write_text('600')
+        (self.root/'stub/fails-1').write_text('')
+        done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(json.loads((run/'results.json').read_text())[0]['verdict'], 'PASS')
+        self.assertEqual(json.loads((run/'results.json').read_text())[0]['cause'], 'this Mac slept for 600 s')
+        self.assertIn('this Mac slept for 600 s during the try', done.stdout)
+        self.assertIn('the time of jest:composer is not judged', done.stdout)
+        self.assertNotIn('FLAKY', done.stdout)
+
+    def test_a_failure_after_a_sleep_that_fails_again_is_a_failure(self):
+        for n in (1, 2):
+            (self.root/f'stub/fails-{n}').write_text('')
+        (self.root/'stub/sleeps-1').write_text('5')
+        done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(json.loads((run/'results.json').read_text())[0]['verdict'], 'FAIL')
+
+    def test_a_failure_with_no_sleep_named_on_the_command_line_gets_no_second_try(self):
+        (self.root/'stub/fails-1').write_text('')
+        done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual((self.root/'stub/calls').read_text().strip(), '1')
 
 
 if __name__ == '__main__':

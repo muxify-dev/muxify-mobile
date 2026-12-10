@@ -295,7 +295,7 @@ for suite in "${selected[@]}"; do
     printf -v "$counter" %s "$repeat"
     name=$name.run$repeat
   fi
-  start=$(date +%s) start_load=$(load)
+  start=$(date +%s) start_load=$(load) start_asleep=$(python3 -I "$HERE/slept.py" mark) slept=0
   reset_simulator
   record=
   escape=$(python3 -I "$HERE/escapes.py" open "$suite")
@@ -317,8 +317,15 @@ for suite in "${selected[@]}"; do
     else
       keep_evidence "$RUN_DIR/$name.failure"
       verdict=FAIL
-      record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
-      if [ -n "$record" ]; then reruns=$(field "$record" reruns)
+      # A sleep of this Mac stops the app and the suite's clock together (e2e/slept.py): a second try, and a pass
+      # then is no flake.
+      slept=$(python3 -I "$HERE/slept.py" since "$start_asleep")
+      [ "$slept" -gt 0 ] || record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
+      if [ "$slept" -gt 0 ]; then
+        reruns=1
+        printf '%s\t%s\n' "$suite" "this Mac slept for $slept s" >>"$RUN_DIR/causes.tsv"
+        echo "$suite: this Mac slept for $slept s during the try, so the failure says nothing about the suite: a second try" | tee -a "$RUN_DIR/summary.txt"
+      elif [ -n "$record" ]; then reruns=$(field "$record" reruns)
       elif [ "$retry" = yes ] && cause=$(python3 -I "$HERE/failure_cause.py" env "$RUN_DIR/$name.log"); then
         reruns=0
         printf '%s\t%s\n' "$suite" "$cause" >>"$RUN_DIR/causes.tsv"
@@ -335,7 +342,7 @@ for suite in "${selected[@]}"; do
         log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
         reset_simulator
         if attempt "$suite" "$log"; then
-          verdict=FLAKY
+          verdict=$([ "$slept" -gt 0 ] && echo PASS || echo FLAKY)
           break
         fi
         keep_evidence "${log%.log}.failure"
@@ -352,7 +359,10 @@ for suite in "${selected[@]}"; do
   printf '%-7s %-26s %5ss%s%s\n' "$verdict" "$suite" "$seconds" "$([ "$repeat" = - ] || echo "  run $repeat/$REPEAT")" "$([ "$excused" = - ] || echo "  excused by $excused")" | tee -a "$RUN_DIR/summary.txt"
   [ "$excused" = - ] || echo "        set its seen to: $(date +%Y-%m-%d) run $RUN_ID"
   pace=-
-  if [ "$verdict" = PASS ]; then
+  slept=$(python3 -I "$HERE/slept.py" since "$start_asleep")
+  if [ "$verdict" = PASS ] && [ "$slept" -gt 0 ]; then
+    echo "        this Mac slept for $slept s: the time of $suite is not judged" | tee -a "$RUN_DIR/summary.txt"
+  elif [ "$verdict" = PASS ]; then
     { read -r pace; message=$(cat); } < <(python3 -I "$HERE/timing.py" pace "$suite" "$seconds" "$start_load" "$(load)")
     [ -z "$message" ] || echo "$message" | tee -a "$RUN_DIR/summary.txt"
     [ "$pace" = SLOW ] && slow=$((slow + 1))
