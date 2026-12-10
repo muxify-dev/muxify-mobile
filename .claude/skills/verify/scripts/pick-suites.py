@@ -82,7 +82,10 @@ def git_lines(*args):
 
 
 def changed_files():
-    base = git_lines('merge-base', 'master', 'HEAD')[0]
+    # The branch merges into origin/master (AGENTS.md, "Before merge"). A local master that is behind it adds the
+    # files of every commit it lacks, and so suites the branch never touched.
+    upstream = 'origin/master' if git_lines('rev-parse', '--verify', '-q', 'origin/master') else 'master'
+    base = git_lines('merge-base', upstream, 'HEAD')[0]
     files = set(git_lines('diff', '--name-only', base))
     files |= set(git_lines('ls-files', '--others', '--exclude-standard'))
     return sorted(files)

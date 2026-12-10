@@ -5,6 +5,7 @@ import contextlib
 import importlib.util
 import io
 import pathlib
+import subprocess
 import tempfile
 import unittest
 
@@ -73,3 +74,23 @@ class PickSuitesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ChangedFilesTest(unittest.TestCase):
+    def test_a_local_master_behind_origin_adds_no_files_of_its_own(self):
+        repo = pathlib.Path(tempfile.mkdtemp())
+        git = lambda *args: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false',
+                                            *args], cwd=repo, check=True, capture_output=True)
+        git('init', '-q', '-b', 'master')
+        (repo/'old').write_text('old')
+        git('add', '-A'); git('commit', '-qm', 'old')
+        git('checkout', '-qb', 'branch')
+        (repo/'on-origin').write_text('merged since the local master')
+        git('add', '-A'); git('commit', '-qm', 'merged')
+        git('update-ref', 'refs/remotes/origin/master', 'HEAD')
+        (repo/'mine').write_text('the branch')
+        git('add', '-A'); git('commit', '-qm', 'mine')
+        saved = pick.REPO
+        pick.REPO = repo
+        self.addCleanup(setattr, pick, 'REPO', saved)
+        self.assertEqual(pick.changed_files(), ['mine'])
