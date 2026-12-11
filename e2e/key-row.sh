@@ -167,11 +167,18 @@ wait_until 5 "_ after - on the prompt" on_prompt -_
 [ "$(typed_line)" = '$ -_' ] || fail "a drag down on - _ typed: $(typed_line)"
 echo "     _ follows it"
 agent-device gesture pan "$((X + W / 2))" "$((Y + H / 2))" -120 0 400 >/dev/null 2>&1
-# The pairs snap, so the pair that was past the edge is now whole and on screen.
+# The first pair left its place. How many pairs the drag moves depends on the
+# speed at its end, which agent-device's pan does not hold under load: a fast
+# end snaps a page further, and the pair that was past the edge goes by too.
 pairs_scrolled() {
-  local shown
-  read -r _ _ shown _ <<<"$(frame_of 'tilde quote')"
-  [ "${shown:-0}" -gt 20 ]
+  local now later
+  read -r now _ <<<"$(frame_of 'minus underscore')"
+  [ -n "${now:-}" ] && { [ "$now" -lt "$((X - 20))" ]; return; }
+  # Gone past the edge: only a snapshot that shows a later pair says so.
+  for later in 'tilde quote' 'left bracket right bracket' 'left brace right brace'; do
+    [ -n "$(frame_of "$later")" ] && return 0
+  done
+  return 1
 }
 wait_until 5 "the pairs to scroll" pairs_scrolled || fail "a sideways drag on the pairs did not scroll them"
 [ "$(typed_line)" = '$ -_' ] || fail "a sideways drag on the pairs typed: $(typed_line)"
