@@ -8,8 +8,12 @@ context platform=ios kind=simulator
 # proves (src/navigation/reconnect-back-journey.test.tsx).
 #
 # Run with:  bash e2e/reconnect-on-start.sh
+#
+# A relaunch starts a new session of the agent-device runner. The snapshot waits
+# for that runner, so the waits after it give their time to the app only (#171).
 
 open "dev.muxify.app" --relaunch
+snapshot
 wait "text" "Dev Host" 15000
 press "label=\"Host Dev Host\""
 wait "label=\"Host Options\"" 15000
@@ -21,6 +25,7 @@ wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 
 open "dev.muxify.app" --relaunch
+snapshot
 wait "id=\"connection-screen\"" 15000
 is "visible" "label=\"Go to Host\""
 wait "id=\"pane-command\"" 20000
