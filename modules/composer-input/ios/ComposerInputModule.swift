@@ -8,9 +8,64 @@ private enum PastedImages {
   static var providers: [String: (NSItemProvider, String)] = [:]
 }
 
+/// Lines for the App Log about who gets the keys that the user types in a Composer: the user saw typed letters
+/// not show in the Chat View's Composer, while the keyboard's shift changed as if they went somewhere. The lines
+/// give lengths and counts only, never the text.
+enum ComposerLog {
+  static var write: ((String) -> Void)?
+  private static var nextId = 0
+  /// The Composer fields that exist now, to tell which one is on the screen.
+  static let fields = NSHashTable<ComposerInputView>.weakObjects()
+  private static var observers: [NSObjectProtocol] = []
+
+  static func say(_ text: String) { write?(text) }
+
+  static func newId() -> Int {
+    nextId += 1
+    return nextId
+  }
+
+  /// Says who holds the keys when the keyboard comes up and when the app comes back to the front: a Composer
+  /// field, or a view that takes text and is not one.
+  static func watch() {
+    guard observers.isEmpty else { return }
+    let center = NotificationCenter.default
+    observers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
+      say("keyboard up, keys at \(holder())")
+    })
+    observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+      say("app active, keys at \(holder())")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { say("1 s after active, keys at \(holder())") }
+    })
+  }
+
+  static func holder() -> String {
+    found = nil
+    UIApplication.shared.sendAction(#selector(UIResponder.muxifyComposerFindFirst(_:)), to: nil, from: nil, for: nil)
+    let shown = fields.allObjects.filter { $0.window != nil }.map { "#\($0.logId)" }
+    let composers = shown.isEmpty ? "no Composer on a window" : "Composer \(shown.joined(separator: ", ")) on a window"
+    guard let responder = found else { return "nothing; \(composers)" }
+    if let input = responder as? PasteTextView, let field = input.superview as? ComposerInputView {
+      return "Composer #\(field.logId)\(field.window == nil ? " off its window" : "")\(field.isOnScreen ? "" : " hidden"); \(composers)"
+    }
+    return "\(type(of: responder)); \(composers)"
+  }
+
+  static weak var found: UIResponder?
+}
+
+extension UIResponder {
+  @objc func muxifyComposerFindFirst(_ sender: Any?) { ComposerLog.found = self }
+}
+
 public class ComposerInputModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ComposerInput")
+    Events("onLog")
+    OnCreate {
+      ComposerLog.write = { [weak self] text in self?.sendEvent("onLog", ["text": text]) }
+      ComposerLog.watch()
+    }
 
     AsyncFunction("preparePaste") { (id: String, promise: Promise) in
       guard let (provider, type) = PastedImages.providers[id] else {
@@ -42,9 +97,15 @@ public class ComposerInputModule: Module {
     View(ComposerInputView.self) {
       Events("onTextChange", "onImagePaste", "onContentHeight", "onSubmit", "onKeyboardUser")
       Prop("value") { (view: ComposerInputView, value: ComposerText) in
-        if value.eventCount >= view.eventCount && view.input.text != value.text && view.input.markedTextRange == nil {
+        guard view.input.text != value.text else { return }
+        let counts = "app's count \(value.eventCount), field's \(view.eventCount)"
+        if value.eventCount >= view.eventCount && view.input.markedTextRange == nil {
+          ComposerLog.say("#\(view.logId) app set \(view.input.text.count) → \(value.text.count) characters (\(counts))")
           view.input.text = value.text
+          view.typedSinceSaid = 0
           view.textDidChange()
+        } else if view.input.markedTextRange != nil {
+          ComposerLog.say("#\(view.logId) kept \(view.input.text.count) characters while composing, app has \(value.text.count) (\(counts))")
         }
       }
       Prop("placeholder") { (view: ComposerInputView, text: String) in
@@ -96,12 +157,20 @@ internal final class PasteTextView: UITextView {
 
   @objc private func sendDraft() { submit?() }
 
+  @discardableResult
+  override func resignFirstResponder() -> Bool {
+    let gave = super.resignFirstResponder()
+    (superview as? ComposerInputView)?.sayKeys(gave ? "gave up the keys" : "kept the keys")
+    return gave
+  }
+
   /// Tells the app that this field has the keys, and hands it the way to type the keys that it held while no
   /// input had them. The names and the plain Foundation values are the whole contract: see `HeldKeys` in the
   /// KeyCommands module.
   @discardableResult
   override func becomeFirstResponder() -> Bool {
     let took = super.becomeFirstResponder()
+    (superview as? ComposerInputView)?.sayKeys(took ? "took the keys" : "did not take the keys")
     if took {
       // One turn of the run loop later: the keyboard learns the field's text from the keys typed after it is
       // set up, and text put in while it sets up is not seen by its auto-capitalisation (the next key came out
@@ -212,6 +281,24 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
   private var leaving = false
   /// The app asked for the keys before the field was on a window.
   private var keysWhenOnWindow = false
+  /// The field's number in the App Log.
+  let logId = ComposerLog.newId()
+  /// Typed changes since the last line about them: one line per run of typing, not one per key.
+  var typedSinceSaid = 0
+
+  var isOnScreen: Bool {
+    var view: UIView? = self
+    while let current = view {
+      if current.isHidden || current.alpha < 0.01 { return false }
+      view = current.superview
+    }
+    return window != nil
+  }
+
+  func sayKeys(_ what: String) {
+    ComposerLog.say("#\(logId) \(what)\(driving > 0 ? " for the app" : "")\(window == nil ? ", off its window" : "")")
+    typedSinceSaid = 0
+  }
 
   /// Runs a change of the keys that the app asked for, so the field does not report it as the user's.
   func drive<T>(_ change: () -> T) -> T {
@@ -247,6 +334,7 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    ComposerLog.say("#\(logId) \(window == nil ? "left its window" : "on a window")\(input.isFirstResponder ? ", has the keys" : "")")
     leaving = window == nil
     if window != nil && keysWhenOnWindow { _ = takeKeys() }
   }
@@ -279,6 +367,8 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
+    ComposerLog.fields.add(self)
+    ComposerLog.say("#\(logId) made")
     input.backgroundColor = .clear
     input.font = .preferredFont(forTextStyle: .body)
     input.adjustsFontForContentSizeCategory = true
@@ -332,6 +422,11 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
 
   func textViewDidChange(_ textView: UITextView) {
     eventCount += 1
+    // The first change after the field took the keys, or after the app set its text, says that typing reaches it.
+    if typedSinceSaid == 0 {
+      ComposerLog.say("#\(logId) typed: \(textView.text.count) characters, count \(eventCount)\(isOnScreen ? "" : ", hidden")")
+    }
+    typedSinceSaid += 1
     onTextChange(["text": textView.text ?? "", "eventCount": eventCount])
     textDidChange()
   }
