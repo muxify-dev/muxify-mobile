@@ -57,7 +57,7 @@ agent_device_quiet() {  # $@ = the agent-device call
     # The sandbox's file before the app wrote one: the app is not running yet.
     [ -z "$state" ] && return 0
     if (( now >= deadline )); then
-      [ -z "${MUXIFY_E2E_UI_NOTES:-}" ] || echo "agent-device $*: the screen still moved after 10 s × $scale: $what" >>"$MUXIFY_E2E_UI_NOTES"
+      [ -z "${MUXIFY_E2E_UI_NOTES:-}" ] || echo "agent-device $*: the screen still moved after 10 s × $scale: $what (written $(( now - ${since:-0} )) ms before)" >>"$MUXIFY_E2E_UI_NOTES"
       return 0
     fi
     sleep 0.05

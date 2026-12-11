@@ -22,7 +22,13 @@ final class UiStateWatch {
   private var observers: [NSObjectProtocol] = []
   /// Set from a keyboard frame change until its animation has ended.
   private var keyboardMovesUntil: CFTimeInterval = 0
-  private var written: Bool?
+  /// Keyboard frame changes since the screen was last still, and where the
+  /// last one went. A wait that ends on the keyboard then says whether the
+  /// keyboard kept moving or this watch stopped writing (#219).
+  private var keyboardChanges = 0
+  private var keyboardEnd = CGRect.zero
+  /// What the file says moves; "" for quiet, nil before the first write.
+  private var written: String?
 
   private init(file: URL) { self.file = file }
 
@@ -46,8 +52,11 @@ final class UiStateWatch {
       observers.append(NotificationCenter.default.addObserver(
         forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
       ) { [weak self] note in
+        guard let self else { return }
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-        self?.keyboardMovesUntil = CACurrentMediaTime() + duration
+        self.keyboardMovesUntil = CACurrentMediaTime() + duration
+        self.keyboardChanges += 1
+        self.keyboardEnd = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
       })
       let link = CADisplayLink(target: self, selector: #selector(frame))
       link.add(to: .main, forMode: .common)
@@ -65,18 +74,21 @@ final class UiStateWatch {
   }
 
   @objc private func frame() {
-    let moving = whatMoves()
-    let quiet = moving == nil
-    guard quiet != written else { return }
-    written = quiet
+    let moving = whatMoves() ?? ""
+    if moving.isEmpty { keyboardChanges = 0 }
+    guard moving != written else { return }
+    written = moving
     let ms = Int64(Date().timeIntervalSince1970 * 1000)
-    let line = quiet ? "quiet \(ms)\n" : "busy \(ms) \(moving!)\n"
+    let line = moving.isEmpty ? "quiet \(ms)\n" : "busy \(ms) \(moving)\n"
     try? line.data(using: .utf8)?.write(to: file, options: .atomic)
   }
 
   /// What still moves, or nil when nothing does.
   private func whatMoves() -> String? {
-    if CACurrentMediaTime() < keyboardMovesUntil { return "the software keyboard" }
+    if CACurrentMediaTime() < keyboardMovesUntil {
+      let end = keyboardEnd
+      return "the software keyboard: \(keyboardChanges) frame changes, the last to y \(Int(end.minY)) height \(Int(end.height))"
+    }
     let windows = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap(\.windows)
@@ -87,17 +99,21 @@ final class UiStateWatch {
     return nil
   }
 
+  /// The deepest controller in a transition: a parent's `transitionCoordinator`
+  /// is set while any controller under it moves, and Expo's root is a plain
+  /// UIViewController, which names nothing.
   private func transition(in controller: UIViewController) -> String? {
-    if controller.transitionCoordinator != nil || controller.isBeingPresented || controller.isBeingDismissed {
-      return "a transition of \(type(of: controller))"
-    }
     for child in controller.children {
       if let moving = transition(in: child) { return moving }
     }
-    if let presented = controller.presentedViewController, presented.presentingViewController === controller {
-      return transition(in: presented)
+    if let presented = controller.presentedViewController, presented.presentingViewController === controller,
+       let moving = transition(in: presented) {
+      return moving
     }
-    return nil
+    let how = controller.isBeingPresented ? "presented" : controller.isBeingDismissed ? "dismissed" : nil
+    guard controller.transitionCoordinator != nil || how != nil else { return nil }
+    let presented = controller.presentedViewController.map { ", over it \(type(of: $0))" } ?? ""
+    return "a transition of \(type(of: controller))\(how.map { " (being \($0))" } ?? "")\(presented)"
   }
 
   /// An animation that will end, on a layer that shows. A caret's blink and a
