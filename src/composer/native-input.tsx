@@ -2,6 +2,9 @@ import { requireNativeModule, requireNativeView } from 'expo';
 import type { ComponentType, Ref } from 'react';
 import type { NativeSyntheticEvent, ViewProps } from 'react-native';
 
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
+
 export interface ComposerInputRef {
   focus(): Promise<boolean>;
   blur(): Promise<boolean>;
@@ -40,4 +43,9 @@ export const ComposerInput = requireNativeView('ComposerInput') as ComponentType
 export const nativePaste = requireNativeModule<{
   preparePaste(id: string): Promise<{ uri: string; name: string }>;
   releasePaste(id: string): Promise<void>;
+  addListener(event: 'onLog', listener: (event: { text: string }) => void): unknown;
 }>('ComposerInput');
+
+// Which Composer field gets the keys, with lengths and counts only: the native module's lines go to the App Log.
+const sayComposer = speakingAs(deviceLog(), 'composer');
+nativePaste.addListener('onLog', (event) => sayComposer(event.text));
