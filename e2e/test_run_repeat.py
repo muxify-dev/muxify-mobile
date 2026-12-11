@@ -101,6 +101,25 @@ class RunRepeatTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertEqual(json.loads((run/'results.json').read_text())[0]['verdict'], 'FAIL')
 
+    def test_a_second_try_that_a_sleep_broke_gets_one_more(self):
+        for n in (1, 2):
+            (self.root/f'stub/fails-{n}').write_text('')
+            (self.root/f'stub/sleeps-{n}').write_text('600')
+        done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(json.loads((run/'results.json').read_text())[0]['verdict'], 'PASS')
+        self.assertIn('this Mac slept for 600 s during try 2: another try', done.stdout)
+        self.assertEqual((self.root/'stub/calls').read_text().strip(), '3')
+
+    def test_tries_that_sleeps_broke_stop_at_three(self):
+        for n in (1, 2, 3):
+            (self.root/f'stub/fails-{n}').write_text('')
+            (self.root/f'stub/sleeps-{n}').write_text('600')
+        done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(json.loads((run/'results.json').read_text())[0]['verdict'], 'FAIL')
+        self.assertEqual((self.root/'stub/calls').read_text().strip(), '3')
+
     def test_a_failure_with_no_sleep_named_on_the_command_line_gets_no_second_try(self):
         (self.root/'stub/fails-1').write_text('')
         done, run = self.run_sh('jest:composer')

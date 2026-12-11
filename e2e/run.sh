@@ -83,6 +83,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 APP=dev.muxify.app
+# The tries of a suite whose failed tries a sleep of this Mac broke: a Mac away for the night can sleep through two.
+SLEPT_TRIES=3
 
 suites() {
   for file in "$HERE"/*.sh; do
@@ -341,11 +343,18 @@ for suite in "${selected[@]}"; do
       for (( n = 1; n <= reruns; n++ )); do
         log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
         reset_simulator
+        try_asleep=$(python3 -I "$HERE/slept.py" mark)
         if attempt "$suite" "$log"; then
           verdict=$([ "$slept" -gt 0 ] && echo PASS || echo FLAKY)
           break
         fi
         keep_evidence "${log%.log}.failure"
+        # A second try that a sleep broke says nothing either: one more, up to SLEPT_TRIES tries in all.
+        try_slept=$(python3 -I "$HERE/slept.py" since "$try_asleep")
+        if [ "$try_slept" -gt 0 ] && [ "$n" -eq "$reruns" ] && [ "$n" -lt $(( SLEPT_TRIES - 1 )) ]; then
+          reruns=$(( n + 1 ))
+          echo "$suite: this Mac slept for $try_slept s during try $(( n + 1 )): another try" | tee -a "$RUN_DIR/summary.txt"
+        fi
       done
     fi
   fi
