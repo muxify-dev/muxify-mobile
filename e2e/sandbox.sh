@@ -153,6 +153,21 @@ keyboard_minimization() {
   xcrun simctl spawn "${MUXIFY_E2E_DEVICE:-booted}" defaults "$1" com.apple.keyboard.preferences AutomaticMinimizationEnabled "${@:2}"
 }
 
+# The Debug app's Fast Refresh, in its React Native dev settings. A file that
+# an agent saves in the worktree that Metro serves would otherwise remount the
+# screens under a running suite: in run 20261211T102515Z an edit of
+# src/tmux/attach.ts gave edge-drawer a new Terminal Screen with no Host.
+# The setting is in the app's container, which "defaults <bundle id>" does not
+# reach, so the domain is the container's plist. Prints true or false; React
+# Native's own default is on.
+DEV_PREFERENCES="$container/Library/Preferences/$APP"
+fast_refresh() {
+  plutil -extract RCTDevMenu.hotLoadingEnabled raw "$DEV_PREFERENCES.plist" 2>/dev/null || echo true
+}
+set_fast_refresh() {
+  xcrun simctl spawn "${MUXIFY_E2E_DEVICE:-booted}" defaults write "$DEV_PREFERENCES" RCTDevMenu -dict-add hotLoadingEnabled -bool "$1"
+}
+
 # The accessibility tree at a failure. A suite's fail() closes its agent-device
 # session before this cleanup runs, and a snapshot needs one: open a session on
 # the app that still runs, with no relaunch, so the tree shows the failed screen.
@@ -196,6 +211,7 @@ cleanup() {
       rm -f "$DOCUMENTS/$name"
     fi
   done
+  [ -f "$ROOT/saved/fast-refresh" ] && set_fast_refresh "$(cat "$ROOT/saved/fast-refresh")"
   case "$(cat "$ROOT/saved/keyboard-minimization" 2>/dev/null)" in
     1) keyboard_minimization write -bool true ;;
     0) keyboard_minimization write -bool false ;;
@@ -284,6 +300,8 @@ for name in "${GO_TO_CACHES[@]}"; do
 done
 { keyboard_minimization read 2>/dev/null || echo unset; } >"$ROOT/saved/keyboard-minimization"
 keyboard_minimization write -bool false || exit 1
+fast_refresh >"$ROOT/saved/fast-refresh" || exit 1
+set_fast_refresh false || exit 1
 
 # The simulator's GameController always reports the Mac's keyboard, while
 # UIKit, with "Connect Hardware Keyboard" off, has none. The app then proves
