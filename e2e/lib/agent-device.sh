@@ -33,9 +33,41 @@ agent_device_server_stop() {
   [ -z "${AGENT_DEVICE_SERVER_PID:-}" ] || kill "$AGENT_DEVICE_SERVER_PID" 2>/dev/null
 }
 
+# A tap or a key sent while UIKit still runs a transition is lost (the keyboard slides in, a sheet closes, a screen
+# pops), and the accessibility tree that `wait stable` compares does not show it. So each call that acts on the
+# screen first waits until the app has been quiet for 200 ms, by the file that modules/diagnostics/ios/UiStateWatch.swift
+# writes: `quiet <ms>` or `busy <ms> <what moves>`. With no file, or no app writing it, there is nothing to wait for.
+# When the screen still moves after 10 s × MUXIFY_E2E_TIME_SCALE, the call goes on, and MUXIFY_E2E_UI_NOTES gets a
+# line for the sandbox to print: the suite then shows what never stopped.
+agent_device_quiet() {  # $@ = the agent-device call
+  local file=${MUXIFY_E2E_UI_STATE:-} scale=${MUXIFY_E2E_TIME_SCALE:-1} state since what now deadline whole fraction=
+  case "${1:-}" in press | longpress | gesture | type | fill | scroll | back | swipe) ;; *) return 0 ;; esac
+  [ -n "$file" ] && [ -f "$file" ] || return 0
+  # 10 s × the scale, which can be a decimal such as 1.5, in bash's integers.
+  whole=${scale%%.*}
+  [[ $scale != *.* ]] || fraction=${scale#*.}
+  fraction=${fraction}000
+  now=${EPOCHREALTIME/[.,]/}; now=${now:0:13}
+  deadline=$(( now + 10 * (10#${whole:-0} * 1000 + 10#${fraction:0:3}) ))
+  while :; do
+    state= since= what=
+    read -r state since what <"$file" 2>/dev/null
+    now=${EPOCHREALTIME/[.,]/}; now=${now:0:13}
+    [ "$state" = quiet ] && (( now - ${since:-0} >= 200 )) && return 0
+    # The sandbox's file before the app wrote one: the app is not running yet.
+    [ -z "$state" ] && return 0
+    if (( now >= deadline )); then
+      [ -z "${MUXIFY_E2E_UI_NOTES:-}" ] || echo "agent-device $*: the screen still moved after 10 s × $scale: $what" >>"$MUXIFY_E2E_UI_NOTES"
+      return 0
+    fi
+    sleep 0.05
+  done
+}
+
 agent-device() {
   local fd header code length stderr arg name names
   case "${1:-}" in test | replay) command agent-device "$@"; return ;; esac
+  agent_device_quiet "$@"
   for arg in "$@"; do [ "$arg" != --text-stdin ] || { command agent-device "$@"; return; }; done
   if [ -z "${MUXIFY_E2E_AD_PORT:-}" ] || ! { exec {fd}<>"/dev/tcp/127.0.0.1/$MUXIFY_E2E_AD_PORT"; } 2>/dev/null; then
     command agent-device "$@"
