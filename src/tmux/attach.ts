@@ -1526,6 +1526,14 @@ export function openAttach(options: AttachOptions): Attach {
       await restorePlace(mine);
     } catch (error) {
       if (stale(mine)) return;
+      // Connected is published before the open has read the Topology. A link
+      // that dropped since then has already ended this Connection with the
+      // close's reason, a loss that a restore can mend; the read that failed
+      // with it would say only "unknown", which no restore tries again.
+      if (state.phase.kind === 'disconnected') {
+        say(`connect failed after the Connection ended: ${describeError(error)}`);
+        return;
+      }
       say(`connect failed: ${describeError(error)}`);
       // Two stages, two vocabularies. Before the Control Connection is open
       // the failure is the SSH library's; after it, it is tmux's own words.

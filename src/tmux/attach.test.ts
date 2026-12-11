@@ -2379,6 +2379,26 @@ describe('the app going away and coming back', () => {
     expect(kit.attach.state().phase.kind).toBe('connected');
   });
 
+  it('restores when the link drops in the background while the open still reads the Topology', async () => {
+    const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
+    // Connected is published before the open has read the Topology, so the
+    // app can go away, and the link can drop, while that read is out.
+    kit.hosts[0].hold('list-windows');
+    await connected(kit);
+    expect(kit.attach.state().phase.kind).toBe('connected');
+
+    kit.attach.lifecycleChanged('background');
+    kit.hosts[0].drop();
+    await settle();
+    kit.attach.lifecycleChanged('active');
+    await settle();
+
+    expect(kit.phases()).toContain('restoring');
+    kit.hosts[1].accept();
+    await settle();
+    expect(kit.attach.state().phase.kind).toBe('connected');
+  });
+
   it('does not try a second time from the same source before it has connected', async () => {
     const kit = attachOn({ hosts: [fakeHost(), fakeHost(), fakeHost()] });
     await connected(kit);
