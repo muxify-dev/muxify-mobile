@@ -119,7 +119,7 @@ DOCUMENTS="$container/Documents"
 RECORDS="$DOCUMENTS/muxify-records.json"
 SETTINGS="$DOCUMENTS/muxify-settings.json"
 GO_TO_CACHES=(muxify-go-to.json muxify-go-to-sections.json)
-# GameController's answer for a Debug build, which the run fixes (ADR 0065).
+# GameController's answer for a Debug build, which the run fixes (ADR 0065), and the key log.
 KEYBOARD_FIXTURE="$DOCUMENTS/muxify-e2e.json"
 
 # The app holds its records and settings in memory and writes them back, so it
@@ -295,14 +295,16 @@ keyboard_minimization write -bool false || exit 1
 # real simulator answer everywhere.
 suite_file=
 for arg in "$@"; do case "$arg" in *.sh) suite_file=$arg; break ;; esac; done
+# Every suite gets "keyLog": the App Log then has each hardware key's press
+# and release (KeyLog in modules/key-commands).
 if [ "${MUXIFY_E2E_REAL_GAMECONTROLLER:-}" = 1 ]; then
-  rm -f "$KEYBOARD_FIXTURE"
+  echo '{"keyLog": true}' >"$KEYBOARD_FIXTURE" || exit 1
   echo "sandbox: GameController answers for itself (MUXIFY_E2E_REAL_GAMECONTROLLER=1)"
 elif [ -n "$suite_file" ] && grep -q '^# e2e: seam:ios-keyboard' "$suite_file"; then
-  rm -f "$KEYBOARD_FIXTURE"
+  echo '{"keyLog": true}' >"$KEYBOARD_FIXTURE" || exit 1
   echo "sandbox: GameController answers for itself (a seam:ios-keyboard suite)"
 else
-  echo '{"gameControllerKeyboard": false}' >"$KEYBOARD_FIXTURE" || exit 1
+  echo '{"gameControllerKeyboard": false, "keyLog": true}' >"$KEYBOARD_FIXTURE" || exit 1
 fi
 python3 - "$RECORDS" "$PORT" "$SETTINGS" "${MUXIFY_E2E_AUTHORIZED_KEY:+$(id -un)}" <<'PY' || exit 1
 import json, sys

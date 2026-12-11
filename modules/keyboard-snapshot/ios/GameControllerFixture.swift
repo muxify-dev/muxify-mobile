@@ -10,7 +10,8 @@ import Foundation
 /// writes `Documents/muxify-e2e.json` with `{"gameControllerKeyboard": false}`,
 /// the answer UIKit already gives, so the app sees what an iPhone with no
 /// keyboard sees. Everything after this answer, the latch and the plan, runs as
-/// it does on a device. A suite that tests the keyboard boundary gets no file.
+/// it does on a device. A suite that tests the keyboard boundary gets a file
+/// with no `gameControllerKeyboard`.
 enum GameControllerFixture {
   /// The fixed answer, or nil when GameController answers for itself.
   static func read() -> Bool? {
