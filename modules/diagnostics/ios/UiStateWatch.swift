@@ -112,8 +112,21 @@ final class UiStateWatch {
     }
     let how = controller.isBeingPresented ? "presented" : controller.isBeingDismissed ? "dismissed" : nil
     guard controller.transitionCoordinator != nil || how != nil else { return nil }
-    let presented = controller.presentedViewController.map { ", over it \(type(of: $0))" } ?? ""
-    return "a transition of \(type(of: controller))\(how.map { " (being \($0))" } ?? "")\(presented)"
+    let coordinator = controller.transitionCoordinator.map { each in
+      [each.isAnimated ? "animated" : nil, each.isInteractive ? "interactive" : nil, each.isCancelled ? "cancelled" : nil,
+       each.initiallyInteractive ? "initially interactive" : nil, "\(Int(each.transitionDuration * 1000)) ms",
+       "from \(each.viewController(forKey: .from).map { "\(type(of: $0))" } ?? "none")",
+       "to \(each.viewController(forKey: .to).map { "\(type(of: $0))" } ?? "none")"]
+        .compactMap { $0 }.joined(separator: " ")
+    }
+    let presented = controller.presentedViewController.map { over in
+      let state = [over.isBeingPresented ? "being presented" : nil, over.isBeingDismissed ? "being dismissed" : nil,
+                   over.viewIfLoaded?.window == nil ? "not in a window" : "in a window",
+                   over.viewIfLoaded.map { "at y \(Int($0.convert($0.bounds, to: nil).minY))" }]
+        .compactMap { $0 }.joined(separator: ", ")
+      return ", over it \(type(of: over)) (\(state))"
+    } ?? ""
+    return "a transition of \(type(of: controller))\(how.map { " (being \($0))" } ?? "")\(coordinator.map { " [\($0)]" } ?? "")\(presented)"
   }
 
   /// An animation that will end, on a layer that shows. A caret's blink and a
