@@ -11,7 +11,7 @@
  * channel's.
  */
 import { execFile, execFileSync, spawn, type ChildProcess } from 'child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { machine, platform } from 'os';
 import { dirname, join, resolve } from 'path';
 
@@ -54,6 +54,8 @@ export interface HostServerSandbox {
    * when there is no Host CLI to run.
    */
   start(): Promise<void>;
+  /** Starts the sandbox's tmux server with Session `0`, its first Pane in `cwd`. */
+  startTmux(cwd?: string): Promise<void>;
   /** Ends every channel, kills the sandbox's own tmux server and removes the folder. */
   stop(): Promise<void>;
 }
@@ -106,6 +108,14 @@ export function hostServerSandbox(name: string): HostServerSandbox {
     });
   }
 
+  // Each Pane runs a bash with no profile and no rc, as e2e/sandbox.sh does. The user's own shell loads the user's
+  // config, and how long that shell takes to start and to exit on kill-server is then the config's and the load's.
+  const tmuxConf = join(root, 'tmux.conf');
+  writeFileSync(tmuxConf, `set -g default-command "env PS1='$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"\n`);
+  const startTmux = async (cwd?: string) => {
+    await runInShell(`tmux -f ${shellQuote(tmuxConf)} new-session -d -s 0${cwd ? ` -c ${shellQuote(cwd)}` : ''}`);
+  };
+
   /** Every channel the link opened, so that none outlives the suite. */
   const children: ChildProcess[] = [];
 
@@ -134,6 +144,7 @@ export function hostServerSandbox(name: string): HostServerSandbox {
     projects,
     env,
     runInShell,
+    startTmux,
     startServer: (say = () => {}) => createHostServer({
       open: openChannel,
       locate: () => Promise.resolve(MUXIFY),
@@ -147,7 +158,7 @@ export function hostServerSandbox(name: string): HostServerSandbox {
       checkHostCli(dirname(MUXIFY));
       mkdirSync(projects);
       await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\nsessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);
-      await runInShell('tmux -f /dev/null new-session -d -s 0');
+      await startTmux();
     },
     stop: async () => {
       await Promise.all(children.map(exited));

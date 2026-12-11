@@ -55,7 +55,7 @@ beforeAll(async () => {
     restartHost: async () => {
       server.close();
       await runInShell('tmux kill-server');
-      await runInShell("tmux -f /dev/null new-session -d -s 0 -c '/'");
+      await sandbox.startTmux('/');
       server = sandbox.startServer();
       await until(server, ['live', 'sessions-only']);
     },
