@@ -149,13 +149,20 @@ public class DiagnosticsModule: Module {
   private lazy var stallWatch = StallWatch { [weak self] text in
     self?.sendEvent("onStall", ["text": text])
   }
+  private let uiStateWatch = UiStateWatch.make()
 
   public func definition() -> ModuleDefinition {
     Name("MuxifyDiagnostics")
     Events("onStall")
     Function("reports") { DiagnosticReports.shared.reports() }
-    OnCreate { self.stallWatch.start() }
-    OnDestroy { self.stallWatch.stop() }
+    OnCreate {
+      self.stallWatch.start()
+      self.uiStateWatch?.start()
+    }
+    OnDestroy {
+      self.stallWatch.stop()
+      self.uiStateWatch?.stop()
+    }
     OnAppEntersBackground { self.stallWatch.stop() }
     OnAppEntersForeground { self.stallWatch.start() }
   }

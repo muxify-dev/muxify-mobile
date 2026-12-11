@@ -172,6 +172,17 @@ says `(fixed by the e2e sandbox)` at its first check. A suite of catalogue kind
   does NOT happen, with an `# absence:` comment that says what must stay away.
   `pnpm lint` runs `e2e/check-sleeps.sh`, which fails a new fixed wait. The
   older ones are in `e2e/sleeps-baseline.txt`, and that number only goes down.
+- **A press waits for a still screen by itself.** A tap or a key that UIKit
+  gets during a transition is lost: the keyboard slides in, a sheet closes, a
+  screen pops. The accessibility tree that `wait stable` compares does not
+  show that. So in a `.sh` suite, `press`, `longpress`, `gesture`, `type`,
+  `fill`, `scroll`, `back` and `swipe` first wait until the app has been
+  quiet for 200 ms. The Debug app writes `Documents/muxify-ui-state` when
+  the sandbox asks for it (`modules/diagnostics/ios/UiStateWatch.swift`), and
+  `e2e/lib/agent-device.sh` reads it. When the screen still moves after
+  10 s × `MUXIFY_E2E_TIME_SCALE`, the call goes on, and the suite's log gets
+  `sandbox: agent-device <call>: the screen still moved …` with what moved.
+  An `.ad` suite runs through `agent-device test` and does not get this wait.
 - **Wait for the selector you press.** A menu item is first a cell and only
   later a button: wait for `role=button label="X"` before you press it.
 - **Press by role when a label has two elements.** "close" and "New" are an

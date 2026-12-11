@@ -187,7 +187,8 @@ cleanup() {
   for file in "$RECORDS" "$SETTINGS"; do
     [ -f "$ROOT/saved/${file##*/}" ] && cp "$ROOT/saved/${file##*/}" "$file"
   done
-  rm -f "$KEYBOARD_FIXTURE"
+  rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-ui-state"
+  [ -s "$ROOT/ui-notes" ] && sed 's/^/sandbox: /' "$ROOT/ui-notes"
   for name in "${GO_TO_CACHES[@]}"; do
     if [ -f "$ROOT/saved/$name" ]; then
       mv -f "$ROOT/saved/$name" "$DOCUMENTS/$name"
@@ -346,7 +347,10 @@ sandboxed tmux set-hook -g after-select-pane 'run-shell "true"' || exit 1
 
 # Every agent-device call of the command goes to warm agent-device processes (e2e/lib/agent-device.sh).
 agent_device_server_start "$ROOT"
-export -f agent-device
+export -f agent-device agent_device_quiet
+# The app writes whether its screen still moves to this file, once the file is there (e2e/lib/agent-device.sh).
+export MUXIFY_E2E_UI_STATE="$DOCUMENTS/muxify-ui-state" MUXIFY_E2E_UI_NOTES="$ROOT/ui-notes"
+: >"$MUXIFY_E2E_UI_STATE" || exit 1
 
 echo "sandbox: $ROOT, sshd on 127.0.0.1:$PORT"
 sandboxed "$@"
