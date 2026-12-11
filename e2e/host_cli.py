@@ -1,6 +1,7 @@
 """The Host CLI check: is the Host CLI that the suites use new enough for the app's tests?
 
     python3 -I e2e/host_cli.py check <build/host-cli folder>   exit 1, with the reason and the build command, when not
+    python3 -I e2e/host_cli.py check <build/host-cli folder> --published   also when cli-latest is a newer build
 
 e2e/sandbox.sh, e2e/lib/host-server-sandbox.ts and the verify skill's doctor ask it.
 
@@ -12,15 +13,26 @@ build's commit contains the pinned commit. It also asks the binary of this machi
 its stamp in the Linux binaries: a build that stopped halfway, or `make host-cli-darwin` alone, leaves binaries of two
 commits. On a Linux machine, such as the desktop CI job that runs the Host Server contract before it publishes the Host
 CLI, the binary of this machine is a Linux one, and the folder needs no Mac binary.
+
+With --published, which e2e/sandbox.sh gives, the build must also not be older than the one on the cli-latest
+prerelease. The app installs the Host CLI from there on each Connection (docs/adr/0016), on the sandbox's Host too. Its
+install script reads the stub's version, finds a newer build published, downloads it to the sandbox's ~/.local/bin and
+answers "updated", and the app starts its Host Server again. The stub stays first on the PATH, so this comes again on
+each Connection, in the middle of a suite: a pick in the Choose sheet that comes during the start is lost. When
+cli-latest cannot be read, there is nothing to compare, and the check passes.
 """
 
 import pathlib
 import platform
+import os
 import subprocess
 import sys
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIN = ROOT/'src/ssh/__fixtures__/host-server.commit'
+# HOST_CLI_BASE in src/topics/host-cli-install.ts, which a dev build takes from EXPO_PUBLIC_MUXIFY_CLI_BASE_URL when set.
+PUBLISHED = 'https://github.com/muxify-dev/muxify/releases/download/cli-latest/'
 
 
 def binary_name():
@@ -33,9 +45,9 @@ def git(repo, *args):
     return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True)
 
 
-def problem(folder, pinned, binary_version):
+def problem(folder, pinned, binary_version, published=lambda: None):
     """Why the Host CLI in `folder` is not fit for the suites, or None. `binary_version` gives the version line that a
-    binary prints, or None when it cannot run."""
+    binary prints, or None when it cannot run. `published` gives the version line of the cli-latest build, or None."""
     folder = pathlib.Path(folder)
     build = f'(cd {folder.parents[1]} && git pull && make host-cli)'
     binary = folder/binary_name()
@@ -67,6 +79,10 @@ def problem(folder, pinned, binary_version):
     if git(repo, 'merge-base', '--is-ancestor', pinned, commit).returncode != 0:
         return (f'the Host CLI is a build of {commit}, which is older than the desktop commit {pinned[:8]} that the '
                 f"app's tests are written against (src/ssh/__fixtures__/host-server.commit): build it with {build}")
+    latest = (published() or '').split()
+    if len(latest) == 3 and latest[0] == 'muxify' and latest[2].isdigit() and int(latest[2]) > int(parts[2]):
+        return (f'the Host CLI {line!r} is older than {" ".join(latest)!r} on cli-latest: the app would install that '
+                f'one on each Connection and start its Host Server again in the middle of a suite; build it with {build}')
     return None
 
 
@@ -77,11 +93,21 @@ def version_of(binary):
         return None
 
 
+def published_version():
+    base = os.environ.get('EXPO_PUBLIC_MUXIFY_CLI_BASE_URL') or PUBLISHED
+    try:
+        with urllib.request.urlopen(base.rstrip('/') + '/version', timeout=10) as answer:
+            return answer.read().decode().strip()
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
 def main(argv):
-    if len(argv) != 3 or argv[1] != 'check':
+    if len(argv) not in (3, 4) or argv[1] != 'check' or argv[3:] not in ([], ['--published']):
         print(__doc__.split('\n\n')[1], file=sys.stderr)
         return 2
-    found = problem(argv[2], PIN.read_text().strip(), version_of)
+    found = problem(argv[2], PIN.read_text().strip(), version_of,
+                    published_version if argv[3:] else lambda: None)
     if found:
         print(f'host_cli: {found}', file=sys.stderr)
         return 1

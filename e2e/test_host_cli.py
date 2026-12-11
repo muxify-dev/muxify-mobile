@@ -47,6 +47,17 @@ class HostCliTest(unittest.TestCase):
         self.assertIn(f'older than the desktop commit {self.pinned[:8]}', found)
         self.assertIn('make host-cli', found)
 
+    def test_a_build_older_than_the_published_one_fails(self):
+        line = f'muxify {self.new[:8]} 1796000000'
+        self.stamp(line)
+        check = lambda published: host_cli.problem(self.folder, self.pinned, lambda _: line, lambda: published)
+        self.assertIn('older than', check('muxify abcdef12 1796000001'))
+        self.assertIn('make host-cli', check('muxify abcdef12 1796000001'))
+        self.assertIsNone(check('muxify abcdef12 1796000000'))
+        self.assertIsNone(check('muxify abcdef12 1795999999'))
+        self.assertIsNone(check(None))
+        self.assertIsNone(check('Not Found'))
+
     def test_a_binary_of_another_build_than_the_version_file_fails(self):
         self.assertIn('build it again', self.build(self.new, printed=f'muxify {self.old[:8]} 1795000000'))
 

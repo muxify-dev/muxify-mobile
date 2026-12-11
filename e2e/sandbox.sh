@@ -53,7 +53,9 @@
 # MUXIFY_HOST_CLI_DIR to its build/host-cli folder when the desktop repo is
 # elsewhere. The sandbox does not start on a build older than the desktop
 # commit that the app's tests are written against, or on no build
-# (e2e/host_cli.py): an old Host Server fails suites far from the cause.
+# (e2e/host_cli.py): an old Host Server fails suites far from the cause. Nor
+# does it start on a build older than the cli-latest one, which the app would
+# install on each Connection and start its Host Server again mid-suite.
 #
 # The sshd sets CLAUDE_CONFIG_DIR to a folder of the sandbox, so that the Host
 # Server looks for Claude Code Transcripts there and never in your ~/.claude.
@@ -104,7 +106,7 @@ APP=dev.muxify.app
 # macOS, and cleanup kills only a server whose socket is inside ROOT.
 # Before anything is made or changed: on a wrong Host CLI the suite cannot prove anything.
 HOST_CLI_DIR=${MUXIFY_HOST_CLI_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/muxify-shell/build/host-cli"}
-python3 -I "$(dirname "$0")/host_cli.py" check "$HOST_CLI_DIR" || exit 1
+python3 -I "$(dirname "$0")/host_cli.py" check "$HOST_CLI_DIR" --published || exit 1
 ROOT=$(cd "$(mktemp -d /tmp/muxify-e2e.XXXXXX)" && pwd -P) || exit 1
 # A simctl call that hangs (a stuck `simctl launch` of the agent-device daemon
 # blocks every app call of the simulator) would hold the suite until its time
