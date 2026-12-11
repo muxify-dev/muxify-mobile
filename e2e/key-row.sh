@@ -183,6 +183,20 @@ pairs_scrolled() {
 wait_until 5 "the pairs to scroll" pairs_scrolled || fail "a sideways drag on the pairs did not scroll them"
 [ "$(typed_line)" = '$ -_' ] || fail "a sideways drag on the pairs typed: $(typed_line)"
 echo "     the pairs scrolled, and nothing was typed"
+# Step 4 presses tilde quote, which the drag above can take past the edge.
+# A drag back towards the start stops at the start, whatever its speed.
+pairs_home() {
+  local now
+  read -r now _ <<<"$(frame_of 'minus underscore')"
+  [ -n "${now:-}" ] && [ "$now" -ge "$((X - 5))" ]
+}
+for _ in 1 2 3; do
+  pairs_home && break
+  agent-device gesture pan "$((X + W / 2))" "$((Y + H / 2))" 240 0 400 >/dev/null 2>&1
+  wait_until 3 "the pairs back at the start" pairs_home && break
+done
+pairs_home || fail "drags back did not return the pairs to the start"
+[ "$(typed_line)" = '$ -_' ] || fail "a drag back on the pairs typed: $(typed_line)"
 
 echo "3/5  the arrow key sends the arrow it is dragged towards"
 fresh_prompt
