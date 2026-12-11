@@ -132,14 +132,9 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       closeChooser();
       return;
     }
-    if (row.seed.state === 'live') {
-      const revision = chooserRevision.current;
-      hostEntry.openTopic(row.seed, {
-        isCurrent: () => chooserRevision.current === revision && holder.current() === attach,
-        onError: (error) => setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous),
-      });
-      return;
-    }
+    // The sheet leaves before the Attach moves. A dismissal that runs while
+    // the screen under it changes Session can stop before its end, and its
+    // container then takes every touch on the screen.
     const session = state?.sessionName;
     handOver(() => {
       if (holder.current() === attach && attach?.state().sessionName === session && navigation.isFocused()) {
