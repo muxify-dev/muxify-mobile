@@ -140,6 +140,9 @@ build takes the answer from it, as UIKit gives it (ADR 0065). The app's Log
 says `(fixed by the e2e sandbox)` at its first check. A suite of catalogue kind
 `seam:ios-keyboard` keeps the real answer, because it tests that boundary.
 `MUXIFY_E2E_REAL_GAMECONTROLLER=1` keeps the real answer for every suite.
+The same file turns on the key log: the App Log then has each hardware key's
+press and release, with the tag `keys` (`key 0x04 down`, `key 0x04 up after
+0.08 s`). A release that comes late lets iOS repeat the key.
 
 ## Flaky issues
 

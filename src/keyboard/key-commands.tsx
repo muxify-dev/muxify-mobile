@@ -31,6 +31,8 @@ interface KeyCommandsModule {
   /** Runs the Keyboard Shortcut this chord is, and says whether there was one. */
   perform(chord: KeyChord): boolean;
   addListener(event: 'onCommand', listener: (event: { id: string }) => void): { remove(): void };
+  /** Each hardware key's press and release, in an e2e run only: see KeyLog in the module. */
+  addListener(event: 'onKeyLog', listener: (event: { text: string }) => void): { remove(): void };
 }
 
 const keyCommands = Platform.OS === 'ios'
@@ -42,6 +44,7 @@ if (Platform.OS === 'ios' && !keyCommands) {
 }
 
 const say = speakingAs(deviceLog(), 'keyboard');
+const sayKey = speakingAs(deviceLog(), 'keys');
 
 export type KeyboardHandlers = Partial<Record<KeyboardAction | ListKey, () => void>>;
 
@@ -95,7 +98,11 @@ export function KeyCommandsProvider({ children }: { children: React.ReactNode })
       const action = HANDLED_KEYS.find((each) => each === id);
       if (action !== undefined) run(action);
     });
-    return () => subscription.remove();
+    const keys = keyCommands.addListener('onKeyLog', ({ text }) => sayKey(text));
+    return () => {
+      subscription.remove();
+      keys.remove();
+    };
   }, [run]);
 
   const shortcuts = settings.keyboardShortcuts;

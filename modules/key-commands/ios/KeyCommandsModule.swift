@@ -83,11 +83,14 @@ struct ChordRecord: Record {
 public class KeyCommandsModule: Module {
   public func definition() -> ModuleDefinition {
     Name("KeyCommands")
-    Events("onCommand")
+    Events("onCommand", "onKeyLog")
 
     OnCreate {
       KeyCommandRegistry.shared.fire = { [weak self] id in
         self?.sendEvent("onCommand", ["id": id])
+      }
+      if KeyLog.on {
+        KeyLog.write = { [weak self] text in self?.sendEvent("onKeyLog", ["text": text]) }
       }
       UIApplication.takeKeyCommandsFirst
     }
@@ -240,12 +243,57 @@ extension UIApplication {
   @objc private func muxifySendEvent(_ event: UIEvent) {
     // Tells the KeyboardSnapshot module that a physical keyboard is in use: no
     // key of the software keyboard is a press. The name is read there too.
-    if let presses = event as? UIPressesEvent, presses.allPresses.contains(where: { $0.phase == .began && $0.key != nil }) {
-      NotificationCenter.default.post(name: Notification.Name("dev.muxify.hardwareKeyPressed"), object: nil)
+    if let presses = event as? UIPressesEvent {
+      KeyLog.record(presses)
+      if presses.allPresses.contains(where: { $0.phase == .began && $0.key != nil }) {
+        NotificationCenter.default.post(name: Notification.Name("dev.muxify.hardwareKeyPressed"), object: nil)
+      }
     }
     if KeyCommandRegistry.shared.takes(event) { return }
     HeldKeys.holdIfNoInputHasKeys(event)
     muxifySendEvent(event)
+  }
+}
+
+/// Each hardware key's press and release, for the App Log of an e2e run. iOS
+/// repeats a key while it is held, so a release that comes late types the key
+/// twice, and only these times can show it (#223). On only in a Debug build
+/// whose `Documents/muxify-e2e.json` says `"keyLog": true`, which the e2e
+/// sandbox writes: a build on a device never logs what the user types.
+enum KeyLog {
+  static let on: Bool = {
+    #if DEBUG
+    guard
+      let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+      let data = try? Data(contentsOf: documents.appendingPathComponent("muxify-e2e.json")),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return false }
+    return object["keyLog"] as? Bool == true
+    #else
+    return false
+    #endif
+  }()
+  static var write: ((String) -> Void)?
+  /// When each held key went down, by its HID usage code.
+  private static var downAt: [Int: TimeInterval] = [:]
+
+  /// Writes "key 0x04 down", then "key 0x04 up after 0.08 s".
+  static func record(_ event: UIPressesEvent) {
+    guard let write else { return }
+    for press in event.allPresses {
+      guard let code = press.key?.keyCode.rawValue else { continue }
+      let name = String(format: "key 0x%02X", code)
+      switch press.phase {
+      case .began:
+        downAt[code] = press.timestamp
+        write("\(name) down")
+      case .ended, .cancelled:
+        let held = downAt.removeValue(forKey: code).map { String(format: " after %.2f s", press.timestamp - $0) } ?? ""
+        write("\(name) \(press.phase == .ended ? "up" : "cancelled")\(held)")
+      default:
+        break
+      }
+    }
   }
 }
 
