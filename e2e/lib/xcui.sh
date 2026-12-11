@@ -39,9 +39,29 @@ xcui_build() {
 
 # xcui_test <xcodebuild options>: runs the tests that the options name, such as
 # -only-testing AgentDeviceRunnerUITests/<Class>/<test>. Its log is
-# <log dir>/test.log.
+# <log dir>/test.log, which goes with the sandbox, so the slow steps go to the
+# suite's log too: a pass of command-keys once took 646 s, about 120 s for
+# each hardware key, and left no word of where.
 xcui_test() {
-  xcodebuild test-without-building "${XCUI_ARGS[@]}" "$@" >"$XCUI_LOGS/test.log" 2>&1
+  local status=0
+  xcodebuild test-without-building "${XCUI_ARGS[@]}" "$@" >"$XCUI_LOGS/test.log" 2>&1 || status=$?
+  xcui_slow_steps
+  return "$status"
+}
+
+# xcui_slow_steps: each XCTest step of the test log that took over 10 s, and
+# the line that ended it, then XCTest's own words for a wait that gave up.
+xcui_slow_steps() {
+  awk '
+    match($0, /^ *t = *[0-9.]+s/) {
+      split(substr($0, RSTART, RLENGTH), t, "=")
+      now = t[2] + 0
+      if (seen && now - last > 10) printf "slow XCTest step, %ds: %s\n  then: %s\n", now - last, before, $0
+      last = now; before = $0; seen = 1
+    }
+  ' "$XCUI_LOGS/test.log" | sed 's/  */ /g'
+  grep -iE "failed to (wait|get).*idle|animations? complete|quiescence" "$XCUI_LOGS/test.log" | sort | uniq -c | head -5 || true
+  return 0
 }
 
 # xcui_failures: the lines of the test log that say why a test failed.
