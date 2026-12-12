@@ -2950,6 +2950,33 @@ index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..b431713c6e347119a567319b80ac5953
  
              setupApplicationLifecycleObservers()
              syncApplicationActiveState()
+diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
+index 076d21f7f260368282a2d64b1effbb8ab5088acb..819b08c4f19ae4a8017d3dba8bd46894ad7e1414 100644
+--- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
++++ b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
+@@ -7,6 +7,7 @@
+ 
+ import Foundation
+ import GhosttyKit
++import QuartzCore
+ 
+ /// Thread-safe wrapper around `ghostty_surface_t`.
+ ///
+@@ -399,6 +400,14 @@ public final class TerminalSurface {
+         TerminalDebugLog.log(.lifecycle, "surface free")
+         hasBeenFreed = true
+         surface = nil
++        // Stopgap for muxify-mobile#237; remove it when libghostty is fixed.
++        // ghostty_surface_free waits for the renderer thread to exit, and at
++        // exit iOS commits the implicit CATransaction the renderer left. That
++        // commit lays out any view that waits for layout, such as the keyboard
++        // window, on the renderer thread, and Auto Layout aborts the app.
++        // Flushing here does that layout on the main thread first, and the
++        // main thread then waits in the free, so no new layout can wait.
++        CATransaction.flush()
+         ghostty_surface_free(s)
+     }
+ 
 diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift
 index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7553e65fd 100644
 --- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift
