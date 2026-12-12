@@ -41,4 +41,6 @@ From the cheapest to the most expensive.
 - **A test seam on the phone** is a Debug-only value that `e2e/sandbox.sh`
   writes into the app's Documents, and that the app reads at the one place
   where the dependency enters. The suites that test that dependency keep the
-  real one, by their catalogue kind.
+  real one, by their catalogue kind. [ADR 0066](adr/0066-one-set-of-rules-for-every-e2e-seam.md)
+  has the rules for every seam and a table of the seams. Read it before you
+  add a seam, and add the new seam to its table.
