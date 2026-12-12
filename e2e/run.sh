@@ -23,7 +23,7 @@
 # runs a suite again only when a known-flake record matches the failure. A
 # record gives the reruns it names, 1 or 2, in either run.
 #
-# A jest: suite needs no simulator. It runs with no `ios-sim`, and a run of
+# A jest: suite needs no simulator. It runs with no `scripts/ios-sim`, and a run of
 # only jest: suites does not touch a simulator. Each jest: suite gets a tmux
 # folder of its own under /tmp, and the run stops the tmux servers in it, and
 # only those, before it removes the folder. `--no-jest` leaves the jest: suites
@@ -50,12 +50,12 @@
 #
 # Usage, from the repo, with a booted simulator:
 #
-#   ios-sim run iphone -- bash e2e/run.sh                 # every iPhone suite
-#   ios-sim run ipad -- bash e2e/run.sh                   # every iPad suite
-#   ios-sim run iphone -- bash e2e/run.sh header go-to    # these suites
-#   ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
-#   ios-sim run iphone -- bash e2e/run.sh --no-jest      # every iPhone suite that needs the simulator
-#   bash e2e/run.sh jest:control-mode                     # a jest: suite: no simulator, no ios-sim
+#   scripts/ios-sim run iphone -- bash e2e/run.sh                 # every iPhone suite
+#   scripts/ios-sim run ipad -- bash e2e/run.sh                   # every iPad suite
+#   scripts/ios-sim run iphone -- bash e2e/run.sh header go-to    # these suites
+#   scripts/ios-sim run iphone -- bash e2e/run.sh --failed        # the FAIL and FLAKY suites of the last run
+#   scripts/ios-sim run iphone -- bash e2e/run.sh --no-jest       # every iPhone suite that needs the simulator
+#   bash e2e/run.sh jest:control-mode                             # a jest: suite: no simulator, no scripts/ios-sim
 #   bash e2e/run.sh --list
 #
 # The suites run in a random order that a printed seed fixes; MUXIFY_E2E_SEED
@@ -68,12 +68,12 @@
 # a tally for each suite, and each row of results.json has a `repeat` field, the
 # number of the run (null with no --repeat). It needs named suites or --failed.
 #
-#   ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header go-to
+#   scripts/ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header go-to
 #
 # A suite that passes but takes longer than its limit in e2e/timing.json gets
 # SLOW: a warning, not a verdict (e2e/timing.py).
 #
-# The simulator is SIMULATOR_UDID (which `ios-sim run` sets) or
+# The simulator is SIMULATOR_UDID (which `scripts/ios-sim run` sets) or
 # MUXIFY_E2E_DEVICE. MUXIFY_E2E_TIME_SCALE (default 1) multiplies the time a
 # suite may take and every e2e/wait.sh deadline: set it to 2 or 3 on a slow or
 # loaded Mac. See e2e/README.md for the rules a suite follows.
@@ -147,7 +147,7 @@ DEVICE=
 KIND=iphone
 if [ "$needs_device" = yes ]; then
   DEVICE=${SIMULATOR_UDID:-${MUXIFY_E2E_DEVICE:-}}
-  [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
+  [ -n "$DEVICE" ] || { echo "run.sh: no simulator; run it as: scripts/ios-sim run iphone -- bash e2e/run.sh"; exit 2; }
   # ipad or iphone, from the name of the simulator's device type.
   KIND=$(xcrun simctl list devices --json | python3 -I -c 'import json, sys
 devices = [d for found in json.load(sys.stdin)["devices"].values() for d in found if d["udid"] == sys.argv[1]]
@@ -155,7 +155,7 @@ print("ipad" if devices and "iPad" in devices[0].get("deviceTypeIdentifier", "")
   for suite in "$@"; do
     case "$suite" in jest:*) continue ;; esac
     [ "$(suite_device "$suite")" = "$KIND" ] && continue
-    echo "run.sh: $suite runs on the $(suite_device "$suite") simulator: ios-sim run $(suite_device "$suite") -- bash e2e/run.sh $suite"
+    echo "run.sh: $suite runs on the $(suite_device "$suite") simulator: scripts/ios-sim run $(suite_device "$suite") -- bash e2e/run.sh $suite"
     exit 2
   done
   # An app built from other native code fails suites far from the cause, so a run
@@ -206,7 +206,7 @@ selected=("${ordered[@]}")
 reset_simulator() {
   [ -n "$DEVICE" ] || return 0
   # Every agent-device session on this simulator, this repo's or one that
-  # another workspace left: `ios-sim run` gave the simulator to this run, and
+  # another workspace left: `scripts/ios-sim run` gave the simulator to this run, and
   # any session still on it makes each `open` fail with DEVICE_IN_USE.
   { agent-device session list --json 2>/dev/null
     agent-device device status --platform ios --udid "$DEVICE" --json 2>/dev/null
@@ -404,7 +404,7 @@ for suite in dict.fromkeys(row["suite"] for row in rows):
 grep -q '^FLAKY' "$RUN_DIR/summary.txt" && echo "FLAKY suites passed only on a second try: each is a bug to fix. One with no known-flake record fails the run (e2e/README.md)."
 [ "$slow" = 0 ] || echo "$slow suite(s) passed, but over their time limit in e2e/timing.json: a warning, the run does not fail. A suite that became slow is a regression to find; when it became slower on purpose, set its limit with python3 -I e2e/timing.py update."
 if [ "$failed" = 1 ]; then
-  [ -n "$DEVICE" ] && echo "Run the failed suites again: ios-sim run $KIND -- bash e2e/run.sh --failed" \
+  [ -n "$DEVICE" ] && echo "Run the failed suites again: scripts/ios-sim run $KIND -- bash e2e/run.sh --failed" \
     || echo "Run the failed suites again: bash e2e/run.sh --failed"
   echo "A suite that fails on origin/master too is not from your change, and it still needs an owner: add it to the open issue \"Full verify failed on master\", or open that issue. A line in a PR body is not enough."
 fi

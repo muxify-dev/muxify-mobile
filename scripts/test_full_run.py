@@ -16,9 +16,8 @@ SCRIPT = pathlib.Path(__file__).resolve().parent/'full-run.sh'
 
 # Each stub writes its call to calls.txt. The check of the Debug app fails when $TMP/app-stale exists, and its build
 # when $TMP/build-fails or $TMP/build-fails-<device> exists. The e2e run fails when $TMP/e2e-fails exists, and gh lists an open issue when
-# $TMP/issue exists.
-STUBS = {
-    'ios-sim': '''
+# $TMP/issue exists. IOS_SIM is the scripts/ios-sim of the checkout under test; the others are on the PATH.
+IOS_SIM = '''
         echo "ios-sim $*" >>"$TMP/calls.txt"
         [ "$1" = run ] || exit 0
         case "$*" in *"-- true") [ -e "$TMP/lease-busy-$2" ] && exit 1; exit 0;; esac
@@ -47,7 +46,9 @@ STUBS = {
         fi
         echo '[{"suite": "header", "verdict": "PASS"}]' >"build/e2e/runs/$run/results.json"
         [ -e "$TMP/hold" ] && while [ -e "$TMP/hold" ]; do sleep 0.1; done
-        exit 0''',
+        exit 0'''
+
+STUBS = {
     'pnpm': 'echo "pnpm $* in $PWD" >>"$TMP/calls.txt"',
     'lsof': '''
         # With $TMP/other-metro: n lookups of port 8081 find a Metro of another checkout, then the port is free.
@@ -98,6 +99,8 @@ class FullRunTest(unittest.TestCase):
         (self.checkout/'scripts').mkdir()
         (self.checkout/'scripts/full-run.sh').write_text(SCRIPT.read_text())
         (self.checkout/'scripts/flaky_issues.py').write_text((SCRIPT.parent/'flaky_issues.py').read_text())
+        (self.checkout/'scripts/ios-sim').write_text('#!/bin/bash\n' + textwrap.dedent(IOS_SIM).strip() + '\n')
+        (self.checkout/'scripts/ios-sim').chmod(0o755)
         (self.checkout/'e2e').mkdir()
         (self.checkout/'e2e/run.sh').write_text(RUN_SH)
         subprocess.run(git + ['-C', str(self.checkout), 'add', '-A'], check=True)

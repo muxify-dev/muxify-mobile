@@ -26,7 +26,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = 'dev.muxify.app'
-BUILD = 'ios-sim run iphone -- bash scripts/build-app.sh'
+BUILD = 'scripts/ios-sim run iphone -- bash scripts/build-app.sh'
 RECORDS = pathlib.Path(os.environ.get('MUXIFY_NATIVE_BUILDS')
                        or pathlib.Path.home()/'.local/state/muxify-mobile/native-builds.json')
 FINGERPRINT = ('require("expo/fingerprint").createFingerprintAsync(".", {platforms: ["ios"]})'

@@ -7,7 +7,7 @@
 # `conversation` capability (desktop 01, 02 and 03):
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
-#     ios-sim run iphone -- bash e2e/chat-view.sh
+#     scripts/ios-sim run iphone -- bash e2e/chat-view.sh
 #
 # Topic Ship has one Session. Its Window 0 has two Panes: Pane A runs the fake
 # `claude` with a copy of the Claude Code fixture Transcript (e2e/lib/transcript.sh),

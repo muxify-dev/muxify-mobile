@@ -24,7 +24,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - `edge-drawer` splits Window 0 in two Panes and adds a Window `logs` with one Browser Tab.
 
-- **Run the Quick actions suite.** Run `ios-sim run iphone -- bash e2e/run.sh quick-actions`. The line reads `PASS quick-actions`.
+- **Run the Quick actions suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh quick-actions`. The line reads `PASS quick-actions`.
 - **Open the chooser.** `agent-device press 'label="Open Terminal chooser" enabled=true'`.
 - **Prove the Pane moved.** Ask the sandbox's tmux for the active Pane in a `wait_until`, and assert the Layout Map in the tree.
 

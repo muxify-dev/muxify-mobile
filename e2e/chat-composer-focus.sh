@@ -7,7 +7,7 @@
 # with the `conversation` capability:
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
-#     ios-sim run iphone -- bash e2e/chat-composer-focus.sh
+#     scripts/ios-sim run iphone -- bash e2e/chat-composer-focus.sh
 #
 # Topic Ship has Pane A with a fake Agent and a conversation, which opens in the Chat View, and so
 # does Topic Fresh, with a fake Agent and no conversation. A Session opens with the Keyboard Intent

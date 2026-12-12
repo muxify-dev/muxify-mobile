@@ -25,13 +25,13 @@ Preconditions:
 - The baseline in `README.md` holds.
 - The sandbox turns keyboard minimization off, so iOS shows the full software keyboard.
 
-- **Run the Key Row suite.** Run `ios-sim run iphone -- bash e2e/run.sh key-row`. It takes about 130 s (measured).
+- **Run the Key Row suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh key-row`. It takes about 130 s (measured).
 - **Press a key.** `agent-device press 'label="Keyboard"'`, then `press 'label="control"'`.
 - **Prove what tmux got.** Read the Pane through the sandbox's tmux in a `wait_until`.
 - **Prove every tmux version.** Run `bash e2e/run.sh jest:tmux-keys`. Older versions need Docker.
 
 ## Gotchas
 
-- `keyboard-latch` runs on the iPad: `ios-sim run ipad -- bash e2e/run.sh keyboard-latch`. Its header has `# e2e device: ipad`, so `e2e/run.sh` does not start it on the iPhone.
+- `keyboard-latch` runs on the iPad: `scripts/ios-sim run ipad -- bash e2e/run.sh keyboard-latch`. Its header has `# e2e device: ipad`, so `e2e/run.sh` does not start it on the iPhone.
 - `command-keys` uses its own runner bundle id. Two runners on one id make iOS stop one.
 - `key-row` failed 12 of 15 runs in the history (measured). Read which check failed before you change code.

@@ -37,7 +37,7 @@
 # state folder: the time, the master commit, passed or failed, and the run id.
 # `make full-run-status` reads it.
 #
-# The jest: suites need no simulator, so they run outside `ios-sim`, one after
+# The jest: suites need no simulator, so they run outside `scripts/ios-sim`, one after
 # the other, while the device suites run on the simulators. They start when the
 # worktree is ready, so the simulator is free sooner. Their results reach the
 # issue as one more run, "jest". They do not run in parallel with each other,
@@ -48,7 +48,7 @@
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
 # The Debug app finds Metro on port 8081 only, so the run cannot use another
 # port. When a Metro of another checkout holds the port, the run waits for it
-# to stop, and it waits for the lease of each simulator (`ios-sim`), because
+# to stop, and it waits for the lease of each simulator (`scripts/ios-sim`), because
 # an agent is at work. It logs each wait. After MUXIFY_FULL_RUN_WAIT seconds
 # (default 12600) it gives up and exits with 75: no full run now. After a native change on master, it builds the Debug app again
 # on each simulator before its suites (e2e/native_build.py, scripts/build-app.sh).
@@ -159,10 +159,10 @@ wait_for_port() {
 }
 
 # Returns when this run holds the lease of the simulator; 75 after WAIT
-# seconds. `ios-sim` itself gives up after 1 hour, so it is tried again.
+# seconds. `scripts/ios-sim` itself gives up after 1 hour, so it is tried again.
 wait_for_simulator() {
   local deadline=$((SECONDS + WAIT))
-  until env -u TMUX -u TMUX_PANE ios-sim run "$1" -- true >/dev/null 2>&1; do
+  until env -u TMUX -u TMUX_PANE "$TREE/scripts/ios-sim" run "$1" -- true >/dev/null 2>&1; do
     if [ "$SECONDS" -ge "$deadline" ]; then
       say "The $1 simulator is still held by another agent after ${WAIT}s."
       return 75
@@ -316,18 +316,18 @@ while :; do
       continue
     fi
     ran=$((ran + 1))
-    (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- sh -c \
+    (cd "$TREE" && env -u TMUX -u TMUX_PANE "$TREE/scripts/ios-sim" run "$device" -- sh -c \
       'python3 -I e2e/native_build.py check "$SIMULATOR_UDID" || bash scripts/build-app.sh' >"$STATE/build-$device.log" 2>&1)
     build=$?
     if [ "$build" = 0 ]; then
-      (cd "$TREE" && env -u TMUX -u TMUX_PANE ios-sim run "$device" -- bash e2e/run.sh "${device_suites[@]}" 2>&1 | tee "$STATE/e2e-$device.log"
+      (cd "$TREE" && env -u TMUX -u TMUX_PANE "$TREE/scripts/ios-sim" run "$device" -- bash e2e/run.sh "${device_suites[@]}" 2>&1 | tee "$STATE/e2e-$device.log"
         exit "${PIPESTATUS[0]}")
     else
       echo "The build of the Debug app on the $device failed: $STATE/build-$device.log"
     fi
     run=$(run_of "$STATE/e2e-$device.log")
     echo "$device $build $run" >>"$STATE/devices"
-    ios-sim release "$device" >/dev/null 2>&1
+    "$TREE/scripts/ios-sim" release "$device" >/dev/null 2>&1
   done
   if [ -n "$jest_pid" ]; then
     wait "$jest_pid"

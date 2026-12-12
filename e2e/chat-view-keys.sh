@@ -10,7 +10,7 @@
 # simulator.
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
-#     ios-sim run ipad -- bash e2e/chat-view-keys.sh
+#     scripts/ios-sim run ipad -- bash e2e/chat-view-keys.sh
 #
 # MUXIFY_E2E_ONLY=<test name> runs that one test of the first group and stops.
 #
@@ -25,7 +25,7 @@
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
-: "${MUXIFY_E2E_DEVICE:=${SIMULATOR_UDID:?Run this through ios-sim run ipad, or set MUXIFY_E2E_DEVICE to a simulator UDID}}"
+: "${MUXIFY_E2E_DEVICE:=${SIMULATOR_UDID:?Run this through scripts/ios-sim run ipad, or set MUXIFY_E2E_DEVICE to a simulator UDID}}"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"

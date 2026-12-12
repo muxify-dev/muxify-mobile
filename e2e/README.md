@@ -8,17 +8,30 @@ to the shared rules).
 ## Run them
 
 ```sh
-ios-sim run iphone -- bash e2e/run.sh              # every iPhone suite, more than an hour
-ios-sim run ipad -- bash e2e/run.sh                # every iPad suite
-ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
-ios-sim run iphone -- bash e2e/run.sh --failed      # the suites that failed last time
-ios-sim run iphone -- bash e2e/run.sh --no-jest     # every iPhone suite that needs the simulator
-bash e2e/run.sh jest:control-mode                   # a jest: suite: no simulator, no ios-sim
-ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header  # a suite 5 times
-bash e2e/run.sh --list                             # the suite names
+scripts/ios-sim run iphone -- bash e2e/run.sh              # every iPhone suite, more than an hour
+scripts/ios-sim run ipad -- bash e2e/run.sh                # every iPad suite
+scripts/ios-sim run iphone -- bash e2e/run.sh go-to header # some suites
+scripts/ios-sim run iphone -- bash e2e/run.sh --failed     # the suites that failed last time
+scripts/ios-sim run iphone -- bash e2e/run.sh --no-jest    # every iPhone suite that needs the simulator
+bash e2e/run.sh jest:control-mode                          # a jest: suite: no simulator, no scripts/ios-sim
+scripts/ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 header  # a suite 5 times
+bash e2e/run.sh --list                                     # the suite names
 ```
 
 `e2e/run.sh` runs one suite at a time, because all suites share the simulator.
+
+`scripts/ios-sim` gives the simulator to one agent at a time, so two agents
+never drive it together, and `make full-run` waits for it the same way. Run it
+from the repo. It uses an "iPhone 17" and an "iPad Pro 11-inch (M5)" on the
+newest iOS runtime. Make the two simulators once:
+
+```sh
+xcrun simctl create "iPhone 17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 <newest iOS runtime>
+xcrun simctl create "iPad Pro 11-inch (M5)" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB <newest iOS runtime>
+```
+
+`xcrun simctl list runtimes` names the runtimes. `scripts/ios-sim cleanup` makes the two
+simulators too, but it deletes every other simulator and every older runtime.
 
 Each `agent-device` call of a suite goes to a server that `e2e/sandbox.sh`
 starts for the suite (`e2e/lib/agent-device.sh`). The server keeps spare
@@ -33,7 +46,7 @@ simulator. `e2e/run.sh` with no names runs the suites of the simulator it gets,
 and does not start a named suite on the other one. The full run on master
 (`make full-run`, `scripts/full-run.sh`) runs both.
 Before each suite it closes every agent-device session on the simulator, also
-one that another workspace left (`ios-sim run` gave the simulator to this run),
+one that another workspace left (`scripts/ios-sim run` gave the simulator to this run),
 dismisses a system alert and stops the app. Each run keeps its evidence in
 `build/e2e/runs/<run>/`: the output of each attempt, and for each failure a
 screenshot, the accessibility tree and the app's logs.
@@ -56,7 +69,7 @@ desktop publish.
 
 The suites run in a random order, and the run prints its seed. A suite that
 fails only after another suite has an order bug, not a flake:
-`MUXIFY_E2E_SEED=<seed> ios-sim run iphone -- bash e2e/run.sh` gives the same
+`MUXIFY_E2E_SEED=<seed> scripts/ios-sim run iphone -- bash e2e/run.sh` gives the same
 order again. A speed suite (catalogue kind `perf`) runs after all the others,
 so their load does not change what it measures.
 
@@ -84,7 +97,7 @@ and a pass then is PASS, not FLAKY: a sleep stops the app and the suite's
 clock together, so the first try proved nothing (`e2e/slept.py`). The cause
 goes to `results.json`, and the time of a suite that a sleep made longer is
 not judged. To run the failed suites of the last run again, run
-`ios-sim run iphone -- bash e2e/run.sh --failed`.
+`scripts/ios-sim run iphone -- bash e2e/run.sh --failed`.
 
 **A suite has a time limit.** A suite that passes, but takes longer than its
 limit in `e2e/timing.json`, gets a SLOW line: a warning, and the run does not

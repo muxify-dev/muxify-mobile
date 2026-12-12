@@ -26,7 +26,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - A suite stores Tabs with the sandbox's `stored-tabs <window> <active tab's index> <url>...`.
 
-- **Run the Browser Tabs suite.** Run `ios-sim run iphone -- bash e2e/run.sh browser-tabs`. It takes about 80 s (measured, 2 runs).
+- **Run the Browser Tabs suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh browser-tabs`. It takes about 80 s (measured, 2 runs).
 - **Open a Tab.** `agent-device press 'label="Tab http://localhost:3000/"'`. `wait 'id="web-view-title"'`.
 - **Prove the Place.** Go back, open the Topic again, and assert the Window and the Tab in the tree.
 

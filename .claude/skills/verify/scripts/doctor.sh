@@ -14,11 +14,8 @@ else
 fi
 
 udid=""
-if command -v ios-sim >/dev/null; then
-  udid=$(ios-sim udid iphone 2>/dev/null) && ok "ios-sim: iPhone simulator $udid" || bad "ios-sim has no iPhone simulator. Tell the user: 'ios-sim cleanup' makes it"
-else
-  bad "ios-sim is not on the PATH"
-fi
+udid=$("$repo/scripts/ios-sim" udid iphone 2>/dev/null) && ok "scripts/ios-sim: iPhone simulator $udid" ||
+  bad "scripts/ios-sim has no iPhone simulator. Tell the user: e2e/README.md says how to make it"
 
 version=$(agent-device --version 2>/dev/null)
 if [ -z "$version" ]; then
@@ -75,13 +72,13 @@ records = json.load(open(sys.argv[1]))
 sys.exit(not any(h["address"] in ("127.0.0.1", "localhost") for h in records["hosts"]))' "$data/Documents/muxify-records.json" 2>/dev/null; then
       ok "Debug app installed, with a saved Dev Host on this Mac"
     else
-      bad "the app has no saved Host on this Mac: ios-sim run iphone -- bash e2e/seed-dev-host.sh"
+      bad "the app has no saved Host on this Mac: scripts/ios-sim run iphone -- bash e2e/seed-dev-host.sh"
     fi
     if [ -n "$data" ]; then
       stale=$(cd "$repo" && python3 -I e2e/native_build.py check "$udid") && ok "the Debug app is a build of this checkout's native code" || bad "$stale"
     fi
   else
-    note "the iPhone simulator is not booted: ios-sim run boots it. The app and the Dev Host are not checked"
+    note "the iPhone simulator is not booted: scripts/ios-sim run boots it. The app and the Dev Host are not checked"
   fi
 fi
 

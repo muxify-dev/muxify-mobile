@@ -46,27 +46,27 @@ class PickSuitesTest(unittest.TestCase):
 
     def test_a_suite_the_branch_changed_gets_a_command_of_five_runs_under_load(self):
         self.assertEqual(self.repeat_lines('e2e/header.sh'), [
-            'repeat iphone: changed suites, 5 runs each: ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 '
+            'repeat iphone: changed suites, 5 runs each: scripts/ios-sim run iphone -- env MUXIFY_E2E_TIME_SCALE=2 '
             'bash e2e/run.sh --repeat 5 header'])
 
     def test_a_suite_that_only_a_source_file_picked_gets_no_repeat_line(self):
         self.assertEqual(self.repeat_lines('src/header/Title.tsx'), [])
-        self.assertIn('iphone: ios-sim run iphone -- bash e2e/run.sh header ls-round-trip', self.run_pick('src/header/Title.tsx'))
+        self.assertIn('iphone: scripts/ios-sim run iphone -- bash e2e/run.sh header ls-round-trip', self.run_pick('src/header/Title.tsx'))
 
     def test_a_file_under_the_folder_of_a_suite_changes_that_suite(self):
         lines = self.repeat_lines('e2e/edge-drawer/EdgeTests.swift', 'e2e/edge-drawer/fixture.json')
         self.assertEqual(len(lines), 1)
-        self.assertIn('ios-sim run ipad -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 edge-drawer', lines[0])
+        self.assertIn('scripts/ios-sim run ipad -- env MUXIFY_E2E_TIME_SCALE=2 bash e2e/run.sh --repeat 5 edge-drawer', lines[0])
 
     def test_a_suite_is_in_the_picked_line_once_when_its_own_file_and_a_proves_glob_both_name_it(self):
         lines = self.run_pick('e2e/header.sh', 'src/header/Title.tsx')
-        self.assertIn('iphone: ios-sim run iphone -- bash e2e/run.sh header ls-round-trip', lines)
+        self.assertIn('iphone: scripts/ios-sim run iphone -- bash e2e/run.sh header ls-round-trip', lines)
 
     def test_each_simulator_and_the_jest_suites_get_a_line_of_their_own(self):
         lines = self.repeat_lines('e2e/header.sh', 'e2e/edge-drawer.sh', 'e2e/composer.test.ts')
         self.assertEqual([line.split(':')[0] for line in lines], ['repeat iphone', 'repeat ipad', 'repeat jest'])
         self.assertTrue(lines[2].endswith('bash e2e/run.sh --repeat 5 jest:composer'))
-        self.assertNotIn('ios-sim', lines[2])
+        self.assertNotIn('scripts/ios-sim', lines[2])
 
     def test_a_shared_helper_under_e2e_changes_no_suite(self):
         self.assertEqual(self.repeat_lines('e2e/lib/helper.sh'), [])

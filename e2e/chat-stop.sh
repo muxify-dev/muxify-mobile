@@ -6,7 +6,7 @@
 # Mac (see e2e/sandbox.sh). It needs a Host CLI with the `conversation` capability:
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
-#     ios-sim run iphone -- bash e2e/chat-stop.sh
+#     scripts/ios-sim run iphone -- bash e2e/chat-stop.sh
 #
 # Topic Ship has Pane A, whose fake `claude` is `cat` in raw mode: every byte that
 # reaches the Pane lands in $KEYS, so the suite sees the Esc. The Status is working.

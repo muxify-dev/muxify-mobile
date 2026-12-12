@@ -28,7 +28,7 @@ Preconditions:
 - The baseline in `README.md` holds, with a Host CLI that has the `conversation` capability.
 - No real Agent runs. The suite writes a fake Transcript and the Pane's `@muxify_agent` options.
 
-- **Run the Chat View suite.** Run `ios-sim run iphone -- bash e2e/run.sh chat-view`.
+- **Run the Chat View suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh chat-view`.
 - **Send text.** `agent-device press 'label="Chat View"'`, fill `id="composer-input"`, then press `label="Send"`.
 - **Prove the Pane got it.** Read the Pane through the sandbox's tmux in a `wait_until`.
 

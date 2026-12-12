@@ -169,9 +169,9 @@ def main(args):
     ipad = ipad_suites(picked)
     jest = [suite for suite in picked if suite.startswith('jest:')]
     if iphone:
-        print('iphone: ios-sim run iphone -- bash e2e/run.sh %s' % ' '.join(iphone))
+        print('iphone: scripts/ios-sim run iphone -- bash e2e/run.sh %s' % ' '.join(iphone))
     if ipad:
-        print('ipad: these suites run on the iPad simulator: ios-sim run ipad -- bash e2e/run.sh %s' % ' '.join(ipad))
+        print('ipad: these suites run on the iPad simulator: scripts/ios-sim run ipad -- bash e2e/run.sh %s' % ' '.join(ipad))
     if jest:
         print('jest: these suites need no simulator: bash e2e/run.sh %s' % ' '.join(jest))
     repeat = 'bash e2e/run.sh --repeat %d' % REPEATS
@@ -182,15 +182,15 @@ def main(args):
             else not suite.startswith('jest:') and (suite in ipad_suites(changed)) == (device == 'ipad'))]
         if group:
             print('repeat %s: changed suites, %d runs each: %s%s %s' % (
-                label, REPEATS, 'ios-sim run %s -- ' % device if device else '', command, ' '.join(group)))
+                label, REPEATS, 'scripts/ios-sim run %s -- ' % device if device else '', command, ' '.join(group)))
     code = [path for path in paths if path.startswith('src/') and re.search(r'\.tsx?$', path)]
     if code:
         print('unit: pnpm exec jest --findRelatedTests %s' % ' '.join(code))
     native = [path for path in paths if path.startswith(NATIVE)]
     if native:
-        print('native change (%s): build and install the Debug app before a suite: ios-sim run iphone -- bash scripts/build-app.sh' % ' '.join(native))
+        print('native change (%s): build and install the Debug app before a suite: scripts/ios-sim run iphone -- bash scripts/build-app.sh' % ' '.join(native))
         if ipad:
-            print('native change: and on the iPad before its suites: ios-sim run ipad -- bash scripts/build-app.sh')
+            print('native change: and on the iPad before its suites: scripts/ios-sim run ipad -- bash scripts/build-app.sh')
     for path in unproven:
         print('no suite proves %s' % path, file=sys.stderr)
     return 0

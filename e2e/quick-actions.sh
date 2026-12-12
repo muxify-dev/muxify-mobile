@@ -27,7 +27,7 @@
 # tests of navigation/grip.ts and lib/grip-actions.ts.
 #
 # Requires a configured .env.local and a booted simulator.
-# Usage:  ios-sim run iphone -- bash e2e/quick-actions.sh
+# Usage:  scripts/ios-sim run iphone -- bash e2e/quick-actions.sh
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
