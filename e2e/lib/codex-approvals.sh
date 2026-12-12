@@ -2,7 +2,7 @@
 #
 # The Codex steps of e2e/chat-approvals.sh, which sources this file for
 #
-#   MUXIFY_E2E_MUXIFY=<desktop build> ios-sim run iphone -- bash e2e/chat-approvals.sh codex
+#   MUXIFY_E2E_MUXIFY=<desktop build> scripts/ios-sim run iphone -- bash e2e/chat-approvals.sh codex
 #
 # It needs a Host CLI with desktop 09 (`muxify agent approval --agent codex`):
 # the Debug app's CLI of a desktop worktree, <desktop>/build/Build/Products/

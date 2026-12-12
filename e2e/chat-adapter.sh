@@ -4,7 +4,7 @@
 #
 # An Agent that brings its own Chat Adapter, against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
-#   MUXIFY_HOST_CLI_DIR=<desktop repo>/build/host-cli ios-sim run iphone -- bash e2e/chat-adapter.sh
+#   MUXIFY_HOST_CLI_DIR=<desktop repo>/build/host-cli scripts/ios-sim run iphone -- bash e2e/chat-adapter.sh
 #
 # Topic Adapter has one Pane whose `@muxify_agent` is `fakeagent`. The Config gives that Agent an Adapter,
 # e2e/lib/fake_adapter.py, which keeps 3 Entries, takes `say`, and logs each request that it gets.

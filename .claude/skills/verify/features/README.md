@@ -18,12 +18,12 @@ A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value i
 ## Baseline preconditions
 
 - `.claude/skills/verify/scripts/doctor.sh` exits 0: the Debug app is on the iPhone simulator, Metro on 8081 serves this checkout, the Host CLI is built, and the app's saved Dev Host points at this Mac.
-- Every simulator command runs as `ios-sim run iphone -- <cmd>`.
+- Every simulator command runs as `scripts/ios-sim run iphone -- <cmd>`.
 - Every suite makes its own sandbox through `e2e/sandbox.sh`: a throwaway tmux server, Config, sshd and `muxify` stub. Use no other tmux server.
 
 ## Driving conventions
 
-- Drive a feature by running its suite: `ios-sim run iphone -- bash e2e/run.sh <suite>`. Run a `jest:` suite with `bash e2e/run.sh jest:<name>`, with no simulator and no `ios-sim`.
+- Drive a feature by running its suite: `scripts/ios-sim run iphone -- bash e2e/run.sh <suite>`. Run a `jest:` suite with `bash e2e/run.sh jest:<name>`, with no simulator and no `scripts/ios-sim`.
 - Inside a suite, reach the app only through `agent-device`: `open`, `wait`, `press`, `fill`, `snapshot`. Press by role and label, for example `role=button label="Settings"`, or by id, for example `id="pane-command"`.
 - Wait for what the app shows, with `agent-device wait` or `wait_until` from `e2e/wait.sh`. Sleep only before you assert that something did not happen, with an `# absence:` comment.
 - Read the Host's side through the sandbox: `tmux` and `muxify` in a suite talk to the sandbox's server.

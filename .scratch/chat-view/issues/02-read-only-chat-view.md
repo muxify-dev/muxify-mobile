@@ -81,7 +81,7 @@ Open a Topic whose active Pane runs Claude Code. The chat shows at once: your me
 
 ### Live
 
-- [ ] Suite: `MUXIFY_E2E_MUXIFY=<desktop build> bash e2e/chat-view.sh` (it runs itself through `e2e/sandbox.sh`). Host CLI: desktop 01, 02 and 03. Simulator: `ios-sim run iphone`.
+- [ ] Suite: `MUXIFY_E2E_MUXIFY=<desktop build> bash e2e/chat-view.sh` (it runs itself through `e2e/sandbox.sh`). Host CLI: desktop 01, 02 and 03. Simulator: `scripts/ios-sim run iphone`.
 - [ ] Seed: `e2e/lib/transcript.sh` makes Topic Ship with one Session whose Window 0 has two Panes: Pane A runs the fake `claude` with the Claude Code fixture Transcript; Pane B runs the shell.
 - [ ] Scenario and pass predicate:
   - [ ] Open Ship. Pass when the content area shows the Chat View (`id="chat-view"`), the last fixture assistant text is on screen, and the Header has `label="Terminal View"`.

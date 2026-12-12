@@ -5,7 +5,7 @@
 # The Status row's count of sub-agents that work, and the sheet that lists them,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
-#   ios-sim run iphone -- bash e2e/sub-agents.sh
+#   scripts/ios-sim run iphone -- bash e2e/sub-agents.sh
 #
 # Topic Crew has one Pane whose Transcript has four Agent calls: three with no
 # result yet (they work) and one with its result (it is done). The first of them,

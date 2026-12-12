@@ -29,7 +29,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - The sandbox's Session 0 runs a bash whose prompt is `$ `. Suites address its Pane as `0:0.0`.
 
-- **Run the link suite.** Run `ios-sim run iphone -- bash e2e/run.sh direct-terminal`. It takes about 25 s (measured, 2 runs).
+- **Run the link suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh direct-terminal`. It takes about 25 s (measured, 2 runs).
 - **Open the Pane.** `agent-device press 'label="Session 0"'`, then `wait 'id="pane-command"'`.
 - **Prove what tmux got.** Read the Pane with the sandbox's `tmux capture-pane -p -t 0:0.0` in a `wait_until`.
 - **Prove the Attach alone.** Run `bash e2e/run.sh jest:control-mode`. It needs no simulator.

@@ -1,0 +1,174 @@
+#!/bin/bash
+# scripts/ios-sim: the two iOS simulators agents share, and a cleanup that keeps only them. Run it from the repo.
+#   scripts/ios-sim udid iphone|ipad            print the UDID; fail if it is missing (never creates)
+#   scripts/ios-sim run  iphone|ipad -- CMD...  claim it, boot it, run CMD with SIMULATOR_UDID set, one CMD at a time per device
+#   scripts/ios-sim claim iphone|ipad           wait until no other agent holds it, then hold it for 10 minutes
+#   scripts/ios-sim release iphone|ipad         stop holding it, so the next agent can start
+#   scripts/ios-sim cleanup                     show what goes and the disk it frees, ask, then delete
+set -euo pipefail
+
+IPHONE_NAME="iPhone 17"
+IPHONE_TYPE="com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+IPAD_NAME="iPad Pro 11-inch (M5)"
+IPAD_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB"
+DEVICES_DIR="$HOME/Library/Developer/CoreSimulator/Devices"
+LEASE_SECONDS=600
+CLAIM_TIMEOUT=3600
+
+latest_runtime() {
+  xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable)]
+    | sort_by(.version | split(".") | map(tonumber)) | last | .identifier // empty'
+}
+
+keeper_name() {
+  case "$1" in
+    iphone) echo "$IPHONE_NAME" ;;
+    ipad)   echo "$IPAD_NAME" ;;
+    *) echo "unknown kind '$1': use iphone or ipad" >&2; exit 2 ;;
+  esac
+}
+
+udid_of() { # kind -> UDID, or nothing when the keeper is missing
+  local name; name=$(keeper_name "$1")
+  xcrun simctl list devices -j | jq -r --arg rt "$(latest_runtime)" --arg n "$name" \
+    '.devices[$rt][]? | select(.name==$n and .isAvailable) | .udid' | head -1
+}
+
+cmd_udid() {
+  local u; u=$(udid_of "$1")
+  if [ -z "$u" ]; then
+    echo "There is no \"$(keeper_name "$1")\" on $(latest_runtime). e2e/README.md says how to make it." >&2
+    exit 1
+  fi
+  echo "$u"
+}
+
+# A session is many shell calls (build, install, launch, screenshot), and another agent must not
+# take the simulator between them. The lease names the agent process that owns the session. It
+# ends when that process exits, when the owner releases it, or 10 minutes after its last run.
+lease_file() { echo "/tmp/ios-sim-$1.lease"; }
+run_lock() { echo "/tmp/ios-sim-$1.lock"; }
+
+owner_pid() { # the agent process above this shell; the calling shell when no agent is found
+  local p=$PPID comm
+  while [ "$p" -gt 1 ]; do
+    comm=$(ps -o comm= -p "$p" 2>/dev/null) || break
+    case "${comm##*/}" in claude|codex|amp|opencode|pi|cursor-agent) echo "$p"; return ;; esac
+    p=$(ps -o ppid= -p "$p" | tr -d ' ')
+  done
+  # A command started with nohup or & outlives its shell, and launchd (process 1) becomes its parent. Process 1
+  # never exits, so a lease in its name would never end with its owner: this process owns it then.
+  if [ "$PPID" -gt 1 ]; then echo "$PPID"; else echo "$$"; fi
+}
+
+# Runs under the lease guard lock, so two agents cannot both see the lease free.
+# Exit 0: the lease is now ours until now+LEASE_SECONDS. Exit 3: another agent holds it.
+lease_take() {
+  local u=$1 me=$2 f pid until now
+  f=$(lease_file "$u"); now=$(date +%s)
+  # A lease in the name of process 1 comes from an older ios-sim, and it would never end: it is stale.
+  if read -r pid until 2>/dev/null <"$f" && [ "$pid" != "$me" ] && [ "$pid" -gt 1 ] && ps -p "$pid" >/dev/null 2>&1; then
+    # A run that outlasts the lease still holds the simulator.
+    if [ "$now" -lt "$until" ] || ! lockf -t 0 "$(run_lock "$u")" true 2>/dev/null; then
+      echo "$pid $until"; exit 3
+    fi
+  fi
+  echo "$me $((now + LEASE_SECONDS))" >"$f"
+}
+
+lease_claim() { # udid [owner] -> returns when the lease is ours; fails after CLAIM_TIMEOUT
+  local u=$1 me=${2:-} start holder rc waiting=""
+  [ -n "$me" ] || me=$(owner_pid); start=$(date +%s)
+  while :; do
+    rc=0; holder=$(lockf -k -t 30 "$(lease_file "$u").guard" "$0" __lease-take "$u" "$me") || rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    [ "$rc" -ne 3 ] && { echo "ios-sim: could not read the lease $(lease_file "$u")" >&2; exit 1; }
+    if [ $(( $(date +%s) - start )) -ge "$CLAIM_TIMEOUT" ]; then
+      echo "ios-sim: gave up after ${CLAIM_TIMEOUT}s; process ${holder%% *} still holds $u" >&2; exit 1
+    fi
+    [ -z "$waiting" ] && { echo "ios-sim: process ${holder%% *} holds $u, waiting" >&2; waiting=1; }
+    sleep 5
+  done
+}
+
+cmd_claim() { lease_claim "$(cmd_udid "$1")"; }
+
+cmd_release() {
+  local u f pid until
+  u=$(cmd_udid "$1"); f=$(lease_file "$u")
+  if read -r pid until 2>/dev/null <"$f" && [ "$pid" = "$(owner_pid)" ]; then rm -f "$f"; fi
+}
+
+cmd_run() {
+  local kind=$1; shift
+  if [ "${1:-}" = "--" ]; then shift; fi
+  local u me rc=0; u=$(cmd_udid "$kind"); me=$(owner_pid)
+  lease_claim "$u" "$me"
+  xcrun simctl bootstatus "$u" -b >/dev/null
+  # lockf holds the lock while CMD runs and drops it when CMD exits, so a crashed run leaves no
+  # stale lock. It also keeps parallel subagents of one owner from running at the same time.
+  SIMULATOR_UDID="$u" lockf -t "$CLAIM_TIMEOUT" "$(run_lock "$u")" "$@" || rc=$?
+  # The 10 minutes count from the end of the last run. Do not wait: if another agent took the
+  # simulator after CMD ended, it is theirs now.
+  # The owner found before CMD: once CMD ends, the shell that started a nohup run may be gone.
+  lockf -k -t 30 "$(lease_file "$u").guard" "$0" __lease-take "$u" "$me" >/dev/null 2>&1 || true
+  exit "$rc"
+}
+
+kb_of() { du -sk "$1" 2>/dev/null | cut -f1 || echo 0; }
+human() { awk -v k="$1" 'BEGIN { printf "%.1f GB", k/1048576 }'; }
+
+cmd_cleanup() {
+  local rt; rt=$(latest_runtime)
+  if [ -z "$rt" ]; then echo "No iOS runtime is installed."; exit 1; fi
+  local keep_iphone keep_ipad total=0 dev_ids="" rt_ids="" u name r state avail kb
+  keep_iphone=$(udid_of iphone); keep_ipad=$(udid_of ipad)
+  echo "Latest iOS runtime: $rt"
+  echo "Keep: $IPHONE_NAME ${keep_iphone:-(missing)}, $IPAD_NAME ${keep_ipad:-(missing)}"
+
+  echo; echo "Devices to delete:"
+  while IFS=$'\t' read -r u name r state avail; do
+    if [ "$u" = "$keep_iphone" ] || [ "$u" = "$keep_ipad" ]; then continue; fi
+    kb=$(kb_of "$DEVICES_DIR/$u"); total=$((total + kb)); dev_ids="$dev_ids $u"
+    if [ "$avail" = true ]; then avail=""; else avail=" (unavailable)"; fi
+    printf '  %-9s %-36s %-9s %s%s\n' "$(human "$kb")" "$name" "$state" "${r##*.}" "$avail"
+  done < <(xcrun simctl list devices -j | jq -r '.devices | to_entries[] | .key as $rt | .value[]
+            | [.udid, .name, $rt, .state, (.isAvailable|tostring)] | @tsv')
+  if [ -z "$dev_ids" ]; then echo "  none"; fi
+
+  echo; echo "Old iOS runtimes to delete:"
+  while IFS=$'\t' read -r u r kb; do
+    total=$((total + kb)); rt_ids="$rt_ids $u"
+    printf '  %-9s %s\n' "$(human "$kb")" "$r"
+  done < <(xcrun simctl runtime list -j | jq -r --arg rt "$rt" '.[]
+            | select(.platformIdentifier=="com.apple.platform.iphonesimulator" and .runtimeIdentifier!=$rt and .deletable)
+            | [.identifier, .runtimeIdentifier, (.sizeBytes/1024|floor)] | @tsv')
+  if [ -z "$rt_ids" ]; then echo "  none"; fi
+
+  local clones; clones=$(kb_of "$HOME/Library/Developer/XCTestDevices"); total=$((total + clones))
+  echo; echo "XCTest clones to delete: $(human "$clones")"
+  echo; echo "Total freed: about $(human "$total")"
+  if [ -z "$keep_iphone" ]; then echo "To create: $IPHONE_NAME on $rt"; fi
+  if [ -z "$keep_ipad" ]; then echo "To create: $IPAD_NAME on $rt"; fi
+
+  printf '\nGo ahead? [y/N] '; read -r ok || ok=""
+  case "$ok" in y|Y) ;; *) echo "Nothing changed."; exit 0 ;; esac
+
+  for u in $dev_ids; do xcrun simctl shutdown "$u" 2>/dev/null || true; xcrun simctl delete "$u"; done
+  xcrun simctl delete unavailable
+  for u in $rt_ids; do xcrun simctl runtime delete "$u"; done
+  xcrun simctl --set testing delete all 2>/dev/null || true
+  if [ -z "$keep_iphone" ]; then xcrun simctl create "$IPHONE_NAME" "$IPHONE_TYPE" "$rt" >/dev/null; fi
+  if [ -z "$keep_ipad" ]; then xcrun simctl create "$IPAD_NAME" "$IPAD_TYPE" "$rt" >/dev/null; fi
+  echo; xcrun simctl list devices available
+}
+
+case "${1:-}" in
+  udid)    cmd_udid "${2:?kind: iphone or ipad}" ;;
+  run)     shift; cmd_run "$@" ;;
+  claim)   cmd_claim "${2:?kind: iphone or ipad}" ;;
+  release) cmd_release "${2:?kind: iphone or ipad}" ;;
+  __lease-take) lease_take "$2" "$3" ;;
+  cleanup) cmd_cleanup ;;
+  *) sed -n '2,7p' "$0"; exit 2 ;;
+esac

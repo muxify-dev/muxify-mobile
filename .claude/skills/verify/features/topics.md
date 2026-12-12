@@ -26,7 +26,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - Each suite seeds its Topics with the sandbox's `muxify topic` commands.
 
-- **Run the Edit Topic suite.** Run `ios-sim run iphone -- bash e2e/run.sh edit-topic`. The line reads `PASS edit-topic`.
+- **Run the Edit Topic suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh edit-topic`. The line reads `PASS edit-topic`.
 - **Make a Topic.** Press `role=button label="New"`, then `role=button label="New Topic"`. `wait 'label="Topic title"'`.
 - **Prove the Host has it.** After the phone saves, the suite reads the Topic back through the sandbox's `muxify` and compares the title, the Note and the Tags it kept: Mobile sends no Tag write.
 

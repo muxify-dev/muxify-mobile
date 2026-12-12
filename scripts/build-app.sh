@@ -7,12 +7,12 @@
 #
 # Usage, from any folder:
 #
-#   ios-sim run iphone -- bash scripts/build-app.sh
+#   scripts/ios-sim run iphone -- bash scripts/build-app.sh
 
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-[ -n "${SIMULATOR_UDID:-}" ] || { echo "build-app.sh: no simulator; run it as: ios-sim run iphone -- bash scripts/build-app.sh"; exit 2; }
+[ -n "${SIMULATOR_UDID:-}" ] || { echo "build-app.sh: no simulator; run it as: scripts/ios-sim run iphone -- bash scripts/build-app.sh"; exit 2; }
 cd "$REPO"
 # `expo run:ios` runs CocoaPods only when it makes ios/ itself, so a new
 # module in modules/ would be missing from an ios/ folder that is already there.

@@ -28,7 +28,7 @@ Preconditions:
 - The baseline in `README.md` holds.
 - `hosts` saves a Second Host that reaches the sandbox and a Down Host on a closed port. It needs no real second Host.
 
-- **Run the Hosts suite.** Run `ios-sim run iphone -- bash e2e/run.sh hosts`. It takes about 35 s (measured, 2 runs). The line reads `PASS hosts`.
+- **Run the Hosts suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh hosts`. It takes about 35 s (measured, 2 runs). The line reads `PASS hosts`.
 - **Open Settings.** `agent-device press 'role=button label="Settings"' --settle`. Then `wait 'label="Logs"'`.
 - **Copy a log.** Press `Logs`, then `Copy log`. The Note `Log copied` shows for 4 s: `wait 'label="Log copied"'`. There is no OK to press.
 - **Prove the Host Server link.** Run `bash e2e/run.sh jest:host-server`. It needs no simulator. Jest prints every test as passed.

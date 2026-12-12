@@ -8,7 +8,7 @@
 # worktree's Claude Code hook:
 #
 #   MUXIFY_E2E_MUXIFY=<desktop worktree>/build/host-cli/muxify-darwin-arm64 \
-#     ios-sim run iphone -- bash e2e/chat-approvals.sh
+#     scripts/ios-sim run iphone -- bash e2e/chat-approvals.sh
 #
 # With the argument `codex` it runs the Codex steps of e2e/lib/codex-approvals.sh
 # instead, which say what they need.
@@ -302,7 +302,7 @@ fi
 
 # Step 3 taps Approve in Terminal through XCUITest (e2e/chat-approvals/ChatApprovalsTests.swift), so its runner is
 # built before the steps.
-: "${MUXIFY_E2E_DEVICE:=${SIMULATOR_UDID:?Run this through ios-sim run iphone, or set MUXIFY_E2E_DEVICE}}"
+: "${MUXIFY_E2E_DEVICE:=${SIMULATOR_UDID:?Run this through scripts/ios-sim run iphone, or set MUXIFY_E2E_DEVICE}}"
 xcui_build "$HERE/chat-approvals/ChatApprovalsTests.swift" chat-approvals "$MUXIFY_E2E_ROOT/xcui" \
   || fail "the XCUITest runner did not build"
 
