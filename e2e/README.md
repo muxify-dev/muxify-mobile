@@ -143,6 +143,8 @@ says `(fixed by the e2e sandbox)` at its first check. A suite of catalogue kind
 The same file turns on the key log: the App Log then has each hardware key's
 press and release, with the tag `keys` (`key 0x04 down`, `key 0x04 up after
 0.08 s`). A release that comes late lets iOS repeat the key.
+[ADR 0066](../docs/adr/0066-one-set-of-rules-for-every-e2e-seam.md) has the
+rules for every e2e seam and a table of the seams.
 
 ## Flaky issues
 
