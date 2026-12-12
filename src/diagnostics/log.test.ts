@@ -33,6 +33,17 @@ describe('recording', () => {
     expect(entry.text.endsWith('…')).toBe(true);
   });
 
+  it('shows a control character as a dot, so a NUL cannot hide the lines after it', () => {
+    const log = createLog({ clock: createTestClock() });
+    log.record('scroll', 'chat host\u0000thread\u0000t1 content 10');
+    log.record('t', 'two\nlines\tand a tab');
+
+    expect(log.entries().map((entry) => entry.text)).toEqual([
+      'chat host·thread·t1 content 10',
+      'two\nlines\tand a tab',
+    ]);
+  });
+
   it('hands back a copy, so a reader cannot change the record', () => {
     const log = createLog({ clock: createTestClock() });
     log.record('t', 'kept');
