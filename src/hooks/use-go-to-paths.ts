@@ -31,20 +31,20 @@ export function rankedPaths(read: GoToRead<SessionPathRow>): RankedPaths {
 }
 
 export function useHostGoTo(
-  hostId: string, enabled: boolean, session: string | undefined, tag: string | null,
+  hostId: string, enabled: boolean, session: string | undefined,
 ): GoToRead<GoToSection> {
   const fetch = useCallback(async (host: Host, query: string, signal: AbortSignal) => {
     const answer = await appConnections().onServer(host, (server) => cancelOnAbort(server.request({
-      go_to: { query, ...(session === undefined ? {} : { current_session: session }), ...(tag === null ? {} : { tag }) },
+      go_to: { query, ...(session === undefined ? {} : { current_session: session }), },
     }), signal));
     return parseGoToSections(answer);
-  }, [session, tag]);
+  }, [session]);
   return useGoToList(hostId, enabled, fetch, sectionRows);
 }
 
 /**
  * The list keeps its rows while the next answer of the same search is on its
- * way. `ask` changes when the question does (the Host, the Session, the Tag),
+ * way. `ask` changes when the question does (the Host, the Session),
  * so a screen can ask again for the new question.
  */
 function useGoToList<Row>(
@@ -68,7 +68,7 @@ function useGoToList<Row>(
   const { ask: askRead } = read;
   const ask = useCallback((query: string) => {
     if (enabled) askRead(query.trim());
-    // `fetch` changes with the question (the Session, the Tag), and `ask` with it, so a screen can ask again.
+    // `fetch` changes with the question (the Session), and `ask` with it, so a screen can ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, askRead, fetch]);
 

@@ -12,7 +12,7 @@ import type { SFSymbol } from 'expo-symbols';
 import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
-import { MarkImage, TagMarks } from '@/components/topic-marks';
+import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import type { AttachPhase } from '@/tmux/attach';
@@ -172,7 +172,6 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
-            {row.tags.length === 0 ? null : <TagMarks tags={row.tags} palette={palette} />}
             {row.mark === null ? null : <MarkImage mark={row.mark} palette={palette} />}
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>

@@ -6,22 +6,19 @@
 
 import type { UnknownOutcome } from './request';
 
-/** A Topic's three fields that the Edit sheet can change. */
+/** A Topic's two fields that the Edit sheet can change. */
 export interface TopicFields {
   title: string;
   /** null is no Note. */
   note: string | null;
-  /** In the order to send them. The order is not a change. */
-  tags: readonly string[];
 }
 
 export type TopicField = keyof TopicFields;
 
-/** One write to the Host: `topic rename`, `topic note` or `topic tag set`. */
+/** One write to the Host: `topic rename` or `topic note`. */
 export type TopicChange =
   | { field: 'title'; title: string }
-  | { field: 'note'; note: string | null }
-  | { field: 'tags'; tags: readonly string[] };
+  | { field: 'note'; note: string | null };
 
 /** What one write came to. `unknown` is a Request in doubt: the Host may have made the change. */
 export type TopicWrite = { kind: 'changed' } | { kind: 'failed'; error: string } | UnknownOutcome;
@@ -30,12 +27,11 @@ export type TopicWrite = { kind: 'changed' } | { kind: 'failed'; error: string }
 export type FieldErrors = Partial<Record<TopicField, string>>;
 
 /** The fields as the user typed them, as the Host keeps them: trimmed, and an empty Note is no Note. */
-export function typedFields(title: string, note: string, tags: readonly string[]): TopicFields {
+export function typedFields(title: string, note: string): TopicFields {
   const trimmedNote = note.trim();
   return {
     title: title.trim(),
     note: trimmedNote === '' ? null : trimmedNote,
-    tags,
   };
 }
 
@@ -44,7 +40,6 @@ export function changes(saved: TopicFields, wanted: TopicFields): TopicChange[] 
   const writes: TopicChange[] = [];
   if (wanted.title !== saved.title) writes.push({ field: 'title', title: wanted.title });
   if (wanted.note !== saved.note) writes.push({ field: 'note', note: wanted.note });
-  if (!sameTags(wanted.tags, saved.tags)) writes.push({ field: 'tags', tags: wanted.tags });
   return writes;
 }
 
@@ -77,14 +72,7 @@ function applied(fields: TopicFields, change: TopicChange): TopicFields {
       return { ...fields, title: change.title };
     case 'note':
       return { ...fields, note: change.note };
-    case 'tags':
-      return { ...fields, tags: change.tags };
   }
-}
-
-function sameTags(a: readonly string[], b: readonly string[]): boolean {
-  const left = new Set(a);
-  return left.size === new Set(b).size && b.every((tag) => left.has(tag));
 }
 
 /** The Topic's fields as a route param, from the Attach to the Edit sheet. */
@@ -97,11 +85,10 @@ export function fieldsFromParam(param: string | undefined): TopicFields | null {
   if (param === undefined) return null;
   try {
     const value: unknown = JSON.parse(param);
-    const { title, note, tags } = value as Record<string, unknown>;
+    const { title, note } = value as Record<string, unknown>;
     if (typeof title !== 'string') return null;
     if (note !== null && typeof note !== 'string') return null;
-    if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === 'string')) return null;
-    return { title, note, tags };
+    return { title, note };
   } catch {
     return null;
   }

@@ -1,13 +1,13 @@
 # Topics
 
-A Topic groups Sessions under a title, a Note and Tags. The user makes one with New Topic, changes it with Edit Topic, adds a Session at a folder, wakes a Dormant Topic with Reopen or Start Fresh, and acts on Topic cards from the Card menu. Unread on visit clears the Unread marks of a Topic the user opens.
+A Topic groups Sessions under a title and a Note. The user makes one with New Topic, changes it with Edit Topic, adds a Session at a folder, wakes a Dormant Topic with Reopen or Start Fresh, and acts on Topic cards from the Card menu. Unread on visit clears the Unread marks of a Topic the user opens.
 
 Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit` `request-resend`
 
 ## Sub-features
 
 - `request-resend` makes one Topic when the answer to New Topic is lost (`request-resend`).
-- `edit-topic` opens a live Topic and changes its title, Note and Tags, then Settles it from Options > Topic (`edit-topic`).
+- `edit-topic` opens a live Topic and changes its title and Note, then Settles it from Options > Topic (`edit-topic`).
 - `add-session` adds a Session to an Empty Topic at a folder whose name has spaces (`add-session`).
 - `wake-topic` wakes a Dormant Topic with Reopen (`wake-topic`).
 - `card-menu` runs the long-press menu, the trailing swipe, Move, Unbench, Settle, Pin, Unpin and Forget (`topic-actions`).
@@ -27,8 +27,8 @@ Preconditions:
 - Each suite seeds its Topics with the sandbox's `muxify topic` commands.
 
 - **Run the Edit Topic suite.** Run `ios-sim run iphone -- bash e2e/run.sh edit-topic`. The line reads `PASS edit-topic`.
-- **Make a Topic.** Press `role=button label="New"`, then `role=button label="New Topic"`. `wait 'label="Tag #work"'`.
-- **Prove the Host has it.** After the phone saves, the suite reads the Topic back through the sandbox's `muxify` and compares the title and Tags.
+- **Make a Topic.** Press `role=button label="New"`, then `role=button label="New Topic"`. `wait 'label="Topic title"'`.
+- **Prove the Host has it.** After the phone saves, the suite reads the Topic back through the sandbox's `muxify` and compares the title, the Note and the Tags it kept: Mobile sends no Tag write.
 
 ## Gotchas
 

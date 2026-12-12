@@ -46,7 +46,6 @@ export interface TopicDetail {
   id: TopicId;
   label: string;
   note: string | null;
-  tags: string[];
   state: TopicState;
   /** The live Sessions. A Dormant or Empty Topic has none. */
   sessions: TopicSession[];
@@ -67,7 +66,6 @@ export function parseTopicDetail(json: unknown): TopicDetail {
     id: topicId(topic.id, 'topic.id'),
     label: string(topic.label, 'topic.label'),
     note: topic.note === null ? null : string(topic.note, 'topic.note'),
-    tags: array(topic.tags, 'topic.tags').map((tag, i) => string(tag, `topic.tags[${i}]`)),
     state: parseTopicState(topic.state),
     sessions: array(topic.sessions, 'topic.sessions').map((value, i) => {
       const at = `topic.sessions[${i}]`;
@@ -193,7 +191,6 @@ export function topicSeedFromParam(param: string | undefined): TopicDetail | nul
       id: topicId(topic.id, 'seed.id'),
       label: string(topic.label, 'seed.label'),
       note: topic.note === null ? null : string(topic.note, 'seed.note'),
-      tags: array(topic.tags, 'seed.tags').map((tag, i) => string(tag, `seed.tags[${i}]`)),
       state: parseTopicState(topic.state),
       sessions: array(topic.sessions, 'seed.sessions').map((value, i) => {
         const session = object(value, `seed.sessions[${i}]`);

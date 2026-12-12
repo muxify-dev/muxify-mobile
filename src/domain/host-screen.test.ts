@@ -68,7 +68,6 @@ interface TopicsCase {
   topics: HostTopics;
   attach?: AttachPlace | null;
   opened?: ReadonlySet<OpenableRow>;
-  appearance?: 'light' | 'dark';
   sections: HostScreenSection[];
   /** What the screen says outside its rows. None when omitted. */
   notices?: HostScreenNotice[];
@@ -88,7 +87,6 @@ const topicCard = (
     state?: TopicState;
     mark?: Mark | null;
     note?: string | null;
-    tags?: string[];
     sessions?: SessionId[];
   } = {},
 ): Card => ({
@@ -99,7 +97,6 @@ const topicCard = (
     id: tid(id),
     label: `Topic ${id}`,
     note: over.note ?? null,
-    tags: over.tags ?? [],
     state: over.state ?? 'live',
   },
 });
@@ -112,7 +109,6 @@ const topicRow = (
   id: tid(id),
   label: `Topic ${id}`,
   note: null,
-  tags: [],
   mark: null,
   pinned: false,
   section: 'unbenched',
@@ -134,7 +130,6 @@ const snapshotSession = (id: string, name: string, topic: string | null) => ({
 function snapshot(over: Partial<EnvironmentSnapshot> = {}): EnvironmentSnapshot {
   return {
     sidebar: null,
-    tags: [],
     sessions: [],
     pinned: [],
     unpinned: benchLine({ above: [] }),
@@ -160,16 +155,6 @@ const unbenchedSection = (...rows: HostScreenRow[]): HostScreenSection => sectio
 
 /** A Bench line answer with no card on either side, unless told. */
 const benchLine = (over: Partial<Unpinned> = {}): Unpinned => ({ above: [], below: [], ...over });
-
-// `odd` has a colour the phone cannot read. `gone` is a Tag the Config no
-// longer defines, which a Topic record can still hold.
-const TAGS: EnvironmentSnapshot['tags'] = [
-  { name: 'work', color: { light: { kind: 'system', name: 'orange' }, dark: { kind: 'system', name: 'orange' } } },
-  { name: 'ui', color: { light: { kind: 'rgb', hex: '#112233' }, dark: { kind: 'system', name: 'blue' } } },
-  { name: 'odd', color: { light: null, dark: null } },
-];
-// The Topic's own order, which the Mac does not draw in.
-const TAG_NAMES = ['gone', 'ui', 'odd', 'work'];
 
 describe('the Board tab of the Host Screen', () => {
   it.each<TopicsCase>([
@@ -235,39 +220,6 @@ describe('the Board tab of the Host Screen', () => {
       sections: [
         section('pinned', 'Pinned', topicRow('p', { pinned: true, section: 'pinned' })),
         unbenchedSection(topicRow('t1')),
-      ],
-    },
-    {
-      name: 'draws the Tags in Config order, in their light colours, and an undefined one last',
-      topics: listed({ tags: TAGS, unpinned: benchLine({ above: [topicCard('t1', { tags: TAG_NAMES })] }) }),
-      sections: [
-        unbenchedSection(
-          topicRow('t1', {
-            tags: [
-              { name: 'work', color: '#ff9500' },
-              { name: 'ui', color: '#112233' },
-              { name: 'odd', color: null },
-              { name: 'gone', color: null },
-            ],
-          }),
-        ),
-      ],
-    },
-    {
-      name: 'draws each Tag in the dark colour of its Config entry in dark appearance',
-      appearance: 'dark',
-      topics: listed({ tags: TAGS, unpinned: benchLine({ above: [topicCard('t1', { tags: TAG_NAMES })] }) }),
-      sections: [
-        unbenchedSection(
-          topicRow('t1', {
-            tags: [
-              { name: 'work', color: '#ff9f0a' },
-              { name: 'ui', color: '#0a84ff' },
-              { name: 'odd', color: null },
-              { name: 'gone', color: null },
-            ],
-          }),
-        ),
       ],
     },
     {
@@ -339,19 +291,17 @@ describe('the Board tab of the Host Screen', () => {
       topics: listed({
         sessions: [snapshotSession('$1', 'cook', 't1'), snapshotSession('$2', 'work', 't1')],
         unpinned: benchLine({
-          above: [topicCard('t1', { note: 'Repro', tags: ['work'], sessions: [sid('$2'), sid('$1')] })],
+          above: [topicCard('t1', { note: 'Repro', sessions: [sid('$2'), sid('$1')] })],
         }),
       }),
       sections: [
         unbenchedSection(
           topicRow('t1', {
             note: 'Repro',
-            tags: [{ name: 'work', color: null }],
             seed: {
               id: tid('t1'),
               label: 'Topic t1',
               note: 'Repro',
-              tags: ['work'],
               state: 'live',
               agentPanes: [],
               sessions: [
@@ -493,8 +443,8 @@ describe('the Board tab of the Host Screen', () => {
       notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'muxify exited with status 1', blocks: false }],
       sections: [unbenchedSection(topicRow('t1'))],
     },
-  ])('$name', ({ topics, attach = null, opened = CLOSED, appearance = 'light', sections, notices = [] }) => {
-    const input = { tab: 'board', listing: UNASKED, topics, attach, opened, appearance, problem: null, freshness: CURRENT } as const;
+  ])('$name', ({ topics, attach = null, opened = CLOSED, sections, notices = [] }) => {
+    const input = { tab: 'board', listing: UNASKED, topics, attach, opened, problem: null, freshness: CURRENT } as const;
     expect(hostScreen(input)).toEqual(sections);
     expect(hostScreenNotices(input)).toEqual(notices);
   });
@@ -510,7 +460,6 @@ describe('the Host Screen, against the snapshot `environment show` gave on the M
       attach: null,
       topics: { kind: 'listed', ...got(mac) },
       opened: new Set<OpenableRow>(['bench']),
-      appearance: 'dark',
       problem: null,
       freshness: CURRENT,
     });
@@ -523,7 +472,6 @@ describe('the Host Screen, against the snapshot `environment show` gave on the M
     expect(rowIds(sections[0]?.rows ?? [])).toEqual(ids(mac.pinned));
     expect(rowIds(sections[1]?.rows ?? [])).toEqual(ids(mac.unpinned.above));
     expect(rowIds(sections[2]?.rows ?? [])).toEqual(ids(mac.unpinned.below));
-    expect(sections[1]?.rows[0]).toMatchObject({ tags: [{ name: 'personal', color: '#7fa88a' }] });
   });
 
   it('lists every Session on the Sessions tab, in the order `environment show` gave', () => {
@@ -533,7 +481,6 @@ describe('the Host Screen, against the snapshot `environment show` gave on the M
       topics: { kind: 'listed', ...got(mac) },
       attach: null,
       opened: CLOSED,
-      appearance: 'light',
       problem: null,
       freshness: CURRENT,
     });
@@ -547,7 +494,7 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
 
   it('lists every Topic of the Host, the Bench too, and no Session or place', () => {
     const topicIds = (cards: Card[]) => cards.flatMap((card) => (card.kind === 'topic' ? [card.topic.id] : []));
-    const { sections } = topicSections({ kind: 'listed', ...got(mac) }, 'dark');
+    const { sections } = topicSections({ kind: 'listed', ...got(mac) });
     const rows = sections.flatMap((section) => section.rows);
 
     expect(rows.every((row) => row.kind === 'topic')).toBe(true);
@@ -558,13 +505,13 @@ describe('topicSections, the Topics a list of Sessions shows under itself', () =
   });
 
   it('says why there are no Topics, in a notice and not in a row', () => {
-    expect(topicSections(TOPICS_UNASKED, 'dark')).toEqual({ sections: [], notices: [CHECKING_TOPICS] });
+    expect(topicSections(TOPICS_UNASKED)).toEqual({ sections: [], notices: [CHECKING_TOPICS] });
     // The sheet's other tabs work, so a refusal there is an Event and does not lock them.
-    expect(topicSections({ kind: 'failed', error: 'no route', last: null }, 'dark')).toEqual({
+    expect(topicSections({ kind: 'failed', error: 'no route', last: null })).toEqual({
       sections: [],
       notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'no route', blocks: false }],
     });
-    expect(topicSections({ kind: 'listed', ...got(mac) }, 'dark').notices).toEqual([]);
+    expect(topicSections({ kind: 'listed', ...got(mac) }).notices).toEqual([]);
   });
 });
 
@@ -611,9 +558,9 @@ describe('the tabs of the Host Screen', () => {
 
 describe('the Sessions tab of the Host Screen', () => {
   const sessions = (listing: Listing, topics: HostTopics) =>
-    hostScreen({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT });
+    hostScreen({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, problem: null, freshness: CURRENT });
   const notices = (listing: Listing, topics: HostTopics) =>
-    hostScreenNotices({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT });
+    hostScreenNotices({ tab: 'sessions', listing, topics, attach: null, opened: CLOSED, problem: null, freshness: CURRENT });
   const withTopics = listed({
     sessions: [
       { ...snapshotSession('$1', 'zeta', 't1'), windows: [] },
@@ -706,7 +653,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
     no_topic: [sid('$2')],
   });
   const benchRows = (attach: AttachPlace | null, opened: OpenableRow[] = []) =>
-    hostScreen({ tab: 'board', listing: UNASKED, topics: host, attach, opened: new Set(opened), appearance: 'light', problem: null, freshness: CURRENT })
+    hostScreen({ tab: 'board', listing: UNASKED, topics: host, attach, opened: new Set(opened), problem: null, freshness: CURRENT })
       .find((shown) => shown.id === 'bench')?.rows;
   const CLOSED_BENCH: HostScreenRow = { kind: 'bench', opened: false };
 
@@ -751,7 +698,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
 
   it('shows the Session of the Attach in No Topic on a Host with an empty Bench', () => {
     const topics = listed({ sessions: [snapshotSession('$2', 'loose', null)], no_topic: [sid('$2')] });
-    expect(hostScreen({ tab: 'board', listing: UNASKED, topics, attach: { sessionName: 'loose', topic: null }, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT }))
+    expect(hostScreen({ tab: 'board', listing: UNASKED, topics, attach: { sessionName: 'loose', topic: null }, opened: CLOSED, problem: null, freshness: CURRENT }))
       .toEqual([
         section('bench', null, sessionRow('loose')),
         section('no-topic', null, { kind: 'no-topic', count: 1, opened: false }),
@@ -759,7 +706,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
   });
 
   it('shows no peek in the Topics of the Title Sheet, where the Bench is open', () => {
-    const rows = topicSections(host, 'light').sections.flatMap((shown) => shown.rows);
+    const rows = topicSections(host).sections.flatMap((shown) => shown.rows);
     expect(rows.filter((row) => row.kind === 'session')).toEqual([]);
   });
 });
@@ -772,7 +719,7 @@ describe('the freshness notice of the Host Screen', () => {
     unpinned: benchLine({ above: [topicCard('t1')] }),
   }));
   const input = (tab: 'board' | 'sessions', topics: HostTopics, freshness: Freshness, listing: Listing = answered([running('work')])) =>
-    ({ tab, listing, topics, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness }) as const;
+    ({ tab, listing, topics, attach: null, opened: CLOSED, problem: null, freshness }) as const;
   const screen = (...args: Parameters<typeof input>) => hostScreen(input(...args));
   const notices = (...args: Parameters<typeof input>) => hostScreenNotices(input(...args));
   const ids = (sections: HostScreenSection[]) => sections.map((shown) => shown.id);
@@ -815,7 +762,7 @@ describe('the Host Problem on the Host Screen', () => {
   const unreachable: HostTopics = { kind: 'host-problem', last: null };
 
   it.each(['sessions', 'board'] as const)('is one notice on the %s tab, however many reads of the Host met it', (tab) => {
-    const input = { tab, listing: HOST_PROBLEM, topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT } as const;
+    const input = { tab, listing: HOST_PROBLEM, topics: unreachable, attach: null, opened: CLOSED, problem, freshness: CURRENT } as const;
 
     expect(hostScreen(input)).toEqual([]);
     expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
@@ -829,7 +776,7 @@ describe('the Host Problem on the Host Screen', () => {
   };
 
   it.each(['sessions', 'board'] as const)('drops the cached Topics on the %s tab, and stands alone', (tab) => {
-    const input = { tab, listing: HOST_PROBLEM, topics: cached, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: CURRENT } as const;
+    const input = { tab, listing: HOST_PROBLEM, topics: cached, attach: null, opened: CLOSED, problem, freshness: CURRENT } as const;
 
     expect(hostScreen(input)).toEqual([]);
     expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
@@ -840,7 +787,7 @@ describe('the Host Problem on the Host Screen', () => {
     { name: 'with pinned Topics', pinned: [topicCard('p')], lists: ['pinned', 'unbenched'] },
   ])('says the Host Problem in a notice over a list still on show, $name', ({ pinned, lists }) => {
     const topics = listed({ pinned, unpinned: benchLine({ above: [topicCard('t1')] }) });
-    const input = { tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, appearance: 'light', problem, freshness: { kind: 'updating' } } as const;
+    const input = { tab: 'board', listing: answered([]), topics, attach: null, opened: CLOSED, problem, freshness: { kind: 'updating' } } as const;
     const sections = hostScreen(input);
 
     expect(sections.map((shown) => shown.id)).toEqual(lists);
@@ -848,11 +795,11 @@ describe('the Host Problem on the Host Screen', () => {
   });
 
   it('drops the cached Topics from the Title Sheet too', () => {
-    expect(topicSections(cached, 'light').sections).toEqual([]);
+    expect(topicSections(cached).sections).toEqual([]);
   });
 
   it('leaves a refusal from a Host that answered as its own notice, with no Host Problem', () => {
-    const input = { tab: 'sessions', listing: refused('no server running'), topics: unreachable, attach: null, opened: CLOSED, appearance: 'light', problem: null, freshness: CURRENT } as const;
+    const input = { tab: 'sessions', listing: refused('no server running'), topics: unreachable, attach: null, opened: CLOSED, problem: null, freshness: CURRENT } as const;
 
     expect(hostScreenNotices(input)).toEqual([{ kind: 'refused', key: 'host-refused-listing', message: 'no server running', blocks: true }]);
   });

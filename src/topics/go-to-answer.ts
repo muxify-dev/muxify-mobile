@@ -6,8 +6,7 @@ export type GoToTarget =
   | { settled: { id: TopicId } }
   | { board_session: { id: BoardSessionId } }
   | { session: { id: SessionId; name: string } }
-  | { session_path: { directory: string; name: string } }
-  | { tag: { name: string } };
+  | { session_path: { directory: string; name: string } };
 
 export interface GoToText { text: string; marks: number[] }
 export interface HostGoToRow {
@@ -15,14 +14,14 @@ export interface HostGoToRow {
   kind: string;
   title: GoToText;
   detail: GoToText;
-  tags: GoToText[];
   trailing: string;
   mark: Mark | null;
   target: GoToTarget;
 }
 export interface GoToSection { id: string; title: string | null; rows: HostGoToRow[] }
 
-function target(value: unknown): GoToTarget {
+/** Null for a target kind this phone does not draw, such as the Tag rows that a Host from before the removal of Tags still sends. */
+function target(value: unknown): GoToTarget | null {
   const t = object(value, 'target');
   if ('topic' in t) {
     const topic = object(t.topic, 'topic');
@@ -38,7 +37,7 @@ function target(value: unknown): GoToTarget {
     const path = object(t.session_path, 'session_path');
     return { session_path: { name: string(path.name, 'session_path.name'), directory: string(path.directory, 'session_path.directory') } };
   }
-  if ('tag' in t) return { tag: { name: string(object(t.tag, 'tag').name, 'tag.name') } };
+  if ('tag' in t) return null;
   throw new Error('Unknown Go to target.');
 }
 
@@ -48,18 +47,20 @@ function marked(value: unknown): GoToText {
 }
 
 export function parseGoToSections(value: unknown): GoToSection[] {
-  return array(object(value, 'go_to').sections, 'sections').map((entry) => {
+  return array(object(value, 'go_to').sections, 'sections').flatMap((entry) => {
     const section = object(entry, 'section');
-    return {
-      id: string(section.id, 'section.id'), title: section.title === null ? null : string(section.title, 'section.title'),
-      rows: array(section.rows, 'rows').map((item) => {
-        const row = object(item, 'row');
-        return {
-          id: string(row.id, 'row.id'), kind: string(row.kind, 'row.kind'), title: marked(row.title), detail: marked(row.detail),
-          tags: array(row.tags, 'row.tags').map(marked), trailing: string(row.trailing, 'row.trailing'), mark: parseMark(row.mark),
-          target: target(row.target),
-        };
-      }),
-    };
+    const sent = array(section.rows, 'rows');
+    const rows = sent.flatMap((item) => {
+      const row = object(item, 'row');
+      const picked = target(row.target);
+      if (picked === null) return [];
+      return [{
+        id: string(row.id, 'row.id'), kind: string(row.kind, 'row.kind'), title: marked(row.title), detail: marked(row.detail),
+        trailing: string(row.trailing, 'row.trailing'), mark: parseMark(row.mark), target: picked,
+      }];
+    });
+    // A section of only Tag rows has nothing to show, and its header would stand alone.
+    if (sent.length > 0 && rows.length === 0) return [];
+    return [{ id: string(section.id, 'section.id'), title: section.title === null ? null : string(section.title, 'section.title'), rows }];
   });
 }

@@ -48,7 +48,6 @@ beforeAll(async () => {
     missing: join(root, 'missing'),
     loose: root,
     session: '0',
-    tag: 'work',
     tabsWindow,
     plainWindow: (await runInShell("tmux display -p -t 0:0 '#{window_id}'")).stdout.trim(),
     goneWindow: '@9999',

@@ -17,7 +17,6 @@ const WORLD: ContractWorld = {
   missing: '/work/missing',
   loose: '/work',
   session: '0',
-  tag: 'work',
   tabsWindow: '@2',
   plainWindow: '@0',
   goneWindow: '@9999',

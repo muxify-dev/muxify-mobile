@@ -46,7 +46,6 @@ describe('parsing what `topic show --json` said on the Mac', () => {
       id: 'eb367a1f-687b-43af-9679-e27f28ad7141' as TopicDetail['id'],
       label: 'GS: Try a verification skill in poteto-mode',
       note: null,
-      tags: [],
       state: 'live',
       agentPanes: ['%155'],
       sessions: [
@@ -82,11 +81,11 @@ it('keeps a Dormant Topic, which has no Sessions', () => {
     expect(topic.sessions).toEqual([]);
   });
 
-  it('keeps the Note, the Tags and the order of the Windows', () => {
+  it('keeps the Note and the order of the Windows, and reads nothing of the `tags` the Host still sends', () => {
     const topic = parseTopicDetail(withAgents([[], [], []]));
 
     expect(topic.note).toBe('Repro with seed 4411');
-    expect(topic.tags).toEqual(['backend', 'ux']);
+    expect(topic).not.toHaveProperty('tags');
     expect(topic.sessions[0]?.windows?.map((window) => window.index)).toEqual([1, 2, 3]);
   });
 
@@ -148,7 +147,6 @@ describe('the seed: what the Host Screen already read about a Topic', () => {
       id: 't1' as TopicId,
       label: 'Fix login',
       note: 'Repro with seed 4411',
-      tags: ['backend'],
       state: 'live',
     },
   };
@@ -157,12 +155,11 @@ describe('the seed: what the Host Screen already read about a Topic', () => {
     [sid('$2'), { name: 'gs/web', windows: null }],
   ]);
 
-  it('has the card’s title, Note, Tags, state and Sessions in card order, with no Windows read yet', () => {
+  it('has the card’s title, Note, state and Sessions in card order, with no Windows read yet', () => {
     expect(seededTopic(card, names)).toEqual<TopicDetail>({
       id: 't1' as TopicId,
       label: 'Fix login',
       note: 'Repro with seed 4411',
-      tags: ['backend'],
       state: 'live',
       agentPanes: [],
       sessions: [

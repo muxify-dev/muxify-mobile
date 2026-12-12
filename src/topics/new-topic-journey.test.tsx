@@ -8,12 +8,11 @@ import { snapshotPush } from '@/test-support/fake-host-server';
  */
 
 const TITLE = "e2e New Topic it's";
-const WORK = { name: 'work', color: { light: '#5e8c6a', dark: '#7fa88a' } };
 
-it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session', async () => {
+it('makes a Topic from the ＋ menu, and its card opens Add a Session', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const [host] = app.hosts;
-  app.hostServer.streams.snapshot = [{ ...snapshotPush(), tags: [WORK] }];
+  app.hostServer.streams.snapshot = [snapshotPush()];
   app.hostServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
 
   await app.press('Host Dev Host');
@@ -26,10 +25,9 @@ it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session
   await app.press('New Topic');
   expect(app.pathname()).toBe('/new-topic');
   await app.fill('Topic title', TITLE);
-  await app.press('Tag #work');
   await app.press('Create');
   expect(app.hostServer.writes()).toEqual([
-    { version: 2, command: { create: { title: TITLE, tags: ['work'] } }, request: expect.any(String) },
+    { version: 2, command: { create: { title: TITLE } }, request: expect.any(String) },
   ]);
 
   // The same sheet goes on to its folder step.
@@ -39,7 +37,7 @@ it('makes a Topic with a Tag from the ＋ menu, and its card opens Add a Session
   await app.press('Add later');
   expect(app.pathname()).toBe(`/hosts/${host!.id}`);
 
-  await app.pushSnapshot({ ...snapshotPush({ topics: [{ id: 'made', label: TITLE, benched: false }] }), tags: [WORK] });
+  await app.pushSnapshot(snapshotPush({ topics: [{ id: 'made', label: TITLE, benched: false }] }));
   await app.press(`Topic ${TITLE}`);
   expect(app.pathname()).toBe('/topic-add-session');
   await app.waitFor('Add a Session');

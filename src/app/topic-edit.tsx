@@ -1,11 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
   Host,
-  HStack,
-  ScrollView,
   Section,
   Text,
   TextField,
@@ -23,20 +21,15 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { RetiredTagChoice, TagChoice } from '@/components/tag-choice';
 import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
-import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
+import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { useConfigTags } from '@/hooks/use-config-tags';
-import type { HostReadHandle } from '@/hooks/use-host-read';
-import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite } from '@/hooks/use-host-write';
-import { toggled } from '@/lib/toggled';
 import { useSettings } from '@/settings/settings-context';
-import type { Tag, TopicId } from '@/topics/environment';
+import type { TopicId } from '@/topics/environment';
 import { changeTopic, pushedTopic } from '@/topics/host-writes';
 import { newRequestId } from '@/topics/request';
 import {
@@ -51,8 +44,8 @@ import {
 const say = speakingAs(deviceLog(), 'edit-topic');
 
 /**
- * Changes a Topic's title, Topic Note and Tags, as Rename Topic, Set Topic
- * Note and the Tag menu do on the Mac.
+ * Changes a Topic's title and Topic Note, as Rename Topic and Set Topic
+ * Note do on the Mac.
  *
  * Save sends only the fields that differ from what the Host last had. A field
  * the Host refuses shows its reason under it and the sheet stays open, and the
@@ -66,7 +59,6 @@ export default function TopicEditScreen() {
     topic?: string;
   }>();
   const opened = useMemo(() => fieldsFromParam(topic), [topic]);
-  const tagsRead = useConfigTags(hostId);
   const { palette } = useSettings();
 
   if (opened === null) {
@@ -77,13 +69,11 @@ export default function TopicEditScreen() {
       </View>
     );
   }
-  // The title and the Note are known, so the form shows at once. Only the Tags wait for the Host.
   return (
     <EditForm
       hostId={hostId}
       topicId={topicId as TopicId}
       opened={opened}
-      tagsRead={tagsRead}
       palette={palette}
     />
   );
@@ -93,17 +83,13 @@ function EditForm({
   hostId,
   topicId,
   opened,
-  tagsRead,
   palette,
 }: {
   hostId: string;
   topicId: TopicId;
   opened: TopicFields;
-  tagsRead: HostReadHandle<string, Tag[]>;
   palette: Appearance;
 }) {
-  const configTags = tagsRead.data;
-  const tagsFailure = useFailureEvent(tagsRead.error);
   const router = useRouter();
   const { appearance } = useSettings();
   const hostWrite = useHostWrite(hostId);
@@ -112,29 +98,11 @@ function EditForm({
 
   const title = useNativeState(opened.title);
   const note = useNativeState(opened.note ?? '');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(opened.tags));
   const [saved, setSaved] = useState(opened);
   const [titleError, setTitleError] = useState<string | undefined>();
   const errors: FieldErrors = { ...(write.kind === 'failed' ? write.fields : undefined), ...(titleError ? { title: titleError } : {}) };
 
-  // Until the Tags are read, no Tag can be chosen, so the Topic keeps its own.
-  const retired = useMemo(
-    () => (configTags ? opened.tags.filter((name) => !configTags.some((tag) => tag.name === name)) : []),
-    [opened, configTags],
-  );
-
-  const toggle = useCallback((name: string) => {
-    setChosen((previous) => toggled(previous, name));
-  }, []);
-
-  const wanted = () => typedFields(
-    title.value,
-    note.value,
-    // In Config order, as the Mac lists a Topic's Tags, with the kept retired ones last.
-    configTags
-      ? [...configTags.map((tag) => tag.name), ...retired].filter((name) => chosen.has(name))
-      : opened.tags,
-  );
+  const wanted = () => typedFields(title.value, note.value);
 
   // Nothing is read after a Save: the Host Server pushes the Topic to the Attach.
   const finished = (done: true | undefined) => {
@@ -172,7 +140,7 @@ function EditForm({
     const fields = wanted();
     void check(async ({ host, refuse }) => {
       const topic = await pushedTopic(host, topicId);
-      const onHost: TopicFields = { title: topic.label, note: topic.note, tags: topic.tags };
+      const onHost: TopicFields = { title: topic.label, note: topic.note };
       setSaved(onHost);
       if (changes(onHost, fields).length > 0) refuse(`Some changes are not on ${host.displayName}. Save sends them.`);
       return true as const;
@@ -185,9 +153,6 @@ function EditForm({
       mayHaveHappened: 'The changes may be saved.',
       onRetry: save,
       onCheck: checkSaved,
-    }),
-    !tagsFailure.closed && hostReadNotice({
-      key: 'topic-edit-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
     }),
   );
 
@@ -231,40 +196,6 @@ function EditForm({
               />
               <FieldError error={errors.note} palette={palette} />
             </Section>
-
-            {configTags === undefined || (configTags.length === 0 && retired.length === 0) ? null : (
-              <Section
-                header={<SectionHeader palette={palette}>Tags</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <ScrollView axes="horizontal" showsIndicators={false}>
-                  <HStack spacing={8}>
-                    {configTags.map((tag) => (
-                      <TagChoice
-                        key={tag.name}
-                        tag={tag}
-                        chosen={chosen.has(tag.name)}
-                        appearance={appearance}
-                        fallbackColor={palette.secondaryLabel}
-                        disabled={locked}
-                        onPress={() => toggle(tag.name)}
-                      />
-                    ))}
-                    {retired
-                      .filter((name) => chosen.has(name))
-                      .map((name) => (
-                        <RetiredTagChoice
-                          key={name}
-                          name={name}
-                          color={palette.secondaryLabel}
-                          disabled={locked}
-                          onPress={() => toggle(name)}
-                        />
-                      ))}
-                  </HStack>
-                </ScrollView>
-                <FieldError error={errors.tags} palette={palette} />
-              </Section>
-            )}
           </NoticeForm>
         </Host>
       </NoticeLayer>

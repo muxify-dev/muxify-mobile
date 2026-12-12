@@ -115,8 +115,8 @@ it('starts at Sessions after the chooser closes and opens again', async () => {
 it('passes an Empty Topic pick to the existing Host entry action', async () => {
   const id = 'topic' as TopicId;
   const topic: TopicRow = {
-    kind: 'topic', id, label: 'Empty work', note: null, tags: [], mark: null, pinned: false, section: 'unbenched', dimmed: true,
-    seed: { id, label: 'Empty work', note: null, tags: [], state: 'empty', sessions: [], agentPanes: [] },
+    kind: 'topic', id, label: 'Empty work', note: null, mark: null, pinned: false, section: 'unbenched', dimmed: true,
+    seed: { id, label: 'Empty work', note: null, state: 'empty', sessions: [], agentPanes: [] },
   };
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {

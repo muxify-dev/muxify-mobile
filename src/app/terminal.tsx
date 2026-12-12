@@ -1220,7 +1220,7 @@ export default function TerminalScreen() {
           action('edit-topic', 'Edit Topic…', 'square.and.pencil', () => {
             if (!topic || !hostId) return;
             router.push({ pathname: '/topic-edit', params: { hostId, topicId: topic.id,
-              topic: fieldsParam({ title: topic.label, note: topic.note, tags: topic.tags }) } });
+              topic: fieldsParam({ title: topic.label, note: topic.note }) } });
           }, { disabled: !topic }),
           action('add-session', 'Add a Session…', 'plus', () => {
             if (!hostId || !state.topic) return;

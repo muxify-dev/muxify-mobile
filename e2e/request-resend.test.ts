@@ -105,7 +105,7 @@ it('makes one Topic, and gives no error, when the answer of the first send is lo
   });
   const request = newRequestId();
 
-  const made = await sendEnvironment(HOST, { command: createCommand(TITLE, ['work']), request }, () => {}, connections);
+  const made = await sendEnvironment(HOST, { command: createCommand(TITLE), request }, () => {}, connections);
 
   expect(made).toEqual({ kind: 'answered', answer: { changed: expect.objectContaining({ created: true, topic_id: request }) } });
   expect(mockLogged.join('\n')).toContain('sending the same Request to the next one');

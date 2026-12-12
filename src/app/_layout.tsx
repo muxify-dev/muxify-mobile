@@ -137,8 +137,8 @@ function AppStack() {
         <Stack.Screen
           name="topic-form"
           options={{
-            // A title and a row of Tags: half height leaves the Host Screen in
-            // view, where the new Topic will be.
+            // A title field: half height leaves the Host Screen in view, where
+            // the new Topic will be.
             presentation: 'formSheet',
             sheetAllowedDetents: [0.5],
             sheetGrabberVisible: true,

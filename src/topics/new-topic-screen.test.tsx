@@ -52,22 +52,12 @@ async function mount(title: string) {
   renderer.root.findByType(TextField).props.text.value = title;
 }
 
-it('saves before the Tags read answers, with no Tag', async () => {
-  mockServer.server.subscribe = () => Object.assign(new Promise(() => {}), { cancel: () => {} });
+it('saves with the title alone, and sends no Tag', async () => {
   await mount('Fix login');
   expect(save().props.disabled).toBe(false);
   await act(async () => { save().props.onPress(); });
   expect(mockServer.writes()).toEqual([{ version: 2, command: { create: { title: 'Fix login' } }, request: expect.any(String) }]);
   expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/topic-add-session' }));
-});
-
-it('keeps the title through a failed Tags read and its retry', async () => {
-  const snapshot = mockServer.pushes.snapshot;
-  delete mockServer.pushes.snapshot;
-  await mount('Keep this title');
-  mockServer.pushes.snapshot = snapshot;
-  await act(async () => { button('Try again')!.props.onPress(); });
-  expect(renderer.root.findByType(TextField).props.text.value).toBe('Keep this title');
 });
 
 it('sends one create for two taps, and shows it runs', async () => {
@@ -148,7 +138,7 @@ describe('the Request id of a Save', () => {
   });
 
   it('is new after the Host refuses, so the Host does not answer with the old refusal', async () => {
-    mockCreate.mockRejectedValueOnce(refused('The Config does not define the Tag wrok.'));
+    mockCreate.mockRejectedValueOnce(refused('The Host refused the title.'));
     await mount('Fix login');
     await act(async () => { save().props.onPress(); });
     await act(async () => { button('Retry')!.props.onPress(); });

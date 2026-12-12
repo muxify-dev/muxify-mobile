@@ -5,7 +5,6 @@ import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
 import { lastSnapshot, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
 import type { CardSection, MenuCard } from '@/topics/topic-action';
-import { tagColorHex, type ColorAppearance } from '@/topics/tag-color';
 import type { SessionOnHost } from '@/topics/session-action';
 import { seededTopic, type TopicDetail } from '@/topics/topic-detail';
 
@@ -32,15 +31,6 @@ export function hostScreenTabs(topics: HostTopics): readonly [HostScreenTab, ...
 /** The tab to show: the one the user last chose on this Host when it is on show, else the first. */
 export function tabOnShow(last: HostScreenTab | undefined, tabs: readonly [HostScreenTab, ...HostScreenTab[]]): HostScreenTab {
   return last !== undefined && tabs.includes(last) ? last : tabs[0];
-}
-
-/**
- * One Tag of a Topic, with the colour to draw it in. The colour is null for a
- * Tag the Config no longer defines, or one with a colour the phone cannot read.
- */
-export interface TagMark {
-  name: string;
-  color: string | null;
 }
 
 /** A running Session of the Host. */
@@ -84,7 +74,6 @@ export type HostScreenRow =
       id: TopicId;
       label: string;
       note: string | null;
-      tags: TagMark[];
       mark: Mark | null;
       pinned: boolean;
       /** Where the card sits, which says what its menu offers. */
@@ -164,8 +153,6 @@ export interface HostScreenInput {
   attach: AttachPlace | null;
   /** The rows the user has opened. */
   opened: ReadonlySet<OpenableRow>;
-  /** The appearance the screen is drawn in, which picks each Tag's colour. */
-  appearance: ColorAppearance;
   /** The Host Problem in the words the user reads, or null. */
   problem: { title: string; detail: string | null } | null;
   /** Whether the list on screen is the Host's now. */
@@ -196,9 +183,9 @@ export function hostScreenNotices(input: HostScreenInput): HostScreenNotice[] {
   return [...(problem === null ? [] : [{ kind: 'host-problem', ...problem } as const]), ...tabOf(input).notices];
 }
 
-function tabOf({ tab, listing, topics, attach, opened, appearance, freshness }: HostScreenInput): TabSections {
+function tabOf({ tab, listing, topics, attach, opened, freshness }: HostScreenInput): TabSections {
   return tab === 'board'
-    ? boardSections(topics, { opened, appearance, withNoTopic: true, attach, freshness })
+    ? boardSections(topics, { opened, withNoTopic: true, attach, freshness })
     : sessionsList(listing, topics, freshness);
 }
 
@@ -240,9 +227,8 @@ export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'li
  */
 export function topicSections(
   topics: HostTopics,
-  appearance: ColorAppearance,
 ): { sections: HostScreenSection[]; notices: HostScreenNotice[] } {
-  const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, appearance, withNoTopic: false, attach: null, freshness: { kind: 'current' } });
+  const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, withNoTopic: false, attach: null, freshness: { kind: 'current' } });
   return {
     sections: withStatus(status, sections)
       .map((section) => ({
@@ -271,7 +257,6 @@ const ABOUT_TOPICS: ReadonlySet<HostScreenRow['kind']> = new Set(['topic', 'note
 
 interface CardsContext {
   opened: ReadonlySet<OpenableRow>;
-  appearance: ColorAppearance;
   /** Whether the list ends with the No Topic row. */
   withNoTopic: boolean;
   /** Where the Attach is, or null when the list has no Bench peek. */
@@ -362,15 +347,9 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
   const names = new Map<SessionId, string>(
     snapshot.sessions.map((session) => [session.id, session.name]),
   );
-  const colors = new Map(
-    snapshot.tags.map((tag) => {
-      const color = tag.color[context.appearance];
-      return [tag.name, color ? tagColorHex(color, context.appearance) : null];
-    }),
-  );
   const sessions = new Map(snapshot.sessions.map((session) => [session.id, session]));
   const rows = (cards: Card[], section: CardSection) =>
-    cards.map((card) => cardRow(card, { section, names, colors, sessions }));
+    cards.map((card) => cardRow(card, { section, names, sessions }));
   const { unpinned } = snapshot;
   const noTopicOpened = context.opened.has('no-topic');
   const peek = benchPeek(snapshot, context.attach);
@@ -422,25 +401,13 @@ function sessionRow(session: SnapshotSession, topicLabel: string | null): Sessio
   return { kind: 'session', name: session.name, windowCount: session.windows?.length, topicLabel };
 }
 
-/**
- * A Topic's Tags in Config order, as the Mac draws its Tag Marks. A Tag the
- * Config no longer defines comes last, with no colour.
- */
-function tagMarks(tags: string[], colors: ReadonlyMap<string, string | null>): TagMark[] {
-  const defined = [...colors.keys()].filter((name) => tags.includes(name));
-  const undefinedTags = tags.filter((name) => !colors.has(name));
-  return [...defined, ...undefinedTags].map((name) => ({ name, color: colors.get(name) ?? null }));
-}
-
 interface CardRowContext {
   sessions: ReadonlyMap<SessionId, EnvironmentSnapshot['sessions'][number]>;
   section: CardSection;
   names: ReadonlyMap<SessionId, string>;
-  /** Each Tag the Config defines, in Config order, with its colour in this appearance. */
-  colors: ReadonlyMap<string, string | null>;
 }
 
-function cardRow(card: Card, { section, names, colors, sessions }: CardRowContext): HostScreenRow {
+function cardRow(card: Card, { section, names, sessions }: CardRowContext): HostScreenRow {
   const pinned = section === 'pinned';
   switch (card.kind) {
     case 'topic':
@@ -449,7 +416,6 @@ function cardRow(card: Card, { section, names, colors, sessions }: CardRowContex
         id: card.topic.id,
         label: card.topic.label,
         note: card.topic.note,
-        tags: tagMarks(card.topic.tags, colors),
         mark: card.mark,
         pinned,
         section,

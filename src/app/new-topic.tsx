@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Host, HStack, ScrollView, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Host, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -23,14 +23,10 @@ import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
-import { TagChoice } from '@/components/tag-choice';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
-import { useConfigTags } from '@/hooks/use-config-tags';
 import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
-import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
-import { toggled } from '@/lib/toggled';
 import { useSettings } from '@/settings/settings-context';
 import type { Host as HostRecord } from '@/storage/records';
 import { useOpenSession } from '@/tmux/attach-context';
@@ -43,7 +39,7 @@ import { recordVisit } from '@/topics/visit';
 import { systemClock } from '@/lib/clock';
 
 /**
- * Where the sheet is. `title`: the user gives the Topic a title and Tags.
+ * Where the sheet is. `title`: the user gives the Topic a title.
  * `add-session`: the Host has the Empty Topic, and the user picks the folder
  * of its first Session. `made` is the Session the Host made, when the Attach
  * to it failed: a second try attaches and sends no second write.
@@ -75,15 +71,8 @@ export default function NewTopicScreen() {
   const { write, send, check, request } = hostWrite;
   const locked = write.kind === 'running' || write.kind === 'unsure';
 
-  const tagsRead = useConfigTags(hostId);
-  const tagsFailure = useFailureEvent(tagsRead.error);
-  const tags = tagsRead.data ?? null;
-
   const title = useNativeState('');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [titleError, setTitleError] = useState<string | undefined>();
-  // In Config order, as the Mac lists a Topic's Tags.
-  const chosenTags = (tags ?? []).filter((tag) => chosen.has(tag.name)).map((tag) => tag.name);
 
   const folder = useNativeState('');
   const [query, setQuery] = useState('');
@@ -102,7 +91,7 @@ export default function NewTopicScreen() {
 
   const toAddSession = (topic: TopicId | undefined, label: string) => {
     if (topic === undefined) return;
-    setStep({ step: 'add-session', topic: { id: topic, label, note: null, tags: chosenTags, state: 'empty', sessions: [], agentPanes: [] }, made: null });
+    setStep({ step: 'add-session', topic: { id: topic, label, note: null, state: 'empty', sessions: [], agentPanes: [] }, made: null });
   };
 
   const create = () => {
@@ -114,8 +103,8 @@ export default function NewTopicScreen() {
     }
     setTitleError(undefined);
     void request(
-      JSON.stringify([wanted, chosenTags]),
-      ({ host, step: at }, id) => createTopic(host, wanted, chosenTags, id, () => at('sending')),
+      wanted,
+      ({ host, step: at }, id) => createTopic(host, wanted, id, () => at('sending')),
       (made) => made.topic,
     ).then((topic) => toAddSession(topic, wanted));
   };
@@ -200,11 +189,7 @@ export default function NewTopicScreen() {
           retryLabel: step.made === null ? 'Retry' : 'Retry Attach',
           onCheck: checkAdded,
         }),
-    step.step === 'title'
-      ? !tagsFailure.closed && hostReadNotice({
-          key: 'new-topic-tags', read: tagsRead, doing: 'Reading Tags', failure: 'event', at: tagsFailure.at, onClose: tagsFailure.close,
-        })
-      : hostReadNotice({ key: 'new-topic-folders', read: folders, doing: 'Reading folders', failure: 'blocker' }),
+    step.step === 'title' ? false : hostReadNotice({ key: 'new-topic-folders', read: folders, doing: 'Reading folders', failure: 'blocker' }),
   );
 
   const form = [
@@ -245,28 +230,6 @@ export default function NewTopicScreen() {
                 />
                 <FieldError error={titleError} palette={palette} />
               </Section>
-
-              {tags === null || tags.length === 0 ? null : (
-                <Section
-                  header={<SectionHeader palette={palette}>Tags</SectionHeader>}
-                  modifiers={[listRowBackground(palette.rowSurface)]}>
-                  <ScrollView axes="horizontal" showsIndicators={false}>
-                    <HStack spacing={8}>
-                      {tags.map((tag) => (
-                        <TagChoice
-                          key={tag.name}
-                          tag={tag}
-                          chosen={chosen.has(tag.name)}
-                          appearance={appearance}
-                          fallbackColor={palette.secondaryLabel}
-                          disabled={locked}
-                          onPress={() => setChosen((previous) => toggled(previous, tag.name))}
-                        />
-                      ))}
-                    </HStack>
-                  </ScrollView>
-                </Section>
-              )}
             </NoticeForm>
           ) : (
             <NoticeForm modifiers={form}>

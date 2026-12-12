@@ -28,7 +28,6 @@ const topic: TopicDetail = {
   id: 't1' as TopicId,
   label: 'Fix reward drop',
   note: null,
-  tags: [],
   state: 'live',
   agentPanes: [],
   sessions: [

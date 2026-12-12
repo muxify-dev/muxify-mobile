@@ -12,7 +12,6 @@ import {
 const ON_HOST: TopicFields = {
   title: 'Fix login',
   note: 'at step 3',
-  tags: ['work', 'old'],
 };
 
 /** A Host that records each change it is sent, and refuses the fields in `refuse`. */
@@ -43,10 +42,10 @@ describe('Save on the Edit sheet', () => {
     expect(errors).toEqual({});
   });
 
-  it('sends nothing when nothing changed, and Tags in another order are no change', async () => {
+  it('sends nothing when nothing changed', async () => {
     const on = host();
 
-    await save(on, ON_HOST, { ...ON_HOST, tags: ['old', 'work'] });
+    await save(on, ON_HOST, { ...ON_HOST });
 
     expect(on.sent).toEqual([]);
   });
@@ -57,13 +56,11 @@ describe('Save on the Edit sheet', () => {
     await save(on, ON_HOST, {
       title: 'Fix logout',
       note: null,
-      tags: ['work'],
     });
 
     expect(on.sent).toEqual([
       { field: 'title', title: 'Fix logout' },
       { field: 'note', note: null },
-      { field: 'tags', tags: ['work'] },
     ]);
   });
 
@@ -71,7 +68,6 @@ describe('Save on the Edit sheet', () => {
     const wanted: TopicFields = {
       title: 'Fix logout',
       note: 'at step 4',
-      tags: ['work'],
     };
     const first = host(['note']);
 
@@ -80,7 +76,6 @@ describe('Save on the Edit sheet', () => {
     expect(first.sent).toEqual([
       { field: 'title', title: 'Fix logout' },
       { field: 'note', note: 'at step 4' },
-      { field: 'tags', tags: ['work'] },
     ]);
     expect(partial.errors).toEqual({ note: 'no note' });
     expect(partial.saved).toEqual({ ...wanted, note: ON_HOST.note });
@@ -95,18 +90,17 @@ describe('Save on the Edit sheet', () => {
 
 describe('what the user typed', () => {
   it('trims the title and the Note, and an empty Note is no Note', () => {
-    expect(typedFields('  Fix login ', '   ', ['work'])).toEqual({
+    expect(typedFields('  Fix login ', '   ')).toEqual({
       title: 'Fix login',
       note: null,
-      tags: ['work'],
     });
-    expect(typedFields('Fix login', ' at step 3 ', [])).toMatchObject({
+    expect(typedFields('Fix login', ' at step 3 ')).toMatchObject({
       note: 'at step 3',
     });
   });
 
   it('is no change when it matches the Host', () => {
-    expect(changes(ON_HOST, typedFields(' Fix login', 'at step 3 ', ['work', 'old']))).toEqual([]);
+    expect(changes(ON_HOST, typedFields(' Fix login', 'at step 3 '))).toEqual([]);
   });
 });
 
@@ -123,9 +117,8 @@ describe('the Topic route param of the Edit sheet', () => {
     undefined,
     'not json',
     'null',
-    '{"title":1,"note":null,"tags":[]}',
-    '{"title":"a","note":3,"tags":[]}',
-    '{"title":"a","note":null,"tags":[1]}',
+    '{"title":1,"note":null}',
+    '{"title":"a","note":3}',
   ])('gives null for %p', (param) => {
     expect(fieldsFromParam(param)).toBeNull();
   });

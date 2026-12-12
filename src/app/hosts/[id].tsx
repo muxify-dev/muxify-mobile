@@ -156,7 +156,6 @@ export default function HostScreen() {
     listing,
     topics,
     attach: attachedHere === null ? null : { sessionName: attachedHere.sessionName, topic: attachedHere.topic?.id ?? null },
-    appearance,
     problem: problem === null ? null : hostProblemWords(problem, host?.displayName ?? 'the Host'),
     freshness,
   };
@@ -211,7 +210,7 @@ export default function HostScreen() {
     onBenchLine: (row, offer) => void moveLine(cardOf(row), offer),
     onMove: startMove,
     onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId: id, topicId: row.id,
-      topic: fieldsParam({ title: row.label, note: row.note, tags: row.seed.tags }) } }),
+      topic: fieldsParam({ title: row.label, note: row.note }) } }),
     onAddSession: (row) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, seed: topicSeedParam(row.seed) } }),
     onSettle: (row) => cardWrites.askClose('settle', row),
     onForget: (row) => cardWrites.askClose('forget', row),
@@ -297,7 +296,7 @@ export default function HostScreen() {
   // While the Go to field has the keys, the Go to list stands over the tab.
   // A Go to opened before the Host turned out to have no Host Server goes with its field.
   const goToShown = goTo !== null && !sessionsOnly;
-  const goToContent = goToShown ? <GoToRows go={go} palette={palette} appearance={appearance} /> : null;
+  const goToContent = goToShown ? <GoToRows go={go} palette={palette} /> : null;
   const answered = firstReadAnswered(input);
   const onShowTab = !answered ? null : (
     <>
@@ -378,7 +377,7 @@ export default function HostScreen() {
         <>
           <Stack.SearchBar
             ref={search}
-            placeholder={goTo === 'paths' ? 'New Session at a folder' : go.tag ? `Go to #${go.tag}` : 'Go to'}
+            placeholder={goTo === 'paths' ? 'New Session at a folder' : 'Go to'}
             autoCapitalize="none"
             onFocus={() => go.open('all')}
             onChangeText={(event) => go.change(event.nativeEvent.text ?? '')}

@@ -128,11 +128,11 @@ describe('the Host Server link against a real muxify server', () => {
 
     // New Topic: a second send of the same id makes no second Topic; other arguments with it clash.
     const request = newRequestId();
-    const create = { command: createCommand('Live Writes', ['work']), request };
+    const create = { command: createCommand('Live Writes'), request };
     const made = await sendEnvironment(HOST, create, () => {}, connections);
     expect(made).toEqual({ kind: 'answered', answer: { changed: expect.objectContaining({ created: true, topic_id: request }) } });
     await expect(sendEnvironment(HOST, create, () => {}, connections)).resolves.toEqual(made);
-    await expect(sendEnvironment(HOST, { command: createCommand('Live Other', []), request }, () => {}, connections))
+    await expect(sendEnvironment(HOST, { command: createCommand('Live Other'), request }, () => {}, connections))
       .resolves.toEqual({ kind: 'failed', error: REQUEST_MISMATCH_ERROR });
     const topic = request as unknown as TopicId;
     const listed = (await firstPush(server, { snapshot: {} })) as { unpinned: { below: { topic?: { label: string } }[] } };
@@ -143,7 +143,6 @@ describe('the Host Server link against a real muxify server', () => {
       { field: 'title' as const, title: 'Live Writes 2' },
       { field: 'note' as const, note: 'a note' },
       { field: 'note' as const, note: null },
-      { field: 'tags' as const, tags: [] },
     ]) {
       expect(await write(changeCommand(change), topic)).toMatchObject({ ok: expect.anything() });
     }
@@ -272,7 +271,7 @@ async function goToRows(server: HostServer, folder: string) {
 
   // A Topic's rows name the Topic, and say which folders are in it.
   const request = newRequestId();
-  await sendEnvironment(HOST, { command: createCommand('Live Go to', []), request }, () => {}, connections);
+  await sendEnvironment(HOST, { command: createCommand('Live Go to'), request }, () => {}, connections);
   const topic = request as unknown as TopicId;
   const add = addSessionCommand({ directory: folder, worktree: null }, { chosenName: 'goto' });
   if ('error' in add) throw new Error(String(add.error));

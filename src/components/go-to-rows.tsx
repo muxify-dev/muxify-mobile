@@ -6,7 +6,6 @@ import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/scr
 import type { GoTo } from '@/hooks/use-go-to';
 import { limitRows } from '@/hooks/use-row-budget';
 import { cardKey } from '@/topics/board-card';
-import type { ColorAppearance } from '@/topics/tag-color';
 
 /**
  * The Screen Notices of a Go to: its pick's Host Write and its list's Host
@@ -37,14 +36,13 @@ export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShow
 }
 
 /** The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`. */
-export function GoToRows({ go, palette, appearance }: {
-  go: GoTo; palette: Appearance; appearance: ColorAppearance;
+export function GoToRows({ go, palette }: {
+  go: GoTo; palette: Appearance;
 }) {
   const { rows, read, hostEntry, budget } = go;
   return (
     <>
-      <HostGoToList sections={limitRows(rows.ranked, budget.budget)} tags={go.tags}
-        appearance={appearance} palette={palette} locked={go.locked} onPick={go.pickRow} highlighted={rows.onShow}
+      <HostGoToList sections={limitRows(rows.ranked, budget.budget)} palette={palette} locked={go.locked} onPick={go.pickRow} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;

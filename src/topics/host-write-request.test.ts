@@ -98,11 +98,11 @@ describe('a Host Write on the Host Server', () => {
 
   it('fails with the Host’s message on a refusal', async () => {
     const server = fakeHostServer();
-    server.answer = () => { throw refused('The Config does not define the Tag wrok.'); };
+    server.answer = () => { throw refused('The Host refused the title.'); };
 
     const answer = await sendEnvironment(HOST, WRITE, () => {}, connections(server));
 
-    expect(answer).toEqual({ kind: 'failed', error: 'The Config does not define the Tag wrok.' });
+    expect(answer).toEqual({ kind: 'failed', error: 'The Host refused the title.' });
     expect(server.requests).toHaveLength(1);
   });
 

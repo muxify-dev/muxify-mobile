@@ -36,7 +36,6 @@ jest.mock('@expo/ui/swift-ui', () => {
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
-jest.mock('@/components/tag-choice', () => ({ TagChoice: 'TagChoice' }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handlers: KeyboardHandlers) => { mockKeys = handlers; } }));
 jest.mock('@/storage/device-store', () => ({
@@ -56,7 +55,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Dev Host' }] });
   mockServer = fakeHostServer();
-  mockServer.pushes.snapshot = { ...snapshotPush(), tags: [{ name: 'work', color: { light: '#5e8c6a', dark: '#7fa88a' } }] };
+  mockServer.pushes.snapshot = snapshotPush();
   // The `ok` of each `environment` request, or the error it ends with.
   mockServer.answer = (payload) => {
     const { command } = (payload as { environment: { command: Record<string, unknown> } }).environment;
@@ -104,12 +103,11 @@ describe('the title step', () => {
     expect(toolbarSide(renderer, 'left').props.children).toBe('Cancel');
   });
 
-  it('sends the title and the chosen Tags on Return, and becomes Add a Session with the list already there', async () => {
+  it('sends the title alone on Return, and becomes Add a Session with the list already there', async () => {
     await mount(' Quick topic ');
-    await act(async () => { renderer.root.findByType('TagChoice' as never).props.onPress(); });
     await act(async () => { pressReturn(); });
 
-    expect(mockCreate).toHaveBeenCalledWith({ title: 'Quick topic', tags: ['work'] });
+    expect(mockCreate).toHaveBeenCalledWith({ title: 'Quick topic' });
     expect(toolbarSide(renderer, 'left').props.children).toBe('Add later');
     expect(folder('/work/muxify mobile')).toBeDefined();
     expect(folder('/work/api')).toBeDefined();

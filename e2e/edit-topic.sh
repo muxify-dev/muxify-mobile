@@ -1,11 +1,12 @@
 #!/bin/bash
 # e2e: journey:topic-life
-# e2e proves: `src/app/terminal.tsx` `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts` `src/components/tag-choice.tsx` `src/hooks/use-config-tags.ts`
+# e2e proves: `src/app/terminal.tsx` `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts`
 #
 # Runs e2e/edit-topic.ad against a live Topic in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): the Topic Screen attaches the Topic's
 # Session and shows its title, and the Edit sheet changes the title, the Note
-# and the Tags. Then it checks that the Mac has the values the phone saved.
+# and the Note. Then it checks that the Mac has the values the phone saved, and
+# that it still has the Tags the phone does not show: Mobile never sends a Tag write.
 # Last, Settle… in the Options menu Settles the Topic and keeps its Session,
 # and the phone goes to the Host Screen: the Mac lists the Topic no more, and
 # the Session runs with no Topic.
@@ -14,9 +15,9 @@
 # not define: the script gives it that Tag through a copy of the Config that
 # defines it. It is pinned, so it is at the top of the Board tab.
 #
-# A cleared Note and a removed Tag go as the same writes: Jest proves what the
-# sheet sends (src/topics/topic-edit.test.ts), and e2e/host-server.test.ts
-# proves that a real muxify server takes a Note of null and new Tags.
+# A cleared Note goes as the same write: Jest proves what the sheet sends
+# (src/topics/topic-edit.test.ts), and e2e/host-server.test.ts proves that a
+# real muxify server takes a Note of null.
 #
 #   bash e2e/edit-topic.sh
 
@@ -52,7 +53,7 @@ mkdir -p "$MUXIFY_E2E_ROOT/edit-topic"
 muxify topic add-session "$MUXIFY_E2E_ROOT/edit-topic" --topic "$id" --json >/dev/null || exit 1
 
 agent-device test ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
-mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note' and sorted(topic['tags']) == ['personal', 'work']" || exit 1
+mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note' and sorted(topic['tags']) == ['e2eold', 'work']" || exit 1
 
 agent-device test ./e2e/settle-from-options.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 muxify topic list --json | python3 -c '
