@@ -48,6 +48,10 @@ TOOL_CAUSES = (
     ('the agent-device runner could not clear a text field', re.compile(r'Error \(TEXT_INPUT_CLEAR_NOT_OBSERVED\)')),
     # The daemon gave no answer to a request in its time: go-to, run 20261209T162530Z, on a Mac with a load of 11.
     ('the agent-device daemon did not answer in time', re.compile(r'Error \(COMMAND_FAILED\): Daemon request timed out')),
+    # e2e/command-keys.sh writes it when a step fails and the key log shows that the app got none of the keys XCUITest
+    # pressed for it: the simulator dropped the press before UIApplication.sendEvent (#188).
+    ('the simulator lost a hardware key that XCUITest pressed', re.compile(
+        r'the app got none of the hardware keys that XCUITest pressed')),
 )
 
 FAIL_LINE = re.compile(r'^(?:\[ *\d+s\] )?FAIL: ', re.M)

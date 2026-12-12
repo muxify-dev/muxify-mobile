@@ -38,6 +38,11 @@ class ToolCauseTest(unittest.TestCase):
         self.assertIn('did not answer', tool_cause(log('Error (COMMAND_FAILED): Daemon request timed out',
                                                        'FAIL: the Terminal does not show gamma')))
 
+    def test_a_hardware_key_that_never_got_to_the_app(self):
+        lost = ('  4 active-pane-0: the app got none of the hardware keys that XCUITest pressed since the last step'
+                ' (active Pane: wanted [0], found [1])')
+        self.assertIn('lost a hardware key', tool_cause(log(lost, 'FAIL: see the lines above')))
+
     def test_errors_of_the_suites_own_selectors_and_waits_are_no_tool_cause(self):
         for line in ('Error (AMBIGUOUS_MATCH): Selector matched 3 distinct actionable elements: label="Cancel"',
                      'Error (COMMAND_FAILED): wait timed out for selector: label="Host Dev Host"',
