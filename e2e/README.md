@@ -2,8 +2,8 @@
 
 The suites drive the Debug app on one iOS simulator with `agent-device`, against
 a throwaway Host that `e2e/sandbox.sh` makes on this Mac. They follow the same
-rules as the desktop repo's tests (`docs/testing.md` and
-`scripts/verify/README.md` in muxify).
+rules as the desktop repo's tests (`docs/test-strategy.md` here, which links
+to the shared rules).
 
 ## Run them
 
@@ -127,10 +127,9 @@ bug gives: the suite gets XFAIL only when it fails with that line, and FAIL when
 it fails at another step. A fixed record stays. `pnpm escapes` lists
 them by layer, and `pnpm lint` checks them (`e2e/escapes.py`).
 
-**A FLAKY suite is a bug to fix, not noise.** It depends on timing or on state
-that another suite left. Find the cause and fix it. A single pass proves
-nothing about a flaky suite: a fix is proven when the suite passes 10 runs in a
-row, `bash e2e/run.sh --repeat 10 <suite>`, with `MUXIFY_E2E_TIME_SCALE=2` too.
+**A FLAKY suite is a bug to fix, not noise.** Fix it at its root cause, and
+ask whether it needs a test seam: `docs/test-strategy.md` has the rules, and
+how to prove a fix.
 
 **A run fixes GameController's answer to "no keyboard".** The simulator's
 GameController always reports the Mac's keyboard, while UIKit has none, and
