@@ -46,7 +46,8 @@ enum ComposerLog {
     let composers = shown.isEmpty ? "no Composer on a window" : "Composer \(shown.joined(separator: ", ")) on a window"
     guard let responder = found else { return "nothing; \(composers)" }
     if let input = responder as? PasteTextView, let field = input.superview as? ComposerInputView {
-      return "Composer #\(field.logId)\(field.window == nil ? " off its window" : "")\(field.isOnScreen ? "" : " hidden"); \(composers)"
+      return "Composer #\(field.logId)\(field.window == nil ? " off its window" : "")\(field.isOnScreen ? "" : " hidden")"
+        + "\(input.isEditable ? "" : " locked")\(input.inputDelegate == nil ? " with no keyboard session" : ""); \(composers)"
     }
     return "\(type(of: responder)); \(composers)"
   }
@@ -103,6 +104,7 @@ public class ComposerInputModule: Module {
           ComposerLog.say("#\(view.logId) app set \(view.input.text.count) → \(value.text.count) characters (\(counts))")
           view.input.text = value.text
           view.typedSinceSaid = 0
+          view.keyboardSaid = false
           view.textDidChange()
         } else if view.input.markedTextRange != nil {
           ComposerLog.say("#\(view.logId) kept \(view.input.text.count) characters while composing, app has \(value.text.count) (\(counts))")
@@ -156,6 +158,16 @@ internal final class PasteTextView: UITextView {
   }
 
   @objc private func sendDraft() { submit?() }
+
+  /// Every letter from the keyboard comes through here before the field changes. A line here with no "typed"
+  /// line after it says the field refused the letter; no line here says that the keyboard sent nothing.
+  override func insertText(_ text: String) {
+    if let field = superview as? ComposerInputView, !field.keyboardSaid {
+      field.keyboardSaid = true
+      ComposerLog.say("#\(field.logId) the keyboard sends a letter\(isEditable ? "" : ", locked")")
+    }
+    super.insertText(text)
+  }
 
   @discardableResult
   override func resignFirstResponder() -> Bool {
@@ -285,6 +297,8 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
   let logId = ComposerLog.newId()
   /// Typed changes since the last line about them: one line per run of typing, not one per key.
   var typedSinceSaid = 0
+  /// The keyboard sent a letter since the last line about the keys.
+  var keyboardSaid = false
 
   var isOnScreen: Bool {
     var view: UIView? = self
@@ -298,6 +312,7 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
   func sayKeys(_ what: String) {
     ComposerLog.say("#\(logId) \(what)\(driving > 0 ? " for the app" : "")\(window == nil ? ", off its window" : "")")
     typedSinceSaid = 0
+    keyboardSaid = false
   }
 
   /// Runs a change of the keys that the app asked for, so the field does not report it as the user's.
