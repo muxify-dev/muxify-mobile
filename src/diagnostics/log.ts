@@ -62,6 +62,13 @@ export const LOG_CAPACITY = 2000;
 export const LOG_LINE_LIMIT = 400;
 
 /**
+ * Control characters other than tab and newline. iOS text views and the
+ * pasteboard stop at a NUL, so one NUL in a line (a scroll key joins its parts
+ * with one) hid every line after it from the Logs screen and from a copy.
+ */
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
+
+/**
  * The Log: Muxify's own record of what it did, for when the screen does not say.
  *
  * A bounded list of one-line entries, kept in memory for the life of the app
@@ -87,8 +94,9 @@ export function createLog(options: { capacity?: number; clock?: Clock; onRecord?
 
   return {
     record(tag: string, text: string): void {
+      const printable = text.replace(CONTROL_CHARACTERS, '·');
       const line =
-        text.length > LOG_LINE_LIMIT ? `${text.slice(0, LOG_LINE_LIMIT - 1)}…` : text;
+        printable.length > LOG_LINE_LIMIT ? `${printable.slice(0, LOG_LINE_LIMIT - 1)}…` : printable;
       const entry = { at: clock.now(), tag, text: line };
       entries.push(entry);
       try { options.onRecord?.(entry); } catch { /* A failed log write must not stop the app. */ }
