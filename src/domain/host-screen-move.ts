@@ -19,29 +19,21 @@ export interface MoveTargets {
 /** The words on a target, as the user reads them before the tap. */
 export function moveTargetLabel(target: MoveTarget): string {
   if (target.kind === 'order') return target.action === 'bench' ? 'Bench' : 'Unbench';
-  switch (target.drop.kind) {
-    case 'place':
-      return target.drop.side === 'before' ? 'Move above' : 'Move below';
-    case 'trade':
-      return 'Trade';
-  }
+  return target.drop.side === 'before' ? 'Move above' : 'Move below';
 }
 
 /** A row that is one card of the Board. */
 type BoardRow = Extract<HostScreenRow, { kind: 'topic' | 'board-session' | 'unknown-card' }>;
 
 /**
- * Cards that a move keeps a card among. A card moves anywhere in its own
- * group. The cards above the Bench line and the Bench also reach each other
- * across the line: a Trade, or the Bench row's own Bench or Unbench. The
- * Pinned cards are a group of their own, so a card never goes onto or off a
- * Pinned card.
+ * Cards that a move keeps a card among, in the order of the Board. A card
+ * moves anywhere in its own group. The cards above the Bench line and the
+ * Bench are one group, as they are one list on the Mac, so a drop on a card
+ * across the line puts the card next to it, as on its own side. The Pinned
+ * cards are a group of their own, so a card never goes onto or off a Pinned
+ * card.
  */
-interface Group {
-  section: HostScreenSection['id'];
-  cards: BoardRow[];
-  acrossLine: boolean;
-}
+type Group = BoardRow[];
 
 /**
  * The target of every row for the picked card, a Topic or a Board Session,
@@ -52,30 +44,25 @@ interface Group {
  */
 export function moveTargets(sections: HostScreenSection[], picked: BoardCard): MoveTargets {
   const rows = new Map<HostScreenRow, MoveTarget>();
-  const groups = sections.flatMap(groupsOf);
+  const pinned = sections.filter((section) => section.id === 'pinned').flatMap(boardRows);
+  const unpinned = sections.filter((section) => section.id === 'unbenched' || section.id === 'bench').flatMap(boardRows);
   const isPicked = (card: BoardRow) => isCard(card, picked);
-  const home = groups.find((group) => group.cards.some(isPicked));
+  const home: Group | undefined = [pinned, unpinned].find((group) => group.some(isPicked));
   if (home === undefined) return { rows };
 
-  const from = home.cards.findIndex(isPicked);
-  home.cards.forEach((card, index) => {
+  const from = home.findIndex(isPicked);
+  home.forEach((card, index) => {
     const anchor = anchorOf(card);
     if (index === from || anchor === null) return;
     const side = index < from ? 'before' : 'after';
-    rows.set(card, { kind: 'drop', drop: { kind: 'place', side, anchor } });
+    rows.set(card, { kind: 'drop', drop: { side, anchor } });
   });
 
-  if (!home.acrossLine) return { rows };
-  for (const group of groups) {
-    if (group === home || !group.acrossLine) continue;
-    for (const card of group.cards) {
-      const anchor = anchorOf(card);
-      if (anchor !== null) rows.set(card, { kind: 'drop', drop: { kind: 'trade', with: anchor } });
-    }
-  }
-
-  const line = sections.find((section) => section.id === 'bench')?.rows.find((row) => row.kind === 'bench');
-  if (line !== undefined) rows.set(line, { kind: 'order', action: home.section === 'bench' ? 'unbench' : 'bench' });
+  if (home === pinned) return { rows };
+  const bench = sections.find((section) => section.id === 'bench');
+  const line = bench?.rows.find((row) => row.kind === 'bench');
+  const benched = bench?.rows.some((row) => isBoardRow(row) && isPicked(row)) ?? false;
+  if (line !== undefined) rows.set(line, { kind: 'order', action: benched ? 'unbench' : 'bench' });
   return { rows };
 }
 
@@ -86,18 +73,8 @@ export function findCardRow(sections: HostScreenSection[], card: BoardCard): Car
     .find((row): row is CardRow => isCard(row, card));
 }
 
-function groupsOf(section: HostScreenSection): Group[] {
-  const cards = section.rows.filter(isBoardRow);
-  if (cards.length === 0) return [];
-  switch (section.id) {
-    case 'pinned':
-      return [{ section: section.id, cards, acrossLine: false }];
-    case 'unbenched':
-    case 'bench':
-      return [{ section: section.id, cards, acrossLine: true }];
-    default:
-      return [];
-  }
+function boardRows(section: HostScreenSection): BoardRow[] {
+  return section.rows.filter(isBoardRow);
 }
 
 function isBoardRow(row: HostScreenRow): row is BoardRow {

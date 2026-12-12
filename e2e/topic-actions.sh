@@ -2,7 +2,7 @@
 # e2e: journey:board
 # e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts`
 #
-# Runs the long-press menu, the trailing swipe, the Move, the Trade, the Unbench,
+# Runs the long-press menu, the trailing swipe, the Move (across the Bench line too), the Unbench,
 # the Bench, the Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it waits until the Mac, asked
 # through the CLI, has the change, and then checks that the Host Screen shows
@@ -276,7 +276,9 @@ move() {
 }
 move AG "Move above B1"
 expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
-move G1 "Trade P3"
+move P3 "Move above G1"
+expect "PinA PinB | P1 B2 P3 G1 | AG(blocked) B1(unread)"
+move G1 "Bench G1"
 expect "PinA PinB | P1 B2 P3 | G1 AG(blocked) B1(unread)"
 move B1 "Unbench B1"
 expect "PinA PinB | P1 B2 P3 B1(unread) | G1 AG(blocked)"

@@ -472,7 +472,7 @@ describe('a live Host Screen', () => {
     expect(labels().filter((label) => label === 'Session docs')).toHaveLength(1);
   });
 
-  it('moves a Board Session card: it moves above the other card above the line, trades with a Benched card and goes to the Bench from the Bench row', async () => {
+  it('moves a Board Session card: it moves above the other card above the line, moves below a Benched card and goes to the Bench from the Bench row', async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     await server.push(boardFixtureItem([benched('Fix')]));
@@ -482,16 +482,16 @@ describe('a live Host Screen', () => {
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }),
       { kind: 'dormant-session', id: 's1' },
-      { kind: 'drop', drop: { kind: 'place', side: 'before', anchor: { kind: 'dormant-session', id: 's2' } } },
+      { kind: 'drop', drop: { side: 'before', anchor: { kind: 'dormant-session', id: 's2' } } },
       expect.any(Function),
     );
 
     await act(async () => { labelled('Move…')[3]!.props.onPress(); });
-    await act(async () => { button('Trade Fix').props.onPress(); });
+    await act(async () => { button('Move below Fix').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }),
       { kind: 'dormant-session', id: 's1' },
-      { kind: 'drop', drop: { kind: 'trade', with: { kind: 'topic', id: 'tFix' } } },
+      { kind: 'drop', drop: { side: 'after', anchor: { kind: 'topic', id: 'tFix' } } },
       expect.any(Function),
     );
 

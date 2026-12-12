@@ -108,14 +108,9 @@ export async function closingCommand(
   return close === 'settle' ? settleCommand(choices, stopSessions) : forgetCommand(choices, stopSessions);
 }
 
-/** `move_card` next to or in trade with a card. */
+/** `move_card` next to a card. */
 export function dropCommand(drop: Drop): EnvironmentCommand {
-  switch (drop.kind) {
-    case 'place':
-      return { move_card: { move: { [drop.side]: { card: cardRef(drop.anchor) } } } };
-    case 'trade':
-      return { move_card: { move: { trade: { card: cardRef(drop.with) } } } };
-  }
+  return { move_card: { move: { [drop.side]: { card: cardRef(drop.anchor) } } } };
 }
 
 export function wakeCommand(wake: Wake): EnvironmentCommand {

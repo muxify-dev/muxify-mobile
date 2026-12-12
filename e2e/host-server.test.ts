@@ -153,17 +153,12 @@ describe('the Host Server link against a real muxify server', () => {
     expect(await write(newSessionCommand(root, 'live-free')))
       .toEqual({ ok: { changed: expect.objectContaining({ session_name: 'live-free' }) } });
 
-    // The card's menu orders and drops: each decodes, though the Host may refuse one where the card is.
+    // The card's menu orders and a drop: each decodes, though the Host may refuse one where the card is.
     for (const action of ['mark-read', 'mark-unread', 'move-up', 'move-down', 'unbench', 'bench'] as const) {
       decoded(await write(actionCommand(action, 'topic'), topic));
     }
     const live = '$0' as never;
-    for (const drop of [
-      { kind: 'place' as const, side: 'after' as const, anchor: { kind: 'live-session' as const, session: live } },
-      { kind: 'trade' as const, with: { kind: 'topic' as const, id: topic } },
-    ]) {
-      decoded(await write(dropCommand(drop), topic));
-    }
+    decoded(await write(dropCommand({ side: 'after', anchor: { kind: 'live-session', session: live } }), topic));
 
     // Settle with the Sessions the Host offers, then the wakes.
     const choices = (await server.request({ topic_choices: { action: 'settle', target: { topic: { id: topic } } } })) as { sessions: object[] };
