@@ -52,6 +52,20 @@ describe('the scroll watch', () => {
     expect(lines().some((line) => line.includes('jump'))).toBe(false);
   });
 
+  it('says a step under the finger bigger than the visible list as a jump, with keep-still', () => {
+    const { watch, lines } = setup();
+    watch.mounted(0);
+    watch.dragBegin(0);
+    watch.scrolled({ offset: 49, content: 9129, viewport: 381 });
+    watch.bottom(false, 84);
+
+    watch.scrolled({ offset: 1843, content: 9425, viewport: 381 });
+
+    expect(lines().at(-1)).toBe(
+      'chat k jump 49 → 1843 (+1794) · content 9425 (+296) · viewport 381 · under the finger · keep-still on · cause: no cause seen',
+    );
+  });
+
   it('keeps a fling after the finger left from being a jump', () => {
     const { watch, lines } = setup();
     watch.mounted(1000);
