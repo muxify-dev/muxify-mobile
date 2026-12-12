@@ -59,13 +59,7 @@ function anchorName(anchor: DropAnchor): string {
 
 function command(target: MoveTarget): string {
   if (target.kind === 'order') return target.action;
-  const { drop } = target;
-  switch (drop.kind) {
-    case 'place':
-      return `${drop.side} ${anchorName(drop.anchor)}`;
-    case 'trade':
-      return `trade with ${anchorName(drop.with)}`;
-  }
+  return `${target.drop.side} ${anchorName(target.drop.anchor)}`;
 }
 
 /** Each row's button and the command it sends, as the user of the Host Screen meets them. */
@@ -78,13 +72,13 @@ function offered(sections: HostScreenSection[], picked: string | BoardCard): Rec
 }
 
 describe('the targets for a Benched card', () => {
-  it('moves it above or below the cards of the Bench, Trades with the cards above the line, and Unbenches on the line', () => {
+  it('moves it above every card before it, across the line too, and Unbenches on the line', () => {
     expect(offered(BOARD, 'B2')).toEqual({
       B1: 'Move above: before topic B1',
-      P1: 'Trade: trade with topic P1',
-      P3: 'Trade: trade with topic P3',
-      docs: 'Trade: trade with session $9',
-      notes: 'Trade: trade with board session s1',
+      P1: 'Move above: before topic P1',
+      P3: 'Move above: before topic P3',
+      docs: 'Move above: before session $9',
+      notes: 'Move above: before board session s1',
       bench: 'Unbench: unbench',
     });
   });
@@ -95,13 +89,13 @@ describe('the targets for a Benched card', () => {
 });
 
 describe('the targets for a card above the Bench line', () => {
-  it('moves it next to the cards above the line, Trades across it, and Benches on the line', () => {
+  it('moves it below every card after it, across the line too, and Benches on the line', () => {
     expect(offered(BOARD, 'P1')).toEqual({
       P3: 'Move below: after topic P3',
       docs: 'Move below: after session $9',
       notes: 'Move below: after board session s1',
-      B1: 'Trade: trade with topic B1',
-      B2: 'Trade: trade with topic B2',
+      B1: 'Move below: after topic B1',
+      B2: 'Move below: after topic B2',
       bench: 'Bench: bench',
     });
   });
@@ -113,13 +107,13 @@ describe('the targets for a card above the Bench line', () => {
 });
 
 describe('the targets for a Board Session card', () => {
-  it('moves a live one among the cards above the line, Trades across it, and offers the Bench', () => {
+  it('moves a live one next to the cards on both sides of the line, and offers the Bench', () => {
     expect(offered(BOARD, { kind: 'live-session', session: '$9' as SessionId })).toEqual({
       P1: 'Move above: before topic P1',
       P3: 'Move above: before topic P3',
       notes: 'Move below: after board session s1',
-      B1: 'Trade: trade with topic B1',
-      B2: 'Trade: trade with topic B2',
+      B1: 'Move below: after topic B1',
+      B2: 'Move below: after topic B2',
       bench: 'Bench: bench',
     });
   });

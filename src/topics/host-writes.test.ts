@@ -130,16 +130,12 @@ describe('the orders of a Topic card', () => {
     [{ kind: 'action', action: 'pin' }, { pin: {} }],
     [{ kind: 'action', action: 'unpin' }, { unpin: {} }],
     [
-      { kind: 'drop', drop: { kind: 'place', side: 'before', anchor: { kind: 'topic', id: 't2' as TopicId } } },
+      { kind: 'drop', drop: { side: 'before', anchor: { kind: 'topic', id: 't2' as TopicId } } },
       { move_card: { move: { before: { card: { topic: { ref: { id: 't2' } } } } } } },
     ],
     [
-      { kind: 'drop', drop: { kind: 'place', side: 'after', anchor: { kind: 'live-session', session: LIVE } } },
+      { kind: 'drop', drop: { side: 'after', anchor: { kind: 'live-session', session: LIVE } } },
       { move_card: { move: { after: { card: { lock: { session: '$4' } } } } } },
-    ],
-    [
-      { kind: 'drop', drop: { kind: 'trade', with: { kind: 'live-session', session: LIVE } } },
-      { move_card: { move: { trade: { card: { lock: { session: '$4' } } } } } },
     ],
     [{ kind: 'wake', wake: 'reopen' }, { reopen: {} }],
     [{ kind: 'wake', wake: 'start-fresh' }, { start_fresh: {} }],
@@ -208,7 +204,7 @@ describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
     [
       'move_card',
       { kind: 'dormant-session', id: 's2' as BoardSessionId },
-      { kind: 'drop', drop: { kind: 'place', side: 'after', anchor: DORMANT } },
+      { kind: 'drop', drop: { side: 'after', anchor: DORMANT } },
     ],
   ])('sends %s on a Dormant one as the fixture has it, with its Request id', async (command, card, order) => {
     await sendCardOrder(HOST, card, order, () => {});
@@ -226,11 +222,11 @@ describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
     ['Bench on a live one', { kind: 'live-session', session: '$6' as SessionId }, { kind: 'action', action: 'bench' },
       { bench_topic: {} }, { session: '$6' }],
     ['Bench on a Dormant one', DORMANT, { kind: 'action', action: 'bench' }, { bench_topic: {} }, { board_session: 's1' }],
-    ['a Trade of a live one with a Dormant one', { kind: 'live-session', session: '$6' as SessionId },
-      { kind: 'drop', drop: { kind: 'trade', with: DORMANT } }, { move_card: { move: { trade: { card: { board_session: { id: 's1' } } } } } },
+    ['a move of a live one after a Dormant one', { kind: 'live-session', session: '$6' as SessionId },
+      { kind: 'drop', drop: { side: 'after', anchor: DORMANT } }, { move_card: { move: { after: { card: { board_session: { id: 's1' } } } } } },
       { session: '$6' }],
     ['a move of a Dormant one before a live one', DORMANT,
-      { kind: 'drop', drop: { kind: 'place', side: 'before', anchor: { kind: 'live-session', session: '$6' as SessionId } } },
+      { kind: 'drop', drop: { side: 'before', anchor: { kind: 'live-session', session: '$6' as SessionId } } },
       { move_card: { move: { before: { card: { lock: { session: '$6' } } } } } }, { board_session: 's1' }],
   ])('sends %s with the target of the card', async (_name, card, order, command, target) => {
     await sendCardOrder(HOST, card, order, () => {});

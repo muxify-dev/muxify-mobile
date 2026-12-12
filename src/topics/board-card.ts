@@ -26,7 +26,7 @@ export function cardTarget(card: BoardCard): WriteTarget {
   }
 }
 
-/** A card as a move or a Trade names it on the wire, MuxifyCore's `BoardCardRef`. */
+/** A card as a move names it on the wire, MuxifyCore's `BoardCardRef`. */
 export function cardRef(anchor: DropAnchor): object {
   switch (anchor.kind) {
     case 'topic':

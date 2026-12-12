@@ -33,7 +33,7 @@ export function orderLabel(order: CardOrder): string {
     case 'action':
       return TOPIC_ACTION_LABEL[order.action];
     case 'drop':
-      return DROP_LABEL[order.drop.kind];
+      return DROP_LABEL;
     case 'wake':
       return WAKE_LABEL[order.wake];
     case 'bench-line':

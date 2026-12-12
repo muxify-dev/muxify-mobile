@@ -34,7 +34,7 @@ const TOPIC_CARD: BoardCard = { kind: 'topic', id: TOPIC };
 const LIVE: BoardCard = { kind: 'live-session', session: '$4' as SessionId };
 const DORMANT: BoardCard = { kind: 'dormant-session', id: 's1' as BoardSessionId };
 const MOVE_UP: CardOrder = { kind: 'action', action: 'move-up' };
-const TRADE: CardOrder = { kind: 'drop', drop: { kind: 'trade', with: { kind: 'topic', id: 'other' as TopicId } } };
+const DROP: CardOrder = { kind: 'drop', drop: { side: 'after', anchor: { kind: 'topic', id: 'other' as TopicId } } };
 const REOPEN: CardOrder = { kind: 'wake', wake: 'reopen' };
 
 let renderer: ReactTestRenderer;
@@ -116,7 +116,7 @@ describe('a write from a card', () => {
     await act(async () => { first = card.order(TOPIC_CARD, MOVE_UP); });
     await act(async () => { answers[0]!({ kind: 'failed', error: 'The Host is busy.' }); await first; });
     let second!: Promise<void>;
-    await act(async () => { second = card.order(TOPIC_CARD, TRADE); });
+    await act(async () => { second = card.order(TOPIC_CARD, DROP); });
     await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
     expect(send).toHaveBeenCalledTimes(2);
     expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'Another write to it is still running.', 'Try again']);
@@ -127,9 +127,9 @@ describe('a write from a card', () => {
     const { send, finish } = held();
     await mount({ order: send });
     let first!: Promise<void>;
-    await act(async () => { first = card.order(TOPIC_CARD, TRADE); });
+    await act(async () => { first = card.order(TOPIC_CARD, DROP); });
     expect(card.writing(TOPIC)).toBe(true);
-    await act(async () => { await card.order(TOPIC_CARD, TRADE); });
+    await act(async () => { await card.order(TOPIC_CARD, DROP); });
     expect(send).toHaveBeenCalledTimes(1);
     await act(async () => { finish({ kind: 'changed' }); await first; });
     expect(card.writing(TOPIC)).toBe(false);

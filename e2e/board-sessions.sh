@@ -10,7 +10,7 @@
 # smoke check of the whole path to the Mac, and checks that the Host Screen
 # shows the Mac's order after it.
 #
-# The other Board writes (move, trade, pin, unpin, bench, settle, forget and
+# The other Board writes (move, pin, unpin, bench, settle, forget and
 # wake, on a Topic card or a Board Session card, live or Dormant) are proven
 # against the fake and a real Host Server by the contract of
 # src/test-support/host-server-contract.ts. The menus are proven by Jest
