@@ -13,6 +13,17 @@ import type { ScrollLog } from './scroll-log';
  */
 export const JUMP_THRESHOLD = 40;
 
+/**
+ * The smallest step between two scroll events, with a finger on the list, that
+ * counts as a jump, when the visible list is shorter than this.
+ *
+ * A finger moves the list only by its own travel, and between two events,
+ * 32 ms apart, it travels far less than the visible list. A bigger step under
+ * the finger was made by layout or by code: on a phone, one list moved 1800
+ * points while the finger moved 50.
+ */
+export const DRAG_JUMP_MIN = 400;
+
 /** A programmatic request this near before a jump is named as its cause. */
 export const CAUSE_WINDOW_MS = 1000;
 /** Scroll events while a finger or a fling moves the list make at most one line in this time. */
@@ -154,8 +165,10 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock):
       contentAtLastScroll = position.content;
       if (!sink.on()) return;
 
-      if (motion === 'still') {
-        if (Math.abs(step) <= JUMP_THRESHOLD) return;
+      const jump = motion === 'still'
+        ? Math.abs(step) > JUMP_THRESHOLD
+        : motion === 'drag' && Math.abs(step) > Math.max(position.viewport, DRAG_JUMP_MIN);
+      if (jump) {
         const contentChange = position.content - contentBefore;
         // Off the bottom, keep-still moves the offset by what the content grew: the user sees nothing move.
         const cause = request !== null && clock.now() - request.at <= CAUSE_WINDOW_MS
@@ -163,13 +176,17 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock):
           : atBottom === false && Math.abs(step - contentChange) <= KEEP_STILL_TOLERANCE
             ? `keep-still (content ${signed(Math.round(contentChange))})`
             : 'no cause seen';
+        // Keep-still on, but not what explains the step, is the clue for a step under the finger.
+        const keepStill = atBottom === false && !cause.startsWith('keep-still') ? ' · keep-still on' : '';
         say(
           `jump ${Math.round(before)} → ${Math.round(offset)} (${signed(Math.round(step))}) · ` +
-          `content ${Math.round(position.content)} (${signed(Math.round(position.content - contentBefore))}) · ` +
-          `viewport ${Math.round(position.viewport)} · no drag · cause: ${cause}`,
+          `content ${Math.round(position.content)} (${signed(Math.round(contentChange))}) · ` +
+          `viewport ${Math.round(position.viewport)} · ${motion === 'still' ? 'no drag' : 'under the finger'}${keepStill} · ` +
+          `cause: ${cause}`,
         );
         return;
       }
+      if (motion === 'still') return;
       if (clock.now() - lastSampleAt >= SAMPLE_EVERY_MS) {
         lastSampleAt = clock.now();
         say(`${motion} at ${Math.round(offset)}`);
