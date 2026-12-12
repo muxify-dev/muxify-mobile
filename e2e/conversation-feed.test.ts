@@ -237,7 +237,7 @@ beforeAll(async () => {
   copyFileSync(join(FIXTURES, FIRST.file), transcript);
   copyFileSync(join(FIXTURES, SECOND.file), secondTranscript);
   writeBigTranscript(bigTranscript, BIG_ID);
-  await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\n' > ${shellQuote(env.MUXIFY_CONFIG)}`);
+  await runInShell(`: > ${shellQuote(env.MUXIFY_CONFIG)}`);
   await tmux('-f /dev/null new-session -d -s 0');
   const socket = (await tmux("display -p '#{socket_path}'")).stdout.trim();
   if (!socket.startsWith(`${root}/`)) throw new Error(`the tmux server is outside the run folder: ${socket}`);

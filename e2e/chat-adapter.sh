@@ -32,7 +32,7 @@ REQUESTS="$MUXIFY_E2E_ROOT/adapter-requests.log"
 STATE="$MUXIFY_E2E_ROOT/adapter-state"
 OUT="$MUXIFY_E2E_ROOT/pane.out"
 CONFIG="$MUXIFY_E2E_ROOT/config.yaml"
-TAGS=$(cat "$CONFIG")
+BASE_CONFIG=$(cat "$CONFIG")
 
 fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; exit 1; }
 
@@ -69,7 +69,7 @@ adapter_config() {
   printf '#!/bin/sh\nexec python3 -I %q --state %q --log %q $(cat %q) "$@"\n' \
     "$HERE/lib/fake_adapter.py" "$STATE" "$REQUESTS" "$MODE" >"$MUXIFY_E2E_ROOT/adapter.sh"
   : >"$MODE"
-  printf '%s\n' "${TAGS%$'\n'}" >"$CONFIG"
+  printf '%s\n' "${BASE_CONFIG%$'\n'}" >"$CONFIG"
 }
 said() {
   python3 - "$REQUESTS" "$1" <<'PY'

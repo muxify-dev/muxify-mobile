@@ -290,7 +290,7 @@ PY
 
 echo "== Setup"
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
-printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$MUXIFY_CONFIG"
+: >"$MUXIFY_CONFIG"
 # Pinned: TopA, bspin. Above the Bench line: bsplace, bsguest, bsextra. Bench: TopB.
 new_topic TopA
 muxify topic pin --topic TopA --json >/dev/null || exit 1

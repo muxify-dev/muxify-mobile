@@ -48,7 +48,7 @@ muxify go-to --help >/dev/null 2>&1 \
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
 PROJECTS="$(cd "$MUXIFY_E2E_ROOT" && pwd -P)/projects"
 mkdir -p "$PROJECTS/alpha" "$PROJECTS/gamma"
-printf 'topics:\n  tags:\n    personal: {}\n    work: {}\nsessions:\n  paths:\n    - path: %s/*\n' "$PROJECTS" >"$MUXIFY_CONFIG"
+printf 'sessions:\n  paths:\n    - path: %s/*\n' "$PROJECTS" >"$MUXIFY_CONFIG"
 muxify session-paths refresh >/dev/null || exit 1
 id=$(muxify topic new One --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
 muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || exit 1

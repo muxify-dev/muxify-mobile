@@ -106,7 +106,7 @@ muxify topic mark-read --help 2>&1 | grep -q -- --topic-only \
   || { echo "this muxify has no topic mark-read --topic-only: put a newer one first on the PATH"; exit 1; }
 
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
-printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$MUXIFY_CONFIG"
+: >"$MUXIFY_CONFIG"
 
 new_topic() {
   local id
