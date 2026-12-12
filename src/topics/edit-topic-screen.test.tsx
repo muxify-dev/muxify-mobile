@@ -16,7 +16,7 @@ jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic',
-    topic: require('./topic-edit').fieldsParam({ title: 'Fix login', note: null, tags: [] }) }),
+    topic: require('./topic-edit').fieldsParam({ title: 'Fix login', note: null }) }),
 }));
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
@@ -108,29 +108,10 @@ it('sends each changed field as its own write, and reads nothing after the Save'
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-it('shows the form at once, and saves the title while the Tags are on their way', async () => {
-  mockServer.server.subscribe = () => Object.assign(new Promise<unknown>(() => {}), { cancel: () => {} });
-  jest.useFakeTimers();
+it('sends no Tag write: a Mobile edit leaves the Tags the Host holds as they are', async () => {
   await mount();
-  await act(async () => { jest.advanceTimersByTime(500); });
-  expect(fields()).toHaveLength(2);
-  expect(texts()).toContain('Reading Tags…');
-
   fields()[0].props.text.value = 'Fix the login';
+  fields()[1].props.text.value = 'Bisect';
   await act(async () => { save().props.onPress(); });
-  expect(mockServer.writes().map((write) => write.command)).toEqual([{ rename: { title: 'Fix the login' } }]);
-});
-
-it('says why the Tags could not be read, and reads them again on Try again', async () => {
-  delete mockServer.pushes.snapshot;
-  jest.useFakeTimers();
-  await mount();
-  expect(texts()).toContain('no push of snapshot in this test');
-  expect(fields()).toHaveLength(2);
-
-  mockServer.pushes.snapshot = snapshotPush();
-  await act(async () => { button('Try again').props.onPress(); });
-  await act(async () => { jest.advanceTimersByTime(500); });
-  expect(texts()).not.toContain('no push of snapshot in this test');
-  expect(texts()).not.toContain('Reading Tags…');
+  expect(mockServer.writes().map((write) => write.command)).toEqual([{ rename: { title: 'Fix the login' } }, { note: { text: 'Bisect' } }]);
 });

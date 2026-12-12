@@ -11,7 +11,6 @@
 import { parsePushedTabs, type BrowserTabs } from '@/browser/tabs';
 
 import { array, number, object, string } from './json-shape';
-import { parseTagColor, type TagColor } from './tag-color';
 
 export type SessionId = string & { readonly __brand: 'SessionId' };
 export type TopicId = string & { readonly __brand: 'TopicId' };
@@ -27,7 +26,6 @@ export interface TopicSummary {
   id: TopicId;
   label: string;
   note: string | null;
-  tags: string[];
   state: TopicState;
 }
 
@@ -59,12 +57,6 @@ export class HostCliTooOld extends Error {
   constructor() {
     super('The Host CLI answers with the flat Topics list.');
   }
-}
-
-/** A Tag the Host's Config defines. A colour this phone cannot read is null. */
-export interface Tag {
-  name: string;
-  color: { light: TagColor | null; dark: TagColor | null };
 }
 
 /**
@@ -115,8 +107,6 @@ export interface Sidebar {
 export interface EnvironmentSnapshot {
   /** Null from a Host CLI that does not say, which shows both views. */
   sidebar: Sidebar | null;
-  /** In Config order. */
-  tags: Tag[];
   sessions: SnapshotSession[];
   pinned: Card[];
   unpinned: Unpinned;
@@ -169,7 +159,7 @@ export function hasTopic(snapshot: EnvironmentSnapshot, id: TopicId): boolean {
  * for the one answer that is not wrong but old. Three things never
  * throw, because a newer desktop Muxify may send them: a card `kind` this
  * phone does not know becomes an `unknown` card, a `mark` it does not know
- * becomes no mark, and a Tag colour it cannot read becomes no colour. A Topic
+ * becomes no mark. A Topic
  * `state` it does not know becomes `live`: that draws the card undimmed and
  * says nothing about Sessions, where `dormant` would claim "No live Sessions" about a Topic the phone cannot describe.
  */
@@ -178,7 +168,6 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
   const unpinned = object(root.unpinned, 'unpinned');
   return {
     sidebar: parseSidebar(root.sidebar),
-    tags: parseTags(root.tags),
     sessions: array(root.sessions, 'sessions').map((session, index) => {
       const at = `sessions[${index}]`;
       const entry = object(session, at);
@@ -290,9 +279,6 @@ function parseCard(value: unknown, at: string): Card {
           id: topicId(topic.id, `${at}.topic.id`),
           label: string(topic.label, `${at}.topic.label`),
           note: topic.note === null ? null : string(topic.note, `${at}.topic.note`),
-          tags: array(topic.tags, `${at}.topic.tags`).map((tag, i) =>
-            string(tag, `${at}.topic.tags[${i}]`),
-          ),
           state: parseTopicState(topic.state),
         },
       };
@@ -328,22 +314,6 @@ const MARKS: readonly string[] = ['blocked', 'failed', 'unread', 'done', 'workin
 
 export function parseMark(value: unknown): Mark | null {
   return typeof value === 'string' && MARKS.includes(value) ? (value as Mark) : null;
-}
-
-/** The `tags` of `environment show --json`, in the order they came in. */
-export function parseTags(value: unknown): Tag[] {
-  return array(value, 'tags').map((tag, index) => {
-    const at = `tags[${index}]`;
-    const entry = object(tag, at);
-    const color = object(entry.color, `${at}.color`);
-    return {
-      name: string(entry.name, `${at}.name`),
-      color: {
-        light: parseTagColor(string(color.light, `${at}.color.light`)),
-        dark: parseTagColor(string(color.dark, `${at}.color.dark`)),
-      },
-    };
-  });
 }
 
 export function parseTopicState(value: unknown): TopicState {

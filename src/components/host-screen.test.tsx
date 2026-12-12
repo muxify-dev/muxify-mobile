@@ -74,7 +74,7 @@ jest.mock('@expo/ui/swift-ui', () => {
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
-jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null, TagMarks: () => null }));
+jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
 jest.mock('@/hooks/use-row-budget', () => ({
   ...jest.requireActual('@/hooks/use-row-budget'),
@@ -108,10 +108,9 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: m
 const sid = (id: string) => id as SessionId;
 const tid = (id: string) => id as TopicId;
 const topicCard = (id: string, label: string) =>
-  ({ kind: 'topic' as const, mark: null, sessions: [], topic: { id: tid(id), label, note: null, tags: [], state: 'live' as const } });
+  ({ kind: 'topic' as const, mark: null, sessions: [], topic: { id: tid(id), label, note: null, state: 'live' as const } });
 const snapshot = (): EnvironmentSnapshot => ({
   sidebar: null,
-  tags: [],
   sessions: [
     { id: sid('$1'), name: 'api', activity: 0, mark: null, topic: null, windows: null },
     { id: sid('$2'), name: 'api/fix-login', activity: 0, mark: null, topic: tid('t1'), windows: null },
@@ -325,7 +324,7 @@ describe('the bar at the bottom', () => {
 describe('Go to on a Host that ranks the list', () => {
   const frames = protocolFrames('6-go-to');
   const rankedAnswer = frames[3]!.end.ok;
-  const taggedAnswer = frames[5]!.end.ok;
+  const withTagRows = frames[5]!.end.ok;
 
   async function ranked(answer = rankedAnswer) {
     mockServer.on.go_to = () => answer;
@@ -362,10 +361,10 @@ describe('Go to on a Host that ranks the list', () => {
     jest.useFakeTimers();
     try {
       await ranked();
-      mockServer.on.go_to = () => taggedAnswer;
+      mockServer.on.go_to = () => withTagRows;
       await type('#back');
       await act(async () => { jest.runAllTimers(); });
-      expect(labels()).toContain('Tag #backend');
+      expect(labels()).toEqual(['Topic Ship music']);
       mockServer.on.go_to = () => rankedAnswer;
       await type('');
       expect(labels()).toContain('Folder /code/music');
@@ -407,16 +406,9 @@ describe('Go to on a Host that ranks the list', () => {
     expect(mockReopen).toHaveBeenCalledWith('closed');
   });
 
-  it('lists a Tag by name with an empty field and does not keep a Tag filter on cancel', async () => {
-    await ranked(taggedAnswer);
-    mockServer.on.go_to = () => frames[7]!.end.ok;
-    await act(async () => { row('Tag #backend').props.onPress(); });
-    expect(mockServer.requests.at(-1)).toEqual({ go_to: { query: '', tag: 'backend' } });
+  it('shows no row for a Tag that the Host still lists, and asks with no Tag', async () => {
+    await ranked(withTagRows);
     expect(labels()).toEqual(['Topic Ship music']);
-    const asked = mockServer.requests.length;
-    await act(async () => { searchBar(renderer)!.props.onCancelButtonPress(); });
-    expect(mockServer.requests).toHaveLength(asked);
-    await act(async () => { searchBar(renderer)!.props.onFocus(); });
     expect(mockServer.requests.at(-1)).toEqual({ go_to: { query: '' } });
   });
 
@@ -448,14 +440,14 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       expect(mockServer.cancelled).toEqual([{ go_to: { query: 'm' } }]);
 
-      await act(async () => { waiting.m!.answer(taggedAnswer); });
+      await act(async () => { waiting.m!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(before);
       expect(texts()).toContain('Reading Go to…');
 
-      await act(async () => { waiting.mu!.answer(taggedAnswer); });
+      await act(async () => { waiting.mu!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
-      expect(labels()).toContain('Tag #backend');
+      expect(labels()).toEqual(['Topic Ship music']);
       expect(texts()).not.toContain('Reading Go to…');
     });
 
@@ -469,10 +461,10 @@ describe('Go to on a Host that ranks the list', () => {
       expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'The Config is broken.']));
       expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
 
-      await act(async () => { waiting.x!.answer(taggedAnswer); });
+      await act(async () => { waiting.x!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(texts()).not.toContain('The Config is broken.');
-      expect(labels()).toContain('Tag #backend');
+      expect(labels()).toEqual(['Topic Ship music']);
     });
 
     it('waits on Return for the answer to the text typed, then opens its first row', async () => {

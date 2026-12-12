@@ -116,7 +116,7 @@ export default function GoToScreen() {
                 ]}
               />
             </Section>
-            <GoToRows go={go} palette={palette} appearance={appearance} />
+            <GoToRows go={go} palette={palette} />
           </NoticeForm>
         </Host>
       </NoticeLayer>

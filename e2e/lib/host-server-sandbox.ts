@@ -49,7 +49,7 @@ export interface HostServerSandbox {
   /** A link to a new `muxify server`; `say` hears its Log lines. */
   startServer(say?: (line: string) => void): HostServer;
   /**
-   * Writes the Config, with the Tag `work` and the folders in `projects` as
+   * Writes the Config, with the folders in `projects` as
    * the Session Paths, and starts the tmux server with Session `0`. It fails
    * when there is no Host CLI to run.
    */
@@ -157,7 +157,7 @@ export function hostServerSandbox(name: string): HostServerSandbox {
     start: async () => {
       checkHostCli(dirname(MUXIFY));
       mkdirSync(projects);
-      await runInShell(`printf 'topics:\\n  tags:\\n    work: {}\\nsessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);
+      await runInShell(`printf 'sessions:\\n  paths:\\n    - path: %s/*\\n' ${shellQuote(projects)} > ${shellQuote(env.MUXIFY_CONFIG)}`);
       await startTmux();
     },
     stop: async () => {

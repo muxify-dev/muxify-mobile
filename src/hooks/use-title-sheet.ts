@@ -106,8 +106,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionsOn = chooserLists.includes('sessions');
   const { topics: hostTopics, listing, read: readHost, problem } = useHostReading(hostId ?? '');
   const pickerTopics = useMemo(
-    () => (topicsOn ? topicSections(hostTopics, appearance) : { sections: [], notices: [] }),
-    [topicsOn, hostTopics, appearance],
+    () => (topicsOn ? topicSections(hostTopics) : { sections: [], notices: [] }),
+    [topicsOn, hostTopics],
   );
   const refusal = pickerTopics.notices.find((notice) => notice.kind === 'refused');
   const refusalEvent = useFailureEvent(refusal?.kind === 'refused' ? refusal.message : null);

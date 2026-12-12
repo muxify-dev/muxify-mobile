@@ -28,8 +28,6 @@ import { useRowBudget } from './use-row-budget';
 
 /** What the hook needs of the field that takes the text: the Host Screen's bar field, or the Go to sheet's. */
 export interface GoToField {
-  /** Empties the text, as a Tag pick does before it lists the Tag. */
-  clear: () => void;
   /** Ends the field's own search, as a pick does before the screen goes on. */
   end: () => void;
 }
@@ -67,10 +65,9 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   const [highlighted, setHighlighted] = useState(0);
   // Frozen: "2 hr ago" must not change under the user's thumb.
   const [listedAt] = useState(() => new Date(systemClock.now()));
-  const [tag, setTag] = useState<string | null>(null);
   const ranked = hostRanksGoTo && mode !== 'paths';
   const folders = useGoToPaths(hostId, hasGoTo);
-  const hostList = useHostGoTo(hostId, hasGoTo && hostRanksGoTo, attachedSession, tag);
+  const hostList = useHostGoTo(hostId, hasGoTo && hostRanksGoTo, attachedSession);
   const readFor = (wanted: GoToMode) => (hostRanksGoTo && wanted !== 'paths' ? hostList : folders);
   const read = ranked ? hostList : folders;
   const { ask } = read;
@@ -82,7 +79,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   // Session at a folder must not open Go to a second time.
   const openMode = useRef<GoToMode | null>(null);
   // The `ask` that answers what is on screen. A new question while Go to is
-  // open (the Session, the Tag) asks again from the render that changes it.
+  // open (the Session) asks again from the render that changes it.
   const askedWith = useRef(ask);
   useEffect(() => {
     if (openMode.current === null || askedWith.current === ask) return;
@@ -104,7 +101,6 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     forgetFolders();
     forgetHostList();
     setMode(null);
-    setTag(null);
     setQuery('');
     typed.current = '';
     setHighlighted(0);
@@ -162,14 +158,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
       else if ('session_path' in t) openPath(folderOpening(t.session_path.directory, t.session_path.name, sessionNames, another));
       else if ('settled' in t) hostEntry.reopenSettled(t.settled.id);
       else if ('board_session' in t) hostEntry.wakeSession(t.board_session.id, 'reopen');
-      else if ('topic' in t) hostEntry.openTopic({ ...t.topic, label: row.title.text, tags: row.tags.map((each) => each.text.replace(/^#/, '')), note: null, sessions: [], agentPanes: [] });
-      else {
-        setTag(t.tag.name);
-        setQuery('');
-        typed.current = '';
-        setHighlighted(0);
-        field.clear();
-      }
+      else hostEntry.openTopic({ ...t.topic, label: row.title.text, note: null, sessions: [], agentPanes: [] });
       return;
     }
     if (row.kind === 'session') hostEntry.openSession(row.name);
@@ -210,12 +199,11 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
 
   return {
     /** Null while Go to is closed. */
-    mode, hasGoTo, ranked, tag, hostEntry, keys,
+    mode, hasGoTo, ranked, hostEntry, keys,
     open, close, reset, change, submit,
     // What `GoToRows` draws.
     rows: { ranked: rankedSections, rankedCount: rankedRows.length, local: localRows, total: rows.length, onShow },
     read, waits, budget, listedAt, locked, pick, pickRow, openFolder,
-    tags: lastSnapshot(topics)?.tags ?? [],
     sessionsOnly,
   };
 }

@@ -208,7 +208,6 @@ export function TitleSheet({
                             {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 })]}>
                               <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
                               {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
-                              {topic.tags.length ? <Text modifiers={[foregroundColor(palette.secondary)]}>{topic.tags.map((tag) => `#${tag}`).join('  ')}</Text> : null}
                             </VStack> : null}
                             {rows.map((row) =>
                               row.kind === 'window' ? (

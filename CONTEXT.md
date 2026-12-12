@@ -230,10 +230,9 @@ come. It stays while another screen covers the Host Screen, so a Back or a
 back swipe to it shows the field from its first frame too. A Go to opened before then says it reads, and reads when the Host is
 ready. A Host Server with `go-to` ranks the Topics
 and Sessions Sources of the Mac's Go to… palette. The phone sends the query,
-the current Session on that Host and any selected Tag. It shows the sections,
+the current Session on that Host. It shows the sections,
 rows and matches in the Host's order. A Topic opens its card. A Settled Topic
-or Dormant Board Session reopens. A Tag lists the Topics that have it. A
-folder typed with a leading `~` or `/` appears after the Host's rows.
+or Dormant Board Session reopens. A folder typed with a leading `~` or `/` appears after the Host's rows.
 
 On a Host Server without `go-to`, the phone lists its running Sessions first
 and then the Host's ranked Session Paths and Worktrees. The phone matches the
@@ -335,7 +334,7 @@ _Avoid_: request (a Request is the Host CLI command of a Host Write, with its id
 **Host Read**:
 One question the user asks of a Host, from the tap or keystroke until its
 answer, its failure or a newer question: the Go to list, the hold of the Host
-Screen, and the reads of Tags, folders and Topics that a sheet makes before
+Screen, and the reads of folders and Topics that a sheet makes before
 the user can act. A screen owns each Host Read separately, and each one is pending in the render
 of the tap. A Wait shows after 0.5 s, and a failure shows the reason with Try
 again in a Blocker. The last answer stays on screen, and the user can tap its rows,
@@ -419,12 +418,6 @@ on the Mac, or in Edit Topic on the phone, which a Topic card's long-press menu
 opens. A Topic card shows all of it on its own line.
 _Avoid_: next step, comment, description, memo
 
-**Tag**:
-An optional short name on a Topic, such as `backend`, that is one of the Tags
-that the Host's Config defines. A Topic can have several Tags. A Tag can have a
-colour, with one value for light and one for dark.
-_Avoid_: label, category, folder, group
-
 **Dormant**:
 An open Topic that has no live Session but remembers Sessions, or a Board
 Session with no live Session, for example after a tmux restart. The Host
@@ -499,16 +492,9 @@ Topic row shows the count and opens to list the Sessions. An empty group is
 not shown.
 _Avoid_: ungrouped Sessions, other Topics, Bench
 
-**Tag Mark**:
-A small square in the colour of one Tag, at the end of a Topic card. The colour
-is the Tag's light or dark value for the app's appearance. A Tag the Config no
-longer defines, or a colour the phone cannot read, shows as a dashed square.
-_Avoid_: tag chip, tag dot
-
 **New Topic**:
 The sheet that the **＋** menu of the Host Screen opens, as New Topic on the Mac
-does. It has two steps. The first has a title and one button for each Tag of
-the Host's Config, in Config order and in the Tag colour. Return, or Create,
+does. It has two steps. The first has a title. Return, or Create,
 makes an Empty Topic on the Host. An empty title makes nothing, and the sheet
 says "Give the Topic a title." The second step is in the same sheet: a search
 field and the Session Paths, Worktrees and typed folder of the Go to list,
@@ -518,11 +504,9 @@ closes the sheet and leaves the Empty Topic on the Host. The list has no
 running Session: Move to Topic… on a Session moves one into a Topic.
 
 An error from the Host shows in the sheet, and the sheet stays open (see Host
-Write). A Retry of the same title and Tags, or of the same folder, is the same
+Write). A Retry of the same title, or of the same folder, is the same
 Request. If the Attach fails after the Host made the Session, Retry Attach
-sends no second write. New Topic reads Config Tags when it opens. A failed
-read offers Try again and keeps the entered title. Create does not wait for
-the read: before it answers, no Tag can be chosen.
+sends no second write.
 
 On a Host CLI that is too old for Go to, New Topic is the sheet from before:
 Save makes the Empty Topic and opens Add a Session for it, which confirms that
@@ -531,13 +515,11 @@ _Avoid_: Create Topic, Add Topic
 
 **Edit Topic**:
 The sheet that Options > Topic > Edit Topic opens, and so does Edit Topic… in the
-long-press menu of a Topic card on the Host Screen. It changes the title, the Topic
-Note and the Tags. Save sends only the fields that differ from what the Host
+long-press menu of a Topic card on the Host Screen. It changes the title and the Topic
+Note. Save sends only the fields that differ from what the Host
 last had, so a phone edit does not undo a different edit made on the Mac. A
 field the Host refuses shows its error under it, the sheet stays open, and the
-next Save sends only what still differs. Each field is one Request. A Tag that the Config no longer
-defines shows dashed and can only be removed. The sheet reads the Config Tags
-even when the Topics list is off. A failed read offers Retry before editing.
+next Save sends only what still differs. Each field is one Request.
 The Attach refreshes the Topic after Save and when the sheet closes.
 _Avoid_: Topic settings, Topic properties
 
@@ -599,7 +581,7 @@ groups, with a divider between them and no empty section: wake (Reopen and Start
 Fresh, on a Dormant card), Mark, edit, place on the Board, and the items that
 end something, last. A Topic card's edit section has Edit Topic… and Add a
 Session…, on every Topic card, live, Empty or Dormant. Edit Topic… opens the Edit
-Topic sheet with the title, the Topic Note and the Tags, and Add a Session… opens
+Topic sheet with the title and the Topic Note, and Add a Session… opens
 the Add a Session sheet, which a tap on an Empty card opens too. Clearing a Note
 is Edit Topic with an empty Note field: the menu has no item of its own. The
 Mark item is Mark as Read on a card that shows unread, done or failed, and Mark
@@ -1011,7 +993,7 @@ A single enabled list has no tab control. Configure chooser, in the Options
 of the Terminal and of the Host Screen, opens these settings. A Session pick uses the Attach's Topic membership rules.
 
 Windows shows the current Session's Windows. With a Topic, it shows the full
-title, Topic Note and Tags, then each live Session's Windows and Agent marks. On a Host that declared `topic-windows`, the Windows are one list of Topic Windows, each with its Folder label.
+title and Topic Note, then each live Session's Windows and Agent marks. On a Host that declared `topic-windows`, the Windows are one list of Topic Windows, each with its Folder label.
 The current Session uses its live Topology. While the Terminal Screen or the
 Web View shows the Topic, its Host Server pushes the Topic's detail, and the
 chooser draws each push. A Topic that is gone, or a failed push, keeps the

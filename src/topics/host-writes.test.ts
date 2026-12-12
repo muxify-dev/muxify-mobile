@@ -49,24 +49,18 @@ function sent() {
 }
 
 describe('the writes of the sheets', () => {
-  it('New Topic sends `create`, with the Tags only when there are some, and answers the new Topic', async () => {
+  it('New Topic sends `create` with the title alone, and answers the new Topic', async () => {
     mockServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
     const request = newRequestId();
 
-    await expect(createTopic(HOST, 'Fix login', ['work'], request)).resolves.toEqual({ kind: 'created', topic: 'made' });
-    expect(mockServer.writes()).toEqual([{ version: 2, command: { create: { title: 'Fix login', tags: ['work'] } }, request }]);
-
-    mockServer = fakeHostServer();
-    mockServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
-    await createTopic(HOST, 'Fix login', [], newRequestId());
-    expect(sent().command).toEqual({ create: { title: 'Fix login' } });
+    await expect(createTopic(HOST, 'Fix login', request)).resolves.toEqual({ kind: 'created', topic: 'made' });
+    expect(mockServer.writes()).toEqual([{ version: 2, command: { create: { title: 'Fix login' } }, request }]);
   });
 
   it.each([
     [{ field: 'title' as const, title: 'Fix the login' }, { rename: { title: 'Fix the login' } }],
     [{ field: 'note' as const, note: 'Bisect it' }, { note: { text: 'Bisect it' } }],
     [{ field: 'note' as const, note: null }, { note: {} }],
-    [{ field: 'tags' as const, tags: ['work', 'personal'] }, { tags: { change: { set: { tags: ['work', 'personal'] } } } }],
   ])('Edit Topic sends %j as %j, on the Topic', async (change, command) => {
     await expect(changeTopic(HOST, TOPIC, change, newRequestId())).resolves.toEqual({ kind: 'changed' });
     expect(sent()).toEqual({ command, target: { topic: { id: 't1' } } });

@@ -20,12 +20,10 @@ wait "label=\"Topic\" role=button" 8000
 press "label=\"Topic\" role=button"
 wait "label=\"Edit Topic…\" role=button" 8000
 press "label=\"Edit Topic…\" role=button"
-wait "label=\"Tag #e2eold\"" 15000
+wait "label=\"Topic title\" editable=true" 15000
 # The keyboard from a fill lifts the sheet to full height. A press before the
 # lift ends reads its target at the old place, where a keyboard key now is:
-# the Note's tap typed "y" into the title, and a chip's press types a letter
-# into the Note. After the lift, a snapshot can still hold only the
-# keyboard's window: the press waits until it has the chip.
+# the Note's tap typed "y" into the title.
 #
 # A fill clears a field that has text with a Command-A, a hardware key. iOS then
 # hides the software keyboard, and the next typed letter brings it back. Keys
@@ -41,9 +39,6 @@ fill "label=\"Topic Note\" editable=true" "-"
 wait stable 500 8000
 type "x e2e second note"
 wait stable 500 8000
-wait "role=button label=\"Tag #e2eold\"" 8000
-press "role=button label=\"Tag #e2eold\""
-press "role=button label=\"Tag #personal\""
 press "label=\"Save\""
 wait "id=\"pane-command\"" 15000
 # The Header takes a press once the sheet has gone down.
@@ -51,7 +46,6 @@ wait stable 500 10000
 press "id=\"header-title\""
 wait "label=\"Close Choose\"" 8000
 wait "label=\"Note -x e2e second note\"" 15000
-is "visible" "text=\"#personal  #work\""
 press "label=\"Close Choose\""
 
 close

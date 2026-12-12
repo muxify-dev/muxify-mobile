@@ -3,7 +3,7 @@ import { benchLineCommand, benchLineOffers, type BenchLineOffer } from './bench-
 import type { BoardSessionId, Card, SessionId, TopicId } from './environment';
 
 const topic = (id: string): Card => ({
-  kind: 'topic', mark: null, sessions: [], topic: { id: id as TopicId, label: id, note: null, tags: [], state: 'live' },
+  kind: 'topic', mark: null, sessions: [], topic: { id: id as TopicId, label: id, note: null, state: 'live' },
 });
 const live = (session: string): Card => ({ kind: 'session', mark: null, sessions: [session as SessionId] });
 const dormant = (id: string): Card => ({ kind: 'dormant_session', id: id as BoardSessionId, name: id });

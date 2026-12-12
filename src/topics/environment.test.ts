@@ -10,14 +10,10 @@ function topicLabels(cards: Card[]): string[] {
 }
 
 describe('parsing what `environment show --json` said on the Mac', () => {
-  it('keeps the bench_line form: the cards above the line, the cards below it, the Tags', () => {
+  it('keeps the bench_line form: the cards above the line, the cards below it', () => {
     const snapshot = parseEnvironment(benchLine);
 
-    expect(snapshot.tags.map((tag) => tag.name)).toEqual(['personal', 'work']);
-    expect(snapshot.tags[0]?.color).toEqual({
-      light: { kind: 'rgb', hex: '#5e8c6a' },
-      dark: { kind: 'rgb', hex: '#7fa88a' },
-    });
+    expect(snapshot).not.toHaveProperty('tags');
     expect(snapshot.sessions).toHaveLength(20);
     expect(snapshot.no_topic).toHaveLength(9);
     expect(topicLabels(snapshot.pinned)).toEqual(['Chief of Staff']);
@@ -42,7 +38,7 @@ describe('parsing what `environment show --json` said on the Mac', () => {
     expect(() => parseEnvironment(list)).toThrow(HostCliTooOld);
   });
 
-  it('reads a Topic card with its Note, Tags, Sessions and mark', () => {
+  it('reads a Topic card with its Note, Sessions and mark', () => {
     const snapshot = parseEnvironment(benchLine);
 
     expect(snapshot.unpinned.above[0]).toEqual({
@@ -53,7 +49,6 @@ describe('parsing what `environment show --json` said on the Mac', () => {
         id: '498a023e-ff45-4724-b23a-1525fbc40408',
         label: 'Muxify Mobile: How do we make it work with topics also?',
         note: null,
-        tags: ['personal'],
         state: 'live',
       },
     });
@@ -162,27 +157,6 @@ describe('parsing the snapshot of the board fixture, which MuxifyCore pins', () 
       { kind: 'dormant_session', id: 's1', name: 'notes' },
     ]);
   });
-});
-
-describe('a Tag colour', () => {
-  const colorOf = (light: string, dark = light) =>
-    parseEnvironment(snapshotWith({ tags: [{ name: 'work', color: { light, dark } }] })).tags[0]
-      ?.color;
-
-  it.each([
-    ['a system colour name', 'orange', { kind: 'system', name: 'orange' }],
-    ['a system colour name in another case, with spaces', ' Teal ', { kind: 'system', name: 'teal' }],
-    ['a #rrggbb value, kept in lower case', '#5E8C6A', { kind: 'rgb', hex: '#5e8c6a' }],
-  ])('reads %s', (_name, text, color) => {
-    expect(colorOf(text)).toEqual({ light: color, dark: color });
-  });
-
-  it.each([['a name it does not know', 'chartreuse'], ['a short hex value', '#abc'], ['no #', '5e8c6a']])(
-    'turns %s into no colour, and keeps the other appearance',
-    (_name, text) => {
-      expect(colorOf(text, 'blue')).toEqual({ light: null, dark: { kind: 'system', name: 'blue' } });
-    },
-  );
 });
 
 describe('a shape it cannot use', () => {

@@ -8,7 +8,7 @@ const choice = (over: Partial<SessionPathChoice>): SessionPathChoice => ({
 });
 const window = (id: string) => ({ id, index: 0, name: id, mark: null, browserTabs: { kind: 'unknown' as const } });
 const topic: TopicDetail = {
-  id: 't1' as TopicId, label: 'Fix', note: null, tags: [], state: 'live',
+  id: 't1' as TopicId, label: 'Fix', note: null, state: 'live',
   agentPanes: [],
   sessions: [
     { id: 's1' as SessionId, name: 'gs/fix', windows: [window('@1'), window('@2')] },

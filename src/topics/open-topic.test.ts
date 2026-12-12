@@ -2,7 +2,7 @@ import type { TopicId, SessionId } from './environment';
 import type { TopicDetail } from './topic-detail';
 import { chooseTopicSession } from './open-topic';
 
-const topic: TopicDetail = { id: 't' as TopicId, label: 'Topic', note: null, tags: [], state: 'live',
+const topic: TopicDetail = { id: 't' as TopicId, label: 'Topic', note: null, state: 'live',
   sessions: ['first', 'second'].map((name) => ({ id: name as SessionId, name, windows: null })), agentPanes: [] };
 
 it('uses the phone Recent Session for this Host and keeps Mac order for ties', () => {

@@ -76,8 +76,7 @@
 # MUXIFY_RUNTIME_DIR is made by the CLI itself: the Approvals stay off in a
 # folder that other users can open, so the sandbox does not make it.
 #
-# The sandbox starts as a fresh Host: a Config with the Tags personal and work,
-# and a tmux server with no tmux.conf and one Session, 0, running a bash whose
+# The sandbox starts as a fresh Host: an empty Config and a tmux server with no tmux.conf and one Session, 0, running a bash whose
 # prompt is `$ `. Suites address its Window as 0:0.0 and read that prompt back.
 # Every later Pane and Window runs the same bash, through `default-command`:
 # tmux's own default is your login shell, with your config and your prompt.
@@ -359,7 +358,7 @@ sandboxed() {
     CLAUDE_CONFIG_DIR="$ROOT/claude-config" CODEX_HOME="$ROOT/home/.codex" PATH="$ROOT/bin:$PATH" env -u TMUX -u TMUX_PANE "$@"
 }
 
-printf 'topics:\n  tags:\n    personal: {}\n    work: {}\n' >"$ROOT/config.yaml"
+: >"$ROOT/config.yaml"
 SHELL_COMMAND="env PS1='\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 bash --noprofile --norc"
 sandboxed tmux -f /dev/null new-session -d -s 0 -c "$ROOT" "$SHELL_COMMAND" || exit 1
 sandboxed tmux set -g default-command "$SHELL_COMMAND" || exit 1

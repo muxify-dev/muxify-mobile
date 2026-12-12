@@ -144,8 +144,6 @@ export interface ContractWorld {
   loose: string;
   /** The name of a tmux Session. */
   session: string;
-  /** A Tag that the Config defines. */
-  tag: string;
   /** A Window whose Browser has stored Tabs, a Window with none, and a Window that is gone. */
   tabsWindow: string;
   plainWindow: string;
@@ -189,7 +187,7 @@ export interface ContractStep {
   /**
    * The problems of the values in the outcome, for a step that checks what
    * the Host kept of an earlier one: values the run itself chose, as a
-   * Topic's title and Tags, and not the ids and times that differ.
+   * Topic's title, and not the ids and times that differ.
    */
   values?(outcome: Outcome, world: ContractWorld): string[];
   /** Keeps a part of the outcome, such as the new Topic's id. */
@@ -265,7 +263,8 @@ const windowAgent = record({
 const window = {
   active: flag, agents: optional(listOf(windowAgent)), browser_tabs: listOf(shownTab), id: text, index: count, mark: nullable(unchecked), name: text,
 };
-const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: listOf(text) };
+/** The Host still sends each Topic's `tags` and the Config's `tags`; the phone ignores them, so they are listed and not checked. */
+const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: unchecked };
 const topicCard = record({
   kind: exactly('topic'),
   mark: nullable(unchecked),
@@ -283,7 +282,7 @@ const snapshot = record({
   pinned: listOf(boardCard),
   sessions: listOf(record({ activity: count, id: text, mark: nullable(unchecked), name: text, topic: nullable(text), windows: listOf(record(window)) })),
   sidebar: record({ sessions: flag, topics: flag }),
-  tags: listOf(record({ color: record({ dark: text, light: text }), name: text })),
+  tags: unchecked,
   unpinned: record({ kind: exactly('bench_line'), above: listOf(boardCard), below: listOf(boardCard) }),
 });
 
@@ -384,9 +383,9 @@ export const HOST_WRITES: ContractGroup = {
   steps: [
     {
       name: '`create` makes a Topic with the Request\'s id',
-      send: (world, kept) => {
+      send: (_world, kept) => {
         kept.request = newRequestId();
-        return write(createCommand('Contract', [world.tag]), undefined, kept.request);
+        return write(createCommand('Contract'), undefined, kept.request);
       },
       expect: answers(record({ changed: record({ created: flag, shown: record({ empty_topic: record({ id: text }) }), topic_id: text }) })),
       keep: (outcome, kept) => {
@@ -394,22 +393,22 @@ export const HOST_WRITES: ContractGroup = {
       },
     },
     {
-      name: 'the first `topic` item of the new Topic has the title and the Tag of `create`',
+      name: 'the first `topic` item of the new Topic has the title of `create`',
       send: (_world, kept) => ({ subscribe: { topic: { id: kept.topic } } }),
-      fake: (fake, world, kept) => {
-        fake.pushes.topic = topicPush(kept.topic!, 'Contract', [], [world.tag]);
+      fake: (fake, _world, kept) => {
+        fake.pushes.topic = topicPush(kept.topic!, 'Contract');
       },
       expect: pushesFirst(topicDetail),
-      values: (outcome, world) => {
-        const topic = (outcome as { first?: { topic?: { title?: unknown; tags?: unknown } } }).first?.topic;
-        const stored = { title: topic?.title, tags: topic?.tags };
-        const sent = { title: 'Contract', tags: [world.tag] };
+      values: (outcome) => {
+        const topic = (outcome as { first?: { topic?: { title?: unknown } } }).first?.topic;
+        const stored = { title: topic?.title };
+        const sent = { title: 'Contract' };
         return JSON.stringify(stored) === JSON.stringify(sent) ? [] : [`outcome.first.topic: expected ${describe(sent)}, got ${describe(stored)}`];
       },
     },
     {
       name: 'the same Request id with other arguments is a clash',
-      send: (_world, kept) => write(createCommand('Contract other', []), undefined, kept.request),
+      send: (_world, kept) => write(createCommand('Contract other'), undefined, kept.request),
       fake: (fake) => {
         fake.answer = () => { throw refused('The Request is the id of an earlier environment create with other arguments.', 'request_clash'); };
       },
@@ -417,14 +416,6 @@ export const HOST_WRITES: ContractGroup = {
     },
     { name: '`rename`', send: (_world, kept) => write(changeCommand({ field: 'title', title: 'Contract 2' }), kept.topic), expect: topicChanged },
     { name: '`note`', send: (_world, kept) => write(changeCommand({ field: 'note', note: 'a note' }), kept.topic), expect: topicChanged },
-    {
-      name: '`tags` with a Tag the Config does not define is refused',
-      send: (_world, kept) => write(changeCommand({ field: 'tags', tags: ['no-such-tag'] }), kept.topic),
-      fake: (fake) => {
-        fake.answer = () => { throw refused('The Config does not define #no-such-tag in topics.tags.'); };
-      },
-      expect: fails('failed', 'tag_undefined'),
-    },
     {
       name: '`add_session` makes a Session in the Topic',
       send: (world, kept) => write(addSessionCommand({ directory: world.folder, worktree: null }, { chosenName: 'contract' }), kept.topic),
@@ -718,7 +709,7 @@ const remember = (name: string) => (outcome: Outcome, kept: Kept) => {
 /** An Empty Topic, which the Host puts on the Board. */
 const newTopic = (name: string): ContractStep => ({
   name: `\`create\` makes ${name}`,
-  send: () => write(createCommand(name, [])),
+  send: () => write(createCommand(name)),
   expect: answers(record({ changed: record({ created: flag, shown: record({ empty_topic: record({ id: text }) }), topic_id: text }) })),
   keep: remember(name),
 });

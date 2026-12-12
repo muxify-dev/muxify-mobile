@@ -68,7 +68,7 @@ jest.mock('@expo/ui/swift-ui', () => {
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
-jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null, TagMarks: () => null }));
+jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
 jest.mock('@/hooks/use-row-budget', () => ({
   ...jest.requireActual('@/hooks/use-row-budget'),
@@ -387,13 +387,13 @@ describe('a live Host Screen', () => {
     const [card] = item.unpinned.above;
     await server.push({
       ...item,
-      unpinned: { ...item.unpinned, above: [{ ...card!, mark: 'working', topic: { ...card!.topic, note: 'Repro first', tags: ['work'] } }] },
+      unpinned: { ...item.unpinned, above: [{ ...card!, mark: 'working', topic: { ...card!.topic, note: 'Repro first' } }] },
     });
 
     await act(async () => { button('Edit Topic…').props.onPress(); });
     expect(mockRouter.push).toHaveBeenLastCalledWith({
       pathname: '/topic-edit',
-      params: { hostId: 'host', topicId: 't0', topic: JSON.stringify({ title: 'Ship', note: 'Repro first', tags: ['work'] }) },
+      params: { hostId: 'host', topicId: 't0', topic: JSON.stringify({ title: 'Ship', note: 'Repro first' }) },
     });
 
     await act(async () => { button('Add a Session…').props.onPress(); });

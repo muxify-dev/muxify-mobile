@@ -66,7 +66,7 @@ jest.mock('@/topics/host-writes', () => ({ wakeBoardSession: (...args: unknown[]
 const host = { id: 'host', displayName: 'Host', address: 'host', port: 22, identityId: 'key' };
 const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
 const topic: TopicDetail = {
-  id: 'topic' as TopicId, label: 'Topic', state: 'live', tags: [], note: null,
+  id: 'topic' as TopicId, label: 'Topic', state: 'live', note: null,
   agentPanes: [],
   sessions: [{ id: '$1' as SessionId, name: 'work', windows: [] }],
 };
@@ -135,9 +135,9 @@ it('reads an Empty Topic when its card opens Add a Session, as a visit to its pa
 
 describe('a Topic tapped on a list that was old', () => {
   const board = (...ids: string[]) => ({
-    sessions: [], tags: [], pinned: [], no_topic: [], sidebar: null,
+    sessions: [], pinned: [], no_topic: [], sidebar: null,
     unpinned: { kind: 'bench_line', below: [], above: ids.map((id) => ({
-      kind: 'topic', mark: null, sessions: [], topic: { id, label: id, note: null, tags: [], state: 'live' },
+      kind: 'topic', mark: null, sessions: [], topic: { id, label: id, note: null, state: 'live' },
     })) },
   });
 

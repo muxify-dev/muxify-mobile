@@ -59,7 +59,7 @@ jest.mock('@expo/ui/swift-ui', () => {
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
   get: (_, name) => name === 'shapes' ? { rectangle: () => 'rectangle' } : (value: unknown) => ({ name, value }),
 }));
-jest.mock('@/components/topic-marks', () => ({ MarkImage: 'MarkImage', TagMarks: () => null }));
+jest.mock('@/components/topic-marks', () => ({ MarkImage: 'MarkImage' }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({

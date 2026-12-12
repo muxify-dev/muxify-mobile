@@ -23,20 +23,18 @@ import type { Drop } from './topic-drop';
 import type { TopicChange, TopicWrite } from './topic-edit';
 import type { Wake } from './wake-topic';
 
-/** `create`: an Empty Topic with this title and these Tags. The Host gives it the Request's id. */
-export function createCommand(title: string, tags: readonly string[]): EnvironmentCommand {
-  return { create: tags.length === 0 ? { title } : { title, tags: [...tags] } };
+/** `create`: an Empty Topic with this title. The Host gives it the Request's id. */
+export function createCommand(title: string): EnvironmentCommand {
+  return { create: { title } };
 }
 
-/** `rename`, `note` (no `text` for no Note) or `tags` with the whole set. */
+/** `rename` or `note` (no `text` for no Note). */
 export function changeCommand(change: TopicChange): EnvironmentCommand {
   switch (change.field) {
     case 'title':
       return { rename: { title: change.title } };
     case 'note':
       return { note: change.note === null ? {} : { text: change.note } };
-    case 'tags':
-      return { tags: { change: { set: { tags: [...change.tags] } } } };
   }
 }
 
@@ -183,15 +181,14 @@ export function newSessionCommand(directory: string, name: string): EnvironmentC
   return { new_session: { directory, name } };
 }
 
-/** Makes an Empty Topic with this title and these Tags. A refusal, such as a Tag the Config does not define, fails with the Host's reason. */
+/** Makes an Empty Topic with this title. A refusal fails with the Host's reason. */
 export async function createTopic(
   host: Host,
   title: string,
-  tags: readonly string[],
   request: RequestId,
   sending?: () => void,
 ): Promise<NewTopicRead> {
-  const answer = await sendEnvironment(host, { command: createCommand(title, tags), request }, sending);
+  const answer = await sendEnvironment(host, { command: createCommand(title), request }, sending);
   return answered(answer, (value) => ({ kind: 'created', topic: parseNewTopic(value) }));
 }
 
