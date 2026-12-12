@@ -46,10 +46,12 @@ PANE=0:0.0
 KEYS="$MUXIFY_E2E_ROOT/command-keys"
 mkdir -p "$KEYS"
 echo 0 > "$KEYS/count"
+echo 0 > "$KEYS/presses"
 
 # Every chord starts at its default. The sandbox puts the settings back at
 # the end, and the app is stopped while it runs this.
-SETTINGS="$(xcrun simctl get_app_container "$MUXIFY_E2E_DEVICE" dev.muxify.app data)/Documents/muxify-settings.json"
+DATA="$(xcrun simctl get_app_container "$MUXIFY_E2E_DEVICE" dev.muxify.app data)"
+SETTINGS="$DATA/Documents/muxify-settings.json"
 [ ! -f "$SETTINGS" ] || python3 - "$SETTINGS" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -121,6 +123,13 @@ check() {
   esac
 }
 
+# The keys the app has taken from a hardware keyboard, by the key log in the
+# App Log ("keyLog", which the sandbox turns on). A modifier alone is no key.
+keys_got() {
+  cat "$DATA"/Documents/muxify-logs/* 2>/dev/null \
+    | grep -cE '"tag":"keys","text":"key 0x([0-9A-D][0-9A-F]|E[89A-F]|F[0-9A-F]) down"' || true
+}
+
 # The test wrote a step after step $1, or test process $2 has ended.
 next_step() {
   local number=0 name
@@ -131,7 +140,8 @@ next_step() {
 
 # Answers each step the test writes, until xcodebuild exits.
 answer() {
-  local last=0 number name verdict
+  local last=0 number name verdict presses got pressed_before=0 got_before
+  got_before=$(keys_got)
   while kill -0 "$1" 2>/dev/null; do
     # The test waits for each answer, so a long gap between steps only loops here.
     wait_until 600 "the next step of the test" next_step "$last" "$1" 2>/dev/null || continue
@@ -140,6 +150,16 @@ answer() {
     [ -f "$KEYS/step" ] && { read -r number name < "$KEYS/step" || true; }
     if [ "${number:-0}" -gt "$last" ]; then
       verdict=$(check "$name")
+      presses=$(cat "$KEYS/presses" 2>/dev/null || echo 0)
+      got=$(keys_got)
+      # The simulator can lose a key that XCUITest pressed before UIKit gives
+      # it to the app: UIApplication.sendEvent never sees it (#188). Then the
+      # step says so, and e2e/failure_cause.py makes the verdict TOOL.
+      if [ "$verdict" != ok ] && [ "$presses" -gt "$pressed_before" ] && [ "$got" = "$got_before" ]; then
+        verdict="the app got none of the hardware keys that XCUITest pressed since the last step ($verdict)"
+      fi
+      pressed_before=$presses
+      got_before=$got
       echo "  $number $name: $verdict"
       printf '%s' "$verdict" > "$KEYS/ack-$number"
       last=$number

@@ -88,6 +88,11 @@ final class CommandKeysTests: XCTestCase {
     set { try? String(newValue).write(toFile: "\(dir)/count", atomically: true, encoding: .utf8) }
   }
 
+  private var presses: Int {
+    get { Int((try? String(contentsOfFile: "\(dir)/presses", encoding: .utf8)) ?? "0") ?? 0 }
+    set { try? String(newValue).write(toFile: "\(dir)/presses", atomically: true, encoding: .utf8) }
+  }
+
   private func attach() {
     XCTAssertFalse(dir.isEmpty, "MUXIFY_KEYS_DIR is not set")
     app.launch()
@@ -106,13 +111,15 @@ final class CommandKeysTests: XCTestCase {
     XCTAssert(app.descendants(matching: .any)["pane-command"].waitForExistence(timeout: 20), "the Attach never connected")
   }
 
-  private func hardware(_ key: String) {
-    app.typeKey(key, modifierFlags: .command)
-    sleep(1)
-  }
+  private func hardware(_ key: String) { press(key, .command) }
 
-  private func shifted(_ key: String) {
-    app.typeKey(key, modifierFlags: [.command, .shift])
+  private func shifted(_ key: String) { press(key, [.command, .shift]) }
+
+  /// Counts each press in `presses`, so that the shell can tell a press that
+  /// never got to the app from a chord that did the wrong thing.
+  private func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags) {
+    app.typeKey(key, modifierFlags: modifiers)
+    presses += 1
     sleep(1)
   }
 
@@ -124,10 +131,7 @@ final class CommandKeysTests: XCTestCase {
     }
   }
 
-  private func bare(_ key: String) {
-    app.typeKey(key, modifierFlags: [])
-    sleep(1)
-  }
+  private func bare(_ key: String) { press(key, []) }
 
   private func back() {
     app.navigationBars.buttons.element(boundBy: 0).tap()
