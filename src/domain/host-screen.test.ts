@@ -49,6 +49,8 @@ const running = (name: string, windowCount = 1): Session => ({ name, windowCount
 
 const sessionRow = (name: string, topicLabel: string | null = null, windowCount?: number, onHost?: SessionOnHost): HostScreenRow =>
   ({ kind: 'session', name, windowCount, topicLabel, ...(onHost === undefined ? {} : { onHost }) });
+/** A row of a Session in No Topic with no card, on the Board tab: its menu offers Unbench. */
+const noTopicRow = (name: string, id: string) => sessionRow(name, null, undefined, { id: sid(id), place: 'no-card' });
 const note = (text: string) => ({ kind: 'note', text }) as const;
 
 const INSTALL_RUNNING: HostCliState = { kind: 'running' };
@@ -339,8 +341,8 @@ describe('the Board tab of the Host Screen', () => {
           'no-topic',
           null,
           { kind: 'no-topic', count: 2, opened: true },
-          sessionRow('zeta'),
-          sessionRow('alpha'),
+          noTopicRow('zeta', '$1'),
+          noTopicRow('alpha', '$2'),
         ),
       ],
     },
@@ -370,7 +372,7 @@ describe('the Board tab of the Host Screen', () => {
       opened: new Set<OpenableRow>(['no-topic']),
       sections: [
         section('bench', null, { kind: 'bench', opened: false }),
-        section('no-topic', null, { kind: 'no-topic', count: 1, opened: true }, sessionRow('cook')),
+        section('no-topic', null, { kind: 'no-topic', count: 1, opened: true }, noTopicRow('cook', '$1')),
       ],
     },
     {
@@ -574,9 +576,9 @@ describe('the Sessions tab of the Host Screen', () => {
   it('lists every running Session in the order of the Listing, with its Topic under the name, and no Bench', () => {
     expect(sessions(answered([running('zeta', 3), running('alpha'), running('benched', 2)]), withTopics)).toEqual([
       sessionsSection(
-        sessionRow('zeta', 'Topic t1', 3, { id: sid('$1'), inTopic: true }),
-        sessionRow('alpha', 'No Topic', 1, { id: sid('$2'), inTopic: false }),
-        sessionRow('benched', 'Topic b1', 2, { id: sid('$3'), inTopic: true }),
+        sessionRow('zeta', 'Topic t1', 3, { id: sid('$1'), place: 'topic' }),
+        sessionRow('alpha', 'No Topic', 1, { id: sid('$2'), place: 'no-card' }),
+        sessionRow('benched', 'Topic b1', 2, { id: sid('$3'), place: 'topic' }),
       ),
     ]);
   });
@@ -592,7 +594,7 @@ describe('the Sessions tab of the Host Screen', () => {
       { id: '@2', index: 1, name: 'vim', active: false, mark: null, browserTabs: { kind: 'unknown' }, agents: null },
     ] }] });
     expect(runningSessions(answered([{ name: 'main', windowCount: undefined }]), topics)).toEqual([
-      { name: 'main', windowCount: 2, topicLabel: null, onHost: { id: sid('$1'), inTopic: false } },
+      { name: 'main', windowCount: 2, topicLabel: null, onHost: { id: sid('$1'), place: 'no-card' } },
     ]);
   });
 
@@ -677,7 +679,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
   });
 
   it('shows the Session of the Attach under the Bench row when it is in No Topic', () => {
-    expect(benchRows({ sessionName: 'loose', topic: null })).toEqual([CLOSED_BENCH, sessionRow('loose')]);
+    expect(benchRows({ sessionName: 'loose', topic: null })).toEqual([CLOSED_BENCH, noTopicRow('loose', '$2')]);
   });
 
   it('leaves that Session to the No Topic row once the row is opened', () => {
@@ -687,7 +689,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
   it('keeps that Session under the row of an opened Bench, above its cards, as the Mac does', () => {
     expect(benchRows({ sessionName: 'loose', topic: null }, ['bench'])?.slice(0, 2)).toEqual([
       { kind: 'bench', opened: true },
-      sessionRow('loose'),
+      noTopicRow('loose', '$2'),
     ]);
   });
 
@@ -700,7 +702,7 @@ describe('the Bench peek, which shows where the Attach is while the Bench row hi
     const topics = listed({ sessions: [snapshotSession('$2', 'loose', null)], no_topic: [sid('$2')] });
     expect(hostScreen({ tab: 'board', listing: UNASKED, topics, attach: { sessionName: 'loose', topic: null }, opened: CLOSED, problem: null, freshness: CURRENT }))
       .toEqual([
-        section('bench', null, sessionRow('loose')),
+        section('bench', null, noTopicRow('loose', '$2')),
         section('no-topic', null, { kind: 'no-topic', count: 1, opened: false }),
       ]);
   });

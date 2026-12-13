@@ -271,7 +271,7 @@ function pushing(byWindow: Record<string, BrowserTab[]>) {
   });
   return { server: { kind: 'live' }, doubt: null, received: { snapshot: { sessions: [
     { id: '$1', name: 'gs-server', topic: null, windows: [window('@1', 1), window('@2', 2)] },
-  ] } } };
+  ], pinned: [], unpinned: { above: [], below: [] }, no_topic: ['$1'] } } };
 }
 
 const TAPPED = 'http://127.0.0.1:3000/';

@@ -38,7 +38,7 @@ import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
 import { markTopicRead } from '@/topics/unread-on-visit';
-import { MENU_ITEM, sessionActions, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
+import { MENU_ITEM, sessionActions, sessionOnHost, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
 
 const say = speakingAs(deviceLog(), 'screen');
 
@@ -152,7 +152,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   /** The Host declared `topic-windows`: an open Topic's Windows are one flat list, with no Session rows. */
   const topicWindows = live?.server.kind === 'live' && live.server.topicWindows === true;
   const onHost = useMemo(
-    () => new Map<string, SessionOnHost>(served?.sessions.map((session) => [session.name, { id: session.id, inTopic: session.topic !== null }])),
+    () => new Map<string, SessionOnHost>(served?.sessions.map((session) => [session.name, sessionOnHost(served, session)])),
     [served],
   );
   // A sheet opens once the Title Sheet has closed.

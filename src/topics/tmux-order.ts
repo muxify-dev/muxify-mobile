@@ -18,6 +18,10 @@ const say = speakingAs(deviceLog(), 'topic');
 export type TmuxOrder =
   | { kind: 'rename-session'; session: SessionId; name: string }
   | { kind: 'remove-from-topic'; session: SessionId }
+  /** Unbench of a Session in No Topic makes it a Board Session, with a card last above the Bench line. */
+  | { kind: 'unbench'; session: SessionId }
+  /** Bench of a live Board Session takes its card off the Board, and the Session is in No Topic again. */
+  | { kind: 'bench'; session: SessionId }
   | { kind: 'kill-session'; session: SessionId }
   | { kind: 'rename-window'; window: string; name: string }
   | { kind: 'close-window'; window: string }
@@ -29,6 +33,8 @@ export type TmuxOrderKind = TmuxOrder['kind'];
 export const TMUX_ORDER_LABEL: Record<TmuxOrderKind, string> = {
   'rename-session': 'Rename Session',
   'remove-from-topic': 'Remove from Topic',
+  unbench: 'Unbench',
+  bench: 'Bench',
   'kill-session': 'Kill Session',
   'rename-window': 'Rename Window',
   'close-window': 'Close Window',
@@ -57,6 +63,10 @@ export function tmuxWrite(order: TmuxOrder): { command: EnvironmentCommand; targ
       return { command: { rename_session: { name: order.name } }, target: { session: order.session } };
     case 'remove-from-topic':
       return { command: { remove_from_topic: {} }, target: { session: order.session } };
+    case 'unbench':
+      return { command: { unbench_topic: {} }, target: { session: order.session } };
+    case 'bench':
+      return { command: { bench_topic: {} }, target: { session: order.session } };
     case 'kill-session':
       return { command: { kill_session: {} }, target: { session: order.session } };
     case 'rename-window':
