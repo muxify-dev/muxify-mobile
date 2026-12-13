@@ -44,7 +44,7 @@ const keys = (input: DestinationInput) => destinationRows(input).map((row) => ro
 const here = (input: DestinationInput) => destinationRows(input).filter((row) => 'here' in row && row.here).map((row) => row.key);
 
 describe('destinationRows', () => {
-  it('lists the Topic, its Sessions and Windows, the Panes of the Window on screen, and each Window’s Tabs, and nothing else', () => {
+  it('lists the Topic, its Sessions and Windows, the Panes of the Window on screen, each Window’s Phone Tabs, and Manage last', () => {
     expect(keys(base)).toEqual([
       'topic',
       'session:gs-server',
@@ -52,6 +52,7 @@ describe('destinationRows', () => {
       'window:gs-server:@2',
       'session:gs-client',
       'window:gs-client:@7', 'tab:@7:https://docs.example.ts.net',
+      'manage',
     ]);
   });
 
@@ -64,7 +65,7 @@ describe('destinationRows', () => {
       ...base, topic: null, rows: [win({ id: '@1', current: true }), win({ id: '@2', index: 2 })], pages: new Map(),
       panes: [],
     });
-    expect(rows.map((row) => row.key)).toEqual(['window:gs-server:@1', 'window:gs-server:@2']);
+    expect(rows.map((row) => row.key)).toEqual(['window:gs-server:@1', 'window:gs-server:@2', 'manage']);
     expect(rows[1]).toMatchObject({ kind: 'window', session: 'gs-server' });
   });
 

@@ -7,7 +7,8 @@
 # What this proves, against the sandbox's Session 0, with Window 0 split in
 # two Panes and a Window 1 `logs` whose Browser has one Tab, and some more
 # Windows after it (see extra_windows). Window 0 keeps one Pane after the
-# Pane Swipe:
+# Pane Swipe. The drawer lists only the phone's pages (ADR 0069), so Window 1
+# gets a Phone Tab before step 5:
 #
 #   1  a hold and a slide up and to the left run the Go to action, which opens
 #      the Go to sheet over the Terminal Screen with no Host Screen first, and
@@ -17,10 +18,11 @@
 #   3  a hold, a slide up to Destinations and on to a Pane row goes to that Pane.
 #      The first slide up opens the Edge Drawer at the point where the finger
 #      lit Destinations, and its lift in the Lift Lane closes it and picks
-#      nothing: the drawer is drag-only
+#      nothing: the drawer is drag-only. The drawer lists no Tab of the Mac,
+#      and its last row is Manage
 #   4  a quick drag that starts on the Grip is still a Pane Swipe
-#   5  a slide onto a Tab of another Window goes to that Window first, then
-#      opens the Tab in the Web View
+#   5  a slide onto a Phone Tab of another Window goes to that Window first,
+#      then opens the page in the Web View
 #   6  the Web View has the Grip too: Go to runs there as a sheet over the
 #      page, and a pick in it goes to the Session
 #   7  after a lost link, with keys that cannot reach the Pane, a hold on the
@@ -30,7 +32,9 @@
 #
 # Jest proves which row the drawer marks as on screen: the Tab on the Web
 # View, and the active Pane or the Window on the Terminal Screen
-# (src/domain/destinations.test.ts).
+# (src/domain/destinations.test.ts). Jest proves that a pick of Manage opens
+# the Title Sheet (src/hooks/use-title-sheet-drawer.test.tsx): Manage is the
+# row nearest the finger, which a straight slide does not reach.
 #
 # agent-device draws straight lines only, and the Fan wants a bend: up to
 # light Destinations, then left to a row. So a slide to a row is one straight
@@ -65,7 +69,9 @@ DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || DEVICE_ARGS=(--udid "$MUXIFY_E2E_DEVICE")
 
 TAB_URL=https://example.com/
-TAB_TITLE="Example Domain"
+# The Phone Tab of Window 1, which the suite writes before step 5. Its row's name is its title: the real
+# title of TAB_URL, so the name stays when the phone loads the page.
+PAGE_TITLE="Example Domain"
 # How far the finger moves each second, in points. At 50 a 280 point slide ends within the runner's 6 seconds.
 SPEED=50
 # The rows of the drawer that a straight slide reaches, as the y of their centres on an iPhone 17 whose
@@ -175,14 +181,13 @@ last_batch() {
 row_at() {
   last_batch | grep -F "\"the Edge Drawer shows $1 at " | tail -1 | sed -E 's/.* at ([0-9]+),([0-9]+)".*/\1 \2/'
 }
-# The rows the drawer wrote when it last opened are those of what tmux has now: the Tab
-# of Window 1, each Window of the Session, and the Panes of the active Window when it has
-# more than one. A row that comes later moves the rows above it.
+# The rows the drawer wrote when it last opened are those of what tmux has now: the Phone
+# Tab of Window 1 once the suite wrote it, each Window of the Session, and the Panes of the
+# active Window when it has more than one. A row that comes later moves the rows above it.
 rows_current() {
   local batch panes
   batch=$(last_batch)
-  # The Tab is named by its address until the phone has seen its title (ADR 0068).
-  grep -qF -e "shows Tab ${TAB_URL#*://} at " -e "shows Tab $TAB_TITLE at " <<<"$batch" || return 1
+  [ -z "${PHONE_TAB:-}" ] || grep -qF "shows Tab $PAGE_TITLE at " <<<"$batch" || return 1
   [ "$(grep -oE 'shows Window [0-9]+ ' <<<"$batch" | awk '{ print $3 }' | sort -n | tr '\n' ' ')" \
     = "$(on_host "tmux list-windows -t '$SESSION:' -F '#{window_index}'" | sort -n | tr '\n' ' ')" ] || return 1
   panes=$(on_host "tmux display-message -p -t '$SESSION:' '#{window_panes}'")
@@ -281,7 +286,7 @@ lane_checks() {
 slide_to() {
   local x y ex ey before
   refresh_grip
-  probe || fail "$2: the drawer did not list the Tab of Window 1 and the Windows and Panes of tmux"
+  probe || fail "$2: the drawer did not list the Windows and Panes of tmux, and the Phone Tab once written"
   read -r x y <<<"$(row_at "$1")"
   [ -n "${x:-}" ] || fail "$2: the drawer has no row '$1'"
   # The drawer of that hold slides out after the lift. Over its scrim the
@@ -367,6 +372,10 @@ echo "3/7  a slide up to Destinations and on to a Pane row goes to that Pane, an
 BLANK=$(no_windows)
 LANE_CHECK=1 slide_to "Pane 1 bash" "a Pane"
 expect_now "0.1" "a slide onto Pane 1"
+# The probe of that slide wrote the rows. Window 1 has a Tab of the Mac and no Phone Tab.
+last_batch | grep -qF 'shows Tab ' && fail "the drawer lists a Tab of the Mac"
+[ "$(last_batch | grep -F 'the Edge Drawer shows ' | sort -t, -k2 -n | tail -1 | grep -c 'shows Manage at ')" = 1 ] \
+  || fail "Manage is not the drawer's last row"
 drawer_open && fail "the drawer stayed open after the pick"
 [ "$(no_windows)" = "$BLANK" ] || fail "after the pick, the app's log says the Topology has no Windows"
 echo "      on Pane 1, the drawer closed, and the Topology kept its Windows"
@@ -385,12 +394,30 @@ echo "      the drag went to the next Pane, and no Fan or drawer opened"
 on_host "tmux kill-pane -t '$SESSION:0.1'"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 1 ] || fail "Window 0 kept its two Panes"
 
-echo "5/7  a Tab of another Window: its Window first, then the Web View"
-extra_windows 2
-slide_to "Tab ${TAB_URL#*://}" "a Tab"
-agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab did not open the Web View"
-expect_now "1.0" "a Tab of Window 1"
-echo "      Window 1, then the Tab in the Web View"
+echo "5/7  a Phone Tab of another Window: its Window first, then the Web View"
+# The app keeps its records in memory, so the Phone Tab goes in while it is closed.
+agent-device close >/dev/null 2>&1
+WINDOW_1=$(on_host "tmux display-message -p -t '$SESSION:1' '#{window_id}'")
+python3 - "$DATA/muxify-records.json" "$SESSION" "$WINDOW_1" "$TAB_URL" "$PAGE_TITLE" <<'PY'
+import datetime, json, sys
+path, session, window, url, title = sys.argv[1:]
+records = json.load(open(path))
+records.setdefault("phoneTabs", []).append({
+    "hostId": records["hosts"][0]["id"], "owner": {"kind": "session", "session": session}, "window": window,
+    "url": url, "page": url, "title": title, "scrollY": 0,
+    "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+})
+json.dump(records, open(path, "w"))
+PY
+PHONE_TAB=1
+attach_to_grip
+read -r GX GY <<<"$(grip_centre)"
+# Window 0, Window 1, its Phone Tab, more1 and Manage: the Phone Tab is third from the bottom.
+extra_windows 1
+slide_to "Tab $PAGE_TITLE" "a Phone Tab"
+agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Phone Tab did not open the Web View"
+expect_now "1.0" "a Phone Tab of Window 1"
+echo "      Window 1, then the page in the Web View"
 
 echo "6/7  the Web View has the Grip too: Go to runs there"
 RAN=$(said "the Fan ran go-to")
@@ -410,7 +437,8 @@ agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Sessi
 # escape state: fixed
 echo "7/7  after a lost link, a hold on the Grip still opens the Fan"
 # Step 6 left the page on screen. The Session opens on it again after a relaunch, so the Grip goes back.
-extra_windows 1
+# Window 0, Window 1, its Phone Tab and Manage: Window 0 is fourth from the bottom.
+extra_windows 0
 slide_to "Window 0 bash" "back to the Terminal Screen"
 agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
   || fail "a Window pick on the Web View did not go back to the Terminal Screen"

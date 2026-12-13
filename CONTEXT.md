@@ -897,12 +897,12 @@ one list with no header, and each row names its Folder label on its second line.
 Otherwise each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
-and the pages of each Window under that Window: first the pages open on the phone,
-marked 📱, then the Mac's other Browser Tabs (ADR 0056). The Host Server pushes the
-Tabs of each Window with the Window, so the drawer shows them in its first
-frame and shows a Tab that the Mac opens while the drawer is open. Only for a Host CLI that does not push them
-does the drawer read the Tabs of every Window it lists each time it opens,
-and show each Window's Tabs as they arrive (ADR 0050). A lit row has the accent as its fill, as a lit tile
+and the Phone Tabs of each Window after its Panes, in a block with a light
+fill, each with the `iphone` symbol. It lists no Browser Tab of the Mac, so it
+reads nothing from the Host when it opens. Its last row is Manage, in the
+attached Session's card: a pick of it closes the drawer and opens the Title
+Sheet, where Close and the Mac's Tabs are. Manage is no Destination
+(ADR 0069). A lit row has the accent as its fill, as a lit tile
 has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
 Pane, or the Window when the Panes are not listed. One row at most has it,
@@ -910,7 +910,7 @@ and a shown Tab that the drawer does not list leaves every row plain
 (ADR 0038). The
 attached Session's card is last, at the bottom by the Grip, and the list
 opens at its end. A lift on a Session's header goes to that Session. A pick
-of a Tab of another Window goes to that Window first, so the Tab is in the
+of a Phone Tab of another Window goes to that Window first, so the page is in the
 Place of its own Window. A Pane pick from the Web View goes to the Terminal
 Screen; the Live Page is hidden, not ended.
 
@@ -941,8 +941,9 @@ decided after use. See ADR 0036.
 _Avoid_: switcher overlay, quick switcher, sidebar
 
 **Destination**:
-One place the Edge Drawer goes to: a Pane, a Window, a Session or a page of a
-Window, which is a Phone Tab or a Browser Tab.
+One place the Edge Drawer goes to: a Pane, a Window, a Session or a Phone Tab
+of a Window. The Mac's Browser Tabs are no Destinations: the Title Sheet lists
+them (ADR 0069).
 _Avoid_: target, location
 
 **Lift Lane**:

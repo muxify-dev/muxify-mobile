@@ -75,7 +75,7 @@ describe('the Topic Windows of an open Topic', () => {
     });
 
     expect(rows.map((row) => [row.kind, row.kind === 'window' ? row.session : null])).toEqual([
-      ['topic', null], ['window', 'gs/fix'], ['window', 'gs/fix'], ['window', 'client/fix'],
+      ['topic', null], ['window', 'gs/fix'], ['window', 'gs/fix'], ['window', 'client/fix'], ['manage', null],
     ]);
   });
 });
