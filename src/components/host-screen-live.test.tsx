@@ -468,7 +468,10 @@ describe('a live Host Screen', () => {
       sessions: item.sessions.map((session: { id: string }) => (session.id === docs.id ? { ...session, topic: null } : session)),
       unpinned: { ...item.unpinned, above: without(item.unpinned.above) },
     });
-    expect(labels().slice(-5)).toEqual(['Session notes', 'Disconnect docs', 'Session docs', 'Disconnect docs', 'No Topic']);
+    // The Bench peek row is the Session in No Topic, so its menu Unbenches it again.
+    expect(labels().slice(-9)).toEqual([
+      'Session notes', 'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Disconnect docs', 'Session docs', 'Disconnect docs', 'No Topic',
+    ]);
     expect(labels().filter((label) => label === 'Session docs')).toHaveLength(1);
   });
 
@@ -515,11 +518,25 @@ describe('a live Host Screen', () => {
       };
     };
     await server.push(withScratch('ship'));
-    // Remove from Topic only for the Session in a Topic.
+    // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
     expect(labels()).toEqual([
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session ship',
-      'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session scratch',
+      'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session scratch',
     ]);
+    await act(async () => { button('Unbench').props.onPress(); });
+    expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'unbench', session: '$9' }, expect.any(Function));
+
+    // The Host's push after the Unbench: scratch is a Board Session, so its menu Benches it.
+    const card = { kind: 'session', mark: null, sessions: ['$9'] };
+    const unbenched = withScratch('ship');
+    await server.push({ ...unbenched, no_topic: [], unpinned: { ...unbenched.unpinned, above: [...unbenched.unpinned.above, card] } });
+    expect(labels().slice(-5)).toEqual(['Rename Session…', 'Move to Topic…', 'Bench', 'Kill Session…', 'Session scratch']);
+    await act(async () => { button('Bench').props.onPress(); });
+    expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'bench', session: '$9' }, expect.any(Function));
+    // A Pinned Board Session has no Bench: the user Unpins it first.
+    await server.push({ ...unbenched, no_topic: [], pinned: [card] });
+    expect(labels().slice(-4)).toEqual(['Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session scratch']);
+    await server.push(withScratch('ship'));
 
     await act(async () => { button('Remove from Topic').props.onPress(); });
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'remove-from-topic', session: '$0' }, expect.any(Function));

@@ -21,8 +21,8 @@ import { cardKey } from '@/topics/board-card';
 import { BENCH_LINE_ICON, BENCH_LINE_LABEL, type BenchLineOffer } from '@/topics/bench-line';
 import { cardMenu, type CardMenuEntry, type CardMenuItem } from '@/topics/card-menu';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
-import { MENU_ITEM, sessionActions, type NamedSession, type SessionAction } from '@/topics/session-action';
-import { WAKE_LABEL, type Wake } from '@/topics/wake-topic';
+import { CARD_SESSION_ACTIONS, MENU_ITEM, sessionActionGroups, type NamedSession, type SessionAction } from '@/topics/session-action';
+import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
@@ -271,7 +271,7 @@ function CardMenu({
   session?: NamedSession | null;
 }) {
   const topic = row.kind === 'topic' ? row : null;
-  const sessionItems = session === null || actions.onSessionAction === undefined ? [] : sessionActions({ id: session.id, inTopic: false });
+  const sessionItems = session === null || actions.onSessionAction === undefined ? [] : [...CARD_SESSION_ACTIONS];
   const sections = cardMenu({
     card: menuCard(row),
     dormant,
@@ -343,8 +343,6 @@ function CardMenu({
     </ContextMenu>
   );
 }
-
-const WAKE_ICON: Record<Wake, SFSymbol> = { reopen: 'arrow.counterclockwise', 'start-fresh': 'sparkles' };
 
 function entryKey(item: CardMenuItem): string {
   switch (item.kind) {
@@ -508,13 +506,17 @@ function SessionRowView({
     </Button>
   );
   const { onHost } = row;
-  const actions = onAction === undefined || onHost === undefined ? [] : sessionActions(onHost);
-  if (attached === undefined && actions.length === 0) return line;
+  const groups = onAction === undefined || onHost === undefined ? [] : sessionActionGroups(onHost);
+  if (attached === undefined && groups.length === 0) return line;
   return (
     <ContextMenu>
       <ContextMenu.Items>
-        {onAction === undefined || onHost === undefined ? null : actions.map((action) => (
-          <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
+        {onAction === undefined || onHost === undefined ? null : groups.map((group, index) => (
+          <Section key={index}>
+            {group.map((action) => (
+              <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
+            ))}
+          </Section>
         ))}
         {attached === undefined ? null : (
           <Button

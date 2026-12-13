@@ -1,7 +1,7 @@
 import type { BenchLineOffer } from './bench-line';
 import type { Mark } from './environment';
 import { cardMenu, type CardMenuEntry, type MenuHandlers } from './card-menu';
-import { sessionActions } from './session-action';
+import { CARD_SESSION_ACTIONS } from './session-action';
 import type { BoardCard } from './board-card';
 import type { CardSection } from './topic-action';
 
@@ -43,7 +43,7 @@ const board = (kind: BoardCard['kind'], section: CardSection, mark: Mark | null 
     card: { kind, section, mark },
     dormant,
     benchLineOffers: LINE,
-    sessionActions: kind === 'live-session' ? sessionActions({ id: 's1' as never, inTopic: false }) : [],
+    sessionActions: kind === 'live-session' ? [...CARD_SESSION_ACTIONS] : [],
     handlers: ALL,
   }).map((s) => s.map(read));
 

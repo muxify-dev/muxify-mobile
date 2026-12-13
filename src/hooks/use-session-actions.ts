@@ -25,7 +25,9 @@ export function useSessionActions(hostId: string, open: (sheet: SessionSheet) =>
         open({ pathname: '/move-to-topic', params: { hostId, session: id, name } });
         return;
       case 'remove-from-topic':
-        void tmuxWrites.order({ kind: 'remove-from-topic', session: id });
+      case 'unbench':
+      case 'bench':
+        void tmuxWrites.order({ kind: action, session: id });
         return;
       case 'kill-session':
         tmuxWrites.confirm({ kind: 'kill-session', session: id }, name);

@@ -232,7 +232,8 @@ ready. A Host Server with `go-to` ranks the Topics
 and Sessions Sources of the Mac's Go to… palette. The phone sends the query,
 the current Session on that Host. It shows the sections,
 rows and matches in the Host's order. A Topic opens its card. A Settled Topic
-or Dormant Board Session reopens. A folder typed with a leading `~` or `/` appears after the Host's rows.
+or Dormant Board Session reopens, and a long press on a Dormant Board Session
+offers Reopen and Start Fresh. A folder typed with a leading `~` or `/` appears after the Host's rows.
 
 On a Host Server without `go-to`, the phone lists its running Sessions first
 and then the Host's ranked Session Paths and Worktrees. The phone matches the
@@ -596,7 +597,9 @@ its item out.
 _Avoid_: context menu, action sheet, Topic menu
 
 **Board Session**:
-A Session in no Topic that has a card on the Board, live or Dormant. Its card
+A Session in no Topic that has a card on the Board, live or Dormant. Unbench
+in a Session's menu makes one: its card goes last above the Bench line, and
+the Session leaves the No Topic row. Its card
 can be Pinned or sit above the Bench line, but it is never on the Bench. The Host keeps it in its state database, so a tmux restart leaves its
 card at its place as a Dormant card. Its long-press menu has the sections of the
 card menu, with no Edit Topic…, Add a Session…, Settle… or Forget…: a Board
@@ -612,11 +615,16 @@ Agent, so Mark as Unread can change nothing.
 _Avoid_: Locked Session, Lock, Guest Session
 
 **Session Actions**:
-The Actions in every menu of a live Session, in the Mac's order: Rename
-Session…, Move to Topic…, Remove from Topic for a Session in a Topic, and Kill
-Session…, which asks first. A live Board Session's card, a row of the
-Sessions tab, a Session card in the Title Sheet and Options > Session all
-offer them, once the Host Server's Listing has the Session.
+The Actions in every menu of a live Session, in the groups of the card menu:
+Rename Session… and Move to Topic…; then Remove from Topic for a Session in a
+Topic, Unbench for a Session in No Topic with no card, or Bench for a Board
+Session above the Bench line; and last Kill Session…, which asks first. A
+Pinned Board Session has neither Bench nor Unbench: the user Unpins it
+first. A row of the Sessions tab, a No Topic row and the Bench peek row of
+the Board tab, a Session card in the Title Sheet and Options > Session all
+offer them, once the Host Server's Listing has the Session. A live Board
+Session's card offers them with no Bench or Unbench, which its own place
+section has.
 _Avoid_: tmux actions, Session commands
 
 **Move to Topic**:

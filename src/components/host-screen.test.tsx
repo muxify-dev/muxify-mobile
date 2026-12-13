@@ -220,9 +220,9 @@ describe('the tabs', () => {
     mockSettings = { hostScreenTabs: { host: 'sessions' } };
     await mount();
 
-    // Remove from Topic only for the Session in a Topic.
+    // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
     expect(labels()).toEqual([
-      'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session api',
+      'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session api',
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session api/fix-login',
     ]);
   });

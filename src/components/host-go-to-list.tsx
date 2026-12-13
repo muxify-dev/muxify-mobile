@@ -8,6 +8,9 @@ import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToSection, GoToText, HostGoToRow } from '@/topics/go-to-answer';
+import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
+
+const WAKES: readonly Wake[] = ['reopen', 'start-fresh'];
 
 function markedText(value: GoToText) {
   if (!value.marks.length) return value.text;
@@ -32,9 +35,11 @@ function rowLabel({ target, title }: HostGoToRow): string {
   return `Reopen ${title.text}`;
 }
 
-export function HostGoToList({ sections, highlighted, palette, locked, onPick, opening }: {
+export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, opening }: {
   sections: GoToSection[]; highlighted: number; palette: Appearance;
   locked: boolean; onPick: (row: HostGoToRow, another?: boolean) => void;
+  /** Wakes the Dormant Board Session of a row, from its long-press menu. A tap on the row Reopens it. */
+  onWake: (row: HostGoToRow, wake: Wake) => void;
   /** Whether what the row opens is opening now, from a tap on it: the row shows a spinner. */
   opening?: (row: HostGoToRow) => boolean;
 }) {
@@ -57,6 +62,14 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
             </HStack>
           </Button>
         );
+        if ('board_session' in row.target) {
+          return <ContextMenu key={row.id}>
+            <ContextMenu.Items>
+              {WAKES.map((wake) => <Button key={wake} label={WAKE_LABEL[wake]} systemImage={WAKE_ICON[wake]} onPress={() => onWake(row, wake)} />)}
+            </ContextMenu.Items>
+            <ContextMenu.Trigger>{line}</ContextMenu.Trigger>
+          </ContextMenu>;
+        }
         if (!('session_path' in row.target)) return line;
         return <ContextMenu key={row.id}>
           <ContextMenu.Items><Button label="New Session here" systemImage="plus" onPress={() => onPick(row, true)} /></ContextMenu.Items>

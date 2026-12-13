@@ -5,7 +5,7 @@ import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
 import { lastSnapshot, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
 import type { CardSection, MenuCard } from '@/topics/topic-action';
-import type { SessionOnHost } from '@/topics/session-action';
+import { sessionOnHost, type SessionOnHost } from '@/topics/session-action';
 import { seededTopic, type TopicDetail } from '@/topics/topic-detail';
 
 /**
@@ -359,7 +359,7 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
   const bench: HostScreenRow[] = [
     ...(unpinned.below.length === 0 ? [] : [{ kind: 'bench' as const, opened: benchOpened }]),
     // The opened No Topic row lists the Session itself.
-    ...(peek.session === null || noTopicOpened || !context.withNoTopic ? [] : [sessionRow(peek.session, null)]),
+    ...(peek.session === null || noTopicOpened || !context.withNoTopic ? [] : [noTopicRow(snapshot, peek.session)]),
     ...rows(benchCards, 'bench'),
   ];
   const noTopic = context.withNoTopic ? snapshot.no_topic.flatMap((id) => sessions.get(id) ?? []) : [];
@@ -369,7 +369,7 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
     topicsSection('bench', null, bench),
     topicsSection('no-topic', null, noTopic.length === 0 ? [] : [
       { kind: 'no-topic', count: noTopic.length, opened: noTopicOpened },
-      ...(noTopicOpened ? noTopic.map((session) => sessionRow(session, null)) : []),
+      ...(noTopicOpened ? noTopic.map((session) => noTopicRow(snapshot, session)) : []),
     ]),
   ].filter((section) => section.rows.length > 0);
   return sections.length > 0
@@ -397,8 +397,9 @@ function benchPeek(
   };
 }
 
-function sessionRow(session: SnapshotSession, topicLabel: string | null): SessionRow {
-  return { kind: 'session', name: session.name, windowCount: session.windows?.length, topicLabel };
+/** A Session in No Topic on the Board tab, with its Actions: Unbench makes it a Board Session. */
+function noTopicRow(snapshot: EnvironmentSnapshot, session: SnapshotSession): SessionRow {
+  return { kind: 'session', name: session.name, windowCount: session.windows?.length, topicLabel: null, onHost: sessionOnHost(snapshot, session) };
 }
 
 interface CardRowContext {
@@ -479,7 +480,7 @@ export interface RunningSession {
   windowCount: number | undefined;
   /** The label of its Topic, or null for a Session in no Topic. Undefined when the Host has not said. */
   topicLabel: string | null | undefined;
-  /** Its id and whether it is in a Topic, from the Host Server's snapshot. Undefined when the Host has not said. */
+  /** Its id and where it is, from the Host Server's snapshot. Undefined when the Host has not said. */
   onHost?: SessionOnHost;
 }
 
@@ -494,7 +495,7 @@ export function runningSessions(listing: Listing, topics: HostTopics): RunningSe
       name: live.name,
       windowCount: live.windowCount ?? known?.windows?.length,
       topicLabel: known === undefined ? undefined : known.topic === null ? null : labels.get(known.topic),
-      ...(known === undefined ? {} : { onHost: { id: known.id, inTopic: known.topic !== null } }),
+      ...(known === undefined || snapshot === null ? {} : { onHost: sessionOnHost(snapshot, known) }),
     };
   });
 }
