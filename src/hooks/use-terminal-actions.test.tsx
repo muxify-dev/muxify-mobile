@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 import { Text } from 'react-native';
 
 import { AppPalettes } from '@/constants/app-theme';
-import { NoticeLayer } from '@/components/notice-layer';
+import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
+import { createTestClock } from '@/lib/test-clock';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 
@@ -62,11 +63,20 @@ function Screen() {
     actions = shown;
     raise = raised;
   });
-  return <NoticeLayer notices={notices}><Text>Pane</Text></NoticeLayer>;
+  return <NoticeLayer notices={notices} clock={layerClock}><Text>Pane</Text></NoticeLayer>;
 }
 
 /** Lets the Promises of an action and its Event settle. */
 const settle = () => act(async () => {});
+
+/** The clock of the Screen Notices' layer. */
+const layerClock = createTestClock(0);
+
+/** A press on the Banner, once its pass-through has ended (ADR 0071). */
+function pressOnBanner(label: string) {
+  act(() => layerClock.advance(PASS_THROUGH_MS));
+  fireEvent.press(screen.getByLabelText(label));
+}
 
 beforeEach(() => {
   attach = fakeAttach();
@@ -84,7 +94,7 @@ describe('Try again on the Terminal menu', () => {
     expect(screen.getByText('no space for new pane')).toBeTruthy();
 
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(attach.selectPane).toHaveBeenCalledWith('%1');
     expect(attach.selectPane.mock.invocationCallOrder[0]).toBeLessThan(attach.split.mock.invocationCallOrder[1]);
@@ -99,7 +109,7 @@ describe('Try again on the Terminal menu', () => {
 
     attach.live.panes = ['%2'];
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(attach.split).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Pane is gone.')).toBeTruthy();
@@ -113,7 +123,7 @@ describe('Try again on the Terminal menu', () => {
     expect(screen.getByText('Could not add a Window')).toBeTruthy();
 
     attach.live.sessionName = 'logs';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(attach.newWindow).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Terminal is no longer on work.')).toBeTruthy();
@@ -124,7 +134,7 @@ describe('Try again on the Terminal menu', () => {
     act(() => actions.runVerb('new-window'));
     await settle();
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(attach.newWindow).toHaveBeenCalledTimes(2);
     expect(attach.selectPane).not.toHaveBeenCalled();
@@ -137,7 +147,7 @@ describe('Try again on the Terminal menu', () => {
     expect(screen.getByText('Could not disconnect')).toBeTruthy();
     expect(goHost).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(holder.disconnect).toHaveBeenCalledTimes(2);
     expect(goHost).toHaveBeenCalledTimes(1);
@@ -155,7 +165,7 @@ describe('a paste that fails', () => {
     await settle();
     expect(screen.getByText('Could not paste')).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await settle();
     expect(attach.paste).toHaveBeenCalledTimes(2);
     expect(attach.paste.mock.calls[1]?.[0]).toEqual({ kind: 'text', text: 'make test' });

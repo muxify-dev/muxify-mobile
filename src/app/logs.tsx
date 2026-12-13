@@ -1,10 +1,9 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewProps } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
 import { NoticeLayer } from '@/components/notice-layer';
-import { useNoticeInset } from '@/components/notice-inset';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { currentLaunchId, deviceLog, describeApp, describeDevice, deviceLogs } from '@/diagnostics/device-log';
 import { lastEntries, newestFirst } from '@/diagnostics/log';
@@ -49,7 +48,7 @@ export default function LogsScreen() {
     <View style={[styles.fill, { backgroundColor: palette.background }]}>
       <Stack.Screen options={{ title: 'Logs' }} />
       <NoticeLayer notices={notices}>
-        <BelowNotice>
+        <ScrollView contentContainerStyle={styles.content}>
           {selected ? <>
             <Pressable accessibilityRole="button" accessibilityLabel="All logs" onPress={() => select(null)} style={rowStyle}>
               <Text style={textStyle}>All logs</Text>
@@ -93,16 +92,10 @@ export default function LogsScreen() {
               <Text style={textStyle}>Refresh logs</Text>
             </Pressable>
           </>}
-        </BelowNotice>
+        </ScrollView>
       </NoticeLayer>
     </View>
   );
-}
-
-/** The page's scroll, which starts below the Banner of its NoticeLayer. */
-function BelowNotice(props: ScrollViewProps) {
-  const inset = useNoticeInset();
-  return <ScrollView {...props} contentContainerStyle={[styles.content, { paddingTop: PAGE_PADDING + inset }]} />;
 }
 
 const styles = StyleSheet.create({

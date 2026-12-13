@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, ContextMenu, Host, Section, Text, TextField, VStack, useNativeState } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, Form, Host, Section, Text, TextField, useNativeState, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -20,7 +20,6 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { deviceLog } from '@/diagnostics/device-log';
@@ -228,7 +227,7 @@ export default function TopicAddSessionScreen() {
 
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
-          <NoticeForm
+          <Form
             modifiers={[
               environment('colorScheme', appearance),
               scrollContentBackground('hidden'),
@@ -292,7 +291,7 @@ export default function TopicAddSessionScreen() {
               <Button label={`Use ${query.trim()}`} onPress={() => choose(query.trim())} modifiers={[disabled(!choosing)]} />
             </Section>}
 
-          </NoticeForm>
+          </Form>
         </Host>
       </NoticeLayer>
     </View>

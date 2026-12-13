@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Host, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Form, Host, Section, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -19,7 +19,6 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
@@ -218,7 +217,7 @@ export default function NewTopicScreen() {
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
           {step.step === 'title' ? (
-            <NoticeForm modifiers={form}>
+            <Form modifiers={form}>
               <Section
                 header={<SectionHeader palette={palette}>Title</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -230,9 +229,9 @@ export default function NewTopicScreen() {
                 />
                 <FieldError error={titleError} palette={palette} />
               </Section>
-            </NoticeForm>
+            </Form>
           ) : (
-            <NoticeForm modifiers={form}>
+            <Form modifiers={form}>
               <Section
                 header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -269,7 +268,7 @@ export default function NewTopicScreen() {
                 onPick={(row) => addAt(pathRow(row), false)}
                 folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
               />
-            </NoticeForm>
+            </Form>
           )}
         </Host>
       </NoticeLayer>

@@ -1,5 +1,7 @@
 # A Screen Notice has a kind that sets how it shows
 
+> Superseded in part by [ADR 0071 A Banner never moves the content](0071-a-banner-never-moves-the-content.md): D14 no longer gives a list a top space, and `modules/content-margins` is gone.
+
 Decided on 2026-12-07. It changes [ADR 0026](0026-one-host-problem-per-host.md), where it rejects one Banner for every screen and puts the Host Problem in a row of the Host Screen, and [ADR 0040](0040-a-host-read-shows-that-it-runs-from-the-tap.md), where the progress line of a Host Read shows at once.
 
 The app tells the user about a wait or a problem in many forms: the Terminal's Banner and its card in the middle, rows in the status section of the Host Screen, a row at the top of each sheet form, lines in the Chat View, the Title Sheet's notice, and system Alerts for failures. Each screen chose the form, the place and the controls itself. So the same Host Problem looked different on each screen, a failure needed a tap on OK to go, and a rule such as "the content under a failure takes no touch" lived only in the Terminal.

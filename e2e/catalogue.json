@@ -3,6 +3,10 @@
   "limit": 1,
   "proves": "The Go to bar sits at the bottom of the Host Screen, Go to opens at the top, and its rows stay while the Host reads"
  },
+ "drawing:notice-still": {
+  "limit": 1,
+  "proves": "A Banner floats over the content: a row and the tab control keep their frames when a Note or a Blocker comes and goes"
+ },
  "drawing:surface": {
   "limit": 1,
   "proves": "The Surface fills the screen with nothing over it, tmux's Window takes its size, and the keyboard changes neither"

@@ -1311,11 +1311,13 @@ includes its remote path in the message delivered to the Pane.
 **Banner**:
 The form of every Screen Notice but the Pointer: a Liquid Glass card that
 slides in at the top, under the Header, the way iOS delivers a notification
-over whatever is on screen. One at a time: a Blocker first, then an Event, a
+over whatever is on screen. It floats over the content and never moves it: no
+row, section header or tab control moves when it comes or goes. For its first
+0.5 s it lets touches through to the content. One at a time: a Blocker first, then an Event, a
 Wait and a Note, and the newest of one kind. It takes only the touches on
 itself. At most three controls. Drawn in the Appearance of the Theme in use,
 so a light card never sits over a Dracula terminal. Only NoticeLayer draws
-it; the Approval bar is not a Banner. See ADR 0060.
+it; the Approval bar is not a Banner. See ADR 0060 and ADR 0071.
 _Avoid_: toast, notification, snackbar, alert (that is the system's modal)
 
 **Screen Notice**:

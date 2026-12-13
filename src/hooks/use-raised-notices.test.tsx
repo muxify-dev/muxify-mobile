@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Text } from 'react-native';
 
 import { AppPalettes } from '@/constants/app-theme';
-import { NoticeLayer } from '@/components/notice-layer';
+import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
 import { createTestClock } from '@/lib/test-clock';
 
 import { TargetGone, useRaisedNotices, type Raise } from './use-raised-notices';
@@ -28,6 +28,12 @@ function Screen() {
 /** The Banner fades out for 200 ms before it leaves the tree. */
 const fadeOut = () => act(() => { jest.advanceTimersByTime(300); });
 
+/** A press on the Banner, once its pass-through has ended (ADR 0071). */
+function pressOnBanner(label: string) {
+  act(() => clock.advance(PASS_THROUGH_MS));
+  fireEvent.press(screen.getByLabelText(label));
+}
+
 beforeEach(() => {
   jest.useFakeTimers();
   render(<Screen />);
@@ -50,7 +56,7 @@ describe('the Events and Notes that an action raises', () => {
     act(() => clock.advance(60_000));
     expect(screen.getByText('Could not paste')).toBeTruthy();
     expect(screen.getByText('No Pane.')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Close'));
+    pressOnBanner('Close');
     fadeOut();
     expect(screen.queryByText('Could not paste')).toBeNull();
   });
@@ -58,7 +64,7 @@ describe('the Events and Notes that an action raises', () => {
   it('closes the Event on Try again, and runs the action again', () => {
     const tryAgain = jest.fn();
     act(() => raise.fail({ title: 'Could not paste', tryAgain }));
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     expect(tryAgain).toHaveBeenCalledTimes(1);
     fadeOut();
     expect(screen.queryByText('Could not paste')).toBeNull();
@@ -68,14 +74,14 @@ describe('the Events and Notes that an action raises', () => {
     let attempts = 0;
     const tryAgain = () => { attempts += 1; raise.fail({ title: `Could not paste (${attempts + 1})`, tryAgain }); };
     act(() => raise.fail({ title: 'Could not paste (1)', tryAgain }));
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     expect(screen.getByText('Could not paste (2)')).toBeTruthy();
   });
 
   it('closes the Event on its other action too', () => {
     const open = jest.fn();
     act(() => raise.fail({ title: 'Reopen may have happened', also: { label: 'Open Topic', onPress: open } }));
-    fireEvent.press(screen.getByLabelText('Open Topic'));
+    pressOnBanner('Open Topic');
     expect(open).toHaveBeenCalledTimes(1);
     fadeOut();
     expect(screen.queryByText('Reopen may have happened')).toBeNull();
@@ -96,7 +102,7 @@ describe('the Events and Notes that an action raises', () => {
     const work = jest.fn<Promise<void>, []>().mockRejectedValueOnce(new Error('Broken pipe')).mockResolvedValueOnce();
     await act(() => raise.attempt(work, (error) => ({ title: 'Could not disconnect', reason: (error as Error).message })));
     expect(screen.getByText('Broken pipe')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Try again'));
+    pressOnBanner('Try again');
     await act(async () => {});
     expect(work).toHaveBeenCalledTimes(2);
     fadeOut();

@@ -9,11 +9,14 @@ import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { useSettings } from '@/settings/settings-context';
 
 import { Banner, type BannerAction } from './banner';
-import { InsetContext } from './notice-inset';
 import { Presence } from './presence';
 
-/** The gap between the Header and the Banner, so a list under the Banner starts this far below it. */
-const GAP = 8;
+/**
+ * How long a new Banner lets touches through (ADR 0071). The content does not
+ * move, so a finger that was on its way to a row when the Banner came still
+ * gets that row.
+ */
+export const PASS_THROUGH_MS = 500;
 
 /** How far up a swipe goes to close a Banner. */
 const SWIPE_UP_PX = 24;
@@ -36,11 +39,12 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
 
 /**
  * Picks one Screen Notice (D10), times it with the Clock, and draws it as a
- * Banner at the top. The one owner of what the content under it can do
- * (ADR 0060, D14): under a Blocker, or when the screen says `locked`, the
- * content is dimmed and takes no touch. A list gets the Banner's height as top
- * space through `useNoticeInset`. It owns when a Wait began: a Wait is timed
- * from the first render that has its key.
+ * Banner that floats at the top, over the content. The one owner of what the
+ * content under it can do (ADR 0060, D14): under a Blocker, or when the screen
+ * says `locked`, the content is dimmed and takes no touch. The content never
+ * moves for a Banner (ADR 0071): it gets no top space, and a new Banner lets
+ * touches through for `PASS_THROUGH_MS`. It owns when a Wait began: a Wait is
+ * timed from the first render that has its key.
  */
 export function NoticeLayer({
   notices, dimColor, locked: lockedByScreen = false, live, clock = systemClock, children, style, ...view
@@ -48,6 +52,8 @@ export function NoticeLayer({
   const { palette, appearance } = useSettings();
   const [, setTick] = useState(0);
   const [bannerShown, setBannerShown] = useState(false);
+  // When the Banner on screen came; a Banner that changes in place keeps it.
+  const [cameAt, setCameAt] = useState<number | null>(null);
   const [starts] = useState(() => new Map<string, number>());
   const now = clock.now();
   const waiting = new Set(notices.flatMap((notice) => (notice.kind === 'wait' ? [notice.key] : [])));
@@ -56,11 +62,17 @@ export function NoticeLayer({
   const timing: NoticeTiming = { bannerShown, starts };
   const picked = pickNotice(notices, now, timing);
   // A Banner on screen changes at once, so Try again and Retry answer in the render of the tap.
-  if ((picked !== null) !== bannerShown) setBannerShown(picked !== null);
+  if ((picked !== null) !== bannerShown) {
+    setBannerShown(picked !== null);
+    setCameAt(picked !== null ? now : null);
+  }
+  const passThroughEnds = cameAt === null ? null : cameAt + PASS_THROUGH_MS;
+  const passesThrough = passThroughEnds !== null && now < passThroughEnds;
 
   useEffect(() => {
-    const at = nextChange(notices, now, timing);
-    if (at === null) return;
+    const changes = [nextChange(notices, now, timing), passesThrough ? passThroughEnds : null].filter((at) => at !== null);
+    if (changes.length === 0) return;
+    const at = Math.min(...changes);
     const timer: Timer = clock.after(at - now, () => setTick((tick) => tick + 1));
     return () => clock.cancel(timer);
   });
@@ -80,18 +92,13 @@ export function NoticeLayer({
     }
   });
 
-  // The last height that was measured, kept while there is no Banner, so a list moves once when the next one shows.
-  const [height, setHeight] = useState(0);
-  const inset = picked === null ? 0 : height + GAP;
   const locked = lockedByScreen || picked?.kind === 'blocker';
 
   return (
     <View {...view} style={[styles.fill, style]}>
-      <InsetContext.Provider value={inset}>
-        <View style={styles.fill} pointerEvents={locked ? 'none' : 'auto'}>
-          {children}
-        </View>
-      </InsetContext.Provider>
+      <View style={styles.fill} pointerEvents={locked ? 'none' : 'auto'}>
+        {children}
+      </View>
       {locked ? (
         <View
           pointerEvents="none"
@@ -103,10 +110,7 @@ export function NoticeLayer({
       <View
         style={styles.top}
         testID="notice-top"
-        pointerEvents="box-none"
-        onLayout={({ nativeEvent }) => {
-          if (nativeEvent.layout.height > 0) setHeight(nativeEvent.layout.height);
-        }}>
+        pointerEvents={passesThrough ? 'none' : 'box-none'}>
         <Presence shown={picked !== null}>
           {picked ? <Notice notice={picked} now={now} appearance={appearance} palette={palette} onSwipe={swipeOf(picked, leave)} /> : null}
         </Presence>

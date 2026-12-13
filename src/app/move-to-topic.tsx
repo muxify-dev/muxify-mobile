@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   background,
@@ -17,7 +17,6 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
@@ -136,7 +135,7 @@ export default function MoveToTopicScreen() {
 
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
-          <NoticeForm modifiers={form}>
+          <Form modifiers={form}>
             {naming ? (
               <Section
                 header={<SectionHeader palette={palette}>Title</SectionHeader>}
@@ -181,7 +180,7 @@ export default function MoveToTopicScreen() {
                 </Section>
               </>
             )}
-          </NoticeForm>
+          </Form>
         </Host>
       </NoticeLayer>
     </View>

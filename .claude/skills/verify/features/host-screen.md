@@ -2,7 +2,7 @@
 
 The Host Screen shows one Host: the Board of Topic cards, the Sessions tab, and Go to at the bottom. The user moves Board Sessions, runs Session and Window Actions, chooses the shown lists, and sees Topics that the Host makes while the screen is open.
 
-Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `jest:host-server` `jest:host-server-contract`
+Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `notice-still` `jest:host-server` `jest:host-server-contract`
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `je
 - `board-sessions` moves one Board Session card by a drawn target, taps a live and a Dormant card, and runs Move to Topic from a Session card in the Title Sheet (`board-sessions`). The other Board writes are in the Host Server contract (`jest:host-server-contract`).
 - `session-window-actions` renames, kills and makes Sessions and Windows, and Mark All as Read (`session-window-actions`).
 - `shown-lists` chooses the lists that the Host Screen shows (`chooser-settings`).
+- `notice-still` proves that a Banner never moves the content: a row on the Logs page under a Note, and the tab control and the rows of the Host Screen under a Blocker (`notice-still`).
 - `live` shows a Topic that `muxify topic new` made while the screen is open: a real `muxify server` pushes it (`jest:host-server`), and the open Host Screen shows the push (Jest, `src/topics/live-host-screen-journey.test.tsx`).
 
 ## How to get to it (user POV)
