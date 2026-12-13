@@ -14,6 +14,8 @@ export interface RowBudget {
   budget: number;
   /** Raises the budget by one screenful, as the row at the end of the list appears. */
   more(): void;
+  /** The budget mounts every row it may now: no frame raises it until `more` does, or rows come. */
+  full: boolean;
 }
 
 /**
@@ -47,7 +49,8 @@ export function useRowBudget(total: number, running = true, floor = 0): RowBudge
     return () => cancelAnimationFrame(frame);
   }, [running, budget, goal]);
   const more = useCallback(() => setTarget((now) => now + SCREENFUL), []);
-  return { budget: running ? Math.min(Math.max(budget, floor), total) : 0, more };
+  const mounted = running ? Math.min(Math.max(budget, floor), total) : 0;
+  return { budget: mounted, more, full: running && mounted >= goal };
 }
 
 /** The sections cut to their first `limit` rows in all, in order. A section past the limit goes. */

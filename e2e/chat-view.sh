@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-row-budget.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -30,6 +30,8 @@
 #      drag lines and the scroll that the Send asked for, and no row text
 #   6  a long press on a word opens the system Copy menu, and a markdown link
 #      opens its app
+#   6b scrolled up, left with Back and opened again, the Chat View shows the
+#      rows it showed, and the Scroll log has no jump with no cause
 #   7  on a screen wider than the reading column (the phone on its side), a
 #      drag at the side scrolls the Chat View
 #
@@ -568,6 +570,43 @@ echo "ok: the labeled link opened iOS Settings"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after iOS Settings"
 # A tap on a code block's copy icon puts its code, with no fence, on the clipboard:
 # src/components/chat-markdown.test.tsx.
+
+# escape date: 2026-12-13
+# escape bug: a Chat View scrolled up and opened again jumps past the bottom, and the place the user read is lost
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+echo "== 6b a Chat View scrolled up keeps its place when it opens again"
+for i in $(seq 40); do append_assistant "SUITE-PLACE-$i a row to scroll past"; done
+agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+open_ship
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for the place"
+until_true 'shows "SUITE-PLACE-40 a row to scroll past"' 10 || fail "the 40 rows to scroll past did not come"
+until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
+# The numbers of the SUITE-PLACE rows on the last snapshot, one a line.
+places() { texts | sed -nE 's/^SUITE-PLACE-([0-9]+) a row to scroll past$/\1/p' | sort -n | uniq; }
+agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View up"
+agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View up again"
+wait_until 10 "the Chat View to stop moving after the drags" settled || fail "the Chat View did not stop moving after the drags"
+read_places=$(places)
+echo "$read_places" | grep -qx 40 && fail "the drags up did not take the newest row off the screen: rows $(echo $read_places)"
+[ -n "$read_places" ] || fail "no SUITE-PLACE row on screen after the drags up"
+agent-device back "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Back did not show the Host Screen"
+STEP_START_MS=$(now_ms)
+agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View when Ship opened again"
+# Holds when the rows on screen are the ones the user left: the newest row is still off the screen, and at most two of
+# the rows the user left are not on it. The list may go back a point or two off, so a row at an edge can come or go.
+same_place() {
+  snap || return 1
+  local now
+  now=$(places)
+  ! echo "$now" | grep -qx 40 && [ "$(comm -23 <(echo "$read_places" | sort) <(echo "$now" | sort) | wc -l)" -le 2 ]
+}
+until_true same_place 10 || fail "the Chat View opened again with rows $(echo $(places)), not rows $(echo $read_places)"
+scroll_lines | grep -E "^chat .* jump .*no cause seen" && fail "the Chat View jumped with no cause as it opened again"
+echo "ok: the Chat View opened again at rows $(echo $read_places), with no jump"
 
 # escape date: 2026-12-06
 # escape bug: on a screen wider than the reading column, a drag at the side does not scroll the Chat View
