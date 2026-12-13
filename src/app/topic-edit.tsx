@@ -2,13 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import {
-  Host,
-  Section,
-  Text,
-  TextField,
-  useNativeState,
-} from '@expo/ui/swift-ui';
+import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   background,
@@ -21,7 +15,6 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
@@ -172,7 +165,7 @@ function EditForm({
 
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
-          <NoticeForm
+          <Form
             modifiers={[
               environment('colorScheme', appearance),
               scrollContentBackground('hidden'),
@@ -196,7 +189,7 @@ function EditForm({
               />
               <FieldError error={errors.note} palette={palette} />
             </Section>
-          </NoticeForm>
+          </Form>
         </Host>
       </NoticeLayer>
     </View>

@@ -3,15 +3,7 @@ import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'rea
 import { StyleSheet, View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 
-import {
-  Button,
-  Host,
-  Picker,
-  Section,
-  SwipeActions,
-  Text,
-  VStack,
-} from '@expo/ui/swift-ui';
+import { Button, Form, Host, Picker, Section, SwipeActions, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   animation,
@@ -32,8 +24,6 @@ import { fieldsParam } from '@/topics/topic-edit';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { movesBenchLine } from '@/topics/bench-line';
 import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
-import { NoticeForm } from '@/components/notice-form';
-import { useNoticeInset } from '@/components/notice-inset';
 import { NoticeLayer } from '@/components/notice-layer';
 import { MoreRows } from '@/components/more-rows';
 import {
@@ -395,9 +385,9 @@ export default function HostScreen() {
               <Host style={styles.fill} matchContents={false}>
                 <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
                   {/* A new push animates the rows it adds, drops or moves, as SwiftUI's List does. */}
-                  <NoticeForm underBanner={!pickerShown} modifiers={[scrollContentBackground('hidden'), animation(Animation.default, lastReceived(topics)?.at ?? 0)]}>
+                  <Form modifiers={[scrollContentBackground('hidden'), animation(Animation.default, lastReceived(topics)?.at ?? 0)]}>
                     {each === tab ? onShowTab : limitRows(hostScreen({ ...input, tab: each, opened }), tabBudget.budget).map(renderSection)}
-                  </NoticeForm>
+                  </Form>
                 </VStack>
               </Host>
             )}
@@ -408,7 +398,7 @@ export default function HostScreen() {
           <View style={StyleSheet.absoluteFill} testID="go-to-list">
             <Host style={styles.fill} matchContents={false}>
               <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                <NoticeForm modifiers={[scrollContentBackground('hidden')]}>{goToContent}</NoticeForm>
+                <Form modifiers={[scrollContentBackground('hidden')]}>{goToContent}</Form>
               </VStack>
             </Host>
           </View>
@@ -419,17 +409,16 @@ export default function HostScreen() {
   );
 }
 
-/** The segmented control of the tabs, below the Banner. */
+/** The segmented control of the tabs. A Banner floats over it (ADR 0071). */
 function TabPicker({ tabs, shown, onSelect, modifiers }: {
   tabs: readonly HostScreenTab[];
   shown: HostScreenTab;
   onSelect: (tab: HostScreenTab) => void;
   modifiers: ComponentProps<typeof VStack>['modifiers'];
 }) {
-  const inset = useNoticeInset();
   return (
     <Host matchContents={{ vertical: true }}>
-      <VStack modifiers={[...(modifiers ?? []), padding({ top: inset })]}>
+      <VStack modifiers={modifiers}>
         <Picker
           selection={shown}
           onSelectionChange={onSelect}

@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter }
 import { useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Host, Section, TextField, useNativeState, type TextFieldRef } from '@expo/ui/swift-ui';
+import { Form, Host, Section, TextField, type TextFieldRef, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -19,7 +19,6 @@ import {
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { noticesOf } from '@/domain/screen-notice';
 import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { useGoTo } from '@/hooks/use-go-to';
 import { useHostListing } from '@/hooks/use-host-listing';
@@ -93,7 +92,7 @@ export default function GoToScreen() {
 
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
-          <NoticeForm
+          <Form
             modifiers={[
               environment('colorScheme', appearance),
               scrollContentBackground('hidden'),
@@ -117,7 +116,7 @@ export default function GoToScreen() {
               />
             </Section>
             <GoToRows go={go} palette={palette} />
-          </NoticeForm>
+          </Form>
         </Host>
       </NoticeLayer>
     </View>

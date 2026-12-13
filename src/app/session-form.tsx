@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -18,7 +18,6 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
@@ -132,7 +131,7 @@ export default function SessionFormScreen() {
 
       <NoticeLayer notices={notices}>
         <Host style={styles.fill} matchContents={false}>
-          <NoticeForm
+          <Form
             modifiers={[
               environment('colorScheme', appearance),
               scrollContentBackground('hidden'),
@@ -161,7 +160,7 @@ export default function SessionFormScreen() {
               />
               <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
             </Section>
-          </NoticeForm>
+          </Form>
         </Host>
       </NoticeLayer>
     </View>

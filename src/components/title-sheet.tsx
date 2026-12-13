@@ -46,7 +46,6 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 
-import { useNoticeInset } from './notice-inset';
 import { NoticeLayer } from './notice-layer';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
@@ -172,7 +171,7 @@ export function TitleSheet({
               <RNHostView>
                 <NoticeLayer notices={layerNotices} dimColor={palette.sheet} style={styles.fill} testID="title-sheet-layer">
                   <Host style={styles.fill} matchContents={false}>
-                  <UnderBanner>
+                  <SheetLists>
                     {lists.length > 1 ? <Picker
                       selection={selectedTab}
                       onSelectionChange={setSelectedTab}
@@ -299,7 +298,7 @@ export function TitleSheet({
                         </List>
                       ) : null}
                     </>}
-                  </UnderBanner>
+                  </SheetLists>
                   </Host>
                 </NoticeLayer>
               </RNHostView>
@@ -487,12 +486,11 @@ function MacTabRow({ page, palette, onPress }: { page: MacPage; palette: SheetPa
   );
 }
 
-/** The sheet's lists, below the Banner of its layer and the header gap. */
-function UnderBanner({ children }: { children: ReactNode }) {
+/** The sheet's lists, below the header gap. A Banner floats over them (ADR 0071). */
+function SheetLists({ children }: { children: ReactNode }) {
   const { appearance } = useSettings();
-  const inset = useNoticeInset();
   return (
-    <VStack spacing={0} alignment="leading" modifiers={[environment('colorScheme', appearance), padding({ top: HEADER_TO_CONTENT + inset })]}>
+    <VStack spacing={0} alignment="leading" modifiers={[environment('colorScheme', appearance), padding({ top: HEADER_TO_CONTENT })]}>
       {children}
     </VStack>
   );

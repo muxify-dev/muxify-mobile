@@ -5,8 +5,7 @@ import type { Appearance } from '@/constants/app-theme';
 import { troubleNotice, type NoticeAction, type ScreenNotice } from '@/domain/screen-notice';
 import { createTestClock } from '@/lib/test-clock';
 
-import { useNoticeInset } from './notice-inset';
-import { NoticeLayer } from './notice-layer';
+import { NoticeLayer, PASS_THROUGH_MS } from './notice-layer';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 // The theme module loads the app's CSS, which Jest cannot read; the Banner needs only its fonts.
@@ -69,15 +68,17 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     expect(onHeader).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a press on the Banner itself under a Blocker', () => {
+  it('takes a press on the Banner itself under a Blocker, once its pass-through ends', () => {
+    const clock = createTestClock(0);
     const onPress = jest.fn();
     render(
       <NoticeLayer
         notices={[{ ...NOTICES.blocker, actions: [{ ...fix, onPress }] }]}
-        clock={createTestClock(0)}>
+        clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
+    act(() => clock.advance(PASS_THROUGH_MS));
     fireEvent.press(screen.getByLabelText('Fix it'));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -159,26 +160,39 @@ describe('the timing of a Screen Notice', () => {
   });
 });
 
-describe('the top space of a list', () => {
-  function Inset() {
-    return <Text>{`inset ${useNoticeInset()}`}</Text>;
-  }
-
-  it('is 0 with no Banner, and as tall as the Banner and its gap with one', () => {
+describe('a new Banner lets touches through (ADR 0071)', () => {
+  it('lets touches through a new Banner for 0.5 s, then takes them', () => {
     const clock = createTestClock(1_000);
-    const view = render(
-      <NoticeLayer notices={[]} clock={clock}>
-        <Inset />
+    const onClose = jest.fn();
+    render(
+      <NoticeLayer notices={[{ ...NOTICES.event, close: { by: 'x', onClose, actions: [] } }]} clock={clock}>
+        <Text>Row</Text>
       </NoticeLayer>,
     );
-    expect(screen.getByText('inset 0')).toBeTruthy();
-    view.rerender(
-      <NoticeLayer notices={[NOTICES.event]} clock={clock}>
-        <Inset />
-      </NoticeLayer>,
+    fireEvent.press(screen.getByLabelText('Close'));
+    act(() => clock.advance(499));
+    fireEvent.press(screen.getByLabelText('Close'));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => clock.advance(1));
+    fireEvent.press(screen.getByLabelText('Close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes touches at once on a Banner that changes in place', () => {
+    const clock = createTestClock(1_000);
+    const onPress = jest.fn();
+    const page = (notice: ScreenNotice) => (
+      <NoticeLayer notices={[notice]} clock={clock}>
+        <Text>Row</Text>
+      </NoticeLayer>
     );
-    fireEvent(screen.getByTestId('notice-top'), 'layout', { nativeEvent: { layout: { height: 60 } } });
-    expect(screen.getByText('inset 68')).toBeTruthy();
+    const view = render(page(NOTICES.wait));
+    // The Wait shows after 0.5 s, and its pass-through ends 0.5 s later.
+    act(() => clock.advance(500));
+    act(() => clock.advance(PASS_THROUGH_MS));
+    view.rerender(page({ ...NOTICES.blocker, actions: [{ ...fix, onPress }] }));
+    fireEvent.press(screen.getByLabelText('Fix it'));
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -265,12 +279,14 @@ describe('the actions of a Banner', () => {
 
 describe("tmux's words for a command that failed", () => {
   it('shows them with ✕ only, and ✕ closes them', () => {
+    const clock = createTestClock(0);
     const onClose = jest.fn();
     render(
-      <NoticeLayer notices={[troubleNotice({ text: 'select-pane: no such pane', at: 0 }, onClose)!]} clock={createTestClock(0)}>
+      <NoticeLayer notices={[troubleNotice({ text: 'select-pane: no such pane', at: 0 }, onClose)!]} clock={clock}>
         <Text>Pane</Text>
       </NoticeLayer>,
     );
+    act(() => clock.advance(PASS_THROUGH_MS));
     expect(screen.getByText('select-pane: no such pane')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
     fireEvent.press(screen.getByLabelText('Close'));

@@ -1,9 +1,8 @@
-import { Host } from '@expo/ui/swift-ui';
+import { Form, Host } from '@expo/ui/swift-ui';
 import { background, environment, scrollContentBackground, tint } from '@expo/ui/swift-ui/modifiers';
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { NoticeForm } from '@/components/notice-form';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { useSettings } from '@/settings/settings-context';
@@ -22,7 +21,7 @@ export function SettingsPage({ notices = [], editMode = false, children }: {
   return (
     <NoticeLayer notices={noticesOf(saveNotice, ...notices)}>
       <Host style={styles.fill} matchContents={false}>
-        <NoticeForm
+        <Form
           modifiers={[
             // Dark whatever the phone is set to: SwiftUI reads the system
             // appearance, not React Navigation's theme, so a phone in light
@@ -36,7 +35,7 @@ export function SettingsPage({ notices = [], editMode = false, children }: {
             tint(palette.controlAccent),
           ]}>
           {children}
-        </NoticeForm>
+        </Form>
       </Host>
     </NoticeLayer>
   );
