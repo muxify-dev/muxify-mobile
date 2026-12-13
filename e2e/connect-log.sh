@@ -45,6 +45,8 @@ agent-device press 'label="Previous launch"' --settle
 agent-device press 'label="Copy log"'
 agent-device wait 'label="Log copied"' 8000
 xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" > "$MUXIFY_E2E_ROOT/connect-log.txt"
+# The Note floats over the top rows (ADR 0071), All logs too, until it goes.
+agent-device wait absent 'label="Log copied"' 10000
 agent-device press 'role=button label="All logs"' --settle
 agent-device scroll down --until 'label="iOS crash reports"' --max-passes 5 --settle
 agent-device wait 'label="iOS crash reports"' 8000
