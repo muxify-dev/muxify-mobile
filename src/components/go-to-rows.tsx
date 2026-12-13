@@ -42,7 +42,7 @@ export function GoToRows({ go, palette }: {
   const { rows, read, hostEntry, budget } = go;
   return (
     <>
-      <HostGoToList sections={limitRows(rows.ranked, budget.budget)} palette={palette} locked={go.locked} onPick={go.pickRow} highlighted={rows.onShow}
+      <HostGoToList sections={limitRows(rows.ranked, budget.budget)} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;

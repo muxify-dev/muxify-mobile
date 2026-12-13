@@ -19,6 +19,7 @@ import type { Host, PlaceTab, RecentSession } from '@/storage/records';
 import type { HostGoToRow } from '@/topics/go-to-answer';
 import { lastSnapshot } from '@/topics/host-topics';
 import { recordVisit } from '@/topics/visit';
+import type { Wake } from '@/topics/wake-topic';
 
 import { rankedPaths, useGoToPaths, useHostGoTo } from './use-go-to-paths';
 import { useGoToPick } from './use-go-to-pick';
@@ -149,6 +150,11 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   const openFolder = (row: FolderRow, another: boolean) =>
     openPath(pathOpening(row, sessionNames, another || mode === 'paths'));
 
+  /** Wakes the Dormant Board Session of a Host row. A row of any other target has nothing to wake. */
+  const wakeRow = (row: HostGoToRow, wake: Wake) => {
+    if (locked || !('board_session' in row.target)) return;
+    hostEntry.wakeSession(row.target.board_session.id, wake);
+  };
   const pickRow = (row: GoToRow | HostGoToRow | undefined, another = false) => {
     if (row === undefined || locked) return;
     if ('target' in row) {
@@ -157,7 +163,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
       if ('session' in t) hostEntry.openSession(t.session.name);
       else if ('session_path' in t) openPath(folderOpening(t.session_path.directory, t.session_path.name, sessionNames, another));
       else if ('settled' in t) hostEntry.reopenSettled(t.settled.id);
-      else if ('board_session' in t) hostEntry.wakeSession(t.board_session.id, 'reopen');
+      else if ('board_session' in t) wakeRow(row, 'reopen');
       else hostEntry.openTopic({ ...t.topic, label: row.title.text, note: null, sessions: [], agentPanes: [] });
       return;
     }
@@ -203,7 +209,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     open, close, reset, change, submit,
     // What `GoToRows` draws.
     rows: { ranked: rankedSections, rankedCount: rankedRows.length, local: localRows, total: rows.length, onShow },
-    read, waits, budget, listedAt, locked, pick, pickRow, openFolder,
+    read, waits, budget, listedAt, locked, pick, pickRow, wakeRow, openFolder,
     sessionsOnly,
   };
 }
