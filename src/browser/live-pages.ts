@@ -2,27 +2,25 @@ import { systemClock, type Clock } from '@/lib/clock';
 import { sameOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 
 /**
- * What one Live Page is a page of. A Browser Tab belongs to its owner, a Topic
- * or a Session with no Topic, and the Host lists it. A Phone Tab belongs to
- * one Window of its owner, and the Host does not know it, so its key has the
- * Window's id as well.
+ * What one Live Page is a page of: a Phone Tab, which belongs to one Window of
+ * its owner, a Topic or a Session with no Topic. The Host does not know it.
  */
 export interface PageKey {
   hostId: string;
   owner: PlaceOwner;
-  /** The Host Tab's URL, or the link that a Phone Tab opened from. */
+  /** The link that the Phone Tab opened from. */
   url: string;
-  /** The id of the Window of a Phone Tab, or null for a Browser Tab. */
-  window: string | null;
+  /** The id of the Phone Tab's Window. */
+  window: string;
 }
 
 /**
- * One Live Page: the page the phone loaded for one Browser Tab or one Phone
- * Tab. The `PageKey` is its key.
+ * One Live Page: the page the phone loaded for one Phone Tab. The `PageKey` is
+ * its key.
  */
 export interface LivePage extends PageKey {
   id: number;
-  /** Where the page loads the first time: the Tab, or the page and offset of a Place. */
+  /** Where the page loads the first time: the link, or the page and offset it was left at. */
   start: Pick<PlaceTab, 'page' | 'scrollY'>;
   /** Clock milliseconds, which a Listing's receipt is compared with. */
   openedAt: number;
@@ -47,9 +45,9 @@ export interface ListedOwners {
  * with their forms, sign-ins and scroll as the user left them.
  *
  * Hiding a page is not here: the Web View that shows it goes away, and the
- * page waits. Only these release one: `close` (the user closed it, or the
- * Host lists its Tab no more), `prune` (its owner is gone from the Host) and
- * `releaseHost` (the Host was deleted).
+ * page waits. Only these release one: `close` (the user closed it), `prune`
+ * (its owner or Window is gone from the Host) and `releaseHost` (the Host was
+ * deleted).
  */
 export interface LivePages {
   /** The page for this key, or null when there is none. */
@@ -108,7 +106,7 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
         page.hostId !== hostId
         || page.openedAt >= readAt
         || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))
-          && (page.window === null || listed.windows === null || listed.windows.has(page.window))),
+          && (listed.windows === null || listed.windows.has(page.window))),
       'its owner is gone from the Host');
     },
     releaseHost(hostId) {

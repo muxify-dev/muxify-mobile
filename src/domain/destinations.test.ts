@@ -1,9 +1,10 @@
 import type { BrowserTab } from '@/browser/tabs';
+import type { PhoneTab } from '@/storage/records';
 import type { Pane } from '@/tmux/tmux-client';
 
 import { destinationRows, listedWindows, type DestinationInput } from './destinations';
 import type { TitleRow, TitleWindowRow } from './title-rows';
-import { windowPages } from './window-pages';
+import { phonePages } from './window-pages';
 
 const win = (over: Partial<TitleWindowRow>): TitleWindowRow => ({
   kind: 'window', id: '@1', index: 1, name: 'editor', program: null, mark: null, current: false, ...over,
@@ -13,8 +14,11 @@ const pane = (index: number, active = false): Pane => ({
   left: 0, top: 0, width: 80, height: 24,
 } as Pane);
 const tab = (id: string): BrowserTab => ({ url: `https://${id}.example.ts.net`, title: id, active: false });
-/** The pages of a Window with these Mac Tabs and none open on the phone. */
-const pagesOf = (...tabs: BrowserTab[]) => windowPages(tabs, [], new Set());
+const phoneTab = (url: string, window = '@1'): PhoneTab => ({
+  hostId: 'h', owner: { kind: 'topic', topicId: 't' }, window, url, page: url, title: '', scrollY: 0, at: '',
+});
+/** The pages of a Window with a Phone Tab for each of these. */
+const pagesOf = (...tabs: BrowserTab[]) => phonePages([], tabs.map((tab) => phoneTab(tab.url)), new Map());
 // The example tree of the proposal: Topic “Fix reward drop bug in GS”.
 const topicRows: TitleRow[] = [
   { kind: 'session', name: 'gs-server', current: true, windows: [
@@ -94,9 +98,9 @@ describe('the row on screen', () => {
     expect(here({ ...base, pages: new Map(), onScreen: { kind: 'tab', url: 'https://pr-812.example.ts.net' } })).toEqual([]);
   });
 
-  it('is the Phone Tab on the Web View, which the Window lists first', () => {
-    const phone = { hostId: 'h', owner: { kind: 'topic' as const, topicId: 't' }, window: '@1', url: 'http://127.0.0.1:3000/', page: 'http://127.0.0.1:3000/', scrollY: 0, at: '' };
-    const pages = new Map([['@1', windowPages([tab('grafana')], [phone], new Set())]]);
+  it('is the Phone Tab on the Web View, among the Window’s Phone Tabs', () => {
+    const phone = phoneTab('http://127.0.0.1:3000/');
+    const pages = new Map([['@1', phonePages([], [phone, phoneTab(tab('grafana').url)], new Map())]]);
     const input = { ...base, pages, onScreen: { kind: 'tab' as const, url: phone.url } };
     expect(destinationRows(input).filter((row) => row.kind === 'tab').map((row) => row.key)).toEqual([
       'tab:@1:http://127.0.0.1:3000/', 'tab:@1:https://grafana.example.ts.net',

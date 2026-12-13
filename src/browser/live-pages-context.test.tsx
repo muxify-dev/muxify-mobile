@@ -5,6 +5,7 @@ import { act, screen } from 'expo-router/testing-library';
 import { placeOwner } from '@/storage/records';
 
 import type { LivePages } from './live-pages';
+import { sentTitle } from './live-pages-context';
 
 /** The store that the app's LivePagesProvider made: a Web View screen opens pages in it, and the harness has no Terminal Screen to reach one. */
 let mockPages: LivePages | null = null;
@@ -21,7 +22,7 @@ jest.mock('./live-pages', () => {
 
 /**
  * The Live Pages of the whole app, with the WKWebView as a host element named
- * `WebView` (`e2e/live-pages.sh` shows the real one): each Topic's Tab is a
+ * `WebView` (`e2e/live-pages.sh` shows the real one): each Topic's Phone Tab is a
  * page of its own, opened again it is the same page, and a Host Listing
  * without the Topic releases its page. `live-pages.test.ts` has the same
  * rules on the store alone; this has them through the provider, the Listing
@@ -31,6 +32,9 @@ jest.mock('./live-pages', () => {
 const URL = 'http://dev.tail0000.ts.net:3000/';
 const TOPIC_A = { id: 'topic-a', label: 'e2e Live Topic A', benched: false };
 const TOPIC_B = { id: 'topic-b', label: 'e2e Live Topic B', benched: false };
+/** A Session of each Topic, with Window `@1`, which holds each Topic's Phone Tab. */
+const SESSION_A = { id: '$1', name: 'main', topic: TOPIC_A.id };
+const SESSION_B = { id: '$2', name: 'main-b', topic: TOPIC_B.id };
 
 /**
  * The WKWebView as a host element, which counts its own makes: a page that
@@ -49,7 +53,7 @@ const loaded = () => screen.UNSAFE_root.findAll((node) => String(node.type) === 
 it('gives each Topic its own page of the same Tab, keeps it across a reopen, and releases it when the Host lists no Topic', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const hostId = app.hosts[0]!.id;
-  app.hostServer.streams.snapshot = [snapshotPush({ topics: [TOPIC_A, TOPIC_B] })];
+  app.hostServer.streams.snapshot = [snapshotPush({ topics: [TOPIC_A, TOPIC_B], sessions: [SESSION_A, SESSION_B] })];
   await app.press('Host Dev Host');
   await app.waitFor('Topic e2e Live Topic B');
   await app.idle(1000);
@@ -57,7 +61,7 @@ it('gives each Topic its own page of the same Tab, keeps it across a reopen, and
   const open = (topicId: string) => {
     let id = 0;
     act(() => {
-      id = mockPages!.open({ hostId, owner: placeOwner(topicId, 'main'), url: URL, window: null }, { page: URL, scrollY: 0 }).id;
+      id = mockPages!.open({ hostId, owner: placeOwner(topicId, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 }).id;
     });
     return id;
   };
@@ -74,7 +78,21 @@ it('gives each Topic its own page of the same Tab, keeps it across a reopen, and
   expect(loaded()).toEqual([pageOfA, pageOfB]);
 
   // Topic B settled on the Mac: its page is released, Topic A keeps its own.
-  await app.pushSnapshot(snapshotPush({ topics: [TOPIC_A] }));
+  await app.pushSnapshot(snapshotPush({ topics: [TOPIC_A], sessions: [SESSION_A] }));
   expect(loaded()).toEqual([pageOfA]);
   expect(mockPages!.all().map((page) => page.id)).toEqual([inA]);
+});
+
+describe('the title a page sends', () => {
+  it('is the title of a title message, trimmed', () => {
+    expect(sentTitle(JSON.stringify({ muxifyTitle: '  Grafana  ' }))).toBe('Grafana');
+  });
+
+  it('is nothing for an empty title, another message or text that is not JSON', () => {
+    expect(sentTitle(JSON.stringify({ muxifyTitle: ' ' }))).toBeNull();
+    expect(sentTitle(JSON.stringify({ muxifyTitle: 3 }))).toBeNull();
+    expect(sentTitle(JSON.stringify({ other: 'x' }))).toBeNull();
+    expect(sentTitle('null')).toBeNull();
+    expect(sentTitle('not json')).toBeNull();
+  });
 });

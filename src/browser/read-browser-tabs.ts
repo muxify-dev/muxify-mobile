@@ -12,10 +12,8 @@ import {
   parseBrowserTabs,
   reachability,
   webTabs,
-  tabRestoreOf,
   type BrowserTabsRead,
   type Reachability,
-  type TabRestore,
 } from './tabs';
 
 const say = speakingAs(deviceLog(), 'browser');
@@ -55,16 +53,6 @@ export async function browserTabsOn(
     say(`${host.displayName} listed no Tabs for ${window} after ${seconds(clock.now() - started)} s: ${message}`);
     return { kind: 'failed', error: message };
   }
-}
-
-/**
- * What reopening a Topic or Session does with its Place's Tab at `url`, after one
- * read of the Tabs of the Window it opened on. With no active Window there is
- * nothing to read, and the Tab shows as on a failed read.
- */
-export async function readTabRestore(hostId: string, window: string | undefined, url: string): Promise<TabRestore> {
-  const read: BrowserTabsRead = window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
-  return tabRestoreOf(read, { url });
 }
 
 /** For example `2 tailnet, 1 public, 1 hostLocal, 0 notWeb`, so the Log explains a Tab that the list leaves out. */

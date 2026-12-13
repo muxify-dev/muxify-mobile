@@ -8,7 +8,7 @@ const START = { page: URL, scrollY: 0 };
 const TOPIC_A = placeOwner('topic-a', 'main');
 const TOPIC_B = placeOwner('topic-b', 'main');
 const SESSION = placeOwner(null, 'main');
-const key = (hostId: string, owner: PlaceOwner, window: string | null = null) => ({ hostId, owner, url: URL, window });
+const key = (hostId: string, owner: PlaceOwner, window = '@1') => ({ hostId, owner, url: URL, window });
 
 function clockAt(): Clock & { set(ms: number): void } {
   let now = 0;
@@ -72,16 +72,15 @@ describe('Live Pages', () => {
   it('releases the page of a Phone Tab whose Window a complete Listing no longer has, and no page when the Listing does not say', () => {
     const clock = clockAt();
     const pages = createLivePages(clock);
-    const browserTab = pages.open(key('host1', TOPIC_A), START);
     const inWindow3 = pages.open(key('host1', TOPIC_A, '@3'), START);
     pages.open(key('host1', TOPIC_A, '@4'), START);
     clock.set(10);
 
     pages.prune('host1', listed(['topic-a'], [], null), 10);
-    expect(pages.all()).toHaveLength(3);
+    expect(pages.all()).toHaveLength(2);
 
     pages.prune('host1', listed(['topic-a'], [], ['@3']), 10);
-    expect(pages.all()).toEqual([browserTab, inWindow3]);
+    expect(pages.all()).toEqual([inWindow3]);
   });
 
   it('releases every page of a deleted Host', () => {
@@ -105,12 +104,11 @@ describe('Live Pages', () => {
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the Phone Tab of a Window apart from the Browser Tab and from the Phone Tabs of other Windows', () => {
+  it('keeps the Phone Tab of a Window apart from the Phone Tabs of other Windows', () => {
     const pages = createLivePages();
-    const browserTab = pages.open(key('host1', TOPIC_A), START);
     const inWindow3 = pages.open(key('host1', TOPIC_A, '@3'), START);
     const inWindow4 = pages.open(key('host1', TOPIC_A, '@4'), START);
-    expect(new Set([browserTab.id, inWindow3.id, inWindow4.id]).size).toBe(3);
+    expect(inWindow3.id).not.toBe(inWindow4.id);
     expect(pages.find(key('host1', TOPIC_A, '@3'))).toBe(inWindow3);
     expect(pages.find(key('host1', TOPIC_A, '@5'))).toBeNull();
   });

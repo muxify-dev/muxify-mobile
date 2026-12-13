@@ -6,9 +6,9 @@ import type { ParamListBase } from 'expo-router/react-navigation';
 
 import { findLivePage, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
+import { closePhoneTab } from '@/browser/close-phone-tab';
+import { matchKey } from '@/browser/match-key';
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { readBrowserTabs } from '@/browser/read-browser-tabs';
-import { pushedWebTabs, tabRestoreOf, type BrowserTabsRead } from '@/browser/tabs';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { NoticeLayer } from '@/components/notice-layer';
 import { pageOptionsMenu } from '@/components/page-options-menu';
@@ -23,7 +23,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
-import type { WindowPage } from '@/domain/window-pages';
+import type { TabToOpen } from '@/domain/window-pages';
 import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
@@ -40,11 +40,11 @@ import { systemClock } from '@/lib/clock';
 const say = speakingAs(deviceLog(), 'browser');
 
 interface ShownPage {
-  /** The Host Tab's URL, or the link a Phone Tab opened from. */
+  /** The link the Phone Tab opened from. */
   url: string;
-  /** The id of the Window whose Phone Tab this is, or null for a Browser Tab. */
-  window: string | null;
-  /** What a new Live Page loads: the Tab's URL, or the page a restore goes back to. */
+  /** The id of the Window whose Phone Tab this is. */
+  window: string;
+  /** What a new Live Page loads: the link, or the page a restore goes back to. */
   page: string;
   scrollY: number;
   title: string;
@@ -65,7 +65,7 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
 }
 
 /**
- * One Browser Tab's page, loaded on the phone.
+ * One Phone Tab's page, loaded on the phone.
  *
  * The page is loaded again on the phone, from its address: the phone shows
  * what the address serves, and not the Tab on the Host, so a form filled in on
@@ -85,7 +85,7 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
  * pick in the Title Sheet puts the Terminal Screen back. See ADR 0020.
  */
 export default function WebViewScreen() {
-  const params = useLocalSearchParams<{ url: string; window?: string; title?: string; page?: string; scrollY?: string; restored?: string } & RouteSession>();
+  const params = useLocalSearchParams<{ url: string; window: string; title?: string; page?: string; scrollY?: string } & RouteSession>();
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const focused = useIsFocused();
@@ -99,7 +99,7 @@ export default function WebViewScreen() {
   const kept = useLivePages();
   const [shown, setShown] = useState<ShownPage>(() => ({
     url: params.url,
-    window: params.window || null,
+    window: params.window,
     page: params.page || params.url,
     scrollY: Number(params.scrollY) || 0,
     title: params.title ?? '',
@@ -130,17 +130,29 @@ export default function WebViewScreen() {
   useEffect(() => {
     if (!attach || !page || !view) return;
     let told = view.where();
-    const mine = attach.showTab({ url: page.url, ...(page.window === null ? {} : { window: page.window }), ...told });
-    // A Phone Tab is kept on disk, with where it was left, until Close Page
-    // (ADR 0056). A page released since, which Close Page does, is not kept.
+    const mine = attach.showTab({ url: page.url, window: page.window, ...told });
+    // A Phone Tab is kept on disk, with its title and where it was left, until
+    // Close Page (ADR 0056). A page released since, which Close Page does, is not kept.
     const keep = (where: typeof told) => {
-      if (page.window === null || !kept.pages.all().includes(page)) return;
+      if (!kept.pages.all().includes(page)) return;
       deviceHostStore().rememberPhoneTab({
-        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, at: new Date(systemClock.now()).toISOString(),
+        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, title: view.title(), at: new Date(systemClock.now()).toISOString(),
       }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
     };
+    // The title the phone sees stays for its page, by its address and by the
+    // page it shows now, for the rows that name it (ADR 0068).
+    let titled = '';
+    const rememberTitle = () => {
+      const now = view.title();
+      if (now === '' || now === titled) return;
+      titled = now;
+      deviceHostStore().rememberPageTitle(page.hostId, [matchKey(page.url), matchKey(view.where().page)], now)
+        .catch((error: unknown) => say(`could not keep the title of ${page.url}: ${describeError(error)}`));
+    };
     keep(told);
+    rememberTitle();
     const stop = view.subscribe(() => {
+      rememberTitle();
       const where = view.where();
       if (where.page === told.page && where.scrollY === told.scrollY) return;
       told = where;
@@ -175,12 +187,7 @@ export default function WebViewScreen() {
   /** Close Page: the Pane under it, and the page released, its form with it. */
   const closePage = useCallback(() => {
     if (!page || !leave()) return;
-    say(`Close Page: releasing ${page.url}`);
-    kept.pages.close(page.id);
-    if (page.window !== null) {
-      deviceHostStore().forgetPhoneTab({ hostId: page.hostId, owner: page.owner, window: page.window, url: page.url })
-        .catch((error: unknown) => say(`could not forget the Phone Tab ${page.url}: ${describeError(error)}`));
-    }
+    void closePhoneTab(kept.pages, page);
   }, [page, leave, kept]);
 
   // A page released under this screen, as when its Topic closed on the Mac,
@@ -192,11 +199,8 @@ export default function WebViewScreen() {
   }, [kept, livePages, shown, leave]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
-  const showTab = useCallback(({ tab, phone }: WindowPage) => {
-    setShown({
-      url: tab.url, window: phone?.window ?? null, page: phone?.page ?? tab.url, scrollY: phone?.scrollY ?? 0,
-      title: tab.title, of: ownerOf(attach),
-    });
+  const showTab = useCallback(({ url, window, title, at }: TabToOpen) => {
+    setShown({ url, window, page: at?.page ?? url, scrollY: at?.scrollY ?? 0, title, of: ownerOf(attach) });
   }, [attach]);
   /**
    * A pick in the Title Sheet. A Topic or Session whose Place has a Tab shows that
@@ -227,32 +231,6 @@ export default function WebViewScreen() {
     'title-sheet': chooser.openTitleSheet,
     'host-screen': goHost,
   };
-
-  // A page that a Place opened: once the Attach is back in the Place's
-  // Window, the Host must still list the Tab. A Tab closed on the Mac sends the
-  // user to the Pane, and the Place forgets it. A read that fails says nothing,
-  // and the page stays.
-  const pushed = chooser.pushed;
-  const restored = params.restored === '1';
-  const tabToRestore = state?.tabToRestore ?? null;
-  useEffect(() => {
-    if (!restored || !attach || !tabToRestore || !focused || !hostId) return;
-    const wanted = attach.takeTabToRestore();
-    if (!wanted || wanted.tab.url !== shown.url) return;
-    const window = attach.state().topology.activeWindow?.id;
-    void (async () => {
-      const pushedTabs = window ? pushedWebTabs(pushed, window) : null;
-      const read: BrowserTabsRead = pushedTabs !== null ? { kind: 'listed', tabs: pushedTabs }
-        : window ? await readBrowserTabs(hostId, window) : { kind: 'failed', error: 'no active Window' };
-      const restore = tabRestoreOf(read, wanted.tab);
-      if (restore.kind === 'gone') {
-        say(`the Place's Tab ${wanted.tab.url} is no longer listed; going to the Pane`);
-        if (leave() && page) kept.pages.close(page.id);
-      } else if (restore.unread !== null) {
-        say(`the Tabs of ${window} did not read (${restore.unread}); keeping ${wanted.tab.url}`);
-      }
-    })();
-  }, [restored, attach, tabToRestore, focused, hostId, shown.url, leave, page, kept, pushed]);
 
   // A new Attach, or a Topic that the Attach went to from elsewhere, is
   // somewhere else: the Terminal Screen shows it. A Topic picked in this

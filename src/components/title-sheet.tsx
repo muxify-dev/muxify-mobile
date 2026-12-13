@@ -8,11 +8,14 @@ import {
   Host,
   HStack,
   Image,
+  List,
   Picker,
   ProgressView,
   RNHostView,
   ScrollView,
+  Section,
   Spacer,
+  SwipeActions,
   Text,
   VStack,
   ZStack,
@@ -28,9 +31,14 @@ import {
   foregroundColor,
   frame,
   lineLimit,
+  listRowBackground,
+  listRowInsets,
+  listStyle,
   padding,
   pickerStyle,
+  scrollContentBackground,
   tag,
+  tint,
   onGeometryChange,
   presentationBackground,
   presentationDetents,
@@ -42,10 +50,10 @@ import { useNoticeInset } from './notice-inset';
 import { NoticeLayer } from './notice-layer';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
-import { tabLabel } from '@/browser/tabs';
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
-import type { TitleRow, TitleWindowRow } from '@/domain/title-rows';
-import { pageDetail, pageMarks, pageName, type WindowPage } from '@/domain/window-pages';
+import { titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
+import { phoneDetail, phoneValue, type MacPage, type PhonePage, type WindowPages } from '@/domain/window-pages';
+import { tabAddress } from '@/browser/tabs';
 import { HostScreenRowView, rowKey, type TopicRow } from './host-screen-row-view';
 import type { HostScreenSection } from '@/domain/host-screen';
 import { SessionPreviews, type PreviewCard } from './picker-sheet';
@@ -86,9 +94,12 @@ export interface TitleSheetProps {
   onWindowAction?: (row: TitleWindowRow, action: WindowAction) => void;
   /** Whether a pick of this row, or a Window Action on it, runs now: the row shows a spinner. `session` is null for the Session on screen. */
   isRowBusy?: (pick: TitlePick, windowId?: string) => boolean;
-  /** The pages of the Window on screen: those open on the phone first, then the Mac's Browser Tabs that the phone can open. */
-  tabs: WindowPage[];
-  onOpenTab: (page: WindowPage) => void;
+  /** Phone tabs, of every Window the list shows, and Opened on Mac, of the Window on screen. */
+  tabs: WindowPages;
+  onOpenPhone: (page: PhonePage) => void;
+  onOpenMac: (page: MacPage) => void;
+  /** Close Page, for a Phone tabs row. */
+  onClosePhone: (page: PhonePage) => void;
 }
 
 export interface SheetTopics {
@@ -102,7 +113,7 @@ export interface SheetTopics {
 }
 
 const ROW_HEIGHT = 44;
-const TABS_HEADER_HEIGHT = 36;
+const PAGE_ROW_HEIGHT = 56;
 
 export function TitleSheet({
   isPresented,
@@ -118,7 +129,9 @@ export function TitleSheet({
   onWindowAction,
   isRowBusy = () => false,
   tabs,
-  onOpenTab,
+  onOpenPhone,
+  onOpenMac,
+  onClosePhone,
 }: TitleSheetProps) {
   const { appearance, palette: chrome, sheetPalette: palette } = useSettings();
   const screen = useWindowDimensions();
@@ -128,6 +141,7 @@ export function TitleSheet({
   useEffect(() => { setSelectedTab(lists[0]); }, [isPresented, lists]);
   const height = screen.height * 0.65;
   const failed = notices.length > 0;
+  const windows = titleWindows(rows);
   const layerNotices = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
 
   return (
@@ -202,10 +216,10 @@ export function TitleSheet({
                         <SheetNote palette={palette}>No Windows</SheetNote>
                       ) : null}
 
-                      {topic || rows.length > 0 || tabs.length > 0 ? (
-                        <ScrollView>
-                          <VStack spacing={0} alignment="leading">
-                            {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 })]}>
+                      {topic || rows.length > 0 || tabs.phone.length > 0 || tabs.mac.length > 0 ? (
+                        <List modifiers={[listStyle('plain'), scrollContentBackground('hidden')]}>
+                          <Section modifiers={LIST_ROWS(palette)}>
+                            {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
                               <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
                               {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
                             </VStack> : null}
@@ -256,20 +270,33 @@ export function TitleSheet({
                                 </VStack>
                               ),
                             )}
-                            {tabs.length > 0 ? (
-                              <HStack modifiers={[frame({ maxWidth: Infinity, height: TABS_HEADER_HEIGHT })]}>
-                                <Text
-                                  modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>
-                                  Browser tabs
-                                </Text>
-                                <Spacer />
-                              </HStack>
-                            ) : null}
-                            {tabs.map((page) => (
-                              <TabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenTab(page)} />
-                            ))}
-                          </VStack>
-                        </ScrollView>
+                          </Section>
+                          {tabs.phone.length > 0 ? (
+                            <Section header={<GroupHeader symbol="iphone" palette={palette}>Phone tabs</GroupHeader>} modifiers={LIST_ROWS(palette)}>
+                              {tabs.phone.map((page) => {
+                                const window = windows.find((candidate) => candidate.id === page.phone.window);
+                                return (
+                                  <PhoneTabRow
+                                    key={`${page.phone.window}:${page.phone.url}`}
+                                    page={page}
+                                    elsewhere={window?.current === false ? window : null}
+                                    palette={palette}
+                                    chrome={chrome}
+                                    onPress={() => onOpenPhone(page)}
+                                    onClose={() => onClosePhone(page)}
+                                  />
+                                );
+                              })}
+                            </Section>
+                          ) : null}
+                          {tabs.mac.length > 0 ? (
+                            <Section header={<GroupHeader symbol="laptopcomputer" palette={palette}>Opened on Mac</GroupHeader>} modifiers={LIST_ROWS(palette)}>
+                              {tabs.mac.map((page) => (
+                                <MacTabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenMac(page)} />
+                              ))}
+                            </Section>
+                          ) : null}
+                        </List>
                       ) : null}
                     </>}
                   </UnderBanner>
@@ -365,34 +392,98 @@ function WindowRow({
   );
 }
 
-/**
- * A globe, the page's title and its address; the Tab that the Browser shows in
- * the accent. A page open on the phone has 📱 before its title, and says so
- * to VoiceOver and to a test as the row's value.
- */
-function TabRow({ page, palette, onPress }: { page: WindowPage; palette: SheetPalette; onPress: () => void }) {
-  const { tab } = page;
-  const marks = pageMarks(page).join(', ');
+/** A Mail-style list: rows from edge to edge on the sheet, with a hairline between them. */
+const LIST_ROWS = (palette: SheetPalette) => [listRowBackground(palette.sheet), listRowInsets({ leading: 0, trailing: 0 })];
+
+/** The header of a group of pages, with the symbol that says where they are open. */
+function GroupHeader({ symbol, palette, children }: { symbol: 'iphone' | 'laptopcomputer'; palette: SheetPalette; children: string }) {
+  return (
+    <HStack spacing={6}>
+      <Image systemName={symbol} size={13} color={palette.secondary} />
+      <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>{children}</Text>
+    </HStack>
+  );
+}
+
+/** A globe, the page's title and below it its address, in `color`; `value` is what VoiceOver says of where the page is open. */
+function PageRow({ title, detail, color, value, palette, onPress }: {
+  title: string;
+  detail: string;
+  color: string;
+  value?: string;
+  palette: SheetPalette;
+  onPress: () => void;
+}) {
   return (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(`Tab ${tabLabel(tab)}`), ...(marks === '' ? [] : [accessibilityValue(marks)])]}>
-      <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, height: ROW_HEIGHT }), TAPPABLE_ROW]}>
-        <Image systemName="globe" size={17} color={tab.active ? palette.accent : palette.secondary} />
-        <Text
-          modifiers={[
-            font({ size: 17 }),
-            lineLimit(1),
-            foregroundColor(tab.active ? palette.accent : palette.primary),
-          ]}>
-          {pageName(page)}
-        </Text>
-        <Text modifiers={[font({ size: 13 }), lineLimit(1), foregroundColor(palette.secondary)]}>
-          {pageDetail(page)}
-        </Text>
+      modifiers={[buttonStyle('plain'), accessibilityLabel(`Tab ${title}`), ...(value === undefined ? [] : [accessibilityValue(value)])]}>
+      <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: PAGE_ROW_HEIGHT }), TAPPABLE_ROW]}>
+        <Image systemName="globe" size={17} color={color === palette.accent ? color : palette.secondary} />
+        <VStack spacing={2} alignment="leading">
+          <Text modifiers={[font({ size: 17 }), lineLimit(1), foregroundColor(color)]}>{title}</Text>
+          <Text modifiers={[font({ size: 13 }), lineLimit(1), foregroundColor(palette.secondary)]}>{detail}</Text>
+        </VStack>
         <Spacer />
       </HStack>
     </Button>
+  );
+}
+
+/**
+ * A page open on the phone. Close is a swipe to the left, which a full swipe
+ * does not do by itself (a page closed loses its form text and its scroll), and
+ * the row's long-press menu. VoiceOver lists both as the row's actions.
+ */
+function PhoneTabRow({ page, elsewhere, palette, chrome, onPress, onClose }: {
+  page: PhonePage;
+  elsewhere: TitleWindowRow | null;
+  palette: SheetPalette;
+  chrome: Appearance;
+  onPress: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <SwipeActions>
+      <ContextMenu>
+        <ContextMenu.Items>
+          <Button label="Close" systemImage="xmark" role="destructive" onPress={onClose} modifiers={[accessibilityLabel(`Close ${page.title}`)]} />
+        </ContextMenu.Items>
+        <ContextMenu.Trigger>
+          <PageRow
+            title={page.title}
+            detail={phoneDetail(page, elsewhere)}
+            color={palette.primary}
+            value={phoneValue(page)}
+            palette={palette}
+            onPress={onPress}
+          />
+        </ContextMenu.Trigger>
+      </ContextMenu>
+      <SwipeActions.Actions allowsFullSwipe={false}>
+        <Button
+          label="Close"
+          systemImage="xmark"
+          role="destructive"
+          onPress={onClose}
+          // Said outright, as on the Hosts screen: the list's own tint paints the role's red over.
+          modifiers={[tint(chrome.destructive), accessibilityLabel(`Close ${page.title}`)]}
+        />
+      </SwipeActions.Actions>
+    </SwipeActions>
+  );
+}
+
+/** A Browser Tab of the Mac that the phone has not opened; the Tab that the Browser shows is in the accent. */
+function MacTabRow({ page, palette, onPress }: { page: MacPage; palette: SheetPalette; onPress: () => void }) {
+  return (
+    <PageRow
+      title={page.title}
+      detail={tabAddress(page.tab)}
+      color={page.tab.active ? palette.accent : palette.primary}
+      palette={palette}
+      onPress={onPress}
+    />
   );
 }
 

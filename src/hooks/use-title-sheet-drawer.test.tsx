@@ -56,6 +56,7 @@ jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({
     load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: async () => null,
     phoneTabsFor: async () => mockPhoneTabs,
+    pageTitlesFor: async () => new Map(),
   }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
@@ -155,7 +156,7 @@ it('goes to the Window of a Tab first, then opens the Tab, so the Tab is in its 
   await pick(`tab:@2:${LOGS.url}`);
 
   expect(asked).toEqual(['window 2']);
-  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ tab: LOGS, phone: null }));
+  expect(openedTab).toHaveBeenCalledWith({ url: LOGS.url, window: '@2', title: LOGS.title });
   expect(moved).not.toHaveBeenCalled();
   expect(chooser.drawer.open).toBe(false);
 });
@@ -166,7 +167,7 @@ it('opens a Tab of the Window on screen at once', async () => {
   await pick(`tab:@1:${GRAFANA.url}`);
 
   expect(asked).toEqual([]);
-  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ tab: GRAFANA, phone: null }));
+  expect(openedTab).toHaveBeenCalledWith({ url: GRAFANA.url, window: '@1', title: GRAFANA.title });
 });
 
 it('goes to a Pane and tells the screen it moved, so the Web View gives way to the Terminal Screen', async () => {
@@ -180,6 +181,7 @@ it('goes to a Pane and tells the screen it moved, so the Web View gives way to t
 });
 
 it('marks the shown Tab on the Web View, and the active Pane once the screen is the terminal again', async () => {
+  mockPhoneTabs = [phoneTab({ url: GRAFANA.url })];
   const fake = fakeAttach();
   mockAttach = fake.attach;
   const page: OnScreen = { kind: 'tab', url: GRAFANA.url };
@@ -283,7 +285,7 @@ it('reads the Tabs of a Window that has no pushed Tabs, as a Host CLI that does 
 
 const TAPPED = 'http://127.0.0.1:3000/';
 const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
-  hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, window: '@1', url: TAPPED, page: `${TAPPED}docs`, scrollY: 120,
+  hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, window: '@1', url: TAPPED, page: `${TAPPED}docs`, title: '', scrollY: 120,
   at: '2026-12-05T10:00:00.000Z', ...over,
 });
 const tabKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'tab').map((row) => row.key);
@@ -295,7 +297,7 @@ it('lists a stored Phone Tab first under its Window, ahead of the Mac’s Tabs, 
   expect(tabKeys()).toEqual([`tab:@1:${TAPPED}`, `tab:@1:${GRAFANA.url}`, 'tab:@2:http://127.0.0.1:4000/', `tab:@2:${LOGS.url}`]);
 
   await pick(`tab:@1:${TAPPED}`);
-  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ phone: phoneTab() }));
+  expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ url: TAPPED, window: '@1', at: phoneTab() }));
 });
 
 it('lists the same URL as a Phone Tab and a Mac Tab once, as the phone one that is also on the Mac', async () => {
@@ -303,19 +305,16 @@ it('lists the same URL as a Phone Tab and a Mac Tab once, as the phone one that 
   await mountAndOpen();
 
   expect(tabKeys()).toEqual([`tab:@1:${GRAFANA.url}`, 'tab:@2:' + LOGS.url]);
-  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { onPhone: true, alsoOnMac: true, tab: { title: 'Grafana' } } });
+  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { phone: { url: GRAFANA.url }, mac: { url: GRAFANA.url }, title: 'Grafana' } });
 });
 
-it('moves a Mac Tab with a Live Page up, and back down once the page is closed', async () => {
+it('lists a Mac Tab that matches a Phone Tab by its page, without a fragment, once, as the phone one', async () => {
   mockLive = pushing({ '@1': [LOGS, GRAFANA], '@2': [] });
-  const page = mockLivePages.open({ hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, url: GRAFANA.url, window: null }, { page: GRAFANA.url, scrollY: 0 });
+  mockPhoneTabs = [phoneTab({ url: 'https://short.example/g', page: `${GRAFANA.url}#panel-2` })];
   await mountAndOpen();
-  expect(tabKeys()).toEqual([`tab:@1:${GRAFANA.url}`, `tab:@1:${LOGS.url}`]);
-  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { onPhone: true, alsoOnMac: true } });
 
-  await act(async () => { mockLivePages.close(page.id); });
-
-  expect(tabKeys()).toEqual([`tab:@1:${LOGS.url}`, `tab:@1:${GRAFANA.url}`]);
+  expect(tabKeys()).toEqual(['tab:@1:https://short.example/g', `tab:@1:${LOGS.url}`]);
+  expect(chooser.drawer.rows.find((row) => row.kind === 'tab')).toMatchObject({ page: { mac: { url: GRAFANA.url } } });
 });
 
 it('marks the Phone Tab on the Web View as the row on screen', async () => {

@@ -65,6 +65,7 @@ DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || DEVICE_ARGS=(--udid "$MUXIFY_E2E_DEVICE")
 
 TAB_URL=https://example.com/
+TAB_TITLE="Example Domain"
 # How far the finger moves each second, in points. At 50 a 280 point slide ends within the runner's 6 seconds.
 SPEED=50
 # The rows of the drawer that a straight slide reaches, as the y of their centres on an iPhone 17 whose
@@ -180,7 +181,8 @@ row_at() {
 rows_current() {
   local batch panes
   batch=$(last_batch)
-  grep -qF "shows Tab $TAB_URL at " <<<"$batch" || return 1
+  # The Tab is named by its address until the phone has seen its title (ADR 0068).
+  grep -qF -e "shows Tab ${TAB_URL#*://} at " -e "shows Tab $TAB_TITLE at " <<<"$batch" || return 1
   [ "$(grep -oE 'shows Window [0-9]+ ' <<<"$batch" | awk '{ print $3 }' | sort -n | tr '\n' ' ')" \
     = "$(on_host "tmux list-windows -t '$SESSION:' -F '#{window_index}'" | sort -n | tr '\n' ' ')" ] || return 1
   panes=$(on_host "tmux display-message -p -t '$SESSION:' '#{window_panes}'")
@@ -385,7 +387,7 @@ on_host "tmux kill-pane -t '$SESSION:0.1'"
 
 echo "5/7  a Tab of another Window: its Window first, then the Web View"
 extra_windows 2
-slide_to "Tab $TAB_URL" "a Tab"
+slide_to "Tab ${TAB_URL#*://}" "a Tab"
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Tab did not open the Web View"
 expect_now "1.0" "a Tab of Window 1"
 echo "      Window 1, then the Tab in the Web View"

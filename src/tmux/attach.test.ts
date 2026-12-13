@@ -393,6 +393,7 @@ function fakeStore() {
         lastPlace: null,
         places: [],
         phoneTabs: [],
+        pageTitles: [],
       }),
     saveHost: () => Promise.reject(new Error('not used here')),
     removeHost: () => Promise.resolve(),
@@ -423,6 +424,8 @@ function fakeStore() {
     rememberPhoneTab: () => Promise.resolve(),
     forgetPhoneTab: () => Promise.resolve(),
     prunePhoneTabs: () => Promise.resolve(),
+    pageTitlesFor: () => Promise.resolve(new Map()),
+    rememberPageTitle: () => Promise.resolve(),
   };
   /** The Host as Edit Host saves it. */
   const edit = (host: Host) => {
@@ -3934,7 +3937,7 @@ describe('the Place', () => {
   });
   const sessionPlace = (session: string, over: Partial<Place> = {}): Place =>
     place({ owner: { kind: 'session', session }, session, ...over });
-  const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420 };
+  const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420, window: '@1' };
   const where = (kit: ReturnType<typeof attachOn>) => {
     const { topology } = kit.attach.state();
     return `${topology.activeWindow?.id} ${topology.activePane?.id}`;
@@ -3972,20 +3975,14 @@ describe('the Place', () => {
     expect(written(kit)).toEqual(['a work @0 %0 no Tab']);
   });
 
-  it('asks the screen once for the Tab that was on top, and keeps it in the Place meanwhile', async () => {
+  it('keeps the Tab that was on top in the Place until the Web View that shows it leaves', async () => {
     const kit = attachOn({ hosts: [twoWindows()], topicId: 'a', restore: place({ tab: TAB }) });
     await connected(kit);
     await settle();
 
-    expect(kit.attach.state().tabToRestore?.tab).toEqual(TAB);
     expect(written(kit)).toEqual(['a work @1 %3 http://100.64.0.1:3000/docs']);
-    const asked = kit.attach.takeTabToRestore();
-    expect(asked?.tab).toEqual(TAB);
-    expect(kit.attach.takeTabToRestore()).toBeNull();
-    expect(kit.attach.state().tabToRestore).toBeNull();
-
-    // The Host lists the Tab no more: the screen stays on the Pane.
-    kit.attach.leaveTab(asked!.token);
+    const token = kit.attach.showTab(TAB);
+    kit.attach.leaveTab(token);
     await settle();
     expect(written(kit).at(-1)).toBe('a work @1 %3 no Tab');
   });
@@ -3996,7 +3993,7 @@ describe('the Place', () => {
     await settle();
     await kit.attach.selectWindow(1);
     await settle();
-    const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0 });
+    const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0, window: TAB.window });
     kit.attach.updateTab(token, { page: TAB.page, scrollY: 420 });
     await settle();
 
@@ -4064,7 +4061,7 @@ describe('the Place', () => {
       restore: place({ owner: { kind: 'topic', topicId: 'b' }, session: 'play', tab: TAB }) });
     await settle();
     expect(where(kit)).toBe('@1 %3');
-    expect(kit.attach.takeTabToRestore()?.tab).toEqual(TAB);
+    expect(written(kit).at(-1)).toContain(TAB.page);
 
     await kit.attach.switchSession({ sessionName: 'work', topic: { id: 'a' as TopicId, seed: null }, restore: place() });
     await settle();
@@ -4078,7 +4075,7 @@ describe('the Place', () => {
     await settle();
     await kit.attach.selectWindow(1);
     await settle();
-    const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0 });
+    const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0, window: TAB.window });
     kit.attach.updateTab(token, { page: TAB.page, scrollY: 420 });
     await settle();
 
@@ -4090,13 +4087,12 @@ describe('the Place', () => {
     ]);
   });
 
-  it('opens a Session with no Topic at its Session Place, and asks the screen for its Tab', async () => {
+  it('opens a Session with no Topic at its Session Place, with its Tab in the Place', async () => {
     const kit = attachOn({ hosts: [twoWindows()], restore: sessionPlace('work', { tab: TAB }) });
     await connected(kit);
     await settle();
 
     expect(where(kit)).toBe('@1 %3');
-    expect(kit.attach.state().tabToRestore?.tab).toEqual(TAB);
     expect(written(kit)).toEqual(['Session work work @1 %3 http://100.64.0.1:3000/docs']);
   });
 
@@ -4107,7 +4103,6 @@ describe('the Place', () => {
       await connected(kit);
       await settle();
       expect(where(kit)).toBe('@0 %0');
-      expect(kit.attach.state().tabToRestore).toBeNull();
     }
 
     await noTopic.attach.switchSession({ sessionName: 'play', topic: null, restore: sessionPlace('work') });
@@ -4128,7 +4123,7 @@ describe('the Place', () => {
 
       expect(kit.attach.state().phase.kind).toBe('connected');
       expect(where(kit)).toBe('@1 %3');
-      expect(kit.attach.takeTabToRestore()?.tab).toEqual(TAB);
+      expect(written(kit).at(-1)).toContain(TAB.page);
       expect(kit.hosts[0].verbs()).not.toContain('refresh-client');
     }
   });
@@ -4151,7 +4146,6 @@ describe('the Place', () => {
       await settle();
 
       expect(where(kit)).toBe('@0 %0');
-      expect(kit.attach.state().tabToRestore).toBeNull();
       expect(kit.wrote.slice(stamps)).toEqual([]);
     }
     expect(inTopic.attach.state().topic?.id).toBe('a');
@@ -4166,7 +4160,7 @@ describe('the Place', () => {
     await kit.attach.switchSession({ sessionName: 'work', topic: null, restore: sessionPlace('work', { tab: TAB }) });
     await settle();
     expect(where(kit)).toBe('@1 %3');
-    expect(kit.attach.takeTabToRestore()?.tab).toEqual(TAB);
+    expect(written(kit).at(-1)).toContain(TAB.page);
   });
 
   it('keeps the Tab of the Session the user left when the Web View goes after the switch', async () => {

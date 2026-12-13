@@ -16,8 +16,10 @@ jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('@expo/ui/swift-ui', () => ({
   BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
-  HStack: 'HStack', Image: 'Image', Picker: 'Picker', ProgressView: 'ProgressView', RNHostView: ({ children }: { children: unknown }) => children, ScrollView: 'ScrollView', Spacer: 'Spacer',
-  Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
+  HStack: 'HStack', Image: 'Image', List: 'List', Picker: 'Picker', ProgressView: 'ProgressView', RNHostView: ({ children }: { children: unknown }) => children, ScrollView: 'ScrollView',
+  Section: 'Section', Spacer: 'Spacer', Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
+  ContextMenu: Object.assign(({ children }: { children: unknown }) => children, { Items: 'ContextMenuItems', Trigger: ({ children }: { children: unknown }) => children }),
+  SwipeActions: Object.assign(({ children }: { children: unknown }) => children, { Actions: 'SwipeActionsActions' }),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
   get: (_, name) => name === 'shapes' ? { rectangle: () => 'rectangle' } : (value: unknown) => ({ name, value }),
@@ -34,9 +36,9 @@ beforeEach(() => {
     lists: ['sessions', 'windows'],
     isPresented: true, onDismiss: jest.fn(), notices: [], rows: [
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
-    ], loading: false, onPick: jest.fn(), tabs: [
-      { tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, phone: null, onPhone: false, alsoOnMac: false },
-    ], onOpenTab: jest.fn(),
+    ], loading: false, onPick: jest.fn(),
+    tabs: { phone: [], mac: [{ tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, title: 'Preview' }] },
+    onOpenPhone: jest.fn(), onOpenMac: jest.fn(), onClosePhone: jest.fn(),
     sessions: { cards: [{ id: 'work', title: 'work', detail: 'work · 1 window', preview: ['hello'], current: true }], loading: false, onSelect: jest.fn() },
   };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,28 +67,60 @@ it('keeps Windows and Browser Tabs within the same chooser', async () => {
   await act(async () => button('shell')!.props.onPress());
   expect(props.onPick).toHaveBeenCalledWith({ session: null, window: 0 });
   await act(async () => button('Tab Preview')!.props.onPress());
-  expect(props.onOpenTab).toHaveBeenCalledWith(props.tabs[0]);
+  expect(props.onOpenMac).toHaveBeenCalledWith(props.tabs.mac[0]);
   expect(props.onDismiss).not.toHaveBeenCalled();
   expect(renderer.root.findAllByType(BottomSheet)).toHaveLength(1);
 });
 
-it('marks a page open on the phone, and keeps its row named as a Tab', async () => {
-  const phone = { hostId: 'h', owner: { kind: 'topic' as const, topicId: 't' }, window: '@1', url: 'http://127.0.0.1:3000/', page: 'http://127.0.0.1:3000/', scrollY: 0, at: '' };
-  props.tabs = [
-    { tab: { url: phone.url, title: '', active: false }, phone, onPhone: true, alsoOnMac: false },
-    { tab: { url: 'https://docs.example.com/', title: 'Docs', active: false }, phone: null, onPhone: true, alsoOnMac: true },
-    { tab: { url: 'https://logs.example.com/', title: 'Logs', active: false }, phone: null, onPhone: false, alsoOnMac: false },
-  ];
+const phoneTab = { hostId: 'h', owner: { kind: 'topic' as const, topicId: 't' }, window: '@1', url: 'http://127.0.0.1:3000/', page: 'http://127.0.0.1:3000/', title: '', scrollY: 0, at: '' };
+const headers = () => renderer.root.findAllByType('Section' as never).flatMap((node) => (node.props.header ? [node.props.header.props] : []));
+
+it('lists Phone tabs and Opened on Mac apart, each under its header, and says in the value where a page is open', async () => {
+  const dev = { phone: phoneTab, title: 'Vite', mac: null };
+  const docs = { phone: { ...phoneTab, url: 'https://docs.example.com/', page: 'https://docs.example.com/' }, title: 'Docs', mac: { url: 'https://docs.example.com/', title: 'Docs', active: false } };
+  props.tabs = { phone: [dev, docs], mac: [{ tab: { url: 'https://logs.example.com/', title: 'Logs', active: false }, title: 'Logs' }] };
   await mount();
   await select('windows');
   const value = (label: string) => button(label)!.props.modifiers.find((modifier: { name: string }) => modifier.name === 'accessibilityValue')?.value;
-  expect(value(`Tab ${phone.url}`)).toBe('on this phone');
-  expect(value('Tab Docs')).toBe('on this phone, also on the Mac');
+  expect(headers().map((header) => [header.symbol, header.children])).toEqual([['iphone', 'Phone tabs'], ['laptopcomputer', 'Opened on Mac']]);
+  expect(value('Tab Vite')).toBe('on this phone');
+  expect(value('Tab Docs')).toBe('on this phone, also opened on Mac');
   expect(value('Tab Logs')).toBeUndefined();
   const shown = renderer.root.findAllByType(Text).map((node) => String(node.props.children));
-  expect(shown).toEqual(expect.arrayContaining(['📱 http://127.0.0.1:3000/', '📱 Docs', 'Logs', 'docs.example.com · also on the Mac']));
+  expect(shown).toEqual(expect.arrayContaining(['Vite', '127.0.0.1:3000', 'Logs', 'logs.example.com', 'docs.example.com · also opened on Mac']));
   await act(async () => button('Tab Docs')!.props.onPress());
-  expect(props.onOpenTab).toHaveBeenCalledWith(props.tabs[1]);
+  expect(props.onOpenPhone).toHaveBeenCalledWith(docs);
+});
+
+it('names the Window of a Phone tabs row that is not the Window on screen', async () => {
+  props.rows = [
+    { kind: 'window', id: '@1', index: 1, name: 'shell', program: 'bash', current: true, mark: null },
+    { kind: 'window', id: '@2', index: 2, name: 'e2e', program: 'zsh', current: false, mark: null },
+  ];
+  props.tabs = { phone: [{ phone: { ...phoneTab, window: '@2' }, title: 'Vite', mac: null }], mac: [] };
+  await mount();
+  await select('windows');
+  expect(renderer.root.findAllByType(Text).map((node) => String(node.props.children))).toContain('Window 2 e2e · 127.0.0.1:3000');
+});
+
+it('has no header for a group with no rows', async () => {
+  props.tabs = { phone: [], mac: [] };
+  await mount();
+  await select('windows');
+  expect(headers()).toEqual([]);
+});
+
+it('closes a Phone tabs row from its swipe and from its long-press menu, and a Mac row has neither', async () => {
+  const page = { phone: phoneTab, title: 'Vite', mac: null };
+  props.tabs = { phone: [page], mac: props.tabs.mac };
+  await mount();
+  await select('windows');
+  const closers = renderer.root.findAllByType(Button).filter((node) => node.props.label === 'Close');
+  expect(closers.map((node) => node.props.role)).toEqual(['destructive', 'destructive']);
+  expect(renderer.root.findByType('SwipeActionsActions' as never).props.allowsFullSwipe).toBe(false);
+  for (const closer of closers) await act(async () => closer.props.onPress());
+  expect(props.onClosePhone).toHaveBeenCalledTimes(2);
+  expect(props.onClosePhone).toHaveBeenCalledWith(page);
 });
 
 it('shows Topics even when there are no Sessions', async () => {

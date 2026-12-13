@@ -76,7 +76,7 @@ const host = (over: Partial<Host> = {}): Host => ({
 /** Everything the Attach writes down, kept in memory, with the Host record it reads back. */
 function memoryStore(record: Host) {
   const wrote: string[] = [];
-  const records: Records = { hosts: [record], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
+  const records: Records = { hosts: [record], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [] };
   const store: HostStore = {
     load: () => Promise.resolve(records),
     saveHost: () => Promise.reject(new Error('not used by this check')),
@@ -99,6 +99,8 @@ function memoryStore(record: Host) {
     rememberPhoneTab: () => Promise.resolve(),
     forgetPhoneTab: () => Promise.resolve(),
     prunePhoneTabs: () => Promise.resolve(),
+    pageTitlesFor: () => Promise.resolve(new Map()),
+    rememberPageTitle: () => Promise.resolve(),
   };
   return { store, wrote };
 }

@@ -2,7 +2,7 @@ import { createTestClock } from '@/lib/test-clock';
 import type { Host } from '@/storage/records';
 import { fakeHostServer, hostFailure, storedTabs } from '@/test-support/fake-host-server';
 
-import { browserTabsOn, readBrowserTabs, readTabRestore } from './read-browser-tabs';
+import { browserTabsOn, readBrowserTabs } from './read-browser-tabs';
 
 /**
  * A Window's Browser Tabs through a fake Host Server: the request the Title
@@ -82,42 +82,6 @@ describe('the Title Sheet', () => {
 
   it('fails for a Host that is no longer saved', async () => {
     expect(await readBrowserTabs('gone', '@12')).toEqual({ kind: 'failed', error: 'This Host is no longer saved.' });
-    expect(mockServer.requests).toEqual([]);
-  });
-});
-
-describe("a Topic Place's restore", () => {
-  it('shows the Tab when the Host Server still lists it, from the Window the Topic opened on', async () => {
-    expect(await readTabRestore('host', '@3', 'https://github.com/')).toEqual({ kind: 'show', unread: null });
-    expect(mockServer.requests).toEqual([{ browser_tabs: { window: '@3' } }]);
-  });
-
-  it('leaves the Pane on top when the Host Server lists the Tab no more', async () => {
-    mockServer.on.browser_tabs = () => [STORED[3]];
-
-    expect(await readTabRestore('host', '@3', 'http://mac.tail1234.ts.net:3000/')).toEqual({ kind: 'gone' });
-  });
-
-  it('shows a Tab at a Host-only address, which the Web View loads from the Host', async () => {
-    expect(await readTabRestore('host', '@3', 'http://localhost:3000/')).toEqual({ kind: 'show', unread: null });
-  });
-
-  it('leaves the Pane on top for a Tab that is not a web page, which the filter leaves out', async () => {
-    mockServer.on.browser_tabs = () => STORED.slice(0, 5);
-
-    expect(await readTabRestore('host', '@3', 'about:blank')).toEqual({ kind: 'gone' });
-  });
-
-  it('shows the Tab anyway, with the reason, when the read fails', async () => {
-    mockSessionsOnly = true;
-
-    expect(await readTabRestore('host', '@3', 'https://github.com/')).toEqual({
-      kind: 'show', unread: 'Topics are unavailable on Dev Host: the Host Server did not answer.',
-    });
-  });
-
-  it('asks nothing with no active Window', async () => {
-    expect(await readTabRestore('host', undefined, 'https://github.com/')).toEqual({ kind: 'show', unread: 'no active Window' });
     expect(mockServer.requests).toEqual([]);
   });
 });

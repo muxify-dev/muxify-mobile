@@ -31,7 +31,7 @@ describe('placeToReconnect', () => {
 });
 
 describe('placeOfLastPlace', () => {
-  const TAB = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 120 };
+  const TAB = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 120, window: '@2' };
   const at = (overrides: Partial<Place>): Place => ({
     hostId: 'host1', owner: { kind: 'session', session: 'main' }, session: 'main',
     window: { id: '@2', index: 1, name: 'web' }, pane: '%3', tab: null, at: '2026-11-23T10:00:00.000Z', ...overrides,

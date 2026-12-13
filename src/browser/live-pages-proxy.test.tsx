@@ -70,7 +70,7 @@ it("makes an open page again, where it is, when its Host's proxy listens on a ne
   await app.idle(1000);
 
   act(() => {
-    mockPages!.open({ hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: null }, { page: URL, scrollY: 0 });
+    mockPages!.open({ hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 });
   });
   await app.idle(100);
   const [before] = shown();

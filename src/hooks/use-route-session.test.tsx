@@ -25,12 +25,12 @@ jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder })
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ read: mockRead }) }));
 
 const host = { id: 'host', displayName: 'Mac', address: 'mac', port: 22, identityId: 'key' };
-const TAB = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 40 };
+const TAB = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 40, window: '@2' };
 const place: Place = {
   hostId: 'host', owner: { kind: 'session', session: 'work' }, session: 'work',
   window: { id: '@2', index: 1, name: 'web' }, pane: '%3', tab: TAB, at: '2026-11-23T10:00:00.000Z',
 };
-const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [place], phoneTabs: [] };
+const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [place], phoneTabs: [], pageTitles: [] };
 const COLD_START: RouteSession = { hostId: 'host', session: 'work', reconnect: '1' };
 
 const openingRef: { current: RouteSessionState | null } = { current: null };

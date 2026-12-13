@@ -998,10 +998,14 @@ The current Session uses its live Topology. While the Terminal Screen or the
 Web View shows the Topic, its Host Server pushes the Topic's detail, and the
 chooser draws each push. A Topic that is gone, or a failed push, keeps the
 last answer, says why and offers Retry. A Window pick switches Session when needed and selects that
-Window. The pages of the current Window appear below these rows: the pages open
-on the phone first, marked "on this phone", then the Mac's other Browser Tabs.
-A URL that is both a Phone Tab and a Browser Tab of the Window is one row, the
-phone's, marked "also on the Mac" (ADR 0056).
+Window. Below these rows come two groups of pages. **Phone tabs** holds the
+Phone Tabs of every Window that the list shows, the Window on screen first; a
+row of another Window names it. A swipe left on a row, or its long-press menu,
+has Close, which does what Close Page does. **Opened on Mac** holds the Browser
+Tabs of the Window on screen that are not a Phone Tab. A Phone Tab and a Browser
+Tab are one page when their match keys are equal: then the row is the phone's,
+marked "also opened on Mac". A row shows the title the phone saw last, else the
+Mac's title, else the address (ADR 0068).
 
 Topics shows the Host's Topics with the Bench open. A live Topic opens its
 chosen Session in the current Attach. A Dormant Topic offers the wake choice.
@@ -1014,7 +1018,8 @@ One page that is open in a Window's Browser on the Host. The Browser and its
 Tabs are desktop Muxify's, and the phone reads them from the Host Server's
 `browser_tabs` for one Window, named by tmux's id: the Tabs desktop Muxify
 stored in the Window's tmux options. Each Tab has a URL, a title (empty for a
-stored Tab) and whether it is the Tab that the Browser shows. The phone lists
+stored Tab with no title in tmux or Browser History) and whether it is the Tab
+that the Browser shows. The phone lists
 every Tab that is an http or https page, at any address: a Tailscale address
 (a `*.ts.net` name, or an IPv4 address in 100.64.0.0/10), a public site such as
 `github.com`, or a Host-only address, such as `localhost`, a name with no dot
@@ -1065,33 +1070,34 @@ Chat View, kept by the phone for that Pane's Window. The Host does not know it, 
 close it. Only an http or https link opens one, at any address: a link at a
 Host-only address, such as `http://localhost:5173`, loads from the Host (see
 **Web View**). The same link tapped again in
-the same Window shows the page as it was left. Its Live Page key has the id of
-the Window. The phone stores it on disk, so it stays after an app restart:
-its Host, owner, Window id, URL, last page and scroll. Close Page, a complete
-Listing that no longer has its Window, and deleting the Host end it. The Edge
-Drawer and the Title Sheet list it under its Window before the Mac's Browser
-Tabs. When the Window has a Browser Tab with its URL, the row is the Phone Tab,
-marked "also on the Mac", and that Tab has no row of its own. See ADR 0055 and
-ADR 0056 and ADR 0061.
+the same Window shows the page as it was left. Its Live Page key has the id of the
+Window. A pick of a Browser Tab in the Title Sheet or the Edge Drawer opens a
+Phone Tab too, so every page on the phone is one, and the Mac closing its Tab
+does not close it. The phone stores it on disk, so it stays after an app
+restart: its Host, owner, Window id, URL, last page, title and scroll. Close
+Page, a complete Listing that no longer has its Window, and deleting the Host
+end it. The Title Sheet lists it under Phone tabs, and the Edge Drawer under
+its Window before the Mac's other Browser Tabs. When the Window has a Browser
+Tab with the same match key, as the link or as the page it shows now, the row
+is the Phone Tab, marked "also opened on Mac", and that Tab has no row of its
+own. See ADR 0055, ADR 0056, ADR 0061 and ADR 0068.
 _Avoid_: local tab, phone page, link (for the record)
 
 **Live Page**:
-The page that the phone loaded for one Browser Tab, or one Phone Tab, of one
-Topic, or of one Session with no Topic, on one Host. A Phone Tab is also of
-one Window: the same link in two Windows is two Live Pages. A Live Page is a page
+The page that the phone loaded for one Phone Tab, of one Topic, or of one
+Session with no Topic, and of one Window, on one Host: the same link in two
+Windows is two Live Pages. A Live Page is a page
 of one Host, and the Host has its own website data and its own proxy, so the
 page waits for the Host's proxy before it loads. It stays loaded while the Web View does
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
-in another. Only these release it: Close Page, a Tab that the Host lists no
-more when a Place opens it, a Listing that no longer has its Topic (the Topic
-was settled or forgotten) or its Session, and deleting the Host. A Disconnect
+in another. Only these release it: Close Page, a Listing that no longer has
+its Topic (the Topic was settled or forgotten), its Session or its Window, and
+deleting the Host. A Disconnect
 keeps it. Live Pages do not survive an app restart: the Place then loads the
 page again at its address and scroll. A Phone Tab does survive it, as a record,
-and a tap on its row loads the page. A Browser Tab that has a Live Page is
-listed with the pages open on the phone, and goes back among the Mac's other
-Tabs after Close Page. See ADR 0033, ADR 0056 and ADR 0062.
+and a tap on its row loads the page. See ADR 0033, ADR 0056, ADR 0062 and ADR 0068.
 _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:

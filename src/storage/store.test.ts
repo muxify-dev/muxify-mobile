@@ -1,4 +1,7 @@
+import { matchKey } from '@/browser/match-key';
+
 import { createHostStore, credentialKey, type JsonFile, type Secrets } from './store';
+
 import type { PhoneTab, Place } from './records';
 
 function fakeStorage(initial: string | null = null) {
@@ -212,6 +215,7 @@ describe('load', () => {
       lastPlace: null,
       places: [],
       phoneTabs: [],
+      pageTitles: [],
     });
   });
 
@@ -226,6 +230,7 @@ describe('load', () => {
       lastPlace: null,
       places: [],
       phoneTabs: [],
+      pageTitles: [],
     });
   });
 
@@ -240,6 +245,7 @@ describe('load', () => {
       lastPlace: null,
       places: [],
       phoneTabs: [],
+      pageTitles: [],
     });
   });
 });
@@ -422,7 +428,7 @@ describe('Places', () => {
     session: 'work',
     window: { id: '@2', index: 1, name: 'editor' },
     pane: '%7',
-    tab: { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420 },
+    tab: { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420, window: '@2' },
     at: '2026-11-15T10:00:00.000Z',
     ...over,
   });
@@ -447,10 +453,10 @@ describe('Places', () => {
     expect(await relaunched.placeFor('host1', { kind: 'session', session: 'renamed' })).toBeNull();
   });
 
-  it("keeps the Window of a Place's Phone Tab, and reads an older Tab as a Browser Tab", async () => {
+  it("keeps the Window of a Place's Phone Tab, and reads an older Tab with no Window as a Phone Tab of the Place's Window", async () => {
     const storage = fakeStorage();
     const store = createHostStore(storage.file, storage.secrets);
-    const phone = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 5, window: '@2' };
+    const phone = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 5, window: '@3' };
     await store.rememberPlace(place({ tab: phone }));
 
     const relaunched = createHostStore(fakeStorage(storage.written()).file, storage.secrets);
@@ -460,7 +466,11 @@ describe('Places', () => {
     delete saved.places[0].tab.window;
     const older = fakeStorage(JSON.stringify(saved));
     const olderStore = createHostStore(older.file, older.secrets);
-    expect((await olderStore.placeFor('host1', { kind: 'topic', topicId: 'topic1' }))?.tab).not.toHaveProperty('window');
+    expect((await olderStore.placeFor('host1', { kind: 'topic', topicId: 'topic1' }))?.tab).toEqual({ ...phone, window: '@2' });
+
+    saved.places[0].window = null;
+    const homeless = fakeStorage(JSON.stringify(saved));
+    expect((await createHostStore(homeless.file, homeless.secrets).placeFor('host1', { kind: 'topic', topicId: 'topic1' }))?.tab).toBeNull();
   });
 
   it('reads the Topic Places of an older build as Topic Places, and writes them back as Places', async () => {
@@ -586,6 +596,7 @@ describe('Phone Tabs', () => {
     window: '@2',
     url: 'http://127.0.0.1:3000/',
     page: 'http://127.0.0.1:3000/',
+    title: '',
     scrollY: 0,
     at: '2026-11-15T10:00:00.000Z',
     ...over,
@@ -653,6 +664,21 @@ describe('Phone Tabs', () => {
     expect((await store.load()).phoneTabs).toEqual([phoneTab({ hostId: kept.id })]);
   });
 
+  it('reads a record of an older build, which has no title, with an empty one', async () => {
+    const { title: _title, ...older } = phoneTab();
+    const { file, secrets } = fakeStorage(JSON.stringify({ phoneTabs: [older] }));
+
+    expect((await createHostStore(file, secrets).load()).phoneTabs).toEqual([phoneTab()]);
+  });
+
+  it('keeps the title that the Web View wrote with a Phone Tab', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    await store.rememberPhoneTab(phoneTab());
+    await store.rememberPhoneTab(phoneTab({ title: 'Vite + React + TS' }));
+
+    expect(await store.phoneTabsFor('host1')).toEqual([phoneTab({ title: 'Vite + React + TS' })]);
+  });
+
   it('drops a bad entry and keeps the rest', async () => {
     const good = phoneTab();
     const { file, secrets } = fakeStorage(JSON.stringify({
@@ -660,5 +686,64 @@ describe('Phone Tabs', () => {
     }));
 
     expect((await createHostStore(file, secrets).load()).phoneTabs).toEqual([good]);
+  });
+});
+
+describe('page titles', () => {
+  const key = (url: string) => matchKey(url);
+
+  it('keeps the latest title of each page of a Host, after a relaunch, and none for another Host', async () => {
+    const storage = fakeStorage();
+    const store = createHostStore(storage.file, storage.secrets);
+    await store.rememberPageTitle('host1', [key('https://github.com/a/')], 'Old');
+    await store.rememberPageTitle('host1', [key('https://github.com/a'), key('https://github.com/b')], 'New');
+    await store.rememberPageTitle('host2', [key('https://github.com/a')], 'Elsewhere');
+
+    const relaunched = createHostStore(fakeStorage(storage.written()).file, storage.secrets);
+    expect(await relaunched.pageTitlesFor('host1')).toEqual(new Map([[key('https://github.com/a'), 'New'], [key('https://github.com/b'), 'New']]));
+    expect(await relaunched.pageTitlesFor('host2')).toEqual(new Map([[key('https://github.com/a'), 'Elsewhere']]));
+  });
+
+  it('keeps no empty title', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    await store.rememberPageTitle('host1', [key('https://a.dev/')], 'A');
+    await store.rememberPageTitle('host1', [key('https://a.dev/')], '');
+
+    expect((await store.pageTitlesFor('host1')).get(key('https://a.dev/'))).toBe('A');
+  });
+
+  it('keeps the 500 most recent of a Host and leaves the other Hosts alone', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    await store.rememberPageTitle('host2', [key('https://other.dev/')], 'Other');
+    for (let index = 0; index < 502; index += 1) await store.rememberPageTitle('host1', [key(`https://a.dev/${index}`)], `Page ${index}`);
+    await store.rememberPageTitle('host1', [key('https://a.dev/2')], 'Page 2 again');
+    await store.rememberPageTitle('host1', [key('https://a.dev/502')], 'Page 502');
+
+    const titles = await store.pageTitlesFor('host1');
+    expect(titles.size).toBe(500);
+    expect(titles.has(key('https://a.dev/0'))).toBe(false);
+    expect(titles.has(key('https://a.dev/1'))).toBe(false);
+    expect(titles.has(key('https://a.dev/3'))).toBe(false);
+    expect(titles.get(key('https://a.dev/2'))).toBe('Page 2 again');
+    expect(titles.get(key('https://a.dev/501'))).toBe('Page 501');
+    expect((await store.pageTitlesFor('host2')).size).toBe(1);
+  });
+
+  it('goes with its Host', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const removed = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    await store.rememberPageTitle(removed.id, [key('https://a.dev/')], 'A');
+
+    await store.removeHost(removed.id);
+
+    expect((await store.load()).pageTitles).toEqual([]);
+  });
+
+  it('drops a bad entry and keeps the rest', async () => {
+    const good = { hostId: 'host1', key: 'https://a.dev', title: 'A' };
+    const { file, secrets } = fakeStorage(JSON.stringify({ pageTitles: [good, { ...good, title: '' }, { ...good, hostId: 7 }, 'not a title'] }));
+
+    expect((await createHostStore(file, secrets).load()).pageTitles).toEqual([good]);
   });
 });

@@ -4,9 +4,9 @@ import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { pushedWebTabs, type BrowserTab, type BrowserTabs } from '@/browser/tabs';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { destinationRows, listedWindows, type DestinationRow, type OnScreen } from '@/domain/destinations';
+import { destinationRows, listedWindows, type DestinationRow, type DrawerPage, type OnScreen } from '@/domain/destinations';
 import type { TitleRow } from '@/domain/title-rows';
-import { windowPages, type WindowPage } from '@/domain/window-pages';
+import { macPages, phonePages } from '@/domain/window-pages';
 import type { OpenPages } from '@/hooks/use-open-pages';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { useAttachHolder } from '@/tmux/attach-context';
@@ -17,8 +17,7 @@ const say = speakingAs(deviceLog(), 'screen');
 /**
  * What the Edge Drawer lists while it is open, for useTitleSheet.
  *
- * It lists each Window's pages open on the phone first, then the Mac's other
- * Tabs (ADR 0056). It shows the Tabs that the Host Server pushed with each Window it lists, so
+ * It lists each Window's Phone Tabs first, then the Mac's other Tabs (ADR 0068). It shows the Tabs that the Host Server pushed with each Window it lists, so
  * they are in the first frame and change while the drawer is open. For a
  * Window with no pushed Tabs, a Host CLI that does not push them, it reads them
  * each time the drawer opens, one read per Window, and shows them as they
@@ -93,12 +92,13 @@ export function useEdgeDrawerRows({ open, revision, attach, state, hostId, topic
   return rows;
 }
 
-/** The pages of each Window the drawer lists: its Phone Tabs and the Mac's Tabs, in row order. */
-function pagesByWindow(titleRows: TitleRow[], tabs: ReadonlyMap<string, BrowserTab[]>, open: OpenPages): ReadonlyMap<string, WindowPage[]> {
-  return new Map(listedWindows(titleRows).map((window) => [
-    window,
-    windowPages(tabs.get(window) ?? [], open.phoneTabs.filter((tab) => tab.window === window), open.liveUrls),
-  ]));
+/** The pages of each Window the drawer lists: its Phone Tabs and the Mac's other Tabs, in row order. */
+function pagesByWindow(titleRows: TitleRow[], tabs: ReadonlyMap<string, BrowserTab[]>, open: OpenPages): ReadonlyMap<string, DrawerPage[]> {
+  return new Map(listedWindows(titleRows).map((window) => {
+    const macTabs = tabs.get(window) ?? [];
+    const phoneTabs = open.phoneTabs.filter((tab) => tab.window === window);
+    return [window, [...phonePages(macTabs, phoneTabs, open.titles), ...macPages(macTabs, phoneTabs, open.titles)]];
+  }));
 }
 
 const NO_TABS: ReadonlyMap<string, BrowserTab[]> = new Map();

@@ -225,6 +225,11 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
         proxy={proxy ?? undefined}
         style={styles.fill}
         pullToRefreshEnabled
+        injectedJavaScript={SEND_TITLE}
+        onMessage={({ nativeEvent }) => {
+          const title = sentTitle(nativeEvent.data);
+          if (title) view.set({ title });
+        }}
         onNavigationStateChange={(navigation) => {
           if (navigation.title) view.set({ title: navigation.title });
           if (!navigation.loading && navigation.url && navigation.url !== view.where().page) {
@@ -261,3 +266,33 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
 const styles = StyleSheet.create({
   fill: { flex: 1 },
 });
+
+/**
+ * Sends the page's own title to the app, at once and at each change of it.
+ * WebKit gives the native title late or not at all on a page that loads
+ * through the Host's proxy, and a page that changes its title later fires no
+ * navigation event, so the page tells it (ADR 0068).
+ */
+const SEND_TITLE = `(function () {
+  var last = null;
+  function send() {
+    var title = document.title || '';
+    if (title === last) return;
+    last = title;
+    window.ReactNativeWebView.postMessage(JSON.stringify({ muxifyTitle: title }));
+  }
+  send();
+  new MutationObserver(send).observe(document.head || document.documentElement, { subtree: true, childList: true, characterData: true });
+})();
+true;`;
+
+/** The title in a message of SEND_TITLE, or null for any other message. */
+export function sentTitle(data: string): string | null {
+  try {
+    const message: unknown = JSON.parse(data);
+    if (typeof message !== 'object' || message === null || !('muxifyTitle' in message)) return null;
+    return typeof message.muxifyTitle === 'string' ? message.muxifyTitle.trim() || null : null;
+  } catch {
+    return null;
+  }
+}

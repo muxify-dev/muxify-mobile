@@ -22,7 +22,7 @@
 #   6  a Window picked in the Web View's Title Sheet goes to the Terminal
 #      Screen, which gives the tmux Window the phone's size, and the Topic
 #      opened again is on that Window, with no page
-#   7  a Tab that the Host lists no more leaves the reopened Topic on its Pane
+#   7  a Tab that the Host lists no more stays the reopened Topic's page (ADR 0068)
 #
 # Steps 4 and 5 run over a slow link (e2e/slow-launch.sh), so that a Terminal
 # Screen mounted under the page would have its grid before the Attach is up,
@@ -57,6 +57,32 @@ OTHER="e2e Other Topic"
 on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
+
+TAB_TITLE="$PAGE_TITLE"
+# The Tab's row in the Title Sheet. It is named by the page's title once the
+# phone has seen it, and by its address without the scheme before (ADR 0068).
+tab_label() {
+  local label
+  for label in "Tab $TAB_TITLE" "Tab ${URL#*://}"; do
+    agent-device is exists "label=\"$label\"" >/dev/null 2>&1 && { echo "$label"; return 0; }
+  done
+  return 1
+}
+# Waits for the Tab's row and presses it, or fails with $1. The Phone Tab of the
+# page has the same label as the Mac's Tab, so it presses the first row by its
+# place on screen: a label that two rows have presses nothing.
+press_tab_row() {
+  local label at
+  wait_until 15 "the Tab's row" tab_label || fail "$1"
+  label=$(tab_label)
+  at=$(agent-device snapshot --json 2>/dev/null | LABEL="$label" python3 -c "
+import json, os, sys
+nodes = [n for n in json.load(sys.stdin)['data']['nodes'] if n.get('label') == os.environ['LABEL'] and n.get('rect')]
+r = min(nodes, key=lambda n: n['rect']['y'])['rect']
+print(int(r['x'] + r['width'] / 2), int(r['y'] + r['height'] / 2))
+") || fail "$1"
+  agent-device press $at >/dev/null 2>&1
+}
 
 . "$(dirname "$0")/slow-launch.sh"
 SERVER=
@@ -189,8 +215,7 @@ agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
 echo "1/7  a Tab of the Topic's Window opens in the Web View"
 open_topic "$TOPIC"
 open_title_sheet header-title
-agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab"
-agent-device press "label=\"Tab $URL\"" >/dev/null 2>&1
+press_tab_row "the Title Sheet does not list the Tab"
 page_on_top "the Web View did not show the page"
 agent-device is text 'id="topic-title"' "$TOPIC" >/dev/null 2>&1 || fail "the Web View's title is not the Topic's"
 echo "     the page, under the Topic's title"
@@ -275,21 +300,16 @@ agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic ope
 in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
-echo "7/7  a Tab the Host lists no more leaves the Topic on its Pane"
+echo "7/7  a Tab the Host lists no more is still the Topic's page: the Mac closing it does not close the phone's page"
 open_title_sheet header-title
-agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab again"
-agent-device press "label=\"Tab $URL\"" >/dev/null 2>&1
+press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
 back_to_host
 open_topic "$TOPIC"
-agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "$TOPIC did not attach on its Pane"
-# The restore reads the Window's Tabs once; the Web View would be up by now.
-# absence: the Web View of a Tab the Host lists no more
-sleep 4
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View opened a Tab the Host lists no more"
-agent-device is text 'id="topic-title"' "$TOPIC" >/dev/null 2>&1 || fail "the Terminal Screen is not on $TOPIC"
-echo "     the Pane, and no Web View"
+# ADR 0068: the page is a Phone Tab of the Window, so the Mac's list does not release it.
+page_on_top "the Topic did not open on its page after the Host listed its Tab no more"
+echo "     the page, though the Host lists no Tab"
 
 agent-device close >/dev/null 2>&1
 echo
