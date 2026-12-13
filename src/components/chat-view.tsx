@@ -201,28 +201,36 @@ export function ChatView({
   // mounted row off the top, under the user's eyes. The rows from the newest through the oldest one mounted stay.
   const [oldestKey, setOldestKey] = useState<string | null>(null);
   const kept = oldestKey === null ? 0 : newestFirst.findIndex((row) => row.key === oldestKey) + 1;
-  const { budget, more } = useRowBudget(newestFirst.length, running, kept);
+  const { budget, more, full } = useRowBudget(newestFirst.length, running, kept);
   const data = useMemo(() => newestFirst.slice(0, budget), [newestFirst, budget]);
   const oldestMounted = data.at(-1)?.key ?? null;
   if (oldestMounted !== oldestKey) setOldestKey(oldestMounted);
 
   const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
-  const [atBottom, setAtBottom] = useState(place < AT_BOTTOM);
-  const offset = useRef(place);
+  // The list mounts at the bottom, and goes to the saved place later (`keepPlace`).
+  const [atBottom, setAtBottom] = useState(true);
+  const offset = useRef(0);
   // The newest row the user saw at the bottom: the rows after it are "new", and an older page before it is not.
   const newestKey = rows.at(-1)?.key ?? null;
   const [seenKey, setSeenKey] = useState(newestKey);
   if (atBottom && seenKey !== newestKey) setSeenKey(newestKey);
   const unseen = atBottom ? 0 : rowsAfter(rows, seenKey);
   const list = useRef<FlatList<ChatRow>>(null);
-  useEffect(() => () => void scrollPlaces.set(scrollKey, offset.current), [scrollKey]);
+  // The saved place waits for the rows that reach it. The rows mount after the list does, a few at a time. An offset
+  // past the content of a list that holds no row yet is one that iOS moves past the bottom, and keep-still moves an
+  // offset while rows mount: either way the place was lost.
+  const placeToKeep = useRef(place < AT_BOTTOM ? null : place);
+  const [placeKept, setPlaceKept] = useState(place < AT_BOTTOM);
+  const viewport = useRef(0);
+  const content = useRef(0);
+  useEffect(() => () => void scrollPlaces.set(scrollKey, placeToKeep.current ?? offset.current), [scrollKey]);
 
   // What the Log says about this view's scrolling while Scroll logging is on. It decides and moves nothing.
   const [watch] = useState(() => createScrollWatch(`chat ${scrollKey}`, deviceScrollLog(), systemClock));
   useEffect(() => {
-    watch.mounted(place);
+    watch.mounted(0);
     return () => watch.unmounted(offset.current);
-  }, [watch, place]);
+  }, [watch]);
   useEffect(() => subscribeKeyboard((snapshot) => watch.keyboard(snapshot.software?.height ?? null)), [watch]);
   useEffect(() => watch.bottom(atBottom, kept), [watch, atBottom, kept]);
   useEffect(() => {
@@ -237,6 +245,22 @@ export function ChatView({
     watch.scrolled({ offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height });
     setAtBottom(offset.current < AT_BOTTOM);
   }, [watch]);
+  // Goes to the saved place once the mounted rows reach it, or once every row is mounted and they do not. Until then
+  // it asks for more rows, and the list stays unseen at the bottom.
+  const keepPlace = () => {
+    const want = placeToKeep.current;
+    if (want === null || chat.loading || viewport.current === 0 || content.current === 0) return;
+    const reach = Math.max(0, content.current - viewport.current);
+    if (reach < want && budget < newestFirst.length) {
+      if (full) more();
+      return;
+    }
+    placeToKeep.current = null;
+    const to = Math.min(want, reach);
+    watch.programmatic('saved place', to);
+    list.current?.scrollToOffset({ offset: to, animated: false });
+    setPlaceKept(true);
+  };
   const toBottom = useCallback((who: string) => {
     watch.programmatic(who);
     list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -310,9 +334,16 @@ export function ChatView({
       accessibilityElementsHidden={!shown}
       importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
       testID="chat-view"
+      // The list's own layout event also reports its empty view's height, so the viewport is this view's.
+      onLayout={({ nativeEvent }) => {
+        viewport.current = nativeEvent.layout.height;
+        watch.viewport(nativeEvent.layout.height);
+        keepPlace();
+      }}
       {...(shown ? panHandlers : {})}>
       <RowMeasure.Provider value={watch.rowHeight}><FlatList
         ref={list}
+        style={placeKept ? null : styles.unseen}
         // The column is padding inside a content as wide as the list: a drag that lands outside the content does
         // not scroll it, so a narrower content would leave the sides of a wide screen still.
         contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) }]}
@@ -341,13 +372,16 @@ export function ChatView({
         onScrollEndDrag={({ nativeEvent }) => watch.dragEnd(nativeEvent.contentOffset.y, nativeEvent.velocity?.y ?? 0)}
         onMomentumScrollBegin={({ nativeEvent }) => watch.momentumBegin(nativeEvent.contentOffset.y)}
         onMomentumScrollEnd={({ nativeEvent }) => watch.momentumEnd(nativeEvent.contentOffset.y)}
-        onContentSizeChange={(_, height) => watch.content(height)}
-        onLayout={({ nativeEvent }) => watch.viewport(nativeEvent.layout.height)}
+        onContentSizeChange={(_, height) => {
+          content.current = height;
+          watch.content(height);
+          keepPlace();
+        }}
         onViewableItemsChanged={onViewable}
         scrollEventThrottle={32}
-        contentOffset={{ x: 0, y: place }}
-        // Scrolled up, a new row must not move what the user reads.
-        maintainVisibleContentPosition={atBottom ? undefined : { minIndexForVisible: 0 }}
+        // Scrolled up, a new row must not move what the user reads. While the budget still mounts rows after the saved
+        // place, keep-still would move the place by the rows that mount: it waits for them.
+        maintainVisibleContentPosition={atBottom || !placeKept || !full ? undefined : { minIndexForVisible: 0 }}
         keyboardDismissMode="none"
         // While an input has the focus, a list takes a button's first tap only to close the keyboard. A card's
         // buttons and its answer sheet (a Modal, still inside the list for touches) must act on the first tap.

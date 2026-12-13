@@ -81,8 +81,8 @@ export interface ScrollWatch {
   visible(keys: readonly string[]): void;
   /** Whether the list is at its bottom, and how many rows keep-still holds while it is not. */
   bottom(atBottom: boolean, kept: number): void;
-  /** Code asked the list to scroll to its bottom. */
-  programmatic(who: string): void;
+  /** Code asked the list to scroll to `offset`: its bottom when left out. */
+  programmatic(who: string, offset?: number): void;
   /** The height of the software keyboard, or null when there is none. */
   keyboard(height: number | null): void;
 }
@@ -289,9 +289,9 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock):
       say(now ? 'keep-still off: at the bottom' : `keep-still on: left the bottom at ${Math.round(offset)}, holds ${count} rows`);
     },
 
-    programmatic(who) {
+    programmatic(who, offset = 0) {
       request = { who, at: clock.now() };
-      if (sink.on()) say(`scrollToOffset 0 asked by ${who}`);
+      if (sink.on()) say(`scrollToOffset ${Math.round(offset)} asked by ${who}`);
     },
 
     keyboard(height) {
