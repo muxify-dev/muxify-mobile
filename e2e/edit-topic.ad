@@ -16,8 +16,6 @@ is "text" "id=\"topic-title\"" "e2e Edit Topic"
 # The Header takes a press once the push onto the Topic Screen has ended.
 wait stable 500 10000
 press "label=\"Options\""
-wait "label=\"Topic\" role=button" 8000
-press "label=\"Topic\" role=button"
 wait "label=\"Edit Topic…\" role=button" 8000
 press "label=\"Edit Topic…\" role=button"
 wait "label=\"Topic title\" editable=true" 15000

@@ -1,17 +1,18 @@
 #!/bin/bash
 # e2e: focus:split
-# e2e proves: `src/tmux/input-lane.ts` `src/tmux/verb-guard.ts` `src/hooks/use-shown-verbs.ts` `src/hooks/use-terminal-actions.ts` `src/domain/typing.ts`
+# e2e proves: `src/tmux/input-lane.ts` `src/tmux/verb-guard.ts` `src/hooks/use-shown-verbs.ts` `src/hooks/use-terminal-actions.ts` `src/domain/typing.ts` `e2e/lib/grip.sh`
 #
 # The keyboard after a split: the new Pane takes it, and the keys typed on
 # the way there reach the new Pane and never the old one (ADR 0039).
 #
 # What this proves, against the sandbox's Session 0:
 #
-#   1  with the keyboard up on Pane A, Split → puts the keyboard on the new
-#      Pane: it stays up, and the app's Log has no keyboard that went down
-#      on the way (ADR 0057: the new Surface takes it in the mount that
-#      removes the old one). The new Pane is the active one, and a key typed
-#      at once after the tap, before the new Pane is painted, reaches it
+#   1  with the keyboard up on Pane A, Split right from the Grip puts the
+#      keyboard on the new Pane: it stays up, and the app's Log has no
+#      keyboard that went down on the way (ADR 0057: the new Surface takes it
+#      in the mount that removes the old one). The new Pane is the active
+#      one, and a key typed at once after the lift, before the new Pane is
+#      painted, reaches it
 #   2  with the keyboard down, a Pane swipe leaves it down
 #
 # Jest proves the rest. src/tmux/attach.test.ts ("while a Pane is being
@@ -27,6 +28,10 @@
 # the keyboard is what is under test. See `key_at` in e2e/regressions.sh for
 # why `agent-device type` is not used.
 #
+# The Split runs from the Grip, with Split right in the Fan's 11 o'clock slot:
+# the Grip is the place of a Split that keeps the keyboard up, as ⋯ has no
+# Split (ADR 0070). e2e/lib/grip.sh draws the slide.
+#
 # Requires a booted simulator with a software keyboard.
 #   MUXIFY_E2E_DEVICE=<simulator UDID> bash e2e/split-focus.sh
 
@@ -36,6 +41,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/lib/attach.sh"
+. "$(dirname "$0")/lib/grip.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -105,7 +111,9 @@ pane_has() { pane_text "$1" | grep -q "$2"; }
 new_pane_active() { [ "$(active_pane)" != "$OLD" ]; }
 active_is() { [ "$(active_pane)" = "$1" ]; }
 
+
 echo "0/2  a Session with one Window and one Pane at a prompt, the keyboard up"
+grip_slot_11_is split-right
 on_host "tmux kill-window -a -t '$WINDOW' 2>/dev/null; tmux kill-pane -a -t '$WINDOW' 2>/dev/null; true"
 on_host "tmux send-keys -t '$WINDOW' C-c; tmux send-keys -t '$WINDOW' 'clear' Enter"
 OLD=$(active_pane)
@@ -119,13 +127,9 @@ for _ in 1 2 3; do
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
 
-echo "1/2  Split → puts the keyboard on the new Pane, with the key typed on the way"
-agent-device press 'label="Options"' >/dev/null 2>&1
-agent-device wait 'label="Split Pane"' 8000 >/dev/null 2>&1 || fail "no Split Pane in Options"
-agent-device press 'label="Split Pane"' >/dev/null 2>&1
-agent-device wait 'label="Split →"' 8000 >/dev/null 2>&1 || fail "no Split → in Split Pane"
+echo "1/2  Split right from the Grip puts the keyboard on the new Pane, with the key typed on the way"
 TAPPED_MS=$(python3 -c 'import time; print(int(time.time() * 1000))')
-agent-device press 'label="Split →"' >/dev/null 2>&1
+grip_slot_11 "${device[@]}"
 # At once, before the new Pane is painted. A key that finds the keyboard gone
 # is lost to the test, not to the app, so the wait is for the keyboard.
 wait_until 3 "the keyboard for the new Pane" keyboard_up || fail "the keyboard did not stay up for the new Pane"

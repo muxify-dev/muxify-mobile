@@ -2,8 +2,9 @@
 # e2e: journey:board
 # e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts`
 #
-# Runs the long-press menu, the trailing swipe, the Move (across the Bench line too), the Unbench,
-# the Bench, the Settle, the Pin and Unpin and the Forget of the Topic cards on the Host Screen
+# Runs the long-press menu, Mark as Read and Unread, Move Bench Line Here, the Move (across the
+# Bench line too), the Unbench, the Bench, the Settle, the Pin and Unpin and the Forget of the
+# Topic cards on the Host Screen
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it waits until the Mac, asked
 # through the CLI, has the change, and then checks that the Host Screen shows
 # the Mac's order.
@@ -27,8 +28,10 @@
 # card into sight before it touches it.
 #
 # PinA and PinB are Pinned. P1, B2 and G1 are above the Bench line, and B1, P3
-# and AG are below it, on the Bench. B1 is Unread. An Agent in AG is blocked,
-# so AG has no swipe.
+# and AG are below it, on the Bench. B1 is Unread. An Agent in AG is blocked.
+# A card has no swipe: its menu has Mark as Read and Unread (ADR 0070). The
+# sandbox's Host declares topic-windows, so each menu has New Window in… in
+# place of Add a Session….
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -174,16 +177,6 @@ expect() {
   echo "ok: $want"
 }
 
-# The vertical middle of the node labelled $1.
-middle_y() {
-  snap
-  python3 - "$SNAPSHOT" "$1" <<'PY'
-import json, sys
-node = next(n for n in json.load(open(sys.argv[1]))["data"]["nodes"] if n.get("label") == sys.argv[2])
-print(int(node["rect"]["y"] + node["rect"]["height"] / 2))
-PY
-}
-
 # Relaunches the app on the Host Screen, waits for card $1 (P1), and opens the Bench, which shows card $2 (B1).
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
@@ -211,69 +204,56 @@ print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("t
 PY
 }
 
-# Long-presses card $1, checks that its menu is exactly $2 (labels joined by |, Move is the submenu), and presses $3.
-# An item of the Move submenu is $3 as "Move>Item": the submenu opens, its items must be exactly $4, and the item is pressed.
+# Long-presses card $1, checks that its menu is exactly $2 (labels joined by |), and presses $3.
 menu() {
-  local items sub press=$3
+  local items
   reveal "Topic $1" || fail "no card $1"
   agent-device longpress "label=\"Topic $1\"" 1000 >/dev/null
-  agent-device wait "role=button label=\"${press%%>*}\"" 5000 >/dev/null || fail "no ${press%%>*} in the menu of $1"
-  items=$(menu_buttons "Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|Pin|Unpin|Bench|Unbench|Move|Settle…|Forget…")
+  agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
+  items=$(menu_buttons "Bench|Unbench|Move|Move…|Move Up|Move Down|Move Bench Line Here|Move Bench Line Above|Move Bench Line Below|Pin|Unpin|Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|New Window in…|Settle…|Forget…")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
-  case "$press" in
-    Move\>*)
-      agent-device press 'role=button label="Move"' >/dev/null || fail "no Move in the menu of $1"
-      agent-device wait "role=button label=\"${press#Move>}\"" 5000 >/dev/null || fail "no ${press#Move>} in the Move menu of $1"
-      sub=$(menu_buttons "Move Up|Move Down|Move…")
-      [ "$sub" = "$4" ] || fail "the Move menu of $1 is '$sub', not '$4'"
-      agent-device press "role=button label=\"${press#Move>}\"" --settle >/dev/null
-      ;;
-    *) agent-device press "role=button label=\"$press\"" --settle >/dev/null ;;
-  esac
-}
-
-# Swipes card $1 left by $2 points, in $3 ms, from near the right edge of its row.
-swipe() {
-  reveal "Topic $1" || fail "no card $1"
-  agent-device gesture pan 370 "$(middle_y "Topic $1")" "-$2" 0 "${3:-400}" >/dev/null || fail "no swipe on $1"
+  agent-device press "role=button label=\"$3\"" --settle >/dev/null
 }
 
 open_host_screen
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 
-echo "== Trailing swipe"
-# A full swipe runs Mark as Read at once. B1 is Unread, so it is the card to swipe.
-swipe B1 350 200
+echo "== Menu"
+# The place section first: Unbench, Move…, Move Bench Line Here, Pin. Then Mark, edit, and the end.
+menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Read"
 expect "PinA PinB | P1 B2 G1 | B1 P3 AG(blocked)"
-echo "ok: a full swipe marks B1 Read"
-# One partial swipe, then a press: the trailing buttons of a Read card.
-swipe B1 120
-agent-device press 'role=button label="Mark as Unread B1"' --settle >/dev/null || fail "no Unread in the swipe of B1"
+menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Unread"
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
-swipe B1 120
-agent-device wait 'label="Mark as Read B1"' 3000 >/dev/null || fail "no Read in the swipe of B1"
-# As in Mail, a touch on the row while its buttons show closes them.
-agent-device press 'label="Topic B1"' >/dev/null
-agent-device wait absent 'label="Mark as Read B1"' 3000 >/dev/null || fail "the swipe of B1 did not close"
-menu B1 "Mark as Read|Edit Topic…|Add a Session…|Pin|Unbench|Move|Settle…|Forget…" "Move>Move Down" "Move Up|Move Down|Move…"
-expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
-echo "ok: a long-press after a swipe opens the menu"
+echo "ok: Mark as Read and Mark as Unread from the menu"
+
+echo "== Move Bench Line Here"
+# The line goes directly below the card: B1 shows.
+menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Move Bench Line Here"
+expect "PinA PinB | P1 B2 G1 B1(unread) | P3 AG(blocked)"
+# The last card above the line has no such item: the line is already below it.
+menu B1 "Bench|Move…|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Move…"
+agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of B1 did not start"
+# Cancel Move shows while the bar still slides out.
+agent-device wait stable 500 8000 >/dev/null 2>&1
+agent-device press 'label="Cancel Move"' --settle >/dev/null
+agent-device wait absent 'label="Cancel Move"' 5000 >/dev/null || fail "the move of B1 did not end"
+# On the card above, it puts B1 back on the Bench.
+menu G1 "Bench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Move Bench Line Here"
+expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
+echo "ok: Move Bench Line Here moves the line to below the card"
 
 echo "== Move"
-# Opens the Move submenu of the open menu of card $2 and presses its item $1.
-press_move_item() {
-  agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the menu of $2"
-  agent-device press "role=button label=\"$1\"" --settle >/dev/null || fail "no $1 in the Move menu of $2"
-}
 # Picks card $1 with Move… in its menu, then taps the target labelled $2.
 move() {
   reveal "Topic $1" || fail "no card $1"
   agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
-  press_move_item "Move…" "$1"
+  agent-device press 'role=button label="Move…"' --settle >/dev/null || fail "no Move… in the menu of $1"
   agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of $1 did not start"
   reveal "$2" || fail "no target $2 for $1"
   agent-device press "label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
 }
+move P3 "Move above B1"
+expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
 move AG "Move above B1"
 expect "PinA PinB | P1 B2 G1 | P3 AG(blocked) B1(unread)"
 move P3 "Move above G1"
@@ -302,10 +282,10 @@ expect "PinB PinA | P1 B2 B1(unread) | G1 AG(blocked)"
 echo "ok: Settle keeps the Sessions"
 
 echo "== Pin and Unpin"
-menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Pin|Bench|Move|Settle…|Forget…" "Pin"
+menu B2 "Bench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Pin"
 expect "PinB PinA B2 | P1 B1(unread) | G1 AG(blocked)"
 # An Unpinned Topic goes last above the Bench line.
-menu B2 "Mark as Unread|Edit Topic…|Add a Session…|Unpin|Move|Settle…|Forget…" "Unpin"
+menu B2 "Move…|Unpin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Unpin"
 expect "PinB PinA | P1 B1(unread) B2 | G1 AG(blocked)"
 
 echo "== Forget"

@@ -35,25 +35,20 @@ assert 'New Session' not in labels and 'New Topic' not in labels, labels
 assert 'Configure panels' not in labels, labels
 print('Options has Configure chooser, and neither New Session nor New Topic.')
 PY
-ad press 'role=button label="Configure chooser"'
-ad wait 'id="chooser-hidden-sessions"' 8000
-ad back
-ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"'
-ad wait 'id="pane-command"' 20000
+# The Terminal's ⋯ has no Configure chooser (ADR 0070): Host Options is its place.
 # With no saved choice, Windows opens directly with no list selector: Jest
 # proves it, in src/settings/chooser-preferences.test.ts and
-# src/components/title-sheet.test.tsx. A press while the push still moves can
-# be lost.
-ad wait stable 500 10000
-ad press 'label="Options"'
-ad wait 'role=button label="Configure chooser"' 8000
+# src/components/title-sheet.test.tsx.
 ad press 'role=button label="Configure chooser"'
 ad wait 'id="chooser-hidden-sessions"' 8000
 ad press 'id="chooser-hidden-sessions"'
 ad wait 'id="chooser-shown-sessions"' 8000
 ad back
-ad wait 'id="pane-command"' 8000
+ad wait 'label="Session 0"' 15000
+ad press 'label="Session 0"'
+ad wait 'id="pane-command"' 20000
+# A press while the push still moves can be lost.
+ad wait stable 500 10000
 ad press 'id="header-title"'
 ad wait 'label="Sessions"' 8000
 ad close

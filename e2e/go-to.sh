@@ -129,8 +129,7 @@ echo "ok: the rows come back right under the tab control after Go to, and a tap 
 agent-device press 'label="Board"' >/dev/null
 agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "the Board did not show Topic One"
 agent-device longpress 'label="Topic One"' 1000 --settle >/dev/null
-agent-device press 'role=button label="Move"' --settle >/dev/null || fail "no Move in the menu of One"
-agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the Move menu of One"
+agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the menu of One"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of One did not start"
 # Cancel Move shows while the bar still slides out.
 agent-device wait stable 500 8000 >/dev/null 2>&1

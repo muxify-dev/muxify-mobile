@@ -164,33 +164,13 @@ launch_log() {
   ls "$LOGS/$(basename "$newest" | cut -d. -f1)".*.jsonl | sort -t. -k2 -n | xargs cat
 }
 # The grid the Surface last reported, from the Pane view's line in the Log.
-# Read from the file, not through ⋯ → Copy log: with the keyboard up, Copy log
-# is below the fold of the menu, a press on it lands on the keyboard, and the
-# open menu puts Compose under the next press on ⋯.
 surface() {
   launch_log | grep -oE 'Surface for %[0-9]+ reported [0-9]+x[0-9]+' | tail -1 | grep -oE '[0-9]+x[0-9]+$'
 }
-# The row the screen keeps above the keyboard. Only the report that Copy log
-# makes has it, so this opens ⋯ and swipes the menu to its end first, as
-# e2e/header.sh does: with the keyboard up, Copy log is below the fold. The
-# clipboard is emptied first, so a press that missed reads as unread, not as
-# the row of an earlier copy.
+# The row the screen keeps above the keyboard, as the Pane view last said it in the Log.
 row_in_sight() {
-  local x y
-  printf '' | xcrun simctl pbcopy "${MUXIFY_E2E_DEVICE:-booted}"
-  agent-device press 'label="Options"' >/dev/null 2>&1
-  agent-device wait 'role=button label="Font size −"' 3000 >/dev/null 2>&1 || return 0
-  read -r x y < <(agent-device snapshot -i --json 2>/dev/null | python3 -c '
-import json, sys
-for n in json.load(sys.stdin)["data"]["nodes"]:
-    if n.get("label") == "Font size −":
-        r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break')
-  agent-device swipe "$x" "$y" "$x" "$((y - 250))" >/dev/null 2>&1
-  agent-device press 'role=button label="Copy log"' >/dev/null 2>&1
-  wait_until 5 "the copied log" log_copied 2>/dev/null
-  xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -oE 'row in sight [0-9]+' | tail -1 | grep -oE '[0-9]+$'
+  launch_log | grep -oE 'row in sight [0-9]+' | tail -1 | grep -oE '[0-9]+$'
 }
-log_copied() { xcrun simctl pbpaste "${MUXIFY_E2E_DEVICE:-booted}" | grep -qE 'row in sight [0-9]+'; }
 window()  { on_host "tmux display-message -p -t '$SESSION' '#{window_width}x#{window_height}'"; }
 
 agree() {
@@ -488,6 +468,8 @@ ALTERNATE_ROWS=$(on_host "tmux display-message -p -t '$SESSION:' '#{pane_height}
 on_host "tmux capture-pane -t '$SESSION:' -p" | tail -1 | grep -q FOOTER \
   || fail "the full-screen stand-in did not draw its footer on the last row"
 # The Log reports the row independently of the clipped accessibility frame.
+in_sight_is() { [ "$(row_in_sight)" = "$1" ]; }
+wait_until 5 "the last row in sight in the Log" in_sight_is $((ALTERNATE_ROWS - 1)) 2>/dev/null
 IN_SIGHT=$(row_in_sight)
 [ "$IN_SIGHT" = $((ALTERNATE_ROWS - 1)) ] \
   || fail "on the alternate screen the row kept in sight is ${IN_SIGHT:-unread}, not the last row $((ALTERNATE_ROWS - 1))"

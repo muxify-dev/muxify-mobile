@@ -7,7 +7,7 @@ Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `je
 ## Sub-features
 
 - `go-to` opens Go to and the tab control at the bottom of the Host Screen (`go-to`).
-- `board-sessions` moves one Board Session card by a drawn target, taps a live and a Dormant card, and runs Move to Topic from the Terminal's Session menu (`board-sessions`). The other Board writes are in the Host Server contract (`jest:host-server-contract`).
+- `board-sessions` moves one Board Session card by a drawn target, taps a live and a Dormant card, and runs Move to Topic from a Session card in the Title Sheet (`board-sessions`). The other Board writes are in the Host Server contract (`jest:host-server-contract`).
 - `session-window-actions` renames, kills and makes Sessions and Windows, and Mark All as Read (`session-window-actions`).
 - `shown-lists` chooses the lists that the Host Screen shows (`chooser-settings`).
 - `live` shows a Topic that `muxify topic new` made while the screen is open: a real `muxify server` pushes it (`jest:host-server`), and the open Host Screen shows the push (Jest, `src/topics/live-host-screen-journey.test.tsx`).

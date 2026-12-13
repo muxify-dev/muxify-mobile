@@ -26,10 +26,11 @@ is "text" "id=\"attached-session\"" "muxifye2eadd/e2e-add-session"
 wait "label=\"Keyboard\" role=button" 15000
 wait stable 500 10000
 press "label=\"Options\""
-wait "label=\"Topic\" role=button" 8000
-press "label=\"Topic\" role=button"
-wait "label=\"Add a Session…\" role=button" 8000
-press "label=\"Add a Session…\" role=button"
+# This Host declares topic-windows, so ⋯ offers New Window in… in its Window submenu, in place of Add a Session….
+wait "label=\"Window\" role=button" 8000
+press "label=\"Window\" role=button"
+wait "label=\"New Window in…\" role=button" 8000
+press "label=\"New Window in…\" role=button"
 wait "label=\"Search folders\"" 8000
 press "label=\"Cancel\""
 wait "id=\"pane-command\"" 8000
