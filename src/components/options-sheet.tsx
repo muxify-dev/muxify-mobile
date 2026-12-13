@@ -61,7 +61,7 @@ export function OptionsSheet({ isPresented, items, onClose }: {
             <SheetHeader title="Options" onDismiss={onClose} />
             <Form modifiers={[scrollContentBackground('hidden'), background(palette.sheet), tint(chrome.controlAccent)]}>
               {optionGroups(items).map((group) => (
-                <Section key={group.id} modifiers={row}>
+                <Section key={group.id} title={group.title} modifiers={row}>
                   {group.items.map((item) => <OptionRow key={item.id} item={item} pick={pick} />)}
                 </Section>
               ))}

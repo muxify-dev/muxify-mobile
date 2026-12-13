@@ -51,7 +51,6 @@ import { coverNotice, coverOf } from '@/domain/cover';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
-import { useCopyLog } from '@/hooks/use-copy-log';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
@@ -60,11 +59,12 @@ import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
 import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
-import { clampFontSize, fontSizeInForce } from '@/settings/settings';
+import { fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { cardKey } from '@/topics/board-card';
-import { MENU_ITEM } from '@/topics/session-action';
+import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
+import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { linkOpen } from '@/browser/link-rule';
@@ -179,7 +179,7 @@ export default function TerminalScreen() {
   /** The Session from an external link or a cold start's Last Place. */
   const routeSession = useLocalSearchParams<RouteSession>();
   const insets = useSafeAreaInsets();
-  const { settings, update, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
+  const { settings, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -257,7 +257,7 @@ export default function TerminalScreen() {
   }, [router]);
   const chooser = useTitleSheet({ attach, state, hostId, onOpenTab: showTab, onMoved: moved, beforeOpen: closePicker,
     onScreen: ON_PANE });
-  const { closeChooser, openTitleSheet, chooseSession, topic, attachedSession, actOnAttachedSession } = chooser;
+  const { closeChooser, openTitleSheet, chooseSession, topic } = chooser;
   const switcher = useEdgeSwitcher(chooser.drawer, chooser.openDrawer);
   /** The Grip's Fan is open under a held finger. */
   const [fanOpen, setFanOpen] = useState(false);
@@ -1102,21 +1102,6 @@ export default function TerminalScreen() {
   }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows, settling]);
 
 
-  /**
-   * One step of font size, from the size in force. The Surfaces follow the
-   * setting live and the sizing path resizes the Client to the new grids.
-   */
-  const stepFontSize = useCallback(
-    (step: 1 | -1) => {
-      const next = clampFontSize(fontSize + step);
-      say(`Font size ${step > 0 ? '+' : '−'}: ${fontSize} → ${next}`);
-      update({ fontSize: next });
-    },
-    [fontSize, update],
-  );
-
-  const copyLog = useCopyLog('the Options menu', raise);
-
   const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHost, showVerb, raise });
 
   const paneActions = useMemo(() => attach ? ({
@@ -1179,178 +1164,151 @@ export default function TerminalScreen() {
     });
   };
 
+  /** An entry of the Options table, said to the Log as it is asked for, so the Log shows what the user reached for. */
+  const action = useCallback((
+    id: string,
+    label: string,
+    systemImage: SFSymbol,
+    run: () => void,
+    over: { disabled?: boolean; destructive?: boolean } = {},
+  ): OptionsItem => ({
+    kind: 'action',
+    id,
+    label,
+    systemImage,
+    run: () => {
+      say(`Options: ${label}`);
+      run();
+    },
+    ...over,
+  }), []);
+
   /**
-   * The ⋯ menu, in the spec's order. Each entry is said to the Log as it is
-   * asked for, so the Log shows what the user reached for.
+   * The Pane actions that the Grip and the ⌘ tiles run, by id (ADR 0042). ⋯
+   * shows only some of them: the others keep their home elsewhere, such as
+   * the Key Row's Keyboard key or the Header's view icon (ADR 0070).
    */
-  const options = useMemo((): OptionsItem[] => {
-    const action = (
-      id: string,
-      label: string,
-      systemImage: SFSymbol,
-      run: () => void,
-      over: { disabled?: boolean; destructive?: boolean } = {},
-    ): OptionsItem => ({
-      kind: 'action',
-      id,
-      label,
-      systemImage,
-      run: () => {
-        say(`Options: ${label}`);
-        run();
+  const paneCatalog = useMemo((): OptionsItem[] => [
+    action(
+      'compose',
+      composerOpen && !chatShown ? 'Close composer' : 'Compose',
+      'square.and.pencil',
+      toggleComposer,
+      { disabled: !activePaneId },
+    ),
+    action('keyboard', 'Keyboard', 'keyboard', toggleKeyboard),
+    {
+      kind: 'toggle',
+      id: 'zoom',
+      label: 'Zoom Pane',
+      systemImage: 'arrow.up.left.and.arrow.down.right',
+      isOn: state?.zoomed ?? false,
+      set: (on) => {
+        say(`Options: Zoom Pane ${on ? 'on' : 'off'}`);
+        attach?.setZoom(on);
       },
-      ...over,
-    });
-    return [
-      action(
-        'compose',
-        composerOpen && !chatShown ? 'Close composer' : 'Compose',
-        'square.and.pencil',
-        toggleComposer,
-        { disabled: !activePaneId },
-      ),
-      // Zoom and the Splits keep their own items in Options while the trial hides the picker.
-      ...(hidePanesPicker ? [] : [action('panes', 'Panes', 'square.grid.2x2', openPanes, { disabled: !open })]),
-      action('keyboard', 'Keyboard', 'keyboard', toggleKeyboard),
-      ...(state?.topic ? [{
-        kind: 'menu' as const, id: 'topic', label: 'Topic', systemImage: 'rectangle.stack' as const,
-        items: [
-          action('edit-topic', 'Edit Topic…', 'square.and.pencil', () => {
-            if (!topic || !hostId) return;
-            router.push({ pathname: '/topic-edit', params: { hostId, topicId: topic.id,
-              topic: fieldsParam({ title: topic.label, note: topic.note }) } });
-          }, { disabled: !topic }),
-          action('add-session', 'Add a Session…', 'plus', () => {
-            if (!hostId || !state.topic) return;
-            router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id,
-              fromAttach: '1', ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
-          }),
-          action('settle', 'Settle…', 'checkmark.circle', () => {
-            if (topic) topicWrites.askClose('settle', topic, disconnect);
-          }, { disabled: !topic || settling }),
-        ],
-      }] : []),
-      ...(attachedSession ? [{
-        kind: 'menu' as const, id: 'session', label: 'Session', systemImage: 'terminal' as const,
-        items: attachedSession.actions.map((each) => action(
-          each,
-          MENU_ITEM[each].label,
-          MENU_ITEM[each].icon,
-          () => actOnAttachedSession(attachedSession.session, each),
-          { destructive: MENU_ITEM[each].destructive },
-        )),
-      }] : []),
-      {
-        kind: 'toggle',
-        id: 'zoom',
-        label: 'Zoom Pane',
-        systemImage: 'arrow.up.left.and.arrow.down.right',
-        isOn: state?.zoomed ?? false,
-        set: (on) => {
-          say(`Options: Zoom Pane ${on ? 'on' : 'off'}`);
-          attach?.setZoom(on);
-        },
-      },
-      ...chatViewOption(paneView.view, chooseView),
-      action(
-        'new-window',
-        'New Window',
-        'plus.rectangle',
-        () => runVerb('new-window'),
-        { disabled: !open },
-      ),
-      // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
-      ...(state?.topic && chooser.topicWindows ? [action('new-window-in', 'New Window in…', 'plus.rectangle.on.folder', () => {
-        if (!hostId || !state.topic) return;
-        router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id, newWindow: '1', fromAttach: '1',
-          ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
-      })] : []),
-      {
-        kind: 'menu',
-        id: 'split',
-        label: 'Split Pane',
-        systemImage: 'rectangle.split.2x1',
-        items: [
-          action(
-            'split-right',
-            'Split →',
-            'rectangle.split.2x1',
-            () => runVerb('split-right'),
-            { disabled: !open },
-          ),
-          action(
-            'split-down',
-            'Split ↓',
-            'rectangle.split.1x2',
-            () => runVerb('split-down'),
-            { disabled: !open },
-          ),
-        ],
-      },
-      action('font-smaller', 'Font size −', 'textformat.size.smaller', () => stepFontSize(-1)),
-      action('font-larger', 'Font size +', 'textformat.size.larger', () => stepFontSize(1)),
-      action('copy-pane', 'Copy Pane text', 'doc.on.clipboard', copyPaneText, {
-        disabled: !activePaneId,
-      }),
-      { kind: 'divider', id: 'divider' },
-      action('configure-chooser', 'Configure chooser', 'list.bullet', () => {
-        closeChooser();
-        if (hostId) router.push({ pathname: '/chooser-lists', params: { hostId } });
-      }),
-      action('copy-log', 'Copy log', 'doc.text', copyLog),
-      action('disconnect', 'Disconnect', 'xmark.circle', disconnect, { destructive: true }),
-    ];
-  }, [
-    topic,
-    state?.topic,
-    chooser.topicWindows,
-    attachedSession,
-    actOnAttachedSession,
-    hostId,
-    router,
-    composerOpen,
-    chatShown,
-    toggleComposer,
-    openPanes,
-    hidePanesPicker,
-    toggleKeyboard,
-    activePaneId,
-    state?.zoomed,
-    paneView.view,
-    chooseView,
-    attach,
-    open,
-    runVerb,
-    stepFontSize,
-    copyPaneText,
-    copyLog,
-    disconnect,
-    topicWrites,
-    settling,
-    closeChooser,
+    },
+    ...chatViewOption(paneView.view, chooseView),
+    action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !open }),
+    // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
+    ...(state?.topic && chooser.topicWindows ? [action('new-window-in', 'New Window in…', 'plus.rectangle.on.folder', () => {
+      if (!hostId || !state.topic) return;
+      router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id, newWindow: '1', fromAttach: '1',
+        ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
+    })] : []),
+    action('split-right', 'Split →', 'rectangle.split.2x1', () => runVerb('split-right'), { disabled: !open }),
+    action('split-down', 'Split ↓', 'rectangle.split.1x2', () => runVerb('split-down'), { disabled: !open }),
+    action('copy-pane', 'Copy Pane text', 'doc.on.clipboard', copyPaneText, { disabled: !activePaneId }),
+  ], [
+    action, composerOpen, chatShown, toggleComposer, activePaneId, toggleKeyboard, state?.zoomed, state?.topic, attach,
+    paneView.view, chooseView, runVerb, open, chooser.topicWindows, hostId, router, topic, copyPaneText,
   ]);
 
   /**
-   * What each Grip action does on this screen. Most are an entry of the Options
-   * table, so a lift in the Fan does what the same item of the ⋯ menu does and
-   * is dimmed when that item is disabled.
+   * The ⋯ menu (ADR 0070): the held Topic's menu, as its card's long press
+   * builds it, then Zoom Pane and the Window submenu, then Settle…. An Attach
+   * with no Topic has only the Pane section.
+   */
+  const options = useMemo((): OptionsItem[] => {
+    const pick = (id: string) => paneCatalog.filter((item) => item.kind !== 'divider' && item.id === id);
+    const pane: OptionsItem[] = [
+      { kind: 'divider', id: 'pane' },
+      ...pick('zoom'),
+      { kind: 'menu', id: 'window', label: 'Window', systemImage: 'ellipsis.circle', items: [...pick('new-window'), ...pick('new-window-in')] },
+    ];
+    const held = state?.topic;
+    if (!held) return pane;
+    const writeCard = (cardAction: CardAction) => void topicWrites.order({ kind: 'topic', id: held.id }, { kind: 'action', action: cardAction });
+    const item = (entry: CardMenuItem): OptionsItem[] => {
+      switch (entry.kind) {
+        case 'action':
+          return [action(entry.action, TOPIC_ACTION_LABEL[entry.action], TOPIC_ACTION_ICON[entry.action], () => writeCard(entry.action))];
+        case 'edit-topic':
+          return [action('edit-topic', 'Edit Topic…', 'square.and.pencil', () => {
+            if (!topic || !hostId) return;
+            router.push({ pathname: '/topic-edit', params: { hostId, topicId: topic.id,
+              topic: fieldsParam({ title: topic.label, note: topic.note }) } });
+          }, { disabled: !topic })];
+        case 'add-session':
+          return [action('add-session', 'Add a Session…', 'plus', () => {
+            if (!hostId) return;
+            router.push({ pathname: '/topic-add-session', params: { hostId, topicId: held.id,
+              fromAttach: '1', ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
+          })];
+        case 'close':
+          return [action('settle', 'Settle…', TOPIC_ACTION_ICON.settle, () => {
+            if (topic) topicWrites.askClose('settle', topic, disconnect);
+          }, { disabled: !topic || settling })];
+        default:
+          // The card's other items fail in ⋯: `cardMenu` leaves them out of this place.
+          return [];
+      }
+    };
+    // Before the Topic's card is in a snapshot, the menu has no Mark, Bench or Pin: their items depend on where the card is.
+    const sections = cardMenu({
+      card: chooser.topicCard ?? { kind: 'topic', section: 'unbenched', mark: null },
+      place: 'options',
+      dormant: false,
+      movesBenchLine: false,
+      sessionActions: [],
+      handlers: {
+        wake: false, actions: chooser.topicCard !== null, editTopic: true, addSession: true, newWindowIn: chooser.topicWindows,
+        benchLine: false, move: false, settle: true, forget: false,
+      },
+    });
+    const closing = (section: CardMenuItem[]) => section.some((entry) => entry.kind === 'close');
+    const group = (section: CardMenuItem[], index: number): OptionsItem[] => [
+      { kind: 'divider', id: `topic-${index}`, ...(index === 0 ? { title: topic?.label } : {}) },
+      ...section.flatMap(item),
+    ];
+    return [
+      ...sections.filter((section) => !closing(section)).flatMap(group),
+      ...pane,
+      ...sections.filter(closing).flatMap((section) => group(section, sections.length)),
+    ];
+  }, [action, paneCatalog, state?.topic, topic, hostId, router, chooser.topicCard, chooser.topicWindows, topicWrites, settling, disconnect]);
+
+  /**
+   * What each Grip action does on this screen. Most are a Pane action of the
+   * catalog, so a lift in the Fan does what the same item of ⋯ does and is
+   * dimmed when that item is disabled.
    */
   const gripActions: GripActionRuns = {
     ...NO_GRIP_ACTIONS,
     'go-to': openGoTo,
-    compose: optionRun(options, 'compose'),
+    compose: optionRun(paneCatalog, 'compose'),
     options: () => setOptionsOpen(true),
-    keyboard: optionRun(options, 'keyboard'),
+    keyboard: optionRun(paneCatalog, 'keyboard'),
     'title-sheet': openTitleSheet,
     'host-screen': goHost,
-    'split-right': optionRun(options, 'split-right'),
-    'split-down': optionRun(options, 'split-down'),
-    'new-window': optionRun(options, 'new-window'),
-    'new-window-in': optionRun(options, 'new-window-in'),
-    'zoom-pane': optionRun(options, 'zoom'),
-    'chat-view': optionRun(options, 'chat-view'),
+    'split-right': optionRun(paneCatalog, 'split-right'),
+    'split-down': optionRun(paneCatalog, 'split-down'),
+    'new-window': optionRun(paneCatalog, 'new-window'),
+    'new-window-in': optionRun(paneCatalog, 'new-window-in'),
+    'zoom-pane': optionRun(paneCatalog, 'zoom'),
+    'chat-view': optionRun(paneCatalog, 'chat-view'),
     paste: open && !composerShown ? () => pickQuickAction('paste') : undefined,
-    'copy-pane': optionRun(options, 'copy-pane'),
+    'copy-pane': optionRun(paneCatalog, 'copy-pane'),
   };
 
   /**

@@ -21,15 +21,22 @@ export function optionRun(items: readonly OptionsItem[], id: string): (() => voi
 
 export type OptionsEntry = Exclude<OptionsItem, { kind: 'divider' }>;
 
+/** One section of the table: the entries after a divider, under the divider's title if it has one. */
+export interface OptionsGroup {
+  id: string;
+  title?: string;
+  items: OptionsEntry[];
+}
+
 /**
  * The table's entries in the groups its dividers make, with no empty group.
  * The header's menu and the Options sheet both draw one group after another,
  * so a divider means the same in each.
  */
-export function optionGroups(items: readonly OptionsItem[]): { id: string; items: OptionsEntry[] }[] {
-  const groups: { id: string; items: OptionsEntry[] }[] = [{ id: 'first', items: [] }];
+export function optionGroups(items: readonly OptionsItem[]): OptionsGroup[] {
+  const groups: OptionsGroup[] = [{ id: 'first', items: [] }];
   for (const item of items) {
-    if (item.kind === 'divider') groups.push({ id: item.id, items: [] });
+    if (item.kind === 'divider') groups.push({ id: item.id, title: item.title, items: [] });
     else groups[groups.length - 1].items.push(item);
   }
   return groups.filter((group) => group.items.length > 0);
