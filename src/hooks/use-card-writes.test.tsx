@@ -33,7 +33,7 @@ const TOPIC = 'topic' as TopicId;
 const TOPIC_CARD: BoardCard = { kind: 'topic', id: TOPIC };
 const LIVE: BoardCard = { kind: 'live-session', session: '$4' as SessionId };
 const DORMANT: BoardCard = { kind: 'dormant-session', id: 's1' as BoardSessionId };
-const MOVE_UP: CardOrder = { kind: 'action', action: 'move-up' };
+const PIN: CardOrder = { kind: 'action', action: 'pin' };
 const DROP: CardOrder = { kind: 'drop', drop: { side: 'after', anchor: { kind: 'topic', id: 'other' as TopicId } } };
 const REOPEN: CardOrder = { kind: 'wake', wake: 'reopen' };
 
@@ -83,26 +83,26 @@ describe('a write from a card', () => {
   it('writes to the Host, and reads nothing after: the Host Server pushes the change', async () => {
     const send = host({ kind: 'changed' });
     await mount({ order: send });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, MOVE_UP, expect.any(Function));
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function));
     expect(order).toEqual(['write']);
     expect(noticeTexts(renderer)).toEqual([]);
   });
 
   it("shows the Host's reason on a refusal, and reads nothing after", async () => {
-    await mount({ order: host({ kind: 'failed', error: 'The card is at the top.' }) });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'The card is at the top.', 'Try again']);
+    await mount({ order: host({ kind: 'failed', error: 'The card is already Pinned.' }) });
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
+    expect(noticeTexts(renderer)).toEqual(['Could not Pin', 'The card is already Pinned.', 'Try again']);
     expect(order).toEqual(['write']);
   });
 
   it('sends the same order for the same card again on Try again', async () => {
     const send = host({ kind: 'failed', error: 'The Host is busy.' }, { kind: 'changed' });
     await mount({ order: send });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
     await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, MOVE_UP, expect.any(Function));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function));
   });
 
   it('says why a Try again cannot go while another write of the card runs', async () => {
@@ -113,13 +113,13 @@ describe('a write from a card', () => {
     });
     await mount({ order: send });
     let first!: Promise<void>;
-    await act(async () => { first = card.order(TOPIC_CARD, MOVE_UP); });
+    await act(async () => { first = card.order(TOPIC_CARD, PIN); });
     await act(async () => { answers[0]!({ kind: 'failed', error: 'The Host is busy.' }); await first; });
     let second!: Promise<void>;
     await act(async () => { second = card.order(TOPIC_CARD, DROP); });
     await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
     expect(send).toHaveBeenCalledTimes(2);
-    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'Another write to it is still running.', 'Try again']);
+    expect(noticeTexts(renderer)).toEqual(['Could not Pin', 'Another write to it is still running.', 'Try again']);
     await act(async () => { answers[1]!({ kind: 'changed' }); await second; });
   });
 
@@ -162,16 +162,16 @@ describe('a write from a card', () => {
 
   it('says a move may have happened when the Host has the Request in doubt, and reads nothing', async () => {
     await mount({ order: host({ kind: 'unknown', message: 'The Request changed the records and did not finish.' }) });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(noticeTexts(renderer)).toEqual(['Move Up may have happened', expect.stringContaining('The Request changed the records and did not finish.')]);
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
+    expect(noticeTexts(renderer)).toEqual(['Pin may have happened', expect.stringContaining('The Request changed the records and did not finish.')]);
     expect(order).toEqual(['write']);
   });
 
   it('says an order may have happened when the second send of its Request got no answer either', async () => {
     await mount({ order: host(new WriteOutcomeUnknown(true, new ExecDeadlineError())) });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
     expect(noticeTexts(renderer)).toEqual([
-      'Move Up may have happened',
+      'Pin may have happened',
       expect.stringContaining('The Host did not answer in time. It did not answer a second send of the same Request either.'),
     ]);
   });
@@ -259,7 +259,7 @@ describe('a write from a card', () => {
   it('fails without a question when the Connection breaks before the order leaves the phone', async () => {
     const send: Send = jest.fn(async () => { throw new Error('Connection refused'); }) as unknown as Send;
     await mount({ order: send });
-    await act(async () => { await card.order(TOPIC_CARD, MOVE_UP); });
-    expect(noticeTexts(renderer)).toEqual(['Could not Move Up', 'Connection refused', 'Try again']);
+    await act(async () => { await card.order(TOPIC_CARD, PIN); });
+    expect(noticeTexts(renderer)).toEqual(['Could not Pin', 'Connection refused', 'Try again']);
   });
 });

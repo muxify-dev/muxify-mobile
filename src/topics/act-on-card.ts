@@ -2,7 +2,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { Host } from '@/storage/records';
 
-import { BENCH_LINE_LABEL, type BenchLineOffer } from './bench-line';
+import { BENCH_LINE_LABEL } from './bench-line';
 import type { BoardCard } from './board-card';
 import type { TopicId } from './environment';
 import type { EnvironmentCommand } from './host-write-request';
@@ -24,8 +24,8 @@ export type CardOrder =
   | { kind: 'action'; action: CardAction }
   | { kind: 'drop'; drop: Drop }
   | { kind: 'wake'; wake: Wake }
-  /** A move of the Bench line to a side of the card. It takes no target on the Host. */
-  | ({ kind: 'bench-line' } & BenchLineOffer);
+  /** Move Bench Line Here: the line goes directly below the card. It takes no target on the Host. */
+  | { kind: 'bench-line' };
 
 /** The order in the Mac's words, as a menu and an alert name it. */
 export function orderLabel(order: CardOrder): string {
@@ -37,7 +37,7 @@ export function orderLabel(order: CardOrder): string {
     case 'wake':
       return WAKE_LABEL[order.wake];
     case 'bench-line':
-      return BENCH_LINE_LABEL[order.side];
+      return BENCH_LINE_LABEL;
   }
 }
 
@@ -52,7 +52,7 @@ export function orderLabel(order: CardOrder): string {
 export function sendCardOrder(host: Host, card: BoardCard, order: CardOrder, sending: () => void): Promise<TopicWrite> {
   return logged(host, orderLabel(order), () =>
     order.kind === 'bench-line'
-      ? benchLineWrite(host, order.move, newRequestId(), sending)
+      ? benchLineWrite(host, card, newRequestId(), sending)
       : writeCard(host, card, orderCommand(card, order), newRequestId(), sending));
 }
 

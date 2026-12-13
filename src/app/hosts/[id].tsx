@@ -30,7 +30,7 @@ import {
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { fieldsParam } from '@/topics/topic-edit';
 import { topicSeedParam } from '@/topics/topic-detail';
-import { benchLineOffers, type BenchLineOffer } from '@/topics/bench-line';
+import { movesBenchLine } from '@/topics/bench-line';
 import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
 import { NoticeForm } from '@/components/notice-form';
 import { useNoticeInset } from '@/components/notice-inset';
@@ -41,6 +41,7 @@ import {
   rowKey,
   type MoveRole,
   type RowActions,
+  type TopicRow,
 } from '@/components/host-screen-row-view';
 import { HeaderBand } from '@/components/header-band';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -54,7 +55,6 @@ import {
   hostScreenNotice,
   hostScreenNotices,
   hostScreenTabs,
-  menuCard,
   tabOnShow,
   type CardRow,
   type HostScreenInput,
@@ -81,14 +81,7 @@ import type { PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import type { BoardCard } from '@/topics/board-card';
 import { lastReceived, lastSnapshot } from '@/topics/host-topics';
-import {
-  allowsFullSwipe,
-  readAction,
-  SWIPE_LABEL,
-  TOPIC_ACTION_ICON,
-  TOPIC_ACTION_LABEL,
-  type CardAction,
-} from '@/topics/topic-action';
+import type { CardAction } from '@/topics/topic-action';
 import type { Drop } from '@/topics/topic-drop';
 
 const TAB_NAMES: Record<HostScreenTab, string> = { board: 'Board', sessions: 'Sessions' };
@@ -108,7 +101,7 @@ export default function HostScreen() {
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   const { host, recent } = useHostRecords(id);
   const hostListing = useHostListing(id);
-  const { listing, topics, freshness, sessionsOnly, problem, retry: retryHost, retrying } = hostListing;
+  const { listing, topics, freshness, sessionsOnly, topicWindows, problem, retry: retryHost, retrying } = hostListing;
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
 
@@ -182,7 +175,7 @@ export default function HostScreen() {
 
   const cardWrites = useCardWrites(id);
   const actFromMenu = (card: BoardCard, action: CardAction) => cardWrites.order(card, { kind: 'action', action });
-  const moveLine = (card: BoardCard, { side, move }: BenchLineOffer) => cardWrites.order(card, { kind: 'bench-line', side, move });
+  const moveLine = (card: BoardCard) => cardWrites.order(card, { kind: 'bench-line' });
   const dropOnHost = (card: BoardCard, drop: Drop) => cardWrites.order(card, { kind: 'drop', drop });
   // The targets come from the newest Listing the Host Server pushed.
   const startMove = (row: CardRow) => setMoving(cardOf(row));
@@ -203,15 +196,18 @@ export default function HostScreen() {
     onSessionAction: sessionActions.act,
     onWake: (row, wake) => void cardWrites.order(cardOf(row), { kind: 'wake', wake }),
     onCardAction: (row, action) => void actFromMenu(cardOf(row), action),
-    benchLineOffers: (row) => {
+    movesBenchLine: (row) => {
       const snapshot = lastSnapshot(topics);
-      return snapshot === null ? [] : benchLineOffers(snapshot, cardOf(row));
+      return snapshot !== null && movesBenchLine(snapshot, cardOf(row));
     },
-    onBenchLine: (row, offer) => void moveLine(cardOf(row), offer),
+    onBenchLine: (row) => void moveLine(cardOf(row)),
     onMove: startMove,
     onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId: id, topicId: row.id,
       topic: fieldsParam({ title: row.label, note: row.note }) } }),
-    onAddSession: (row) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, seed: topicSeedParam(row.seed) } }),
+    // One add item for each kind of Host: New Window in… where the Host declares `topic-windows`, Add a Session… elsewhere (ADR 0070).
+    ...(topicWindows
+      ? { onNewWindowIn: (row: TopicRow) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, newWindow: '1', seed: topicSeedParam(row.seed) } }) }
+      : { onAddSession: (row: TopicRow) => router.push({ pathname: '/topic-add-session', params: { hostId: id, topicId: row.id, seed: topicSeedParam(row.seed) } }) }),
     onSettle: (row) => cardWrites.askClose('settle', row),
     onForget: (row) => cardWrites.askClose('forget', row),
     onToggle: toggleOpened,
@@ -242,24 +238,6 @@ export default function HostScreen() {
     const key = rowKey(row, index);
     if (targets !== null) {
       return <HostScreenRowView key={key} row={row} palette={palette} actions={movingActions} move={moveRole(row)} />;
-    }
-    if (row.kind === 'topic' || row.kind === 'board-session') {
-      const swipe = readAction(menuCard(row));
-      if (swipe !== null) {
-        return (
-          <SwipeActions key={key}>
-            <HostScreenRowView row={row} palette={palette} actions={actions} />
-            <SwipeActions.Actions allowsFullSwipe={allowsFullSwipe(swipe)}>
-              <Button
-                label={SWIPE_LABEL[swipe]}
-                systemImage={TOPIC_ACTION_ICON[swipe]}
-                onPress={() => void actFromMenu(cardOf(row), swipe)}
-                modifiers={[accessibilityLabel(`${TOPIC_ACTION_LABEL[swipe]} ${cardTitle(row)}`)]}
-              />
-            </SwipeActions.Actions>
-          </SwipeActions>
-        );
-      }
     }
     if (row.kind !== 'session' || attachedHere?.sessionName !== row.name) {
       return <HostScreenRowView key={key} row={row} palette={palette} actions={actions} />;

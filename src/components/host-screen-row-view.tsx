@@ -1,4 +1,4 @@
-import { Button, ContextMenu, HStack, Image, Menu, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -18,8 +18,8 @@ import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type 
 import type { AttachPhase } from '@/tmux/attach';
 import { phaseLabel } from '@/tmux/attach-labels';
 import { cardKey } from '@/topics/board-card';
-import { BENCH_LINE_ICON, BENCH_LINE_LABEL, type BenchLineOffer } from '@/topics/bench-line';
-import { cardMenu, type CardMenuEntry, type CardMenuItem } from '@/topics/card-menu';
+import { BENCH_LINE_ICON, BENCH_LINE_LABEL } from '@/topics/bench-line';
+import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { CARD_SESSION_ACTIONS, MENU_ITEM, sessionActionGroups, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
@@ -46,16 +46,18 @@ export interface RowActions {
   onWake?: (row: CardRow, wake: Wake) => void;
   /** Sends one order of the long-press menu. A screen that does not pass it gives the card no order items. */
   onCardAction?: (row: CardRow, action: CardAction) => void;
-  /** The moves of the Bench line that a card's long-press menu offers. A screen that does not pass it gives the card none. */
-  benchLineOffers?: (row: CardRow) => BenchLineOffer[];
-  /** Sends one move of the Bench line from a card's long-press menu. */
-  onBenchLine?: (row: CardRow, offer: BenchLineOffer) => void;
+  /** Whether Move Bench Line Here changes something for the card. A screen that does not pass it gives the card no such item. */
+  movesBenchLine?: (row: CardRow) => boolean;
+  /** Sends Move Bench Line Here from a card's long-press menu. */
+  onBenchLine?: (row: CardRow) => void;
   /** Starts a move of the card from its long-press menu. A screen that does not pass it gives the card no Move… item. */
   onMove?: (row: CardRow) => void;
   /** Opens Edit Topic from the Topic card's long-press menu. A screen that does not pass it gives the card no Edit Topic… item. */
   onEditTopic?: (row: TopicRow) => void;
   /** Opens Add a Session from the Topic card's long-press menu. A screen that does not pass it gives the card no Add a Session… item. */
   onAddSession?: (row: TopicRow) => void;
+  /** Opens New Window in… from the Topic card's long-press menu, on a Host that declares `topic-windows`. It takes the place of Add a Session…. */
+  onNewWindowIn?: (row: TopicRow) => void;
   /** Asks how to Settle the Topic, from its long-press menu. A screen that does not pass it gives the card no Settle… item. */
   onSettle?: (row: TopicRow) => void;
   /** Asks how to Forget the Topic, from its long-press menu. A screen that does not pass it gives the card no Forget… item. */
@@ -274,14 +276,16 @@ function CardMenu({
   const sessionItems = session === null || actions.onSessionAction === undefined ? [] : [...CARD_SESSION_ACTIONS];
   const sections = cardMenu({
     card: menuCard(row),
+    place: 'card',
     dormant,
-    benchLineOffers: actions.onBenchLine === undefined ? [] : actions.benchLineOffers?.(row) ?? [],
+    movesBenchLine: actions.onBenchLine !== undefined && (actions.movesBenchLine?.(row) ?? false),
     sessionActions: sessionItems,
     handlers: {
       wake: actions.onWake !== undefined,
       actions: actions.onCardAction !== undefined,
       editTopic: actions.onEditTopic !== undefined,
       addSession: actions.onAddSession !== undefined,
+      newWindowIn: actions.onNewWindowIn !== undefined,
       benchLine: actions.onBenchLine !== undefined,
       move: actions.onMove !== undefined,
       settle: actions.onSettle !== undefined,
@@ -304,10 +308,12 @@ function CardMenu({
         return <MenuButton key={key} label="Edit Topic…" icon="square.and.pencil" onPress={() => topic && actions.onEditTopic?.(topic)} />;
       case 'add-session':
         return <MenuButton key={key} label="Add a Session…" icon="plus" onPress={() => topic && actions.onAddSession?.(topic)} />;
+      case 'new-window-in':
+        return <MenuButton key={key} label="New Window in…" icon="plus.rectangle.on.folder" onPress={() => topic && actions.onNewWindowIn?.(topic)} />;
       case 'session':
         return session === null ? null : <SessionActionButton key={key} action={entry.action} onPress={() => actions.onSessionAction?.(session, entry.action)} />;
       case 'bench-line':
-        return <MenuButton key={key} label={BENCH_LINE_LABEL[entry.offer.side]} icon={BENCH_LINE_ICON[entry.offer.side]} onPress={() => actions.onBenchLine?.(row, entry.offer)} />;
+        return <MenuButton key={key} label={BENCH_LINE_LABEL} icon={BENCH_LINE_ICON} onPress={() => actions.onBenchLine?.(row)} />;
       case 'move':
         return <MenuButton key={key} label="Move…" icon="arrow.up.arrow.down" onPress={() => actions.onMove?.(row)} />;
       case 'close': {
@@ -324,19 +330,11 @@ function CardMenu({
       }
     }
   };
-  const entryNode = (entry: CardMenuEntry) =>
-    entry.kind === 'move-menu' ? (
-      <Menu key="move-menu" label="Move" systemImage="arrow.up.arrow.down" modifiers={[accessibilityLabel('Move')]}>
-        {entry.items.map(item)}
-      </Menu>
-    ) : (
-      item(entry)
-    );
   return (
     <ContextMenu>
       <ContextMenu.Items>
         {sections.map((section, index) => (
-          <Section key={index}>{section.map(entryNode)}</Section>
+          <Section key={index}>{section.map(item)}</Section>
         ))}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{card}</ContextMenu.Trigger>
@@ -352,8 +350,6 @@ function entryKey(item: CardMenuItem): string {
       return item.action;
     case 'session':
       return item.action;
-    case 'bench-line':
-      return `line-${item.offer.side}`;
     case 'close':
       return item.close;
     default:

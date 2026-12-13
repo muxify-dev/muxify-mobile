@@ -123,8 +123,6 @@ describe('the orders of a Topic card', () => {
   it.each<[CardOrder, object]>([
     [{ kind: 'action', action: 'mark-read' }, { mark_read: { change: 'read', scope: 'topic' } }],
     [{ kind: 'action', action: 'mark-unread' }, { mark_read: { change: 'unread', scope: 'topic_mark' } }],
-    [{ kind: 'action', action: 'move-up' }, { move_card: { move: { up: {} } } }],
-    [{ kind: 'action', action: 'move-down' }, { move_card: { move: { down: {} } } }],
     [{ kind: 'action', action: 'bench' }, { bench_topic: {} }],
     [{ kind: 'action', action: 'unbench' }, { unbench_topic: {} }],
     [{ kind: 'action', action: 'pin' }, { pin: {} }],
@@ -181,8 +179,8 @@ describe('the orders of a Topic card', () => {
   });
 
   it('has its own Request id for each tap', async () => {
-    await sendCardOrder(HOST, CARD, { kind: 'action', action: 'move-up' }, () => {});
-    await sendCardOrder(HOST, CARD, { kind: 'action', action: 'move-up' }, () => {});
+    await sendCardOrder(HOST, CARD, { kind: 'action', action: 'pin' }, () => {});
+    await sendCardOrder(HOST, CARD, { kind: 'action', action: 'pin' }, () => {});
 
     const [first, second] = mockServer.writes();
     expect(first!.request).not.toBe(second!.request);
@@ -270,7 +268,7 @@ describe('Move Bench Line, as MuxifyCore pins it in the bench-line fixture', () 
       .find((write) => 'move_bench_line' in write.command && JSON.stringify(write.command).includes('after'))!;
     const card = { kind: 'topic', id: 't1' as TopicId } as const;
 
-    await sendCardOrder(HOST, card, { kind: 'bench-line', side: 'below', move: { kind: 'after', card } }, () => {});
+    await sendCardOrder(HOST, card, { kind: 'bench-line' }, () => {});
 
     const { request, ...sentWrite } = mockServer.writes()[0]!;
     expect(sentWrite).toEqual(pinned);
