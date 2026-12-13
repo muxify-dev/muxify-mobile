@@ -3,7 +3,6 @@
  * { window }` answer or pushed with the Window, and which of its Tabs are web pages.
  */
 
-import type { PlaceTab } from '@/storage/records';
 import { array, object, string } from '@/topics/json-shape';
 
 /** One Tab of a Window's Browser on the Host, as its Host Server lists it. */
@@ -150,7 +149,7 @@ export function tabLabel(tab: BrowserTab): string {
 }
 
 /** The host and port of a URL, for a row's second line; the whole URL when it has none. */
-export function tabAddress(tab: BrowserTab): string {
+export function tabAddress(tab: Pick<BrowserTab, 'url'>): string {
   return /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(tab.url)?.[1] ?? tab.url;
 }
 
@@ -162,19 +161,4 @@ export function tabAddress(tab: BrowserTab): string {
 function webHost(url: string): string | null {
   const match = /^https?:\/\/(?:[^@/?#]*@)?(\[[^\]/?#]*\]|[^:/?#[\]]+)(?::\d*)?(?:[/?#]|$)/i.exec(url.trim());
   return match ? match[1].toLowerCase().replace(/\.$/, '') : null;
-}
-
-/**
- * What reopening a Topic or Session does with the Tab its Place has, given a
- * read of the Window's Tabs. A Browser Tab the Host lists no more is closed, so
- * the Pane is where the user goes. A read that failed says nothing about the
- * Tab, and the phone loads the URL by itself, so the Web View opens anyway. A
- * Phone Tab is the phone's own and the Host never lists it: it stays.
- */
-export type TabRestore = { kind: 'show'; unread: string | null } | { kind: 'gone' };
-
-export function tabRestoreOf(read: BrowserTabsRead, tab: Pick<PlaceTab, 'url' | 'window'>): TabRestore {
-  if (tab.window !== undefined) return { kind: 'show', unread: null };
-  if (read.kind === 'failed') return { kind: 'show', unread: read.error };
-  return read.tabs.some((listed) => listed.url === tab.url) ? { kind: 'show', unread: null } : { kind: 'gone' };
 }

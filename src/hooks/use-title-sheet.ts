@@ -15,9 +15,9 @@ import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
-import { sessionTitleRows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
+import { sessionTitleRows, titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
 import { openTopicRows } from '@/domain/topic-windows';
-import { windowPages, type WindowPage } from '@/domain/window-pages';
+import { openMacPage, openPhonePage, sheetPages, type MacPage, type PhonePage, type TabToOpen } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
@@ -60,8 +60,8 @@ export interface TitleSheetOptions {
   attach: Attach | null;
   state: AttachState | null;
   hostId: string | undefined;
-  /** A page picked in the sheet or the drawer, which has closed: a Phone Tab or a Browser Tab. */
-  onOpenTab: (page: WindowPage) => void;
+  /** A page picked in the sheet or the drawer, which has closed: a Phone Tab to show. */
+  onOpenTab: (tab: TabToOpen) => void;
   /**
    * The user went to another Window, Session or Topic from the sheet, which
    * has closed. `tab` is the Tab of the Place of a Topic or Session opened there.
@@ -255,17 +255,22 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     return () => { current = false; };
   }, [windowsOn, needsRead, sheetRevision, hostId, activeWindowId, sessionName, attach, holder]);
 
+  const titleRows = useMemo((): TitleRow[] => {
+    if (!state) return [];
+    if (state.topic) {
+      return topic
+        ? openTopicRows(topic, { session: state.sessionName, topology: state.topology }, topicWindows)
+        : [{ kind: 'session', name: state.sessionName, current: true, windows: sessionTitleRows(state.topology) }];
+    }
+    return sessionTitleRows(state.topology);
+  }, [state, topic, topicWindows]);
+
   const topicId = state?.topic?.id ?? null;
   const owner = useMemo(() => (sessionName === undefined ? null : placeOwner(topicId, sessionName)), [topicId, sessionName]);
   const openPages = useOpenPages(hostId, owner, titleRevision);
   const sheetTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
     ? windowTabs.tabs
     : NO_TABS);
-  /** The Windows list's pages for the Window on screen: the pages open on the phone, then the Mac's other Tabs. */
-  const sheetPages = useMemo(
-    () => windowPages(sheetTabs, openPages.phoneTabs.filter((tab) => tab.window === activeWindowId), openPages.liveUrls),
-    [sheetTabs, openPages, activeWindowId],
-  );
 
   const openTitleSheet = useCallback(() => {
     if (!attach) return;
@@ -277,24 +282,25 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     if (topicsOn) void readHost();
   }, [attach, state, topicsOn, sessionsOn, readHost, beforeOpen]);
 
+  /**
+   * The Windows list's pages: the Phone Tabs of every Window it shows, and the
+   * Mac's other Tabs of the Window on screen. Each Window has the Tabs that the
+   * Host pushed, and the Window on screen the Tabs the sheet read when it had none.
+   */
+  const pages = useMemo(() => {
+    const windows = titleWindows(titleRows);
+    const macTabs = new Map(windows.map((window) => [window.id, window.id === activeWindowId ? sheetTabs : pushedWebTabs(pushed, window.id) ?? NO_TABS]));
+    return sheetPages(windows, macTabs, openPages.phoneTabs, openPages.titles);
+  }, [titleRows, pushed, activeWindowId, sheetTabs, openPages]);
+
   const openTab = useCallback(
-    (page: WindowPage) => {
-      say(`picked Tab ${page.tab.url}`);
+    (tab: TabToOpen) => {
+      say(`picked Tab ${tab.url}`);
       closeChooser();
-      onOpenTab(page);
+      onOpenTab(tab);
     },
     [onOpenTab, closeChooser],
   );
-
-  const titleRows = useMemo((): TitleRow[] => {
-    if (!state) return [];
-    if (state.topic) {
-      return topic
-        ? openTopicRows(topic, { session: state.sessionName, topology: state.topology }, topicWindows)
-        : [{ kind: 'session', name: state.sessionName, current: true, windows: sessionTitleRows(state.topology) }];
-    }
-    return sessionTitleRows(state.topology);
-  }, [state, topic, topicWindows]);
 
   const chooserBusy = useRef(false);
   // The newest `choose`, for the Try again of a move that failed: it acts on the Attach of now.
@@ -460,8 +466,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     isRowBusy: (pick, windowId) =>
       (picking !== null && picking.session === pick.session && picking.window === pick.window) ||
       (windowId !== undefined && sessionMenu.writing(windowId)),
-    tabs: sheetPages,
-    onOpenTab: openTab,
+    tabs: pages,
+    onOpenPhone: useCallback((page: PhonePage) => openTab(openPhonePage(page)), [openTab]),
+    onOpenMac: useCallback((page: MacPage) => { if (activeWindowId) openTab(openMacPage(page, activeWindowId)); }, [openTab, activeWindowId]),
+    onClosePhone: useCallback((page: PhonePage) => openPages.close(page.phone), [openPages]),
   };
 
   const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, pushed, onScreen, openPages });
@@ -499,13 +507,14 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         onMoved?.(null);
         return;
       case 'tab':
-        // A Tab belongs to the Place of its own Window: the Attach goes there first.
+        // A Phone Tab belongs to the Place of its own Window: the Attach goes there first.
+        const tab = 'phone' in row.page ? openPhonePage(row.page) : openMacPage(row.page, row.window.id);
         if (row.window.current) {
-          openTab(row.page);
+          openTab(tab);
           return;
         }
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(row.page), 'drawer');
+        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(tab), 'drawer');
         return;
       case 'topic':
         closeChooser();

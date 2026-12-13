@@ -54,6 +54,8 @@ jest.mock('@expo/ui/swift-ui', () => {
     Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack', ProgressView: 'ProgressView',
     Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
+    List: 'List', Section: 'Section',
+    SwipeActions: Object.assign(through, { Actions: through }),
   };
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
@@ -80,7 +82,7 @@ jest.mock('@/browser/live-pages-context', () => ({
   useLivePages: () => ({ pages: { subscribe: () => () => {}, all: () => NO_LIVE_PAGES } }),
 }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ phoneTabsFor: async () => [], load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
+  deviceHostStore: () => ({ phoneTabsFor: async () => [], pageTitlesFor: async () => new Map(), load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({
@@ -247,7 +249,7 @@ it('ends the subscription when the screen stops showing the Topic', async () => 
   expect(fake.subscriptions.every((entry) => entry.cancelled)).toBe(true);
 });
 
-it("lists the web Tabs that the Host Server answers for the Window on screen", async () => {
+it("lists the web Tabs that the Host Server answers for the Window on screen under Opened on Mac, by title or address", async () => {
   fake.tabs = [
     { active: false, id: '00000000-0000-0000-0000-000000000000', title: '', url: 'http://localhost:3000/' },
     { active: true, id: '00000000-0000-0000-0000-000000000001', title: '', url: 'http://mac.tail1234.ts.net:3000/' },
@@ -259,17 +261,17 @@ it("lists the web Tabs that the Host Server answers for the Window on screen", a
   await fake.push(topicItem('Ship', 'claude', 'working'));
 
   expect(fake.requests).toEqual([{ browser_tabs: { window: '@2' } }]);
-  expect(texts()).toContain('Browser tabs');
-  expect(labels()).toEqual(expect.arrayContaining(['Tab http://localhost:3000/', 'Tab http://mac.tail1234.ts.net:3000/', 'Tab GitHub', 'Tab http://192.168.1.10:8080/']));
+  expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual(['Opened on Mac']);
+  expect(labels()).toEqual(expect.arrayContaining(['Tab localhost:3000/', 'Tab mac.tail1234.ts.net:3000/', 'Tab GitHub', 'Tab 192.168.1.10:8080/']));
   expect(labels().filter((label: string | undefined) => label?.startsWith('Tab '))).toHaveLength(4);
 });
 
-it('lists no Browser tabs for a Window whose Browser has none', async () => {
+it('lists no page group for a Window whose Browser has none', async () => {
   await mount();
   await fake.push(topicItem('Ship', 'claude', 'working'));
 
   expect(fake.requests).toEqual([{ browser_tabs: { window: '@2' } }]);
-  expect(texts()).not.toContain('Browser tabs');
+  expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual([]);
 });
 
 describe('the Session and Window Actions', () => {

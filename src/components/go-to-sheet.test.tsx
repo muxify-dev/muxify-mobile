@@ -48,7 +48,7 @@ jest.mock('@/tmux/attach-context', () => ({
 }));
 
 let renderer: ReactTestRenderer;
-const TAB: PlaceTab = { url: 'https://example.com/', page: 'https://example.com/a', scrollY: 120 };
+const TAB: PlaceTab = { url: 'https://example.com/', page: 'https://example.com/a', scrollY: 120, window: '@1' };
 
 beforeEach(() => {
   jest.clearAllMocks();

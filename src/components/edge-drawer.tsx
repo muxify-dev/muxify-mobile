@@ -4,11 +4,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { tabLabel } from '@/browser/tabs';
-import { pageDetail, pageMarks, pageName } from '@/domain/window-pages';
+import { tabAddress } from '@/browser/tabs';
+import { phoneValue } from '@/domain/window-pages';
 import { withAlpha } from '@/constants/app-theme';
 import { useKeyboard } from '@/hooks/use-keyboard';
-import type { DestinationRow } from '@/domain/destinations';
+import { drawerPageUrl, type DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
 import {
   autoScrollSpeed, backToFan, drawerBottom, GRIP_SLOP, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
@@ -512,8 +512,8 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
       };
     case 'tab':
       return {
-        name: pageName(row.page), detail: pageDetail(row.page), icon: 'globe', indent: 1, label: `Tab ${tabLabel(row.page.tab)}`,
-        value: pageMarks(row.page).join(', ') || undefined,
+        name: row.page.title, detail: tabAddress({ url: drawerPageUrl(row.page) }), icon: 'globe', indent: 1, label: `Tab ${row.page.title}`,
+        value: 'phone' in row.page ? phoneValue(row.page) : undefined,
       };
   }
 }

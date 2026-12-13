@@ -1,3 +1,4 @@
+import type { MatchKey } from '@/browser/match-key';
 import { systemClock } from '@/lib/clock';
 
 import {
@@ -8,6 +9,7 @@ import {
   type Identity,
   type LastPlace,
   parseLastPlace,
+  parsePageTitles,
   parsePhoneTabs,
   parsePlaces,
   type PhoneTab,
@@ -17,6 +19,7 @@ import {
   type Records,
   samePhoneTab,
   samePlace,
+  withPageTitle,
 } from './records';
 
 /** Where the JSON lives. The one seam between the store and the filesystem. */
@@ -94,6 +97,13 @@ export interface HostStore {
    * newer than the Listing.
    */
   prunePhoneTabs(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void>;
+  /** The title that the phone last saw for each page of this Host, by match key. */
+  pageTitlesFor(hostId: string): Promise<ReadonlyMap<MatchKey, string>>;
+  /**
+   * Remembers `title` as the latest for each of these pages of the Host. An
+   * empty title is no title and is not kept. A Host keeps its 500 latest.
+   */
+  rememberPageTitle(hostId: string, keys: readonly MatchKey[], title: string): Promise<void>;
 }
 
 /** How a credential is addressed in the keychain. */
@@ -131,6 +141,7 @@ export function createHostStore(
         lastPlace: parseLastPlace(parsed.lastPlace),
         places: parsePlaces(parsed.places, (parsed as { topicPlaces?: unknown }).topicPlaces),
         phoneTabs: parsePhoneTabs(parsed.phoneTabs),
+        pageTitles: parsePageTitles(parsed.pageTitles),
       };
     } catch {
       // Unreadable records are treated as none rather than as a crash on
@@ -206,6 +217,7 @@ export function createHostStore(
           lastPlace: records.lastPlace?.hostId === hostId ? null : records.lastPlace,
           places: records.places.filter((candidate) => candidate.hostId !== hostId),
           phoneTabs: records.phoneTabs.filter((candidate) => candidate.hostId !== hostId),
+          pageTitles: records.pageTitles.filter((candidate) => candidate.hostId !== hostId),
         });
         if (!stillUsed) {
           await secrets.remove(credentialKey(host.identityId));
@@ -354,6 +366,20 @@ export function createHostStore(
           || Date.parse(candidate.at) >= readAt.getTime());
         if (phoneTabs.length === records.phoneTabs.length) return;
         await save({ ...records, phoneTabs });
+      });
+    },
+
+    async pageTitlesFor(hostId: string): Promise<ReadonlyMap<MatchKey, string>> {
+      const records = await load();
+      return new Map(records.pageTitles.filter((entry) => entry.hostId === hostId).map((entry) => [entry.key, entry.title]));
+    },
+
+    rememberPageTitle(hostId: string, keys: readonly MatchKey[], title: string): Promise<void> {
+      if (title === '') return Promise.resolve();
+      return exclusive(async () => {
+        const records = await load();
+        const pageTitles = [...new Set(keys)].reduce((titles, key) => withPageTitle(titles, { hostId, key, title }), records.pageTitles);
+        await save({ ...records, pageTitles });
       });
     },
   };

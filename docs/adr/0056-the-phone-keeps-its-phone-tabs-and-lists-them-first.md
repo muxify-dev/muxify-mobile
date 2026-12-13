@@ -1,5 +1,10 @@
 # The phone keeps its Phone Tabs on disk and lists the pages open on the phone first
 
+> **Status: changed in part by [ADR 0068](0068-the-title-sheet-lists-phone-tabs-and-opened-on-mac-apart.md).**
+> The groups, the one-row rule, the marks, the "no title" point and the
+> "Window on screen only" point no longer apply. The record, its lifetime and
+> its prune still apply.
+
 Decided on 2026-12-05, in Gleb's answers D2, D3, D5 and D9 of the open-links-on-phone work. It finishes [ADR 0055](0055-a-tap-on-a-link-opens-a-phone-tab.md), which left the Phone Tabs and their rows "not stored yet".
 
 Before this, a Phone Tab was a Live Page only. The Edge Drawer and the Title Sheet did not list it, and an app restart lost it. The only way back to a page was to tap the link again.

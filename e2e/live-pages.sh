@@ -47,6 +47,32 @@ on_host() { sh -c "$*" 2>/dev/null; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
+TAB_TITLE="E2E Live page"
+# The Tab's row in the Title Sheet. It is named by the page's title once the
+# phone has seen it, and by its address without the scheme before (ADR 0068).
+tab_label() {
+  local label
+  for label in "Tab $TAB_TITLE" "Tab ${URL#*://}"; do
+    agent-device is exists "label=\"$label\"" >/dev/null 2>&1 && { echo "$label"; return 0; }
+  done
+  return 1
+}
+# Waits for the Tab's row and presses it, or fails with $1. The Phone Tab of the
+# page has the same label as the Mac's Tab, so it presses the first row by its
+# place on screen: a label that two rows have presses nothing.
+press_tab_row() {
+  local label at
+  wait_until 15 "the Tab's row" tab_label || fail "$1"
+  label=$(tab_label)
+  at=$(agent-device snapshot --json 2>/dev/null | LABEL="$label" python3 -c "
+import json, os, sys
+nodes = [n for n in json.load(sys.stdin)['data']['nodes'] if n.get('label') == os.environ['LABEL'] and n.get('rect')]
+r = min(nodes, key=lambda n: n['rect']['y'])['rect']
+print(int(r['x'] + r['width'] / 2), int(r['y'] + r['height'] / 2))
+") || fail "$1"
+  agent-device press $at >/dev/null 2>&1
+}
+
 SERVER=
 trap '[ -n "$SERVER" ] && kill $SERVER 2>/dev/null' EXIT
 
@@ -86,8 +112,7 @@ open_topic() {
 open_tab() {
   open_title_sheet header-title
   agent-device press 'label="Windows"' >/dev/null 2>&1
-  agent-device wait "label=\"Tab $URL\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab"
-  agent-device press "label=\"Tab $URL\"" >/dev/null 2>&1
+  press_tab_row "the Title Sheet does not list the Tab"
   page_on_top "the Web View did not show the page"
 }
 

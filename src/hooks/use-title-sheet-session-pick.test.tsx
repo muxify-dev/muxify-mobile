@@ -52,13 +52,13 @@ jest.mock('@/browser/live-pages-context', () => ({
   useLivePages: () => ({ pages: { subscribe: () => () => {}, all: () => NO_LIVE_PAGES } }),
 }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ phoneTabsFor: async () => [], load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
+  deviceHostStore: () => ({ phoneTabsFor: async () => [], pageTitlesFor: async () => new Map(), load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({ listing: () => null, subscribeListing: () => () => {} }),
 }));
 
-const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420 };
+const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420, window: '@1' };
 const playPlace: Place = {
   hostId: 'host', owner: { kind: 'session', session: 'play' }, session: 'play',
   window: { id: '@1', index: 1, name: 'editor' }, pane: '%3', tab: TAB, at: '2026-11-15T10:00:00.000Z',

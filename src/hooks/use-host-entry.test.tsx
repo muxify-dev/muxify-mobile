@@ -64,7 +64,7 @@ jest.mock('@/topics/unread-on-visit', () => ({
 jest.mock('@/topics/host-writes', () => ({ wakeBoardSession: (...args: unknown[]) => mockWakeBoardSession(...args) }));
 
 const host = { id: 'host', displayName: 'Host', address: 'host', port: 22, identityId: 'key' };
-const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
+const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [] };
 const topic: TopicDetail = {
   id: 'topic' as TopicId, label: 'Topic', state: 'live', note: null,
   agentPanes: [],
@@ -227,7 +227,7 @@ it('opens a Topic in the Session of its Topic Place, and asks the Attach to go b
 });
 
 describe('a Session with no Topic', () => {
-  const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420 };
+  const TAB = { url: 'http://100.64.0.1:3000/', page: 'http://100.64.0.1:3000/docs', scrollY: 420, window: '@1' };
   const place = { hostId: host.id, owner: { kind: 'session', session: 'notes' }, session: 'notes',
     window: { id: '@3', index: 2, name: 'editor' }, pane: '%9', tab: TAB, at: '2026-11-15T10:00:00.000Z' };
 

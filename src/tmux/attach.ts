@@ -216,15 +216,9 @@ export interface AttachState {
    * not on screen, because its keys wait all the same.
    */
   input: InputNotice[];
-  /**
-   * The Place's Browser Tab, which a Topic or Session opened just now had on top.
-   * The Web View that the opener pushed with it checks it, once, against the
-   * Tabs the Host lists: see takeTabToRestore.
-   */
-  tabToRestore: ShownTab | null;
 }
 
-/** A Browser Tab the Web View shows, under the token showTab gave it. */
+/** A Phone Tab the Web View shows, under the token showTab gave it. */
 export interface ShownTab {
   token: number;
   tab: PlaceTab;
@@ -361,8 +355,6 @@ export interface Attach {
    * a stale token: another Tab was shown since, or the owner changed.
    */
   leaveTab(token: number): void;
-  /** The Tab a restore asks to show, handed out once. */
-  takeTabToRestore(): ShownTab | null;
 
   // Per-Pane, for the views the screen puts Surfaces into.
   view(paneId: string): PaneView;
@@ -592,7 +584,6 @@ export function openAttach(options: AttachOptions): Attach {
     rowInSight: null,
     alternate: false,
     input: [],
-    tabToRestore: null,
   };
 
   const outbox = createOutbox({
@@ -1026,7 +1017,6 @@ export function openAttach(options: AttachOptions): Attach {
         // The Web View that the opener pushed with the Place's Tab can be up
         // already: its token stays the one that counts.
         if (shownTab?.tab.url !== place.tab.url) shownTab = { token: ++tabTokens, tab: place.tab };
-        change({ tabToRestore: shownTab });
       }
     } catch (error) {
       if (!stale(mine)) raiseTrouble(describeError(error));
@@ -1091,7 +1081,7 @@ export function openAttach(options: AttachOptions): Attach {
     if (otherOwner) shownTab = null;
     // The Topic followed now keeps its view: its subscription pushes each change.
     const followed = topic !== null && !otherTopic && state.topic !== null && topicFeed?.id === topic.id;
-    change({ ...(otherOwner ? { tabToRestore: null } : {}), sessionName: destination.sessionName, topic: topic
+    change({ sessionName: destination.sessionName, topic: topic
       ? (followed ? state.topic : { id: topic.id, view: topicStartingFrom(topic.seed ?? (state.topic?.id === topic.id ? lastTopic(state.topic.view) : null)) })
       : null });
     followTopic();
@@ -2141,14 +2131,7 @@ export function openAttach(options: AttachOptions): Attach {
       if (shownTab?.token !== token) return;
       say(`the Web View left ${shownTab.tab.url}`);
       shownTab = null;
-      if (state.tabToRestore?.token === token) change({ tabToRestore: null });
-      else notePlace();
-    },
-
-    takeTabToRestore(): ShownTab | null {
-      const wanted = state.tabToRestore;
-      if (wanted) change({ tabToRestore: null });
-      return wanted;
+      notePlace();
     },
 
     view: viewFor,

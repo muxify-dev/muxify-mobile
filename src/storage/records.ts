@@ -1,3 +1,4 @@
+import type { MatchKey } from '@/browser/match-key';
 import type { IdentityKind } from '@/domain/validate-host-draft';
 
 /** A machine Muxify can reach. Carries no credential — see Identity. */
@@ -65,19 +66,19 @@ export interface LastPlace {
   topicId: string | null;
 }
 
-/** The page a Place has on top: a Browser Tab of the Host, or a Phone Tab. */
+/** The page a Place has on top: a Phone Tab, with where it was left. */
 export interface PlaceTab {
-  /** The Host Tab's URL, or the link a Phone Tab opened from: what "is the Tab still there" compares. */
+  /** The link the Phone Tab opened from. */
   url: string;
   /** The URL the Web View showed last, which a followed link moves away from `url`. */
   page: string;
   scrollY: number;
   /**
-   * The id of the Window whose Phone Tab this is. Absent for a Browser Tab,
-   * which the Host lists. A Phone Tab the Host does not know, so nothing the
-   * Host lists can say it is gone.
+   * The id of the Window whose Phone Tab this is. A Place that an older build
+   * wrote for a Browser Tab has none on disk: it reads as the Place's own
+   * Window (ADR 0068).
    */
-  window?: string;
+  window: string;
 }
 
 /**
@@ -99,6 +100,8 @@ export interface PhoneTab {
   url: string;
   /** The URL the Web View showed last. */
   page: string;
+  /** The page's own title as the Web View last read it; empty until it has one. */
+  title: string;
   scrollY: number;
   /** ISO 8601 of the first open: a Listing read before it cannot say its Window is gone. */
   at: string;
@@ -174,10 +177,34 @@ export interface Records {
   lastPlace: LastPlace | null;
   places: Place[];
   phoneTabs: PhoneTab[];
+  /** Page titles the phone has seen, the oldest first: see PageTitle. */
+  pageTitles: PageTitle[];
 }
 
 export function emptyRecords(): Records {
-  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [] };
+  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [] };
+}
+
+/**
+ * The title that the phone last saw for a page of one Host, by the page's match
+ * key. The Mac sends no title for a Tab it did not take from History, so this
+ * is the title a row shows for the page, in Phone tabs or in Opened on Mac
+ * (ADR 0068). A Host keeps its latest PAGE_TITLES_PER_HOST.
+ */
+export interface PageTitle {
+  hostId: string;
+  key: MatchKey;
+  title: string;
+}
+
+export const PAGE_TITLES_PER_HOST = 500;
+
+/** Puts the title last, as the most recent, and keeps the latest PAGE_TITLES_PER_HOST of its Host. */
+export function withPageTitle(titles: readonly PageTitle[], entry: PageTitle): PageTitle[] {
+  const others = titles.filter((candidate) => candidate.hostId !== entry.hostId || candidate.key !== entry.key);
+  const own = others.filter((candidate) => candidate.hostId === entry.hostId);
+  const dropped = new Set(own.slice(0, Math.max(0, own.length + 1 - PAGE_TITLES_PER_HOST)));
+  return [...others.filter((candidate) => !dropped.has(candidate)), entry];
 }
 
 /**
@@ -216,13 +243,21 @@ export function parsePhoneTabs(raw: unknown): PhoneTab[] {
   return Array.isArray(raw) ? raw.flatMap((entry) => parsePhoneTab(entry) ?? []) : [];
 }
 
+/** The page titles a saved file names. A bad entry is dropped on its own: a row then shows the Mac's title or the address. */
+export function parsePageTitles(raw: unknown): PageTitle[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => (isObject(entry) && isName(entry.hostId) && isName(entry.key) && isName(entry.title)
+    ? [{ hostId: entry.hostId, key: entry.key as MatchKey, title: entry.title }]
+    : []));
+}
+
 function parsePhoneTab(raw: unknown): PhoneTab | null {
   if (!isObject(raw)) return null;
-  const { hostId, owner, window, url, page, scrollY, at } = raw;
+  const { hostId, owner, window, url, page, title, scrollY, at } = raw;
   const whose = parseOwner(owner);
   if (!whose || !isName(hostId) || !isName(window) || !isName(url) || !isName(page) || !isName(at)) return null;
   if (typeof scrollY !== 'number' || !Number.isFinite(scrollY)) return null;
-  return { hostId, owner: whose, window, url, page, scrollY, at };
+  return { hostId, owner: whose, window, url, page, title: typeof title === 'string' ? title : '', scrollY, at };
 }
 
 function parsePlace(raw: unknown): Place | null {
@@ -234,7 +269,7 @@ function parsePlace(raw: unknown): Place | null {
   if (pane !== null && !isName(pane)) return null;
   const placeWindow = window === null ? null : parseWindow(window);
   if (placeWindow === undefined) return null;
-  const placeTab = tab === null ? null : parseTab(tab);
+  const placeTab = tab === null ? null : parseTab(tab, placeWindow?.id);
   if (placeTab === undefined) return null;
   return { hostId, owner: whose, session, window: placeWindow, pane, tab: placeTab, at };
 }
@@ -253,11 +288,12 @@ function parseWindow(raw: unknown): Place['window'] | undefined {
   return { id, index: index as number, name };
 }
 
-function parseTab(raw: unknown): PlaceTab | undefined {
+/** `placeWindow` is the Window the Place holds: the one a Tab with no Window of its own, from an older build, belongs to. */
+function parseTab(raw: unknown, placeWindow: string | undefined): PlaceTab | null | undefined {
   if (!isObject(raw)) return undefined;
   const { url, page, scrollY, window } = raw;
   if (!isName(url) || !isName(page) || typeof scrollY !== 'number' || !Number.isFinite(scrollY)) return undefined;
-  if (window === undefined) return { url, page, scrollY };
+  if (window === undefined) return placeWindow === undefined ? null : { url, page, scrollY, window: placeWindow };
   return isName(window) ? { url, page, scrollY, window } : undefined;
 }
 

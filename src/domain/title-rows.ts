@@ -29,6 +29,11 @@ export type TitleRow =
   | TitleWindowRow
   | { kind: 'session'; name: string; current: boolean; windows: TitleWindowRow[] };
 
+/** Every Window the rows list, in their order, with each Session's Windows under its row. */
+export function titleWindows(rows: readonly TitleRow[]): TitleWindowRow[] {
+  return rows.flatMap((row) => (row.kind === 'window' ? [row] : row.windows));
+}
+
 /** The Windows of the attached Session, from the Topology tmux keeps current. */
 export function sessionTitleRows(topology: Topology): TitleWindowRow[] {
   return topology.windows.map((window) => ({
