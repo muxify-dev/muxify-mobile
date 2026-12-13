@@ -26,17 +26,24 @@ public class TabSwipeModule: Module {
 /// that bar, while this screen is on top. Elsewhere on the screen, a drag is
 /// the list's. The stack's back swipe begins only at the left edge, where
 /// this drag fails (see `SidewaysDrag`).
+///
+/// A two-finger trackpad scroll over the same places changes the tab too, as
+/// a finger does. No scroll goes back (ADR 0063), so the scroll has no band.
 internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
   let onTabSwipe = EventDispatcher()
   /// Off cancels a drag in progress.
   var enabled = false {
-    didSet { drag.isEnabled = enabled }
+    didSet {
+      drag.isEnabled = enabled
+      scroll.isEnabled = enabled
+    }
   }
   var backEdge: CGFloat = 0 {
     didSet { drag.backEdge = backEdge }
   }
 
   private lazy var drag = SidewaysDrag(target: self, action: #selector(handleDrag))
+  private lazy var scroll = UIPanGestureRecognizer(target: self, action: #selector(handleScroll))
   private weak var navigation: UINavigationController?
 
   required init(appContext: AppContext? = nil) {
@@ -44,13 +51,31 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
     drag.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
     drag.delegate = self
     drag.isEnabled = false
+    scroll.allowedScrollTypesMask = .continuous
+    scroll.allowedTouchTypes = []
+    scroll.delegate = self
+    scroll.isEnabled = false
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     drag.view?.removeGestureRecognizer(drag)
+    scroll.view?.removeGestureRecognizer(scroll)
     navigation = window == nil ? nil : screen?.navigationController
     navigation?.view.addGestureRecognizer(drag)
+    navigation?.view.addGestureRecognizer(scroll)
+  }
+
+  /// A scroll has no touch to ask about, so the place is checked here, at
+  /// the pointer, which stays put while the scroll runs.
+  override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    guard gestureRecognizer === scroll else { return true }
+    guard isOnTop, let navigation else { return false }
+    let pointer = scroll.location(in: navigation.view)
+    guard let touched = navigation.view.hitTest(pointer, with: nil),
+          touched.isDescendant(of: self) || isOnBarAtBottom(touched) else { return false }
+    let moved = scroll.translation(in: nil)
+    return abs(moved.x) > abs(moved.y) * SidewaysDrag.horizontalPanRatio
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -90,6 +115,22 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
     }
   }
 
+  @objc private func handleScroll() {
+    let phase: String
+    switch scroll.state {
+    case .began: phase = "began"
+    case .changed: phase = "changed"
+    case .ended: phase = "ended"
+    case .cancelled, .failed: phase = "cancelled"
+    default: return
+    }
+    onTabSwipe([
+      "phase": phase,
+      "translation": scroll.translation(in: nil).x,
+      "velocity": scroll.velocity(in: nil).x,
+    ])
+  }
+
   private func emit(_ phase: String) {
     onTabSwipe(["phase": phase, "translation": drag.translation, "velocity": drag.velocity])
   }
@@ -106,7 +147,7 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
 /// back edge band fails, because it is the stack's back swipe.
 internal final class SidewaysDrag: UIGestureRecognizer {
   private static let tapSlop: CGFloat = 10
-  private static let horizontalPanRatio: CGFloat = 1.5
+  static let horizontalPanRatio: CGFloat = 1.5
   /// A finger that rests this long before it lifts has no speed.
   private static let restBeforeLift: TimeInterval = 0.1
 
