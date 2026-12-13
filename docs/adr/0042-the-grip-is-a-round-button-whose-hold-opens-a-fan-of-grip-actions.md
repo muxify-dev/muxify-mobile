@@ -116,6 +116,9 @@ The rest is the design of this change.
   on Compose, Keyboard, Zoom Pane, New Window, Split or Copy Pane text does
   what the same item of the ⋯ menu does, and the slot is dimmed while that item
   is disabled. Compose says "Close composer" while the Composer is open.
+  (Amended 13 Dec 2026, ADR 0070: ⋯ no longer has most of these items. The
+  Grip runs them from the Pane catalog, `paneCatalog`, which keeps every Pane
+  action a slot or a tile can run. The Options sheet draws ⋯.)
 - **The Web View runs Go to, the Title Sheet and the Host Screen.** It has no
   Pane, no Composer and no Options table, so the rest of its slots are dimmed.
 - **Options opens a sheet, not the ⋯ menu.** The header's ⋯ is a native
