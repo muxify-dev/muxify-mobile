@@ -440,6 +440,7 @@ export function createPaneView(
     const row = rowInSight(state);
     if (row === reportedRow) return;
     reportedRow = row;
+    say(`row in sight ${row}`);
     events.onRowInSight?.(row);
   }
 

@@ -6,10 +6,10 @@
 # this Mac, the dev Host (see e2e/sandbox.sh): one move of a card by a drawn
 # target, a tap on a live card, the cards after a restart of tmux, the tap
 # on a Dormant card with its native action sheet, Start Fresh from the menu of
-# a Dormant Board Session in Go to, Move to Topic from the Terminal's Session
-# menu, and Unbench and Bench from every Session menu: a No Topic row and the
-# Bench peek row of the Board tab, a Sessions tab row, Options > Session and a
-# Session card in the Title Sheet. A Pinned Board Session has no Bench in any
+# a Dormant Board Session in Go to, Move to Topic from a Session card in the
+# Title Sheet, and Unbench and Bench from every Session menu: a No Topic row
+# and the Bench peek row of the Board tab, a Sessions tab row and a Session
+# card in the Title Sheet. The ⋯ Options have no Session menu (ADR 0070). A Pinned Board Session has no Bench in any
 # of them. It keeps one write of the Board Sessions as the
 # smoke check of the whole path to the Mac, and checks that the Host Screen
 # shows the Mac's order after it.
@@ -229,13 +229,11 @@ home_or_host_screen() {
   return 1
 }
 
-# Long-presses card $1, and chooses Move, then Move… in its submenu: the card is now in a move.
+# Long-presses card $1, and chooses Move…: the card is now in a move.
 start_move() {
   reveal "$1" || fail "no card $1"
   agent-device longpress "label=\"$1\"" 1000 >/dev/null
-  agent-device wait 'role=button label="Move"' 5000 >/dev/null || fail "no Move in the menu of $1"
-  agent-device press 'role=button label="Move"' >/dev/null || fail "no Move in the open menu"
-  agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the Move menu of $1"
+  agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of $1"
   agent-device press 'role=button label="Move…"' --settle >/dev/null
   agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of $1 did not start"
 }
@@ -392,17 +390,22 @@ echo "ok: Start Fresh made bsguest again with one Window"
 # proves the card's menu (src/components/host-screen-live.test.tsx), and
 # e2e/session-window-actions.sh proves the round trip to tmux.
 
-echo "== Move to Topic… from the Terminal's Session menu: the Attach holds the new Topic"
+echo "== Move to Topic… from a Session card in the Title Sheet: the Attach holds the new Topic"
 new_board_session bsmove
 reveal "Session bsmove" || fail "no card bsmove"
 agent-device press 'label="Session bsmove"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsmove did not attach"
-# A press on Options while the Terminal slides in is lost.
+# A press on the title while the Terminal slides in is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press 'label="Options"' >/dev/null
-agent-device wait 'label="Session" role=button' 8000 >/dev/null || fail "Options has no Session menu on a Board Session"
-agent-device press 'label="Session" role=button' >/dev/null
-agent-device wait 'label="Move to Topic…" role=button' 8000 >/dev/null || fail "the Session menu has no Move to Topic…"
+for _ in 1 2 3; do
+  agent-device press 'id="header-title"' >/dev/null 2>&1
+  agent-device wait 'label="Close Choose"' 8000 >/dev/null 2>&1 && break
+done
+agent-device scroll down 0.5 --until 'label="bsmove" hittable=true' --max-passes 5 --settle >/dev/null 2>&1 \
+  || fail "the Title Sheet has no card bsmove"
+agent-device wait stable 500 8000 >/dev/null 2>&1
+agent-device longpress 'label="bsmove" hittable=true' 1000 >/dev/null
+agent-device wait 'label="Move to Topic…" role=button' 8000 >/dev/null || fail "the card of bsmove has no Move to Topic…"
 agent-device press 'label="Move to Topic…" role=button' >/dev/null
 agent-device wait 'label="New Topic…"' 8000 >/dev/null || fail "the Move to Topic sheet did not open"
 agent-device press 'label="New Topic…"' >/dev/null
@@ -489,20 +492,6 @@ long_pick() {
   agent-device longpress "label=\"$1\" hittable=true" 1000 >/dev/null
   pick "$2" "$3" "$1"
 }
-# Opens Options > Session on the Terminal, then picks as `pick` does.
-options_pick() {
-  # A press while the Title Sheet still slides away is lost.
-  agent-device wait absent 'label="Close Choose"' 8000 >/dev/null 2>&1
-  local _
-  for _ in 1 2 3; do
-    agent-device wait stable 500 8000 >/dev/null 2>&1
-    agent-device press 'label="Options"' >/dev/null 2>&1
-    agent-device wait 'label="Session" role=button' 8000 >/dev/null 2>&1 && break
-  done
-  agent-device is exists 'label="Session" role=button' >/dev/null 2>&1 || fail "Options has no Session menu"
-  agent-device press 'label="Session" role=button' >/dev/null
-  pick "$1" "$2" "Options > Session"
-}
 open_title_sheet() {
   agent-device wait stable 500 8000 >/dev/null 2>&1
   for _ in 1 2 3; do
@@ -562,15 +551,10 @@ wait_until 15 "bsloose under the No Topic row" placed "Session bsloose" "No Topi
   || fail "the screen does not show bsloose under the No Topic row"
 echo "ok: bsloose is in the No Topic row again"
 
-echo "-- Options > Session"
+echo "-- The Bench peek row of the Board tab"
+# An Attach and Back show the Board with the Bench closed, where the peek is.
 agent-device press 'label="Session bsloose" hittable=true' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsloose did not attach"
-options_pick "$UNBENCH" Unbench
-expect_place bsloose last-above
-options_pick "$BENCH" Bench
-expect_place bsloose no-topic
-
-echo "-- The Bench peek row of the Board tab"
 back_to_host
 # The opened No Topic row lists the Session itself, so the row closes for the peek.
 if placed "Session bsloose" "No Topic" below; then agent-device press 'label="No Topic"' >/dev/null; fi
@@ -599,7 +583,6 @@ long_pick bsloose "$PINNED" "Kill Session…"
 agent-device press 'label="bsloose" hittable=true' >/dev/null || fail "no card bsloose in the Title Sheet"
 attached_to() { agent-device is text 'id="attached-session"' "$1" >/dev/null 2>&1; }
 wait_until 20 "the Terminal on bsloose" attached_to bsloose 2>/dev/null || fail "the pick of bsloose did not attach it"
-options_pick "$PINNED" "Kill Session…"
 back_to_host
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
 long_pick "Session bsloose" "$PINNED" "Kill Session…"

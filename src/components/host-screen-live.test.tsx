@@ -338,8 +338,8 @@ describe('a live Host Screen', () => {
     await mount();
     await server.push(snapshotItem('Ship', 'Docs'));
 
-    await act(async () => { button('Move Down').props.onPress(); });
-    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'move-down' }, expect.any(Function));
+    await act(async () => { button('Bench').props.onPress(); });
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'bench' }, expect.any(Function));
     expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
 
     await server.push(snapshotItem('Docs', 'Ship'));
@@ -380,6 +380,19 @@ describe('a live Host Screen', () => {
     expect(topics()).toEqual(['Topic Docs']);
   });
 
+  it("offers New Window in… in place of Add a Session… on a Host that declares topic-windows, and opens it on the Topic's folders", async () => {
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1, topicWindows: true });
+    await mount();
+    await server.push(snapshotItem('Ship'));
+
+    expect(labels()).not.toContain('Add a Session…');
+    await act(async () => { button('New Window in…').props.onPress(); });
+    expect(mockRouter.push).toHaveBeenLastCalledWith({
+      pathname: '/topic-add-session',
+      params: { hostId: 'host', topicId: 't0', newWindow: '1', seed: expect.stringContaining('"id":"t0"') },
+    });
+  });
+
   it("opens Edit Topic and Add a Session from a Topic card's menu, and offers Mark as Unread on a working card", async () => {
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
@@ -412,10 +425,10 @@ describe('a live Host Screen', () => {
     await server.push(boardFixtureItem());
 
     expect(labels()).toEqual([
-      'Mark as Unread', 'Rename Session…', 'Move to Topic…', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Kill Session…', 'Session docs', 'Mark as Unread docs',
-      'Reopen', 'Start Fresh', 'Unpin', 'Move Up', 'Move Down', 'Move…', 'Session logs',
-      'Reopen', 'Start Fresh', 'Pin', 'Bench', 'Move Up', 'Move Down', 'Move Bench Line Above', 'Move Bench Line Below', 'Move…', 'Session scratch',
-      'Reopen', 'Start Fresh', 'Pin', 'Bench', 'Move Up', 'Move Down', 'Move Bench Line Above', 'Move…', 'Session notes',
+      'Move…', 'Unpin', 'Mark as Unread', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs',
+      'Reopen', 'Start Fresh', 'Move…', 'Unpin', 'Session logs',
+      'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Move Bench Line Here', 'Pin', 'Session scratch',
+      'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Pin', 'Session notes',
     ]);
     expect(texts().filter((text) => text === 'Dormant')).toHaveLength(3);
 
@@ -425,13 +438,10 @@ describe('a live Host Screen', () => {
     await act(async () => { labelled('Unpin')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function));
-    await act(async () => { labelled('Move Bench Line Above')[1]!.props.onPress(); });
+    await act(async () => { labelled('Move Bench Line Here')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }),
-      { kind: 'dormant-session', id: 's1' },
-      { kind: 'bench-line', side: 'above', move: { kind: 'after', card: { kind: 'dormant-session', id: 's2' } } },
-      expect.any(Function));
-    await act(async () => { button('Mark as Unread docs').props.onPress(); });
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's2' }, { kind: 'bench-line' }, expect.any(Function));
+    await act(async () => { button('Mark as Unread').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function));
     await act(async () => { labelled('Reopen')[0]!.props.onPress(); });

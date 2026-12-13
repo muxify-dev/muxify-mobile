@@ -1,10 +1,10 @@
 import type { BoardCard } from './board-card';
 import type { Mark } from './environment';
 import {
-  allowsFullSwipe,
+  benchAction,
   closeAlert,
-  boardActions,
   menuReadAction,
+  pinAction,
   readAction,
   type CardSection,
   type ReadAction,
@@ -13,12 +13,13 @@ import {
 } from './topic-action';
 
 describe('the placing actions of a card', () => {
-  it.each<[CardSection, TopicAction[]]>([
-    ['pinned', ['unpin']],
-    ['unbenched', ['pin', 'bench']],
-    ['bench', ['pin', 'unbench']],
-  ])('in %s', (section, expected) => {
-    expect(boardActions({ section })).toEqual(expected);
+  it.each<[CardSection, TopicAction | null, TopicAction]>([
+    ['pinned', null, 'unpin'],
+    ['unbenched', 'bench', 'pin'],
+    ['bench', 'unbench', 'pin'],
+  ])('in %s', (section, bench, pin) => {
+    expect(benchAction({ section })).toBe(bench);
+    expect(pinAction({ section })).toBe(pin);
   });
 });
 
@@ -39,7 +40,7 @@ describe('the Mark item of a card menu', () => {
     expect(mark('dormant-session', null)).toBeNull();
   });
 
-  it.each<Mark>(['working', 'blocked'])('leaves the swipe with no button on a %s card, which the menu widens', (cardMark) => {
+  it.each<Mark>(['working', 'blocked'])('has no Read item of its own on a %s card, which the menu widens', (cardMark) => {
     expect(readAction({ kind: 'topic', mark: cardMark })).toBeNull();
   });
 });
@@ -79,10 +80,5 @@ describe('Mark as Read or Mark as Unread on a card', () => {
 
   it('offers nothing on a Dormant Board Session', () => {
     expect(readAction({ kind: 'dormant-session', mark: null })).toBeNull();
-  });
-
-  it('lets a full swipe run Read only', () => {
-    expect(allowsFullSwipe('mark-read')).toBe(true);
-    expect(allowsFullSwipe('mark-unread')).toBe(false);
   });
 });

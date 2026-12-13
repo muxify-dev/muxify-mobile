@@ -154,7 +154,7 @@ describe('the Host Server link against a real muxify server', () => {
       .toEqual({ ok: { changed: expect.objectContaining({ session_name: 'live-free' }) } });
 
     // The card's menu orders and a drop: each decodes, though the Host may refuse one where the card is.
-    for (const action of ['mark-read', 'mark-unread', 'move-up', 'move-down', 'unbench', 'bench'] as const) {
+    for (const action of ['mark-read', 'mark-unread', 'unbench', 'bench'] as const) {
       decoded(await write(actionCommand(action, 'topic'), topic));
     }
     const live = '$0' as never;

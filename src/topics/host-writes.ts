@@ -8,7 +8,7 @@ import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { parseAddedSession, type AddSessionRead } from './add-session';
-import { benchLineCommand, type BenchLineMove } from './bench-line';
+import { benchLineCommand } from './bench-line';
 import { cardRef, cardTarget, type BoardCard } from './board-card';
 import { parseEnvironment, type BoardSessionId, type EnvironmentSnapshot, type SessionId, type TopicId } from './environment';
 import { array, object } from './json-shape';
@@ -59,10 +59,6 @@ export function actionCommand(action: CardAction, card: BoardCard['kind']): Envi
     case 'mark-unread':
       if (!isReadable(card)) throw new Error(`A ${card} card has nothing to read.`);
       return { mark_read: { change: action === 'mark-read' ? 'read' : 'unread', scope: READ_SCOPES[card][action] } };
-    case 'move-up':
-      return { move_card: { move: { up: {} } } };
-    case 'move-down':
-      return { move_card: { move: { down: {} } } };
     case 'bench':
       return { bench_topic: {} };
     case 'unbench':
@@ -212,11 +208,11 @@ export async function writeCard(
 /** Moves the Bench line. It acts on the Host's one line, so the write has no target. */
 export async function benchLineWrite(
   host: Host,
-  move: BenchLineMove,
+  card: BoardCard,
   request: RequestId,
   sending?: () => void,
 ): Promise<TopicWrite> {
-  return changed(await sendEnvironment(host, { command: benchLineCommand(move), request }, sending));
+  return changed(await sendEnvironment(host, { command: benchLineCommand(card), request }, sending));
 }
 
 /** How a wake of a Dormant Board Session ended: the name of the Session the Host made, or why there is none. */

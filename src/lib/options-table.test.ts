@@ -45,3 +45,11 @@ it('gives nothing for an entry that is disabled or not in the table', () => {
   expect(optionRun(items, 'paste')).toBeUndefined();
   expect(optionRun(items, 'divider')).toBeUndefined();
 });
+
+it('gives a group the title of its divider, so the sheet shows the Topic over its section as ⋯ does', () => {
+  const grouped = optionGroups([{ kind: 'divider', id: 'topic', title: 'Ship it' }, ...items]);
+  expect(grouped.map((group) => [group.id, group.title])).toEqual([
+    ['topic', 'Ship it'],
+    ['divider', undefined],
+  ]);
+});

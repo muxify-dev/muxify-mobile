@@ -782,12 +782,7 @@ export const BOARD_WRITES: ContractGroup = {
     ...boardSession('bwextra'),
     boardIs('pinned, above the Bench line and the Bench', { pinned: 'bwTopA bwpin', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
 
-    // Moves and the placing orders, on live Board Sessions and Topics.
-    boardWrite('`move_card` up on a Pinned Board Session card', liveCard('bwpin'), action('move-up', 'live-session')),
-    boardIs('the Pinned Board Session first', { pinned: 'bwpin bwTopA', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
-    boardWrite('`move_card` down on a Pinned Board Session card', liveCard('bwpin'), action('move-down', 'live-session')),
-    boardIs('the Pinned Board Session last', { pinned: 'bwTopA bwpin', above: 'bwplace bwguest bwextra', below: 'bwTopB' }),
-    boardWrite('`move_card` down on the last Pinned card', liveCard('bwpin'), action('move-down', 'live-session'), { kind: 'card_at_end', message: 'The card is already last.' }),
+    // Drops and the placing orders, on live Board Sessions and Topics.
     boardWrite('`move_card` before a card', liveCard('bwextra'), drop((kept) => ({ side: 'before', anchor: { kind: 'live-session', session: idOf(kept, 'bwplace') as never } }))),
     boardIs('the card before its anchor', { pinned: 'bwTopA bwpin', above: 'bwextra bwplace bwguest', below: 'bwTopB' }),
     boardWrite('`move_card` after a card', liveCard('bwextra'), drop((kept) => ({ side: 'after', anchor: { kind: 'live-session', session: idOf(kept, 'bwguest') as never } }))),
@@ -832,7 +827,7 @@ export const BOARD_WRITES: ContractGroup = {
     boardIs('the Dormant card before its anchor', { pinned: 'bwguest~', above: 'bwTopB bwpin~ bwextra~ bwTopA~ bwTopC~ bwfresh~', below: '', running: '' }),
     boardWrite('`move_card` after a Topic card, on a Dormant Board Session card', dormantCard('bwextra'), drop((kept) => ({ side: 'after', anchor: { kind: 'topic', id: idOf(kept, 'bwTopA') as TopicId } }))),
     boardIs('the Dormant card after the Topic', { pinned: 'bwguest~', above: 'bwTopB bwpin~ bwTopA~ bwextra~ bwTopC~ bwfresh~', below: '', running: '' }),
-    boardWrite('`move_card` up on a Dormant Topic card', topicOf('bwTopA'), action('move-up', 'topic')),
+    boardWrite('`move_card` before a Dormant card, on a Dormant Topic card', topicOf('bwTopA'), drop((kept) => ({ side: 'before', anchor: { kind: 'dormant-session', id: idOf(kept, 'bwpin') as never } }))),
     boardIs('the Dormant Topic up', { pinned: 'bwguest~', above: 'bwTopB bwTopA~ bwpin~ bwextra~ bwTopC~ bwfresh~', below: '', running: '' }),
     boardWrite('`pin` of a Dormant Board Session card', dormantCard('bwextra'), action('pin', 'dormant-session')),
     boardIs('the Pinned Dormant card last among the Pinned', { pinned: 'bwguest~ bwextra~', above: 'bwTopB bwTopA~ bwpin~ bwTopC~ bwfresh~', below: '', running: '' }),

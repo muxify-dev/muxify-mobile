@@ -7,10 +7,10 @@ Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit
 ## Sub-features
 
 - `request-resend` makes one Topic when the answer to New Topic is lost (`request-resend`).
-- `edit-topic` opens a live Topic and changes its title and Note, then Settles it from Options > Topic (`edit-topic`).
+- `edit-topic` opens a live Topic and changes its title and Note, then Settles it from Options (`edit-topic`).
 - `add-session` adds a Session to an Empty Topic at a folder whose name has spaces (`add-session`).
 - `wake-topic` wakes a Dormant Topic with Reopen (`wake-topic`).
-- `card-menu` runs the long-press menu, the trailing swipe, Move, Unbench, Settle, Pin, Unpin and Forget (`topic-actions`).
+- `card-menu` runs the long-press menu, Mark as Read and Unread, Move Bench Line Here, Move, Unbench, Settle, Pin, Unpin and Forget (`topic-actions`).
 - `unread-on-visit` clears Unread when the user opens a Topic (`unread-on-visit`).
 
 ## How to get to it (user POV)

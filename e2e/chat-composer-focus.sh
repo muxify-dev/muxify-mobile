@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: focus:composer
-# e2e proves: `src/composer/composer-panel.tsx` `src/composer/native-input.tsx` `src/hooks/use-keyboard.ts` `src/domain/keyboard.ts` `src/domain/typing.ts` `modules/composer-input/*`
+# e2e proves: `src/composer/composer-panel.tsx` `src/composer/native-input.tsx` `src/hooks/use-keyboard.ts` `src/domain/keyboard.ts` `src/domain/typing.ts` `modules/composer-input/*` `e2e/lib/grip.sh`
 #
 # The docked Composer takes the keyboard by the same rule as the Pane's Surface,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh). It needs a Host CLI
@@ -17,7 +17,7 @@
 #   2  a tap on the docked Composer raises the keyboard
 #   3  the Terminal View keeps the keyboard, and so does the switch back, with
 #      the cursor in the Composer: text typed then lands in its field
-#   4  the Keyboard item of Options takes the keyboard down, and a switch to the
+#   4  the Keyboard of the Grip takes the keyboard down, and a switch to the
 #      Terminal View and back does not bring it back
 #   5  a tap on the Composer raises it again
 #   6  Topic Fresh has a new Agent with an empty conversation: opening it puts
@@ -30,6 +30,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
 . "$HERE/wait.sh"
+. "$HERE/lib/grip.sh"
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
@@ -59,12 +60,11 @@ field = [n for n in nodes if n.get("identifier") == "composer-input"]
 sys.exit(0 if any(sys.argv[2] in (n.get(key) or "") for n in field for key in ("label", "text", "value")) else 1)
 PY
 }
-# Takes the keyboard down by the Keyboard item of Options.
+# Takes the keyboard down by the Keyboard of the Grip: the Chat View has no Key
+# Row, and ⋯ has no Keyboard (ADR 0070).
 keyboard_down() {
-  press 'label="Options"'
-  show 'role="button" label="Keyboard"' 10000 || fail "no Keyboard item in Options"
-  press 'role="button" label="Keyboard"'
-  wait_until 10 "the keyboard to go" gone "$KEYBOARD" || fail "the keyboard stayed after the Keyboard item"
+  grip_slot_11 "${DEVICE_ARGS[@]}"
+  wait_until 10 "the keyboard to go" gone "$KEYBOARD" || fail "the keyboard stayed after the Keyboard of the Grip"
 }
 # Shows the Terminal View, then the Chat View again.
 there_and_back() {
@@ -83,6 +83,7 @@ settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY
 
+grip_slot_11_is keyboard
 seed_ship || fail "could not seed Ship"
 seed_fresh || fail "could not seed Fresh"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
@@ -95,7 +96,7 @@ show 'id="composer-input"' 20000 || fail "Ship has no docked Composer"
 echo "== 1  the Chat View opens with no keyboard, unless a physical keyboard is in use"
 # The simulator reports the Mac's keyboard as a physical keyboard at launch, and
 # then the Composer takes the keyboard, as the Pane does. Either way the run goes
-# on from the keyboard down, by the Keyboard item of Options.
+# on from the keyboard down, by the Keyboard of the Grip.
 # absence: with no physical keyboard the keyboard must stay away, and it has no signal of its own
 sleep 3
 if exists "$KEYBOARD"; then
@@ -121,7 +122,7 @@ show "$KEYBOARD" 10000 || fail "the Chat View lost the keyboard"
 agent-device type "zz" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 wait_until 10 "the typed text in the Composer" draft_has zz || fail "the Composer did not have the cursor after the switch back"
 
-echo "== 4  the Keyboard item takes the keyboard down, and the switch does not bring it back"
+echo "== 4  the Keyboard of the Grip takes the keyboard down, and the switch does not bring it back"
 keyboard_down
 there_and_back
 # absence: the keyboard must not come back by itself with the intent down

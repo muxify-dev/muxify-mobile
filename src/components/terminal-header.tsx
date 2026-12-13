@@ -36,7 +36,8 @@ export type OptionsItem =
     }
   | { kind: 'toggle'; id: string; label: string; systemImage: SFSymbol; isOn: boolean; set: (on: boolean) => void }
   | { kind: 'menu'; id: string; label: string; systemImage: SFSymbol; items: OptionsItem[] }
-  | { kind: 'divider'; id: string };
+  /** Starts a new section, with a title for a section that names what it acts on. */
+  | { kind: 'divider'; id: string; title?: string };
 
 export interface TerminalHeaderProps {
   /** Null before anything is attached: the header then has no title to show. */
@@ -193,7 +194,7 @@ function titleParts(title: HeaderTitle): { name: string; nameTestID: string; det
 
 function renderOptions(items: OptionsItem[]): ReactNode[] {
   return optionGroups(items).map((group) => (
-    <Stack.Toolbar.Menu key={group.id} inline>
+    <Stack.Toolbar.Menu key={group.id} inline title={group.title}>
       {group.items.map((item) => {
         switch (item.kind) {
           case 'action':

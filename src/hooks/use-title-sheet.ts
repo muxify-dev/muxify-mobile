@@ -37,6 +37,7 @@ import { trimPreview } from '@/tmux/preview';
 import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
+import { topicMenuCard } from '@/topics/topic-action';
 import { markTopicRead } from '@/topics/unread-on-visit';
 import { MENU_ITEM, sessionActions, sessionOnHost, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
 
@@ -266,6 +267,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [state, topic, topicWindows]);
 
   const topicId = state?.topic?.id ?? null;
+  /** The held Topic's card on the Board, for its menu at the top of ⋯ Options. */
+  const topicCard = useMemo(() => (served === null || topicId === null ? null : topicMenuCard(served, topicId)), [served, topicId]);
   const owner = useMemo(() => (sessionName === undefined ? null : placeOwner(topicId, sessionName)), [topicId, sessionName]);
   const openPages = useOpenPages(hostId, owner, titleRevision);
   const sheetTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
@@ -534,7 +537,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   return {
     going, pushed, topicWindows,
     notices: toScreen,
-    sheet, openTitleSheet, chooseSession, closeChooser, topic, rereadTopic, openingTopic,
+    sheet, openTitleSheet, chooseSession, closeChooser, topic, topicCard, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,
     drawer: {
       open: drawerOpen,

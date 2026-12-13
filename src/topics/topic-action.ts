@@ -1,7 +1,7 @@
 import type { SFSymbol } from 'expo-symbols';
 
 import type { BoardCard } from './board-card';
-import type { Mark } from './environment';
+import type { EnvironmentSnapshot, Mark, TopicId } from './environment';
 
 /**
  * The orders in the long-press menu of a Topic row. Each is one command that
@@ -18,8 +18,6 @@ import type { Mark } from './environment';
 export type TopicAction =
   | 'mark-read'
   | 'mark-unread'
-  | 'move-up'
-  | 'move-down'
   | 'bench'
   | 'unbench'
   | 'pin'
@@ -36,8 +34,6 @@ export type CardAction = Exclude<TopicAction, 'settle' | 'settle-stopping-sessio
 export const TOPIC_ACTION_LABEL: Record<TopicAction, string> = {
   'mark-read': 'Mark as Read',
   'mark-unread': 'Mark as Unread',
-  'move-up': 'Move Up',
-  'move-down': 'Move Down',
   bench: 'Bench',
   unbench: 'Unbench',
   pin: 'Pin',
@@ -52,8 +48,6 @@ export const TOPIC_ACTION_LABEL: Record<TopicAction, string> = {
 export const TOPIC_ACTION_ICON: Record<TopicAction, SFSymbol> = {
   'mark-read': 'envelope.open',
   'mark-unread': 'circle.fill',
-  'move-up': 'arrow.up',
-  'move-down': 'arrow.down',
   bench: 'tray.and.arrow.down',
   unbench: 'tray.and.arrow.up',
   pin: 'pin',
@@ -125,21 +119,25 @@ export interface MenuCard {
 }
 
 /**
- * The placing actions the Mac's Sidebar menu offers for a card of this
- * section, as `WorkspaceStore.canBench` says. A Pinned card is never Benched
- * or Unbenched. A Benched card is Unbenched. A card above the Bench line goes
- * to the Bench. A Pinned card offers Unpin, any other Pin, as the Mac's
- * `pinButton` does.
+ * The Bench item of a card's menu, as the Mac's `WorkspaceStore.canBench`
+ * says: Unbench on a Benched card, Bench on a card above the Bench line, and
+ * none on a Pinned card.
  */
-export function boardActions(card: Pick<MenuCard, 'section'>): CardAction[] {
-  const actions: CardAction[] = [card.section === 'pinned' ? 'unpin' : 'pin'];
-  if (card.section === 'bench') actions.push('unbench');
-  if (card.section === 'unbenched') actions.push('bench');
-  return actions;
+export function benchAction(card: Pick<MenuCard, 'section'>): Extract<CardAction, 'bench' | 'unbench'> | null {
+  switch (card.section) {
+    case 'pinned':
+      return null;
+    case 'unbenched':
+      return 'bench';
+    case 'bench':
+      return 'unbench';
+  }
 }
 
-/** The steps of a card in the Board. The Mac decides at the Bench line, and a refusal shows its reason, so both are always offered. */
-export const STEP_ACTIONS: readonly CardAction[] = ['move-up', 'move-down'];
+/** The Pin item of a card's menu: Unpin on a Pinned card, Pin on any other, as the Mac's `pinButton` does. */
+export function pinAction(card: Pick<MenuCard, 'section'>): Extract<CardAction, 'pin' | 'unpin'> {
+  return card.section === 'pinned' ? 'unpin' : 'pin';
+}
 
 /**
  * The Mark item of a card's menu: Read as `readAction` says, and Unread on
@@ -156,8 +154,7 @@ export function menuReadAction(card: Pick<MenuCard, 'kind' | 'mark'>): ReadActio
  * Read on a card whose mark Mark as Read clears: Unread, and a done or failed
  * Agent, which shows only while Unread. Unread on a card with no mark. Neither
  * on a working or blocked Agent: reading does not change those marks. Neither
- * on a card with nothing to read. The trailing swipe offers it as it is; the
- * menu widens it with `menuReadAction`.
+ * on a card with nothing to read. The menu widens it with `menuReadAction`.
  */
 export function readAction(card: Pick<MenuCard, 'kind' | 'mark'>): ReadAction | null {
   if (!isReadable(card.kind)) return null;
@@ -174,13 +171,20 @@ export function readAction(card: Pick<MenuCard, 'kind' | 'mark'>): ReadAction | 
   }
 }
 
-/** A full swipe runs the swipe's button, so only Read allows it. */
-export function allowsFullSwipe(action: ReadAction): boolean {
-  return action === 'mark-read';
+/**
+ * The card of a Topic as its menu sees it, from a snapshot: its section and
+ * its mark. Null for a Topic that is not on the Board, such as one that
+ * closed.
+ */
+export function topicMenuCard(snapshot: Pick<EnvironmentSnapshot, 'pinned' | 'unpinned'>, id: TopicId): MenuCard | null {
+  const sections: [CardSection, EnvironmentSnapshot['pinned']][] = [
+    ['pinned', snapshot.pinned],
+    ['unbenched', snapshot.unpinned.above],
+    ['bench', snapshot.unpinned.below],
+  ];
+  for (const [section, cards] of sections) {
+    const card = cards.find((each) => each.kind === 'topic' && each.topic.id === id);
+    if (card?.kind === 'topic') return { kind: 'topic', section, mark: card.mark };
+  }
+  return null;
 }
-
-/** Mail's short words for the swipe buttons. */
-export const SWIPE_LABEL: Record<ReadAction, string> = {
-  'mark-read': 'Read',
-  'mark-unread': 'Unread',
-};

@@ -36,7 +36,7 @@
 #      drag at the side scrolls the Chat View
 #
 # Jest proves the rest of the Chat View: the "↓ 3 new" pill, the switch to the
-# Terminal View and back, the Options toggle and the Grip action, the Draft
+# Terminal View and back, the Grip action, the Draft
 # that both views share, Send off while the Status is blocked
 # (src/components/chat-view.test.tsx, src/hooks/use-pane-view.test.tsx,
 # src/lib/chat-view-option.test.ts, src/composer/composer-panel.test.tsx,

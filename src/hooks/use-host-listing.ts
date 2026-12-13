@@ -136,6 +136,8 @@ export function useHostListing(hostId: string) {
     /** No Host Server runs: Topic Actions, Go to and New Topic are hidden. */
     sessionsOnly: live?.server.kind === 'sessions-only',
     hostRanksGoTo: live?.server.kind === 'live' && live.server.goTo === true,
+    /** The Host declared `topic-windows`: New Window in… opens a Window of a Topic in a folder. */
+    topicWindows: live?.server.kind === 'live' && live.server.topicWindows === true,
     problem,
     retry,
     retrying,

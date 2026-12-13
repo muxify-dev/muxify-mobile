@@ -1,6 +1,8 @@
 # The phone draws the Bench line
 
 > Superseded in part by [ADR-0067 A move across the Bench line goes next to the card](0067-a-move-across-the-bench-line-goes-next-to-the-card.md): Move mode has no Trade.
+>
+> Superseded in part by [ADR-0070 Each option has one menu](0070-each-option-has-one-menu-and-the-topic-menu-opens-in-options.md): Move Up, Move Down and Move Bench Line Above go. Move Bench Line Below is Move Bench Line Here, the one card action that moves the line.
 
 The Mac replaced In Play, the Guests and the Open Places with one movable Bench line (Muxify ADR 0106, ADR 0107). The Host sends the new form to a client that declares the capability `bench-line`: `unpinned: {kind: "bench_line", above, below}`, with no `open_place` card. A client that does not declare it gets the old `in_play` form as a mapping, which the Host drops in protocol 3. The phone moves to the new form, so the mapping can go.
 

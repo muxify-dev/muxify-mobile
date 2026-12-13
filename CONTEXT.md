@@ -194,9 +194,9 @@ each Host. A tap on the tab control changes the tab. So does a sideways swipe
 that starts on the tab control or on the bar at the bottom. The two lists
 follow the finger as one strip, with the numbers of the Pane Swipe, and the
 tab control changes at the commit point, with the tick. A swipe toward no tab
-springs back. The list keeps its own drags: a swipe on a Topic card is its
-swipe action. A swipe action takes a finger only: with a pointer, the row's
-menu has the same action. Only a drag from the left edge goes back.
+springs back. A card has no swipe action: its long-press menu has Mark as Read
+and Mark as Unread. A swipe action takes a finger only: with a pointer, the
+row's menu has the same action. Only a drag from the left edge goes back.
 
 The row of the Session that the Attach is on shows the phase of the Attach,
 and a swipe on it or its menu offers Disconnect.
@@ -441,8 +441,8 @@ _Avoid_: Dormant (when it remembers no Session), blank, cleared
 The one line in the Board's list of the cards that are not Pinned. The cards
 above it show, and the cards below it are the Bench. The Host keeps it, so the
 Mac and the phone show the same split. The Mac moves it any way it likes: the
-phone moves it only with the card actions Move Bench Line Above and Move Bench
-Line Below, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
+phone moves it only with the card action Move Bench Line Here, which puts it
+directly below the card, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
 places and Guests, or the flat Topics list of a Mac from before that, is too
 old: the phone offers the update.
 _Avoid_: In Play, Guests, Open Place, fold
@@ -515,8 +515,8 @@ the Topic was created and offers Add later.
 _Avoid_: Create Topic, Add Topic
 
 **Edit Topic**:
-The sheet that Options > Topic > Edit Topic opens, and so does Edit Topic… in the
-long-press menu of a Topic card on the Host Screen. It changes the title and the Topic
+The sheet that Edit Topic… in the Card menu opens, on the long press of a Topic
+card or in Options. It changes the title and the Topic
 Note. Save sends only the fields that differ from what the Host
 last had, so a phone edit does not undo a different edit made on the Mac. A
 field the Host refuses shows its error under it, the sheet stays open, and the
@@ -525,8 +525,8 @@ The Attach refreshes the Topic after Save and when the sheet closes.
 _Avoid_: Topic settings, Topic properties
 
 **Add a Session**:
-The sheet that an Empty Topic card, Options > Topic > Add a Session, or Choose
-a Session for the last Session of a Topic opens.
+The sheet that an Empty Topic card, Add a Session… or New Window in… in the Card
+menu, or Choose a Session for the last Session of a Topic opens.
 It reads the Host's folder choices once and groups them as In this Topic,
 Session Paths and Worktrees. New Window in… uses the same sheet and rows. Search matches names, paths, branches and Also in
 Topic labels. A tap selects a folder without a write. Create and open makes a Session at
@@ -577,22 +577,24 @@ Screen shows it in its Board tab.
 _Avoid_: Topics list, Topics view, Topics tab
 
 **Card menu**:
-The long-press menu of a card on the Board tab. It has sections in the Mac's
-groups, with a divider between them and no empty section: wake (Reopen and Start
-Fresh, on a Dormant card), Mark, edit, place on the Board, and the items that
-end something, last. A Topic card's edit section has Edit Topic… and Add a
-Session…, on every Topic card, live, Empty or Dormant. Edit Topic… opens the Edit
-Topic sheet with the title and the Topic Note, and Add a Session… opens
-the Add a Session sheet, which a tap on an Empty card opens too. Clearing a Note
+The long-press menu of a card on the Board tab, and the Topic's menu: ⋯ shows
+the same menu for the Topic of the Attach (ADR 0070). Each option has one menu,
+the menu of the thing it acts on. It has sections, with a divider between them
+and no empty section: wake (Reopen and Start Fresh, on a Dormant card), place on
+the Board, Mark, edit, and the items that end something, last. A Topic card's
+edit section has Edit Topic… and New Window in… on a Host with `topic-windows`,
+or Add a Session… on a Host without it, on every Topic card, live, Empty or
+Dormant. Edit Topic… opens the Edit Topic sheet with the title and the Topic
+Note. Add a Session… opens the Add a Session sheet, which a tap on an Empty
+card opens too, and New Window in… opens it to make a Window in the Topic and
+open the Topic on it. Clearing a Note
 is Edit Topic with an empty Note field: the menu has no item of its own. The
 Mark item is Mark as Read on a card that shows unread, done or failed, and Mark
 as Unread on every other card with something to read, a card with a working or
 blocked Agent too: it sets the Topic's own Unread, which shows when the Agent
-stops. The trailing swipe keeps the narrower rule and gives no button to a
-working or blocked card. The place section has Pin or Unpin, Bench or Unbench,
-and the Move submenu: Move Up, Move Down, the moves of the Bench line that
-change something, and Move…. A Topic card ends with Settle… and Forget…, and
-Forget… has the destructive role. A screen that does not pass a handler leaves
+stops. The place section has Bench or Unbench (neither on a Pinned card),
+Move…, Move Bench Line Here when it changes something, and Pin or Unpin. A Topic
+card ends with Settle… and Forget…, and Forget… has the destructive role. A screen that does not pass a handler leaves
 its item out.
 _Avoid_: context menu, action sheet, Topic menu
 
@@ -604,11 +606,10 @@ can be Pinned or sit above the Bench line, but it is never on the Bench. The Hos
 card at its place as a Dormant card. Its long-press menu has the sections of the
 card menu, with no Edit Topic…, Add a Session…, Settle… or Forget…: a Board
 Session cannot be Settled, Forgotten, Noted or Tagged. A Dormant one has Reopen
-and Start Fresh, Pin or Unpin, Bench when it is not Pinned, which takes the card
-off the Board, and the Move submenu. A live one also has Rename Session…, Move to
-Topic… and, last, Kill Session…, which asks first, as the Mac's card does. Its
-Mark item follows the card menu's rule, in the menu and in a trailing swipe as
-on a Topic card. It has no mark of its own, so both act on the Agents of its
+and Start Fresh, Bench when it is not Pinned, which takes the card off the
+Board, Move…, Move Bench Line Here, and Pin or Unpin. A live one also has Rename
+Session…, Move to Topic… and, last, Kill Session…, which asks first, as the
+Mac's card does. Its Mark item follows the card menu's rule, as on a Topic card. It has no mark of its own, so both act on the Agents of its
 Session: Read clears their Unread, and Unread makes each Agent that is not
 working Unread. The Host Screen cannot see whether the Session has such an
 Agent, so Mark as Unread can change nothing.
@@ -621,8 +622,8 @@ Topic, Unbench for a Session in No Topic with no card, or Bench for a Board
 Session above the Bench line; and last Kill Session…, which asks first. A
 Pinned Board Session has neither Bench nor Unbench: the user Unpins it
 first. A row of the Sessions tab, a No Topic row and the Bench peek row of
-the Board tab, a Session card in the Title Sheet and Options > Session all
-offer them, once the Host Server's Listing has the Session. A live Board
+the Board tab and a Session card in the Title Sheet offer them, once the Host
+Server's Listing has the Session. ⋯ does not (ADR 0070). A live Board
 Session's card offers them with no Bench or Unbench, which its own place
 section has.
 _Avoid_: tmux actions, Session commands
@@ -863,8 +864,9 @@ action cannot be in two slots, and the defaults are Go to, Compose and Quick
 actions. Options stays in the catalog, and in the Header's ⋯.
 
 A screen that cannot run an action draws its slot dimmed, and the slots do
-not move between screens. On the Terminal Screen most of them do what the
-same item of Options does. Compose says "Close composer" while the Composer
+not move between screens. On the Terminal Screen most of them run from the
+Pane catalog, which keeps the Pane actions that left Options (ADR 0070). A
+slot or a tile is a shortcut, not a home: Settings can remove it. Compose says "Close composer" while the Composer
 is open. Chat View switches the active Pane to its Chat View, says "Terminal
 View" while the Chat View shows, and is dimmed for a Pane with no Agent. Options opens the Options table in a sheet, because iOS cannot open
 the Header's ⋯ menu from code. The Web View runs Go to, Title Sheet and Host
@@ -998,8 +1000,8 @@ Screen and on the Web View. Each Host has its own enabled lists and their
 order. The tabs of the Host Screen do not change them. Windows is the
 default. Sessions includes previews and marks the current
 Session. Topics can be enabled separately. The first enabled list opens first.
-A single enabled list has no tab control. Configure chooser, in the Options
-of the Terminal and of the Host Screen, opens these settings. A Session pick uses the Attach's Topic membership rules.
+A single enabled list has no tab control. Configure chooser, in the Host
+Screen's Host Options, opens these settings. A Session pick uses the Attach's Topic membership rules.
 
 Windows shows the current Session's Windows. With a Topic, it shows the full
 title and Topic Note, then each live Session's Windows and Agent marks. On a Host that declared `topic-windows`, the Windows are one list of Topic Windows, each with its Folder label.
@@ -1110,16 +1112,16 @@ and a tap on its row loads the page. See ADR 0033, ADR 0056, ADR 0062 and ADR 00
 _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:
-The Header's ⋯ menu starts with Compose. For an Attach with a Topic, Topic
-follows with Edit Topic, Add a Session and Settle…. Settle… asks first, as the
-Topic card's Settle… does, and once the Host has Settled the Topic, it ends the
-Attach and returns to the Host Screen, as Disconnect does. Session follows, with the Session
-Actions of the Session the Attach is on. Then come Zoom Pane, Chat View (a toggle, only for
-a Pane where an Agent runs), New Window, Split
-Pane (Split → and Split ↓), Font size − and +, Copy Pane text, then Copy log
-and Disconnect. Font size changes the setting live, and the Surfaces reflow to
-it. Copy Pane text puts the active Pane's text on the clipboard, plain and
-with its wrapped lines joined. Disconnect ends the Attach, clears Last Place, and returns to the Host Screen.
+The Header's ⋯ menu, on the Terminal and the Chat View. For an Attach with a
+Topic, it starts with the Topic's Card menu, under the Topic's title: Mark, Edit
+Topic… (and Add a Session… on a Host without `topic-windows`), Bench or Unbench,
+and Pin or Unpin. It has no Move…, Move Bench Line Here or Forget…: they need
+the Board, or are rare. Then come Zoom Pane and Window, a submenu with New
+Window and, on a `topic-windows` Host, New Window in…. Settle… is last. It asks
+first, as the Topic card's Settle… does, and once the Host has Settled the
+Topic, it ends the Attach and returns to the Host Screen. An Attach with no
+Topic has Zoom Pane and Window only. The Grip's Options sheet shows the same
+items (ADR 0070).
 _Avoid_: menu (on its own), actions, overflow
 
 **Accessory Bar**:
@@ -1747,7 +1749,7 @@ and saves bounded files for the last five launches. Settings > Logs shows the
 current launch, previous launches, and iOS diagnostic reports when iOS supplies
 them. A saved launch does not prove a crash. A force quit or system stop can
 leave the same record. Copy log carries a selected report to the clipboard.
-The Terminal Screen's Copy log still includes the current Attach state.
+It includes the state of the Attach that is alive when the user copies it.
 With the Setting Scroll logging on, which it is not by default, the Log also
 holds lines tagged `scroll`: the positions and row keys of the Chat View and the
 Scrollback that explain a jump, never any text. They fill the Log, so the user

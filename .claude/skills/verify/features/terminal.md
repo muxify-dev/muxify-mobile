@@ -7,7 +7,7 @@ Suites: `ls-round-trip` `header` `selection` `open-links` `split-focus` `regress
 ## Sub-features
 
 - `round-trip` opens Session 0, types `ls` and Enter, reads the bytes back on the Surface, and opens the Session again after Back (`ls-round-trip`).
-- `header` shows the Title Sheet and the Options (`header`).
+- `header` shows the items of Options on a Session in no Topic and on a Topic's Session, and runs New Window (`header`).
 - The Panes sheet and its Zoom switch are proved in Jest (`src/components/picker-sheet.test.tsx`) and on tmux by `pane-swipes` (the Layout map opens the sheet, Zoom Pane turns the Zoom off).
 - `selection` selects text with a long press, copies it, and pastes into the Pane (`selection`).
 - `open-links` opens a tapped http or https link in the Web View as a Phone Tab, and sends the Pane no click (`open-links`).
