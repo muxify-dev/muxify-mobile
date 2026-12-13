@@ -42,12 +42,14 @@ The content swipes, and keys go back.
 - **The Chat View takes a sideways scroll only.** Its trackpad view fails an
   up or down scroll, and the conversation scrolls. The list's own pan waits
   for it to fail, as it waits for the back pop.
-- **The Host Screen tab does not take a scroll yet.** A continuous-scroll
-  pan on the navigation controller's view, beside `TabSwipe`'s finger drag,
-  made the e2e suite `board-sessions` fail: the Reopen action sheet of a
-  Dormant card then had three hittable "Reopen" elements, and a press could
-  not choose one. A scroll on the Host Screen does nothing for now. It does
-  not go back.
+- **The Host Screen tab takes a sideways scroll** on the tab control or on
+  the bar at the bottom, as a finger swipe does. `TabSwipe` has a
+  continuous-scroll pan on the navigation controller's view, beside its
+  finger drag, and it begins only when the pointer is on those places and the
+  scroll goes sideways. Elsewhere on the Host Screen, a scroll is the list's.
+  It does not go back. (Amended 2026-12-13: a first try made `board-sessions`
+  fail, because the suite's `label="Reopen"` matched three elements in
+  agent-device's fallback snapshot. #183 presses the button by its role.)
 - **A row's swipe action stays touch-only.** A pointer reaches the same
   action through the row's menu (a secondary click). The attached Session's
   menu now has Disconnect.
@@ -73,6 +75,7 @@ The patch to `react-native-screens` must move with each upgrade. No e2e
 suite can send a trackpad scroll, so the scroll parts are checked by hand on
 an iPad with a trackpad: a scroll right from the edge band changes the Pane
 and does not go back, a scroll sideways in the Chat View changes the Pane
-and an up or down one scrolls the conversation. A scroll that changes the
-Host Screen tab is still to do, and it must keep `board-sessions` green.
+and an up or down one scrolls the conversation. The same check covers a
+sideways scroll on the Host Screen's tab control and bar, which changes the
+tab.
 `e2e/command-keys.sh` checks ⌘[, ⇧⌘] and ⇧⌘[ from a hardware keyboard.
