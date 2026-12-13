@@ -8,7 +8,7 @@ import { tabAddress } from '@/browser/tabs';
 import { phoneValue } from '@/domain/window-pages';
 import { withAlpha } from '@/constants/app-theme';
 import { useKeyboard } from '@/hooks/use-keyboard';
-import { drawerPageUrl, type DestinationRow } from '@/domain/destinations';
+import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
 import {
   autoScrollSpeed, backToFan, drawerBottom, GRIP_SLOP, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
@@ -413,6 +413,8 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
       sections.push({ key: row.key, name: row.name, current: row.current, rows: [] });
       continue;
     }
+    // Manage goes last in the attached Session's card, below.
+    if (row.kind === 'manage') continue;
     // With no Topic the rows start at a Window, which names its Session.
     if (sections.length === 0) {
       const name = row.kind === 'pane' ? '' : row.session;
@@ -421,6 +423,9 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
     sections[sections.length - 1].rows.push(row);
   }
   const ordered = [...sections.filter((each) => !each.current).reverse(), ...sections.filter((each) => each.current)];
+  // The row nearest the Grip and the finger.
+  const manage = rows.find((row) => row.kind === 'manage');
+  if (manage && ordered.length > 0) ordered[ordered.length - 1].rows.push(manage);
   const items = ordered.flatMap((section): DrawerItem[] => {
     // With no Topic the one Session is the title: a header would say it again.
     const header: DrawerItem[] = topic && grouped ? [{ kind: 'header', key: section.key, name: section.name, current: section.current }] : [];
@@ -453,6 +458,7 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
   const { palette: chrome } = useSettings();
   const { row } = item;
   const parts = rowParts(row);
+  const here = 'here' in row && row.here;
   const mark = (row.kind === 'window' && row.window.mark) || null;
   return (
     <Pressable
@@ -460,18 +466,18 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
       accessibilityRole="button"
       accessibilityLabel={parts.label}
       accessibilityValue={parts.value === undefined ? undefined : { text: parts.value }}
-      accessibilityState={{ selected: row.here }}
+      accessibilityState={{ selected: here }}
       style={({ pressed }) => [
         styles.row,
         {
           // The lit fill wins over the row on screen's.
-          backgroundColor: lit || pressed ? chrome.controlAccent : row.here ? withAlpha(chrome.controlAccent, HERE_ALPHA) : undefined,
+          backgroundColor: lit || pressed ? chrome.controlAccent : here ? withAlpha(chrome.controlAccent, HERE_ALPHA) : row.kind === 'tab' ? PAGE_FILL : undefined,
           paddingLeft: 12 + parts.indent * 18,
         },
       ]}>
       <SymbolView name={parts.icon} size={parts.indent ? 14 : 17} tintColor={parts.indent ? SECONDARY : WHITE} style={styles.icon} />
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.name, row.here && styles.nameHere, { color: WHITE }]}>{parts.name}</Text>
+        <Text numberOfLines={1} style={[styles.name, here && styles.nameHere, { color: WHITE }]}>{parts.name}</Text>
         {parts.detail ? <Text numberOfLines={1} style={[styles.detail, { color: SECONDARY }]}>{parts.detail}</Text> : null}
       </View>
       {mark ? <MarkSymbol {...markSymbol(mark, chrome)} /> : null}
@@ -512,9 +518,11 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
       };
     case 'tab':
       return {
-        name: row.page.title, detail: tabAddress({ url: drawerPageUrl(row.page) }), icon: 'globe', indent: 1, label: `Tab ${row.page.title}`,
-        value: 'phone' in row.page ? phoneValue(row.page) : undefined,
+        name: row.page.title, detail: tabAddress(row.page.phone), icon: 'iphone', indent: 1, label: `Tab ${row.page.title}`,
+        value: phoneValue(row.page),
       };
+    case 'manage':
+      return { name: row.label, icon: 'gearshape', indent: 0, label: row.label };
   }
 }
 
@@ -534,6 +542,8 @@ const SCRIM = 'rgba(0, 0, 0, 0.15)';
 const WHITE = '#ffffff';
 const SECONDARY = 'rgba(255, 255, 255, 0.7)';
 const SEPARATOR = 'rgba(255, 255, 255, 0.22)';
+/** The light fill of a Phone Tab's row, so a Window's pages are a block apart from its Panes (ADR 0069). */
+const PAGE_FILL = 'rgba(255, 255, 255, 0.1)';
 /** The accent behind the row the screen shows (ADR 0038). */
 const HERE_ALPHA = 0.28;
 const PANEL_RADIUS = 26;

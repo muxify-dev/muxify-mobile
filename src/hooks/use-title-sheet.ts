@@ -472,7 +472,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     onClosePhone: useCallback((page: PhonePage) => openPages.close(page.phone), [openPages]),
   };
 
-  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, revision: titleRevision, attach, state, hostId, topic, titleRows, pushed, onScreen, openPages });
+  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages });
   /**
    * Closes the Edge Drawer at a pick and keeps the pick's revision, so the
    * move goes on: the drawer is a quick switch, and an open drawer would
@@ -508,19 +508,22 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         return;
       case 'tab':
         // A Phone Tab belongs to the Place of its own Window: the Attach goes there first.
-        const tab = 'phone' in row.page ? openPhonePage(row.page) : openMacPage(row.page, row.window.id);
         if (row.window.current) {
-          openTab(tab);
+          openTab(openPhonePage(row.page));
           return;
         }
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(tab), 'drawer');
+        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(openPhonePage(row.page)), 'drawer');
+        return;
+      case 'manage':
+        // The drawer is no sheet, so the Title Sheet takes its place with no handover.
+        openTitleSheet();
         return;
       case 'topic':
         closeChooser();
         return;
     }
-  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab]);
+  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab, openTitleSheet]);
 
   /** A Topic picked in the sheet is on its way: the Attach can already be in it. */
   const openingTopic = hostEntry.busyCard !== null;
