@@ -9,6 +9,8 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
+import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
+import { chatEngine } from '@/chat/chat-list-engine';
 import { activeSubagentCount, chatRows, flattenGroups, groupToolRows, listedSubagents, type ChatRow } from '@/chat/chat-rows';
 import type { ConversationEntries, Entry, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
@@ -29,6 +31,7 @@ import { startsAtBackEdge } from '@/navigation/back-swipe';
 import { systemClock } from '@/lib/clock';
 
 import { ApprovalCard } from './approval-card';
+import { ChatList, type ChatListHandle } from './chat-list';
 import { ChatRowView, StatusRow, type RowActions } from './chat-rows';
 import { SubAgentsSheet } from './sub-agents-sheet';
 import { useWholeEntry, WholeEntrySheet } from './whole-entry-sheet';
@@ -39,6 +42,8 @@ const NO_PENDING: readonly PendingMessage[] = [];
 
 /** The scroll place of each Pane's chat, in points from the newest row, kept for the process. */
 const scrollPlaces = new Map<string, number>();
+/** The same on the native engine: the Anchor Row and the points into it (rule 4 of ADR 0072). None at the bottom. */
+const nativePlaces = new Map<string, SavedPlace>();
 
 /** What a row cell tells when it has a height, so the scroll watch can name a row that measures again. */
 const RowMeasure = createContext<(key: string, height: number) => void>(() => {});
@@ -95,6 +100,8 @@ export interface ChatViewProps {
   running?: boolean;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
+  /** The Settings switch of the native chat list: the view uses it where it can draw the chat (`chatEngine`). */
+  nativeChosen?: boolean;
 }
 
 /** What the screen that holds a Chat View says of it, and the read of the page before its first Entry. */
@@ -172,7 +179,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, p
  */
 export function ChatView({
   scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, onLink, running = true,
-  approvals = null,
+  approvals = null, nativeChosen = false,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
   const { clockOffset } = conversation;
@@ -195,6 +202,8 @@ export function ChatView({
   // What opens and closes, by row key: a tool row, a Tool group, a notice, a command's output.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
+  const cards = approvals !== null && conversation.approvals.length > 0;
+  const engine = chatEngine(nativeChosen, listed, { cards, starting: start !== null });
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => listed.slice().reverse(), [listed]);
   // The budget counts from the newest row, so a row that comes or opens at the bottom would take the oldest
@@ -207,8 +216,15 @@ export function ChatView({
   if (oldestMounted !== oldestKey) setOldestKey(oldestMounted);
 
   const [place] = useState(() => scrollPlaces.get(scrollKey) ?? 0);
-  // The list mounts at the bottom, and goes to the saved place later (`keepPlace`).
+  // The React Native list mounts at the bottom, and goes to the saved place later (`keepPlace`). The native list
+  // opens at its place before its first frame, and says when it is not at the bottom.
   const [atBottom, setAtBottom] = useState(true);
+  const [shownEngine, setShownEngine] = useState(engine);
+  if (shownEngine !== engine) {
+    // The other list mounts in place of this one, at its own place.
+    setShownEngine(engine);
+    setAtBottom(true);
+  }
   const offset = useRef(0);
   // The newest row the user saw at the bottom: the rows after it are "new", and an older page before it is not.
   const newestKey = rows.at(-1)?.key ?? null;
@@ -216,6 +232,7 @@ export function ChatView({
   if (atBottom && seenKey !== newestKey) setSeenKey(newestKey);
   const unseen = atBottom ? 0 : rowsAfter(rows, seenKey);
   const list = useRef<FlatList<ChatRow>>(null);
+  const native = useRef<ChatListHandle>(null);
   // The saved place waits for the rows that reach it. The rows mount after the list does, a few at a time. An offset
   // past the content of a list that holds no row yet is one that iOS moves past the bottom, and keep-still moves an
   // offset while rows mount: either way the place was lost.
@@ -226,16 +243,18 @@ export function ChatView({
   useEffect(() => () => void scrollPlaces.set(scrollKey, placeToKeep.current ?? offset.current), [scrollKey]);
 
   // What the Log says about this view's scrolling while Scroll logging is on. It decides and moves nothing.
-  const [watch] = useState(() => createScrollWatch(`chat ${scrollKey}`, deviceScrollLog(), systemClock));
+  const watch = useMemo(() => createScrollWatch(`chat ${scrollKey}`, deviceScrollLog(), systemClock, engine), [scrollKey, engine]);
   useEffect(() => {
     watch.mounted(0);
     return () => watch.unmounted(offset.current);
   }, [watch]);
   useEffect(() => subscribeKeyboard((snapshot) => watch.keyboard(snapshot.software?.height ?? null)), [watch]);
   useEffect(() => watch.bottom(atBottom, kept), [watch, atBottom, kept]);
+  // The native list holds every row; the React Native list the ones its budget mounted.
+  const watched = engine === 'native' ? newestFirst : data;
   useEffect(() => {
-    watch.rows(data.map((row) => row.key));
-  }, [watch, data]);
+    watch.rows(watched.map((row) => row.key));
+  }, [watch, watched]);
   const onViewable = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     watch.visible(viewableItems.map((item) => String(item.key)));
   }, [watch]);
@@ -264,6 +283,7 @@ export function ChatView({
   const toBottom = useCallback((who: string) => {
     watch.programmatic(who);
     list.current?.scrollToOffset({ offset: 0, animated: true });
+    native.current?.scrollToBottom();
   }, [watch]);
   // The user sent a message: show it, also when they had scrolled up.
   const newestPending = pending.at(-1)?.id ?? null;
@@ -323,9 +343,86 @@ export function ChatView({
     onResponderTerminate: () => swipe.cancel(),
   };
 
+  // On the native list, native decides the drag's axis (D5) and sends a horizontal one here.
+  const swiping = useRef(false);
+  const onNativeSwipe = ({ phase, dx, velocity }: Extract<ChatListEvent, { type: 'swipe' }>) => {
+    if (swipe === null) return;
+    if (phase === 'began') swiping.current = swipe.swipes && !swipe.isTransitioning();
+    if (!swiping.current) return;
+    if (phase === 'began' || phase === 'moved') {
+      swipe.drag(dx, width, true);
+      return;
+    }
+    swiping.current = false;
+    const direction = phase === 'ended' ? swipeOf(dx, width, velocity) : null;
+    if (direction) swipe.swipe(direction);
+    else swipe.cancel();
+  };
+  const onNativeEvent = (event: ChatListEvent) => {
+    switch (event.type) {
+      case 'atBottom':
+        setAtBottom(event.atBottom);
+        if (event.atBottom) nativePlaces.delete(scrollKey);
+        return;
+      case 'place':
+        nativePlaces.set(scrollKey, event.place);
+        return;
+      case 'scroll':
+        watch.scrolled({ offset: event.offset, content: event.content, viewport: event.viewport });
+        return;
+      case 'dragBegin':
+        watch.dragBegin(event.offset);
+        return;
+      case 'dragEnd':
+        watch.dragEnd(event.offset, event.velocity);
+        return;
+      case 'momentumBegin':
+        watch.momentumBegin(event.offset);
+        return;
+      case 'momentumEnd':
+        watch.momentumEnd(event.offset);
+        return;
+      case 'content':
+        watch.content(event.height);
+        return;
+      case 'viewport':
+        watch.viewport(event.height);
+        return;
+      case 'rowHeight':
+        watch.rowHeight(event.key, event.height);
+        return;
+      case 'visible':
+        watch.visible(event.keys);
+        return;
+      case 'anchorHeld':
+        watch.anchorHeld(event.anchor, event.by);
+        return;
+      case 'swipe':
+        onNativeSwipe(event);
+        return;
+      // The stage 1 rows have nothing to tap, and the older pages come in stage 4. `ChatList` answers `resync`.
+      case 'toggle':
+      case 'openThread':
+      case 'link':
+      case 'showAll':
+      case 'topReached':
+      case 'resync':
+        return;
+    }
+  };
+
   const offsetX = swipe?.offset;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offsetX === undefined ? 0 : offsetX.get() }] }));
   const loading = chat.loading;
+
+  const statusRow = statusSince === null || start !== null ? null : (
+    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents} onSubAgents={() => setListing(true)} palette={palette} />
+  );
+  const pill = !atBottom && cards ? (
+    <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
+  ) : unseen > 0 ? (
+    <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
+  ) : null;
 
   return (
     <Animated.View
@@ -337,63 +434,82 @@ export function ChatView({
       // The list's own layout event also reports its empty view's height, so the viewport is this view's.
       onLayout={({ nativeEvent }) => {
         viewport.current = nativeEvent.layout.height;
+        if (engine === 'native') return;
         watch.viewport(nativeEvent.layout.height);
         keepPlace();
       }}
-      {...(shown ? panHandlers : {})}>
-      <RowMeasure.Provider value={watch.rowHeight}><FlatList
-        ref={list}
-        style={placeKept ? null : styles.unseen}
-        // The column is padding inside a content as wide as the list: a drag that lands outside the content does
-        // not scroll it, so a narrower content would leave the sides of a wide screen still.
-        contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) }]}
-        inverted
-        data={data}
-        keyExtractor={(row) => row.key}
-        CellRendererComponent={MeasuredCell}
-        renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
-        ListHeaderComponentStyle={styles.header}
-        ListHeaderComponent={
-          <>
-            {approvals === null ? null : conversation.approvals.map((approval) => (
-              <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
-            ))}
-            {statusSince === null || start !== null ? null : <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents} onSubAgents={() => setListing(true)} palette={palette} />}
-          </>
-        }
-        ListEmptyComponent={start !== null
-          ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
-          : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
-        initialNumToRender={SCREENFUL}
-        onEndReached={onTop}
-        onEndReachedThreshold={1}
-        onScroll={onScroll}
-        onScrollBeginDrag={({ nativeEvent }) => watch.dragBegin(nativeEvent.contentOffset.y)}
-        onScrollEndDrag={({ nativeEvent }) => watch.dragEnd(nativeEvent.contentOffset.y, nativeEvent.velocity?.y ?? 0)}
-        onMomentumScrollBegin={({ nativeEvent }) => watch.momentumBegin(nativeEvent.contentOffset.y)}
-        onMomentumScrollEnd={({ nativeEvent }) => watch.momentumEnd(nativeEvent.contentOffset.y)}
-        onContentSizeChange={(_, height) => {
-          content.current = height;
-          watch.content(height);
-          keepPlace();
-        }}
-        onViewableItemsChanged={onViewable}
-        scrollEventThrottle={32}
-        // Scrolled up, a new row must not move what the user reads. While the budget still mounts rows after the saved
-        // place, keep-still would move the place by the rows that mount: it waits for them.
-        maintainVisibleContentPosition={atBottom || !placeKept || !full ? undefined : { minIndexForVisible: 0 }}
-        keyboardDismissMode="none"
-        // While an input has the focus, a list takes a button's first tap only to close the keyboard. A card's
-        // buttons and its answer sheet (a Modal, still inside the list for touches) must act on the first tap.
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        removeClippedSubviews={false}
-      /></RowMeasure.Provider>
-      {!atBottom && approvals !== null && conversation.approvals.length > 0 ? (
-        <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
-      ) : unseen > 0 ? (
-        <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
-      ) : null}
+      {...(shown && engine === 'react-native' ? panHandlers : {})}>
+      {engine === 'native' ? (
+        <>
+          {/* Stage 1 has no Bottom Slot: the Status row sits under the list, and stage 4 moves it in (ADR 0072). */}
+          <View style={styles.nativeList}>
+            <ChatList
+              ref={native}
+              rows={listed}
+              open={opened}
+              place={nativePlaces.get(scrollKey) ?? null}
+              swipes={shown && swipe !== null && swipe.swipes}
+              palette={palette}
+              onEvent={onNativeEvent}
+              style={styles.fill}
+            />
+            {pill}
+          </View>
+          {statusRow}
+        </>
+      ) : (
+        <>
+          <RowMeasure.Provider value={watch.rowHeight}><FlatList
+            ref={list}
+            style={placeKept ? null : styles.unseen}
+            // The column is padding inside a content as wide as the list: a drag that lands outside the content does
+            // not scroll it, so a narrower content would leave the sides of a wide screen still.
+            contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) }]}
+            inverted
+            data={data}
+            keyExtractor={(row) => row.key}
+            CellRendererComponent={MeasuredCell}
+            renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
+            ListHeaderComponentStyle={styles.header}
+            ListHeaderComponent={
+              <>
+                {approvals === null ? null : conversation.approvals.map((approval) => (
+                  <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
+                ))}
+                {statusRow}
+              </>
+            }
+            ListEmptyComponent={start !== null
+              ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
+              : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
+            initialNumToRender={SCREENFUL}
+            onEndReached={onTop}
+            onEndReachedThreshold={1}
+            onScroll={onScroll}
+            onScrollBeginDrag={({ nativeEvent }) => watch.dragBegin(nativeEvent.contentOffset.y)}
+            onScrollEndDrag={({ nativeEvent }) => watch.dragEnd(nativeEvent.contentOffset.y, nativeEvent.velocity?.y ?? 0)}
+            onMomentumScrollBegin={({ nativeEvent }) => watch.momentumBegin(nativeEvent.contentOffset.y)}
+            onMomentumScrollEnd={({ nativeEvent }) => watch.momentumEnd(nativeEvent.contentOffset.y)}
+            onContentSizeChange={(_, height) => {
+              content.current = height;
+              watch.content(height);
+              keepPlace();
+            }}
+            onViewableItemsChanged={onViewable}
+            scrollEventThrottle={32}
+            // Scrolled up, a new row must not move what the user reads. While the budget still mounts rows after the saved
+            // place, keep-still would move the place by the rows that mount: it waits for them.
+            maintainVisibleContentPosition={atBottom || !placeKept || !full ? undefined : { minIndexForVisible: 0 }}
+            keyboardDismissMode="none"
+            // While an input has the focus, a list takes a button's first tap only to close the keyboard. A card's
+            // buttons and its answer sheet (a Modal, still inside the list for touches) must act on the first tap.
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            removeClippedSubviews={false}
+          /></RowMeasure.Provider>
+          {pill}
+        </>
+      )}
       <WholeEntrySheet whole={whole} palette={palette} />
       <SubAgentsSheet
         listed={subAgentRows}
@@ -494,6 +610,7 @@ function rowsAfter(rows: readonly ChatRow[], key: string | null): number {
 const styles = StyleSheet.create({
   /** The height of the progress line at the top: a spinner and 12 points above and below it. */
   fill: StyleSheet.absoluteFill,
+  nativeList: { flex: 1 },
   unseen: { opacity: 0 },
   content: { paddingVertical: 8, flexGrow: 1 },
   // The list is inverted, so its header is at the bottom of the screen. It takes the space that rows which do not

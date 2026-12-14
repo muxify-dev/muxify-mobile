@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-row-budget.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-row-budget.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/chat/chat-list-engine.ts` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -44,6 +44,16 @@
 # (src/tmux/attach.test.ts), Show all and a sub-agent's row
 # (src/components/chat-view.test.tsx). e2e/unread-on-visit.sh takes a visit to
 # the Mac, and e2e/sub-agents.sh opens a sub-agent's chat from a real Host.
+#
+# Topic Probe has one Pane with 40 plain rows (seed_probe), for the native list of ADR 0072:
+#
+#   9  with the keyboard up and the list lifted off the bottom with a pan, an
+#      Agent turn of four lines 0.4 s apart (a text, a tool use, a result of 40
+#      lines, a Markdown answer) does not move the row in view, and the Scroll
+#      log has no jump with "cause: no cause seen". The native list draws only
+#      plain rows in stage 1, so on it the turn is four plain texts.
+#      MUXIFY_E2E_CHAT_ENGINE=react-native runs the suite with the native
+#      chat list off, and the full turn.
 #
 # Topic Long has one Pane with a Transcript of 1,000 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
@@ -196,13 +206,17 @@ drag() {
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
 
-# The app's Settings for this run: the Chat View and Scroll logging on (both are off by default), and the Board tab.
-python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
+# The app's Settings for this run: the Chat View, the native chat list and Scroll logging on (all are off by default),
+# and the Board tab. MUXIFY_E2E_CHAT_ENGINE=react-native leaves the native chat list off.
+CHAT_ENGINE=${MUXIFY_E2E_CHAT_ENGINE:-native}
+case "$CHAT_ENGINE" in native|react-native) ;; *) echo "MUXIFY_E2E_CHAT_ENGINE is native or react-native"; exit 2 ;; esac
+python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" "$CHAT_ENGINE" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
 settings["openInChatView"] = True
+settings["nativeChatList"] = sys.argv[2] == "native"
 settings["scrollLogging"] = True
 json.dump(settings, open(path, "w"))
 PY
@@ -639,6 +653,73 @@ after=$(layout)
 agent-device orientation portrait "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 [ "$before" != "$after" ] || fail "a drag at x=30 did not scroll the Chat View; its scroll area is $sw points wide at x=$sx"
 echo "ok: a drag 30 points from the left edge scrolled the Chat View, whose scroll area is $sw points wide"
+
+# The first PROBE-ROW on the last snapshot that is whole inside the band from y=$1 to y=$2, as `name y`; with
+# a name as $3, that row's y.
+probe_row() {
+  python3 - "$SNAPSHOT" "$1" "$2" "${3:-}" <<'PY'
+import json, re, sys
+top, bottom, name = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    text = next((n[k] for k in ("label", "value", "text") if re.fullmatch(r"PROBE-ROW-\d+ a row to read", str(n.get(k) or ""))), None)
+    if text is None or not r:
+        continue
+    if name:
+        if text == name:
+            print(int(r["y"])); break
+    elif r["y"] >= top and r["y"] + r["height"] <= bottom:
+        print(text.replace(" ", "_"), int(r["y"])); break
+PY
+}
+
+# escape date: 2026-12-14
+# escape bug: scrolled up with the keyboard up, an Agent turn moves the rows the user reads
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+echo "== 9  scrolled up with the keyboard up, an Agent turn does not move the row the user reads ($CHAT_ENGINE engine)"
+seed_probe 40 || fail "could not seed Probe"
+open_ship Probe
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for Probe"
+until_true 'shows "PROBE-ROW-40 a row to read"' 10 || fail "the 40 rows of Probe did not come"
+until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
+if [ "$CHAT_ENGINE" = native ]; then
+  exists 'id="chat-list-native"' || fail "Probe has only plain rows, but the native list does not draw them"
+  PROBE_TURN=plain; PROBE_NEW="4 new"
+else
+  exists 'id="chat-list-native"' && fail "the native chat list is off, but the native list draws Probe"
+  PROBE_TURN=full; PROBE_NEW="3 new"
+fi
+agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up over Probe"
+# The band of the list above the docked Composer: from under the Header to the Composer's top.
+read -r band_top band_bottom <<<"$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+field = next(n["rect"] for n in nodes if n.get("identifier") == "composer-input")
+print(140, int(field["y"]) - 60)
+PY
+)"
+[ -n "${band_bottom:-}" ] || fail "no docked Composer over Probe"
+STEP_START_MS=$(now_ms)
+drag 200 "$((band_top + 10))" 0 "$((band_bottom - band_top - 20))" 500
+until_true 'scroll_lines | grep -q "left the bottom"' 5 || { scroll_lines | tail -20; fail "the pan did not lift the list off the bottom"; }
+snap
+read -r probe_name probe_y <<<"$(probe_row "$band_top" "$band_bottom")"
+[ -n "${probe_y:-}" ] || { layout | grep PROBE | head; fail "no whole PROBE-ROW in the band $band_top to $band_bottom after the pan"; }
+probe_name=${probe_name//_/ }
+probe_turns "$PROBE_TURN"
+until_true "shows \"$PROBE_NEW\"" 10 || { texts | grep -i new; fail "the pill does not say $PROBE_NEW after the Agent turn"; }
+wait_until 10 "Probe to stop moving after the turn" settled || fail "Probe did not stop moving after the turn"
+after_y=$(probe_row 0 0 "$probe_name")
+[ -n "$after_y" ] || fail "\"$probe_name\" left the screen in the Agent turn: it was at y=$probe_y"
+[ "$(( after_y > probe_y ? after_y - probe_y : probe_y - after_y ))" -le 2 ] \
+  || fail "\"$probe_name\" moved from y=$probe_y to y=$after_y in the Agent turn"
+if scroll_lines | grep -E "^chat .* jump .*no cause seen"; then
+  fail "the list jumped with no cause in the Agent turn"
+fi
+echo "ok: \"$probe_name\" stayed at y=$probe_y through the Agent turn, and the Scroll log has no jump with no cause"
 
 long_steps
 

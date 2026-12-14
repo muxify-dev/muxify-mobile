@@ -38,7 +38,7 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
 - `src/chat/chat-list-contract.ts`: the contract in TypeScript.
 - `src/chat/chat-list-encoder.ts`: `rowContent` makes a row's content. `encodeRows` makes the next batch from the rows and the `SentRows` that JS keeps for each native list.
 - `src/chat/markdown-blocks.ts`: `marked` to the block model.
-- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 0 has no podspec and no `expo-module.config.json`, so the app does not link it yet. Stage 1 adds them with the view.
+- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 1 adds the view: `ChatListView` (the `UICollectionView`), `ChatListLayout`, `ChatRowCell`, and `ChatListPlace.swift`, the place rules with no UIKit, which `pnpm test:chat-list` tests. `src/components/chat-list.tsx` is its JS side, and `src/chat/chat-list-engine.ts` chooses the engine.
 - `modules/chat-list/tests/fixtures/`: the wire that both sides test. Jest writes it from the encoder (`CHAT_LIST_FIXTURES=write`), and `pnpm test:chat-list` decodes it in Swift on the Mac, with no simulator.
 
 ### Stages

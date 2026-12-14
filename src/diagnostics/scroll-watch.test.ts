@@ -243,3 +243,66 @@ describe('the scroll watch', () => {
     expect(lines()).toEqual(['chat k keyboard shown 336', 'chat k keyboard hidden', 'chat k viewport 640 (was 0)']);
   });
 });
+
+describe('the scroll watch of the native engine', () => {
+  function native() {
+    const clock = createTestClock(1000);
+    const book = createLog({ clock });
+    const sink = createScrollLog(book);
+    sink.set(true);
+    const watch = createScrollWatch('chat k', sink, clock, 'native');
+    const lines = () => book.entries().filter((entry) => entry.tag === 'scroll' && entry.text !== 'scroll logging on').map((entry) => entry.text);
+    return { clock, watch, lines };
+  }
+
+  it('names a held Anchor Row as the cause of the step it made', () => {
+    const { watch, lines } = native();
+    watch.mounted(0);
+    watch.bottom(false, 0);
+    watch.scrolled({ offset: 1200, content: 4000, viewport: 640 });
+
+    watch.anchorHeld('entry 7', 344);
+    watch.scrolled({ offset: 1544, content: 4344, viewport: 640 });
+
+    expect(lines().slice(-2)).toEqual([
+      'chat k anchorHeld entry 7 +344',
+      'chat k jump 1200 → 1544 (+344) · content 4344 (+344) · viewport 640 · no drag · cause: anchorHeld entry 7 (+344)',
+    ]);
+  });
+
+  it('names the bottom as the cause when the list follows a new row or a shorter frame', () => {
+    const { watch, lines } = native();
+    watch.mounted(0);
+    watch.scrolled({ offset: 3360, content: 4000, viewport: 640 });
+
+    watch.scrolled({ offset: 3660, content: 4000, viewport: 340 });
+
+    expect(lines().at(-1)).toBe(
+      'chat k jump 3360 → 3660 (+300) · content 4000 (+0) · viewport 340 · no drag · cause: at the bottom (content +0, viewport -300)',
+    );
+  });
+
+  it('says a step that nothing explains, also when the content grew by as much', () => {
+    const { watch, lines } = native();
+    watch.mounted(0);
+    watch.bottom(false, 0);
+    watch.scrolled({ offset: 1200, content: 4000, viewport: 640 });
+
+    watch.scrolled({ offset: 1544, content: 4344, viewport: 640 });
+
+    expect(lines().at(-1)).toBe('chat k jump 1200 → 1544 (+344) · content 4344 (+344) · viewport 640 · no drag · cause: no cause seen');
+  });
+
+  it('says the bottom in the native words', () => {
+    const { watch, lines } = native();
+    watch.mounted(0);
+    watch.scrolled({ offset: 700, content: 4000, viewport: 640 });
+
+    watch.bottom(false, 0);
+    watch.rows(['b', 'a']);
+    watch.rows(['c', 'b', 'a']);
+
+    expect(lines()).toContain('chat k left the bottom at 700');
+    expect(lines().at(-1)).toBe('chat k rows 2 → 3 · added 1 (newer 0, inside 1, older 0): c · anchorHeld: the Anchor Row stays still');
+  });
+});

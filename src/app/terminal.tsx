@@ -1592,6 +1592,7 @@ export default function TerminalScreen() {
                 onOpenThread={openThread}
                 onLink={openChatLink}
                 approvals={approvals}
+                nativeChosen={settings.nativeChatList}
               />
             </TrackpadSwipe>
           ) : null}
