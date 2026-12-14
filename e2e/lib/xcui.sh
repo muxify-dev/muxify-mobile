@@ -20,12 +20,14 @@ xcui_build() {
   agent="$(npm root -g)/agent-device"
   version=$(node -p "require('$agent/package.json').version")
   runner="${TMPDIR:-/tmp}/muxify-xcui-runner-$version"
-  if [ ! -d "$runner/apple" ]; then
+  project="$runner/apple/runner/AgentDeviceRunner"
+  # A copy that lost its project file, as to a clean of the temp folder, is made again.
+  if [ ! -f "$project/AgentDeviceRunner.xcodeproj/project.pbxproj" ]; then
+    rm -rf "$runner/apple"
     mkdir -p "$runner"
     cp -R "$agent/dist/apple" "$runner/apple"
     cp -R "$agent/apple/snapshot-bridge" "$runner/apple/snapshot-bridge"
   fi
-  project="$runner/apple/runner/AgentDeviceRunner"
   cp "$1" "$project/AgentDeviceRunnerUITests/"
   XCUI_LOGS=$3
   mkdir -p "$XCUI_LOGS"
