@@ -1,5 +1,5 @@
 import { requireNativeView } from 'expo';
-import { useImperativeHandle, useRef, useState, type ComponentType, type Ref } from 'react';
+import { useImperativeHandle, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react';
 import type { NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
 
 import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
@@ -9,6 +9,7 @@ import type { TerminalPalette } from '@/constants/app-theme';
 
 interface NativeProps {
   style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
   /** The `RowBatch` JSON of the newest change. Native applies it once, when it changes. */
   batch: string;
   place: SavedPlace | null;
@@ -32,9 +33,10 @@ export interface ChatListHandle {
 
 /**
  * The native engine's list (ADR 0072): `modules/chat-list`. It takes the rows as JS makes them, and sends
- * each change as a `RowBatch` with the content only of the rows that native does not have (D4).
+ * each change as a `RowBatch` with the content only of the rows that native does not have (D4). Its children
+ * are the Bottom Slot (D3): one View at the top of the list, which native moves after the last row.
  */
-export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, style }: {
+export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, style, children }: {
   ref?: Ref<ChatListHandle>;
   /** The rows to draw, oldest first, with the open Tool groups' members in place. */
   rows: readonly ChatRow[];
@@ -45,6 +47,7 @@ export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, sty
   palette: TerminalPalette;
   onEvent: (event: ChatListEvent) => void;
   style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
 }) {
   // What native holds, and the JSON of the last batch. A change of the rows makes a batch from it in the render,
   // and moves it on at once, as React allows for state from the last render: native gets each batch once.
@@ -73,7 +76,8 @@ export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, sty
           return;
         }
         onEvent(nativeEvent);
-      }}
-    />
+      }}>
+      {children}
+    </NativeChatList>
   );
 }

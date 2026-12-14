@@ -67,8 +67,8 @@ export interface Settings {
    */
   openInChatView: boolean;
   /**
-   * Whether the Chat View draws its rows with the native list (ADR 0072) where it can, in place of the
-   * React Native list. Off by default until the native engine draws every row (stage 4).
+   * Whether the Chat View draws with the native list (ADR 0072) in place of the React Native list. Off by
+   * default while both engines ship (D2).
    */
   nativeChatList: boolean;
   /**

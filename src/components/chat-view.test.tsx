@@ -100,6 +100,11 @@ const scrollEvent = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y },
 const press = (label: string) => act(async () => {
   renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
 });
+/** The native list (ADR 0072), and an event that it sends. */
+const nativeList = () => renderer.root.find((node) => typeof node.props.onChatListEvent === 'function' && typeof node.type !== 'string');
+const fromNative = (event: unknown) => act(async () => { nativeList().props.onChatListEvent({ nativeEvent: event }); });
+/** Whether the node with the test id is in the native list's Bottom Slot. */
+const inSlot = (id: string) => nativeList().findAll((node) => node.props.testID === id).length > 0;
 const frames = async (count: number) => { for (let i = 0; i < count; i++) await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); }); };
 
 beforeEach(() => {
@@ -161,6 +166,25 @@ describe('the Chat View', () => {
     expect(byTestID('notice-wait').length).toBeGreaterThan(0);
     expect(texts()).toContain('Loading the conversation');
     expect(texts()).not.toContain('Nothing said yet');
+  });
+
+  describe('on the native list', () => {
+    it('draws the Status row in its Bottom Slot, after the rows', async () => {
+      await mount(conversation([entry(0), entry(1)]), true, systemClock.now(), { nativeChosen: true });
+      expect(inSlot('chat-status')).toBe(true);
+      expect(texts()).not.toContain('Nothing said yet');
+    });
+
+    it('says "Starting <Agent>…" in its Bottom Slot while the Agent starts', async () => {
+      await mount(null, true, null, { start: { agent: 'claude', since: null }, nativeChosen: true });
+      expect(inSlot('chat-starting')).toBe(true);
+      expect(texts()).toContain('Starting Claude Code…');
+    });
+
+    it('says "Nothing said yet" in its Bottom Slot for a chat with no row', async () => {
+      await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null, { nativeChosen: true });
+      expect(nativeList().findAll((node) => node.props.children === 'Nothing said yet')).not.toHaveLength(0);
+    });
   });
 
   describe("while the Agent starts", () => {
@@ -371,22 +395,22 @@ describe('the Chat View reads from the Host', () => {
   const screen: { reset: React.Dispatch<React.SetStateAction<ConversationState>> } = { reset: () => {} };
   const reset: typeof screen.reset = (next) => screen.reset(next);
   let opened: unknown[];
-  function Screen({ start, fake }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer> }) {
+  function Screen({ start, fake, native = false }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer>; native?: boolean }) {
     const [state, setState] = useState(start);
     useEffect(() => { screen.reset = setState; }, [setState]);
     return (
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
-        swipe={null} width={400} shown read={entryReader(fake.server)}
+        swipe={null} width={400} shown read={entryReader(fake.server)} nativeChosen={native}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
         onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
       />
     );
   }
-  const mountScreen = async (start: ConversationState) => {
+  const mountScreen = async (start: ConversationState, native = false) => {
     const fake = fakeHostServer();
     opened = [];
-    await act(async () => { renderer = create(<Screen start={start} fake={fake} />); });
+    await act(async () => { renderer = create(<Screen start={start} fake={fake} native={native} />); });
     await frames(12);
     return fake;
   };
@@ -413,6 +437,15 @@ describe('the Chat View reads from the Host', () => {
     await frames(12);
     expect(texts()).toContain('entry 789');
     expect(texts()).toContain('Worked 32 s · 18:27');
+  });
+
+  it('reads the page before the first Entry when the native list nears its top, and sends its rows to native', async () => {
+    const fake = await mountScreen(newest(790), true);
+    fake.on.conversation_entries = () => wire(590, 789);
+    await fromNative({ type: 'topReached' });
+    expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
+    await afterHalfSecond();
+    expect(JSON.parse(nativeList().props.batch).order[0].key).toBe('entry 590');
   });
 
   it('counts the rows that came at the bottom as new, and no row of an older page', async () => {

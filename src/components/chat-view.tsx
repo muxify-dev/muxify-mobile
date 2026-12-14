@@ -10,7 +10,6 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
 import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
-import { chatEngine } from '@/chat/chat-list-engine';
 import { activeSubagentCount, chatRows, flattenGroups, groupToolRows, listedSubagents, type ChatRow } from '@/chat/chat-rows';
 import type { ConversationEntries, Entry, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
@@ -100,7 +99,7 @@ export interface ChatViewProps {
   running?: boolean;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
-  /** The Settings switch of the native chat list: the view uses it where it can draw the chat (`chatEngine`). */
+  /** The Settings switch of the native chat list (ADR 0072): the native list draws the chat in place of the React Native one. */
   nativeChosen?: boolean;
 }
 
@@ -175,7 +174,9 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, p
  *
  * The open Approvals show as cards at the bottom, under the rows and above
  * the Status row, so at the bottom the user sees a card as it comes. Scrolled
- * up, the pill says "Approval waiting ↓" instead of the count of new rows.
+ * up, the pill says "Approval waiting ↓" instead of the count of new rows. On
+ * the native list they are its Bottom Slot (D3 of ADR 0072), with Starting
+ * and "Nothing said yet", so a card that comes does not move the rows.
  */
 export function ChatView({
   scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, onLink, running = true,
@@ -203,7 +204,7 @@ export function ChatView({
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
   const cards = approvals !== null && conversation.approvals.length > 0;
-  const engine = chatEngine(nativeChosen, { cards, starting: start !== null, empty: listed.length === 0 });
+  const engine = nativeChosen ? 'native' : 'react-native';
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => listed.slice().reverse(), [listed]);
   // The budget counts from the newest row, so a row that comes or opens at the bottom would take the oldest
@@ -417,8 +418,11 @@ export function ChatView({
       case 'link':
         onLink(event.url);
         return;
-      // The older pages come in stage 4. `ChatList` answers `resync`.
+      // An older page comes above the Anchor Row, and native holds it still (rule 3).
       case 'topReached':
+        older.more();
+        return;
+      // `ChatList` answers it.
       case 'resync':
         return;
     }
@@ -431,6 +435,21 @@ export function ChatView({
   const statusRow = statusSince === null || start !== null ? null : (
     <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents} onSubAgents={() => setListing(true)} palette={palette} />
   );
+  // What the bottom of the list holds after the rows: the open Approvals and the Status row. With no row, what the
+  // view says in their place comes before them.
+  const bottom = (
+    <>
+      {approvals === null ? null : conversation.approvals.map((approval) => (
+        <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
+      ))}
+      {statusRow}
+    </>
+  );
+  const empty = start !== null
+    ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
+    : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>;
+  // The rows run in a centred column on a screen wider than it.
+  const column = { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) };
   const pill = !atBottom && cards ? (
     <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
   ) : unseen > 0 ? (
@@ -454,7 +473,6 @@ export function ChatView({
       {...(shown && engine === 'react-native' ? panHandlers : {})}>
       {engine === 'native' ? (
         <>
-          {/* Stage 1 has no Bottom Slot: the Status row sits under the list, and stage 4 moves it in (ADR 0072). */}
           <View style={styles.nativeList}>
             <ChatList
               ref={native}
@@ -464,11 +482,16 @@ export function ChatView({
               swipes={shown && swipe !== null && swipe.swipes}
               palette={palette}
               onEvent={onNativeEvent}
-              style={styles.fill}
-            />
+              style={styles.fill}>
+              {/* The Bottom Slot: native places it after the last row. With no row it fills the view, with what
+                  the view says at the top and the Status row at the bottom, as on the React Native list. */}
+              <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? styles.slotFills : null]}>
+                {listed.length === 0 ? <>{empty}<View style={styles.grow} /></> : null}
+                {bottom}
+              </View>
+            </ChatList>
             {pill}
           </View>
-          {statusRow}
         </>
       ) : (
         <>
@@ -477,24 +500,15 @@ export function ChatView({
             style={placeKept ? null : styles.unseen}
             // The column is padding inside a content as wide as the list: a drag that lands outside the content does
             // not scroll it, so a narrower content would leave the sides of a wide screen still.
-            contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) }]}
+            contentContainerStyle={[styles.content, column]}
             inverted
             data={data}
             keyExtractor={(row) => row.key}
             CellRendererComponent={MeasuredCell}
             renderItem={({ item }) => <ChatRowView row={item} open={opened.has(item.key)} actions={actions} palette={palette} />}
             ListHeaderComponentStyle={styles.header}
-            ListHeaderComponent={
-              <>
-                {approvals === null ? null : conversation.approvals.map((approval) => (
-                  <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
-                ))}
-                {statusRow}
-              </>
-            }
-            ListEmptyComponent={start !== null
-              ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
-              : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>}
+            ListHeaderComponent={bottom}
+            ListEmptyComponent={empty}
             initialNumToRender={SCREENFUL}
             onEndReached={onTop}
             onEndReachedThreshold={1}
@@ -624,6 +638,10 @@ const styles = StyleSheet.create({
   /** The height of the progress line at the top: a spinner and 12 points above and below it. */
   fill: StyleSheet.absoluteFill,
   nativeList: { flex: 1 },
+  // Yoga gives the slot its height; native places it. It holds the space under the last row (`ChatListLayout`).
+  slot: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: 8 },
+  slotFills: { minHeight: '100%', paddingTop: 8 },
+  grow: { flexGrow: 1 },
   unseen: { opacity: 0 },
   content: { paddingVertical: 8, flexGrow: 1 },
   // The list is inverted, so its header is at the bottom of the screen. It takes the space that rows which do not

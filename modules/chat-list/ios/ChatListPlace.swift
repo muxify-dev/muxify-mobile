@@ -20,6 +20,10 @@ struct ListShape: Equatable {
   var viewport: Double
 
   static let empty = ListShape(rows: [], content: 0, viewport: 0)
+  /// The key of the Bottom Slot (D3), which the shape has as its last span while the slot has a height. No row key
+  /// starts with a control character. As a span, the slot can be the Anchor Row: a card that the user reads holds
+  /// still when a row above it changes.
+  static let slotKey = "\u{1}slot"
 
   var maxOffset: Double { max(0, content - viewport) }
 
@@ -79,6 +83,18 @@ enum PlaceRule {
       return PlaceMove(offset: after.clamped(top + (offset - row.top)), held: .anchor(row.key))
     }
     return PlaceMove(offset: after.clamped(offset), held: .none)
+  }
+
+  /// The list asks for the older page (rule 3) while the top of the view is within one view of the top of the
+  /// content, as `onEndReachedThreshold` 1 of the React Native list did.
+  static func nearTop(_ offset: Double, in shape: ListShape) -> Bool {
+    offset < shape.viewport
+  }
+
+  /// The top of the Bottom Slot: after the last row, or lower, so that the slot ends at the bottom of a view that
+  /// the rows do not fill. Then the Status row is at the bottom of the screen, as on the React Native list.
+  static func slotTop(after rowsEnd: Double, height: Double, viewport: Double) -> Double {
+    height > 0 ? max(rowsEnd, viewport - height) : rowsEnd
   }
 
   /// Rule 4: the offset of a saved place, before the first frame. With no place, or when its row is gone,
