@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/sub-agents-sheet.tsx` `src/app/chat-thread.tsx` `src/navigation/chat-thread-route.ts` `src/components/chat-view.tsx` `modules/chat-list/*` `src/components/chat-list.tsx` `e2e/lib/chat-engine.sh`
+# e2e proves: `src/components/sub-agents-sheet.tsx` `src/app/chat-thread.tsx` `src/navigation/chat-thread-route.ts` `src/components/chat-view.tsx` `modules/chat-list/*` `src/components/chat-list.tsx`
 #
 # The Status row's count of sub-agents that work, and the sheet that lists them,
 # against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
@@ -23,7 +23,6 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/wait.sh"
-. "$HERE/lib/chat-engine.sh"
 
 APP=dev.muxify.app
 DEVICE_ARGS=()
@@ -112,15 +111,13 @@ PY
   tmux set -p -t "$pane" @muxify_agent_transcript "$folder/$CONVERSATION_ID.jsonl"
 }
 
-# The app's Settings for this run: the Chat View on (it is off by default) and the Board tab, where Topics are. The
-# Status row is in the native list's Bottom Slot, or in the React Native list with MUXIFY_E2E_CHAT_ENGINE=react-native.
+# The app's Settings for this run: the Chat View on (it is off by default) and the Board tab, where Topics are.
 python3 - "$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}" "$APP" data)/Documents/muxify-settings.json" <<'PY2'
 import json, os, sys
 path = sys.argv[1]
 settings = json.load(open(path)) if os.path.exists(path) else {}
 settings.pop("hostScreenTabs", None)
 settings["openInChatView"] = True
-settings["nativeChatList"] = os.environ["CHAT_ENGINE"] == "native"
 json.dump(settings, open(path, "w"))
 PY2
 

@@ -40,7 +40,6 @@ describe('parseSettings', () => {
         reconnectOnStart: true,
         hidePanesPicker: true,
         openInChatView: true,
-        nativeChatList: true,
         scrollLogging: true,
       }),
     ).toEqual({
@@ -54,7 +53,6 @@ describe('parseSettings', () => {
       reconnectOnStart: true,
       hidePanesPicker: true,
       openInChatView: true,
-      nativeChatList: true,
       scrollLogging: true,
     });
   });
@@ -140,7 +138,6 @@ describe('parseSettings', () => {
         reconnectOnStart: 'yes',
         hidePanesPicker: 'yes',
         openInChatView: 'yes',
-        nativeChatList: 'yes',
         scrollLogging: 'yes',
       }),
     ).toEqual({
@@ -153,7 +150,6 @@ describe('parseSettings', () => {
       reconnectOnStart: false,
       hidePanesPicker: false,
       openInChatView: false,
-      nativeChatList: false,
       scrollLogging: false,
     });
   });

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:approvals
-# e2e proves: `src/components/approval-bar.tsx` `src/components/approval-card.tsx` `src/components/answer-text-sheet.tsx` `src/chat/answer.ts` `src/chat/question-picks.ts` `e2e/lib/approval-payload.py` `e2e/lib/codex-approvals.sh` `e2e/chat-approvals/*` `modules/chat-list/*` `src/components/chat-list.tsx` `e2e/lib/chat-engine.sh`
+# e2e proves: `src/components/approval-bar.tsx` `src/components/approval-card.tsx` `src/components/answer-text-sheet.tsx` `src/chat/answer.ts` `src/chat/question-picks.ts` `e2e/lib/approval-payload.py` `e2e/lib/codex-approvals.sh` `e2e/chat-approvals/*` `modules/chat-list/*` `src/components/chat-list.tsx`
 #
 # Claude Code Approvals as cards in the phone's Chat View, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI
@@ -18,8 +18,7 @@
 # does, in the background, with TMUX_PANE of Pane A and a `PermissionRequest`
 # payload of Pane A's conversation on stdin (e2e/lib/approval-payload.py), and
 # reads the decision it prints. Topic Ship is the one of e2e/chat-view.sh.
-# The cards are in the native list's Bottom Slot (ADR 0072), or in the React
-# Native list with MUXIFY_E2E_CHAT_ENGINE=react-native (e2e/lib/chat-engine.sh).
+# The cards are in the Bottom Slot of the Chat View's native list (ADR 0072).
 #
 #   1  Tool: the card shows within 2 s with its options; "Allow once" makes
 #      the hook print the allow decision and exit 0, and the card goes within 2 s
@@ -67,7 +66,6 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
-. "$HERE/lib/chat-engine.sh"
 . "$HERE/wait.sh"
 . "$HERE/lib/xcui.sh"
 
@@ -249,7 +247,6 @@ trace_stop() {
 }
 
 # The app's Settings for this run: the Chat View on (it is off by default), the Board tab, and the Title Sheet's Topics list for the baseline.
-# The cards are in the native list's Bottom Slot, or in the React Native list with MUXIFY_E2E_CHAT_ENGINE=react-native.
 python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, os, sys
 path = sys.argv[1]
@@ -258,7 +255,6 @@ records = json.load(open(path.replace("muxify-settings.json", "muxify-records.js
 settings.pop("hostScreenTabs", None)
 settings["chooserListPreferences"] = {host["id"]: ["sessions", "windows", "topics"] for host in records["hosts"]}
 settings["openInChatView"] = True
-settings["nativeChatList"] = os.environ["CHAT_ENGINE"] == "native"
 json.dump(settings, open(path, "w"))
 PY
 

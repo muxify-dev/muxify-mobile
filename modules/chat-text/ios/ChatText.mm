@@ -5,6 +5,8 @@
 using facebook::react::SharedTouchEventEmitter;
 using facebook::react::TouchEventEmitter;
 
+// Gives the read-only TextInput of `SelectableText` link taps and a tap that clears its selection (ADR 0052).
+// The Approval cards are its only callers: the Chat View rows are text views of `modules/chat-list` (ADR 0073).
 static NSString *const ChatTextNativeID = @"muxify-chat-text";
 
 @interface ChatTextSelectionTap : NSObject <UIGestureRecognizerDelegate>

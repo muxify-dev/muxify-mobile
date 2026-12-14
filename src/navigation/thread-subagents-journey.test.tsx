@@ -1,7 +1,7 @@
 import { mountApp } from '@/test-support/whole-app';
 
 import { router } from 'expo-router';
-import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { act, waitFor } from 'expo-router/testing-library';
 
 import { threadRoute } from './chat-thread-route';
 
@@ -44,10 +44,11 @@ it("draws a sub-agent's row from its Pane's list, and opens a nested one with th
       ],
     });
   });
-  const row = 'Agent · general-purpose, Read the tests, Used 2 tools, now using Bash · make test';
-  await app.waitFor(row);
+  await waitFor(() => expect(app.chatRows()).toContainEqual(expect.objectContaining({
+    kind: 'thread', name: 'Agent · general-purpose', title: 'Read the tests', live: 'Used 2 tools, now using Bash · make test',
+  })));
 
-  // The row is a Pressable, which the harness's press does not reach: the press goes to the composite.
-  await act(async () => fireEvent.press(screen.getByLabelText(row)));
+  const row = app.chatRows().find((each) => each.kind === 'thread')!;
+  await app.chatEvent({ type: 'openThread', key: row.key });
   expect(threadFeed('n')?.payload.thread).toMatchObject({ id: 'n', parent: 'conv-1' });
 });

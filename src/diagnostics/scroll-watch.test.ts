@@ -52,20 +52,6 @@ describe('the scroll watch', () => {
     expect(lines().some((line) => line.includes('jump'))).toBe(false);
   });
 
-  it('says a step under the finger bigger than the visible list as a jump, with keep-still', () => {
-    const { watch, lines } = setup();
-    watch.mounted(0);
-    watch.dragBegin(0);
-    watch.scrolled({ offset: 49, content: 9129, viewport: 381 });
-    watch.bottom(false, 84);
-
-    watch.scrolled({ offset: 1843, content: 9425, viewport: 381 });
-
-    expect(lines().at(-1)).toBe(
-      'chat k jump 49 → 1843 (+1794) · content 9425 (+296) · viewport 381 · under the finger · keep-still on · cause: no cause seen',
-    );
-  });
-
   it('keeps a fling after the finger left from being a jump', () => {
     const { watch, lines } = setup();
     watch.mounted(1000);
@@ -104,27 +90,6 @@ describe('the scroll watch', () => {
       'chat k drag end at 10, velocity 2.00',
       'chat k momentum end at 300',
     ]);
-  });
-
-  it('names keep-still as the cause of a step the content change explains, off the bottom', () => {
-    const { clock, watch, lines } = setup();
-    watch.mounted(1210);
-    watch.bottom(false, 4);
-    watch.scrolled({ offset: 1210, content: 4776, viewport: 640 });
-
-    watch.scrolled({ offset: 1554, content: 5120, viewport: 640 });
-    expect(lines().at(-1)).toBe(
-      'chat k jump 1210 → 1554 (+344) · content 5120 (+344) · viewport 640 · no drag · cause: keep-still (content +344)',
-    );
-
-    watch.programmatic('new pill');
-    clock.advance(10);
-    watch.scrolled({ offset: 1900, content: 5466, viewport: 640 });
-    expect(lines().at(-1)).toContain('cause: programmatic new pill 10 ms ago');
-
-    clock.advance(5000);
-    watch.scrolled({ offset: 1000, content: 5466, viewport: 640 });
-    expect(lines().at(-1)).toContain('cause: no cause seen');
   });
 
   it('follows the rows while the sink is off, so the first line after on is a real diff', () => {
@@ -194,20 +159,6 @@ describe('the scroll watch', () => {
     expect(lines()).toEqual(['chat k content 1000', 'chat k content 1300 (+300)']);
   });
 
-  it('counts the rows that came or went against the view, and says whether keep-still acts', () => {
-    const { watch, lines } = setup();
-    watch.rows(['n3', 'n2', 'n1', 'n0']);
-    watch.visible(['n1', 'n0']);
-    watch.bottom(false, 4);
-
-    watch.rows(['n4', 'n3', 'n2', 'n1', 'n0']);
-
-    expect(lines().slice(-2)).toEqual([
-      'chat k keep-still on: left the bottom at 0, holds 4 rows',
-      'chat k rows 4 → 5 · added 1 (newer 1, inside 0, older 0): n4 · keep-still acts: maintainVisibleContentPosition holds row 0',
-    ]);
-  });
-
   it('says a list that kept none of its keys', () => {
     const { watch, lines } = setup();
     watch.rows(['a', 'b']);
@@ -242,23 +193,11 @@ describe('the scroll watch', () => {
 
     expect(lines()).toEqual(['chat k keyboard shown 336', 'chat k keyboard hidden', 'chat k viewport 640 (was 0)']);
   });
-});
-
-describe('the scroll watch of the native engine', () => {
-  function native() {
-    const clock = createTestClock(1000);
-    const book = createLog({ clock });
-    const sink = createScrollLog(book);
-    sink.set(true);
-    const watch = createScrollWatch('chat k', sink, clock, 'native');
-    const lines = () => book.entries().filter((entry) => entry.tag === 'scroll' && entry.text !== 'scroll logging on').map((entry) => entry.text);
-    return { clock, watch, lines };
-  }
 
   it('names a held Anchor Row as the cause of the step it made', () => {
-    const { watch, lines } = native();
+    const { watch, lines } = setup();
     watch.mounted(0);
-    watch.bottom(false, 0);
+    watch.bottom(false);
     watch.scrolled({ offset: 1200, content: 4000, viewport: 640 });
 
     watch.anchorHeld('entry 7', 344);
@@ -271,7 +210,7 @@ describe('the scroll watch of the native engine', () => {
   });
 
   it('names the bottom as the cause when the list follows a new row or a shorter frame', () => {
-    const { watch, lines } = native();
+    const { watch, lines } = setup();
     watch.mounted(0);
     watch.scrolled({ offset: 3360, content: 4000, viewport: 640 });
 
@@ -283,9 +222,9 @@ describe('the scroll watch of the native engine', () => {
   });
 
   it('says a step that nothing explains, also when the content grew by as much', () => {
-    const { watch, lines } = native();
+    const { watch, lines } = setup();
     watch.mounted(0);
-    watch.bottom(false, 0);
+    watch.bottom(false);
     watch.scrolled({ offset: 1200, content: 4000, viewport: 640 });
 
     watch.scrolled({ offset: 1544, content: 4344, viewport: 640 });
@@ -293,12 +232,12 @@ describe('the scroll watch of the native engine', () => {
     expect(lines().at(-1)).toBe('chat k jump 1200 → 1544 (+344) · content 4344 (+344) · viewport 640 · no drag · cause: no cause seen');
   });
 
-  it('says the bottom in the native words', () => {
-    const { watch, lines } = native();
+  it('says when the list leaves the bottom, and that the Anchor Row holds then', () => {
+    const { watch, lines } = setup();
     watch.mounted(0);
     watch.scrolled({ offset: 700, content: 4000, viewport: 640 });
 
-    watch.bottom(false, 0);
+    watch.bottom(false);
     watch.rows(['b', 'a']);
     watch.rows(['c', 'b', 'a']);
 

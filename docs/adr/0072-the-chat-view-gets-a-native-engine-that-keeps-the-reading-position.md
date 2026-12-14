@@ -2,7 +2,7 @@
 
 Decided on 2026-12-14, in Gleb's answers D1 to D7 on the planning page "A native Chat View on iOS keeps the reading position while the Agent writes".
 
-> This ADR changes no other ADR now. At stage 5, when the native engine is the only engine, a new ADR replaces these parts:
+> [ADR 0073](0073-the-native-list-is-the-only-chat-view-list.md) is stage 5: the native list is the only Chat View list. It replaces these parts:
 > - [ADR 0041](0041-a-screen-shows-its-frame-at-once-and-mounts-its-rows-a-few-at-a-time.md): the row budget in the Chat View. The native list virtualizes, so the Chat View has no `useRowBudget`.
 > - [ADR 0050](0050-the-chat-view-draws-harness-entries-folds-tool-runs-and-selects-text-in-a-sheet.md): "The rows are no longer `selectable`", and the row budget that counts the flattened rows. The rows of a Tool group and their open state stay in JS.
 > - [ADR 0052](0052-the-chat-view-selects-text-in-place.md): "The text view" (a read-only TextInput and the ChatText category) for the rows, and "Pane Swipe" (the responder rule). A row is a `UITextView`, and native decides the drag. The Approval cards keep the React Native text view.

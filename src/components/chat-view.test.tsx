@@ -1,7 +1,7 @@
 import React, { useEffect, useState, type ComponentProps } from 'react';
-import { FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
+import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
 import type { ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/chat/older-entries';
@@ -11,7 +11,6 @@ import { systemClock } from '@/lib/clock';
 import type { TestClock } from '@/lib/test-clock';
 
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
-import { ROWS_PER_FRAME, SCREENFUL } from '@/hooks/use-row-budget';
 import { HostServerError } from '@/ssh/host-server-channel';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 
@@ -45,6 +44,20 @@ jest.mock('@/lib/clock', () => ({
 }));
 jest.mock('./presence', () => ({ Presence: ({ shown, children }: { shown: boolean; children: unknown }) => (shown ? children : null) }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+// The native list (ADR 0072) as JS sees it: each batch it got, and each scroll to the bottom that JS asked of it.
+const mockBatches: string[] = [];
+const mockToBottom: boolean[] = [];
+jest.mock('expo', () => {
+  const { createElement, useImperativeHandle } = jest.requireActual('react');
+  return {
+    ...jest.requireActual('expo'),
+    requireNativeView: () => function NativeChatList({ ref, ...props }: { ref?: unknown; batch: string; children?: unknown }) {
+      useImperativeHandle(ref, () => ({ scrollToBottom: async (animated: boolean) => { mockToBottom.push(animated); } }));
+      if (props.batch !== '' && mockBatches.at(-1) !== props.batch) mockBatches.push(props.batch);
+      return createElement('NativeChatList', props, props.children);
+    },
+  };
+});
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
 const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444' } as TerminalPalette;
@@ -73,6 +86,7 @@ const mount = (
   state: ConversationState | null, shown = true, statusSince: number | null = systemClock.now() - 2 * 60_000,
   extra: Partial<ComponentProps<typeof Chat>> = {},
 ) => act(async () => {
+  mockBatches.length = 0;
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
@@ -80,8 +94,6 @@ const mount = (
     />,
   );
 });
-/** Mounts the rows: the budget grows a frame at a time. */
-const mountAll = async (state: ConversationState) => { await mount(state); await frames(12); };
 const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type === 'string');
 function textContent(node: ReactTestRendererNode): string {
   if (typeof node === 'string') return node;
@@ -95,8 +107,6 @@ function visibleText(node: ReactTestRendererNode): string[] {
 }
 const texts = () => [renderer.toJSON()].flat().flatMap((node) => node === null ? [] : visibleText(node));
 const sheetText = () => byTestID('whole-entry-piece').map((node) => node.props.value).join('');
-/** What the native list reports for a scroll event at `y`. */
-const scrollEvent = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 5000 }, layoutMeasurement: { width: 400, height: 640 } } });
 const press = (label: string) => act(async () => {
   renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
 });
@@ -105,7 +115,31 @@ const nativeList = () => renderer.root.find((node) => typeof node.props.onChatLi
 const fromNative = (event: unknown) => act(async () => { nativeList().props.onChatListEvent({ nativeEvent: event }); });
 /** Whether the node with the test id is in the native list's Bottom Slot. */
 const inSlot = (id: string) => nativeList().findAll((node) => node.props.testID === id).length > 0;
-const frames = async (count: number) => { for (let i = 0; i < count; i++) await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); }); };
+/** The rows that native draws now, oldest first: the order of the last batch, with the content that each batch carried. */
+function drawn(): WireRow[] {
+  const held = new Map<string, WireRow>();
+  let order: RowStamp[] = [];
+  for (const json of mockBatches) {
+    const batch = JSON.parse(json) as RowBatch;
+    for (const row of batch.rows) held.set(`${row.key} ${row.rev}`, row);
+    order = batch.order;
+  }
+  return order.map((stamp) => held.get(`${stamp.key} ${stamp.rev}`)!);
+}
+/** The words that a row's cell draws: its texts, with the spans of a text joined. */
+function words(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    const spans = value.every((one) => typeof one === 'object' && one !== null && 'text' in one && typeof one.text === 'string');
+    return value.map(words).join(spans ? '' : ' ');
+  }
+  if (typeof value !== 'object' || value === null) return '';
+  return Object.entries(value).filter(([name]) => name !== 'kind' && name !== 'key' && name !== 'link').map(([, one]) => words(one)).filter((part) => part !== '').join(' ');
+}
+/** The words of every row that native draws. */
+const said = () => drawn().map(words).join('\n');
+/** The key of the first drawn row that `is` picks. */
+const keyOf = (is: (row: WireRow) => boolean) => drawn().find(is)!.key;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,6 +147,8 @@ beforeEach(() => {
   deviceScrollLog().set(false);
   recordedWithTag.length = 0;
   copied.length = 0;
+  mockBatches.length = 0;
+  mockToBottom.length = 0;
 });
 afterEach(async () => {
   await act(async () => renderer?.unmount());
@@ -134,18 +170,20 @@ describe('the Chat View', () => {
     entry(3, { role: 'tool_result', call: 'c1', text: 'FAIL parser', clipped: 8144 }),
   ], { markers: [{ before: 1, kind: 'resumed', at: null }] });
 
-  it('draws the rows, a marker line, a closed tool row with its summary and size, and the Status row last', async () => {
-    await mountAll(tools);
-    const said = texts();
-    expect(said).toEqual(expect.arrayContaining(['Fix the test', 'I will run it.', 'resumed', 'Bash', 'go test ./...', '8.0 KB', 'Claude Code · working · 2 min ago']));
-    expect(said).not.toContain('FAIL parser');
+  it('sends the rows, a marker line and a closed tool row with its summary and size to native, and draws the Status row in its Bottom Slot', async () => {
+    await mount(tools);
+    expect(drawn().map((row) => row.kind)).toEqual(['user', 'marker', 'assistant', 'tool']);
+    expect(said()).toEqual(['Fix the test', 'resumed', 'I will run it.', 'Bash go test ./... 8.0 KB'].join('\n'));
+    expect(inSlot('chat-status')).toBe(true);
+    expect(texts()).toContain('Claude Code · working · 2 min ago');
+    expect(texts()).not.toContain('Nothing said yet');
   });
 
-  it('opens a tool row on a tap and shows its input and result', async () => {
-    await mountAll(tools);
-    const row = renderer.root.findAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).startsWith('Bash'))[0]!;
-    await act(async () => row.props.onPress());
-    expect(texts()).toEqual(expect.arrayContaining(['{"command":"go test ./..."}', 'FAIL parser']));
+  it('opens a tool row on a tap and sends its input and result', async () => {
+    await mount(tools);
+    await fromNative({ type: 'toggle', key: keyOf((row) => row.kind === 'tool') });
+    expect(said()).toContain('{"command":"go test ./..."}');
+    expect(said()).toContain('FAIL parser');
   });
 
   it('says that no turn came yet when the Agent has no Status, and that nothing was said for no Entries', async () => {
@@ -168,23 +206,15 @@ describe('the Chat View', () => {
     expect(texts()).not.toContain('Nothing said yet');
   });
 
-  describe('on the native list', () => {
-    it('draws the Status row in its Bottom Slot, after the rows', async () => {
-      await mount(conversation([entry(0), entry(1)]), true, systemClock.now(), { nativeChosen: true });
-      expect(inSlot('chat-status')).toBe(true);
-      expect(texts()).not.toContain('Nothing said yet');
-    });
+  it('says "Starting <Agent>…" in its Bottom Slot while the Agent starts', async () => {
+    await mount(null, true, null, { start: { agent: 'claude', since: null } });
+    expect(inSlot('chat-starting')).toBe(true);
+    expect(texts()).toContain('Starting Claude Code…');
+  });
 
-    it('says "Starting <Agent>…" in its Bottom Slot while the Agent starts', async () => {
-      await mount(null, true, null, { start: { agent: 'claude', since: null }, nativeChosen: true });
-      expect(inSlot('chat-starting')).toBe(true);
-      expect(texts()).toContain('Starting Claude Code…');
-    });
-
-    it('says "Nothing said yet" in its Bottom Slot for a chat with no row', async () => {
-      await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null, { nativeChosen: true });
-      expect(nativeList().findAll((node) => node.props.children === 'Nothing said yet')).not.toHaveLength(0);
-    });
+  it('says "Nothing said yet" in its Bottom Slot for a chat with no row', async () => {
+    await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null);
+    expect(nativeList().findAll((node) => node.props.children === 'Nothing said yet')).not.toHaveLength(0);
   });
 
   describe("while the Agent starts", () => {
@@ -255,43 +285,6 @@ describe('the Chat View', () => {
     });
   });
 
-  it('mounts one screenful of rows, then the rest a few at a time', async () => {
-    jest.useFakeTimers();
-    const advanceFrames = async (count: number) => {
-      for (let frame = 0; frame < count; frame++) {
-        await act(async () => { jest.advanceTimersByTime(16); });
-      }
-    };
-    try {
-      await mount(conversation(Array.from({ length: 200 }, (_, i) => entry(i))));
-      const mounted = () => texts().filter((text) => text.startsWith('entry ')).length;
-      expect(mounted()).toBe(0);
-      await advanceFrames(3);
-      expect(mounted()).toBe(ROWS_PER_FRAME * 3);
-      await advanceFrames(20);
-      expect(mounted()).toBe(SCREENFUL);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('keeps the oldest row it mounted when a new row comes, so the rows scrolled to stay where they are', async () => {
-    const forty = Array.from({ length: 40 }, (_, i) => entry(i));
-    await mountAll(conversation(forty));
-    // The rows the list has to draw: in this renderer, with no layout, FlatList draws only its first screenful.
-    const mounted = () => (renderer.root.findByType(FlatList).props.data as { key: string }[]).map((row) => row.key);
-    expect(mounted()).toContain('entry 24');
-    await act(async () => renderer.update(
-      <Chat
-        scrollKey="k" conversation={conversation([...forty, entry(40)])} statusSince={systemClock.now() - 2 * 60_000} palette={palette} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
-      />,
-    ));
-    await frames(2);
-    expect(mounted()).toEqual(expect.arrayContaining(['entry 24', 'entry 40']));
-    expect(mounted()).toHaveLength(SCREENFUL + 1);
-  });
-
   it('stays mounted and unseen while the Terminal View shows', async () => {
     await mount(tools, false);
     const view = renderer.root.find((node) => node.props.testID === 'chat-view');
@@ -299,30 +292,23 @@ describe('the Chat View', () => {
     expect(view.props.importantForAccessibility).toBe('no-hide-descendants');
   });
 
-  it('draws harness Entries: a command bubble, its output closed after three lines, and a notice that opens to its result', async () => {
-    await mountAll(conversation([
+  it('sends harness Entries: a command bubble, its output closed after three lines, and a notice that opens to its result', async () => {
+    await mount(conversation([
       entry(0, { role: 'command', text: '! make test' }),
       entry(1, { role: 'command_output', text: 'one\ntwo\nthree\nfour' }),
       entry(2, { role: 'command_output', text: '' }),
       entry(3, { role: 'notice', text: 'The result body', notice: { status: 'completed', summary: 'Agent done', taskId: null, toolUses: 33, durationMs: 555_586 } }),
     ]));
-    expect(texts()).toEqual(expect.arrayContaining(['! make test', 'one\ntwo\nthree', 'Agent done', '33 tools · 9 min']));
-    expect(texts().join('\n')).not.toContain('four');
-    expect(byTestID('chat-command-output')).toHaveLength(1);
-    await act(async () => {
-      renderer.root.find((node) => node.props.accessibilityLabel === 'Command output' && typeof node.props.onAccessibilityTap === 'function')
-        .props.onAccessibilityTap();
-    });
-    expect(texts()).toContain('one\ntwo\nthree\nfour');
-    await act(async () => {
-      renderer.root.find((node) => node.props.accessibilityLabel === 'Command output' && typeof node.props.onAccessibilityTap === 'function')
-        .props.onAccessibilityTap();
-    });
-    expect(texts()).toContain('one\ntwo\nthree');
-    expect(texts().join('\n')).not.toContain('four');
-    expect(texts()).not.toContain('The result body');
-    await press('Agent done, 33 tools · 9 min');
-    expect(texts()).toContain('The result body');
+    expect(drawn().map((row) => row.kind)).toEqual(['command', 'commandOutput', 'notice']);
+    expect(said()).toEqual(['! make test', 'one\ntwo\nthree', 'completed Agent done 33 tools · 9 min'].join('\n'));
+    const output = keyOf((row) => row.kind === 'commandOutput');
+    await fromNative({ type: 'toggle', key: output });
+    expect(said()).toContain('one\ntwo\nthree\nfour');
+    await fromNative({ type: 'toggle', key: output });
+    expect(said()).not.toContain('four');
+    expect(said()).not.toContain('The result body');
+    await fromNative({ type: 'toggle', key: keyOf((row) => row.kind === 'notice') });
+    expect(said()).toContain('The result body');
   });
 
   describe('with a run of tool calls', () => {
@@ -335,21 +321,22 @@ describe('the Chat View', () => {
       entry(5, { role: 'tool_call', tool: 'Bash', call: 'c', text: '{"command":"make"}' }),
     ]);
 
+    const group = () => keyOf((row) => row.kind === 'toolGroup');
+
     it('folds the run into one closed row, and a tap lists its tool rows, each of which still opens on its own', async () => {
-      await mountAll(run);
-      expect(texts()).toEqual(expect.arrayContaining(['Used 2 tools, now using Bash', 'make']));
-      expect(texts()).not.toContain('one.ts');
-      await press('Used 2 tools, now using Bash, make');
-      await frames(12);
-      expect(texts()).toEqual(expect.arrayContaining(['Read', '/x/one.ts', '/x/two.ts']));
-      expect(texts()).not.toContain('ONE');
-      await press('Read /x/one.ts, 3 B');
-      expect(texts()).toContain('ONE');
+      await mount(run);
+      expect(said()).toEqual(['Go', 'Used 2 tools, now using Bash make'].join('\n'));
+      await fromNative({ type: 'toggle', key: group() });
+      expect(said()).toContain('Read /x/one.ts 3 B');
+      expect(said()).toContain('Read /x/two.ts 3 B');
+      expect(said()).not.toContain('ONE');
+      await fromNative({ type: 'toggle', key: keyOf((row) => row.kind === 'tool' && row.summary === '/x/one.ts') });
+      expect(said()).toContain('ONE');
     });
 
     it('keeps a group open while its run grows', async () => {
-      await mountAll(run);
-      await press('Used 2 tools, now using Bash, make');
+      await mount(run);
+      await fromNative({ type: 'toggle', key: group() });
       const more = conversation([
         ...run.entries,
         entry(6, { role: 'tool_result', call: 'c', text: 'DONE' }),
@@ -361,14 +348,15 @@ describe('the Chat View', () => {
           swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
-      await frames(12);
-      expect(texts()).toEqual(expect.arrayContaining(['Used 3 tools, now using Edit', '/x/one.ts', '/x/three.ts']));
+      expect(said()).toContain('Used 3 tools, now using Edit');
+      expect(said()).toContain('/x/one.ts');
+      expect(said()).toContain('/x/three.ts');
     });
   });
 
   it('writes no Entry text to the Log', async () => {
-    await mountAll(conversation([entry(0, { text: SENTINEL }), entry(1, { role: 'tool_call', tool: 'Bash', call: 'x', text: SENTINEL })]));
-    expect(texts().join('\n')).toContain(SENTINEL);
+    await mount(conversation([entry(0, { text: SENTINEL }), entry(1, { role: 'tool_call', tool: 'Bash', call: 'x', text: SENTINEL })]));
+    expect(said()).toContain(SENTINEL);
     expect(recorded.join('\n')).not.toContain(SENTINEL);
   });
 });
@@ -395,27 +383,31 @@ describe('the Chat View reads from the Host', () => {
   const screen: { reset: React.Dispatch<React.SetStateAction<ConversationState>> } = { reset: () => {} };
   const reset: typeof screen.reset = (next) => screen.reset(next);
   let opened: unknown[];
-  function Screen({ start, fake, native = false }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer>; native?: boolean }) {
+  function Screen({ start, fake }: { start: ConversationState; fake: ReturnType<typeof fakeHostServer> }) {
     const [state, setState] = useState(start);
     useEffect(() => { screen.reset = setState; }, [setState]);
     return (
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
-        swipe={null} width={400} shown read={entryReader(fake.server)} nativeChosen={native}
+        swipe={null} width={400} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
         onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
       />
     );
   }
-  const mountScreen = async (start: ConversationState, native = false) => {
+  const mountScreen = async (start: ConversationState) => {
     const fake = fakeHostServer();
     opened = [];
-    await act(async () => { renderer = create(<Screen start={start} fake={fake} native={native} />); });
-    await frames(12);
+    await act(async () => { renderer = create(<Screen start={start} fake={fake} />); });
     return fake;
   };
-  /** The top of the inverted list: what a scroll to the oldest row reaches. */
-  const reachTop = () => act(async () => { renderer.root.findByType(FlatList).props.onEndReached(); });
+  /** Native says that the top of the view is near the top of the content (rule 3). */
+  const reachTop = () => fromNative({ type: 'topReached' });
+  /** Native says where the list is: points from the top of the content, and whether that is the bottom. */
+  const scrollTo = async (offset: number, atBottom = false) => {
+    await fromNative({ type: 'scroll', offset, content: 5000, viewport: 640 });
+    await fromNative({ type: 'atBottom', atBottom });
+  };
   const newest = (from: number) => conversation(Array.from({ length: 10 }, (_, i) => entry(from + i)), { count: from + 10 });
 
   it('reads the page by conversation id and draws the older Entries with their turn line', async () => {
@@ -433,27 +425,14 @@ describe('the Chat View reads from the Host', () => {
     await act(async () => page.resolve({ ...wire(590, 789), turns: [{ turn: 1, started, ended, end: 'done', duration_ms: 32_000 }] }));
     await afterHalfSecond();
     expect(byTestID('notice-wait')).toHaveLength(0);
-    await reachTop();
-    await frames(12);
-    expect(texts()).toContain('entry 789');
-    expect(texts()).toContain('Worked 32 s · 18:27');
-  });
-
-  it('reads the page before the first Entry when the native list nears its top, and sends its rows to native', async () => {
-    const fake = await mountScreen(newest(790), true);
-    fake.on.conversation_entries = () => wire(590, 789);
-    await fromNative({ type: 'topReached' });
-    expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
-    await afterHalfSecond();
-    expect(JSON.parse(nativeList().props.batch).order[0].key).toBe('entry 590');
+    expect(drawn()[0]!.key).toBe('entry 590');
+    expect(said()).toContain('entry 789');
+    expect(said()).toContain('Worked 32 s · 18:27');
   });
 
   it('counts the rows that came at the bottom as new, and no row of an older page', async () => {
     const fake = await mountScreen(newest(790));
     fake.on.conversation_entries = () => wire(590, 789);
-    const scrollTo = (y: number) => act(async () => {
-      renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y));
-    });
     await scrollTo(600);
     await reachTop();
     expect(byTestID('chat-new')).toHaveLength(0);
@@ -463,21 +442,16 @@ describe('the Chat View reads from the Host', () => {
 
   it('scrolls to the newest row from a tap on the pill, which goes once the list is there', async () => {
     await mountScreen(newest(790));
-    const scrollTo = (y: number) => act(async () => {
-      renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y));
-    });
     await scrollTo(600);
     await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
-    const toOffset = jest.spyOn(renderer.root.findByType(FlatList).instance as FlatList, 'scrollToOffset').mockImplementation(() => {});
     await press('1 new');
-    expect(toOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
-    await scrollTo(0);
+    expect(mockToBottom).toEqual([true]);
+    await scrollTo(4360, true);
     expect(byTestID('chat-new')).toHaveLength(0);
   });
 
   describe('with Scroll logging', () => {
     const scrolls = () => recordedWithTag.filter((line) => line.startsWith('scroll '));
-    const scrollTo = (y: number) => act(async () => { renderer.root.findByType(FlatList).props.onScroll(scrollEvent(y)); });
 
     it('records a jump the user did not make', async () => {
       deviceScrollLog().set(true);
@@ -513,8 +487,7 @@ describe('the Chat View reads from the Host', () => {
     await act(async () => reset(conversation([entry(0, { text: 'after clear' })], { id: 'c2', count: 1 })));
     expect(fake.cancelled).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
     await act(async () => page.resolve(wire(590, 789, () => SENTINEL)));
-    await frames(12);
-    expect(texts()).not.toContain(SENTINEL);
+    expect(said()).not.toContain(SENTINEL);
     await afterHalfSecond();
     expect(byTestID('notice-wait')).toHaveLength(0);
   });
@@ -527,7 +500,7 @@ describe('the Chat View reads from the Host', () => {
     expect(byTestID('notice-event')).toHaveLength(1);
     expect(byTestID('notice-blocker')).toHaveLength(0);
     expect(byTestID('notice-dimmed')).toHaveLength(0);
-    expect(texts()).toContain('entry 799');
+    expect(said()).toContain('entry 799');
     fake.on.conversation_entries = () => wire(590, 789);
     await press('Try again');
     expect(fake.requests).toHaveLength(2);
@@ -550,7 +523,8 @@ describe('the Chat View reads from the Host', () => {
     const fake = await mountScreen(long);
     const whole = deferred<unknown>();
     fake.on.conversation_entries = () => whole.promise;
-    await press('Show all · 391 KB');
+    expect(said()).toContain('Show all · 391 KB');
+    await fromNative({ type: 'showAll', entry: 1 });
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', index: 1, whole: true } }]);
     expect(byTestID('whole-entry-sheet')).toHaveLength(1);
     await afterHalfSecond();
@@ -567,7 +541,7 @@ describe('the Chat View reads from the Host', () => {
   it('says why the whole text failed, asks again from Try again, and closes from Done', async () => {
     const fake = await mountScreen(long);
     fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such Entry'); };
-    await press('Show all · 391 KB');
+    await fromNative({ type: 'showAll', entry: 1 });
     expect(texts()).toContain('Try again');
     fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: 'the whole text' }] });
     await press('Try again');
@@ -580,7 +554,7 @@ describe('the Chat View reads from the Host', () => {
   it('says so when the whole text is over what the Host sends', async () => {
     const fake = await mountScreen(long);
     fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: 'the first 8 MiB', clipped: 9 * 1024 * 1024 }] });
-    await press('Show all · 391 KB');
+    await fromNative({ type: 'showAll', entry: 1 });
     expect(texts()).toContain('Too long to show on the phone · 9.0 MB in all. Open the Terminal View for the rest.');
   });
 
@@ -590,9 +564,9 @@ describe('the Chat View reads from the Host', () => {
       entry(0, { role: 'tool_call', tool: 'Agent', call: 't1', text: '{"subagent_type":"Explore","prompt":"look"}', threads: [thread] }),
       entry(1, { role: 'tool_result', call: 't1', text: 'done\n<usage>subagent_tokens: 10\ntool_uses: 38\nduration_ms: 5</usage>' }),
     ]));
-    const row = byTestID('chat-thread-row')[0]!;
-    expect(row.props.accessibilityLabel).toBe('Agent · Explore, Find the flaky test, 38 tool calls');
-    await press('Agent · Explore, Find the flaky test, 38 tool calls');
+    const row = drawn().find((one) => one.kind === 'thread')!;
+    expect(words(row)).toBe('Agent · Explore Find the flaky test 38 tool calls');
+    await fromNative({ type: 'openThread', key: row.key });
     expect(opened).toEqual([thread]);
   });
 
@@ -600,10 +574,9 @@ describe('the Chat View reads from the Host', () => {
     const one = { id: 'store-reader', kind: 'membr', title: 'store-reader' };
     const two = { id: 'log-reader', kind: 'membr', title: 'log-reader' };
     await mountScreen(conversation([entry(0, { role: 'tool_call', tool: 'spawn', call: 't1', text: '{}', threads: [one, two] })], { agent: 'membr' }));
-    // The list is inverted: the row at the bottom of the screen comes first.
-    expect(byTestID('chat-thread-row').map((row) => row.props.accessibilityLabel)).toEqual(['spawn · log-reader', 'spawn · store-reader']);
-    await press('spawn · log-reader');
-    await press('spawn · store-reader');
+    const threads = drawn().filter((row) => row.kind === 'thread');
+    expect(threads.map(words)).toEqual(['spawn · store-reader', 'spawn · log-reader']);
+    for (const row of threads.reverse()) await fromNative({ type: 'openThread', key: row.key });
     expect(opened).toEqual([two, one]);
   });
 
@@ -615,11 +588,10 @@ describe('the Chat View reads from the Host', () => {
     // The chat needs the Adapter, so the Blocker locks it.
     expect(byTestID('notice-dimmed')).toHaveLength(1);
     await act(async () => { reset(held); });
-    await frames(12);
     await afterHalfSecond();
     expect(byTestID('notice-blocker')).toHaveLength(0);
     expect(byTestID('notice-dimmed')).toHaveLength(0);
-    expect(texts()).toContain('what is on today?');
+    expect(said()).toContain('what is on today?');
   });
 });
 
@@ -641,6 +613,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
   });
   const mountWith = async (state: ConversationState) => {
     opened = [];
+    mockBatches.length = 0;
     await act(async () => {
       renderer = create(
         <Chat
@@ -649,7 +622,6 @@ describe('the sub-agents that work, as the Host lists them', () => {
         />,
       );
     });
-    await frames(12);
   };
   const statusLabel = () => byTestID('chat-status')[0]!.props.accessibilityLabel as string;
   const three = conversation([...launch(0, 'a'), ...launch(2, 'b'), ...launch(4, 'c')], {
@@ -663,7 +635,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
     const status = byTestID('chat-status')[0]!;
     expect(status.props.accessibilityRole).toBe('button');
     expect(statusLabel()).toMatch(/working · .* · 3 sub-agents active$/);
-    expect(texts()).toContain('Used 12 tools, now using Bash · make test');
+    expect(said()).toContain('Used 12 tools, now using Bash · make test');
     expect(byTestID('sub-agents-sheet')).toHaveLength(0);
 
     await tap('chat-status');
@@ -701,13 +673,13 @@ describe('the sub-agents that work, as the Host lists them', () => {
     await mountWith(conversation([...launch(0, 'a'), notice(2, 'a')], { subagents: [sub('a', { tools: 34, now: { tool: 'Read', summary: 'a.ts' } })] }));
     expect(statusLabel()).toMatch(/· 1 sub-agent active$/);
     // The notice's usage stays on the notice's own row, and the thread row says what the sub-agent does now.
-    expect(byTestID('chat-thread-row')[0]!.props.accessibilityLabel).toBe('Agent · Explore, Task a, Used 34 tools, now using Read · a.ts');
+    expect(words(drawn().find((row) => row.kind === 'thread'))).toBe('Agent · Explore Task a Used 34 tools, now using Read · a.ts');
   });
 
   it('counts one less when the list says a sub-agent stopped, and shows the usage of its notice on its row', async () => {
     await mountWith({ ...three, entries: [...three.entries, notice(6, 'c')], subagents: [three.subagents![0]!, three.subagents![1]!, sub('c', { running: false })] });
     expect(statusLabel()).toMatch(/2 sub-agents active$/);
-    expect(texts()).toContain('33 tools · 9 min');
+    expect(said()).toContain('33 tools · 9 min');
   });
 
   it('shows no count and no running row with no list from the Host, whatever the Entries say', async () => {
@@ -715,7 +687,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
     const status = byTestID('chat-status')[0]!;
     expect(status.props.accessibilityRole).toBeUndefined();
     expect(texts().join(' ')).not.toContain('sub-agent');
-    expect(texts()).not.toContain('working');
+    expect(drawn().find((row) => row.kind === 'thread')).toMatchObject({ live: null });
   });
 });
 
@@ -736,19 +708,19 @@ describe("the Chat View's Pending Messages", () => {
     const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); }, say: async () => null }));
     const before = conversation([entry(0, { role: 'user', text: 'Fix the test' }), entry(1, { text: 'Done.' })]);
     await act(async () => { renderer = create(<Screen composer={composer} state={before} />); });
-    await frames(12);
     composer.edit('%1', 'Now run it again');
     await act(async () => { await composer.send('%1', before); });
-    expect(texts()).toEqual(expect.arrayContaining(['Now run it again', 'Sending…']));
-    expect(byTestID('chat-pending')).toHaveLength(1);
+    expect(drawn().at(-1)).toMatchObject({ kind: 'pending', text: 'Now run it again', line: 'Sending…' });
+    // A message the user sent shows, also when they had scrolled up.
+    expect(mockToBottom).toEqual([true]);
 
     await act(async () => composer.settle('%1', delivered[0]!, { kind: 'delivered' }));
-    expect(texts()).toContain('Sent · waiting for Claude Code');
+    expect(drawn().at(-1)).toMatchObject({ kind: 'pending', line: 'Sent · waiting for Claude Code' });
 
     const answered = conversation([...before.entries, entry(2, { role: 'user', text: 'Now run it again, please', turn: 2 })]);
     await act(async () => renderer.update(<Screen composer={composer} state={answered} />));
-    expect(byTestID('chat-pending')).toHaveLength(0);
-    expect(texts()).toContain('Now run it again, please');
+    expect(drawn().map((row) => row.kind)).not.toContain('pending');
+    expect(said()).toContain('Now run it again, please');
     expect(composer.pending('%1')).toEqual([]);
   });
 });
@@ -763,17 +735,17 @@ describe('a link in the text of an Entry', () => {
         />,
       );
     });
-    await frames(12);
   };
-  /** The tappable piece of text with these words, as a finger meets it. */
-  const linkText = (words: string) => renderer.root.find((node) => node.props.children === words && typeof node.props.onPress === 'function');
+  /** The links of the drawn rows' spans, as native sends them back on a tap. */
+  const links = () => JSON.stringify(drawn()).match(/"link":"[^"]*"/g)?.map((one) => one.slice(8, -1)) ?? [];
+  const tapLinks = async () => { for (const url of links()) await fromNative({ type: 'link', url }); };
 
   it('opens a bare URL in a user bubble, without the full stop that ends the sentence', async () => {
     const opened: string[] = [];
     await mountWithLinks(conversation([entry(0, { role: 'user', text: 'Open http://localhost:5173/app. Thanks' })]), (url) => opened.push(url));
-    await act(async () => linkText('http://localhost:5173/app').props.onPress());
+    await tapLinks();
     expect(opened).toEqual(['http://localhost:5173/app']);
-    expect(texts()).toContain('Open http://localhost:5173/app. Thanks');
+    expect(said()).toBe('Open http://localhost:5173/app. Thanks');
   });
 
   it('opens a URL that a command printed', async () => {
@@ -782,14 +754,14 @@ describe('a link in the text of an Entry', () => {
       conversation([entry(0, { role: 'command_output', text: 'Local: https://example.dev/x' })]),
       (url) => opened.push(url),
     );
-    await act(async () => linkText('https://example.dev/x').props.onPress());
+    await tapLinks();
     expect(opened).toEqual(['https://example.dev/x']);
   });
 
   it('opens a markdown link of an Agent answer', async () => {
     const opened: string[] = [];
     await mountWithLinks(conversation([entry(0, { text: 'See [the PR](https://github.com/a/b/pull/1)' })]), (url) => opened.push(url));
-    await act(async () => renderer.root.find((node) => node.props.children?.includes?.('the PR') && typeof node.props.onPress === 'function').props.onPress());
+    await tapLinks();
     expect(opened).toEqual(['https://github.com/a/b/pull/1']);
   });
 });

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/chat-view.tsx` `src/components/chat-rows.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/hooks/use-row-budget.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/chat-engine.sh` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -60,10 +60,6 @@
 #      "Approval waiting ↓", and the row to read does not move, as the card
 #      comes in the Bottom Slot after the last row. The pill shows the card,
 #      and its "Allow once" answers the Approval.
-#      MUXIFY_E2E_CHAT_ENGINE=react-native runs the suite with the native
-#      chat list off. On that list steps 9 and 9b are a control: each expects
-#      the jump, and fails when the row to read stays, as then the probe no
-#      longer shows the bug that the native list fixes.
 #
 # Topic Long has one Pane with a Transcript of 1,000 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
@@ -75,7 +71,12 @@
 # delete it when the project's test strategy is revamped. On 2026-12-04 it
 # was flaky. It passed 2 of 4 runs. In a failed run the page read ends in
 # "Try again" while the suite holds the Host Server stopped, and the app's log
-# lost the error.
+# lost the error. On 2026-12-14 it failed 3 of 3 on the native list: the
+# scroll stopped about 466 points below the top. A `scroll up` of agent-device
+# starts at 15% of the window's height, on the "Loading earlier messages…"
+# Banner, so the list did not move while the page was on its way.
+# `scroll_up_to` now pans from under the Banner. Remove the skip when step 8
+# passes again.
 #
 # MUXIFY_E2E_LONG=1 runs step 8 only, and MUXIFY_E2E_PROBE=1 runs step 9 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
@@ -108,7 +109,6 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
 . "$HERE/lib/open-settled.sh"
-. "$HERE/lib/chat-engine.sh"
 . "$HERE/wait.sh"
 
 APP=dev.muxify.app
@@ -219,15 +219,13 @@ drag() {
 # The active Pane's index and the Window's Zoom, as `index zoomed`.
 window_now() { tmux display-message -p -t "$(tmux display-message -p -t "$PANE_A" '#{window_id}')" '#{pane_index} #{window_zoomed_flag}'; }
 
-# The app's Settings for this run: the Chat View, the native chat list and Scroll logging on (all are off by default),
-# and the Board tab. MUXIFY_E2E_CHAT_ENGINE=react-native leaves the native chat list off (e2e/lib/chat-engine.sh).
-python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" "$CHAT_ENGINE" <<'PY'
+# The app's Settings for this run: the Chat View and Scroll logging on (both are off by default), and the Board tab.
+python3 - "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
 settings["openInChatView"] = True
-settings["nativeChatList"] = sys.argv[2] == "native"
 settings["scrollLogging"] = True
 json.dump(settings, open(path, "w"))
 PY
@@ -246,8 +244,17 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
 PY
 }
 # Scrolls up, toward older rows, until the label $1 is on screen: at most $2 passes.
+# While a page of older Entries is on its way, its progress line covers the top of the list. A `scroll up` starts
+# at 15% of the window's height, on that Banner, so the list does not move: the passes go on with pans that start
+# under it.
 scroll_up_to() {
-  agent-device scroll up 0.7 --until "label=\"$1\"" --max-passes "${2:-100}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device scroll up 0.7 --until "label=\"$1\"" --max-passes "${2:-100}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 && return 0
+  exists 'id="notice-wait"' || return 1
+  local pass
+  for pass in $(seq "${2:-100}"); do
+    shows "$1" && return 0
+    drag 200 300 0 350 400
+  done
   shows "$1"
 }
 # Whether one Host Server of the sandbox runs, and it started after the app installed the Host CLI in the sandbox's
@@ -340,7 +347,7 @@ probe_moved() {
 # escape layer: e2e
 # escape state: fixed
 probe_steps() {
-  echo "== 9  scrolled up with the keyboard up, a tool row that grows or folds does not move the row the user reads ($CHAT_ENGINE engine)"
+  echo "== 9  scrolled up with the keyboard up, a tool row that grows or folds does not move the row the user reads"
   seed_probe 40 || fail "could not seed Probe"
   open_ship Probe
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for Probe"
@@ -361,11 +368,7 @@ PY
   # The Agent starts a turn: a text, and a Bash tool that runs. The user opens the tool row at the bottom.
   probe_turns start
   until_true 'snap && tool_head >/dev/null' 10 || fail "no tool row \"Bash make build\" after the tool use"
-  if [ "$CHAT_ENGINE" = native ]; then
-    exists 'id="chat-list-native"' || fail "Probe has only rows that the native list draws, but it does not draw them"
-  else
-    exists 'id="chat-list-native"' && fail "the native chat list is off, but the native list draws Probe"
-  fi
+  exists 'id="chat-list-native"' || fail "the native list does not draw Probe"
   # shellcheck disable=SC2046
   agent-device press $(tool_head) "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   until_true 'shows "PROBE_FLAG_24=on"' 10 || fail "a tap on the tool row did not open it: its call does not show"
@@ -384,17 +387,6 @@ PY
   wait_until 10 "Probe to stop moving after the result" settled || fail "Probe did not stop moving after the result"
   moved=$(probe_moved)
   jumps=$(scroll_lines | grep -E "^chat .* jump .*no cause seen")
-  if [ "$CHAT_ENGINE" = react-native ]; then
-    # The control: the React Native list keeps a row still only around one mount, from the origin of the first
-    # row in view, which is the open tool row itself. The rows above it go up.
-    [ "${moved:-999}" -gt 2 ] || [ -n "$jumps" ] \
-      || fail "the probe does not show the jump on the React Native list: \"$probe_name\" stayed at y=$probe_y"
-    scroll_lines | grep -E "jump|keep-still|left the bottom" | tail -8
-    local where=${moved:+$moved points}
-    echo "ok (control): on the React Native list, \"$probe_name\" moved ${where:-off the screen} from y=$probe_y when the open tool row got its result"
-    probe_card
-    return 0
-  fi
   [ -n "$moved" ] || fail "\"$probe_name\" left the screen when the open tool row got its result: it was at y=$probe_y"
   [ "$moved" -le 2 ] || fail "\"$probe_name\" moved $moved points from y=$probe_y when the open tool row got its result"
   [ -z "$jumps" ] || { echo "$jumps"; fail "the list jumped with no cause when the open tool row got its result"; }
@@ -423,16 +415,9 @@ PY
 # Step 9b: the Agent asks for an Approval while the user reads scrolled up. The suite runs `muxify agent approval`
 # as the Claude Code hook does, for Probe's Pane, and Allow once on the card ends it.
 probe_card() {
-  echo "== 9b scrolled up, an Approval card that comes does not move the row the user reads ($CHAT_ENGINE engine)"
-  # On the React Native list the jump of step 9 can leave only tool lines in the band: a scroll up finds a row.
-  local tries
-  for tries in $(seq 10); do
-    snap
-    read -r probe_name probe_y <<<"$(probe_row "$band_top" "$band_bottom")"
-    [ -z "${probe_y:-}" ] || break
-    agent-device scroll up 0.3 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-    wait_until 10 "Probe to stop moving after a scroll" settled
-  done
+  echo "== 9b scrolled up, an Approval card that comes does not move the row the user reads"
+  snap
+  read -r probe_name probe_y <<<"$(probe_row "$band_top" "$band_bottom")"
   exists 'id="chat-new"' || fail "the list is not scrolled up before the Approval: no \"new\" pill"
   [ -n "${probe_y:-}" ] || { layout | grep PROBE | head; fail "no whole row of Probe in the band $band_top to $band_bottom before the Approval"; }
   probe_name=${probe_name//_/ }
@@ -446,17 +431,10 @@ probe_card() {
   wait_until 10 "Probe to stop moving after the card" settled || fail "Probe did not stop moving after the card came"
   moved=$(probe_moved)
   jumps=$(scroll_lines | grep -E "^chat .* jump .*no cause seen")
-  if [ "$CHAT_ENGINE" = react-native ]; then
-    [ "${moved:-999}" -gt 2 ] || [ -n "$jumps" ] \
-      || fail "the probe does not show the jump on the React Native list: \"$probe_name\" stayed at y=$probe_y when the card came"
-    local where=${moved:+$moved points}
-    echo "ok (control): on the React Native list, \"$probe_name\" moved ${where:-off the screen} from y=$probe_y when the card came"
-  else
-    [ -n "$moved" ] || fail "\"$probe_name\" left the screen when the card came: it was at y=$probe_y"
-    [ "$moved" -le 2 ] || fail "\"$probe_name\" moved $moved points from y=$probe_y when the card came"
-    [ -z "$jumps" ] || { echo "$jumps"; fail "the list jumped with no cause when the card came"; }
-    echo "ok: \"$probe_name\" stayed at y=$probe_y when the Approval card came under it"
-  fi
+  [ -n "$moved" ] || fail "\"$probe_name\" left the screen when the card came: it was at y=$probe_y"
+  [ "$moved" -le 2 ] || fail "\"$probe_name\" moved $moved points from y=$probe_y when the card came"
+  [ -z "$jumps" ] || { echo "$jumps"; fail "the list jumped with no cause when the card came"; }
+  echo "ok: \"$probe_name\" stayed at y=$probe_y when the Approval card came under it"
   # The pill takes the user to the card, and its button answers the Approval.
   agent-device press 'id="chat-approval-waiting"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   until_true '! exists "id=\"chat-approval-waiting\""' 10 || fail "the \"Approval waiting\" pill stayed after a tap"
@@ -483,7 +461,7 @@ long_steps() {
     return
   fi
   if [ "${MUXIFY_E2E_KNOWN_BROKEN:-0}" != 1 ]; then
-    echo "skip: 6  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
+    echo "skip: 8  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
     return
   fi
   echo "== 8  older Entries come in above on a scroll to the top"
@@ -734,7 +712,7 @@ import json, sys
 
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 for text in ("Amber violet", "Open test Settings"):
-    # The React Native text view has its text as the value, and the native one as the label too.
+    # A text view has its text as the value, or as the label.
     node = next(n for n in nodes if n.get("type") == "TextView" and text in (n.get("value"), n.get("label")))
     rect = node["rect"]
     print(round(rect["x"] + 20), round(rect["y"] + min(10, rect["height"] / 2)), end=" ")

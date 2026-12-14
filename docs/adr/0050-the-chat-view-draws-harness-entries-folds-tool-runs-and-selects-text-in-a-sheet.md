@@ -1,6 +1,6 @@
 # The Chat View draws Harness Entries, folds a run of tool calls into one row, and selects text in a sheet
 
-[ADR 0052](0052-the-chat-view-selects-text-in-place.md) replaces this decision for iOS text selection.
+[ADR 0052](0052-the-chat-view-selects-text-in-place.md) replaces this decision for iOS text selection. [ADR 0073](0073-the-native-list-is-the-only-chat-view-list.md) replaces "The rows are no longer `selectable`" and the row budget of the flattened rows.
 
 Decided on 2026-12-01, in Gleb's answers D1 to D4 and D6 of the Chat View display fixes. The desktop app draws the same rows and uses the same wire shape. It adds to [ADR 0046](0046-the-chat-view-docks-the-composer.md) and changes one rule of [ADR 0048](0048-the-chat-view-shows-a-sent-message-at-once.md): a `command` Entry also opens a turn.
 

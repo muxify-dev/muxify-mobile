@@ -1,7 +1,7 @@
 import UIKit
 
-/// How an answer's blocks look (D1): the numbers of `src/components/chat-markdown.tsx`, so both engines draw an
-/// answer alike. Each block places its parts in a column and gives its bottom, so the row's height is known in
+/// How an answer's blocks look (D1): the numbers of `src/components/chat-markdown.tsx`, so an answer in a row and
+/// an Approval card's text look alike. Each block places its parts in a column and gives its bottom, so the row's height is known in
 /// the layout pass. Each paragraph, heading, table cell and code block is a text view of its own, as in
 /// ADR 0052: a selection stays inside one of them.
 enum MarkdownLook {

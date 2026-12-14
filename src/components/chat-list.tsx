@@ -32,7 +32,7 @@ export interface ChatListHandle {
 }
 
 /**
- * The native engine's list (ADR 0072): `modules/chat-list`. It takes the rows as JS makes them, and sends
+ * The Chat View's list (ADRs 0072 and 0073): `modules/chat-list`. It takes the rows as JS makes them, and sends
  * each change as a `RowBatch` with the content only of the rows that native does not have (D4). Its children
  * are the Bottom Slot (D3): one View at the top of the list, which native moves after the last row.
  */

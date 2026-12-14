@@ -34,16 +34,8 @@ export const CONTENT_EVERY_MS = 500;
 const REMEASURE_THRESHOLD = 1;
 /** The most row keys one line names. */
 const KEYS_NAMED = 3;
-/** How far the step may differ from the change that explains it: keep-still, a held anchor, or the bottom. */
-const KEEP_STILL_TOLERANCE = 2;
-
-/**
- * The list the watch follows (ADR 0072). The React Native engine is an inverted `FlatList`: its offset
- * counts from the newest row, and `maintainVisibleContentPosition` keeps the place (keep-still). The
- * native engine's offset counts from the top, and its layout keeps the place: it says so with
- * `anchorHeld`, and at the bottom it moves the offset with the content and the viewport.
- */
-export type ScrollEngine = 'react-native' | 'native';
+/** How far the step may differ from the change that explains it: a held anchor, or the bottom. */
+const PLACE_TOLERANCE = 2;
 
 /** What moves the list: nothing, a finger, or a fling after the finger left. */
 export type Motion = 'still' | 'drag' | 'momentum';
@@ -67,7 +59,10 @@ export interface ScrollPosition {
  * It follows what the native list reports, and says, under the tag `scroll`,
  * what explains a jump: the step itself, the cause when code asked for it, the
  * rows that came or went around the view, a row above the view that measured
- * again, and whether keep-still held the place. It decides nothing and moves
+ * again, and whether the layout held the place. The native list's offset counts
+ * from the top, and its layout keeps the place (ADR 0072): it says so with
+ * `anchorHeld`, and at the bottom it moves the offset with the content and the
+ * viewport. It decides nothing and moves
  * nothing. The scalar state is kept while the sink is off, so turning it on in
  * the middle of a view gives right numbers and rows at once. Only the lines
  * wait for the sink: the Setting off costs a few assignments per event.
@@ -87,8 +82,8 @@ export interface ScrollWatch {
   rowHeight(key: string, height: number): void;
   /** The keys of the rows in view. */
   visible(keys: readonly string[]): void;
-  /** Whether the list is at its bottom, and how many rows keep-still holds while it is not. */
-  bottom(atBottom: boolean, kept: number): void;
+  /** Whether the list is at its bottom. */
+  bottom(atBottom: boolean): void;
   /** Code asked the list to scroll to `offset`: its bottom when left out. */
   programmatic(who: string, offset?: number): void;
   /** The height of the software keyboard, or null when there is none. */
@@ -97,7 +92,7 @@ export interface ScrollWatch {
   anchorHeld(anchor: string, by: number): void;
 }
 
-export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock, engine: ScrollEngine = 'react-native'): ScrollWatch {
+export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock): ScrollWatch {
   const say = (text: string) => sink.say(`${label} ${text}`);
 
   let offset = 0;
@@ -190,17 +185,11 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock, 
         const viewportChange = position.viewport - viewportBefore;
         const cause = request !== null && clock.now() - request.at <= CAUSE_WINDOW_MS
           ? `programmatic ${request.who} ${clock.now() - request.at} ms ago`
-          : engine === 'native' ? nativeCause(step, hold, contentChange, viewportChange)
-            // Off the bottom, keep-still moves the offset by what the content grew: the user sees nothing move.
-            : atBottom === false && Math.abs(step - contentChange) <= KEEP_STILL_TOLERANCE
-              ? `keep-still (content ${signed(Math.round(contentChange))})`
-              : 'no cause seen';
-        // Keep-still on, but not what explains the step, is the clue for a step under the finger.
-        const keepStill = engine === 'react-native' && atBottom === false && !cause.startsWith('keep-still') ? ' · keep-still on' : '';
+          : layoutCause(step, hold, contentChange, viewportChange);
         say(
           `jump ${Math.round(before)} → ${Math.round(offset)} (${signed(Math.round(step))}) · ` +
           `content ${Math.round(position.content)} (${signed(Math.round(contentChange))}) · ` +
-          `viewport ${Math.round(position.viewport)} · ${motion === 'still' ? 'no drag' : 'under the finger'}${keepStill} · ` +
+          `viewport ${Math.round(position.viewport)} · ${motion === 'still' ? 'no drag' : 'under the finger'} · ` +
           `cause: ${cause}`,
         );
         return;
@@ -273,19 +262,16 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock, 
       const removed = before.filter((key) => !place.has(key));
       if (added.length === 0 && removed.length === 0) return;
 
-      const keepStill = atBottom === null ? '' : engine === 'native'
-        ? atBottom ? ' · at the bottom: the newest row stays at the bottom' : ' · anchorHeld: the Anchor Row stays still'
-        : atBottom
-          ? ' · keep-still idle: at the bottom'
-          : ' · keep-still acts: maintainVisibleContentPosition holds row 0';
+      const placeHeld = atBottom === null ? ''
+        : atBottom ? ' · at the bottom: the newest row stays at the bottom' : ' · anchorHeld: the Anchor Row stays still';
       if (before.length > 0 && next.length > 0 && removed.length === before.length) {
-        say(`rows re-keyed: none of ${before.length} keys kept, now ${next.length}${keepStill}`);
+        say(`rows re-keyed: none of ${before.length} keys kept, now ${next.length}${placeHeld}`);
         return;
       }
       const parts = [`rows ${before.length} → ${next.length}`];
       if (added.length > 0) parts.push(`added ${against(added, place)}`);
       if (removed.length > 0) parts.push(`removed ${against(removed, orderBefore)}`);
-      say(parts.join(' · ') + keepStill);
+      say(parts.join(' · ') + placeHeld);
     },
 
     rowHeight(key, height) {
@@ -303,12 +289,11 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock, 
       inView = new Set(next);
     },
 
-    bottom(now, count) {
+    bottom(now) {
       const was = atBottom ?? true;
       atBottom = now;
       if (!sink.on() || was === now) return;
-      if (engine === 'native') say(now ? 'at the bottom' : `left the bottom at ${Math.round(offset)}`);
-      else say(now ? 'keep-still off: at the bottom' : `keep-still on: left the bottom at ${Math.round(offset)}, holds ${count} rows`);
+      say(now ? 'at the bottom' : `left the bottom at ${Math.round(offset)}`);
     },
 
     programmatic(who, offset = 0) {
@@ -329,14 +314,14 @@ export function createScrollWatch(label: string, sink: ScrollLog, clock: Clock, 
   };
 
   /**
-   * What explains a step of the native list with no finger on it: the layout held the Anchor Row by
+   * What explains a step of the list with no finger on it: the layout held the Anchor Row by
    * that much (rule 2), or the list stayed at the bottom while the content or the viewport changed (rule 1).
    */
-  function nativeCause(step: number, hold: { anchor: string; by: number; at: number } | null, content: number, viewport: number): string {
-    if (hold !== null && clock.now() - hold.at <= CAUSE_WINDOW_MS && Math.abs(step - hold.by) <= KEEP_STILL_TOLERANCE) {
+  function layoutCause(step: number, hold: { anchor: string; by: number; at: number } | null, content: number, viewport: number): string {
+    if (hold !== null && clock.now() - hold.at <= CAUSE_WINDOW_MS && Math.abs(step - hold.by) <= PLACE_TOLERANCE) {
       return `anchorHeld ${hold.anchor} (${signed(Math.round(hold.by))})`;
     }
-    if (atBottom !== false && Math.abs(step - (content - viewport)) <= KEEP_STILL_TOLERANCE) {
+    if (atBottom !== false && Math.abs(step - (content - viewport)) <= PLACE_TOLERANCE) {
       return `at the bottom (content ${signed(Math.round(content))}, viewport ${signed(Math.round(viewport))})`;
     }
     return 'no cause seen';
