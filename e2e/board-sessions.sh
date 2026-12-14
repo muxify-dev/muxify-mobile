@@ -8,7 +8,7 @@
 # on a Dormant card with its native action sheet, Start Fresh from the menu of
 # a Dormant Board Session in Go to, Move to Topic from a Session card in the
 # Title Sheet, and Unbench and Bench from every Session menu: a No Topic row
-# and the Bench peek row of the Board tab, a Sessions tab row and a Session
+# and the attached Session's row in it, a Sessions tab row and a Session
 # card in the Title Sheet. The ⋯ Options have no Session menu (ADR 0070). A Pinned Board Session has no Bench in any
 # of them. It keeps one write of the Board Sessions as the
 # smoke check of the whole path to the Mac, and checks that the Host Screen
@@ -551,16 +551,16 @@ wait_until 15 "bsloose under the No Topic row" placed "Session bsloose" "No Topi
   || fail "the screen does not show bsloose under the No Topic row"
 echo "ok: bsloose is in the No Topic row again"
 
-echo "-- The Bench peek row of the Board tab"
-# An Attach and Back show the Board with the Bench closed, where the peek is.
+echo "-- The row of the attached Session, in the No Topic row"
+# An Attach and Back show the Board. The Host Screen shows no Bench peek, so the
+# attached Session is only in the No Topic row, and its menu has the Session Actions.
 agent-device press 'label="Session bsloose" hittable=true' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsloose did not attach"
 back_to_host
-# The opened No Topic row lists the Session itself, so the row closes for the peek.
-if placed "Session bsloose" "No Topic" below; then agent-device press 'label="No Topic"' >/dev/null; fi
 scroll_to bottom
-wait_until 15 "bsloose under the Bench row, over the No Topic row" placed "Session bsloose" "No Topic" above 2>/dev/null \
-  || fail "the Bench peek does not show bsloose"
+if ! placed "Session bsloose" "No Topic" below; then agent-device press 'label="No Topic"' >/dev/null; fi
+wait_until 15 "the attached bsloose under the No Topic row" placed "Session bsloose" "No Topic" below 2>/dev/null \
+  || fail "the attached bsloose is not under the No Topic row"
 long_pick "Session bsloose" "$UNBENCH" Unbench
 expect_place bsloose last-above
 

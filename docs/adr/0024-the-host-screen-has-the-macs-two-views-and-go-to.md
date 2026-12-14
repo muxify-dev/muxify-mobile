@@ -1,5 +1,7 @@
 # The Host Screen has the Mac's two views, and Go to
 
+> Superseded in part by [ADR-0074 The Host Screen does not show where the Attach is](0074-the-host-screen-does-not-show-where-the-attach-is.md): the Bench peek goes.
+
 To start a Topic from a Session Path on the phone took three sheets: New
 Topic, Save, then Add a Session with Create and open. New Session took a name
 and no folder, so the Session started in the home folder. The Host Screen

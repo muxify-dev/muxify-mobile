@@ -12,6 +12,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   painted: new Set(['%0']),
   paintedOnce: true,
   sessionName: 'work',
+  sessionId: null,
   topic: null,
   fingerprint: 'SHA256:abc',
   keyChanged: false,
