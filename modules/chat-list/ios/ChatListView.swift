@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import QuartzCore
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The native Chat View list (ADR 0072): one `UICollectionView`, not inverted, with `ChatListLayout`.
 ///
@@ -10,6 +11,7 @@ import UIKit
 /// decides "at the bottom" from the offset at the change, and tells JS with `atBottom`. It sends the
 /// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5). The rows' texts
 /// select in place (ADR 0052): a tap outside the selection clears it, and no Pane Swipe starts while it shows.
+/// A tap anywhere on the view, the Bottom Slot too, puts the keyboard down when the finger lifts.
 ///
 /// The view's React Native children are the Bottom Slot (D3): the list puts them in its content after
 /// the last row, in `SlotHost`, and their height goes into the layout pass that places the rows.
@@ -33,6 +35,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private lazy var list = ChatCollectionView(frame: .zero, collectionViewLayout: layout)
   private lazy var swipePan = UIPanGestureRecognizer(target: self, action: #selector(swiped))
   private lazy var clearTap = UITapGestureRecognizer(target: self, action: #selector(clearSelection))
+  private lazy var keyboardTap = LiftTap(target: self, action: #selector(putKeyboardDown))
   private let slot = SlotHost()
   /// Publishes where the slot is drawn (`publishSlotOrigin`). Only its `tag` and content origin are used.
   private let slotOrigin = SwiftUIVirtualViewObjC()
@@ -101,6 +104,10 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     clearTap.delaysTouchesEnded = false
     clearTap.delegate = self
     addGestureRecognizer(clearTap)
+    keyboardTap.cancelsTouchesInView = false
+    keyboardTap.delaysTouchesEnded = false
+    keyboardTap.delegate = self
+    addGestureRecognizer(keyboardTap)
   }
 
   deinit {
@@ -393,7 +400,16 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-    gestureRecognizer === clearTap
+    gestureRecognizer === clearTap || gestureRecognizer === keyboardTap
+  }
+
+  /// The tap of a row's text takes the keys only after UIKit's wait for a double tap, about 350 ms after the
+  /// lift, and a tap between rows or on a button takes none. So the list ends the editing itself, at the lift.
+  /// The Composer reports it as the user's move, and the Keyboard Intent follows. A tap in the selected range
+  /// keeps the selection: the text that selects holds the keys, and no keyboard is up.
+  @objc private func putKeyboardDown() {
+    guard selectedText == nil else { return }
+    window?.endEditing(true)
   }
 
   @objc private func clearSelection() {
@@ -456,5 +472,35 @@ final class ChatCollectionView: UICollectionView {
 
   override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
     super.setContentOffset(contentOffset, animated: false)
+  }
+}
+
+/// A tap that ends at the lift of one finger that moved at most 10 points. It is not a `UITapGestureRecognizer`,
+/// because a `UIControl` refuses a single tap of a view above it, and the tap must also see the rows' buttons.
+/// It does not wait for a double tap, and it takes no touch from the views under it.
+private final class LiftTap: UIGestureRecognizer {
+  private static let slop: CGFloat = 10
+  private var start: CGPoint = .zero
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard touches.count == 1, numberOfTouches <= 1, let touch = touches.first else {
+      state = .failed
+      return
+    }
+    start = touch.location(in: view)
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard let touch = touches.first else { return }
+    let point = touch.location(in: view)
+    if hypot(point.x - start.x, point.y - start.y) > Self.slop { state = .failed }
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+    state = .recognized
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+    state = .failed
   }
 }
