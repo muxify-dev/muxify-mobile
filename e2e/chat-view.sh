@@ -55,8 +55,8 @@
 #      tool row. Then the tool's result of 40 lines comes into the open row,
 #      and the answer after it: the row to read does not move, and the Scroll
 #      log has no jump with "cause: no cause seen". A tap that folds the tool
-#      row does not move it either, and the folded row's card has the same
-#      padding above and under its head.
+#      row does not move it either. A tap on the tool row puts the keyboard
+#      down, and the folded row's head has the same space above and under it.
 #   9b still scrolled up, the Agent asks for an Approval: the pill says
 #      "Approval waiting ↓", and the row to read does not move, as the card
 #      comes in the Bottom Slot after the last row. The pill shows the card,
@@ -332,6 +332,10 @@ if head and before and after:
     print(round(head["y"] - before["y"] - before["height"]), round(after["y"] - head["y"] - head["height"]))
 PY
 }
+# Holds when the keyboard is down and the screen does not move.
+keyboard_down() {
+  settled && python3 -c 'import json, sys; sys.exit(any(n.get("type") == "Keyboard" for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT"
+}
 # How far the row $probe_name is from $probe_y on a new snapshot, in points; empty when it left the screen.
 probe_moved() {
   snap
@@ -371,7 +375,14 @@ PY
   # shellcheck disable=SC2046
   agent-device press $(tool_head) "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   until_true 'shows "PROBE_FLAG_24=on"' 10 || fail "a tap on the tool row did not open it: its call does not show"
+  # The tap also put the keyboard down, as a tap anywhere on the list does. Up again for the rest of the step.
+  wait_until 5 "the keyboard down after a tap on the tool row" keyboard_down || fail "a tap on the tool row left the keyboard up"
+  echo "ok: a tap on the tool row's head put the keyboard down"
+  agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up again over Probe"
   wait_until 10 "Probe to stop moving after the open" settled || fail "Probe did not stop moving after the tool row opened"
+  # The jumps that count are the turn's, from here: the keyboard that went down and came up moved the list too.
+  STEP_START_MS=$(now_ms)
   # A slow pan of 70 points: the list stops just off the bottom, with the open tool row in view under the row to read.
   drag 200 "$((band_top + 40))" 0 70 1500
   until_true 'scroll_lines | grep -q "left the bottom"' 5 || { scroll_lines | tail -20; fail "the pan did not lift the list off the bottom"; }
@@ -399,6 +410,14 @@ PY
   moved=$(probe_moved)
   [ -n "$moved" ] && [ "$moved" -le 2 ] || fail "\"$probe_name\" moved from y=$probe_y when 8 rows came under it: ${moved:-off the screen}"
   tool_head >/dev/null || fail "the head of the open tool row left the screen"
+  # The tap of the fold would put the keyboard down too, and the keyboard moves the list for a moment as it goes.
+  # So a tap between two rows puts it down first, and the jumps count from after it. Not on a row's text: under
+  # load the tap can be a long press, which selects a word.
+  agent-device press 60 "$((probe_y - 4))" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  wait_until 5 "the keyboard down after a tap between rows" keyboard_down || fail "a tap between two rows left the keyboard up"
+  STEP_START_MS=$(now_ms)
+  moved=$(probe_moved)
+  [ -n "$moved" ] && [ "$moved" -le 2 ] || fail "\"$probe_name\" moved from y=$probe_y when the keyboard went down: ${moved:-off the screen}"
   # shellcheck disable=SC2046
   agent-device press $(tool_head) "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   # The call shows only while the row is open, and it stays on the screen: the result under it may not.
@@ -417,6 +436,9 @@ PY
     || fail "the folded tool row's card has $top points of padding above its head and $bottom under it, not 8 and 8"
   echo "ok: the folded tool row's card has $top points of padding above its head and $bottom under it"
   echo "ok: \"$probe_name\" stayed at y=$probe_y when the tool row under it folded, and the Scroll log has no jump with no cause"
+  # Step 9b reads with the keyboard up, as the turn came.
+  agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up again before the Approval"
   probe_card
 }
 

@@ -1394,7 +1394,7 @@ Agent, or no Host Server settles it `down` (ADR 0057). The Attach holds
 it, so it stays through a split, a Pane change, a Composer, a sheet, and a trip
 to the Host Screen and back. Only a user act changes it: the Keyboard key, a tap
 on the Pane, a tap on the docked Composer that raises the keyboard, a dismiss of
-it (the hide key, a drag down), Compose in the Chat View, a physical keyboard that stops being in use (the Attach does this
+it (the hide key, a drag down, a tap on the Chat View's list), Compose in the Chat View, a physical keyboard that stops being in use (the Attach does this
 once, while Typing is open and a Terminal Screen is in focus: the Attach cannot
 see a Composer or a sheet; and only for a keyboard that a key press
 confirmed, not one that only iOS reported), and a Pane that the phone makes (a split, a New Window, a Session made on the
