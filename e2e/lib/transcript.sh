@@ -160,8 +160,7 @@ probe_append() { TRANSCRIPT=$PROBE_TRANSCRIPT CONVERSATION_ID=$PROBE_CONVERSATIO
 
 # Appends a part of an Agent turn to Probe's Transcript, its lines 0.4 s apart, in the shape of Claude Code 2.1.296.
 # `start`: a text and a Bash tool use with a long command, which runs. `end`: the tool's result of 40 lines and a
-# plain answer of four lines. The answer is plain until the native list draws Markdown (stage 3 of ADR 0072): a
-# Markdown row gives the chat to the React Native list.
+# Markdown answer with marks, a list and a code block, which the native list draws (stage 3 of ADR 0072).
 probe_turns() {
   python3 - "$PROBE_TRANSCRIPT" "$PROBE_CONVERSATION_ID" "$1" <<'PY'
 import datetime, json, sys, time, uuid
@@ -181,7 +180,9 @@ if part == "start":
             line("assistant", [{"type": "tool_use", "id": "toolu_probe1", "name": "Bash", "input": {"command": command}}])]
 else:
     turn = [line("user", [{"tool_use_id": "toolu_probe1", "type": "tool_result", "content": result, "is_error": False}]),
-            line("assistant", text("PROBE-TURN-4 The build is green now. " + "It built every target with each flag on, and no step of it wrote a warning to the log. " * 2))]
+            line("assistant", text("PROBE-TURN-4 The build is **green** now. It built every target with each flag on.\n\n"
+                                   "- every target built with `make build`\n- no step of it wrote a *warning* to the log\n\n"
+                                   "```sh\nmake build\nmake test\n```\n\nRun the tests next."))]
 for n, entry in enumerate(turn):
     if n:
         time.sleep(0.4)

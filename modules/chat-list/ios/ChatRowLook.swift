@@ -5,6 +5,7 @@ struct RowPalette: Equatable {
   var foreground: UIColor = .label
   var dim: UIColor = .secondaryLabel
   var grey: UIColor = .systemGray
+  var blue: UIColor = .systemBlue
 }
 
 /// What a tap on a part of a row asks JS for. The view adds the row's key.
@@ -23,16 +24,33 @@ struct LabelStyle {
 
 /// One part of a drawn row.
 enum Piece {
-  /// A read-only TextKit 2 text view (D6).
-  case text(NSAttributedString)
+  /// A read-only TextKit 2 text view (D6) that the user can select in place (ADR 0052). With `tap`, a single tap on
+  /// it acts, and a press that selects does not: the output of a command.
+  case text(NSAttributedString, tap: Target? = nil)
   /// A label of `lines` lines at most (0: no limit), cut at its end.
   case label(String, LabelStyle, lines: Int)
   case symbol(String, pointSize: CGFloat, color: UIColor)
   /// A filled round rectangle: the bubble of a user row.
   case fill(UIColor, radius: CGFloat)
-  /// The hairline edge of a card: a tool, Tool group, notice or thread row.
-  case edge(UIColor, radius: CGFloat)
+  /// An edge of `width` points: the hairline of a card, or the frame of a table.
+  case edge(UIColor, radius: CGFloat, width: CGFloat)
   case rule(UIColor)
+  /// The Copy button of a code block. The cell copies the code itself, and shows a check for a moment.
+  case copy(String, UIColor)
+}
+
+/// A text's font, line height, colour and alignment. With no `lineHeight`, the font's own.
+struct TextStyle {
+  var font: UIFont
+  var lineHeight: CGFloat?
+  var spacing: CGFloat = 0
+  var color: UIColor?
+  var align: NSTextAlignment = .natural
+}
+
+/// The attribute of a link run: the link as JS sent it. A tap sends it in the `link` event.
+extension NSAttributedString.Key {
+  static let chatLink = NSAttributedString.Key("muxifyChatLink")
 }
 
 struct Placed {
@@ -69,7 +87,7 @@ struct RowDrawing {
 
 /// How each kind of row looks: the numbers of `src/components/chat-rows.tsx`, so both engines draw a row alike.
 /// Every word comes from JS (the Row Contract), except the names of the SF Symbols and "running" of a tool
-/// that has no size yet, which the React Native row also makes itself.
+/// that has no size yet, which the React Native row also makes itself. `MarkdownLook` draws an answer's blocks.
 enum RowLook {
   static let bodyFont = UIFont.systemFont(ofSize: 16)
   static let lineFont = UIFont.systemFont(ofSize: 12)
@@ -108,26 +126,19 @@ enum RowLook {
     var d = RowDrawing()
     switch content {
     case .user(let user):
-      bubble(&d, styled(plain(user.text), font: bodyFont, lineHeight: 22, color: palette.foreground), showAll: user.showAll, width: width, palette: palette)
+      bubble(&d, attributed(user.text, TextStyle(font: bodyFont, lineHeight: 22), palette: palette), showAll: user.showAll, width: width, palette: palette)
     case .command(let command):
       d.id = "chat-command"
-      bubble(&d, styled(plain(command.text), font: commandFont, lineHeight: 20, color: palette.foreground), showAll: command.showAll, width: width, palette: palette)
+      bubble(&d, attributed(command.text, TextStyle(font: commandFont, lineHeight: 20), palette: palette), showAll: command.showAll, width: width,
+             palette: palette)
     case .pending(let pending):
       d.id = "chat-pending"
-      bubble(&d, styled(pending.text, font: bodyFont, lineHeight: 22, color: palette.foreground), showAll: nil, width: width, palette: palette,
+      bubble(&d, attributed([Span(text: pending.text)], TextStyle(font: bodyFont, lineHeight: 22), palette: palette), showAll: nil, width: width,
+             palette: palette,
              line: pending.line, alpha: pendingAlpha)
     case .assistant(let assistant):
-      // D7: plain text until stage 3. JS sends only paragraphs of plain spans here.
-      let paragraphs = assistant.blocks.compactMap { block -> String? in
-        if case .paragraph(let spans) = block { return plain(spans) }
-        return nil
-      }
-      let text = styled(paragraphs.joined(separator: "\n"), font: bodyFont, lineHeight: 23, spacing: 10, color: palette.foreground)
       let inner = width - assistantPadding.left - assistantPadding.right
-      var y = assistantPadding.top
-      let height = TextMeasure.fit(text, maxWidth: inner, fill: true).height
-      d.pieces.append(Placed(rect: CGRect(x: assistantPadding.left, y: y, width: inner, height: height), piece: .text(text)))
-      y += height
+      var y = MarkdownLook.place(assistant.blocks, x: assistantPadding.left, y: assistantPadding.top, width: inner, in: &d, palette: palette)
       if let showAll = assistant.showAll {
         y += bubbleGap
         y = place(showAll, x: assistantPadding.left, y: y, width: inner, in: &d, palette: palette)
@@ -268,11 +279,12 @@ enum RowLook {
   private static func commandOutput(_ d: inout RowDrawing, _ output: CommandOutputContent, width: CGFloat, palette: RowPalette) {
     d.id = "chat-command-output"
     let lane = width - outputPadding.left - outputPadding.right
-    let text = styled(plain(output.text), font: mono, lineHeight: 17, color: palette.dim, align: .right)
+    let text = attributed(output.text, TextStyle(font: mono, lineHeight: 17, color: palette.dim, align: .right), palette: palette)
     let size = TextMeasure.fit(text, maxWidth: lane * bubbleShare)
     let rect = CGRect(x: width - outputPadding.right - size.width, y: outputPadding.top, width: size.width, height: size.height)
-    d.pieces.append(Placed(rect: rect, piece: .text(text), speaks: output.open == nil))
-    if let open = output.open { d.targets.append(Target(rect: rect, action: .toggle, label: "Command output", expanded: open)) }
+    // The text stays selectable, so a tap on the text itself opens or folds it, as on the React Native row.
+    let tap = output.open.map { Target(rect: rect, action: .toggle, label: "Command output", expanded: $0) }
+    d.pieces.append(Placed(rect: rect, piece: .text(text, tap: tap)))
     var y = rect.maxY
     if let showAll = output.showAll { y = place(showAll, x: outputPadding.left, y: y, width: lane, in: &d, palette: palette) }
     d.height = y + outputPadding.bottom
@@ -286,7 +298,8 @@ enum RowLook {
     var parts = RowDrawing()
     let bottom = body(inner.minY, inner, &parts)
     let card = CGRect(x: edge.minX, y: edge.minY, width: edge.width, height: bottom + cardPadding.bottom - edge.minY)
-    d.pieces.append(Placed(rect: card, piece: .edge(palette.grey.withAlphaComponent(0x55 / 255.0), radius: cardRadius), speaks: false))
+    d.pieces.append(Placed(rect: card, piece: .edge(palette.grey.withAlphaComponent(0x55 / 255.0), radius: cardRadius, width: 1 / UIScreen.main.scale),
+                           speaks: false))
     d.pieces += parts.pieces
     d.targets += parts.targets
     d.height = card.maxY + cardMargin.bottom
@@ -311,26 +324,48 @@ enum RowLook {
   /// The text of a tool call, a result or a notice, in monospace, and its Show all. Gives its bottom.
   private static func place(_ part: Part, color: UIColor, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing,
                             palette: RowPalette) -> CGFloat {
-    let text = styled(plain(part.text), font: mono, lineHeight: 17, color: color)
+    let text = attributed(part.text, TextStyle(font: mono, lineHeight: 17, color: color), palette: palette)
     let height = TextMeasure.fit(text, maxWidth: width, fill: true).height
     d.pieces.append(Placed(rect: CGRect(x: x, y: y, width: width, height: height), piece: .text(text)))
     guard let showAll = part.showAll else { return y + height }
     return place(showAll, x: x, y: y + height + bodyGap, width: width, in: &d, palette: palette)
   }
 
-  /// The words of the spans. Stage 2 draws no link or mark: JS gives such a row to the React Native engine.
-  private static func plain(_ spans: [Span]) -> String { spans.map(\.text).joined() }
-
-  private static func styled(_ text: String, font: UIFont, lineHeight: CGFloat, spacing: CGFloat = 0, color: UIColor,
-                             align: NSTextAlignment = .natural) -> NSAttributedString {
+  /// The spans in `style`, with their marks: bold and italic as the font's traits, code in Menlo on the code
+  /// colour, strike, and a link in blue with a line under it, as `ChatMarkdown` and `LinkedText` draw them.
+  static func attributed(_ spans: [Span], _ style: TextStyle, palette: RowPalette) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
-    paragraph.minimumLineHeight = lineHeight
-    paragraph.maximumLineHeight = lineHeight
-    paragraph.paragraphSpacing = spacing
-    paragraph.alignment = align
-    return NSAttributedString(string: text, attributes: [
-      .font: font, .foregroundColor: color, .paragraphStyle: paragraph, .baselineOffset: (lineHeight - font.lineHeight) / 4,
-    ])
+    if let lineHeight = style.lineHeight {
+      paragraph.minimumLineHeight = lineHeight
+      paragraph.maximumLineHeight = lineHeight
+    }
+    paragraph.paragraphSpacing = style.spacing
+    paragraph.alignment = style.align
+    let out = NSMutableAttributedString()
+    for span in spans {
+      var font = style.font
+      if span.marks.contains(.code) { font = UIFont(name: "Menlo", size: font.pointSize) ?? .monospacedSystemFont(ofSize: font.pointSize, weight: .regular) }
+      var traits = font.fontDescriptor.symbolicTraits
+      if span.marks.contains(.bold) { traits.insert(.traitBold) }
+      if span.marks.contains(.italic) { traits.insert(.traitItalic) }
+      if traits != font.fontDescriptor.symbolicTraits, let descriptor = font.fontDescriptor.withSymbolicTraits(traits) {
+        font = UIFont(descriptor: descriptor, size: font.pointSize)
+      }
+      var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: style.color ?? palette.foreground, .paragraphStyle: paragraph]
+      if let lineHeight = style.lineHeight { attributes[.baselineOffset] = (lineHeight - font.lineHeight) / 4 }
+      if span.marks.contains(.code) { attributes[.backgroundColor] = palette.grey.withAlphaComponent(0x30 / 255.0) }
+      if span.marks.contains(.strike) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+      if let link = span.link {
+        attributes[.chatLink] = link
+        // UIKit finds and opens a run by `.link`. The cell sends the tap to JS, which opens the link as the
+        // React Native rows do, so a URL that Foundation cannot read still opens.
+        attributes[.link] = URL(string: link) ?? URL(string: "muxify-link:")!
+        attributes[.foregroundColor] = palette.blue
+        attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+      }
+      out.append(NSAttributedString(string: span.text, attributes: attributes))
+    }
+    return out
   }
 }
 
@@ -428,17 +463,17 @@ enum TextMeasure {
   }
 }
 
-/// The read-only text of a row: TextKit 2, no insets and no scroll, so its height is its text's (D6).
-/// Stage 2 takes no touch on a text: selection and links come in stage 3. Never read its `layoutManager`:
-/// that turns the view to TextKit 1.
-func makeRowText() -> UITextView {
-  let view = UITextView(usingTextLayoutManager: true)
+/// The read-only text of a row: TextKit 2, no insets and no scroll, so its height is its text's (D6). The sizer
+/// and the cells make it the same way. Never read its `layoutManager`: that turns the view to TextKit 1.
+func makeRowText<View: UITextView>(_ kind: View.Type = UITextView.self) -> View {
+  let view = View(usingTextLayoutManager: true)
   view.isEditable = false
-  view.isSelectable = false
+  view.isSelectable = true
   view.isScrollEnabled = false
-  view.isUserInteractionEnabled = false
   view.backgroundColor = .clear
   view.textContainerInset = .zero
   view.textContainer.lineFragmentPadding = 0
+  // The runs carry their own colour and line: UIKit adds none.
+  view.linkTextAttributes = [:]
   return view
 }

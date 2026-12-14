@@ -28,8 +28,10 @@
 #      after it shows its Pending Message on screen
 #   5b with Scroll logging on, the saved Log of the launch has the Chat View's
 #      drag lines and the scroll that the Send asked for, and no row text
-#   6  a long press on a word opens the system Copy menu, and a markdown link
-#      opens its app
+#   6  a long press on a word opens the system Copy menu, which stays when a
+#      row comes, a drag sideways then is no Pane Swipe, a markdown link
+#      opens its app, and a code block's Copy button puts its code, with no
+#      fence, on the clipboard
 #   6b scrolled up, left with Back and opened again, the Chat View shows the
 #      rows it showed, and the Scroll log has no jump with no cause
 #   7  on a screen wider than the reading column (the phone on its side), a
@@ -669,18 +671,24 @@ agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || 
 append_assistant "Amber violet"
 append_assistant "[Open test Settings](app-settings:)"
 until_true 'shows "Open test Settings"' 10 || fail "the labeled link did not appear"
-snap
-selection_points=$(python3 - "$SNAPSHOT" <<'PY'
+# Where to press on the two paragraphs, on a new snapshot: sets word_x, word_y, link_x and link_y.
+paragraph_points() {
+  local points
+  snap
+  points=$(python3 - "$SNAPSHOT" <<'PY'
 import json, sys
 
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 for text in ("Amber violet", "Open test Settings"):
-    node = next(n for n in nodes if n.get("type") == "TextView" and n.get("value") == text)
+    # The React Native text view has its text as the value, and the native one as the label too.
+    node = next(n for n in nodes if n.get("type") == "TextView" and text in (n.get("value"), n.get("label")))
     rect = node["rect"]
     print(round(rect["x"] + 20), round(rect["y"] + min(10, rect["height"] / 2)), end=" ")
 PY
-) || fail "the two selectable paragraphs are not visible"
-read -r word_x word_y link_x link_y <<<"$selection_points"
+) || return 1
+  read -r word_x word_y link_x link_y <<<"$points"
+}
+paragraph_points || fail "the two selectable paragraphs are not visible"
 agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the paragraph"
 native_copy_point() {
   snap
@@ -696,6 +704,19 @@ PY
 }
 until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open"
 exists 'label="Select Text"' && fail "the old text selection action sheet opened"
+# A row that comes while a text shows a selection leaves the selection as it is.
+append_assistant "SUITE-WHILE-SELECTED a row that comes"
+until_true 'shows "SUITE-WHILE-SELECTED a row that comes"' 10 || fail "the row that came while a text was selected does not show"
+[ -n "$(native_copy_point)" ] || fail "a row that came closed the selection"
+# The list stayed at the bottom for the new row, so the paragraphs went up.
+wait_until 10 "the Chat View to stop moving after the row" settled
+paragraph_points || fail "the two selectable paragraphs left the screen when a row came"
+# While a text shows a selection, a drag sideways on it is not a Pane Swipe (ADR 0052, D5 of ADR 0072).
+window_before=$(window_now)
+agent-device gesture pan "$((word_x + 200))" "$word_y" -220 0 300 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+wait_until 10 "the screen to stop moving after the drag" settled
+[ "$(window_now)" = "$window_before" ] || fail "a drag sideways on a selected text swiped to another Pane: $(window_now)"
+exists 'id="chat-view"' || fail "a drag sideways on a selected text left the Chat View"
 agent-device press "$((word_x + 48))" "$word_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the other word"
 until_true '[ -z "$(native_copy_point)" ]' 5 || fail "the other word did not clear the selection"
 agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not select the word again"
@@ -717,8 +738,13 @@ xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return t
 echo "ok: the labeled link opened iOS Settings"
 
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after iOS Settings"
-# A tap on a code block's copy icon puts its code, with no fence, on the clipboard:
-# src/components/chat-markdown.test.tsx.
+CODE=$'make build\nmake test'
+append_assistant "$(printf 'The fix:\n\n```sh\n%s\n```' "$CODE")"
+until_true 'exists "id=\"code-block-copy\""' 10 || fail "the code block has no Copy button"
+printf "before Copy" | xcrun simctl pbcopy "$DEVICE"
+agent-device press 'id="code-block-copy"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press the code block's Copy button"
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = "$CODE" ]' 8 || fail "the code block's Copy gave \"$(xcrun simctl pbpaste "$DEVICE")\", not its code"
+echo "ok: the code block's Copy button copied its code, with no fence"
 
 # escape date: 2026-12-13
 # escape bug: a Chat View scrolled up and opened again jumps past the bottom, and the place the user read is lost
@@ -776,7 +802,7 @@ read -r sx sy sw sh <<<"$(python3 - "$SNAPSHOT" <<'PY'
 import json, sys
 for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
     r = n.get("rect") or {}
-    if n.get("type") == "ScrollView" or n.get("role") == "scroll-area":
+    if n.get("type") in ("ScrollView", "CollectionView") or n.get("role") == "scroll-area":
         print(int(r["x"]), int(r["y"]), int(r["width"]), int(r["height"])); break
 PY
 )"
