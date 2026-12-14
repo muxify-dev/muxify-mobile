@@ -13,10 +13,10 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
 
 - **The Chat View has two engines until stage 5 (D2).** A Settings switch selects the React Native engine (today's inverted `FlatList`) or the native engine. The React Native engine is the default until stage 4 passes. The e2e suites run the Chat View steps on both engines.
 - **The native engine is one `UICollectionView`, not inverted, with a custom one-column `UICollectionViewLayout`.** The iPad uses the same layout with the 720 pt reading column as insets.
-- **Each cell is UIKit (D6):** a read-only `UITextView` with TextKit 2. The layout measures a cell for its width in the layout pass. UIKit gives selection with handles, the Copy menu and links.
+- **Each cell is UIKit (D6):** a read-only `UITextView` with TextKit 2. The layout measures each row itself, from its content and its width, in the layout pass. A cell does not size itself, so no height changes after the layout. UIKit gives selection with handles, the Copy menu and links.
 - **The layout keeps the Anchor Row still.** The Anchor Row is the first row whose bottom is below the top of the view. These four rules are rules of the layout:
   1. At the bottom, a new row or a row that grows keeps the newest row at the bottom. A frame that gets shorter for the keyboard does the same.
-  2. Scrolled up, a row above the Anchor Row that comes, grows, shrinks or measures again moves the offset by the same height, in the same layout pass (`contentOffsetAdjustment` of the invalidation context). A row below the Anchor Row moves nothing on the screen.
+  2. Scrolled up, a row above the Anchor Row that comes, grows, shrinks or measures again moves the offset by the same height, in the same layout pass: the view lays out the rows, then sets `contentOffset`, before UIKit draws the frame. A fling goes on from the new offset. A row below the Anchor Row moves nothing on the screen.
   3. An older page comes above the Anchor Row, so rule 2 holds it.
   4. The saved place of a chat is the Anchor Row's key and the points from its top. On a reopen, native goes to that row before the first frame. When the row is gone, the list opens at the bottom.
 - **Native decides "at the bottom"** from the offset when a change comes. JS gets an `atBottom` event later, and uses it only for the "↓ N new" pill and the "seen" row.
