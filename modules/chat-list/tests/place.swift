@@ -58,6 +58,22 @@ func placeTests() {
   check("when the Anchor Row goes, the next row after it holds the place",
         PlaceRule.move(from: before, at: 250, to: gone) == PlaceMove(offset: 150, held: .anchor("r3")))
 
+  // Rule 2, for a tap that opens or folds a row above the Anchor Row: a tool row grows and shrinks, and a Tool group
+  // shows its tool rows after it and takes them away again.
+  var toolOpen = tens
+  toolOpen[1] = 800
+  let opened = stack(toolOpen, viewport: 300)
+  check("scrolled up, a tool row above the Anchor Row that opens moves the offset by its growth",
+        PlaceRule.move(from: before, at: 250, to: opened) == PlaceMove(offset: 950, held: .anchor("r2")))
+  check("scrolled up, a tool row above the Anchor Row that folds moves the offset back",
+        PlaceRule.move(from: opened, at: 950, to: before) == PlaceMove(offset: 250, held: .anchor("r2")))
+  let groupKeys = ["r0", "r1", "m1", "m2", "m3"] + (2..<10).map { "r\($0)" }
+  let groupOpen = stack([100, 100, 60, 60, 60] + Array(repeating: 100.0, count: 8), keys: groupKeys, viewport: 300)
+  check("scrolled up, a Tool group above the Anchor Row that opens moves the offset by its tool rows",
+        PlaceRule.move(from: before, at: 250, to: groupOpen) == PlaceMove(offset: 430, held: .anchor("r2")))
+  check("scrolled up, a Tool group above the Anchor Row that folds moves the offset back",
+        PlaceRule.move(from: groupOpen, at: 430, to: before) == PlaceMove(offset: 250, held: .anchor("r2")))
+
   // Rule 4.
   check("a saved place opens at its row and points",
         PlaceRule.restore(SavedPlace(anchor: "r4", points: 12.5), in: before) == 412.5)

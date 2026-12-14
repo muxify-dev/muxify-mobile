@@ -158,14 +158,14 @@ seed_probe() {
 }
 probe_append() { TRANSCRIPT=$PROBE_TRANSCRIPT CONVERSATION_ID=$PROBE_CONVERSATION_ID append_line "$@"; }
 
-# Appends the four lines of an Agent turn to Probe's Transcript, 0.4 s apart, in the shape of Claude Code 2.1.296.
-# `full` (the default): a text, a Bash tool use, its result of 40 lines, and a Markdown answer. `plain`: the same
-# turn as the four rows that the native list draws in stage 1 of ADR 0072, plain assistant texts.
+# Appends a part of an Agent turn to Probe's Transcript, its lines 0.4 s apart, in the shape of Claude Code 2.1.296.
+# `start`: a text and a Bash tool use with a long command, which runs. `end`: the tool's result of 40 lines and a
+# plain answer of four lines. The answer is plain until the native list draws Markdown (stage 3 of ADR 0072): a
+# Markdown row gives the chat to the React Native list.
 probe_turns() {
-  python3 - "$PROBE_TRANSCRIPT" "$PROBE_CONVERSATION_ID" "${1:-full}" <<'PY'
+  python3 - "$PROBE_TRANSCRIPT" "$PROBE_CONVERSATION_ID" "$1" <<'PY'
 import datetime, json, sys, time, uuid
-path, session, shape = sys.argv[1:]
-result = "\n".join(f"PROBE-LOG line {n} of the build" for n in range(1, 41))
+path, session, part = sys.argv[1:]
 def line(role, content):
     base = {"isSidechain": False, "userType": "external", "cwd": "/work", "sessionId": session, "version": "2.1.296",
             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -174,16 +174,14 @@ def line(role, content):
         return {**base, "type": "user", "message": {"role": "user", "content": content}}
     return {**base, "type": "assistant", "message": {"id": "msg_" + base["uuid"][:8], "type": "message", "role": "assistant", "content": content}}
 text = lambda t: [{"type": "text", "text": t}]
-if shape == "plain":
+command = "make build " + " ".join(f"PROBE_FLAG_{n}=on" for n in range(1, 25))
+result = "\n".join(f"PROBE-LOG line {n} of the build" for n in range(1, 41))
+if part == "start":
     turn = [line("assistant", text("PROBE-TURN-1 I read the build log.")),
-            line("assistant", text("PROBE-TURN-2 I run the build again.")),
-            line("assistant", text(result)),
-            line("assistant", text("PROBE-TURN-4 The build is green now."))]
+            line("assistant", [{"type": "tool_use", "id": "toolu_probe1", "name": "Bash", "input": {"command": command}}])]
 else:
-    turn = [line("assistant", text("PROBE-TURN-1 I read the build log.")),
-            line("assistant", [{"type": "tool_use", "id": "toolu_probe1", "name": "Bash", "input": {"command": "make build"}}]),
-            line("user", [{"tool_use_id": "toolu_probe1", "type": "tool_result", "content": result, "is_error": False}]),
-            line("assistant", text("PROBE-TURN-4 The build is **green** now:\n\n- `make build` passed\n- no warnings"))]
+    turn = [line("user", [{"tool_use_id": "toolu_probe1", "type": "tool_result", "content": result, "is_error": False}]),
+            line("assistant", text("PROBE-TURN-4 The build is green now. " + "It built every target with each flag on, and no step of it wrote a warning to the log. " * 2))]
 for n, entry in enumerate(turn):
     if n:
         time.sleep(0.4)

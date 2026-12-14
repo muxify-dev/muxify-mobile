@@ -31,14 +31,14 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
   - Each cell has the `accessibilityIdentifier` of today's testID, so the e2e suites read it through agent-device.
 - **JS parses the Markdown with `marked` (D1)** and maps the tokens to our block model: paragraph, heading, list, quote, code, table and rule, with spans that have the marks bold, italic, code and strike, and a link. The contract does not depend on the token shape of `marked`. The Approval cards keep `ChatMarkdown`.
 - **Native decides the axis of a drag (D5).** A pan on the list starts only for a horizontal drag past 10 pt, away from the back edge, and not while a text view has a selection. It sends `swipe` with `dx` and the velocity. JS keeps the thresholds and the animation of the Pane Swipe.
-- **Stage 1 draws assistant text as plain text (D7).** Markdown comes in stage 3. Until then, the switch gives the React Native engine for Markdown.
+- **Stages 1 and 2 draw the texts as plain text (D7).** Markdown and links come in stage 3. Until then, the switch gives the React Native engine for an answer with Markdown and for a row whose Entries have a link. The check reads the whole texts of the Entries, so a tap that opens or folds a row never changes the engine.
 
 ### Where the code is
 
 - `src/chat/chat-list-contract.ts`: the contract in TypeScript.
 - `src/chat/chat-list-encoder.ts`: `rowContent` makes a row's content. `encodeRows` makes the next batch from the rows and the `SentRows` that JS keeps for each native list.
 - `src/chat/markdown-blocks.ts`: `marked` to the block model.
-- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 1 adds the view: `ChatListView` (the `UICollectionView`), `ChatListLayout`, `ChatRowCell`, and `ChatListPlace.swift`, the place rules with no UIKit, which `pnpm test:chat-list` tests. `src/components/chat-list.tsx` is its JS side, and `src/chat/chat-list-engine.ts` chooses the engine.
+- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 1 adds the view: `ChatListView` (the `UICollectionView`), `ChatListLayout`, `ChatRowCell`, and `ChatListPlace.swift`, the place rules with no UIKit, which `pnpm test:chat-list` tests. Stage 2 adds `ChatRowLook.swift`: for each row and width it makes one `RowDrawing`, the frames of the row's parts and of its tap targets. The layout takes its height, and the cell draws it, so a cell is never another height than the layout gave it. `src/components/chat-list.tsx` is its JS side, and `src/chat/chat-list-engine.ts` chooses the engine.
 - `modules/chat-list/tests/fixtures/`: the wire that both sides test. Jest writes it from the encoder (`CHAT_LIST_FIXTURES=write`), and `pnpm test:chat-list` decodes it in Swift on the Mac, with no simulator.
 
 ### Stages

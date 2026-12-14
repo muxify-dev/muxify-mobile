@@ -9,7 +9,7 @@ import UIKit
 /// that `PlaceRule` gives before the frame is drawn, so what the user reads does not move. The view
 /// decides "at the bottom" from the offset at the change, and tells JS with `atBottom`. It sends the
 /// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5).
-final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate {
+final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
   let onChatListEvent = EventDispatcher()
 
   /// The place to open at, before the first frame (rule 4). Read once, at the first change with rows.
@@ -51,7 +51,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private struct Measured {
     let rev: Int
     let width: CGFloat
-    let geometry: CellGeometry
+    let drawing: RowDrawing
   }
 
   /// Scroll events at most this often while a finger or a fling moves the list, as `scrollEventThrottle` did.
@@ -77,6 +77,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     // A single-finger pan that UIKit starts after its own slop of about 10 points. The list's scroll
     // waits for it to fail, so a drag is the Pane Swipe's or the list's, never both.
     swipePan.maximumNumberOfTouches = 1
+    swipePan.delegate = self
     swipePan.isEnabled = false
     addGestureRecognizer(swipePan)
     list.panGestureRecognizer.require(toFail: swipePan)
@@ -90,6 +91,9 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       appliedJSON = batchJSON
       apply(batchJSON)
     } else if paletteChanged {
+      // A drawing holds its colours: the rows draw again, at the same heights.
+      measured = [:]
+      layout.rowsChanged(rows.map(\.key))
       list.reloadData()
     }
     paletteChanged = false
@@ -116,11 +120,11 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   private func height(at index: Int, width: CGFloat) -> CGFloat {
     let row = rows[index]
-    if let known = measured[row.key], known.rev == row.rev, known.width == width { return known.geometry.height }
-    let geometry = RowLook.geometry(for: row.content, width: width, palette: palette)
-    measured[row.key] = Measured(rev: row.rev, width: width, geometry: geometry)
-    newHeights.append((row.key, Double(geometry.height)))
-    return geometry.height
+    if let known = measured[row.key], known.rev == row.rev, known.width == width { return known.drawing.height }
+    let drawing = RowLook.drawing(for: row.content, width: width, palette: palette)
+    measured[row.key] = Measured(rev: row.rev, width: width, drawing: drawing)
+    newHeights.append((row.key, Double(drawing.height)))
+    return drawing.height
   }
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { rows.count }
@@ -128,7 +132,16 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ChatRowCell.reuse, for: indexPath)
     let row = rows[indexPath.item]
-    if let cell = cell as? ChatRowCell, let known = measured[row.key] { cell.show(row, geometry: known.geometry, palette: palette) }
+    guard let cell = cell as? ChatRowCell else { return cell }
+    if let known = measured[row.key] { cell.show(known.drawing) }
+    let key = row.key
+    cell.onAction = { [weak self] action in
+      switch action {
+      case .toggle: self?.emit(.toggle(key: key))
+      case .openThread: self?.emit(.openThread(key: key))
+      case .showAll(let entry): self?.emit(.showAll(entry: entry))
+      }
+    }
     return cell
   }
 
@@ -251,7 +264,9 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   // MARK: Pane Swipe
 
   /// D5: native decides the axis. The pan starts only for a drag that goes sideways, and not from
-  /// the Back Swipe's band. Stage 1 rows have no selection, so no text view can hold one here.
+  /// the Back Swipe's band. The rows have no selection until stage 3, so no text view can hold one here.
+  /// UIKit asks it as the pan's delegate (the selector of `UIView`'s own method, which UIKit does not ask
+  /// here): without the delegate, a vertical drag started the Pane Swipe and the list did not scroll.
   override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard gestureRecognizer === swipePan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
     guard swipes else { return false }
