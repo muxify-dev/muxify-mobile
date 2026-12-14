@@ -294,7 +294,9 @@ enum RowLook {
   private static func card(_ d: inout RowDrawing, width: CGFloat, left: CGFloat, palette: RowPalette,
                            body: (CGFloat, CGRect, inout RowDrawing) -> CGFloat) {
     let edge = CGRect(x: left, y: cardMargin.top, width: max(0, width - left - cardMargin.right), height: 0)
-    let inner = edge.inset(by: UIEdgeInsets(top: cardPadding.top, left: cardPadding.left, bottom: 0, right: cardPadding.right))
+    // Not `edge.inset(by:)`: a rect of height 0 inset at the top has a negative height, and its `minY` is the edge's.
+    let inner = CGRect(x: edge.minX + cardPadding.left, y: edge.minY + cardPadding.top,
+                       width: max(0, edge.width - cardPadding.left - cardPadding.right), height: 0)
     var parts = RowDrawing()
     let bottom = body(inner.minY, inner, &parts)
     let card = CGRect(x: edge.minX, y: edge.minY, width: edge.width, height: bottom + cardPadding.bottom - edge.minY)

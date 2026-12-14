@@ -55,7 +55,8 @@
 #      tool row. Then the tool's result of 40 lines comes into the open row,
 #      and the answer after it: the row to read does not move, and the Scroll
 #      log has no jump with "cause: no cause seen". A tap that folds the tool
-#      row does not move it either.
+#      row does not move it either, and the folded row's card has the same
+#      padding above and under its head.
 #   9b still scrolled up, the Agent asks for an Approval: the pill says
 #      "Approval waiting ↓", and the row to read does not move, as the card
 #      comes in the Bottom Slot after the last row. The pill shows the card,
@@ -319,6 +320,18 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
 sys.exit(1)
 PY
 }
+# How far the head of Probe's tool row is from the text before it and from the answer after it, as `above under`.
+card_gaps() {
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+def rect(prefix):
+    return next((n["rect"] for n in nodes if str(n.get("label") or n.get("value") or "").startswith(prefix) and n.get("rect")), None)
+head, before, after = rect("Bash make build"), rect("PROBE-TURN-1 "), rect("PROBE-TURN-4 ")
+if head and before and after:
+    print(round(head["y"] - before["y"] - before["height"]), round(after["y"] - head["y"] - head["height"]))
+PY
+}
 # How far the row $probe_name is from $probe_y on a new snapshot, in points; empty when it left the screen.
 probe_moved() {
   snap
@@ -394,6 +407,15 @@ PY
   moved=$(probe_moved)
   [ -n "$moved" ] && [ "$moved" -le 2 ] || fail "\"$probe_name\" moved from y=$probe_y when the tool row folded: ${moved:-off the screen}"
   scroll_lines | grep -E "^chat .* jump .*no cause seen" && fail "the list jumped with no cause when the tool row folded"
+  # The card's padding is the same above and under its head. Between the head and the text before it are 6 of the
+  # text row and 3 of the card's margin; between it and the answer after it, 3 of the margin, 6 of the answer row
+  # and 6 above the answer's first block, as `marginTop` gave every block of `ChatMarkdown`.
+  read -r above under <<<"$(card_gaps)"
+  [ -n "${under:-}" ] || { layout | grep PROBE | head; fail "no text row above and under the folded tool row"; }
+  local top=$((above - 9)) bottom=$((under - 15))
+  [ "$top" -ge 7 ] && [ "$top" -le 9 ] && [ "$bottom" -ge 7 ] && [ "$bottom" -le 9 ] \
+    || fail "the folded tool row's card has $top points of padding above its head and $bottom under it, not 8 and 8"
+  echo "ok: the folded tool row's card has $top points of padding above its head and $bottom under it"
   echo "ok: \"$probe_name\" stayed at y=$probe_y when the tool row under it folded, and the Scroll log has no jump with no cause"
   probe_card
 }
