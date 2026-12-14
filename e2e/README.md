@@ -94,7 +94,10 @@ matches the failure.
 
 A suite that failed after this Mac slept gets one second try in every run,
 and a pass then is PASS, not FLAKY: a sleep stops the app and the suite's
-clock together, so the first try proved nothing (`e2e/slept.py`). The cause
+clock together, so the first try proved nothing (`e2e/slept.py`). The same
+holds when the simulator stopped starting processes: on a Mac with a high
+load, every process it starts can wait for minutes, the app and the daemons
+that the app asks for alike (`e2e/spawn_stall.py`). The cause
 goes to `results.json`, and the time of a suite that a sleep made longer is
 not judged. To run the failed suites of the last run again, run
 `scripts/ios-sim run iphone -- bash e2e/run.sh --failed`.
