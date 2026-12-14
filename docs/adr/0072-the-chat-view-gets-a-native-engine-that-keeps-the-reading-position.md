@@ -17,10 +17,15 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
 - **The layout keeps the Anchor Row still.** The Anchor Row is the first row whose bottom is below the top of the view. These four rules are rules of the layout:
   1. At the bottom, a new row or a row that grows keeps the newest row at the bottom. A frame that gets shorter for the keyboard does the same.
   2. Scrolled up, a row above the Anchor Row that comes, grows, shrinks or measures again moves the offset by the same height, in the same layout pass: the view lays out the rows, then sets `contentOffset`, before UIKit draws the frame. A fling goes on from the new offset. A row below the Anchor Row moves nothing on the screen.
-  3. An older page comes above the Anchor Row, so rule 2 holds it.
+  3. An older page comes above the Anchor Row, so rule 2 holds it. Native sends `topReached` when the top of the view comes within one view of the top of the content, and again when the content changes there, as after a page that is too short to move the view away. JS reads the page.
   4. The saved place of a chat is the Anchor Row's key and the points from its top. On a reopen, native goes to that row before the first frame. When the row is gone, the list opens at the bottom.
 - **Native decides "at the bottom"** from the offset when a change comes. JS gets an `atBottom` event later, and uses it only for the "↓ N new" pill and the "seen" row.
 - **The Bottom Slot holds React Native views (D3)** that the native list places after its last row: the Approval cards, the Status row, Starting and "Nothing said yet". A change of the slot's height cannot move a row above it.
+  - The slot is the one React Native child of the native view. Yoga lays it out at the top of the view, as wide as the view, with the reading column as padding. Native moves its view into the list's content (`SlotHost`), and the layout pass that places the rows takes its height. A change of that height goes through the same place rules as a row.
+  - The slot is the last span of the list for the place rules. Scrolled into a card, the card is the Anchor Row. When the rows do not fill the view, the slot ends at the bottom of the view, so the Status row is at the bottom of the screen. With no row, the slot fills the view: what the view says is at the top, and the Status row at the bottom.
+  - `measure` in JS reads the shadow tree, where the slot is at the top of the view. Pressability compares each move of a touch with that measure, so a button in the slot would lose its press. Native publishes where it draws the slot as the content origin of its tag, which Expo's shadow node adds for its children, as React Native's ScrollView adds its offset.
+  - The slot carries the space under the last row (8 pt), so a slot that fills an empty list fills it exactly.
+  - Only the place rules move the offset. When the content gets shorter than the offset, as when the slot shrinks, UIKit animates the offset to the new end, and an offset set during that animation shifts it. So UIKit's own scrolls are instant (`ChatCollectionView`).
 - **JS keeps the data and the row rules.** The conversation store, `src/chat/chat-rows.ts`, the Pending Messages, the answers to Approvals, the Composer and the pills stay in JS.
 - **The Row Contract (D4) carries the rows to native.** JS sends one `RowBatch` for each change: the order of every row as `{key, rev}`, and the content only of the rows that native does not have (a new key or a new `rev`). Native keeps a cache. When native lost its rows, or the order has a stamp that it does not hold, native sends `resync`, and JS sends every row again.
   - A row's content is what its cell draws, with every word already made in JS ("Used 5 tools", "Show all · 12 KB", the link runs of a text). Native has no row rule.
@@ -34,14 +39,14 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
 - **The rows select in place (ADR 0052).** A long press or a double tap selects, the handles change the range, and Copy is in the system menu. A tap that ends outside the selected range clears it, also in the same text view. The output of a command stays selectable: a single tap that selects nothing opens or folds it. A batch updates only the cells of the rows that came, went or changed (`performBatchUpdates` and `reconfigureItems`, not `reloadData`), so a selection in another row holds while the Agent writes.
 - **A tap on a link sends `link` with the link as JS sent it,** and JS opens it with the handler of the React Native rows (ADR 0061). A long press on a link selects, and shows no preview.
 - **Native decides the axis of a drag (D5).** A pan on the list starts only for a horizontal drag past 10 pt, away from the back edge, and not while a text view has a selection. It sends `swipe` with `dx` and the velocity. JS keeps the thresholds and the animation of the Pane Swipe.
-- **Stages 1 and 2 drew the texts as plain text (D7).** Until stage 3, the switch gave the React Native engine for an answer with Markdown and for a row whose Entries had a link. From stage 3 the switch gives the native engine for every row. Only what the Bottom Slot must show keeps the React Native engine until stage 4.
+- **Stages 1 and 2 drew the texts as plain text (D7).** Until stage 3, the switch gave the React Native engine for an answer with Markdown and for a row whose Entries had a link. From stage 3 the switch gives the native engine for every row, and from stage 4 for every Chat View, with its Bottom Slot.
 
 ### Where the code is
 
 - `src/chat/chat-list-contract.ts`: the contract in TypeScript.
 - `src/chat/chat-list-encoder.ts`: `rowContent` makes a row's content. `encodeRows` makes the next batch from the rows and the `SentRows` that JS keeps for each native list.
 - `src/chat/markdown-blocks.ts`: `marked` to the block model.
-- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 1 adds the view: `ChatListView` (the `UICollectionView`), `ChatListLayout`, `ChatRowCell`, and `ChatListPlace.swift`, the place rules with no UIKit, which `pnpm test:chat-list` tests. Stage 2 adds `ChatRowLook.swift`: for each row and width it makes one `RowDrawing`, the frames of the row's parts and of its tap targets. The layout takes its height, and the cell draws it, so a cell is never another height than the layout gave it. Stage 3 adds `ChatMarkdownLook.swift`, the part of the drawing for an answer's blocks. `src/components/chat-list.tsx` is its JS side, and `src/chat/chat-list-engine.ts` chooses the engine.
+- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 1 adds the view: `ChatListView` (the `UICollectionView`), `ChatListLayout`, `ChatRowCell`, and `ChatListPlace.swift`, the place rules with no UIKit, which `pnpm test:chat-list` tests. Stage 2 adds `ChatRowLook.swift`: for each row and width it makes one `RowDrawing`, the frames of the row's parts and of its tap targets. The layout takes its height, and the cell draws it, so a cell is never another height than the layout gave it. Stage 3 adds `ChatMarkdownLook.swift`, the part of the drawing for an answer's blocks. Stage 4 adds the Bottom Slot to `ChatListLayout` and `ChatListView`. `src/components/chat-list.tsx` is its JS side, and `src/components/chat-view.tsx` gives it the rows and the slot.
 - `modules/chat-list/tests/fixtures/`: the wire that both sides test. Jest writes it from the encoder (`CHAT_LIST_FIXTURES=write`), and `pnpm test:chat-list` decodes it in Swift on the Mac, with no simulator.
 
 ### Stages
@@ -53,7 +58,7 @@ Each stage is one PR, and the agent-turn probe proves each one on the native eng
 2. Tool, Tool group, thread, command, output and Notice rows, and Show all.
 3. Markdown, code blocks with Copy, selection in place, and links.
 4. The Bottom Slot, the older pages (rule 3), Starting and the sub-agents entry.
-5. Native is the only engine. The switch, `MeasuredCell`, the Chat View's use of `useRowBudget` and most of `modules/chat-text/ios/ChatText.mm` go.
+5. Native is the only engine. The switch, `MeasuredCell`, the Chat View's use of `useRowBudget` and most of `modules/chat-text/ios/ChatText.mm` go, with the `FlatList` branch of `chat-view.tsx` and its `scrollPlaces` and `keepPlace`.
 
 ## Considered Options
 

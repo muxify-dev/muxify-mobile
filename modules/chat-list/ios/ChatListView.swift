@@ -10,6 +10,10 @@ import UIKit
 /// decides "at the bottom" from the offset at the change, and tells JS with `atBottom`. It sends the
 /// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5). The rows' texts
 /// select in place (ADR 0052): a tap outside the selection clears it, and no Pane Swipe starts while it shows.
+///
+/// The view's React Native children are the Bottom Slot (D3): the list puts them in its content after
+/// the last row, in `SlotHost`, and their height goes into the layout pass that places the rows.
+/// Near the top it asks JS for the older page (`topReached`, rule 3).
 final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
   let onChatListEvent = EventDispatcher()
 
@@ -26,9 +30,12 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   var batchJSON = ""
 
   private let layout = ChatListLayout()
-  private lazy var list = UICollectionView(frame: .zero, collectionViewLayout: layout)
+  private lazy var list = ChatCollectionView(frame: .zero, collectionViewLayout: layout)
   private lazy var swipePan = UIPanGestureRecognizer(target: self, action: #selector(swiped))
   private lazy var clearTap = UITapGestureRecognizer(target: self, action: #selector(clearSelection))
+  private let slot = SlotHost()
+  /// Publishes where the slot is drawn (`publishSlotOrigin`). Only its `tag` and content origin are used.
+  private let slotOrigin = SwiftUIVirtualViewObjC()
 
   private var cache = RowCache()
   private var rows: [WireRow] = []
@@ -51,6 +58,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private var forceScrollEvent = false
   private var lastScrollEventAt: CFTimeInterval = 0
   private var visibleKeys: [String] = []
+  /// Whether the top of the view was near the top of the content at the last offset.
+  private var nearTop = false
 
   private struct Measured {
     let rev: Int
@@ -78,6 +87,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     list.accessibilityIdentifier = "chat-list-native"
     layout.measure = { [weak self] index, width in self?.height(at: index, width: width) ?? 0 }
     addSubview(list)
+    list.addSubview(slot)
+    slot.onHeight = { [weak self] height in self?.slotResized(height) }
     // A single-finger pan that UIKit starts after its own slop of about 10 points. The list's scroll
     // waits for it to fail, so a drag is the Pane Swipe's or the list's, never both.
     swipePan.maximumNumberOfTouches = 1
@@ -90,6 +101,39 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     clearTap.delaysTouchesEnded = false
     clearTap.delegate = self
     addGestureRecognizer(clearTap)
+  }
+
+  deinit {
+    slotOrigin.clearContentOrigin()
+  }
+
+  // MARK: Bottom Slot
+
+  override func mountChildComponentView(_ childComponentView: UIView, index: Int) {
+    slot.insertSubview(childComponentView, at: index)
+  }
+
+  override func unmountChildComponentView(_ childComponentView: UIView, index: Int) {
+    childComponentView.removeFromSuperview()
+  }
+
+  /// The slot's views got a new height from their React Native layout: the rows stay where rules 1 and 2 put them.
+  /// A `change()` that runs lays the slot out first, and places the rows with the new height itself.
+  private func slotResized(_ height: CGFloat) {
+    let offset = Double(list.contentOffset.y)
+    layout.slotHeight = height
+    if !changing { change(from: offset) }
+  }
+
+  /// `measure` in JS reads the shadow tree, where the slot's views are at the top of this view. Pressability
+  /// compares each move of a touch with that measure, so a button in the slot would lose its press. Expo's
+  /// shadow node adds the content origin of this view's tag to its children, as RN's ScrollView adds its offset.
+  private func publishSlotOrigin() {
+    guard tag != 0 else { return }
+    if slotOrigin.tag != tag { slotOrigin.clearContentOrigin() }
+    slotOrigin.tag = tag
+    let drawn = list.convert(slot.frame.origin, to: self)
+    slotOrigin.setContentOrigin(CGPoint(x: frame.minX + drawn.x, y: frame.minY + drawn.y))
   }
 
   // MARK: Rows
@@ -189,6 +233,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   override func layoutSubviews() {
     super.layoutSubviews()
     if list.frame != bounds { change(from: Double(list.contentOffset.y)) }
+    publishSlotOrigin()
   }
 
   /// Lays the rows out for the new rows or frame, and sets the offset that keeps the place: rule 4 before
@@ -197,9 +242,10 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     // Props can come before the first layout pass: the list takes this view's frame here, so the
     // first place is measured in the real viewport.
     if list.frame != bounds { list.frame = bounds }
-    guard bounds.width > 0, bounds.height > 0, !rows.isEmpty else { return }
+    guard bounds.width > 0, bounds.height > 0, !rows.isEmpty || layout.slotHeight > 0 else { return }
     let before = shape
     changing = true
+    slot.layoutIfNeeded()
     list.layoutIfNeeded()
     // The layout measured the rows for a new width: the cells on the screen draw them again.
     if bounds.width != drawnWidth {
@@ -210,7 +256,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     let target: Double
     // The animated scroll to the old bottom ends here: the list goes to the new bottom at once.
     let endsAnimation = placed && goingToBottom
-    if !placed {
+    // Rule 4 waits for the rows: a slot that shows before them, as "Loading", does not take the saved place.
+    if !placed && !rows.isEmpty {
       placed = true
       target = PlaceRule.restore(initialPlace, in: after)
       // Rule 4 puts the saved Anchor Row back where the user left it: the Scroll log names it as the cause.
@@ -235,12 +282,15 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       // The property keeps a fling going from the new offset; `setContentOffset(_:animated:)` ends it.
       if endsAnimation { list.setContentOffset(CGPoint(x: 0, y: target), animated: false) } else { list.contentOffset.y = target }
     }
+    slot.frame = layout.slotFrame
     changing = false
-    sawOffset()
+    publishSlotOrigin()
+    sawOffset(contentChanged: after.content != before.content)
   }
 
-  /// What an offset means for JS: whether the list is at the bottom, and which rows are in view.
-  private func sawOffset() {
+  /// What an offset means for JS: whether the list is at the bottom, which rows are in view, and whether it wants
+  /// the older page. It asks again when the content changes near the top, as after a page too short to leave it.
+  private func sawOffset(contentChanged: Bool = false) {
     let offset = Double(list.contentOffset.y)
     let now = PlaceRule.isAtBottom(offset, in: shape)
     if now != atBottom {
@@ -248,11 +298,14 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       emit(.atBottom(now))
     }
     let bottom = offset + shape.viewport
-    let keys = shape.rows.filter { $0.bottom > offset && $0.top < bottom }.map(\.key)
+    let keys = shape.rows.filter { $0.bottom > offset && $0.top < bottom && $0.key != ListShape.slotKey }.map(\.key)
     if keys != visibleKeys {
       visibleKeys = keys
       emit(.visible(keys: keys))
     }
+    let near = !rows.isEmpty && PlaceRule.nearTop(offset, in: shape)
+    if near && (!nearTop || contentChanged) { emit(.topReached) }
+    nearTop = near
   }
 
   private func sendPlace() {
@@ -264,7 +317,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   func scrollToBottom(animated: Bool) {
     let target = CGPoint(x: 0, y: shape.maxOffset)
     goingToBottom = animated && abs(list.contentOffset.y - target.y) > 0.5
-    list.setContentOffset(target, animated: animated)
+    list.scroll(to: target, animated: animated)
     if !animated { sawOffset() }
   }
 
@@ -277,6 +330,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       lastScrollEventAt = now
       emit(.scroll(offset: Double(scrollView.contentOffset.y), content: shape.content, viewport: shape.viewport))
     }
+    publishSlotOrigin()
     if !changing { sawOffset() }
   }
 
@@ -362,5 +416,45 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private func emit(_ event: ChatListEvent) {
     guard let payload = try? event.payload() else { return }
     onChatListEvent(payload)
+  }
+}
+
+/// The Bottom Slot in the list's content. Fabric lays out its React Native views; the slot is as high as they are,
+/// and says when that changes. A subview that changes its size lays out its superview again, before the frame draws.
+final class SlotHost: UIView {
+  var onHeight: ((CGFloat) -> Void)?
+  private var height: CGFloat = 0
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let now = subviews.map(\.frame.maxY).max() ?? 0
+    guard now != height else { return }
+    height = now
+    onHeight?(now)
+  }
+
+  override func didAddSubview(_ subview: UIView) {
+    super.didAddSubview(subview)
+    setNeedsLayout()
+  }
+
+  override func willRemoveSubview(_ subview: UIView) {
+    super.willRemoveSubview(subview)
+    setNeedsLayout()
+  }
+}
+
+/// The list's scroll view. `ChatListView` sets its offset before each frame draws (`PlaceRule`), so UIKit must not
+/// move it on its own: when the content gets shorter than the offset, as when the Bottom Slot shrinks, UIKit
+/// animates the offset to the new end. An offset that `ChatListView` sets during that animation shifts it, and
+/// the list ends one shrink above the bottom. Here every UIKit scroll is instant, and only `scroll(to:animated:)`
+/// animates.
+final class ChatCollectionView: UICollectionView {
+  func scroll(to offset: CGPoint, animated: Bool) {
+    super.setContentOffset(offset, animated: animated)
+  }
+
+  override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
+    super.setContentOffset(contentOffset, animated: false)
   }
 }

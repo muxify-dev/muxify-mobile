@@ -56,14 +56,14 @@ let onSheet: jest.Mock;
 const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
 
 /** The Chat View with the answers of the Terminal Screen, on a fake Host Server. */
-function Screen({ approvals, conversation = state(approvals) }: { approvals: Approval[]; conversation?: ConversationState }) {
+function Screen({ approvals, conversation = state(approvals), native = false }: { approvals: Approval[]; conversation?: ConversationState; native?: boolean }) {
   const answers = useApprovalAnswers('host', fake);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
   const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} palette={palette} appearance="dark"
-      chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props}
+      chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props} nativeChosen={native}
     />
   );
 }
@@ -102,6 +102,15 @@ describe('an Approval card', () => {
     expect(texts()).toEqual(expect.arrayContaining(['Allow Bash: touch x?', 'Make the file x', 'Always allow:', 'You can also answer in the terminal']));
     const effects = renderer.root.find((node) => node.props.testID === 'approval-effects-always' && node.props.accessibilityLabel);
     expect(effects.props.accessibilityLabel).toBe('Always allow:\nAlways allow Bash(touch:*) in this project, for you');
+  });
+
+  it('is in the Bottom Slot of the native list, and sends Allow once from there', async () => {
+    await act(async () => { renderer = create(<Screen approvals={[TOOL]} native />); });
+    const list = renderer.root.find((node) => typeof node.props.onChatListEvent === 'function' && typeof node.type !== 'string');
+    expect(list.findAll((node) => node.props.testID === 'approval-option-allow')).not.toHaveLength(0);
+    await press('approval-option-allow');
+    await settle();
+    expect(answers()).toEqual([{ approval: '0a1b2c3d', option: 'allow', answers: null, text: null, request: expect.any(String) }]);
   });
 
   it('sends Allow once as one answer, spins the tapped option from the tap, and keeps the others off until the end', async () => {

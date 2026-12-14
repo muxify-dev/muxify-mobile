@@ -13,6 +13,15 @@ func stack(_ heights: [Double], keys: [String]? = nil, viewport: Double) -> List
   return ListShape(rows: rows, content: top, viewport: viewport)
 }
 
+/// The same rows with the Bottom Slot after them, as `ChatListLayout` places it.
+func slotted(_ heights: [Double], slot: Double, viewport: Double) -> ListShape {
+  var shape = stack(heights, viewport: viewport)
+  let top = PlaceRule.slotTop(after: shape.content, height: slot, viewport: viewport)
+  shape.rows.append(RowSpan(key: ListShape.slotKey, top: top, height: slot))
+  shape.content = top + slot
+  return shape
+}
+
 func placeTests() {
   let tens = Array(repeating: 100.0, count: 10)
   let before = stack(tens, viewport: 300)
@@ -73,6 +82,35 @@ func placeTests() {
         PlaceRule.move(from: before, at: 250, to: groupOpen) == PlaceMove(offset: 430, held: .anchor("r2")))
   check("scrolled up, a Tool group above the Anchor Row that folds moves the offset back",
         PlaceRule.move(from: groupOpen, at: 430, to: before) == PlaceMove(offset: 250, held: .anchor("r2")))
+
+  // Rule 3: an older page comes above the Anchor Row, so rule 2 holds it.
+  let paged = stack(Array(repeating: 50.0, count: 200) + tens, keys: (0..<200).map { "old\($0)" } + (0..<10).map { "r\($0)" }, viewport: 300)
+  check("scrolled up, an older page that comes above the Anchor Row moves the offset by its height",
+        PlaceRule.move(from: before, at: 250, to: paged) == PlaceMove(offset: 10250, held: .anchor("r2")))
+  check("at the top, an older page keeps the oldest row on the screen still",
+        PlaceRule.move(from: before, at: 0, to: paged) == PlaceMove(offset: 10000, held: .anchor("r0")))
+  check("the list asks for the older page within one view of the top", PlaceRule.nearTop(299, in: before))
+  check("the list does not ask for the older page further down", !PlaceRule.nearTop(300, in: before))
+
+  // The Bottom Slot (D3): the React Native views after the last row.
+  check("in a view that the rows do not fill, the Bottom Slot ends at the bottom of the view",
+        PlaceRule.slotTop(after: 200, height: 40, viewport: 300) == 260)
+  check("in a view that the rows fill, the Bottom Slot comes after the last row",
+        PlaceRule.slotTop(after: 1000, height: 40, viewport: 300) == 1000)
+  check("an empty Bottom Slot takes no place", PlaceRule.slotTop(after: 200, height: 0, viewport: 300) == 200)
+  let status = slotted(tens, slot: 40, viewport: 300)
+  let card = slotted(tens, slot: 340, viewport: 300)
+  check("at the bottom, a card that comes in the Bottom Slot keeps the end of the slot at the bottom",
+        PlaceRule.move(from: status, at: 740, to: card) == PlaceMove(offset: 1040, held: .bottom))
+  check("scrolled up, a card that comes in the Bottom Slot moves nothing",
+        PlaceRule.move(from: status, at: 250, to: card) == PlaceMove(offset: 250, held: .anchor("r2")))
+  check("scrolled up, a card that goes from the Bottom Slot moves nothing",
+        PlaceRule.move(from: card, at: 250, to: status) == PlaceMove(offset: 250, held: .anchor("r2")))
+  var lastGrows = tens
+  lastGrows[9] = 160
+  check("scrolled into the Bottom Slot, a row above it that grows keeps the card still",
+        PlaceRule.move(from: slotted(tens, slot: 1000, viewport: 300), at: 1200, to: slotted(lastGrows, slot: 1000, viewport: 300))
+          == PlaceMove(offset: 1260, held: .anchor(ListShape.slotKey)))
 
   // Rule 4.
   check("a saved place opens at its row and points",
