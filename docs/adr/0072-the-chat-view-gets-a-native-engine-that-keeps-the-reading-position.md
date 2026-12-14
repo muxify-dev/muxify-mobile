@@ -1,0 +1,72 @@
+# The Chat View gets a native engine that keeps the reading position
+
+Decided on 2026-12-14, in Gleb's answers D1 to D7 on the planning page "A native Chat View on iOS keeps the reading position while the Agent writes".
+
+> This ADR changes no other ADR now. At stage 5, when the native engine is the only engine, a new ADR replaces these parts:
+> - [ADR 0041](0041-a-screen-shows-its-frame-at-once-and-mounts-its-rows-a-few-at-a-time.md): the row budget in the Chat View. The native list virtualizes, so the Chat View has no `useRowBudget`.
+> - [ADR 0050](0050-the-chat-view-draws-harness-entries-folds-tool-runs-and-selects-text-in-a-sheet.md): "The rows are no longer `selectable`", and the row budget that counts the flattened rows. The rows of a Tool group and their open state stay in JS.
+> - [ADR 0052](0052-the-chat-view-selects-text-in-place.md): "The text view" (a read-only TextInput and the ChatText category) for the rows, and "Pane Swipe" (the responder rule). A row is a `UITextView`, and native decides the drag. The Approval cards keep the React Native text view.
+
+The Chat View list jumps under the reader while the Agent writes. The Scroll log says `cause: no cause seen`. React Native 0.86.3 keeps the position (keep-still) only around one mount transaction (`RCTScrollViewComponentView.mm`, lines 1052–1124). A row that measures again after its mount moves every row under it: a tool result that folds, or Markdown that lays out a second time. `minIndexForVisible` does not change this. JS also decides "at the bottom" from the last scroll event, one round trip late.
+
+## Decision
+
+- **The Chat View has two engines until stage 5 (D2).** A Settings switch selects the React Native engine (today's inverted `FlatList`) or the native engine. The React Native engine is the default until stage 4 passes. The e2e suites run the Chat View steps on both engines.
+- **The native engine is one `UICollectionView`, not inverted, with a custom one-column `UICollectionViewLayout`.** The iPad uses the same layout with the 720 pt reading column as insets.
+- **Each cell is UIKit (D6):** a read-only `UITextView` with TextKit 2. The layout measures a cell for its width in the layout pass. UIKit gives selection with handles, the Copy menu and links.
+- **The layout keeps the Anchor Row still.** The Anchor Row is the first row whose bottom is below the top of the view. These four rules are rules of the layout:
+  1. At the bottom, a new row or a row that grows keeps the newest row at the bottom. A frame that gets shorter for the keyboard does the same.
+  2. Scrolled up, a row above the Anchor Row that comes, grows, shrinks or measures again moves the offset by the same height, in the same layout pass (`contentOffsetAdjustment` of the invalidation context). A row below the Anchor Row moves nothing on the screen.
+  3. An older page comes above the Anchor Row, so rule 2 holds it.
+  4. The saved place of a chat is the Anchor Row's key and the points from its top. On a reopen, native goes to that row before the first frame. When the row is gone, the list opens at the bottom.
+- **Native decides "at the bottom"** from the offset when a change comes. JS gets an `atBottom` event later, and uses it only for the "↓ N new" pill and the "seen" row.
+- **The Bottom Slot holds React Native views (D3)** that the native list places after its last row: the Approval cards, the Status row, Starting and "Nothing said yet". A change of the slot's height cannot move a row above it.
+- **JS keeps the data and the row rules.** The conversation store, `src/chat/chat-rows.ts`, the Pending Messages, the answers to Approvals, the Composer and the pills stay in JS.
+- **The Row Contract (D4) carries the rows to native.** JS sends one `RowBatch` for each change: the order of every row as `{key, rev}`, and the content only of the rows that native does not have (a new key or a new `rev`). Native keeps a cache. When native lost its rows, or the order has a stamp that it does not hold, native sends `resync`, and JS sends every row again.
+  - A row's content is what its cell draws, with every word already made in JS ("Used 5 tools", "Show all · 12 KB", the link runs of a text). Native has no row rule.
+  - The contract has a content shape for each of the 11 kinds of `ChatRow` now, so a later stage only draws.
+  - The batch has a version, `v`. Native refuses a batch of another version.
+  - JS sends the batch as one JSON string. One string crosses the bridge, not a tree of objects, and Swift decodes it with `Decodable`.
+  - Native sends these events: `toggle`, `openThread`, `link`, `showAll`, `topReached`, `atBottom`, `place`, `resync`, the scroll events for the Scroll log (`scroll`, `dragBegin`, `dragEnd`, `momentumBegin`, `momentumEnd`, `content`, `viewport`, `rowHeight`, `visible`, `anchorHeld`), and `swipe`. Offsets are UIKit's `contentOffset.y`.
+  - Each cell has the `accessibilityIdentifier` of today's testID, so the e2e suites read it through agent-device.
+- **JS parses the Markdown with `marked` (D1)** and maps the tokens to our block model: paragraph, heading, list, quote, code, table and rule, with spans that have the marks bold, italic, code and strike, and a link. The contract does not depend on the token shape of `marked`. The Approval cards keep `ChatMarkdown`.
+- **Native decides the axis of a drag (D5).** A pan on the list starts only for a horizontal drag past 10 pt, away from the back edge, and not while a text view has a selection. It sends `swipe` with `dx` and the velocity. JS keeps the thresholds and the animation of the Pane Swipe.
+- **Stage 1 draws assistant text as plain text (D7).** Markdown comes in stage 3. Until then, the switch gives the React Native engine for Markdown.
+
+### Where the code is
+
+- `src/chat/chat-list-contract.ts`: the contract in TypeScript.
+- `src/chat/chat-list-encoder.ts`: `rowContent` makes a row's content. `encodeRows` makes the next batch from the rows and the `SentRows` that JS keeps for each native list.
+- `src/chat/markdown-blocks.ts`: `marked` to the block model.
+- `modules/chat-list/`: the Expo module `ChatList` of the native list. `ios/ChatListContract.swift` is the contract in Swift, with `RowCache`. Stage 0 has no podspec and no `expo-module.config.json`, so the app does not link it yet. Stage 1 adds them with the view.
+- `modules/chat-list/tests/fixtures/`: the wire that both sides test. Jest writes it from the encoder (`CHAT_LIST_FIXTURES=write`), and `pnpm test:chat-list` decodes it in Swift on the Mac, with no simulator.
+
+### Stages
+
+Each stage is one PR, and the agent-turn probe proves each one on the native engine.
+
+0. This ADR, the Row Contract and the block model in TypeScript and Swift, with codec tests on both sides.
+1. The native list with user, assistant (plain text), pending, Marker and turn rows. Rules 1, 2 and 4. The pills, `atBottom`, the Scroll log events, the Pane Swipe and the Settings switch. The agent-turn probe as a step of `e2e/chat-view.sh`.
+2. Tool, Tool group, thread, command, output and Notice rows, and Show all.
+3. Markdown, code blocks with Copy, selection in place, and links.
+4. The Bottom Slot, the older pages (rule 3), Starting and the sub-agents entry.
+5. Native is the only engine. The switch, `MeasuredCell`, the Chat View's use of `useRowBudget` and most of `modules/chat-text/ios/ChatText.mm` go.
+
+## Considered Options
+
+- **Keep the React Native list and correct each late height change in JS.** Rejected: the correction comes one round trip after the frame that moved, so the user sees the jump.
+- **The full rows on each change (D4).** Rejected: with 1,000 rows and an agent turn each 0.4 s, each change converts every row's text on the main thread.
+- **Native Markdown, with swift-markdown or `AttributedString(markdown:)` (D1).** Rejected: two parsers, because the Approval cards keep `marked`, and `AttributedString(markdown:)` has no code blocks and no tables.
+- **Native Approval cards (D3).** Rejected for now: all the card's forms would be new Swift. **Cards above the list** were rejected: they do not scroll with the rows and take height from them.
+- **SwiftUI cells through `UIHostingConfiguration` (D6).** Rejected: a hosting cell can size itself again after its first layout, which is the late change this work removes, and its selection copies a whole block.
+- **The JS responder keeps the Pane Swipe (D5).** Rejected: two systems would choose the same drag.
+- **Replace the list in one step (D2).** Rejected: one long branch and one large PR.
+- **A row carries the raw Entries, and native makes the words.** Rejected: the row rules would be in two languages, and `chat-rows.test.ts` would test only one of them.
+- **Expo Records or dictionaries for the rows.** Rejected: an Expo Record has no tagged union, and a JSON string is one value to convert.
+
+## Consequences
+
+- A change of the contract changes both files and the fixtures in one PR. The Jest test fails when the encoder writes other JSON, and the Swift test fails when Swift reads it differently.
+- `sameRow` moved to `src/chat/chat-rows.ts`. The React Native row and the encoder use the same rule to decide that a row draws the same.
+- The Scroll log reads native events from stage 1. Its line "keep-still acts" gets a native wording, `anchorHeld`.
+- There is no Android Chat View list after stage 5. The repository has no Android code.

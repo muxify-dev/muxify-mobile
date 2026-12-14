@@ -147,6 +147,20 @@ export function groupToolRows(rows: readonly ChatRow[]): ChatRow[] {
   return grouped;
 }
 
+/** A row that draws the same as before: the same Entries, since an Entry never changes under its index. */
+export function sameRow(a: ChatRow, b: ChatRow): boolean {
+  if (a.kind !== b.kind || a.key !== b.key) return false;
+  if (a.kind === 'toolGroup' && b.kind === 'toolGroup') {
+    return a.members.length === b.members.length && a.members.every((member, i) => sameRow(member, b.members[i]));
+  }
+  if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
+  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.subagent === b.subagent;
+  if ('entry' in a && 'entry' in b) return a.entry === b.entry;
+  if (a.kind === 'turn' && b.kind === 'turn') return a.span === b.span;
+  if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
+  return true;
+}
+
 /** The rows to draw: each Tool group is its header row, then its members, marked `nested`, while its key is in `open`. */
 export function flattenGroups(rows: readonly ChatRow[], open: ReadonlySet<string>): ChatRow[] {
   return rows.flatMap((row): ChatRow[] => {
