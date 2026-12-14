@@ -165,7 +165,8 @@ open_ship() {
   local topic=${1:-Ship}
   agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   OPENED=$(now_ms)
-  agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
+  local out
+  out=$(agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch 2>&1) || { echo "$out"; fail "could not open the app"; }
   agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
   agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on the Host Screen"
