@@ -67,17 +67,6 @@
 #   8  a scroll to the top brings the older pages in above until Entry 0 shows,
 #      and the row in view when a page comes does not move by more than a row
 #
-# KNOWN BROKEN: step 8 is skipped unless MUXIFY_E2E_KNOWN_BROKEN=1. Fix or
-# delete it when the project's test strategy is revamped. On 2026-12-04 it
-# was flaky. It passed 2 of 4 runs. In a failed run the page read ends in
-# "Try again" while the suite holds the Host Server stopped, and the app's log
-# lost the error. On 2026-12-14 it failed 3 of 3 on the native list: the
-# scroll stopped about 466 points below the top. A `scroll up` of agent-device
-# starts at 15% of the window's height, on the "Loading earlier messages…"
-# Banner, so the list did not move while the page was on its way.
-# `scroll_up_to` now pans from under the Banner. Remove the skip when step 8
-# passes again.
-#
 # MUXIFY_E2E_LONG=1 runs step 8 only, and MUXIFY_E2E_PROBE=1 runs step 9 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
@@ -243,13 +232,10 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
         print(int(r["y"]), int(r["height"])); break
 PY
 }
-# Scrolls up, toward older rows, until the label $1 is on screen: at most $2 passes.
-# While a page of older Entries is on its way, its progress line covers the top of the list. A `scroll up` starts
-# at 15% of the window's height, on that Banner, so the list does not move: the passes go on with pans that start
-# under it.
+# Scrolls up, toward older rows, until the label $1 is on screen: at most $2 pans.
+# The pans start under the top of the list, where the "Loading earlier messages…" Banner shows while a page is on
+# its way: a drag that starts on the Banner does not move the list.
 scroll_up_to() {
-  agent-device scroll up 0.7 --until "label=\"$1\"" --max-passes "${2:-100}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 && return 0
-  exists 'id="notice-wait"' || return 1
   local pass
   for pass in $(seq "${2:-100}"); do
     shows "$1" && return 0
@@ -458,10 +444,6 @@ long_steps() {
     local pass
     for pass in $(seq 40); do agent-device scroll up 0.7 "${DEVICE_ARGS[@]}" >/dev/null 2>&1; done
     trace_stop
-    return
-  fi
-  if [ "${MUXIFY_E2E_KNOWN_BROKEN:-0}" != 1 ]; then
-    echo "skip: 8  known broken, see the note at the top (MUXIFY_E2E_KNOWN_BROKEN=1 runs it)"
     return
   fi
   echo "== 8  older Entries come in above on a scroll to the top"

@@ -38,6 +38,6 @@ Preconditions:
 - `jest:conversation-feed` needs `MUXIFY_HOST_CLI` set to a Host CLI with the `conversation` capability.
 - `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The suite taps the docked Composer, so a LogBox warning toast over it fails the suite: fix the warning, or ignore a false one in `src/app/_layout.tsx`.
 - The native list is the only Chat View list (ADR 0073). Its id is `chat-list-native`, and each row has the testID of its kind as its accessibility identifier. `MUXIFY_E2E_PROBE=1` runs steps 9 and 9b of `chat-view` only.
-- While a page of older Entries is on its way, the "Loading earlier messages…" Banner covers the top of the list. `agent-device scroll up` starts its swipe at 15% of the window's height, on that Banner, and the list does not move. Pan from under the Banner (`scroll_up_to` in `chat-view`).
+- On the Chat List, `agent-device scroll up --until` can stop long before the label shows, and a swipe that starts on the "Loading earlier messages…" Banner does not move the list. To reach an older row, pan from under the top of the list and check the label after each pan (`scroll_up_to` in `chat-view`).
 - A change in `modules/chat-list/` needs a new build: `scripts/ios-sim run iphone -- bash scripts/build-app.sh`.
 - `e2e/lib/` holds the Transcript and Approval fixtures. A change there touches every suite here.
