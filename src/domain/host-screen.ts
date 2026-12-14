@@ -138,19 +138,10 @@ export interface HostScreenSection {
   rows: HostScreenRow[];
 }
 
-/** Where the Attach is, for the Bench peek. */
-export interface AttachPlace {
-  sessionName: string;
-  /** The Topic the Attach holds, or null when it holds none. */
-  topic: TopicId | null;
-}
-
 export interface HostScreenInput {
   tab: HostScreenTab;
   listing: Listing;
   topics: HostTopics;
-  /** The Attach on this Host, or null when there is none. */
-  attach: AttachPlace | null;
   /** The rows the user has opened. */
   opened: ReadonlySet<OpenableRow>;
   /** The Host Problem in the words the user reads, or null. */
@@ -183,9 +174,9 @@ export function hostScreenNotices(input: HostScreenInput): HostScreenNotice[] {
   return [...(problem === null ? [] : [{ kind: 'host-problem', ...problem } as const]), ...tabOf(input).notices];
 }
 
-function tabOf({ tab, listing, topics, attach, opened, freshness }: HostScreenInput): TabSections {
+function tabOf({ tab, listing, topics, opened, freshness }: HostScreenInput): TabSections {
   return tab === 'board'
-    ? boardSections(topics, { opened, withNoTopic: true, attach, freshness })
+    ? boardSections(topics, { opened, withNoTopic: true, freshness })
     : sessionsList(listing, topics, freshness);
 }
 
@@ -228,7 +219,7 @@ export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'li
 export function topicSections(
   topics: HostTopics,
 ): { sections: HostScreenSection[]; notices: HostScreenNotice[] } {
-  const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, withNoTopic: false, attach: null, freshness: { kind: 'current' } });
+  const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, withNoTopic: false, freshness: { kind: 'current' } });
   return {
     sections: withStatus(status, sections)
       .map((section) => ({
@@ -259,8 +250,6 @@ interface CardsContext {
   opened: ReadonlySet<OpenableRow>;
   /** Whether the list ends with the No Topic row. */
   withNoTopic: boolean;
-  /** Where the Attach is, or null when the list has no Bench peek. */
-  attach: AttachPlace | null;
   freshness: Freshness;
 }
 
@@ -352,16 +341,10 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
     cards.map((card) => cardRow(card, { section, names, sessions }));
   const { unpinned } = snapshot;
   const noTopicOpened = context.opened.has('no-topic');
-  const peek = benchPeek(snapshot, context.attach);
-
   const benchOpened = context.opened.has('bench');
-  const benchCards = benchOpened ? unpinned.below : unpinned.below.filter((card) => card === peek.card);
-  const bench: HostScreenRow[] = [
-    ...(unpinned.below.length === 0 ? [] : [{ kind: 'bench' as const, opened: benchOpened }]),
-    // The opened No Topic row lists the Session itself.
-    ...(peek.session === null || noTopicOpened || !context.withNoTopic ? [] : [noTopicRow(snapshot, peek.session)]),
-    ...rows(benchCards, 'bench'),
-  ];
+  const bench: HostScreenRow[] = unpinned.below.length === 0
+    ? []
+    : [{ kind: 'bench', opened: benchOpened }, ...(benchOpened ? rows(unpinned.below, 'bench') : [])];
   const noTopic = context.withNoTopic ? snapshot.no_topic.flatMap((id) => sessions.get(id) ?? []) : [];
   const sections = [
     topicsSection('pinned', 'Pinned', rows(snapshot.pinned, 'pinned')),
@@ -378,23 +361,14 @@ function cardSections(snapshot: EnvironmentSnapshot, context: CardsContext): Hos
 }
 
 /**
- * What shows of the place the Attach is in while the Bench row hides it, as
- * the Mac shows the card of its Location: the Benched card of the Attach's
- * Topic or live Board Session, or the Attach's Session when it is in No Topic.
+ * Whether `row` is the Session the phone is attached to, so the row offers
+ * Disconnect. tmux's id decides when the Attach and the row both have one, so a
+ * rename on the Mac keeps the row; else the name does, as on a Host with no
+ * Board snapshot, whose rows carry no id.
  */
-function benchPeek(
-  snapshot: EnvironmentSnapshot,
-  attach: AttachPlace | null,
-): { card: Card | null; session: SnapshotSession | null } {
-  const session = attach === null ? undefined : snapshot.sessions.find(({ name }) => name === attach.sessionName);
-  if (attach === null || session === undefined) return { card: null, session: null };
-  const topic = attach.topic ?? session.topic;
-  const card = snapshot.unpinned.below.find((candidate) =>
-    candidate.kind === 'topic' ? candidate.topic.id === topic : candidate.kind === 'session' && candidate.sessions[0] === session.id);
-  return {
-    card: card ?? null,
-    session: topic === null && snapshot.no_topic.includes(session.id) ? session : null,
-  };
+export function isAttachedRow(row: HostScreenRow, attach: { sessionName: string; sessionId: string | null }): row is SessionRow {
+  if (row.kind !== 'session') return false;
+  return attach.sessionId !== null && row.onHost !== undefined ? row.onHost.id === attach.sessionId : row.name === attach.sessionName;
 }
 
 /** A Session in No Topic on the Board tab, with its Actions: Unbench makes it a Board Session. */

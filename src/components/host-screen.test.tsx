@@ -100,7 +100,7 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('@/tmux/attach-context', () => ({
   useAttachHolder: () => ({ current: () => null, disconnect: jest.fn() }),
   useCurrentAttach: () => mockAttachedHost && { hostId: mockAttachedHost },
-  useAttachState: () => mockAttachedHost && { sessionName: 'api', topic: null, phase: { kind: 'connected' } },
+  useAttachState: () => mockAttachedHost && { sessionName: 'api', sessionId: null, topic: null, phase: { kind: 'connected' } },
   useOpenSession: () => mockOpen,
 }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
@@ -225,6 +225,17 @@ describe('the tabs', () => {
       'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session api',
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session api/fix-login',
     ]);
+  });
+});
+
+describe('the row of the Session the phone is attached to', () => {
+  it('offers Disconnect and says nothing of the Connection', async () => {
+    mockSettings = { hostScreenTabs: { host: 'sessions' } };
+    mockAttachedHost = 'host';
+    await mount();
+
+    expect(labels().slice(0, 6)).toEqual(['Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Disconnect api', 'Session api']);
+    expect(renderer.root.findAll((node) => node.props.children === 'Connected')).toHaveLength(0);
   });
 });
 

@@ -3120,6 +3120,17 @@ describe('the current Session keeps its identity through a rename', () => {
     await kit.attach.close();
   });
 
+  it('publishes tmux’s id of the Session once tmux names it, and keeps it through a rename', async () => {
+    const kit = attachOn({ topicId: 'a' });
+    expect(kit.attach.state().sessionId).toBeNull();
+    await observed(kit);
+    expect(kit.attach.state().sessionId).toBe('$1');
+    kit.hosts[0].notify('%session-renamed $1 Short');
+    await settle();
+    expect(kit.attach.state()).toMatchObject({ sessionName: 'Short', sessionId: '$1' });
+    await kit.attach.close();
+  });
+
   it('refreshes the Sessions list without moving on a sibling rename', async () => {
     const kit = attachOn({ topicId: 'a' });
     await observed(kit);

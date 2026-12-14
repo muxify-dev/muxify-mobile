@@ -15,8 +15,6 @@ import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
-import type { AttachPhase } from '@/tmux/attach';
-import { phaseLabel } from '@/tmux/attach-labels';
 import { cardKey } from '@/topics/board-card';
 import { BENCH_LINE_ICON, BENCH_LINE_LABEL } from '@/topics/bench-line';
 import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
@@ -26,9 +24,12 @@ import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
-/** The Attach on a Session row: its phase, and the way to end it from the row's menu. */
+/**
+ * The Attach on a Session row: only the way to end it from the row's menu. The
+ * row shows nothing else of it, because a tap on any row already goes to the
+ * right place, and the Terminal Screen says how the Connection is.
+ */
 export interface AttachedSession {
-  phase: AttachPhase;
   onDisconnect: () => void;
 }
 
@@ -453,9 +454,9 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
  * A running Session: what it is called, which Topic it is in, and how many
  * Windows it has.
  *
- * The one that is attached says its phase in place of that line. The way to
- * end the Attach is a swipe or the row's menu rather than in the row: nothing
- * here starts or stops a Connection, and the row itself is navigation.
+ * The one that is attached looks the same. The way to end the Attach is a
+ * swipe or the row's menu rather than in the row: nothing here starts or
+ * stops a Connection, and the row itself is navigation.
  */
 function SessionRowView({
   row,
@@ -484,15 +485,11 @@ function SessionRowView({
         {busy ? <ProgressView /> : <Image
           systemName="terminal"
           size={20}
-          color={attached ? palette.controlAccent : palette.rowIcon}
+          color={palette.rowIcon}
         />}
         <VStack spacing={2} alignment="leading">
           <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
-          {attached ? (
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.controlAccent)]}>
-              {phaseLabel(attached.phase)}
-            </Text>
-          ) : about === '' ? null : (
+          {about === '' ? null : (
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{about}</Text>
           )}
         </VStack>

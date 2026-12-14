@@ -198,8 +198,11 @@ springs back. A card has no swipe action: its long-press menu has Mark as Read
 and Mark as Unread. A swipe action takes a finger only: with a pointer, the
 row's menu has the same action. Only a drag from the left edge goes back.
 
-The row of the Session that the Attach is on shows the phase of the Attach,
-and a swipe on it or its menu offers Disconnect.
+The Host Screen does not show where the Attach is: no row shows its phase, and
+the closed Bench row hides every card below the line (ADR 0074). The row of the
+Session that the Attach is on looks like any other, and a swipe on it or its
+menu offers Disconnect. It is found by tmux's id of the Session, so a rename on
+the Mac keeps it.
 
 What happens now to the Host or to the list on show is a Screen Notice at the
 top, and it goes when that ends: the Host Problem, "Updating…" and "Not
@@ -210,8 +213,7 @@ other section shows a status row: Pinned shows only the Pinned cards, and the
 status section comes before it. A row that stands in
 for a list that has nothing to show yet, as "Checking Topics…", stays where
 the list will be. The line that says why a Host shows only Sessions stays
-above the Sessions, because it does not go away. The phase of the Attach stays
-on the row of its Session.
+above the Sessions, because it does not go away.
 
 A bar at the bottom has the Go to field and the **＋** menu, with New Topic and
 New Session at a folder. The bar does not show while the user moves a Topic
@@ -459,12 +461,9 @@ Session is never on the Bench.
 _Avoid_: backlog, hidden Topics, overflow
 
 **Bench peek**:
-What the Board tab shows of the place the Attach is in while the Bench row
-hides it, as the Mac shows the card of its Location. While the Bench row is
-closed, the Benched card of the Attach's Topic, or of the live Board Session
-it is on, shows under the row. When the Attach's Session is in No Topic, that
-Session shows under the Bench row, also while the Bench is open, until the
-user opens the No Topic row, which lists it.
+The Mac's card of its Location under the hidden Bench. The phone has none: the
+Host Screen covers the Terminal, so it does not show where the Attach is, and a
+closed Bench row shows only itself (ADR 0074).
 _Avoid_: current card, pinned card
 
 **Unread on visit**:
@@ -621,8 +620,8 @@ Rename Session… and Move to Topic…; then Remove from Topic for a Session in 
 Topic, Unbench for a Session in No Topic with no card, or Bench for a Board
 Session above the Bench line; and last Kill Session…, which asks first. A
 Pinned Board Session has neither Bench nor Unbench: the user Unpins it
-first. A row of the Sessions tab, a No Topic row and the Bench peek row of
-the Board tab and a Session card in the Title Sheet offer them, once the Host
+first. A row of the Sessions tab, a No Topic row of the Board tab and a
+Session card in the Title Sheet offer them, once the Host
 Server's Listing has the Session. ⋯ does not (ADR 0070). A live Board
 Session's card offers them with no Bench or Unbench, which its own place
 section has.

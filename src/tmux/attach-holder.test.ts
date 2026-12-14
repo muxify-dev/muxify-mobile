@@ -32,6 +32,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     painted: new Set(),
     paintedOnce: false,
     sessionName: destination.sessionName,
+    sessionId: null,
     topic: destination.topic ? { id: destination.topic.id, view: { kind: 'loading', last: destination.topic.seed } } : null,
     fingerprint: '',
     keyChanged: false,

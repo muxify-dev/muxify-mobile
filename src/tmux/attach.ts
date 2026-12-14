@@ -165,6 +165,12 @@ export interface AttachState {
   paintedOnce: boolean;
   /** Which Session is attached, held once and published from here. */
   sessionName: string;
+  /**
+   * tmux's id of that Session (`$3`), or null until tmux names it after an
+   * attach or a switch. A screen that finds the Session in a Listing matches
+   * this, so a rename on the Mac does not lose it.
+   */
+  sessionId: string | null;
   topic: AttachedTopic | null;
   fingerprint: string;
   /**
@@ -570,6 +576,7 @@ export function openAttach(options: AttachOptions): Attach {
     painted: new Set(),
     paintedOnce: false,
     sessionName: options.destination.sessionName,
+    sessionId: null,
     topic: options.destination.topic ? { id: options.destination.topic.id, view: topicStartingFrom(options.destination.topic.seed) } : null,
     fingerprint: '',
     keyChanged: false,
@@ -661,7 +668,8 @@ export function openAttach(options: AttachOptions): Attach {
   function change(over: Partial<AttachState>): void {
     if (closed && over.phase?.kind !== 'closed') return;
     noteChange(over);
-    const next = { ...state, ...over };
+    // The id rides on the next published state, so taking it adds no publish of its own.
+    const next = { ...state, ...over, sessionId: currentSessionId };
     const typing = typingOf({ phase: next.phase, switching: pendingSwitch !== null, keyChanged: next.keyChanged });
     const retyped = !sameTyping(typing, state.typing);
     state = retyped ? { ...next, typing } : next;

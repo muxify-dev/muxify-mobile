@@ -103,7 +103,7 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('@/tmux/attach-context', () => ({
   useAttachHolder: () => ({ current: () => null, disconnect: jest.fn() }),
   useCurrentAttach: () => (mockAttached === null ? null : { hostId: 'host' }),
-  useAttachState: (attach: unknown) => (attach === null ? null : { sessionName: mockAttached, phase: { kind: 'connected' } }),
+  useAttachState: (attach: unknown) => (attach === null ? null : { sessionName: mockAttached, sessionId: null, phase: { kind: 'connected' } }),
   useOpenSession: jest.fn(),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => mockConnections }));
@@ -460,7 +460,7 @@ describe('a live Host Screen', () => {
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'kill-session', session: '$6' }, expect.any(Function));
   });
 
-  it('keeps the attached Board Session on the screen as the Bench peek once a Bench write takes its card off the Board', async () => {
+  it('moves the attached Board Session into the closed No Topic row once a Bench write takes its card off the Board', async () => {
     mockAttached = 'docs';
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
@@ -478,11 +478,9 @@ describe('a live Host Screen', () => {
       sessions: item.sessions.map((session: { id: string }) => (session.id === docs.id ? { ...session, topic: null } : session)),
       unpinned: { ...item.unpinned, above: without(item.unpinned.above) },
     });
-    // The Bench peek row is the Session in No Topic, so its menu Unbenches it again.
-    expect(labels().slice(-9)).toEqual([
-      'Session notes', 'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Disconnect docs', 'Session docs', 'Disconnect docs', 'No Topic',
-    ]);
-    expect(labels().filter((label) => label === 'Session docs')).toHaveLength(1);
+    // No row stands for the Attach: the Session is in the No Topic row, which is closed.
+    expect(labels()).not.toContain('Session docs');
+    expect(labels().at(-1)).toBe('No Topic');
   });
 
   it('moves a Board Session card: it moves above the other card above the line, moves below a Benched card and goes to the Bench from the Bench row', async () => {

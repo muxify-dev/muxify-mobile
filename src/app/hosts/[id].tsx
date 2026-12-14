@@ -45,6 +45,7 @@ import {
   hostScreenNotice,
   hostScreenNotices,
   hostScreenTabs,
+  isAttachedRow,
   tabOnShow,
   type CardRow,
   type HostScreenInput,
@@ -138,7 +139,6 @@ export default function HostScreen() {
     tab,
     listing,
     topics,
-    attach: attachedHere === null ? null : { sessionName: attachedHere.sessionName, topic: attachedHere.topic?.id ?? null },
     problem: problem === null ? null : hostProblemWords(problem, host?.displayName ?? 'the Host'),
     freshness,
   };
@@ -229,12 +229,12 @@ export default function HostScreen() {
     if (targets !== null) {
       return <HostScreenRowView key={key} row={row} palette={palette} actions={movingActions} move={moveRole(row)} />;
     }
-    if (row.kind !== 'session' || attachedHere?.sessionName !== row.name) {
+    if (attachedHere === null || !isAttachedRow(row, attachedHere)) {
       return <HostScreenRowView key={key} row={row} palette={palette} actions={actions} />;
     }
     return (
       <SwipeActions key={key}>
-        <HostScreenRowView row={row} palette={palette} attached={{ phase: attachedHere.phase, onDisconnect: disconnect }} actions={actions} />
+        <HostScreenRowView row={row} palette={palette} attached={{ onDisconnect: disconnect }} actions={actions} />
         <SwipeActions.Actions>
           <Button
             label="Disconnect"
