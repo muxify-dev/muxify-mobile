@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, statusLine, subagentActivityLine, textBytes, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
+  formatBytes, MARKER_TEXT, noticeUsage, OUTPUT_LINES, sameRow, statusLine, subagentActivityLine, textBytes, threadLine, threadTrail, toolGroupLine, toolSummary, turnLine,
   type ChatRow, type ThreadRow, type ToolRow,
 } from '@/chat/chat-rows';
 import type { AgentStatus, Entry, EntryThread } from '@/chat/conversation';
@@ -74,20 +74,6 @@ export const ChatRowView = memo(function ChatRowView({ row, open, actions, palet
       return <PendingBubble text={row.text} line={row.line} palette={palette} />;
   }
 }, (was, now) => was.open === now.open && was.palette === now.palette && was.actions === now.actions && sameRow(was.row, now.row));
-
-/** A row that draws the same as before: the same Entries, since an Entry never changes under its index. */
-function sameRow(a: ChatRow, b: ChatRow): boolean {
-  if (a.kind !== b.kind || a.key !== b.key) return false;
-  if (a.kind === 'toolGroup' && b.kind === 'toolGroup') {
-    return a.members.length === b.members.length && a.members.every((member, i) => sameRow(member, b.members[i]));
-  }
-  if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.nested === b.nested;
-  if (a.kind === 'thread' && b.kind === 'thread') return a.call === b.call && a.result === b.result && a.notice === b.notice && a.subagent === b.subagent;
-  if ('entry' in a && 'entry' in b) return a.entry === b.entry;
-  if (a.kind === 'turn' && b.kind === 'turn') return a.span === b.span;
-  if (a.kind === 'pending' && b.kind === 'pending') return a.text === b.text && a.line === b.line;
-  return true;
-}
 
 function UserBubble({ entry, actions, palette }: { entry: Entry; actions: RowActions; palette: TerminalPalette }) {
   return (

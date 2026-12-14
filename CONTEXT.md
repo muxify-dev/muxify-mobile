@@ -1597,6 +1597,33 @@ all are done. A tap opens the member tool rows, indented, each of which opens on
 its own. A thread row ends a run. The open state is kept for each group.
 _Avoid_: batch, tool stack
 
+**Chat View Engine**:
+The code that draws the Chat View's rows: the React Native engine, or the
+native engine, one native list that keeps the Anchor Row still. A Settings
+switch selects one until the native engine is the only one. See ADR 0072.
+_Avoid_: renderer, backend
+
+**Anchor Row**:
+The row that the native engine keeps at the same place on the screen while
+rows change: the first row whose bottom is below the top of the view. A row
+above it that comes, grows or shrinks moves the offset by the same height, in
+the same layout pass. A Chat View's saved place is its Anchor Row's key and the
+points from its top. See ADR 0072.
+_Avoid_: pinned row, sticky row
+
+**Bottom Slot**:
+The React Native views that the native engine places after its last row: the
+Approval cards, the Status row, Starting and "Nothing said yet". A change of
+its height moves no row above it. See ADR 0072.
+_Avoid_: footer, header (the inverted list called it the ListHeaderComponent)
+
+**Row Contract**:
+The rows that JS sends to the native engine and the events it sends back,
+the same in TypeScript and Swift. Each row has a key and a `rev`, and JS sends
+the content only of a row that the native engine does not have. A row's
+content has every word already made, so the row rules stay in JS. See ADR 0072.
+_Avoid_: bridge format, schema
+
 **Conversation Feed**:
 The Host Server's live stream of one Agent conversation: its Entries after an
 index the app names, its Markers, its Status, and its open Approvals. The phone

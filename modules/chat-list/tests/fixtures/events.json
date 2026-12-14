@@ -1,0 +1,89 @@
+[
+  {
+    "type": "toggle",
+    "key": "group 2"
+  },
+  {
+    "type": "openThread",
+    "key": "entry 6"
+  },
+  {
+    "type": "link",
+    "url": "https://example.com"
+  },
+  {
+    "type": "showAll",
+    "entry": 11
+  },
+  {
+    "type": "topReached"
+  },
+  {
+    "type": "atBottom",
+    "atBottom": false
+  },
+  {
+    "type": "place",
+    "place": {
+      "anchor": "entry 4",
+      "points": 12.5
+    }
+  },
+  {
+    "type": "resync"
+  },
+  {
+    "type": "scroll",
+    "offset": 1200.5,
+    "content": 4000,
+    "viewport": 700
+  },
+  {
+    "type": "dragBegin",
+    "offset": 1200
+  },
+  {
+    "type": "dragEnd",
+    "offset": 1100,
+    "velocity": -1.25
+  },
+  {
+    "type": "momentumBegin",
+    "offset": 1100
+  },
+  {
+    "type": "momentumEnd",
+    "offset": 900
+  },
+  {
+    "type": "content",
+    "height": 4100
+  },
+  {
+    "type": "viewport",
+    "height": 520
+  },
+  {
+    "type": "rowHeight",
+    "key": "entry 3",
+    "height": 64
+  },
+  {
+    "type": "visible",
+    "keys": [
+      "entry 2",
+      "entry 4"
+    ]
+  },
+  {
+    "type": "anchorHeld",
+    "anchor": "entry 4",
+    "by": -600
+  },
+  {
+    "type": "swipe",
+    "phase": "moved",
+    "dx": -42,
+    "velocity": -0.8
+  }
+]

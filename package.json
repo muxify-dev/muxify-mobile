@@ -69,6 +69,7 @@
     "escapes": "python3 -I e2e/escapes.py report",
     "test:keyboard-latch": "bash scripts/test-keyboard-latch.sh",
     "test:held-keys": "bash scripts/test-held-keys.sh",
+    "test:chat-list": "bash scripts/test-chat-list.sh",
     "e2e:all": "bash e2e/run.sh",
     "e2e:keyboard-latch": "bash e2e/keyboard-latch.sh",
     "e2e:roundtrip": "bash e2e/ls-round-trip.sh",

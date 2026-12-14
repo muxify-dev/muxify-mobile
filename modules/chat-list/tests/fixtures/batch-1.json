@@ -1,0 +1,268 @@
+{
+  "v": 1,
+  "order": [
+    {
+      "key": "entry 0",
+      "rev": 1
+    },
+    {
+      "key": "entry 1",
+      "rev": 2
+    },
+    {
+      "key": "group 2",
+      "rev": 3
+    },
+    {
+      "key": "entry 2",
+      "rev": 4
+    },
+    {
+      "key": "entry 4",
+      "rev": 5
+    },
+    {
+      "key": "entry 6",
+      "rev": 6
+    },
+    {
+      "key": "marker 8 compacted",
+      "rev": 7
+    },
+    {
+      "key": "entry 8",
+      "rev": 8
+    },
+    {
+      "key": "entry 9",
+      "rev": 9
+    },
+    {
+      "key": "entry 10",
+      "rev": 10
+    },
+    {
+      "key": "turn 1",
+      "rev": 11
+    },
+    {
+      "key": "entry 11",
+      "rev": 12
+    },
+    {
+      "key": "pending p1",
+      "rev": 13
+    }
+  ],
+  "rows": [
+    {
+      "key": "entry 0",
+      "rev": 1,
+      "kind": "user",
+      "text": [
+        {
+          "text": "Look at "
+        },
+        {
+          "text": "https://example.com",
+          "link": "https://example.com"
+        },
+        {
+          "text": " please"
+        }
+      ]
+    },
+    {
+      "key": "entry 1",
+      "rev": 2,
+      "kind": "assistant",
+      "blocks": [
+        {
+          "kind": "heading",
+          "level": 1,
+          "spans": [
+            {
+              "text": "Plan"
+            }
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "spans": [
+            {
+              "text": "Bold",
+              "marks": [
+                "bold"
+              ]
+            },
+            {
+              "text": " and "
+            },
+            {
+              "text": "code",
+              "marks": [
+                "code"
+              ]
+            },
+            {
+              "text": ", with "
+            },
+            {
+              "text": "a link",
+              "link": "https://x.dev"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            [
+              {
+                "kind": "paragraph",
+                "spans": [
+                  {
+                    "text": "one"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "paragraph",
+                "spans": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "code",
+          "text": "let a = 1;",
+          "lang": "ts"
+        }
+      ]
+    },
+    {
+      "key": "group 2",
+      "rev": 3,
+      "kind": "toolGroup",
+      "title": "Used 2 tools",
+      "detail": "Bash · Read",
+      "open": true
+    },
+    {
+      "key": "entry 2",
+      "rev": 4,
+      "kind": "tool",
+      "name": "Bash",
+      "summary": "ls",
+      "size": "3 B",
+      "open": true,
+      "nested": true,
+      "call": {
+        "text": [
+          {
+            "text": "{\"command\":\"ls\"}"
+          }
+        ]
+      },
+      "result": {
+        "text": [
+          {
+            "text": "a\nb"
+          }
+        ]
+      }
+    },
+    {
+      "key": "entry 4",
+      "rev": 5,
+      "kind": "tool",
+      "name": "Read",
+      "summary": "/a.ts",
+      "size": "9 B",
+      "open": false,
+      "nested": true
+    },
+    {
+      "key": "entry 6",
+      "rev": 6,
+      "kind": "thread",
+      "name": "Agent · Explore",
+      "title": "Explore the repo",
+      "trail": "38 tool calls",
+      "live": null
+    },
+    {
+      "key": "marker 8 compacted",
+      "rev": 7,
+      "kind": "marker",
+      "text": "context compacted"
+    },
+    {
+      "key": "entry 8",
+      "rev": 8,
+      "kind": "command",
+      "text": [
+        {
+          "text": "/compact"
+        }
+      ]
+    },
+    {
+      "key": "entry 9",
+      "rev": 9,
+      "kind": "commandOutput",
+      "text": [
+        {
+          "text": "line 1\nline 2\nline 3"
+        }
+      ],
+      "open": false
+    },
+    {
+      "key": "entry 10",
+      "rev": 10,
+      "kind": "notice",
+      "mark": "completed",
+      "summary": "Task done",
+      "usage": "33 tools · 9 min",
+      "open": false
+    },
+    {
+      "key": "turn 1",
+      "rev": 11,
+      "kind": "turn",
+      "text": "Worked 32 s · 18:27"
+    },
+    {
+      "key": "entry 11",
+      "rev": 12,
+      "kind": "user",
+      "text": [
+        {
+          "text": "A long message"
+        }
+      ],
+      "showAll": {
+        "entry": 11,
+        "label": "Show all · 20 KB"
+      }
+    },
+    {
+      "key": "pending p1",
+      "rev": 13,
+      "kind": "pending",
+      "text": "Next step",
+      "line": "Sending…"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "v": 1,
+  "order": [
+    {
+      "key": "entry 0",
+      "rev": 1
+    },
+    {
+      "key": "entry 1",
+      "rev": 2
+    },
+    {
+      "key": "group 2",
+      "rev": 3
+    },
+    {
+      "key": "entry 2",
+      "rev": 4
+    },
+    {
+      "key": "entry 4",
+      "rev": 5
+    },
+    {
+      "key": "entry 6",
+      "rev": 6
+    },
+    {
+      "key": "marker 8 compacted",
+      "rev": 7
+    },
+    {
+      "key": "entry 8",
+      "rev": 8
+    },
+    {
+      "key": "entry 9",
+      "rev": 9
+    },
+    {
+      "key": "entry 10",
+      "rev": 14
+    },
+    {
+      "key": "turn 1",
+      "rev": 11
+    },
+    {
+      "key": "entry 11",
+      "rev": 12
+    },
+    {
+      "key": "entry 12",
+      "rev": 15
+    },
+    {
+      "key": "entry 13",
+      "rev": 16
+    }
+  ],
+  "rows": [
+    {
+      "key": "entry 10",
+      "rev": 14,
+      "kind": "notice",
+      "mark": "completed",
+      "summary": "Task done",
+      "usage": "33 tools · 9 min",
+      "open": true,
+      "body": {
+        "text": [
+          {
+            "text": "The task result"
+          }
+        ]
+      }
+    },
+    {
+      "key": "entry 12",
+      "rev": 15,
+      "kind": "user",
+      "text": [
+        {
+          "text": "Next step"
+        }
+      ]
+    },
+    {
+      "key": "entry 13",
+      "rev": 16,
+      "kind": "assistant",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "spans": [
+            {
+              "text": "Done."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
