@@ -1,0 +1,77 @@
+import { requireNativeView } from 'expo';
+import { useImperativeHandle, useRef, useState, type ComponentType, type Ref } from 'react';
+import type { NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
+
+import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
+import { encodeRows, forgetRows, NOTHING_SENT, type SentRows } from '@/chat/chat-list-encoder';
+import type { ChatRow } from '@/chat/chat-rows';
+import type { TerminalPalette } from '@/constants/app-theme';
+
+interface NativeProps {
+  style?: StyleProp<ViewStyle>;
+  /** The `RowBatch` JSON of the newest change. Native applies it once, when it changes. */
+  batch: string;
+  place: SavedPlace | null;
+  swipes: boolean;
+  foreground: string;
+  dim: string;
+  grey: string;
+  onChatListEvent: (event: NativeSyntheticEvent<ChatListEvent>) => void;
+}
+
+interface NativeHandle {
+  scrollToBottom(animated: boolean): Promise<void>;
+}
+
+const NativeChatList = requireNativeView('ChatList') as ComponentType<NativeProps & { ref?: Ref<NativeHandle> }>;
+
+export interface ChatListHandle {
+  scrollToBottom(): void;
+}
+
+/**
+ * The native engine's list (ADR 0072): `modules/chat-list`. It takes the rows as JS makes them, and sends
+ * each change as a `RowBatch` with the content only of the rows that native does not have (D4).
+ */
+export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, style }: {
+  ref?: Ref<ChatListHandle>;
+  /** The rows to draw, oldest first, with the open Tool groups' members in place. */
+  rows: readonly ChatRow[];
+  open: ReadonlySet<string>;
+  /** The place to open at; null opens at the bottom. Read when the list mounts. */
+  place: SavedPlace | null;
+  swipes: boolean;
+  palette: TerminalPalette;
+  onEvent: (event: ChatListEvent) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  // What native holds, and the JSON of the last batch. A change of the rows makes a batch from it in the render,
+  // and moves it on at once, as React allows for state from the last render: native gets each batch once.
+  const [wire, setWire] = useState<{ sent: SentRows; json: string }>({ sent: NOTHING_SENT, json: '' });
+  const { batch, sent } = encodeRows(rows, open, wire.sent);
+  if (batch !== null) setWire({ sent, json: JSON.stringify(batch) });
+  const [initialPlace] = useState(place);
+  const native = useRef<NativeHandle>(null);
+  useImperativeHandle(ref, () => ({ scrollToBottom: () => void native.current?.scrollToBottom(true) }), []);
+
+  return (
+    <NativeChatList
+      ref={native}
+      style={style}
+      batch={wire.json}
+      place={initialPlace}
+      swipes={swipes}
+      foreground={palette.foreground}
+      dim={palette.dim}
+      grey={palette.grey}
+      onChatListEvent={({ nativeEvent }) => {
+        if (nativeEvent.type === 'resync') {
+          // Native lost its rows: the next batch carries every row.
+          setWire((now) => ({ sent: forgetRows(now.sent), json: now.json }));
+          return;
+        }
+        onEvent(nativeEvent);
+      }}
+    />
+  );
+}

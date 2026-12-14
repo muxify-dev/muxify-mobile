@@ -31,7 +31,7 @@ export default function ChatThreadScreen() {
   const raw = useLocalSearchParams<Partial<Record<keyof ChatThreadParams, string>>>();
   // The route's params stay one object while the route stays, so the target and title keep their identity.
   const params = useMemo(() => readThreadParams(raw), [raw]);
-  const { terminal, appearance } = useSettings();
+  const { settings, terminal, appearance } = useSettings();
   const router = useRouter();
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
@@ -102,6 +102,7 @@ export default function ChatThreadScreen() {
             width={width}
             shown
             read={read}
+            nativeChosen={settings.nativeChatList}
             onOpenThread={openThread}
             onLink={openLink}
             running={pushEnded}

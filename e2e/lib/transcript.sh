@@ -10,6 +10,7 @@
 #                        # (SHIP_AGENT_LINE: the shell line that starts it, when a suite needs another fake)
 #   append_assistant "text"
 #   seed_fresh           # Topic Fresh; $PANE_FRESH runs the fake `claude` with no conversation yet
+#   seed_probe 40        # Topic Probe; $PANE_PROBE runs the fake `claude` with 40 plain rows (probe_turns appends a turn)
 #
 # The Host finds an Agent by its Pane's command, so the fake Agent is /bin/sleep
 # linked as `claude`. It finds the Transcript from the Pane's
@@ -129,6 +130,66 @@ seed_long() {
   tmux set -p -t "$PANE_LONG" @muxify_agent_status working
   tmux set -p -t "$PANE_LONG" @muxify_agent_conversation "$LONG_CONVERSATION_ID"
   tmux set -p -t "$PANE_LONG" @muxify_agent_transcript "$transcript"
+}
+
+PROBE_CONVERSATION_ID=5c0ffee0-7a1e-4b2d-9c3e-0f1a2b3c4d5e
+
+# Makes Topic Probe with one Session whose Pane $PANE_PROBE runs the fake `claude` with a Transcript of its own
+# ($PROBE_TRANSCRIPT): one user line and $1 assistant lines "PROBE-ROW-<n> a row to read", plain text only.
+# Sets $PROBE and $PANE_PROBE. probe_append and probe_turns write to it.
+seed_probe() {
+  [ -e "$MUXIFY_E2E_ROOT/claude" ] || ln -s /bin/sleep "$MUXIFY_E2E_ROOT/claude"
+  PROBE=$(muxify topic new Probe --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || return 1
+  mkdir -p "$MUXIFY_E2E_ROOT/Probe" "$MUXIFY_E2E_ROOT/transcripts"
+  muxify topic add-session "$MUXIFY_E2E_ROOT/Probe" --topic "$PROBE" --json >/dev/null || return 1
+  PANE_PROBE=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Pp]robe\// { print $2; exit }')
+  [ -n "$PANE_PROBE" ] || { echo "no Pane in the Session of Probe"; return 1; }
+  PROBE_TRANSCRIPT="$MUXIFY_E2E_ROOT/transcripts/$PROBE_CONVERSATION_ID.jsonl"
+  : >"$PROBE_TRANSCRIPT"
+  probe_append user "Read the build log"
+  local i
+  for i in $(seq "$1"); do probe_append assistant "PROBE-ROW-$i a row to read"; done
+  tmux send-keys -t "$PANE_PROBE" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
+  sleep 1
+  tmux set -p -t "$PANE_PROBE" @muxify_agent claude
+  tmux set -p -t "$PANE_PROBE" @muxify_agent_status working
+  tmux set -p -t "$PANE_PROBE" @muxify_agent_conversation "$PROBE_CONVERSATION_ID"
+  tmux set -p -t "$PANE_PROBE" @muxify_agent_transcript "$PROBE_TRANSCRIPT"
+}
+probe_append() { TRANSCRIPT=$PROBE_TRANSCRIPT CONVERSATION_ID=$PROBE_CONVERSATION_ID append_line "$@"; }
+
+# Appends the four lines of an Agent turn to Probe's Transcript, 0.4 s apart, in the shape of Claude Code 2.1.296.
+# `full` (the default): a text, a Bash tool use, its result of 40 lines, and a Markdown answer. `plain`: the same
+# turn as the four rows that the native list draws in stage 1 of ADR 0072, plain assistant texts.
+probe_turns() {
+  python3 - "$PROBE_TRANSCRIPT" "$PROBE_CONVERSATION_ID" "${1:-full}" <<'PY'
+import datetime, json, sys, time, uuid
+path, session, shape = sys.argv[1:]
+result = "\n".join(f"PROBE-LOG line {n} of the build" for n in range(1, 41))
+def line(role, content):
+    base = {"isSidechain": False, "userType": "external", "cwd": "/work", "sessionId": session, "version": "2.1.296",
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "uuid": str(uuid.uuid4()), "parentUuid": None}
+    if role == "user":
+        return {**base, "type": "user", "message": {"role": "user", "content": content}}
+    return {**base, "type": "assistant", "message": {"id": "msg_" + base["uuid"][:8], "type": "message", "role": "assistant", "content": content}}
+text = lambda t: [{"type": "text", "text": t}]
+if shape == "plain":
+    turn = [line("assistant", text("PROBE-TURN-1 I read the build log.")),
+            line("assistant", text("PROBE-TURN-2 I run the build again.")),
+            line("assistant", text(result)),
+            line("assistant", text("PROBE-TURN-4 The build is green now."))]
+else:
+    turn = [line("assistant", text("PROBE-TURN-1 I read the build log.")),
+            line("assistant", [{"type": "tool_use", "id": "toolu_probe1", "name": "Bash", "input": {"command": "make build"}}]),
+            line("user", [{"tool_use_id": "toolu_probe1", "type": "tool_result", "content": result, "is_error": False}]),
+            line("assistant", text("PROBE-TURN-4 The build is **green** now:\n\n- `make build` passed\n- no warnings"))]
+for n, entry in enumerate(turn):
+    if n:
+        time.sleep(0.4)
+    with open(path, "a") as out:
+        out.write(json.dumps(entry) + "\n")
+PY
 }
 
 CODEX_FIXTURE=codex-0.170.0.jsonl

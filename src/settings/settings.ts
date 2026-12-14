@@ -67,6 +67,11 @@ export interface Settings {
    */
   openInChatView: boolean;
   /**
+   * Whether the Chat View draws its rows with the native list (ADR 0072) where it can, in place of the
+   * React Native list. Off by default until the native engine draws every row (stage 4).
+   */
+  nativeChatList: boolean;
+  /**
    * Whether the Log records what explains a jump of the Chat View or the
    * Scrollback: positions and row keys, never text. Off by default, because
    * the lines fill the Log (ADR 0058).
@@ -163,6 +168,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reconnectOnStart: false,
   hidePanesPicker: false,
   openInChatView: false,
+  nativeChatList: false,
   scrollLogging: false,
 };
 
@@ -253,6 +259,7 @@ export function parseSettings(raw: unknown): Settings {
   const reconnect = record.reconnectOnStart;
   const hide = record.hidePanesPicker;
   const scrollLogging = record.scrollLogging;
+  const nativeChatList = record.nativeChatList;
   // A file from before the setting had this name keeps the user's choice: on, the Chat View was the Agent's view.
   const openInChatView = record.openInChatView ?? record.chatView;
 
@@ -283,6 +290,7 @@ export function parseSettings(raw: unknown): Settings {
       typeof reconnect === 'boolean' ? reconnect : DEFAULT_SETTINGS.reconnectOnStart,
     hidePanesPicker: typeof hide === 'boolean' ? hide : DEFAULT_SETTINGS.hidePanesPicker,
     openInChatView: typeof openInChatView === 'boolean' ? openInChatView : DEFAULT_SETTINGS.openInChatView,
+    nativeChatList: typeof nativeChatList === 'boolean' ? nativeChatList : DEFAULT_SETTINGS.nativeChatList,
     scrollLogging: typeof scrollLogging === 'boolean' ? scrollLogging : DEFAULT_SETTINGS.scrollLogging,
   };
 }

@@ -238,6 +238,8 @@ export default function SettingsScreen() {
               Opens a Pane where an Agent runs in the Chat View: its conversation, with its Approvals
               as cards and a Composer under it. Off, the Pane opens in the Terminal View, and the
               icon at the top right still shows the Chat View. The Chat View is in development.
+              The native chat list keeps the place you read while the Agent writes. For now it draws
+              only text: a chat with tools, Markdown or a card uses the old list.
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -245,6 +247,12 @@ export default function SettingsScreen() {
             label="Open Agents in the Chat View"
             isOn={value.openInChatView}
             onIsOnChange={(on) => update({ openInChatView: on })}
+            modifiers={[tint(palette.controlAccent)]}
+          />
+          <Toggle
+            label="Native chat list"
+            isOn={value.nativeChatList}
+            onIsOnChange={(on) => update({ nativeChatList: on })}
             modifiers={[tint(palette.controlAccent)]}
           />
         </Section>
