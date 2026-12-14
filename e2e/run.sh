@@ -83,8 +83,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 APP=dev.muxify.app
-# The tries of a suite whose failed tries a sleep of this Mac broke: a Mac away for the night can sleep through two.
-SLEPT_TRIES=3
+# The tries of a suite whose failed tries a pause broke (paused below): a Mac away for the night can sleep through two.
+PAUSED_TRIES=3
 
 suites() {
   for file in "$HERE"/*.sh; do
@@ -273,6 +273,17 @@ attempt() {  # $1 = suite, $2 = log file
   return "$status"
 }
 
+# What stopped a try from outside since its marks, or nothing: this Mac slept (e2e/slept.py), or the simulator stopped
+# starting processes (e2e/spawn_stall.py). Either way the app and the suite's clock did not run together,
+# so the failed try proved nothing.
+paused() {  # $1 = mark of e2e/slept.py, $2 = epoch seconds of the try's start
+  local seconds
+  seconds=$(python3 -I "$HERE/slept.py" since "$1")
+  [ "$seconds" -gt 0 ] && { echo "this Mac slept for $seconds s"; return; }
+  seconds=$(python3 -I "$HERE/spawn_stall.py" since "$2" "$DEVICE")
+  [ "$seconds" -gt 0 ] && echo "the simulator started no process for $seconds s"
+}
+
 load() {
   python3 -I -c 'import os; print(os.getloadavg()[0])'
 }
@@ -297,7 +308,7 @@ for suite in "${selected[@]}"; do
     printf -v "$counter" %s "$repeat"
     name=$name.run$repeat
   fi
-  start=$(date +%s) start_load=$(load) start_asleep=$(python3 -I "$HERE/slept.py" mark) slept=0
+  start=$(date +%s) start_load=$(load) start_asleep=$(python3 -I "$HERE/slept.py" mark) slept=0 pause=
   reset_simulator
   record=
   escape=$(python3 -I "$HERE/escapes.py" open "$suite")
@@ -319,14 +330,13 @@ for suite in "${selected[@]}"; do
     else
       keep_evidence "$RUN_DIR/$name.failure"
       verdict=FAIL
-      # A sleep of this Mac stops the app and the suite's clock together (e2e/slept.py): a second try, and a pass
-      # then is no flake.
-      slept=$(python3 -I "$HERE/slept.py" since "$start_asleep")
-      [ "$slept" -gt 0 ] || record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
-      if [ "$slept" -gt 0 ]; then
+      # A pause from outside (paused): a second try, and a pass then is no flake.
+      pause=$(paused "$start_asleep" "$start")
+      [ -n "$pause" ] || record=$(python3 -I "$HERE/known_flakes.py" match "$suite" "$RUN_DIR/$name.log")
+      if [ -n "$pause" ]; then
         reruns=1
-        printf '%s\t%s\n' "$suite" "this Mac slept for $slept s" >>"$RUN_DIR/causes.tsv"
-        echo "$suite: this Mac slept for $slept s during the try, so the failure says nothing about the suite: a second try" | tee -a "$RUN_DIR/summary.txt"
+        printf '%s\t%s\n' "$suite" "$pause" >>"$RUN_DIR/causes.tsv"
+        echo "$suite: $pause during the try, so the failure says nothing about the suite: a second try" | tee -a "$RUN_DIR/summary.txt"
       elif [ -n "$record" ]; then reruns=$(field "$record" reruns)
       elif [ "$retry" = yes ] && cause=$(python3 -I "$HERE/failure_cause.py" env "$RUN_DIR/$name.log"); then
         reruns=0
@@ -343,17 +353,17 @@ for suite in "${selected[@]}"; do
       for (( n = 1; n <= reruns; n++ )); do
         log="$RUN_DIR/$name.rerun$([ "$n" = 1 ] || echo "$n").log"
         reset_simulator
-        try_asleep=$(python3 -I "$HERE/slept.py" mark)
+        try_asleep=$(python3 -I "$HERE/slept.py" mark) try_start=$(date +%s)
         if attempt "$suite" "$log"; then
-          verdict=$([ "$slept" -gt 0 ] && echo PASS || echo FLAKY)
+          verdict=$([ -n "$pause" ] && echo PASS || echo FLAKY)
           break
         fi
         keep_evidence "${log%.log}.failure"
-        # A second try that a sleep broke says nothing either: one more, up to SLEPT_TRIES tries in all.
-        try_slept=$(python3 -I "$HERE/slept.py" since "$try_asleep")
-        if [ "$try_slept" -gt 0 ] && [ "$n" -eq "$reruns" ] && [ "$n" -lt $(( SLEPT_TRIES - 1 )) ]; then
+        # A second try that a pause broke says nothing either: one more, up to PAUSED_TRIES tries in all.
+        try_pause=$(paused "$try_asleep" "$try_start")
+        if [ -n "$try_pause" ] && [ "$n" -eq "$reruns" ] && [ "$n" -lt $(( PAUSED_TRIES - 1 )) ]; then
           reruns=$(( n + 1 ))
-          echo "$suite: this Mac slept for $try_slept s during try $(( n + 1 )): another try" | tee -a "$RUN_DIR/summary.txt"
+          echo "$suite: $try_pause during try $(( n + 1 )): another try" | tee -a "$RUN_DIR/summary.txt"
         fi
       done
     fi
@@ -371,6 +381,8 @@ for suite in "${selected[@]}"; do
   slept=$(python3 -I "$HERE/slept.py" since "$start_asleep")
   if [ "$verdict" = PASS ] && [ "$slept" -gt 0 ]; then
     echo "        this Mac slept for $slept s: the time of $suite is not judged" | tee -a "$RUN_DIR/summary.txt"
+  elif [ "$verdict" = PASS ] && [ -n "$pause" ]; then
+    echo "        $pause: the time of $suite is not judged" | tee -a "$RUN_DIR/summary.txt"
   elif [ "$verdict" = PASS ]; then
     { read -r pace; message=$(cat); } < <(python3 -I "$HERE/timing.py" pace "$suite" "$seconds" "$start_load" "$(load)")
     [ -z "$message" ] || echo "$message" | tee -a "$RUN_DIR/summary.txt"

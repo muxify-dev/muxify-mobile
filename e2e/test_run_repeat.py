@@ -1,4 +1,4 @@
-"""Tests of `e2e/run.sh --repeat` and of a run that this Mac slept in, on a copy of e2e/ with a stub of pnpm, so that a jest: suite needs no simulator:
+"""Tests of `e2e/run.sh --repeat` and of a run that this Mac slept in or that the simulator stopped starting processes in, on a copy of e2e/ with a stub of pnpm, so that a jest: suite needs no simulator:
 python3 -I -m unittest discover -s e2e -p 'test_*.py'"""
 
 import json
@@ -33,8 +33,8 @@ class RunRepeatTest(unittest.TestCase):
         (self.root/'stub/asleep').write_text('0')
         self.addCleanup(shutil.rmtree, self.root, True)
 
-    def run_sh(self, *args):
-        env = {**os.environ, 'PATH': '%s:%s' % (self.root/'bin', os.environ['PATH']), 'STUB_DIR': str(self.root/'stub'),
+    def run_sh(self, *args, env=None):
+        env = {**os.environ, **(env or {}), 'PATH': '%s:%s' % (self.root/'bin', os.environ['PATH']), 'STUB_DIR': str(self.root/'stub'),
                'MUXIFY_E2E_SEED': '1', 'MUXIFY_E2E_SLEPT_FILE': str(self.root/'stub/asleep')}
         for name in ('TMUX', 'TMUX_PANE', 'SIMULATOR_UDID', 'MUXIFY_E2E_DEVICE'):
             env.pop(name, None)
@@ -123,6 +123,34 @@ class RunRepeatTest(unittest.TestCase):
     def test_a_failure_with_no_sleep_named_on_the_command_line_gets_no_second_try(self):
         (self.root/'stub/fails-1').write_text('')
         done, run = self.run_sh('jest:composer')
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual((self.root/'stub/calls').read_text().strip(), '1')
+
+
+    def simulator_log(self, *ends):
+        """launchd_sim's lines of processes asked for at 10:13:06.304 that started at `ends`, as e2e/spawn_stall.py
+        reads them."""
+        lines = []
+        for pid, end in enumerate(ends, 15845):
+            service = '[user/501/com.apple.daemon%d [%d]:]' % (pid, pid)
+            lines.append('2026-12-14 10:13:06.304 Df launchd_sim[12331:3af01fa] %s xpcproxy_sim spawned with pid %d' % (service, pid))
+            lines.append('2026-12-14 10:%s Df launchd_sim[12331:3af1466] %s Successfully spawned daemon[%d] because xpc event' % (end, service, pid))
+        (self.root/'stub/sim.log').write_text('\n'.join(lines) + '\n')
+        return {'MUXIFY_E2E_SIM_LOG_FILE': str(self.root/'stub/sim.log')}
+
+    def test_a_failure_in_a_stall_of_the_simulator_gets_a_second_try_and_a_pass_then_is_no_flake(self):
+        (self.root/'stub/fails-1').write_text('')
+        done, run = self.run_sh('jest:composer', env=self.simulator_log('14:33.905', '14:33.912', '14:34.100'))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        row = json.loads((run/'results.json').read_text())[0]
+        self.assertEqual((row['verdict'], row['cause']), ('PASS', 'the simulator started no process for 87 s'))
+        self.assertIn('the simulator started no process for 87 s during the try', done.stdout)
+        self.assertIn('the time of jest:composer is not judged', done.stdout)
+        self.assertNotIn('FLAKY', done.stdout)
+
+    def test_a_failure_with_one_slow_process_named_on_the_command_line_gets_no_second_try(self):
+        (self.root/'stub/fails-1').write_text('')
+        done, run = self.run_sh('jest:composer', env=self.simulator_log('14:33.905', '13:06.316', '13:06.330'))
         self.assertEqual(done.returncode, 1)
         self.assertEqual((self.root/'stub/calls').read_text().strip(), '1')
 
