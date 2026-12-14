@@ -47,13 +47,17 @@
 #
 # Topic Probe has one Pane with 40 plain rows (seed_probe), for the native list of ADR 0072:
 #
-#   9  with the keyboard up and the list lifted off the bottom with a pan, an
-#      Agent turn of four lines 0.4 s apart (a text, a tool use, a result of 40
-#      lines, a Markdown answer) does not move the row in view, and the Scroll
-#      log has no jump with "cause: no cause seen". The native list draws only
-#      plain rows in stage 1, so on it the turn is four plain texts.
+#   9  with the keyboard up, the Agent starts a turn (a text and a Bash tool
+#      that runs) and the user opens its tool row. A slow pan of 70 points
+#      lifts the list just off the bottom, with a row to read above the open
+#      tool row. Then the tool's result of 40 lines comes into the open row,
+#      and the answer after it: the row to read does not move, and the Scroll
+#      log has no jump with "cause: no cause seen". A tap that folds the tool
+#      row does not move it either.
 #      MUXIFY_E2E_CHAT_ENGINE=react-native runs the suite with the native
-#      chat list off, and the full turn.
+#      chat list off. On that list step 9 is a control: it expects the jump,
+#      and fails when the row to read stays, as then the probe no longer
+#      shows the bug that the native list fixes.
 #
 # Topic Long has one Pane with a Transcript of 1,000 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
@@ -67,7 +71,7 @@
 # "Try again" while the suite holds the Host Server stopped, and the app's log
 # lost the error.
 #
-# MUXIFY_E2E_LONG=1 runs step 8 only.
+# MUXIFY_E2E_LONG=1 runs step 8 only, and MUXIFY_E2E_PROBE=1 runs step 9 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
 # With `--no-conversation` it runs only the last check, which wants a Host CLI
 # without `conversation` (the one in /Applications/Muxify.app, run as a separate
@@ -265,6 +269,148 @@ shot() {
   agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || echo "no screenshot $1"
 }
 
+# Holds when the keyboard is up and the screen does not move.
+keyboard_still() {
+  settled && python3 -c 'import json, sys; sys.exit(not any(n.get("type") == "Keyboard" for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT"
+}
+
+LOGS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs"
+# The scroll lines of this launch from a minute before this step, one a line, as the Log keeps them.
+scroll_lines() {
+  python3 - "$LOGS" "$STEP_START_MS" <<'PY'
+import json, pathlib, sys
+for file in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl")):
+    for line in file.read_text().splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("kind") == "entry" and record.get("tag") == "scroll" and record.get("at", 0) >= int(sys.argv[2]):
+            print(record["text"])
+PY
+}
+# The first row of Probe on the last snapshot that is whole inside the band from y=$1 to y=$2, as `name y`; with a
+# name as $3, that row's y. A row of Probe is a PROBE-ROW or the turn's first text.
+probe_row() {
+  python3 - "$SNAPSHOT" "$1" "$2" "${3:-}" <<'PY'
+import json, re, sys
+top, bottom, name = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+row = re.compile(r"PROBE-ROW-\d+ a row to read|PROBE-TURN-1 I read the build log\.")
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    text = next((n[k] for k in ("label", "value", "text") if row.fullmatch(str(n.get(k) or ""))), None)
+    if text is None or not r:
+        continue
+    if name:
+        if text == name:
+            print(int(r["y"])); break
+    elif r["y"] >= top and r["y"] + r["height"] <= bottom:
+        print(text.replace(" ", "_"), int(r["y"])); break
+PY
+}
+# The centre of the head of Probe's tool row on the last snapshot, as `x y`: the button "Bash make build …".
+tool_head() {
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    r = n.get("rect") or {}
+    if str(n.get("label") or "").startswith("Bash make build") and r:
+        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); sys.exit(0)
+sys.exit(1)
+PY
+}
+# How far the row $probe_name is from $probe_y on a new snapshot, in points; empty when it left the screen.
+probe_moved() {
+  snap
+  local y
+  y=$(probe_row 0 0 "$probe_name")
+  [ -n "$y" ] && echo $(( y > probe_y ? y - probe_y : probe_y - y ))
+}
+
+# escape date: 2026-12-14
+# escape bug: scrolled up with the keyboard up, an Agent turn moves the rows the user reads
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+probe_steps() {
+  echo "== 9  scrolled up with the keyboard up, a tool row that grows or folds does not move the row the user reads ($CHAT_ENGINE engine)"
+  seed_probe 40 || fail "could not seed Probe"
+  open_ship Probe
+  agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for Probe"
+  until_true 'shows "PROBE-ROW-40 a row to read"' 10 || fail "the 40 rows of Probe did not come"
+  until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
+  agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up over Probe"
+  # The band of the list above the docked Composer: from under the Header to the Composer's top.
+  read -r band_top band_bottom <<<"$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+field = next(n["rect"] for n in nodes if n.get("identifier") == "composer-input")
+print(140, int(field["y"]) - 60)
+PY
+)"
+  [ -n "${band_bottom:-}" ] || fail "no docked Composer over Probe"
+  STEP_START_MS=$(now_ms)
+  # The Agent starts a turn: a text, and a Bash tool that runs. The user opens the tool row at the bottom.
+  probe_turns start
+  until_true 'snap && tool_head >/dev/null' 10 || fail "no tool row \"Bash make build\" after the tool use"
+  if [ "$CHAT_ENGINE" = native ]; then
+    exists 'id="chat-list-native"' || fail "Probe has only rows that the native list draws, but it does not draw them"
+  else
+    exists 'id="chat-list-native"' && fail "the native chat list is off, but the native list draws Probe"
+  fi
+  # shellcheck disable=SC2046
+  agent-device press $(tool_head) "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  until_true 'shows "PROBE_FLAG_24=on"' 10 || fail "a tap on the tool row did not open it: its call does not show"
+  wait_until 10 "Probe to stop moving after the open" settled || fail "Probe did not stop moving after the tool row opened"
+  # A slow pan of 70 points: the list stops just off the bottom, with the open tool row in view under the row to read.
+  drag 200 "$((band_top + 40))" 0 70 1500
+  until_true 'scroll_lines | grep -q "left the bottom"' 5 || { scroll_lines | tail -20; fail "the pan did not lift the list off the bottom"; }
+  snap
+  read -r probe_name probe_y <<<"$(probe_row "$band_top" "$band_bottom")"
+  [ -n "${probe_y:-}" ] || { layout | grep PROBE | head; fail "no whole row of Probe in the band $band_top to $band_bottom after the pan"; }
+  probe_name=${probe_name//_/ }
+  tool_head >/dev/null || fail "the open tool row left the screen in the pan"
+  # The tool's result of 40 lines comes into the open row, which grows by about 700 points, and then the answer.
+  probe_turns end
+  until_true 'shows "1 new"' 10 || { texts | grep -i new; fail "the pill does not say 1 new after the answer"; }
+  wait_until 10 "Probe to stop moving after the result" settled || fail "Probe did not stop moving after the result"
+  moved=$(probe_moved)
+  jumps=$(scroll_lines | grep -E "^chat .* jump .*no cause seen")
+  if [ "$CHAT_ENGINE" = react-native ]; then
+    # The control: the React Native list keeps a row still only around one mount, from the origin of the first
+    # row in view, which is the open tool row itself. The rows above it go up.
+    [ "${moved:-999}" -gt 2 ] || [ -n "$jumps" ] \
+      || fail "the probe does not show the jump on the React Native list: \"$probe_name\" stayed at y=$probe_y"
+    scroll_lines | grep -E "jump|keep-still|left the bottom" | tail -8
+    local where=${moved:+$moved points}
+    echo "ok (control): on the React Native list, \"$probe_name\" moved ${where:-off the screen} from y=$probe_y when the open tool row got its result"
+    return 0
+  fi
+  [ -n "$moved" ] || fail "\"$probe_name\" left the screen when the open tool row got its result: it was at y=$probe_y"
+  [ "$moved" -le 2 ] || fail "\"$probe_name\" moved $moved points from y=$probe_y when the open tool row got its result"
+  [ -z "$jumps" ] || { echo "$jumps"; fail "the list jumped with no cause when the open tool row got its result"; }
+  echo "ok: \"$probe_name\" stayed at y=$probe_y when the open tool row under it got 40 lines"
+  # The user folds the tool row again: the row to read stays. Rows after it first, so the list has more content
+  # under the row than the view: else the fold leaves the offset past the bottom, and UIKit moves the rows down.
+  local i
+  for i in $(seq 8); do probe_append assistant "PROBE-AFTER-$i a row after the turn"; done
+  until_true 'shows "9 new"' 10 || { texts | grep -i new; fail "the pill does not say 9 new after 8 more rows"; }
+  wait_until 10 "Probe to stop moving after the rows" settled || fail "Probe did not stop moving after the rows"
+  moved=$(probe_moved)
+  [ -n "$moved" ] && [ "$moved" -le 2 ] || fail "\"$probe_name\" moved from y=$probe_y when 8 rows came under it: ${moved:-off the screen}"
+  tool_head >/dev/null || fail "the head of the open tool row left the screen"
+  # shellcheck disable=SC2046
+  agent-device press $(tool_head) "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  # The call shows only while the row is open, and it stays on the screen: the result under it may not.
+  until_true '! shows "PROBE_FLAG_24=on"' 10 || fail "a tap on the open tool row did not fold it"
+  wait_until 10 "Probe to stop moving after the fold" settled || fail "Probe did not stop moving after the fold"
+  moved=$(probe_moved)
+  [ -n "$moved" ] && [ "$moved" -le 2 ] || fail "\"$probe_name\" moved from y=$probe_y when the tool row folded: ${moved:-off the screen}"
+  scroll_lines | grep -E "^chat .* jump .*no cause seen" && fail "the list jumped with no cause when the tool row folded"
+  echo "ok: \"$probe_name\" stayed at y=$probe_y when the tool row under it folded, and the Scroll log has no jump with no cause"
+}
+
 long_steps() {
   seed_long || fail "could not seed Long"
   if [ "$BASELINE" = 1 ]; then
@@ -330,6 +476,13 @@ long_steps() {
   trace_stop
   echo "ok: Entry 0 is on screen, and the row in view stayed when its page came"
 }
+
+if [ "${MUXIFY_E2E_PROBE:-0}" != 0 ]; then
+  probe_steps
+  agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  echo "PASS"
+  exit 0
+fi
 
 if [ "${MUXIFY_E2E_LONG:-0}" != 0 ]; then
   long_steps
@@ -454,9 +607,6 @@ echo "ok: the text reached Pane A with one Enter, showed at once as a Pending Me
 
 agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 # The keyboard is up, and it and the Composer on it stopped moving.
-keyboard_still() {
-  settled && python3 -c 'import json, sys; sys.exit(not any(n.get("type") == "Keyboard" for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT"
-}
 wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up"
 python3 - "$SNAPSHOT" <<'PY' || fail "the keyboard covers the docked Composer or the last row"
 import json, sys
@@ -504,23 +654,8 @@ echo "ok: a Send after the 5 KB answer shows its Pending Message on screen"
 
 echo "== 5b Scroll logging writes the Chat View's scroll lines, and no row text"
 STEP_START_MS=$(python3 -c 'import time; print(int(time.time() * 1000) - 60000)')
-agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View up"
+out=$(agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" 2>&1) || { echo "$out"; fail "could not drag the Chat View up"; }
 agent-device scroll down 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View down"
-LOGS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-logs"
-# The scroll lines of this launch from a minute before this step, one a line, as the Log keeps them.
-scroll_lines() {
-  python3 - "$LOGS" "$STEP_START_MS" <<'PY'
-import json, pathlib, sys
-for file in sorted(pathlib.Path(sys.argv[1]).glob("*.jsonl")):
-    for line in file.read_text().splitlines():
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if record.get("kind") == "entry" and record.get("tag") == "scroll" and record.get("at", 0) >= int(sys.argv[2]):
-            print(record["text"])
-PY
-}
 until_true 'scroll_lines | grep -q "^chat .* drag end at "' 8 || { scroll_lines | tail -20; fail "no drag lines from the Chat View in the saved Log"; }
 scroll_lines | grep -q "^chat .* drag begin at " || fail "the saved Log has a drag end but no drag begin"
 scroll_lines | grep -q "^chat .* scrollToOffset 0 asked by pending message$" || { scroll_lines | tail -20; fail "the Send's scroll to the bottom has no line"; }
@@ -654,73 +789,7 @@ agent-device orientation portrait "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 [ "$before" != "$after" ] || fail "a drag at x=30 did not scroll the Chat View; its scroll area is $sw points wide at x=$sx"
 echo "ok: a drag 30 points from the left edge scrolled the Chat View, whose scroll area is $sw points wide"
 
-# The first PROBE-ROW on the last snapshot that is whole inside the band from y=$1 to y=$2, as `name y`; with
-# a name as $3, that row's y.
-probe_row() {
-  python3 - "$SNAPSHOT" "$1" "$2" "${3:-}" <<'PY'
-import json, re, sys
-top, bottom, name = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    r = n.get("rect") or {}
-    text = next((n[k] for k in ("label", "value", "text") if re.fullmatch(r"PROBE-ROW-\d+ a row to read", str(n.get(k) or ""))), None)
-    if text is None or not r:
-        continue
-    if name:
-        if text == name:
-            print(int(r["y"])); break
-    elif r["y"] >= top and r["y"] + r["height"] <= bottom:
-        print(text.replace(" ", "_"), int(r["y"])); break
-PY
-}
-
-# escape date: 2026-12-14
-# escape bug: scrolled up with the keyboard up, an Agent turn moves the rows the user reads
-# escape found: user
-# escape layer: e2e
-# escape state: fixed
-echo "== 9  scrolled up with the keyboard up, an Agent turn does not move the row the user reads ($CHAT_ENGINE engine)"
-seed_probe 40 || fail "could not seed Probe"
-open_ship Probe
-agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View for Probe"
-until_true 'shows "PROBE-ROW-40 a row to read"' 10 || fail "the 40 rows of Probe did not come"
-until_true 'open_settled "$OPENED"' 10 || fail "the open did not settle: the app's Log has no keyboard that came and went"
-if [ "$CHAT_ENGINE" = native ]; then
-  exists 'id="chat-list-native"' || fail "Probe has only plain rows, but the native list does not draw them"
-  PROBE_TURN=plain; PROBE_NEW="4 new"
-else
-  exists 'id="chat-list-native"' && fail "the native chat list is off, but the native list draws Probe"
-  PROBE_TURN=full; PROBE_NEW="3 new"
-fi
-agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up over Probe"
-# The band of the list above the docked Composer: from under the Header to the Composer's top.
-read -r band_top band_bottom <<<"$(python3 - "$SNAPSHOT" <<'PY'
-import json, sys
-nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-field = next(n["rect"] for n in nodes if n.get("identifier") == "composer-input")
-print(140, int(field["y"]) - 60)
-PY
-)"
-[ -n "${band_bottom:-}" ] || fail "no docked Composer over Probe"
-STEP_START_MS=$(now_ms)
-drag 200 "$((band_top + 10))" 0 "$((band_bottom - band_top - 20))" 500
-until_true 'scroll_lines | grep -q "left the bottom"' 5 || { scroll_lines | tail -20; fail "the pan did not lift the list off the bottom"; }
-snap
-read -r probe_name probe_y <<<"$(probe_row "$band_top" "$band_bottom")"
-[ -n "${probe_y:-}" ] || { layout | grep PROBE | head; fail "no whole PROBE-ROW in the band $band_top to $band_bottom after the pan"; }
-probe_name=${probe_name//_/ }
-probe_turns "$PROBE_TURN"
-until_true "shows \"$PROBE_NEW\"" 10 || { texts | grep -i new; fail "the pill does not say $PROBE_NEW after the Agent turn"; }
-wait_until 10 "Probe to stop moving after the turn" settled || fail "Probe did not stop moving after the turn"
-after_y=$(probe_row 0 0 "$probe_name")
-[ -n "$after_y" ] || fail "\"$probe_name\" left the screen in the Agent turn: it was at y=$probe_y"
-[ "$(( after_y > probe_y ? after_y - probe_y : probe_y - after_y ))" -le 2 ] \
-  || fail "\"$probe_name\" moved from y=$probe_y to y=$after_y in the Agent turn"
-if scroll_lines | grep -E "^chat .* jump .*no cause seen"; then
-  fail "the list jumped with no cause in the Agent turn"
-fi
-echo "ok: \"$probe_name\" stayed at y=$probe_y through the Agent turn, and the Scroll log has no jump with no cause"
-
+probe_steps
 long_steps
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1

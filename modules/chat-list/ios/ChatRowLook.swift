@@ -1,0 +1,444 @@
+import UIKit
+
+/// The colours of the terminal Theme that the rows draw in.
+struct RowPalette: Equatable {
+  var foreground: UIColor = .label
+  var dim: UIColor = .secondaryLabel
+  var grey: UIColor = .systemGray
+}
+
+/// What a tap on a part of a row asks JS for. The view adds the row's key.
+enum RowAction: Equatable {
+  case toggle
+  case openThread
+  case showAll(entry: Int)
+}
+
+/// A label's font, colour and alignment.
+struct LabelStyle {
+  var font: UIFont
+  var color: UIColor
+  var align: NSTextAlignment = .natural
+}
+
+/// One part of a drawn row.
+enum Piece {
+  /// A read-only TextKit 2 text view (D6).
+  case text(NSAttributedString)
+  /// A label of `lines` lines at most (0: no limit), cut at its end.
+  case label(String, LabelStyle, lines: Int)
+  case symbol(String, pointSize: CGFloat, color: UIColor)
+  /// A filled round rectangle: the bubble of a user row.
+  case fill(UIColor, radius: CGFloat)
+  /// The hairline edge of a card: a tool, Tool group, notice or thread row.
+  case edge(UIColor, radius: CGFloat)
+  case rule(UIColor)
+}
+
+struct Placed {
+  var rect: CGRect
+  var piece: Piece
+  var alpha: CGFloat = 1
+  /// The testID of the React Native row, as the accessibility identifier.
+  var id: String?
+  /// False for a part that a `Target` speaks for, as a React Native button speaks for its children.
+  var speaks = true
+}
+
+/// A part of a row that acts on a tap. It is a button for VoiceOver and the e2e suites.
+struct Target {
+  var rect: CGRect
+  var action: RowAction
+  var label: String
+  var id: String?
+  /// Whether the row is open, for a target that opens and folds it.
+  var expanded: Bool?
+}
+
+/// A row as its cell draws it, for one width. The layout measures a row by its `height`, and the cell draws
+/// the same value, so a cell is never another height than the layout gave it.
+struct RowDrawing {
+  var height: CGFloat = 0
+  var pieces: [Placed] = []
+  var targets: [Target] = []
+  /// The testID of the React Native row's outer view.
+  var id: String?
+  /// The words VoiceOver says for the whole row, for a row that speaks as one element.
+  var label: String?
+}
+
+/// How each kind of row looks: the numbers of `src/components/chat-rows.tsx`, so both engines draw a row alike.
+/// Every word comes from JS (the Row Contract), except the names of the SF Symbols and "running" of a tool
+/// that has no size yet, which the React Native row also makes itself.
+enum RowLook {
+  static let bodyFont = UIFont.systemFont(ofSize: 16)
+  static let lineFont = UIFont.systemFont(ofSize: 12)
+  static let pendingAlpha: CGFloat = 0.55
+
+  private static let mono = UIFont(name: "Menlo", size: 12) ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
+  private static let commandFont = UIFont(name: "Menlo", size: 14) ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+  private static let nameFont = UIFont.systemFont(ofSize: 14, weight: .semibold)
+  private static let summaryFont = UIFont.systemFont(ofSize: 13)
+  private static let showAllFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
+
+  private static let lanePadding = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+  private static let bubblePadding = UIEdgeInsets(top: 9, left: 14, bottom: 9, right: 14)
+  private static let bubbleRadius: CGFloat = 18
+  private static let bubbleShare: CGFloat = 0.85
+  private static let bubbleGap: CGFloat = 4
+  private static let assistantPadding = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 14)
+  private static let markerPadding = UIEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+  private static let markerGap: CGFloat = 10
+  private static let pendingLineGap: CGFloat = 3
+  private static let pendingLineInset: CGFloat = 4
+  private static let outputPadding = UIEdgeInsets(top: 2, left: 16, bottom: 2, right: 16)
+  /// A card: 12 points from the sides and 3 from its neighbours, with a 10 by 8 padding.
+  private static let cardMargin = UIEdgeInsets(top: 3, left: 12, bottom: 3, right: 12)
+  private static let nestedLeft: CGFloat = 28
+  private static let cardPadding = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+  private static let cardRadius: CGFloat = 10
+  private static let headGap: CGFloat = 6
+  private static let bodyGap: CGFloat = 8
+  private static let liveGap: CGFloat = 4
+  private static let liveIndent: CGFloat = 20
+  private static let showAllPadding: CGFloat = 2
+  private static let showAllSlop: CGFloat = 8
+
+  static func drawing(for content: RowContent, width: CGFloat, palette: RowPalette) -> RowDrawing {
+    var d = RowDrawing()
+    switch content {
+    case .user(let user):
+      bubble(&d, styled(plain(user.text), font: bodyFont, lineHeight: 22, color: palette.foreground), showAll: user.showAll, width: width, palette: palette)
+    case .command(let command):
+      d.id = "chat-command"
+      bubble(&d, styled(plain(command.text), font: commandFont, lineHeight: 20, color: palette.foreground), showAll: command.showAll, width: width, palette: palette)
+    case .pending(let pending):
+      d.id = "chat-pending"
+      bubble(&d, styled(pending.text, font: bodyFont, lineHeight: 22, color: palette.foreground), showAll: nil, width: width, palette: palette,
+             line: pending.line, alpha: pendingAlpha)
+    case .assistant(let assistant):
+      // D7: plain text until stage 3. JS sends only paragraphs of plain spans here.
+      let paragraphs = assistant.blocks.compactMap { block -> String? in
+        if case .paragraph(let spans) = block { return plain(spans) }
+        return nil
+      }
+      let text = styled(paragraphs.joined(separator: "\n"), font: bodyFont, lineHeight: 23, spacing: 10, color: palette.foreground)
+      let inner = width - assistantPadding.left - assistantPadding.right
+      var y = assistantPadding.top
+      let height = TextMeasure.fit(text, maxWidth: inner, fill: true).height
+      d.pieces.append(Placed(rect: CGRect(x: assistantPadding.left, y: y, width: inner, height: height), piece: .text(text)))
+      y += height
+      if let showAll = assistant.showAll {
+        y += bubbleGap
+        y = place(showAll, x: assistantPadding.left, y: y, width: inner, in: &d, palette: palette)
+      }
+      d.height = y + assistantPadding.bottom
+    case .marker(let line), .turn(let line):
+      marker(&d, line.text, width: width, palette: palette)
+    case .commandOutput(let output):
+      commandOutput(&d, output, width: width, palette: palette)
+    case .tool(let tool):
+      let name = Head.Item.label(tool.name, LabelStyle(font: nameFont, color: palette.foreground), .keep)
+      let summary = tool.summary.isEmpty ? nil : Head.Item.label(tool.summary, LabelStyle(font: summaryFont, color: palette.dim), .fill)
+      let size = Head.Item.label(tool.size ?? "running", LabelStyle(font: lineFont, color: palette.dim), .push)
+      let head = Head(items: [chevron(tool.open, palette), name, summary, size].compactMap { $0 })
+      let label = "\(tool.name) \(tool.summary), \(tool.size ?? "running")"
+      card(&d, width: width, left: tool.nested ? nestedLeft : cardMargin.left, palette: palette) { y, inner, d in
+        let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
+        d.targets.append(Target(rect: headRect, action: .toggle, label: label, expanded: tool.open))
+        var y = headRect.maxY
+        guard tool.open else { return y }
+        y += bodyGap
+        var first = true
+        for (part, color) in [(tool.call, palette.dim), (tool.result, palette.foreground)] {
+          guard let part else { continue }
+          if !first { y += bodyGap }
+          first = false
+          y = place(part, color: color, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette)
+        }
+        return y
+      }
+    case .toolGroup(let group):
+      let title = Head.Item.label(group.title, LabelStyle(font: nameFont, color: palette.foreground), .shrink)
+      let detail = Head.Item.label(group.detail, LabelStyle(font: summaryFont, color: palette.dim), .fill)
+      let head = Head(items: [chevron(group.open, palette), title] + (group.detail.isEmpty ? [] : [detail]))
+      let label = group.detail.isEmpty ? group.title : "\(group.title), \(group.detail)"
+      card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
+        let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
+        d.targets.append(Target(rect: headRect, action: .toggle, label: label, id: "chat-tool-group", expanded: group.open))
+        return headRect.maxY
+      }
+    case .notice(let notice):
+      d.id = "chat-notice"
+      let symbol: Head.Item
+      switch notice.mark {
+      case .completed: symbol = .symbol("checkmark.circle", pointSize: 12, box: CGSize(width: 14, height: 12), palette.dim)
+      case .failed: symbol = .symbol("xmark.circle", pointSize: 12, box: CGSize(width: 14, height: 12), palette.dim)
+      case .other: symbol = .symbol("circle.fill", pointSize: 6, box: CGSize(width: 14, height: 12), palette.dim)
+      }
+      let canOpen = notice.open != nil
+      let summary = Head.Item.label(notice.summary, LabelStyle(font: summaryFont, color: palette.dim), .fill, speaks: !canOpen)
+      let usage = notice.usage.isEmpty ? nil : Head.Item.label(notice.usage, LabelStyle(font: lineFont, color: palette.dim), .push, speaks: false)
+      let head = Head(items: [symbol, summary, usage, notice.open.map { chevron($0, palette) }].compactMap { $0 })
+      card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
+        let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
+        var y = headRect.maxY
+        guard let open = notice.open else { return y }
+        let label = notice.usage.isEmpty ? notice.summary : "\(notice.summary), \(notice.usage)"
+        d.targets.append(Target(rect: headRect, action: .toggle, label: label, expanded: open))
+        guard open, let body = notice.body else { return y }
+        y += bodyGap
+        return place(body, color: palette.foreground, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette)
+      }
+    case .thread(let thread):
+      let items: [Head.Item?] = [
+        .symbol("person.2", pointSize: 11, box: CGSize(width: 14, height: 12), palette.dim),
+        .label(thread.name, LabelStyle(font: nameFont, color: palette.foreground), .shrink),
+        thread.title.isEmpty ? nil : .label(thread.title, LabelStyle(font: summaryFont, color: palette.dim), .fill),
+        thread.trail.isEmpty ? nil : .label(thread.trail, LabelStyle(font: lineFont, color: palette.dim), .keep),
+        .symbol("chevron.right", pointSize: 11, box: CGSize(width: 12, height: 12), palette.dim),
+      ]
+      let head = Head(items: items.compactMap { $0 })
+      let label = [thread.name, thread.title, thread.trail, thread.live ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+      card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
+        var y = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d).maxY
+        if let live = thread.live, !live.isEmpty {
+          let style = LabelStyle(font: lineFont, color: palette.dim)
+          let size = TextMeasure.label(live, font: style.font, maxWidth: inner.width - liveIndent, lines: 1)
+          y += liveGap
+          d.pieces.append(Placed(rect: CGRect(x: inner.minX + liveIndent, y: y, width: inner.width - liveIndent, height: size.height),
+                                 piece: .label(live, style, lines: 1), id: "chat-thread-live", speaks: false))
+          y += size.height
+        }
+        return y
+      }
+      // The whole card opens the thread, as the React Native row's Pressable does.
+      if let edge = d.pieces.first(where: { if case .edge = $0.piece { return true } else { return false } }) {
+        d.targets.append(Target(rect: edge.rect, action: .openThread, label: label, id: "chat-thread-row"))
+      }
+    }
+    return d
+  }
+
+  // MARK: Kinds
+
+  /// A user, command or pending bubble at the right of its lane, no wider than 85% of it.
+  private static func bubble(_ d: inout RowDrawing, _ text: NSAttributedString, showAll: ShowAll?, width: CGFloat, palette: RowPalette,
+                             line: String? = nil, alpha: CGFloat = 1) {
+    let lane = width - lanePadding.left - lanePadding.right
+    let most = lane * bubbleShare - bubblePadding.left - bubblePadding.right
+    let size = TextMeasure.fit(text, maxWidth: most)
+    let showAllSize = showAll.map { TextMeasure.label($0.label, font: showAllFont, maxWidth: most, lines: 1) }
+    let inner = max(size.width, showAllSize?.width ?? 0)
+    let innerHeight = size.height + (showAllSize.map { bubbleGap + $0.height + 2 * showAllPadding } ?? 0)
+    let bubble = CGRect(x: width - lanePadding.right - inner - bubblePadding.left - bubblePadding.right, y: lanePadding.top,
+                        width: inner + bubblePadding.left + bubblePadding.right, height: innerHeight + bubblePadding.top + bubblePadding.bottom)
+    d.pieces.append(Placed(rect: bubble, piece: .fill(palette.grey.withAlphaComponent(0.25), radius: bubbleRadius), alpha: alpha, speaks: false))
+    let body = CGRect(x: bubble.minX + bubblePadding.left, y: bubble.minY + bubblePadding.top, width: size.width, height: size.height)
+    d.pieces.append(Placed(rect: body, piece: .text(text), alpha: alpha))
+    if let showAll { _ = place(showAll, x: body.minX, y: body.maxY + bubbleGap, width: inner, in: &d, palette: palette) }
+    var bottom = bubble.maxY
+    if let line {
+      let lineSize = TextMeasure.label(line, font: lineFont, maxWidth: lane)
+      d.pieces.append(Placed(rect: CGRect(x: width - lanePadding.right - pendingLineInset - lineSize.width, y: bottom + pendingLineGap,
+                                          width: lineSize.width, height: lineSize.height),
+                             piece: .label(line, LabelStyle(font: lineFont, color: palette.dim, align: .right), lines: 0), id: "chat-pending-line"))
+      bottom += pendingLineGap + lineSize.height
+    }
+    d.height = bottom + lanePadding.bottom
+  }
+
+  private static func marker(_ d: inout RowDrawing, _ words: String, width: CGFloat, palette: RowPalette) {
+    let most = width - markerPadding.left - markerPadding.right
+    let size = TextMeasure.label(words, font: lineFont, maxWidth: most)
+    let label = CGRect(x: (width - size.width) / 2, y: markerPadding.top, width: size.width, height: size.height)
+    let hairline = 1 / UIScreen.main.scale
+    let y = label.midY - hairline / 2
+    let rule = palette.grey.withAlphaComponent(0.4)
+    d.pieces.append(Placed(rect: CGRect(x: markerPadding.left, y: y, width: max(0, label.minX - markerGap - markerPadding.left), height: hairline),
+                           piece: .rule(rule)))
+    d.pieces.append(Placed(rect: CGRect(x: label.maxX + markerGap, y: y, width: max(0, width - markerPadding.right - label.maxX - markerGap), height: hairline),
+                           piece: .rule(rule)))
+    d.pieces.append(Placed(rect: label, piece: .label(words, LabelStyle(font: lineFont, color: palette.dim, align: .center), lines: 0), speaks: false))
+    d.label = words
+    d.height = size.height + markerPadding.top + markerPadding.bottom
+  }
+
+  /// A command's output at the right of its lane, in at most 85% of it. A tap opens or folds an output with more lines.
+  private static func commandOutput(_ d: inout RowDrawing, _ output: CommandOutputContent, width: CGFloat, palette: RowPalette) {
+    d.id = "chat-command-output"
+    let lane = width - outputPadding.left - outputPadding.right
+    let text = styled(plain(output.text), font: mono, lineHeight: 17, color: palette.dim, align: .right)
+    let size = TextMeasure.fit(text, maxWidth: lane * bubbleShare)
+    let rect = CGRect(x: width - outputPadding.right - size.width, y: outputPadding.top, width: size.width, height: size.height)
+    d.pieces.append(Placed(rect: rect, piece: .text(text), speaks: output.open == nil))
+    if let open = output.open { d.targets.append(Target(rect: rect, action: .toggle, label: "Command output", expanded: open)) }
+    var y = rect.maxY
+    if let showAll = output.showAll { y = place(showAll, x: outputPadding.left, y: y, width: lane, in: &d, palette: palette) }
+    d.height = y + outputPadding.bottom
+  }
+
+  /// A card with its hairline edge. `body` places the card's parts from a top inside the padding and gives their bottom.
+  private static func card(_ d: inout RowDrawing, width: CGFloat, left: CGFloat, palette: RowPalette,
+                           body: (CGFloat, CGRect, inout RowDrawing) -> CGFloat) {
+    let edge = CGRect(x: left, y: cardMargin.top, width: max(0, width - left - cardMargin.right), height: 0)
+    let inner = edge.inset(by: UIEdgeInsets(top: cardPadding.top, left: cardPadding.left, bottom: 0, right: cardPadding.right))
+    var parts = RowDrawing()
+    let bottom = body(inner.minY, inner, &parts)
+    let card = CGRect(x: edge.minX, y: edge.minY, width: edge.width, height: bottom + cardPadding.bottom - edge.minY)
+    d.pieces.append(Placed(rect: card, piece: .edge(palette.grey.withAlphaComponent(0x55 / 255.0), radius: cardRadius), speaks: false))
+    d.pieces += parts.pieces
+    d.targets += parts.targets
+    d.height = card.maxY + cardMargin.bottom
+  }
+
+  // MARK: Parts
+
+  private static func chevron(_ open: Bool, _ palette: RowPalette) -> Head.Item {
+    .symbol(open ? "chevron.down" : "chevron.right", pointSize: 11, box: CGSize(width: 12, height: 12), palette.dim)
+  }
+
+  /// "Show all · 12 KB" from `y`, at the left: a button with 8 points of slop. Gives its bottom.
+  private static func place(_ showAll: ShowAll, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing, palette: RowPalette) -> CGFloat {
+    let size = TextMeasure.label(showAll.label, font: showAllFont, maxWidth: width, lines: 1)
+    let rect = CGRect(x: x, y: y + showAllPadding, width: size.width, height: size.height)
+    d.pieces.append(Placed(rect: rect, piece: .label(showAll.label, LabelStyle(font: showAllFont, color: palette.foreground), lines: 1), speaks: false))
+    d.targets.append(Target(rect: rect.insetBy(dx: -showAllSlop, dy: -showAllSlop), action: .showAll(entry: showAll.entry),
+                            label: showAll.label, id: "chat-show-all"))
+    return rect.maxY + showAllPadding
+  }
+
+  /// The text of a tool call, a result or a notice, in monospace, and its Show all. Gives its bottom.
+  private static func place(_ part: Part, color: UIColor, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing,
+                            palette: RowPalette) -> CGFloat {
+    let text = styled(plain(part.text), font: mono, lineHeight: 17, color: color)
+    let height = TextMeasure.fit(text, maxWidth: width, fill: true).height
+    d.pieces.append(Placed(rect: CGRect(x: x, y: y, width: width, height: height), piece: .text(text)))
+    guard let showAll = part.showAll else { return y + height }
+    return place(showAll, x: x, y: y + height + bodyGap, width: width, in: &d, palette: palette)
+  }
+
+  /// The words of the spans. Stage 2 draws no link or mark: JS gives such a row to the React Native engine.
+  private static func plain(_ spans: [Span]) -> String { spans.map(\.text).joined() }
+
+  private static func styled(_ text: String, font: UIFont, lineHeight: CGFloat, spacing: CGFloat = 0, color: UIColor,
+                             align: NSTextAlignment = .natural) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
+    paragraph.paragraphSpacing = spacing
+    paragraph.alignment = align
+    return NSAttributedString(string: text, attributes: [
+      .font: font, .foregroundColor: color, .paragraphStyle: paragraph, .baselineOffset: (lineHeight - font.lineHeight) / 4,
+    ])
+  }
+}
+
+/// The one line at the top of a card, laid out as the React Native row's flex row: items in a row, centred
+/// on the line, 6 points apart.
+private struct Head {
+  enum Flex {
+    /// Its own width, never less (`flexShrink: 0`).
+    case keep
+    /// Its own width, or less when the line is full (`flexShrink: 1`).
+    case shrink
+    /// The width the others leave (`flex: 1`).
+    case fill
+    /// Its own width, at the end of the line (`marginLeft: 'auto'`).
+    case push
+  }
+
+  enum Item {
+    case symbol(String, pointSize: CGFloat, box: CGSize, UIColor)
+    case label(String, LabelStyle, Flex, speaks: Bool = false)
+  }
+
+  let items: [Item]
+
+  /// Places the items on one line from `origin`, and gives the line's frame.
+  func place(at origin: CGPoint, width: CGFloat, in d: inout RowDrawing) -> CGRect {
+    let sizes = items.map { item -> CGSize in
+      switch item {
+      case .symbol(_, _, let box, _): return box
+      case .label(let text, let style, _, _): return TextMeasure.label(text, font: style.font, maxWidth: .greatestFiniteMagnitude, lines: 1)
+      }
+    }
+    let flexes = items.map { item -> Flex in
+      if case .label(_, _, let flex, _) = item { return flex }
+      return .keep
+    }
+    var widths = zip(sizes, flexes).map { $1 == .fill ? 0 : $0.width }
+    let spare = width - widths.reduce(0, +) - Head.gap * CGFloat(max(0, items.count - 1))
+    let fills = flexes.filter { $0 == .fill }.count
+    var push: CGFloat = 0
+    if spare >= 0 {
+      if fills > 0 {
+        for i in widths.indices where flexes[i] == .fill { widths[i] = spare / CGFloat(fills) }
+      } else {
+        push = spare
+      }
+    } else {
+      // The line is full: the items that may shrink give the points, in proportion to their widths.
+      let shrinking = widths.indices.filter { flexes[$0] == .shrink }
+      let total = shrinking.map { widths[$0] }.reduce(0, +)
+      for i in shrinking where total > 0 { widths[i] = max(0, widths[i] + spare * widths[i] / total) }
+    }
+    let height = sizes.map(\.height).max() ?? 0
+    var x = origin.x
+    let end = origin.x + width
+    for (i, item) in items.enumerated() {
+      if flexes[i] == .push { x += push }
+      let w = min(widths[i], max(0, end - x))
+      let rect = CGRect(x: x, y: origin.y + (height - sizes[i].height) / 2, width: w, height: sizes[i].height)
+      switch item {
+      case .symbol(let name, let pointSize, _, let color):
+        d.pieces.append(Placed(rect: rect, piece: .symbol(name, pointSize: pointSize, color: color), speaks: false))
+      case .label(let text, let style, _, let speaks):
+        d.pieces.append(Placed(rect: rect, piece: .label(text, style, lines: 1), speaks: speaks))
+      }
+      x += w + Head.gap
+    }
+    return CGRect(x: origin.x, y: origin.y, width: width, height: height)
+  }
+
+  static let gap: CGFloat = 6
+}
+
+/// Measures text with the same kind of view that draws it: a TextKit 2 `UITextView` with no insets, or a `UILabel`.
+enum TextMeasure {
+  private static let sizer = makeRowText()
+  private static let labelSizer = UILabel()
+
+  /// The size of `text` no wider than `maxWidth`. With `fill`, the width is `maxWidth`; else the text's own width.
+  static func fit(_ text: NSAttributedString, maxWidth: CGFloat, fill: Bool = false) -> CGSize {
+    let most = max(1, maxWidth)
+    let width = fill ? most : min(most, ceil(text.boundingRect(with: CGSize(width: most, height: .greatestFiniteMagnitude),
+                                                                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).width) + 1)
+    sizer.attributedText = text
+    return CGSize(width: width, height: ceil(sizer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height))
+  }
+
+  /// The size of a label of at most `lines` lines (0: no limit) no wider than `maxWidth`.
+  static func label(_ text: String, font: UIFont, maxWidth: CGFloat, lines: Int = 0) -> CGSize {
+    labelSizer.font = font
+    labelSizer.numberOfLines = lines
+    labelSizer.text = text
+    let size = labelSizer.sizeThatFits(CGSize(width: max(1, maxWidth), height: .greatestFiniteMagnitude))
+    return CGSize(width: min(ceil(size.width), maxWidth), height: ceil(size.height))
+  }
+}
+
+/// The read-only text of a row: TextKit 2, no insets and no scroll, so its height is its text's (D6).
+/// Stage 2 takes no touch on a text: selection and links come in stage 3. Never read its `layoutManager`:
+/// that turns the view to TextKit 1.
+func makeRowText() -> UITextView {
+  let view = UITextView(usingTextLayoutManager: true)
+  view.isEditable = false
+  view.isSelectable = false
+  view.isScrollEnabled = false
+  view.isUserInteractionEnabled = false
+  view.backgroundColor = .clear
+  view.textContainerInset = .zero
+  view.textContainer.lineFragmentPadding = 0
+  return view
+}

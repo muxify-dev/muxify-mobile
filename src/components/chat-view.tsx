@@ -400,11 +400,22 @@ export function ChatView({
       case 'swipe':
         onNativeSwipe(event);
         return;
-      // The stage 1 rows have nothing to tap, and the older pages come in stage 4. `ChatList` answers `resync`.
+      // A tap on a native row does what a tap on its React Native row does.
       case 'toggle':
-      case 'openThread':
+        toggle(event.key);
+        return;
+      case 'openThread': {
+        const row = listed.find((one) => one.key === event.key);
+        if (row?.kind === 'thread') onOpenThread(row.thread);
+        return;
+      }
+      case 'showAll': {
+        const entry = conversation.entries.find((one) => one.index === event.entry);
+        if (entry !== undefined) showAll(entry);
+        return;
+      }
+      // Links come in stage 3, and the older pages in stage 4. `ChatList` answers `resync`.
       case 'link':
-      case 'showAll':
       case 'topReached':
       case 'resync':
         return;

@@ -6,7 +6,7 @@ Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-app
 
 ## Sub-features
 
-- `chat-view` shows the rows and sends text from the Composer (`chat-view`). Its step 9 proves that the native list of ADR 0072 keeps the row in view through an Agent turn.
+- `chat-view` shows the rows and sends text from the Composer (`chat-view`). Its step 9 proves that the native list of ADR 0072 keeps the row in view while an open tool row under it grows and folds.
 - `chat-stop` shows Stop in the docked Composer while the Agent works, and sends Esc into the Pane (`chat-stop`).
 - `chat-composer-focus` shows the docked Composer taking the keyboard by the Pane's rule, and the intent following taps and dismisses (`chat-composer-focus`).
 - `chat-view-keys` switches views with ⇧⌘C and types into the Composer from a hardware keyboard (`chat-view-keys`). Its three launches: a burst typed before any field has the keys (kept, in order, typed once; it also proves a printable key and the first key) with ⇧⌘C; a tap on the docked Composer gives it the keys, ⇧↩ and ⌥↩ make a new line, and ↩ sends; ↩ that confirms an input method. Jest proves ↩ in an empty field. Run one case with `MUXIFY_E2E_ONLY=<test name>`.
@@ -38,6 +38,6 @@ Preconditions:
 - `chat-approvals codex` needs a desktop build: `MUXIFY_E2E_MUXIFY=<desktop build>`. See `e2e/lib/codex-approvals.sh`.
 - `jest:conversation-feed` needs `MUXIFY_HOST_CLI` set to a Host CLI with the `conversation` capability.
 - `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The suite taps the docked Composer, so a LogBox warning toast over it fails the suite: fix the warning, or ignore a false one in `src/app/_layout.tsx`.
-- `chat-view` turns the native chat list on. `MUXIFY_E2E_CHAT_ENGINE=react-native` runs it with the list off. On the React Native list, step 9 fails: it shows the jump that the native list fixes. The native list's id is `chat-list-native`.
+- `chat-view` turns the native chat list on. `MUXIFY_E2E_CHAT_ENGINE=react-native` runs it with the list off. On the React Native list, step 9 is a control: it passes when it sees the jump that the native list fixes, and fails when the row to read stays. `MUXIFY_E2E_PROBE=1` runs step 9 only. The native list's id is `chat-list-native`.
 - A change in `modules/chat-list/` needs a new build: `scripts/ios-sim run iphone -- bash scripts/build-app.sh`.
 - `e2e/lib/` holds the Transcript and Approval fixtures. A change there touches every suite here.
