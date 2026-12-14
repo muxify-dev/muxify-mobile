@@ -46,7 +46,7 @@ struct PlaceMove: Equatable {
 }
 
 enum PlaceRule {
-  /// A list counts as at the bottom within this many points of its end, as the React Native engine does.
+  /// A list counts as at the bottom within this many points of its end.
   static let atBottomSlop = 48.0
 
   static func isAtBottom(_ offset: Double, in shape: ListShape) -> Bool {
@@ -86,13 +86,13 @@ enum PlaceRule {
   }
 
   /// The list asks for the older page (rule 3) while the top of the view is within one view of the top of the
-  /// content, as `onEndReachedThreshold` 1 of the React Native list did.
+  /// content.
   static func nearTop(_ offset: Double, in shape: ListShape) -> Bool {
     offset < shape.viewport
   }
 
   /// The top of the Bottom Slot: after the last row, or lower, so that the slot ends at the bottom of a view that
-  /// the rows do not fill. Then the Status row is at the bottom of the screen, as on the React Native list.
+  /// the rows do not fill. Then the Status row is at the bottom of the screen.
   static func slotTop(after rowsEnd: Double, height: Double, viewport: Double) -> Double {
     height > 0 ? max(rowsEnd, viewport - height) : rowsEnd
   }

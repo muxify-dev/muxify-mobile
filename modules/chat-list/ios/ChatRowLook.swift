@@ -57,7 +57,7 @@ struct Placed {
   var rect: CGRect
   var piece: Piece
   var alpha: CGFloat = 1
-  /// The testID of the React Native row, as the accessibility identifier.
+  /// The row's testID, as the accessibility identifier that the e2e suites read.
   var id: String?
   /// False for a part that a `Target` speaks for, as a React Native button speaks for its children.
   var speaks = true
@@ -79,15 +79,15 @@ struct RowDrawing {
   var height: CGFloat = 0
   var pieces: [Placed] = []
   var targets: [Target] = []
-  /// The testID of the React Native row's outer view.
+  /// The testID of the row's outer view.
   var id: String?
   /// The words VoiceOver says for the whole row, for a row that speaks as one element.
   var label: String?
 }
 
-/// How each kind of row looks: the numbers of `src/components/chat-rows.tsx`, so both engines draw a row alike.
+/// How each kind of row looks, with the numbers that the React Native rows had before ADR 0073.
 /// Every word comes from JS (the Row Contract), except the names of the SF Symbols and "running" of a tool
-/// that has no size yet, which the React Native row also makes itself. `MarkdownLook` draws an answer's blocks.
+/// that has no size yet. `MarkdownLook` draws an answer's blocks.
 enum RowLook {
   static let bodyFont = UIFont.systemFont(ofSize: 16)
   static let lineFont = UIFont.systemFont(ofSize: 12)
@@ -223,7 +223,7 @@ enum RowLook {
         }
         return y
       }
-      // The whole card opens the thread, as the React Native row's Pressable does.
+      // The whole card opens the thread.
       if let edge = d.pieces.first(where: { if case .edge = $0.piece { return true } else { return false } }) {
         d.targets.append(Target(rect: edge.rect, action: .openThread, label: label, id: "chat-thread-row"))
       }
@@ -282,7 +282,7 @@ enum RowLook {
     let text = attributed(output.text, TextStyle(font: mono, lineHeight: 17, color: palette.dim, align: .right), palette: palette)
     let size = TextMeasure.fit(text, maxWidth: lane * bubbleShare)
     let rect = CGRect(x: width - outputPadding.right - size.width, y: outputPadding.top, width: size.width, height: size.height)
-    // The text stays selectable, so a tap on the text itself opens or folds it, as on the React Native row.
+    // The text stays selectable, so a tap on the text itself opens or folds it.
     let tap = output.open.map { Target(rect: rect, action: .toggle, label: "Command output", expanded: $0) }
     d.pieces.append(Placed(rect: rect, piece: .text(text, tap: tap)))
     var y = rect.maxY
@@ -357,8 +357,8 @@ enum RowLook {
       if span.marks.contains(.strike) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if let link = span.link {
         attributes[.chatLink] = link
-        // UIKit finds and opens a run by `.link`. The cell sends the tap to JS, which opens the link as the
-        // React Native rows do, so a URL that Foundation cannot read still opens.
+        // UIKit finds and opens a run by `.link`. The cell sends the tap to JS, which opens the link with
+        // the handler of ADR 0061, so a URL that Foundation cannot read still opens.
         attributes[.link] = URL(string: link) ?? URL(string: "muxify-link:")!
         attributes[.foregroundColor] = palette.blue
         attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
@@ -369,7 +369,7 @@ enum RowLook {
   }
 }
 
-/// The one line at the top of a card, laid out as the React Native row's flex row: items in a row, centred
+/// The one line at the top of a card, laid out as a flex row: items in a row, centred
 /// on the line, 6 points apart.
 private struct Head {
   enum Flex {

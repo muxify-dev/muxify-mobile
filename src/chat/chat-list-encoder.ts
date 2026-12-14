@@ -8,7 +8,7 @@ import {
 import type { Entry } from './conversation';
 import { markdownBlocks } from './markdown-blocks';
 
-/** What a cell draws for a row: the same words as `ChatRowView` in `src/components/chat-rows.tsx`. */
+/** What a cell draws for a row: every word of it, made in JS (D4 of ADR 0072). */
 export function rowContent(row: ChatRow, open: boolean): RowContent {
   switch (row.kind) {
     case 'user':

@@ -56,14 +56,14 @@ let onSheet: jest.Mock;
 const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
 
 /** The Chat View with the answers of the Terminal Screen, on a fake Host Server. */
-function Screen({ approvals, conversation = state(approvals), native = false }: { approvals: Approval[]; conversation?: ConversationState; native?: boolean }) {
+function Screen({ approvals, conversation = state(approvals) }: { approvals: Approval[]; conversation?: ConversationState }) {
   const answers = useApprovalAnswers('host', fake);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
   const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} palette={palette} appearance="dark"
-      chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props} nativeChosen={native}
+      chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props}
     />
   );
 }
@@ -105,7 +105,7 @@ describe('an Approval card', () => {
   });
 
   it('is in the Bottom Slot of the native list, and sends Allow once from there', async () => {
-    await act(async () => { renderer = create(<Screen approvals={[TOOL]} native />); });
+    await mount([TOOL]);
     const list = renderer.root.find((node) => typeof node.props.onChatListEvent === 'function' && typeof node.type !== 'string');
     expect(list.findAll((node) => node.props.testID === 'approval-option-allow')).not.toHaveLength(0);
     await press('approval-option-allow');
@@ -467,9 +467,9 @@ describe('a Codex Approval card', () => {
       { kind: 'marker', marker: { before: 1, kind: 'aborted', at: null } } as const,
     ].reduce(reduceConversation, open);
     await act(async () => { renderer.update(<Screen approvals={[]} conversation={closed} />); });
-    // The list mounts the marker row a frame later.
-    for (let i = 0; i < 4; i++) await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
     expect(has('approval-card')).toBe(false);
-    expect(texts()).toContain('aborted');
+    // The native list draws the marker row: it is in the batch that JS sends it.
+    const list = renderer.root.find((node) => typeof node.props.onChatListEvent === 'function' && typeof node.type !== 'string');
+    expect(JSON.parse(list.props.batch as string).rows).toContainEqual(expect.objectContaining({ kind: 'marker', text: 'aborted' }));
   });
 });

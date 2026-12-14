@@ -20,7 +20,6 @@ Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-app
 - Open an Agent Pane on the Terminal Screen.
 - Press `Chat View` or `Terminal View` in the Header.
 - Type in the Composer and press `Send`.
-- Settings, Chat View, `Native chat list` gives every Chat View to the native list.
 
 ## Driving it with the e2e harness
 
@@ -38,6 +37,7 @@ Preconditions:
 - `chat-approvals codex` needs a desktop build: `MUXIFY_E2E_MUXIFY=<desktop build>`. See `e2e/lib/codex-approvals.sh`.
 - `jest:conversation-feed` needs `MUXIFY_HOST_CLI` set to a Host CLI with the `conversation` capability.
 - `chat-view-keys` types ↩ as `typeKey("\n")`: `"\r"` reaches no input on the iPhone simulator. The suite taps the docked Composer, so a LogBox warning toast over it fails the suite: fix the warning, or ignore a false one in `src/app/_layout.tsx`.
-- `chat-view`, `chat-approvals` and `sub-agents` turn the native chat list on (`e2e/lib/chat-engine.sh`). `MUXIFY_E2E_CHAT_ENGINE=react-native` runs them with the list off. On the React Native list, steps 9 and 9b of `chat-view` are a control: it passes when it sees the jump that the native list fixes, and fails when the row to read stays. `MUXIFY_E2E_PROBE=1` runs steps 9 and 9b only. The native list's id is `chat-list-native`.
+- The native list is the only Chat View list (ADR 0073). Its id is `chat-list-native`, and each row has the testID of its kind as its accessibility identifier. `MUXIFY_E2E_PROBE=1` runs steps 9 and 9b of `chat-view` only.
+- While a page of older Entries is on its way, the "Loading earlier messages…" Banner covers the top of the list. `agent-device scroll up` starts its swipe at 15% of the window's height, on that Banner, and the list does not move. Pan from under the Banner (`scroll_up_to` in `chat-view`).
 - A change in `modules/chat-list/` needs a new build: `scripts/ios-sim run iphone -- bash scripts/build-app.sh`.
 - `e2e/lib/` holds the Transcript and Approval fixtures. A change there touches every suite here.

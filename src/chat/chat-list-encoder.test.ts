@@ -77,7 +77,7 @@ describe('the first batch to a native list', () => {
     expect(first.batch?.order.map((stamp) => stamp.key)).toEqual(first.batch?.rows.map((row) => row.key));
   });
 
-  it('draws the words that the React Native rows draw', () => {
+  it('carries every word that a cell draws', () => {
     const rows = first.batch!.rows;
     expect(rows[0]).toMatchObject({ kind: 'user', text: [{ text: 'Look at ' }, { text: 'https://example.com', link: 'https://example.com' }, { text: ' please' }] });
     expect(rows[2]).toMatchObject({ kind: 'toolGroup', title: 'Used 2 tools', detail: 'Bash · Read', open: true });

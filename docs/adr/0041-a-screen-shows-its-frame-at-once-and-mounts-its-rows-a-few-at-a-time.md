@@ -1,5 +1,7 @@
 # A screen shows its frame at once, and mounts its rows a few at a time
 
+[ADR 0073](0073-the-native-list-is-the-only-chat-view-list.md) replaces this decision for the Chat View: its native list mounts no row budget.
+
 ## Problem
 
 The app froze when a screen changed. In a Release build on the iPhone 17

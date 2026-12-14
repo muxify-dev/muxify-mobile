@@ -1,6 +1,6 @@
 # The Chat View selects text in place
 
-This decision replaces the text selection part of [ADR 0050](0050-the-chat-view-draws-harness-entries-folds-tool-runs-and-selects-text-in-a-sheet.md) on iOS.
+This decision replaces the text selection part of [ADR 0050](0050-the-chat-view-draws-harness-entries-folds-tool-runs-and-selects-text-in-a-sheet.md) on iOS. [ADR 0073](0073-the-native-list-is-the-only-chat-view-list.md) replaces "The text view" for the rows and "Pane Swipe": a row is a `UITextView` of the native list. "The text view" still holds for the Approval cards.
 
 A long press or double tap on Entry text selects a word. The iOS handles change the range, and Copy in the system menu copies that range. A range stays within one text view. A tap outside the selected range clears it on release, including a tap in the same block. A tap on Show all still reads a clipped Entry in a sheet.
 

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import type { ReactTestInstance } from 'react-test-renderer';
 
+import type { ChatListEvent, WireRow } from '@/chat/chat-list-contract';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
@@ -45,6 +46,24 @@ function mockNativeElement(name: string): unknown {
   });
 }
 
+/**
+ * The Chat List (ADR 0072) as native holds it: a host element `ChatList` with `rows`, the rows in their order with the
+ * content of each, from all the batches it got. A batch carries the content only of a row that native does not have.
+ */
+function mockChatList(): unknown {
+  const React = jest.requireActual<typeof import('react')>('react');
+  return function ChatList(props: { batch: string; children?: React.ReactNode }) {
+    const held = React.useRef(new Map<string, { rev: number }>()).current;
+    let rows: object[] = [];
+    if (props.batch !== '') {
+      const batch = JSON.parse(props.batch) as { order: { key: string; rev: number }[]; rows: { key: string; rev: number }[] };
+      for (const row of batch.rows) held.set(`${row.key}#${row.rev}`, row);
+      rows = batch.order.map((stamp) => held.get(`${stamp.key}#${stamp.rev}`)!);
+    }
+    return React.createElement('ChatList', { ...props, rows }, props.children);
+  };
+}
+
 /** A module whose every export is a native element, as the accessibility tree would show it. */
 function mockNativeElements(hooks: Record<string, unknown> = {}): object {
   return new Proxy(hooks, {
@@ -79,7 +98,7 @@ jest.mock('expo', () => {
     ...jest.requireActual('expo'),
     requireOptionalNativeModule: module,
     requireNativeModule: module,
-    requireNativeView: (moduleName: string, viewName?: string) => mockNativeElement(viewName ?? moduleName),
+    requireNativeView: (moduleName: string, viewName?: string) => (moduleName === 'ChatList' ? mockChatList() : mockNativeElement(viewName ?? moduleName)),
   };
 });
 // The app's CSS is for the web build, and Jest would read it as JavaScript.
@@ -355,6 +374,11 @@ export async function mountApp(options: MountOptions = {}) {
   const waitForLabel = (label: string) => waitFor(() => {
     if (targets(label).length === 0) throw new Error(`Nothing with the label "${label}" on ${rendered.getPathname()}.`);
   });
+  const chatList = () => {
+    const [list] = topScreen().findAll((node) => String(node.type) === 'ChatList');
+    if (!list) throw new Error(`No Chat List on ${rendered.getPathname()}.`);
+    return list;
+  };
   /** The one thing with the label on the top screen, once it is there. */
   const only = async (label: string) => {
     await waitForLabel(label);
@@ -401,6 +425,14 @@ export async function mountApp(options: MountOptions = {}) {
     drag: async (label: string, onto: string) => {
       await waitForLabel(label);
       await act(async () => drop(label, onto));
+      await settle();
+    },
+    /** The rows that the Chat List on the top screen draws, in their order, with what each draws. */
+    chatRows: () => chatList().props.rows as WireRow[],
+    /** Sends what the Chat List on the top screen sends when the user acts on a row, as a tap on a thread row. */
+    chatEvent: async (event: ChatListEvent) => {
+      const list = chatList();
+      await act(async () => list.props.onChatListEvent({ nativeEvent: event }));
       await settle();
     },
     /** Goes back one screen, as the header's back button or the edge swipe does. */
