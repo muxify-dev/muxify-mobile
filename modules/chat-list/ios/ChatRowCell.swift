@@ -122,9 +122,7 @@ final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate
     delegate = self
     self.target = target
     self.onAction = onAction
-    accessibilityLabel = target?.label
     accessibilityTraits = target == nil ? textTraits : textTraits.union(.button)
-    accessibilityValue = target?.expanded.map { $0 ? "expanded" : "collapsed" }
     if target != nil, tap.view == nil {
       tap.delegate = self
       addGestureRecognizer(tap)
@@ -145,6 +143,19 @@ final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate
 
   @objc private func tapped() {
     if let target { onAction?(target.action) }
+  }
+
+  // A row reads as its words, as a React Native text row does: UITextView's own label is "Text view", and it
+  // gives the words only as its value, which some snapshot readers cut. A row with a tap target reads as its
+  // target, with the open state as the value.
+  override var accessibilityLabel: String? {
+    get { target?.label ?? attributedText.string }
+    set {}
+  }
+
+  override var accessibilityValue: String? {
+    get { target?.expanded.map { $0 ? "expanded" : "collapsed" } }
+    set {}
   }
 
   override func accessibilityActivate() -> Bool {
