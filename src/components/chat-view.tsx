@@ -203,7 +203,7 @@ export function ChatView({
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => flattenGroups(rows, opened), [rows, opened]);
   const cards = approvals !== null && conversation.approvals.length > 0;
-  const engine = chatEngine(nativeChosen, listed, { cards, starting: start !== null });
+  const engine = chatEngine(nativeChosen, { cards, starting: start !== null, empty: listed.length === 0 });
   // The list is inverted: its first item is the newest row, drawn at the bottom.
   const newestFirst = useMemo(() => listed.slice().reverse(), [listed]);
   // The budget counts from the newest row, so a row that comes or opens at the bottom would take the oldest
@@ -414,8 +414,10 @@ export function ChatView({
         if (entry !== undefined) showAll(entry);
         return;
       }
-      // Links come in stage 3, and the older pages in stage 4. `ChatList` answers `resync`.
       case 'link':
+        onLink(event.url);
+        return;
+      // The older pages come in stage 4. `ChatList` answers `resync`.
       case 'topReached':
       case 'resync':
         return;

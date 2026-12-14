@@ -1,18 +1,20 @@
 import UIKit
 
-/// One row of the native Chat View list. It draws the `RowDrawing` that the layout measured, and sends a tap on
-/// one of its targets to `onAction`.
+/// One row of the native Chat View list. It draws the `RowDrawing` that the layout measured, sends a tap on
+/// one of its targets to `onAction`, and a tap on a link to `onLink`.
 final class ChatRowCell: UICollectionViewCell {
   static let reuse = "row"
 
   var onAction: ((RowAction) -> Void)?
+  var onLink: ((String) -> Void)?
 
   // The views of each kind. A drawing takes them in order, and the cell makes more when a drawing needs them.
-  private var texts = Pool<UITextView>(make: makeRowText)
+  private var texts = Pool<RowText>(make: { makeRowText(RowText.self) })
   private var labels = Pool<UILabel>(make: UILabel.init)
   private var symbols = Pool<UIImageView>(make: UIImageView.init)
   private var shapes = Pool<UIView>(make: UIView.init)
   private var buttons = Pool<RowButton>(make: RowButton.init)
+  private var copies = Pool<CopyButton>(make: CopyButton.init)
   /// The views of the drawing, with their frames, in the order the drawing gives.
   private var shown: [(UIView, CGRect)] = []
 
@@ -23,14 +25,14 @@ final class ChatRowCell: UICollectionViewCell {
   required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
   func show(_ drawing: RowDrawing) {
-    for pool in [texts.all, labels.all, symbols.all, shapes.all, buttons.all] as [[UIView]] { pool.forEach { $0.isHidden = true } }
-    texts.reset(); labels.reset(); symbols.reset(); shapes.reset(); buttons.reset()
+    for pool in [texts.all, labels.all, symbols.all, shapes.all, buttons.all, copies.all] as [[UIView]] { pool.forEach { $0.isHidden = true } }
+    texts.reset(); labels.reset(); symbols.reset(); shapes.reset(); buttons.reset(); copies.reset()
     shown = drawing.pieces.map { placed in
       let view = view(for: placed.piece)
       view.alpha = placed.alpha
       view.accessibilityIdentifier = placed.id
       // A part that a button or the whole row speaks for is no element: VoiceOver and the e2e snapshot see it once.
-      view.isAccessibilityElement = placed.speaks && (view is UILabel || view is UITextView)
+      view.isAccessibilityElement = placed.speaks && (view is UILabel || view is UITextView || view is UIControl)
       return (view, placed.rect)
     }
     shown += drawing.targets.map { target in
@@ -54,11 +56,18 @@ final class ChatRowCell: UICollectionViewCell {
     }
   }
 
+  /// The text view whose selection shows, if any: its Copy menu and handles are up.
+  var selectedText: UITextView? {
+    texts.all.first { !$0.isHidden && $0.isFirstResponder && $0.selectedRange.length > 0 }
+  }
+
   private func view(for piece: Piece) -> UIView {
     switch piece {
-    case .text(let text):
+    case .text(let text, let tap):
       let view = texts.take(in: contentView)
       view.attributedText = text
+      view.onLink = { [weak self] link in self?.onLink?(link) }
+      view.show(tap) { [weak self] action in self?.onAction?(action) }
       return view
     case .label(let words, let style, let lines):
       let view = labels.take(in: contentView)
@@ -76,21 +85,161 @@ final class ChatRowCell: UICollectionViewCell {
       view.contentMode = .center
       return view
     case .fill(let color, let radius):
-      return shape(fill: color, radius: radius, edge: nil)
-    case .edge(let color, let radius):
-      return shape(fill: .clear, radius: radius, edge: color)
+      return shape(fill: color, radius: radius, edge: nil, width: 0)
+    case .edge(let color, let radius, let width):
+      return shape(fill: .clear, radius: radius, edge: color, width: width)
     case .rule(let color):
-      return shape(fill: color, radius: 0, edge: nil)
+      return shape(fill: color, radius: 0, edge: nil, width: 0)
+    case .copy(let code, let color):
+      let view = copies.take(in: contentView)
+      view.show(code: code, color: color)
+      return view
     }
   }
 
-  private func shape(fill: UIColor, radius: CGFloat, edge: UIColor?) -> UIView {
+  private func shape(fill: UIColor, radius: CGFloat, edge: UIColor?, width: CGFloat) -> UIView {
     let view = shapes.take(in: contentView)
     view.backgroundColor = fill
     view.layer.cornerRadius = radius
-    view.layer.borderWidth = edge == nil ? 0 : 1 / UIScreen.main.scale
+    view.layer.borderWidth = edge == nil ? 0 : width
     view.layer.borderColor = edge?.cgColor
+    view.isUserInteractionEnabled = false
     return view
+  }
+}
+
+/// A row's text view. A tap on a link sends the link as JS sent it, and JS opens it (ADR 0061). The long press
+/// on a link selects, as on any other word, and shows no preview. With a tap target, a single tap that selects
+/// nothing acts on the row.
+final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate {
+  var onLink: ((String) -> Void)?
+  private var target: Target?
+  private var onAction: ((RowAction) -> Void)?
+  private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+  private lazy var textTraits = accessibilityTraits
+
+  func show(_ target: Target?, onAction: @escaping (RowAction) -> Void) {
+    delegate = self
+    self.target = target
+    self.onAction = onAction
+    accessibilityTraits = target == nil ? textTraits : textTraits.union(.button)
+    if target != nil, tap.view == nil {
+      tap.delegate = self
+      addGestureRecognizer(tap)
+      // A double tap selects a word: it is not two taps on the row.
+      for case let other as UITapGestureRecognizer in gestureRecognizers ?? [] where other.numberOfTapsRequired > 1 { tap.require(toFail: other) }
+    }
+    tap.isEnabled = target != nil
+  }
+
+  override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    guard gestureRecognizer === tap else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
+    return selectedRange.length == 0
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    gestureRecognizer === tap
+  }
+
+  @objc private func tapped() {
+    if let target { onAction?(target.action) }
+  }
+
+  // A row reads as its words, as a React Native text row does: UITextView's own label is "Text view", and it
+  // gives the words only as its value, which some snapshot readers cut. A row with a tap target reads as its
+  // target, with the open state as the value.
+  override var accessibilityLabel: String? {
+    get { target?.label ?? attributedText.string }
+    set {}
+  }
+
+  override var accessibilityValue: String? {
+    get { target?.expanded.map { $0 ? "expanded" : "collapsed" } }
+    set {}
+  }
+
+  override func accessibilityActivate() -> Bool {
+    guard let target else { return super.accessibilityActivate() }
+    onAction?(target.action)
+    return true
+  }
+
+  private func link(at range: NSRange) -> String? {
+    guard range.location < attributedText.length else { return nil }
+    return attributedText.attribute(.chatLink, at: range.location, effectiveRange: nil) as? String
+  }
+
+  @available(iOS 17.0, *)
+  func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+    guard case .link = textItem.content, let link = link(at: textItem.range) else { return defaultAction }
+    return UIAction { [weak self] _ in self?.onLink?(link) }
+  }
+
+  @available(iOS 17.0, *)
+  func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+    nil
+  }
+
+  func textView(_ textView: UITextView, shouldInteractWith URL: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool {
+    if interaction == .invokeDefaultAction, let link = link(at: characterRange) { onLink?(link) }
+    return false
+  }
+}
+
+/// The Copy button of a code block: it puts the code on the clipboard, with no fence and no language, and shows a
+/// check for a second, as `CodeBlock` in `chat-markdown.tsx` does. 10 points round it also take the tap.
+private final class CopyButton: UIControl {
+  private let icon = UIImageView()
+  private var code = ""
+  private var color = UIColor.secondaryLabel
+  /// Counts the copies, so an older copy's timer does not put the icon back after a newer one.
+  private var copies = 0
+
+  private static let copiedFor: TimeInterval = 1
+  private static let slop: CGFloat = 10
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    icon.contentMode = .center
+    icon.isUserInteractionEnabled = false
+    addSubview(icon)
+    addTarget(self, action: #selector(copyCode), for: .touchUpInside)
+    accessibilityTraits = .button
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+  func show(code: String, color: UIColor) {
+    self.code = code
+    self.color = color
+    copies += 1
+    draw(copied: false)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    icon.frame = bounds
+  }
+
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    bounds.insetBy(dx: -Self.slop, dy: -Self.slop).contains(point)
+  }
+
+  private func draw(copied: Bool) {
+    icon.image = UIImage(systemName: copied ? "checkmark" : "doc.on.doc", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14))
+    icon.tintColor = color
+    accessibilityLabel = copied ? "Copied" : "Copy code"
+  }
+
+  @objc private func copyCode() {
+    UIPasteboard.general.string = code
+    copies += 1
+    let copy = copies
+    draw(copied: true)
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.copiedFor) { [weak self] in
+      guard let self, self.copies == copy else { return }
+      self.draw(copied: false)
+    }
   }
 }
 

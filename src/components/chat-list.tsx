@@ -16,6 +16,7 @@ interface NativeProps {
   foreground: string;
   dim: string;
   grey: string;
+  blue: string;
   onChatListEvent: (event: NativeSyntheticEvent<ChatListEvent>) => void;
 }
 
@@ -64,6 +65,7 @@ export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, sty
       foreground={palette.foreground}
       dim={palette.dim}
       grey={palette.grey}
+      blue={palette.blue}
       onChatListEvent={({ nativeEvent }) => {
         if (nativeEvent.type === 'resync') {
           // Native lost its rows: the next batch carries every row.

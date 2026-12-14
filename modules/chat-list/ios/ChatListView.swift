@@ -8,7 +8,8 @@ import UIKit
 /// goes through `change()`: the layout measures the rows in its pass, and the view sets the offset
 /// that `PlaceRule` gives before the frame is drawn, so what the user reads does not move. The view
 /// decides "at the bottom" from the offset at the change, and tells JS with `atBottom`. It sends the
-/// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5).
+/// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5). The rows' texts
+/// select in place (ADR 0052): a tap outside the selection clears it, and no Pane Swipe starts while it shows.
 final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
   let onChatListEvent = EventDispatcher()
 
@@ -27,6 +28,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private let layout = ChatListLayout()
   private lazy var list = UICollectionView(frame: .zero, collectionViewLayout: layout)
   private lazy var swipePan = UIPanGestureRecognizer(target: self, action: #selector(swiped))
+  private lazy var clearTap = UITapGestureRecognizer(target: self, action: #selector(clearSelection))
 
   private var cache = RowCache()
   private var rows: [WireRow] = []
@@ -35,6 +37,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   /// Each row's measure, for the width it was measured at, until its `rev` changes.
   private var measured: [String: Measured] = [:]
   private var newHeights: [(String, Double)] = []
+  /// The width the visible cells drew their rows for.
+  private var drawnWidth: CGFloat = 0
 
   /// The list as the last change left it: the "before" of the next change.
   private var shape = ListShape.empty
@@ -81,12 +85,19 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     swipePan.isEnabled = false
     addGestureRecognizer(swipePan)
     list.panGestureRecognizer.require(toFail: swipePan)
+    // It takes no touch from the rows: it only sees where a tap ends.
+    clearTap.cancelsTouchesInView = false
+    clearTap.delaysTouchesEnded = false
+    clearTap.delegate = self
+    addGestureRecognizer(clearTap)
   }
 
   // MARK: Rows
 
   /// Applies the props that changed, once Expo has set all of them.
   func propsUpdated() {
+    // The offset before the rows change: the updates of the list can move it before `change()` reads it.
+    let offset = Double(list.contentOffset.y)
     if batchJSON != appliedJSON {
       appliedJSON = batchJSON
       apply(batchJSON)
@@ -97,13 +108,14 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       list.reloadData()
     }
     paletteChanged = false
-    change()
+    change(from: offset)
   }
 
   private func apply(_ json: String) {
     guard !json.isEmpty else { return }
+    let next: [WireRow]
     do {
-      rows = try cache.apply(try RowBatch.decode(Data(json.utf8)))
+      next = try cache.apply(try RowBatch.decode(Data(json.utf8)))
     } catch RowContractError.missing {
       emit(.resync)
       return
@@ -112,10 +124,36 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       NSLog("ChatList refused a batch: %@", String(describing: error))
       return
     }
-    let keys = Set(rows.map(\.key))
-    measured = measured.filter { keys.contains($0.key) }
-    layout.rowsChanged(rows.map(\.key))
-    list.reloadData()
+    let keys = next.map(\.key)
+    let kept = Set(keys)
+    measured = measured.filter { kept.contains($0.key) }
+    let old = rows
+    guard !old.isEmpty, list.numberOfItems(inSection: 0) == old.count else {
+      rows = next
+      layout.rowsChanged(keys)
+      list.reloadData()
+      return
+    }
+    // Only the rows that came, went or changed: a cell whose row did not change keeps its views, so a selection
+    // in it holds while the Agent writes.
+    let difference = keys.difference(from: old.map(\.key))
+    let oldRevs = Dictionary(uniqueKeysWithValues: old.map { ($0.key, $0.rev) })
+    let changed = next.indices.filter { i in oldRevs[next[i].key].map { $0 != next[i].rev } ?? false }
+    UIView.performWithoutAnimation {
+      list.performBatchUpdates {
+        rows = next
+        layout.rowsChanged(keys)
+        list.deleteItems(at: difference.removals.map(Self.item))
+        list.insertItems(at: difference.insertions.map(Self.item))
+      }
+      if !changed.isEmpty { list.reconfigureItems(at: changed.map { IndexPath(item: $0, section: 0) }) }
+    }
+  }
+
+  private static func item(_ change: CollectionDifference<String>.Change) -> IndexPath {
+    switch change {
+    case .insert(let offset, _, _), .remove(let offset, _, _): return IndexPath(item: offset, section: 0)
+    }
   }
 
   private func height(at index: Int, width: CGFloat) -> CGFloat {
@@ -142,6 +180,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       case .showAll(let entry): self?.emit(.showAll(entry: entry))
       }
     }
+    cell.onLink = { [weak self] url in self?.emit(.link(url: url)) }
     return cell
   }
 
@@ -149,20 +188,24 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if list.frame != bounds { change() }
+    if list.frame != bounds { change(from: Double(list.contentOffset.y)) }
   }
 
   /// Lays the rows out for the new rows or frame, and sets the offset that keeps the place: rule 4 before
   /// the first frame, then rules 1 and 2. All of it runs before UIKit draws the frame.
-  private func change() {
+  private func change(from offset: Double) {
     // Props can come before the first layout pass: the list takes this view's frame here, so the
     // first place is measured in the real viewport.
     if list.frame != bounds { list.frame = bounds }
     guard bounds.width > 0, bounds.height > 0, !rows.isEmpty else { return }
     let before = shape
-    let offset = Double(list.contentOffset.y)
     changing = true
     list.layoutIfNeeded()
+    // The layout measured the rows for a new width: the cells on the screen draw them again.
+    if bounds.width != drawnWidth {
+      drawnWidth = bounds.width
+      list.reconfigureItems(at: list.indexPathsForVisibleItems)
+    }
     let after = layout.shape(viewport: list.bounds.height)
     let target: Double
     // The animated scroll to the old bottom ends here: the list goes to the new bottom at once.
@@ -170,6 +213,10 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     if !placed {
       placed = true
       target = PlaceRule.restore(initialPlace, in: after)
+      // Rule 4 puts the saved Anchor Row back where the user left it: the Scroll log names it as the cause.
+      if let place = initialPlace, after.rows.contains(where: { $0.key == place.anchor }), abs(target - offset) > 0.5 {
+        emit(.anchorHeld(anchor: place.anchor, by: target - offset))
+      }
     } else if goingToBottom {
       goingToBottom = false
       target = after.maxOffset
@@ -263,17 +310,41 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   // MARK: Pane Swipe
 
-  /// D5: native decides the axis. The pan starts only for a drag that goes sideways, and not from
-  /// the Back Swipe's band. The rows have no selection until stage 3, so no text view can hold one here.
+  /// D5: native decides the axis. The pan starts only for a drag that goes sideways, not from the Back
+  /// Swipe's band, and not while a text shows a selection: then a drag of its handles changes the range.
   /// UIKit asks it as the pan's delegate (the selector of `UIView`'s own method, which UIKit does not ask
   /// here): without the delegate, a vertical drag started the Pane Swipe and the list did not scroll.
   override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard gestureRecognizer === swipePan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
-    guard swipes else { return false }
+    guard swipes, selectedText == nil else { return false }
     let moved = swipePan.translation(in: self)
     let startX = swipePan.location(in: self).x - moved.x
     guard abs(moved.x) > abs(moved.y) * Self.horizontalPanRatio else { return false }
     return !(startX < Self.backEdge && moved.x > 0)
+  }
+
+  // MARK: Selection
+
+  /// The row text that shows a selection. UIKit keeps one at a time: the text that selects takes the first responder.
+  private var selectedText: UITextView? {
+    list.visibleCells.lazy.compactMap { ($0 as? ChatRowCell)?.selectedText }.first
+  }
+
+  /// The clear tap sees only a tap that ends outside the selected range, also in the same text (ADR 0052).
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    guard gestureRecognizer === clearTap else { return true }
+    guard let text = selectedText, let range = text.selectedTextRange else { return false }
+    let point = touch.location(in: text)
+    return !text.selectionRects(for: range).contains { $0.rect.contains(point) }
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    gestureRecognizer === clearTap
+  }
+
+  @objc private func clearSelection() {
+    guard let text = selectedText else { return }
+    text.selectedRange = NSRange(location: text.selectedRange.location, length: 0)
   }
 
   @objc private func swiped() {
