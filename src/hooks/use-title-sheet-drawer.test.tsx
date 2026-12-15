@@ -7,6 +7,7 @@ import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { createLivePages } from '@/browser/live-pages';
 import type { BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
+import { createHostStore, type HostStore } from '@/storage/store';
 import { ON_PANE, type OnScreen } from '@/domain/destinations';
 import type { Attach, AttachState } from '@/tmux/attach';
 
@@ -23,7 +24,9 @@ let mockLive: unknown = null;
 const mockListeners = new Set<(host: string) => void>();
 const mockReadTabs = jest.fn();
 const mockLivePages = createLivePages();
-let mockPhoneTabs: PhoneTab[] = [];
+/** The app's records file, in memory. `hang` makes each read of it wait for ever. */
+const mockFile = { contents: null as string | null, hang: false };
+let mockStore: HostStore;
 jest.mock('@/browser/live-pages-context', () => ({ useLivePages: () => ({ pages: mockLivePages }) }));
 
 jest.mock('expo-router', () => {
@@ -52,13 +55,7 @@ jest.mock('@/hooks/use-host-entry', () => ({
 const mockHolder = { current: () => mockAttach };
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
-jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({
-    load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: async () => null,
-    phoneTabsFor: async () => mockPhoneTabs,
-    pageTitlesFor: async () => new Map(),
-  }),
-}));
+jest.mock('@/storage/device-store', () => ({ deviceHostStore: () => mockStore }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({
     listing: () => mockLive,
@@ -127,10 +124,27 @@ const pick = (key: string) => act(async () => {
   chooser.drawer.onPick(row);
 });
 
-beforeEach(() => {
+/**
+ * The records on disk hold these Phone Tabs, and the app has read them once,
+ * as it does before any Attach.
+ */
+async function onDisk(tabs: PhoneTab[]) {
+  mockFile.contents = JSON.stringify({ hosts: [{ id: 'host', displayName: 'Dev Host' }], phoneTabs: tabs });
+  mockStore = createHostStore(
+    {
+      read: () => (mockFile.hang ? new Promise<string | null>(() => {}) : Promise.resolve(mockFile.contents)),
+      write: async (next) => { mockFile.contents = next; },
+    },
+    { get: async () => null, set: async () => {}, remove: async () => {} },
+  );
+  await mockStore.load();
+}
+
+beforeEach(async () => {
+  mockFile.hang = false;
+  await onDisk([]);
   jest.clearAllMocks();
   mockLive = null;
-  mockPhoneTabs = [];
   for (const page of mockLivePages.all()) mockLivePages.close(page.id);
   mockReadTabs.mockImplementation(async (_host: string, window: string) =>
     ({ kind: 'listed', tabs: window === '@1' ? [GRAFANA] : [LOGS] }));
@@ -139,7 +153,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => renderer?.unmount()); });
 
 it('opens the drawer, not the Title Sheet, reads no Tabs from the Host, and lists each Window’s Phone Tabs under it, and Manage last', async () => {
-  mockPhoneTabs = [phoneTab(), phoneTab({ window: '@2', url: OTHER }), phoneTab({ owner: { kind: 'session', session: 'other' }, url: 'http://elsewhere/' })];
+  await onDisk([phoneTab(), phoneTab({ window: '@2', url: OTHER }), phoneTab({ owner: { kind: 'session', session: 'other' }, url: 'http://elsewhere/' })]);
   await mountAndOpen();
 
   expect(chooser.sheet.isPresented).toBe(false);
@@ -153,7 +167,7 @@ it('opens the drawer, not the Title Sheet, reads no Tabs from the Host, and list
 });
 
 it('goes to the Window of a Phone Tab first, then opens it, so the page is in its own Window’s Place', async () => {
-  mockPhoneTabs = [phoneTab({ window: '@2', url: OTHER })];
+  await onDisk([phoneTab({ window: '@2', url: OTHER })]);
   const { asked } = await mountAndOpen();
 
   await pick(`tab:@2:${OTHER}`);
@@ -165,7 +179,7 @@ it('goes to the Window of a Phone Tab first, then opens it, so the page is in it
 });
 
 it('opens a Phone Tab of the Window on screen at once, at the page and scroll it was left at', async () => {
-  mockPhoneTabs = [phoneTab()];
+  await onDisk([phoneTab()]);
   const { asked } = await mountAndOpen();
 
   await pick(`tab:@1:${TAPPED}`);
@@ -204,7 +218,7 @@ it('goes to a Pane and tells the screen it moved, so the Web View gives way to t
 });
 
 it('marks the shown Tab on the Web View, and the active Pane once the screen is the terminal again', async () => {
-  mockPhoneTabs = [phoneTab({ url: GRAFANA.url })];
+  await onDisk([phoneTab({ url: GRAFANA.url })]);
   const fake = fakeAttach();
   mockAttach = fake.attach;
   const page: OnScreen = { kind: 'tab', url: GRAFANA.url };
@@ -283,11 +297,34 @@ const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
 const tabKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'tab').map((row) => row.key);
 
 it('marks the Phone Tab on the Web View as the row on screen', async () => {
-  mockPhoneTabs = [phoneTab()];
+  await onDisk([phoneTab()]);
   const fake = fakeAttach();
   mockAttach = fake.attach;
   await act(async () => { renderer = create(<Screen attach={fake.attach} onScreen={{ kind: 'tab', url: TAPPED }} />); });
   await act(async () => { chooser.openDrawer(); });
 
   expect(marked()).toEqual([`tab:@1:${TAPPED}`]);
+});
+
+it('lists a Phone Tab in the render that opens the drawer, with no read of the records file', async () => {
+  const fake = fakeAttach();
+  mockAttach = fake.attach;
+  await act(async () => { renderer = create(<Screen attach={fake.attach} />); });
+  // The Web View writes its Phone Tab once the screen is up, and the file is slow to read.
+  await act(async () => { await mockStore.rememberPhoneTab(phoneTab()); });
+  await act(async () => { await mockStore.rememberPhoneTab(phoneTab({ window: '@2', url: OTHER })); });
+  mockFile.hang = true;
+
+  act(() => { chooser.openDrawer(); });
+
+  expect(tabKeys()).toEqual([`tab:@1:${TAPPED}`, `tab:@2:${OTHER}`]);
+});
+
+it('lists a link tapped while the drawer is open at once, with no new open', async () => {
+  await mountAndOpen();
+  expect(tabKeys()).toEqual([]);
+
+  await act(async () => { await mockStore.rememberPhoneTab(phoneTab()); });
+
+  expect(tabKeys()).toEqual([`tab:@1:${TAPPED}`]);
 });

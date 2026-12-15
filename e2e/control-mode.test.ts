@@ -101,6 +101,8 @@ function memoryStore(record: Host) {
     prunePhoneTabs: () => Promise.resolve(),
     pageTitlesFor: () => Promise.resolve(new Map()),
     rememberPageTitle: () => Promise.resolve(),
+    pageRecords: () => null,
+    subscribePageRecords: () => () => {},
   };
   return { store, wrote };
 }

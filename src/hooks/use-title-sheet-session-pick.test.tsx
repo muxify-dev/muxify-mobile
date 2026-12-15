@@ -52,7 +52,7 @@ jest.mock('@/browser/live-pages-context', () => ({
   useLivePages: () => ({ pages: { subscribe: () => () => {}, all: () => NO_LIVE_PAGES } }),
 }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ phoneTabsFor: async () => [], pageTitlesFor: async () => new Map(), load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
+  deviceHostStore: () => ({ pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({ listing: () => null, subscribeListing: () => () => {} }),
