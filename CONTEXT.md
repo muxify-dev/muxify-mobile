@@ -218,10 +218,11 @@ above the Sessions, because it does not go away.
 A bar at the bottom has the Go to field and the **＋** menu, with New Topic and
 New Session at a folder. The bar does not show while the user moves a Topic
 card. Home and the Terminal Screen have no bar. The
-Options menu has Configure chooser. On a Host CLI that is too old for Go to,
-the bar does not show, and the Options menu has New Session, which asks for a
-name and no folder, and New Topic, with the sheets from before. Edit Host is
-in Settings. See ADR 0024.
+Options menu ends with Settings, apart from the other items. On a Host CLI that
+is too old for Go to, the bar does not show, and the Options menu has New
+Session, which asks for a name and no folder, and New Topic, with the sheets
+from before. Edit Host and the Title Sheet's lists are in Settings. See ADR
+0024.
 _Avoid_: Sessions screen, Host page, Configure panels (the old choice of lists), panels
 
 **Go to**:
@@ -999,8 +1000,9 @@ Screen and on the Web View. Each Host has its own enabled lists and their
 order. The tabs of the Host Screen do not change them. Windows is the
 default. Sessions includes previews and marks the current
 Session. Topics can be enabled separately. The first enabled list opens first.
-A single enabled list has no tab control. Configure chooser, in the Host
-Screen's Host Options, opens these settings. A Session pick uses the Attach's Topic membership rules.
+A single enabled list has no tab control. The Title chooser section of
+Settings has a row for each Host, which names its lists and opens these
+settings. A Session pick uses the Attach's Topic membership rules.
 
 Windows shows the current Session's Windows. With a Topic, it shows the full
 title and Topic Note, then each live Session's Windows and Agent marks. On a Host that declared `topic-windows`, the Windows are one list of Topic Windows, each with its Folder label.
@@ -1115,12 +1117,15 @@ The Header's ⋯ menu, on the Terminal and the Chat View. For an Attach with a
 Topic, it starts with the Topic's Card menu, under the Topic's title: Mark, Edit
 Topic… (and Add a Session… on a Host without `topic-windows`), Bench or Unbench,
 and Pin or Unpin. It has no Move…, Move Bench Line Here or Forget…: they need
-the Board, or are rare. Then come Zoom Pane and Window, a submenu with New
-Window and, on a `topic-windows` Host, New Window in…. Settle… is last. It asks
-first, as the Topic card's Settle… does, and once the Host has Settled the
-Topic, it ends the Attach and returns to the Host Screen. An Attach with no
-Topic has Zoom Pane and Window only. The Grip's Options sheet shows the same
-items (ADR 0070).
+the Board, or are rare. Then come Zoom Pane, and New Window. Zoom Pane is an
+action with no tick: it says Unzoom Pane while the Window is zoomed, because a
+tick moves every item of the menu in. Where New Window in… shows too, for a
+Topic on a `topic-windows` Host, the two are in a Window submenu. Settle… comes
+next. It asks first, as the Topic card's Settle… does, and once the Host has
+Settled the Topic, it ends the Attach and returns to the Host Screen. Settings
+is last, in its own section, as in Host Options and Page Options. An Attach
+with no Topic has Zoom Pane, New Window and Settings only. The Grip's Options
+sheet shows the same items (ADR 0070).
 _Avoid_: menu (on its own), actions, overflow
 
 **Accessory Bar**:

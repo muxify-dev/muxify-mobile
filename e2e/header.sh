@@ -6,12 +6,14 @@
 #
 # What this proves, against the sandbox:
 #
-#   1  On Session 0, which is in no Topic, ⋯ has only the Pane's items: Zoom
-#      Pane and the Window submenu. The items that left ⋯ are not in it
-#   2  Window › New Window makes a Window in tmux
+#   1  On Session 0, which is in no Topic, ⋯ has the Pane's items, Zoom Pane
+#      and New Window, then Settings. With no New Window in…, New Window is
+#      not in a Window submenu. The items that left ⋯ are not in it
+#   2  New Window makes a Window in tmux
 #   3  On a Topic's Session, ⋯ has the Topic's section first, under the Topic's
-#      title, and Settle… last: Mark, Edit Topic…, Bench, Pin, then the Pane's
-#      items. The Host declares topic-windows, so Window has New Window in…
+#      title, then Settle… and Settings last: Mark, Edit Topic…, Bench, Pin,
+#      then the Pane's items. The Host declares topic-windows, so the Window
+#      submenu has New Window and New Window in…
 #
 # Not here: the title, the Session name over the program, is
 # src/components/terminal-header.test.tsx, and the Title Sheet's Windows are
@@ -99,22 +101,20 @@ muxify topic add-session "$MUXIFY_E2E_ROOT/header-topic" --topic "$topic" --json
 attach_session "$SESSION" "${device[@]}"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 
-echo "1/3  ⋯ on a Session in no Topic has the Pane's items only"
+echo "1/3  ⋯ on a Session in no Topic has the Pane's items, then Settings"
 open_options "Zoom Pane"
-menu_is "Zoom Pane|Window"
+# No New Window in… here, so New Window is not in a Window submenu.
+menu_is "Zoom Pane|New Window|Settings"
 for gone in "Font size −" "Copy Pane text" "Disconnect" "Compose" "Keyboard" "Split Pane" "Session" "Panes" "Configure chooser" "Copy log" "Chat View" "Edit Topic…" "Settle…"; do
   case "|$(menu_now)|" in *"|$gone|"*) fail "⋯ still has $gone" ;; esac
 done
 
-echo "2/3  Window › New Window makes a Window"
-agent-device press 'role=button label="Window"' >/dev/null 2>&1
-agent-device wait 'role=button label="New Window"' 5000 >/dev/null 2>&1 || fail "the Window submenu has no New Window"
-menu_is "New Window"
+echo "2/3  New Window makes a Window"
 agent-device press 'role=button label="New Window"' >/dev/null 2>&1
 wait_until 10 "a second Window in Session $SESSION" windows_are 2 || fail "New Window left $(windows) Window(s)"
 echo "     Session $SESSION has 2 Windows"
 
-echo "3/3  ⋯ on a Topic's Session: the Topic's section first, under its title, and Settle… last"
+echo "3/3  ⋯ on a Topic's Session: the Topic's section first, under its title, then Settle… and Settings"
 # Session 0 is on the Sessions tab, and the Topic's card on the Board tab.
 bash "$(dirname "$0")/topics-tab.sh" || fail "the Host Screen does not open on the Board tab"
 host_screen_open "${device[@]}"
@@ -129,7 +129,9 @@ import sys
 items = sys.argv[1].split("|")
 mark = items[0] if items and items[0] in ("Mark as Read", "Mark as Unread") else None
 assert mark, items
-assert items == [mark, "Edit Topic…", "Bench", "Pin", "Zoom Pane", "Window", "Settle…"], items
+# Zoom Pane says Unzoom Pane while the Window is zoomed.
+zoom = items[4] if len(items) > 4 and items[4] in ("Zoom Pane", "Unzoom Pane") else "Zoom Pane"
+assert items == [mark, "Edit Topic…", "Bench", "Pin", zoom, "Window", "Settle…", "Settings"], items
 PY
 echo "     ⋯ has $ITEMS"
 case "|$(menu_now texts)|" in *"|$TOPIC|"*) echo "     its first section is under the title $TOPIC" ;; *) fail "⋯ has no section titled $TOPIC" ;; esac
@@ -143,4 +145,4 @@ on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true"
 echo
 echo "PASS: ⋯ has the Pane's items on a Session in no Topic, New Window"
 echo "      makes a Window, and on a Topic's Session the Topic's section"
-echo "      comes first under its title, with Settle… last."
+echo "      comes first under its title, with Settle… and Settings last."

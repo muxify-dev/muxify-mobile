@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:browser-tabs
-# e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts`
+# e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/page-options-menu.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts`
 #
 # The Title Sheet's Opened on Mac rows, and the Web View a tap on one opens.
 #
@@ -13,7 +13,8 @@
 #   2  the Tabs are those of the Window on screen: another Window's stored
 #      Tabs are not listed
 #   3  a tap on a Tab loads its page in the Web View, and the page's title is
-#      the screen's title
+#      the screen's title. Its Page Options ends with Settings, which opens
+#      Settings over the page
 #   4  Back from the Web View goes to the Host Screen with the Session still
 #      attached, and the Session opened again has the page on top again; a
 #      Window pick there goes to the Terminal Screen. Each way back to the
@@ -155,7 +156,26 @@ open_tab() {
   agent-device wait "text=\"$MARKER\"" 20000 >/dev/null 2>&1 || fail "the Web View did not show the page of $1"
   agent-device wait "text=\"$PAGE_TITLE\"" 5000 >/dev/null 2>&1 \
     || fail "the Web View's title is not the page's title"
+  [ "${2:-}" != options ] || page_options_end_with_settings
   back
+}
+# Page Options ends with Settings, which pushes Settings over the page, and Back returns to the page.
+page_options_end_with_settings() {
+  agent-device press 'label="Page Options"' >/dev/null 2>&1
+  agent-device wait 'role=button label="Settings"' 5000 >/dev/null 2>&1 || fail "Page Options has no Settings"
+  agent-device snapshot --json >"$ROOT/page-options.json" 2>/dev/null
+  python3 - "$ROOT/page-options.json" <<'PY' || fail "Page Options does not end with Settings"
+import json, sys
+button = lambda n: n.get('kind') == 'button' or (n.get('type') or '').lower() == 'button'
+labels = [node.get('label') for node in json.load(open(sys.argv[1]))['data']['nodes'] if button(node)]
+items = [label for label in labels if label in ('Copy Link', 'Share…', 'Open in Safari', 'Settings')]
+assert items == ['Copy Link', 'Share…', 'Open in Safari', 'Settings'], labels
+PY
+  agent-device press 'role=button label="Settings"' >/dev/null 2>&1
+  agent-device wait 'label="Add Host"' 8000 >/dev/null 2>&1 || fail "Settings in Page Options did not open Settings"
+  agent-device press 'id="BackButton"' >/dev/null 2>&1
+  agent-device wait "text=\"$MARKER\"" 10000 >/dev/null 2>&1 || fail "Back from Settings did not return to the page"
+  echo "     Page Options ends with Settings, and Back from Settings shows the page again"
 }
 
 echo "0/7  a page on this Mac's Tailscale address, and seven Tabs stored on the Host"
@@ -208,8 +228,8 @@ agent-device is exists "label=\"Tab $(addr "$OTHER_WINDOW_TAB")\"" >/dev/null 2>
 grep -q "^browser tabs" "$ROOT/browser-calls" 2>/dev/null && fail "the app ran \`muxify browser tabs\`"
 echo "     the Tabs of $WINDOW, from the Host Server, and none of $OTHER"
 
-echo "3/7  a tap on a Tab loads its page in the Web View"
-open_tab "$BY_ADDRESS"
+echo "3/7  a tap on a Tab loads its page in the Web View, whose Page Options ends with Settings"
+open_tab "$BY_ADDRESS" options
 echo "     http://<Tailscale address>:$PORT/ loaded, with its title"
 if [ -n "$NAME" ]; then
   open_title_sheet

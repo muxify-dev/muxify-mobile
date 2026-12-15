@@ -263,7 +263,9 @@ describe('in Sessions only', () => {
     await mount({ kind: 'unavailable', host: 'Dev Host', reason: 'the Host Server did not answer' });
 
     expect(searchBar(renderer)).toBeUndefined();
-    expect(menu()).toEqual(['New Session', 'Configure chooser']);
+    expect(menu()).toEqual(['New Session', 'Settings']);
+    await act(async () => toolbarMenuActions(renderer).get('Settings')!.props.onPress());
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/settings');
     expect(mockKeys['go-to']).toBeUndefined();
     expect(mockKeys['new-topic']).toBeUndefined();
 
@@ -277,7 +279,7 @@ describe('the bar at the bottom', () => {
     await mount();
 
     expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
-    expect(menu()).toEqual(['Mark All as Read', 'Configure chooser', 'New Topic', 'New Session at a folder']);
+    expect(menu()).toEqual(['Mark All as Read', 'Settings', 'New Topic', 'New Session at a folder']);
 
     toolbarMenuActions(renderer).get('New Topic')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/new-topic', params: { hostId: 'host' } });

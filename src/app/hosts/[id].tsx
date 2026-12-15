@@ -335,9 +335,11 @@ export default function HostScreen() {
             onPress={() => void sessionActions.order({ kind: 'mark-all-read' })}>
             Mark All as Read
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="list.bullet" onPress={() => router.push({ pathname: '/chooser-lists', params: { hostId: id } })}>
-            Configure chooser
-          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.Menu inline>
+            <Stack.Toolbar.MenuAction icon="gearshape" onPress={() => router.push('/settings')}>
+              Settings
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 

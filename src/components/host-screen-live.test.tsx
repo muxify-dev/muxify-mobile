@@ -709,7 +709,7 @@ describe('Sessions only', () => {
     expect(labels().filter((label) => label.endsWith('Session…') || label === 'Remove from Topic')).toEqual([]);
     expect(renderer.root.findAllByType(Picker)).toEqual([]);
     expect(searchBar(renderer)).toBeUndefined();
-    expect([...toolbarMenuActions(renderer).keys()]).toEqual(['New Session', 'Configure chooser']);
+    expect([...toolbarMenuActions(renderer).keys()]).toEqual(['New Session', 'Settings']);
 
     toolbarMenuActions(renderer).get('New Session')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });

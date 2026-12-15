@@ -251,8 +251,9 @@ wait_until 10 "the map on Pane 0 of 2" map_is "Layout map, Pane 0 of 2" \
 expect_window "0 1" "after the kill of Pane 2"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Options"' >/dev/null 2>&1
-agent-device wait 'label="Zoom Pane" role="button"' 5000 >/dev/null 2>&1 || fail "no Zoom option"
-agent-device press 'label="Zoom Pane" role="button"' >/dev/null 2>&1
+# The Window is zoomed, so the item says Unzoom Pane.
+agent-device wait 'label="Unzoom Pane" role="button"' 5000 >/dev/null 2>&1 || fail "no Unzoom Pane option"
+agent-device press 'label="Unzoom Pane" role="button"' >/dev/null 2>&1
 expect_window "0 0" "after turning Zoom off"
 # From the active Pane, on the left: the Surface's own gesture.
 drag 180 400 -150 0
