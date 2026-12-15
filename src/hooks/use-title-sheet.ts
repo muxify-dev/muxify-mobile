@@ -270,7 +270,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   /** The held Topic's card on the Board, for its menu at the top of ⋯ Options. */
   const topicCard = useMemo(() => (served === null || topicId === null ? null : topicMenuCard(served, topicId)), [served, topicId]);
   const owner = useMemo(() => (sessionName === undefined ? null : placeOwner(topicId, sessionName)), [topicId, sessionName]);
-  const openPages = useOpenPages(hostId, owner, titleRevision);
+  const openPages = useOpenPages(hostId, owner);
   const sheetTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
     ? windowTabs.tabs
     : NO_TABS);

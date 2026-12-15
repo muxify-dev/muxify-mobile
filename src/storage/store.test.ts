@@ -664,6 +664,40 @@ describe('Phone Tabs', () => {
     expect((await store.load()).phoneTabs).toEqual([phoneTab({ hostId: kept.id })]);
   });
 
+  it('holds what it last read or wrote in memory, for a chooser that renders with no read of the file', async () => {
+    const storage = fakeStorage(JSON.stringify({ phoneTabs: [phoneTab()] }));
+    const store = createHostStore(storage.file, storage.secrets);
+    const heard = jest.fn();
+    store.subscribePageRecords(heard);
+    expect(store.pageRecords()).toBeNull();
+
+    await store.load();
+    expect(store.pageRecords()?.phoneTabs).toEqual([phoneTab()]);
+
+    await store.rememberPhoneTab(phoneTab({ window: '@3' }));
+    expect(store.pageRecords()?.phoneTabs).toEqual([phoneTab(), phoneTab({ window: '@3' })]);
+    await store.rememberPageTitle('host1', [matchKey('http://127.0.0.1:3000/')], 'Vite');
+    expect(store.pageRecords()?.pageTitles).toEqual([{ hostId: 'host1', key: matchKey('http://127.0.0.1:3000/'), title: 'Vite' }]);
+    await store.forgetPhoneTab(phoneTab());
+    expect(store.pageRecords()?.phoneTabs).toEqual([phoneTab({ window: '@3' })]);
+    expect(heard).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the same records in memory, and tells no one, when a write changes no page', async () => {
+    const storage = fakeStorage(JSON.stringify({ phoneTabs: [phoneTab()] }));
+    const store = createHostStore(storage.file, storage.secrets);
+    await store.load();
+    const before = store.pageRecords();
+    const heard = jest.fn();
+    store.subscribePageRecords(heard);
+
+    await store.rememberLastPlace({ hostId: 'host1', session: 'work', topicId: null });
+    await store.load();
+
+    expect(store.pageRecords()).toBe(before);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   it('reads a record of an older build, which has no title, with an empty one', async () => {
     const { title: _title, ...older } = phoneTab();
     const { file, secrets } = fakeStorage(JSON.stringify({ phoneTabs: [older] }));

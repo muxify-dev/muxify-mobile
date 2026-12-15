@@ -426,6 +426,8 @@ function fakeStore() {
     prunePhoneTabs: () => Promise.resolve(),
     pageTitlesFor: () => Promise.resolve(new Map()),
     rememberPageTitle: () => Promise.resolve(),
+    pageRecords: () => null,
+    subscribePageRecords: () => () => {},
   };
   /** The Host as Edit Host saves it. */
   const edit = (host: Host) => {

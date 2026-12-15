@@ -14,6 +14,7 @@ import {
   parsePlaces,
   type PhoneTab,
   type Place,
+  type PageTitle,
   type PlaceOwner,
   type RecentSession,
   type Records,
@@ -97,6 +98,15 @@ export interface HostStore {
    * newer than the Listing.
    */
   prunePhoneTabs(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void>;
+  /**
+   * The phone's own pages of every Host, from the records that the store last
+   * read or wrote, or null before its first read. The same object until a
+   * write changes them, so a screen can render from it with
+   * `useSyncExternalStore` and needs no read of its own.
+   */
+  pageRecords(): PageRecords | null;
+  /** Hears each change of `pageRecords()`. Answers the way to stop hearing. */
+  subscribePageRecords(listener: () => void): () => void;
   /** The title that the phone last saw for each page of this Host, by match key. */
   pageTitlesFor(hostId: string): Promise<ReadonlyMap<MatchKey, string>>;
   /**
@@ -104,6 +114,12 @@ export interface HostStore {
    * empty title is no title and is not kept. A Host keeps its 500 latest.
    */
   rememberPageTitle(hostId: string, keys: readonly MatchKey[], title: string): Promise<void>;
+}
+
+/** The records of the phone's own pages: see HostStore.pageRecords. */
+export interface PageRecords {
+  phoneTabs: readonly PhoneTab[];
+  pageTitles: readonly PageTitle[];
 }
 
 /** How a credential is addressed in the keychain. */
@@ -121,6 +137,11 @@ export function credentialKey(identityId: string): string {
  * Reads go through the file every time rather than a cache. The records are a
  * handful of small objects, the app is not chatty with them, and a cache would
  * be one more thing that can disagree with what is on disk.
+ *
+ * The one copy in memory is `pageRecords`: the Edge Drawer and the Title Sheet
+ * must list a Phone Tab in the same render that opens them, and a file read
+ * would come after it. Every write goes through `save` here, which updates
+ * the copy, so it cannot disagree with the file.
  */
 export function createHostStore(
   file: JsonFile,
@@ -128,7 +149,26 @@ export function createHostStore(
   newId: () => string = randomId,
   now: () => Date = () => new Date(systemClock.now()),
 ): HostStore {
+  let pages: PageRecords | null = null;
+  const pageListeners = new Set<() => void>();
+  function keepPages(records: Records): void {
+    const next = { phoneTabs: records.phoneTabs, pageTitles: records.pageTitles };
+    // Each read parses new arrays, so a write of a Place alone would look
+    // like a change: the copy changes only when what it holds does.
+    if (pages !== null && JSON.stringify(pages) === JSON.stringify(next)) return;
+    pages = next;
+    for (const listener of [...pageListeners]) listener();
+  }
+
   async function load(): Promise<Records> {
+    const records = await read();
+    // A read never replaces the copy: a write that ran while the file was
+    // read is newer than what the read found.
+    if (pages === null) keepPages(records);
+    return records;
+  }
+
+  async function read(): Promise<Records> {
     const contents = await file.read();
     if (contents === null || contents.trim() === '') return emptyRecords();
     try {
@@ -151,7 +191,10 @@ export function createHostStore(
     }
   }
 
-  const save = (records: Records) => file.write(JSON.stringify(records, null, 2));
+  const save = async (records: Records) => {
+    await file.write(JSON.stringify(records, null, 2));
+    keepPages(records);
+  };
 
   // Each change reads the whole file and writes it back. Two at once, such as
   // the Attach's Place write and a prune of Session Places, would each write
@@ -367,6 +410,13 @@ export function createHostStore(
         if (phoneTabs.length === records.phoneTabs.length) return;
         await save({ ...records, phoneTabs });
       });
+    },
+
+    pageRecords: () => pages,
+
+    subscribePageRecords(listener) {
+      pageListeners.add(listener);
+      return () => { pageListeners.delete(listener); };
     },
 
     async pageTitlesFor(hostId: string): Promise<ReadonlyMap<MatchKey, string>> {
