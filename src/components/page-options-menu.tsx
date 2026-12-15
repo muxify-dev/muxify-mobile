@@ -22,7 +22,12 @@ const say = speakingAs(deviceLog(), 'browser');
  * A function and not a component: Stack.Toolbar keeps only children whose
  * type is its own item, and drops a wrapper component with a warning.
  */
-export function pageOptionsMenu({ url, raise }: { url: string; raise: Pick<Raise, 'tell' | 'fail'> }) {
+export function pageOptionsMenu({ url, raise, openSettings }: {
+  url: string;
+  raise: Pick<Raise, 'tell' | 'fail'>;
+  /** The last item, as in every ⋯ menu: it pushes Settings over the page. */
+  openSettings: () => void;
+}) {
   const copy = () => {
     void Clipboard.setStringAsync(url).then(
       () => raise.tell('Link copied'),
@@ -44,6 +49,9 @@ export function pageOptionsMenu({ url, raise }: { url: string; raise: Pick<Raise
       <Stack.Toolbar.MenuAction icon="doc.on.doc" onPress={copy}>Copy Link</Stack.Toolbar.MenuAction>
       <Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={share}>Share…</Stack.Toolbar.MenuAction>
       <Stack.Toolbar.MenuAction icon="safari" disabled={reachability(url) === 'hostLocal'} onPress={openInSafari}>Open in Safari</Stack.Toolbar.MenuAction>
+      <Stack.Toolbar.Menu inline>
+        <Stack.Toolbar.MenuAction icon="gearshape" onPress={openSettings}>Settings</Stack.Toolbar.MenuAction>
+      </Stack.Toolbar.Menu>
     </Stack.Toolbar.Menu>
   );
 }

@@ -1197,17 +1197,16 @@ export default function TerminalScreen() {
       { disabled: !activePaneId },
     ),
     action('keyboard', 'Keyboard', 'keyboard', toggleKeyboard),
-    {
-      kind: 'toggle',
-      id: 'zoom',
-      label: 'Zoom Pane',
-      systemImage: 'arrow.up.left.and.arrow.down.right',
-      isOn: state?.zoomed ?? false,
-      set: (on) => {
-        say(`Options: Zoom Pane ${on ? 'on' : 'off'}`);
-        attach?.setZoom(on);
-      },
-    },
+    // An action and not a tick: a tick puts a column before every item of the menu.
+    state?.zoomed
+      ? action('zoom', 'Unzoom Pane', 'arrow.down.right.and.arrow.up.left', () => {
+        say('Options: Zoom Pane off');
+        attach?.setZoom(false);
+      })
+      : action('zoom', 'Zoom Pane', 'arrow.up.left.and.arrow.down.right', () => {
+        say('Options: Zoom Pane on');
+        attach?.setZoom(true);
+      }),
     ...chatViewOption(paneView.view, chooseView),
     action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !open }),
     // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
@@ -1226,18 +1225,26 @@ export default function TerminalScreen() {
 
   /**
    * The ⋯ menu (ADR 0070): the held Topic's menu, as its card's long press
-   * builds it, then Zoom Pane and the Window submenu, then Settle…. An Attach
-   * with no Topic has only the Pane section.
+   * builds it, then Zoom Pane and New Window, then Settle…, then Settings. An
+   * Attach with no Topic has only the Pane section and Settings. New Window is
+   * in a Window submenu only with New Window in… beside it.
    */
   const options = useMemo((): OptionsItem[] => {
     const pick = (id: string) => paneCatalog.filter((item) => item.kind !== 'divider' && item.id === id);
+    const windowIn = pick('new-window-in');
     const pane: OptionsItem[] = [
       { kind: 'divider', id: 'pane' },
       ...pick('zoom'),
-      { kind: 'menu', id: 'window', label: 'Window', systemImage: 'ellipsis.circle', items: [...pick('new-window'), ...pick('new-window-in')] },
+      ...(windowIn.length === 0
+        ? pick('new-window')
+        : [{ kind: 'menu', id: 'window', label: 'Window', systemImage: 'macwindow', items: [...pick('new-window'), ...windowIn] } satisfies OptionsItem]),
+    ];
+    const settings: OptionsItem[] = [
+      { kind: 'divider', id: 'settings' },
+      action('settings', 'Settings', 'gearshape', () => router.push('/settings')),
     ];
     const held = state?.topic;
-    if (!held) return pane;
+    if (!held) return [...pane, ...settings];
     const writeCard = (cardAction: CardAction) => void topicWrites.order({ kind: 'topic', id: held.id }, { kind: 'action', action: cardAction });
     const item = (entry: CardMenuItem): OptionsItem[] => {
       switch (entry.kind) {
@@ -1285,6 +1292,7 @@ export default function TerminalScreen() {
       ...sections.filter((section) => !closing(section)).flatMap(group),
       ...pane,
       ...sections.filter(closing).flatMap((section) => group(section, sections.length)),
+      ...settings,
     ];
   }, [action, paneCatalog, state?.topic, topic, hostId, router, chooser.topicCard, chooser.topicWindows, topicWrites, settling, disconnect]);
 

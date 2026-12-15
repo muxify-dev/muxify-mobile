@@ -1,12 +1,18 @@
 #!/bin/bash
 # e2e: journey:shown-lists
-# e2e proves: `src/app/chooser-lists.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/components/more-rows.tsx`
+# e2e proves: `src/app/chooser-lists.tsx` `src/components/title-chooser-section.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/components/more-rows.tsx`
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 APP=dev.muxify.app
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 ad() { agent-device "$@"; }
+# From Settings: its Title chooser row of the Dev Host, under the sections above it.
+open_chooser() {
+  ad wait 'label="Settings"' 8000
+  ad scroll down 0.5 --until 'label="Dev Host chooser" hittable=true' --max-passes 8 --settle
+  ad press 'label="Dev Host chooser" hittable=true'
+}
 DOCUMENTS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents"
 python3 - "$DOCUMENTS" <<'PY'
 import json, pathlib, sys
@@ -24,25 +30,28 @@ ad wait 'label="Host Options"' 8000
 # That New Topic is in the ＋ menu of the bar, and opens its sheet, is
 # src/topics/new-topic-journey.test.tsx.
 ad press 'label="Host Options"'
-ad wait 'role=button label="Configure chooser"' 8000
+ad wait 'role=button label="Settings"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
 python3 - "$MUXIFY_E2E_ROOT/menu.json" <<'PY'
 import json, sys
 nodes = json.load(open(sys.argv[1]))['data']['nodes']
 labels = [node.get('label') for node in nodes]
-assert 'Configure chooser' in labels, labels
+assert 'Settings' in labels, labels
+assert 'Configure chooser' not in labels, labels
 assert 'New Session' not in labels and 'New Topic' not in labels, labels
 assert 'Configure panels' not in labels, labels
-print('Options has Configure chooser, and neither New Session nor New Topic.')
+print('Options ends with Settings, and has no Configure chooser, New Session or New Topic.')
 PY
-# The Terminal's ⋯ has no Configure chooser (ADR 0070): Host Options is its place.
+# Settings, from Host Options, has the chooser of each Host: its Title chooser section.
 # With no saved choice, Windows opens directly with no list selector: Jest
 # proves it, in src/settings/chooser-preferences.test.ts and
 # src/components/title-sheet.test.tsx.
-ad press 'role=button label="Configure chooser"'
+ad press 'role=button label="Settings"'
+open_chooser
 ad wait 'id="chooser-hidden-sessions"' 8000
 ad press 'id="chooser-hidden-sessions"'
 ad wait 'id="chooser-shown-sessions"' 8000
+ad back
 ad back
 ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"'
@@ -69,9 +78,11 @@ ad wait 'label="Host Dev Host"' 15000
 ad press 'label="Host Dev Host"'
 ad wait 'label="Host Options"' 8000
 ad press 'label="Host Options"'
-ad wait 'role=button label="Configure chooser"' 8000
-ad press 'role=button label="Configure chooser"'
+ad wait 'role=button label="Settings"' 8000
+ad press 'role=button label="Settings"'
+open_chooser
 ad wait 'id="chooser-shown-sessions"' 8000
+ad back
 ad back
 ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"'

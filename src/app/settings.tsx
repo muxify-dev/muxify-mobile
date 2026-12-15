@@ -34,6 +34,7 @@ import {
 import { HostsSection } from '@/components/hosts-section';
 import { SectionHeader } from '@/components/section-header';
 import { TailscaleSection } from '@/components/tailscale-section';
+import { TitleChooserSection } from '@/components/title-chooser-section';
 import { DARK_THEME_IDS, LIGHT_THEME_IDS, Themes, type Appearance, type ThemeId } from '@/constants/app-theme';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
@@ -213,7 +214,7 @@ export default function SettingsScreen() {
               Hold the button at the right edge, then slide up to Destinations to open the Panes,
               Windows, Sessions and Tabs of the Topic or Session on screen. This trial hides every
               way into the Panes picker, so the Grip is the way to a Pane. The title tap stays.
-              Zoom and Split stay in Options.
+              Zoom stays in Options.
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -230,6 +231,8 @@ export default function SettingsScreen() {
             modifiers={[accessibilityLabel('Grip Actions')]}
           />
         </Section>
+
+        <TitleChooserSection palette={palette} />
 
         <Section
           header={<SectionHeader palette={palette}>Chat View</SectionHeader>}

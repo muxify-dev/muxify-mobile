@@ -281,7 +281,7 @@ export default function WebViewScreen() {
       <Stack.Screen options={{ title: pageTitle }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel="Reload" onPress={reload} />
-        {pageOptionsMenu({ url: livePage || shown.page, raise })}
+        {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
       {headerTitle === null ? null : (
