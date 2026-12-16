@@ -126,7 +126,13 @@ carded_is no || fail "Session $SESSION has a card on the Board before the run"
 # The Session's items show once the Host Server's Listing has the Session.
 open_options "Unbench"
 # No New Window in… here, so New Window is not in a Window submenu.
-menu_is "Rename Session…|Move to Topic…|Unbench|Zoom Pane|New Window|Kill Session…|Settings"
+# Zoom Pane says Unzoom Pane while the Window is zoomed.
+ITEMS=$(menu_now)
+case "$ITEMS" in
+  "Rename Session…|Move to Topic…|Unbench|Zoom Pane|New Window|Kill Session…|Settings" | \
+  "Rename Session…|Move to Topic…|Unbench|Unzoom Pane|New Window|Kill Session…|Settings") echo "     ⋯ has $ITEMS" ;;
+  *) fail "⋯ has '$ITEMS'" ;;
+esac
 case "|$(menu_now texts)|" in *"|$SESSION|"*) echo "     its first section is under the name $SESSION" ;; *) fail "⋯ has no section titled $SESSION" ;; esac
 for gone in "Font size −" "Copy Pane text" "Disconnect" "Compose" "Keyboard" "Split Pane" "Session" "Panes" "Configure chooser" "Copy log" "Chat View" "Edit Topic…" "Settle…" "Pin"; do
   case "|$(menu_now)|" in *"|$gone|"*) fail "⋯ still has $gone" ;; esac
