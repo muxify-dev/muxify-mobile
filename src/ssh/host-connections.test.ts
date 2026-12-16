@@ -12,6 +12,7 @@ import { newRequestId, WriteOutcomeUnknown } from '@/topics/request';
 import {
   createHostConnections,
   EXEC_DEADLINE_MS,
+  HostOff,
   IDLE_MS,
   type Dialed, type TailscaleLeg,
 } from './host-connections';
@@ -225,6 +226,35 @@ describe('the app’s Connections', () => {
 
     expect(links).toHaveLength(2);
     expect(links[0]?.disconnected).toBe(true);
+  });
+
+  it('closes the Connection of a Host turned off, and dials it no more until it is turned on', async () => {
+    const { links, connections } = setup();
+    const release = await connections.hold(HOST);
+
+    await connections.setHostOff(HOST.id, true);
+
+    expect(links[0]?.disconnected).toBe(true);
+    // A record read before the Host was turned off carries no flag: the Connections still refuse it.
+    await expect(connections.read(HOST, ls)).rejects.toBeInstanceOf(HostOff);
+    await expect(connections.openConnection(HOST)).rejects.toBeInstanceOf(HostOff);
+    await expect(connections.hold(HOST)).rejects.toBeInstanceOf(HostOff);
+    await expect(connections.onServer({ ...HOST, disabled: true }, async () => 0)).rejects.toBeInstanceOf(HostOff);
+    expect(links).toHaveLength(1);
+    expect(connections.problem(HOST.id)).toBeNull();
+    release();
+
+    await connections.setHostOff(HOST.id, false);
+    await connections.read(HOST, ls);
+    expect(links).toHaveLength(2);
+  });
+
+  it('refuses a record that is flagged off at a start of the app, before any dial', async () => {
+    const { links, connections } = setup();
+
+    await expect(connections.read({ ...HOST, disabled: true }, ls)).rejects.toBeInstanceOf(HostOff);
+
+    expect(links).toHaveLength(0);
   });
 
   it('tells the Attach and the Log each connect step of a dial', async () => {

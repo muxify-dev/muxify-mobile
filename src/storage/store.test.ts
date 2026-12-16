@@ -845,3 +845,55 @@ describe('saved Listings', () => {
     expect((await createHostStore(file, secrets).load()).listings.map((entry) => entry.hostId)).toEqual(['host1']);
   });
 });
+
+describe('turning a Host off', () => {
+  async function twoHosts(initial: string | null = null) {
+    const { file, secrets, written } = fakeStorage(initial);
+    const store = createHostStore(file, secrets, ids());
+    const dev = await store.saveHost({ host: { ...HOST, displayName: 'Dev' }, identity: IDENTITY, credential: 'x' });
+    const other = await store.saveHost({ host: { ...HOST, displayName: 'Other' }, identity: IDENTITY, credential: 'x' });
+    return { store, dev, other, written };
+  }
+
+  it('keeps the Host in the list and flags it, and turning it on takes the flag away', async () => {
+    const { store, dev, written } = await twoHosts();
+
+    await store.setHostDisabled(dev.id, true);
+    expect((await store.load()).hosts.map((host) => [host.displayName, host.disabled])).toEqual([['Dev', true], ['Other', undefined]]);
+
+    await store.setHostDisabled(dev.id, false);
+    expect((await store.load()).hosts.map((host) => host.disabled)).toEqual([undefined, undefined]);
+    expect(written()).not.toContain('disabled');
+  });
+
+  it('reads a file from before Hosts could be turned off as all on, and reads only `true` as off', async () => {
+    const { store, dev } = await twoHosts();
+    await store.setHostDisabled(dev.id, true);
+    const onDisk = JSON.parse(JSON.stringify((await store.load()))) as { hosts: Record<string, unknown>[] };
+    delete onDisk.hosts[0]!.disabled;
+    onDisk.hosts[1]!.disabled = 'yes';
+
+    const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
+    expect((await reread.load()).hosts.map((host) => host.disabled)).toEqual([undefined, undefined]);
+  });
+
+  it('stays off when the Host is edited, and goes when the Host is removed', async () => {
+    const { store, dev } = await twoHosts();
+    await store.setHostDisabled(dev.id, true);
+
+    await store.saveHost({ host: { ...HOST, id: dev.id, displayName: 'Dev renamed' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
+    expect((await store.load()).hosts[0]).toMatchObject({ displayName: 'Dev renamed', disabled: true });
+
+    await store.removeHost(dev.id);
+    expect((await store.load()).hosts.map((host) => host.displayName)).toEqual(['Other']);
+  });
+
+  it('saves no Listing of a Host that is off', async () => {
+    const { store, dev } = await twoHosts();
+    await store.setHostDisabled(dev.id, true);
+
+    await store.saveListing({ hostId: dev.id, snapshot: parseEnvironment(snapshotPush()), at: 1 });
+
+    expect(await store.listingFor(dev.id)).toBeNull();
+  });
+});

@@ -13,6 +13,7 @@ import { markPanesRead } from '@/topics/unread-on-visit';
 import { openAttach, type Attach, type AttachState, type LifecyclePhase, type SessionDestination } from './attach';
 import { createAttachHolder, type AttachHolder, type AttachOrigin } from './attach-holder';
 import { appConnections } from './ssh-connection';
+import { findEnabledHost } from '@/storage/records';
 
 const AttachContext = createContext<AttachHolder | null>(null);
 
@@ -140,7 +141,7 @@ export function useOpenSession() {
     keyboard?: 'up';
   }): Promise<Attach> => {
     const records = await deviceHostStore().load();
-    const host = records.hosts.find((candidate) => candidate.id === request.hostId);
+    const host = findEnabledHost(records, request.hostId);
     if (!host) throw new Error('This Host is no longer saved.');
     return holder.open({ host, destination: request.destination, origin: request.origin, isCurrent: request.isCurrent,
       keyboard: request.keyboard, zoomed: settings.zoomMultipaneWindows });

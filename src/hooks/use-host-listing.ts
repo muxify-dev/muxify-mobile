@@ -14,6 +14,7 @@ import { describeConnectionFailure, type DisconnectReason } from '@/tmux/disconn
 import { appConnections } from '@/tmux/ssh-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
 import { freshness, liveReading, withHostCli, type Freshness, type HostTopics, type Shown } from '@/topics/host-topics';
+import { findEnabledHost } from '@/storage/records';
 
 /** The screens' own voice in the Log: what the Host answered when asked. */
 const say = speakingAs(deviceLog(), 'host');
@@ -62,7 +63,7 @@ export function useHostListing(hostId: string, held = true) {
     let stopHearing: (() => void) | null = null;
     let left = false;
     void (async () => {
-      const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+      const host = findEnabledHost(await deviceHostStore().load(), hostId);
       if (left) return;
       if (!host) {
         setFailure('This Host is no longer saved.');
@@ -105,7 +106,7 @@ export function useHostListing(hostId: string, held = true) {
     let left = false;
     void (async () => {
       setSessions(asking);
-      const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+      const host = findEnabledHost(await deviceHostStore().load(), hostId);
       if (!host) {
         if (!left) setSessions(refused('This Host is no longer saved.'));
         return;

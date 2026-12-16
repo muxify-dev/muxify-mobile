@@ -8,6 +8,7 @@ import { systemClock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host, PlaceTab } from '@/storage/records';
+import { findEnabledHost } from '@/storage/records';
 import { useAttachHolder, useOpenSession } from '@/tmux/attach-context';
 import { captureAttachOrigin, type AttachOrigin } from '@/tmux/attach-holder';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -268,7 +269,7 @@ async function wakeOnce(hostId: string, wake: (host: Host, sending: () => void) 
   const now = () => systemClock.now();
   let write = send(IDLE, now())!;
   try {
-    const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+    const host = findEnabledHost(await deviceHostStore().load(), hostId);
     if (!host) return { end: ended(write, { kind: 'refused', reason: 'This Host is no longer saved.' }, now()), session: null };
     const result = await wake(host, () => { write = reached(write, 'sending'); });
     switch (result.kind) {

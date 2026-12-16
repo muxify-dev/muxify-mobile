@@ -14,6 +14,30 @@ export interface Host {
   identityId: string;
   /** Reach the Host through Muxify's own Tailscale node, not the phone's network. */
   overTailscale?: boolean;
+  /**
+   * Turned off in Settings: the Host stays in Settings' Hosts list, and the app
+   * shows it nowhere else and opens no Connection to it. Absent means on.
+   */
+  disabled?: true;
+}
+
+/** The Hosts the app uses: every saved Host that is not turned off. The one list a screen or a start-up step reads in place of `Records.hosts`. */
+export function enabledHosts(records: Pick<Records, 'hosts'>): Host[] {
+  return records.hosts.filter((host) => host.disabled !== true);
+}
+
+/** The enabled Host with this id, or undefined when it is not saved or is turned off. */
+export function findEnabledHost(records: Pick<Records, 'hosts'>, hostId: string): Host | undefined {
+  return enabledHosts(records).find((host) => host.id === hostId);
+}
+
+/** Reads saved Hosts. A record from before Hosts could be turned off has no `disabled`, so it reads as on. */
+export function parseHosts(raw: unknown): Host[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((entry: Host & { disabled?: unknown }) => {
+    const { disabled, ...host } = entry;
+    return disabled === true ? { ...host, disabled } : host;
+  });
 }
 
 /**

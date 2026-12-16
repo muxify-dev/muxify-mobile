@@ -4,11 +4,13 @@ import { encodeEnvironment } from '@/topics/environment';
 
 import {
   emptyRecords,
+  findEnabledHost,
   findPlace,
   type Fingerprint,
   type Host,
   type Identity,
   type LastPlace,
+  parseHosts,
   parseLastPlace,
   parseListings,
   parsePageTitles,
@@ -56,6 +58,8 @@ export interface HostStore {
   load(): Promise<Records>;
   saveHost(input: SaveHostInput): Promise<Host>;
   removeHost(hostId: string): Promise<void>;
+  /** Turns a saved Host off or on. The Host keeps its place, credential and records. */
+  setHostDisabled(hostId: string, disabled: boolean): Promise<void>;
   /**
    * Puts the Hosts in the order of these ids, which is the order Home and
    * Settings show them in. A Host the ids leave out keeps its place after the
@@ -181,7 +185,7 @@ export function createHostStore(
     try {
       const parsed = JSON.parse(contents) as Partial<Records>;
       return {
-        hosts: parsed.hosts ?? [],
+        hosts: parseHosts(parsed.hosts),
         identities: parsed.identities ?? [],
         fingerprints: parsed.fingerprints ?? [],
         recentSessions: parsed.recentSessions ?? [],
@@ -229,7 +233,9 @@ export function createHostStore(
           username: identity.username,
           kind: identity.kind,
         };
-        const savedHost: Host = { ...host, id: hostId, identityId };
+        // An edit of the form keeps a Host's on/off: only Settings' switch changes it.
+        const wasOff = records.hosts.find((candidate) => candidate.id === hostId)?.disabled === true;
+        const savedHost: Host = { ...host, id: hostId, identityId, ...(wasOff ? { disabled: true as const } : {}) };
 
         await save({
           ...records,
@@ -275,6 +281,18 @@ export function createHostStore(
         if (!stillUsed) {
           await secrets.remove(credentialKey(host.identityId));
         }
+      });
+    },
+
+    setHostDisabled(hostId: string, disabled: boolean): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const hosts = records.hosts.map((host) => {
+          if (host.id !== hostId) return host;
+          const { disabled: _, ...rest } = host;
+          return disabled ? { ...rest, disabled: true as const } : rest;
+        });
+        await save({ ...records, hosts });
       });
     },
 
@@ -392,7 +410,8 @@ export function createHostStore(
       return exclusive(async () => {
         const records = await load();
         // A push saved after its Host was removed would bring the Listing back.
-        if (!records.hosts.some((host) => host.id === entry.hostId)) return;
+        // A Host turned off has no push to save; one in flight is dropped.
+        if (!findEnabledHost(records, entry.hostId)) return;
         await save({ ...records, listings: [...records.listings.filter((candidate) => candidate.hostId !== entry.hostId), entry] });
       });
     },

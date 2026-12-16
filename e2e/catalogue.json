@@ -25,7 +25,7 @@
  },
  "gesture:host-drag": {
   "limit": 1,
-  "proves": "A drag of a Host row in Settings changes the Host order on Home"
+  "proves": "A drag of a Host row in Settings changes the Host order on Home, and the switch on a row takes the Host off Home and puts it back"
  },
  "gesture:key-row": {
   "limit": 1,

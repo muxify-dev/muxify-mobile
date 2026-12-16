@@ -219,6 +219,8 @@ function fakeSsh() {
 export interface HostSeed {
   displayName: string;
   address?: string;
+  /** Turned off in Settings before the app starts. */
+  disabled?: true;
 }
 
 export interface MountOptions {
@@ -381,6 +383,9 @@ export async function mountApp(options: MountOptions = {}) {
       identity: { username: 'me', kind: 'password' },
       credential: 'secret',
     }));
+    if (seed.disabled) {
+      await deviceHostStore().setHostDisabled(hosts.at(-1)!.id, true);
+    }
   }
 
   if (options.settings) {
@@ -443,6 +448,13 @@ export async function mountApp(options: MountOptions = {}) {
     press: async (label: string) => {
       const target = await only(label);
       await act(async () => tap(target));
+      await settle();
+    },
+    /** Sets the switch with the label, as a tap on it does. */
+    toggle: async (label: string, on: boolean) => {
+      const target = await only(label);
+      if (target.kind !== 'node' || typeof target.node.props.onIsOnChange !== 'function') throw new Error(`"${label}" is no switch.`);
+      await act(async () => target.node.props.onIsOnChange(on));
       await settle();
     },
     /** Picks a value of the segmented control with the label, as a tap on its segment does. */

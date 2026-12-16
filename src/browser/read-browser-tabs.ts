@@ -5,6 +5,7 @@ import { systemClock, type Clock } from '@/lib/clock';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
+import { findEnabledHost } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 import type { ServerConnections } from '@/topics/host-write-request';
 
@@ -23,7 +24,7 @@ const say = speakingAs(deviceLog(), 'browser');
  * a Place's restore: `browserTabsOn` for the saved Host with this id.
  */
 export async function readBrowserTabs(hostId: string, window: string): Promise<BrowserTabsRead> {
-  const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+  const host = findEnabledHost(await deviceHostStore().load(), hostId);
   if (!host) return { kind: 'failed', error: 'This Host is no longer saved.' };
   return browserTabsOn(host, window);
 }

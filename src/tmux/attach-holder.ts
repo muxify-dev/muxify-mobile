@@ -46,6 +46,8 @@ export interface AttachHolder {
    * is forgotten, so the next cold start does not bring it back either.
    */
   disconnect(): Promise<void>;
+  /** `disconnect()` when the attached Session is on this Host, else nothing. For a Host turned off. */
+  disconnectHost(hostId: string): Promise<void>;
   /** Called whenever the attached Session changes, including to none. */
   subscribe(listener: (attach: Attach | null) => void): () => void;
   /** React Native's app-state, forwarded as a fact. The Attach decides. */
@@ -95,6 +97,26 @@ export function createAttachHolder(
 
   function publish(): void {
     for (const listener of [...listeners]) listener(current);
+  }
+
+  async function disconnect(): Promise<void> {
+    if (disconnecting) return disconnecting;
+    revision += 1;
+    const attached = current;
+    const closing = pendingClose;
+    if (!attached && !closing) return;
+    current = null;
+    disconnecting = Promise.resolve().then(async () => {
+      if (attached) {
+        say(`disconnect ${attached.hostName}:${attached.state().sessionName}`);
+        await attached.close();
+      } else {
+        await closing;
+      }
+      await lastPlace.forgetLastPlace();
+    });
+    publish();
+    try { await disconnecting; } finally { disconnecting = null; }
   }
 
   return {
@@ -147,24 +169,10 @@ export function createAttachHolder(
       } finally { opening = false; }
     },
 
-    async disconnect(): Promise<void> {
-      if (disconnecting) return disconnecting;
-      revision += 1;
-      const attached = current;
-      const closing = pendingClose;
-      if (!attached && !closing) return;
-      current = null;
-      disconnecting = Promise.resolve().then(async () => {
-        if (attached) {
-          say(`disconnect ${attached.hostName}:${attached.state().sessionName}`);
-          await attached.close();
-        } else {
-          await closing;
-        }
-        await lastPlace.forgetLastPlace();
-      });
-      publish();
-      try { await disconnecting; } finally { disconnecting = null; }
+    disconnect,
+
+    async disconnectHost(hostId: string): Promise<void> {
+      if (current?.hostId === hostId) await disconnect();
     },
 
     subscribe(listener: (attach: Attach | null) => void): () => void {

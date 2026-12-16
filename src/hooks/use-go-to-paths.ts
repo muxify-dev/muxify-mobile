@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { deviceHostStore } from '@/storage/device-store';
 import type { RankedPaths } from '@/domain/go-to';
 import type { Host } from '@/storage/records';
+import { findEnabledHost } from '@/storage/records';
 import { cancelOnAbort } from '@/ssh/host-server-channel';
 import { appConnections } from '@/tmux/ssh-connection';
 import { parseGoToSections, type GoToSection } from '@/topics/go-to-answer';
@@ -54,7 +55,7 @@ function useGoToList<Row>(
 ): GoToRead<Row> {
   const read = useHostRead<string, Row[]>({
     read: async (text, signal) => {
-      const host = (await deviceHostStore().load()).hosts.find((entry) => entry.id === hostId);
+      const host = findEnabledHost(await deviceHostStore().load(), hostId);
       if (!host) throw new Error('This Host is no longer saved.');
       return fetch(host, text, signal);
     },
