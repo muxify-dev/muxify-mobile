@@ -36,6 +36,7 @@ import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY

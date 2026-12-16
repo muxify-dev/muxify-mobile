@@ -1,6 +1,11 @@
-# back_to_host for a suite that pushes the Terminal Screen or the Web View over
-# the Host Screen, and open_go_to for a suite that opens Go to. Sourced after
+# back_to_home for a suite that pushes the Terminal Screen or the Web View over
+# Home, back_to_host for a suite about the Host Screen that still stands under
+# them, and open_go_to for a suite that opens Go to. Sourced after
 # e2e/wait.sh; the suite sets fail.
+#
+# Back from a Terminal Screen or a Web View lands on the Host Screen first
+# (ensureParents in src/app/terminal.tsx), and one more Back lands on Home,
+# until the Host Screen is gone. back_to_home presses Back until Home is on top.
 #
 # The Host Screen stays in the tree under a screen pushed over it, until the
 # push ends or for as long as the Terminal Screen is up. So "Host Options" in
@@ -12,6 +17,28 @@ host_on_top() {
   agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && return 1
   agent-device is exists 'id="header-title"' >/dev/null 2>&1 && return 1
   return 0
+}
+
+# Home is on top: its view control shows (the Host's section can be scrolled
+# out of the tree), and no Host Screen, Terminal Screen or Web View is over it.
+home_on_top() {
+  agent-device is exists 'label="Home view"' >/dev/null 2>&1 || return 1
+  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 1
+  agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && return 1
+  agent-device is exists 'id="header-title"' >/dev/null 2>&1 && return 1
+  return 0
+}
+
+back_to_home() {
+  # A Back during a push or a pop, or while the keyboard moves, is lost.
+  for _ in 1 2 3 4; do
+    agent-device wait stable 500 8000 >/dev/null 2>&1
+    home_on_top && return 0
+    agent-device press 'id="BackButton"' >/dev/null 2>&1
+  done
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  home_on_top && return 0
+  fail "Back did not reach Home"
 }
 
 back_to_host() {

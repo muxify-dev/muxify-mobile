@@ -2,7 +2,7 @@
 # e2e: seam:logs
 # e2e proves: `src/app/logs.tsx` `src/hooks/use-copy-log.ts` `src/components/log-menu.tsx` `src/diagnostics/*` `src/ssh/connect-summary.ts` `src/ssh/connect-host.ts` `modules/diagnostics/*`
 #
-# Opens the dev Host's Host Screen, so the app connects and its Host Server
+# Opens Home, where the dev Host's section is, so the app connects and its Host Server
 # pushes the first Listing, then relaunches the app and copies the previous
 # launch's Log from Settings › Logs. The Log of a launch stays after the app
 # stops and starts again, and the copy has the launch's head. The connect is
@@ -28,8 +28,7 @@ bash "$(dirname "$0")/topics-tab.sh"
 muxify topic new "e2e Connect Log" --json >/dev/null
 
 agent-device open "$APP" --platform ios --relaunch "${device[@]}"
-agent-device wait 'label="Host Dev Host"' 15000
-agent-device press 'label="Host Dev Host"'
+agent-device wait 'label="Options for Dev Host"' 15000
 # The card shows once the first Listing came: the summary line is written then.
 agent-device wait 'label="Topic e2e Connect Log"' 30000
 agent-device close

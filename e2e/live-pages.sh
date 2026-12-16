@@ -8,7 +8,7 @@
 # What this proves, against one Topic in the sandbox:
 #
 #   1  a Tab opened in the Topic loads its page, and text goes into its form
-#   2  Back to the Host Screen, then the Topic again: the page is on top with
+#   2  Back to Home, then the Topic again: the page is on top with
 #      the text still in the form, and the page did not load again
 #
 # Jest proves the rest, with the WebView as a host element
@@ -102,8 +102,8 @@ open_title_sheet() {
 }
 
 open_topic() {
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen is not on top"
-  agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "the Host Screen does not list $1"
+  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+  agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "Home does not list $1"
   agent-device press "label=\"Topic $1\"" >/dev/null 2>&1
   agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "$1 did not attach"
 }
@@ -168,6 +168,7 @@ import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings["chooserListPreferences"] = {host["id"]: ["windows", "topics"] for host in records["hosts"]}
 json.dump(settings, open(path, "w"))
@@ -181,8 +182,7 @@ done
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
 echo "1/2  a Tab in $TOPIC_A loads its page, and text goes into its form"
 open_topic "$TOPIC_A"
@@ -193,7 +193,7 @@ type_draft draft-a
 echo "     $LOAD_A, with draft-a in the form"
 
 echo "2/2  Back, then $TOPIC_A again: the same page, the text still there"
-back_to_host
+back_to_home
 open_topic "$TOPIC_A"
 page_on_top "$TOPIC_A opened again did not have its page on top"
 has_draft draft-a "the form lost its text after Back and the Topic opened again"

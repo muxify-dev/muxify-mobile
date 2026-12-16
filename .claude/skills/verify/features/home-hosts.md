@@ -16,7 +16,7 @@ Suites: `hosts` `host-problem` `reconnect-on-start` `connect-log` `jest:host-ser
 
 ## How to get to it (user POV)
 
-- Open the app. Home shows `Host Dev Host`.
+- Open the app. Home shows a section for each Host: its name (`Collapse Dev Host`), one state line, `Options for Dev Host`, and its Board or Sessions under them (`Home view` picks).
 - Press `Add Host` on Home.
 - Press `Settings` on Home, then `Logs`.
 - Stop the app on a Terminal Screen and open it again.
@@ -29,6 +29,7 @@ Preconditions:
 - `hosts` saves a Second Host that reaches the sandbox and a Down Host on a closed port. It needs no real second Host.
 
 - **Run the Hosts suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh hosts`. It takes about 35 s (measured, 2 runs). The line reads `PASS hosts`.
+- **Wait for the Host's section.** `wait 'label="Options for Dev Host"'`. A Host Problem shows in the section's header, with `Try Dev Host again`, and the rows stay, dimmed.
 - **Open Settings.** `agent-device press 'role=button label="Settings"' --settle`. Then `wait 'label="Logs"'`.
 - **Copy a log.** Press `Logs`, then `Copy log`. The Note `Log copied` shows for 4 s: `wait 'label="Log copied"'`. There is no OK to press.
 - **Prove the Host Server link.** Run `bash e2e/run.sh jest:host-server`. It needs no simulator. Jest prints every test as passed.

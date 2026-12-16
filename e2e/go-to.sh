@@ -1,15 +1,18 @@
 #!/bin/bash
 # e2e: drawing:go-to
-# e2e proves: `src/app/go-to.tsx` `src/app/hosts/*` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts`
+# e2e proves: `src/app/go-to.tsx` `src/app/hosts/*` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts` `src/components/home-host-section.tsx` `e2e/host-screen.sh` `e2e/topics-tab.sh`
 #
 # Runs Go to and the bar at the bottom of the Host Screen against a sandboxed
-# Muxify on this Mac, the dev Host (see e2e/sandbox.sh).
+# Muxify on this Mac, the dev Host (see e2e/sandbox.sh). Home has no Go to and
+# no bar: the Host Screen that has them opens as a Back from a Terminal Screen
+# lands on it, until the Host Screen is gone. Home has the Cancel of a move,
+# in the header of the Host's section.
 #
 # The tab control shows below the navigation bar and takes a tap, also after
 # Go to opened and closed: the rows come back right under it. While Go to has
 # the keys, the navigation bar hides and the Go to list starts at the top.
 #
-# The bar shows only on the Host Screen, and only while no Topic card moves.
+# The bar shows only on the Host Screen, not on Home, and only while no Topic card moves.
 # It takes a tap again after a Topic Screen was on top of it. A pick of a
 # Session Path makes a Session in no Topic there and opens it.
 #
@@ -62,16 +65,27 @@ back_to_host_screen() {
   agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not return to the Host Screen"
 }
 
+# From Home to the Host Screen, over a Topic Screen that Back leaves: a tap on Topic One,
+# and a Back that waits for the Topic Screen to stand still.
+host_screen_from_home() {  # $1 = why
+  agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topic One on Home ($1)"
+  agent-device press 'label="Topic One"' >/dev/null
+  agent-device wait 'id="header-title"' 15000 >/dev/null || fail "the Topic Screen did not open ($1)"
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+  back_to_host_screen
+  agent-device wait stable 500 8000 >/dev/null 2>&1
+}
+
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 45000 >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' >/dev/null
-agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on the Host Screen"
+agent-device wait 'label="Options for Dev Host"' 45000 >/dev/null || fail "no Dev Host on Home"
+agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on Home"
+bar_on_screen && fail "the bar shows on Home"
 
 echo "== The bar"
 agent-device press 'label="Topic One"' >/dev/null
-agent-device wait absent 'label="Host Options"' 8000 >/dev/null || fail "the Topic Screen did not open"
+agent-device wait 'id="header-title"' 8000 >/dev/null || fail "the Topic Screen did not open"
 # The Host Screen stays in the tree until the push ends.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 bar_on_screen && fail "the bar shows on the Topic Screen"
@@ -138,16 +152,23 @@ agent-device press 'label="Cancel Move"' >/dev/null
 agent-device wait 'label="Go to"' 5000 >/dev/null || fail "the bar did not come back after Cancel"
 echo "ok: the bar goes away while a Topic card moves"
 
-agent-device press 'id="BackButton"' >/dev/null
-agent-device wait 'label="Host Dev Host"' 8000 >/dev/null || fail "Back did not return to the Hosts"
-# The Host Screen stays in the tree until the pop ends.
+back_to_home
+bar_on_screen && fail "the bar shows on Home"
+echo "ok: the bar is not on Home"
+
+echo "== Cancel Move on Home"
+# Home has no bar to go away. A move shows its Cancel in the header of the Host's section.
+agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "Home did not show Topic One"
+agent-device longpress 'label="Topic One"' 1000 --settle >/dev/null
+agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the menu of One on Home"
+agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of One did not start on Home"
 agent-device wait stable 500 8000 >/dev/null 2>&1
-bar_on_screen && fail "the bar shows on the Hosts"
-echo "ok: the bar is not on the Hosts"
+agent-device press 'label="Cancel Move"' >/dev/null
+agent-device wait absent 'label="Cancel Move"' 5000 >/dev/null || fail "Cancel Move did not end the move on Home"
+echo "ok: a move on Home has its Cancel Move in the header, and Cancel ends it"
 
 echo "== Go to"
-agent-device press 'label="Host Dev Host"' >/dev/null
-agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
+host_screen_from_home "for Go to"
 open_go_to "on the Host Screen"
 agent-device wait "label=\"Folder $PROJECTS/gamma\"" 8000 >/dev/null || fail "no gamma in the Go to list"
 
@@ -213,10 +234,8 @@ echo "== Go to after a scroll"
 mkdir -p "$PROJECTS"/folder-{1..60}
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
-agent-device press 'id="BackButton"' >/dev/null
-agent-device wait 'label="Host Dev Host"' 8000 >/dev/null || fail "Back did not return to the Hosts"
-agent-device press 'label="Host Dev Host"' >/dev/null
-agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen after the new Topics"
+back_to_home
+host_screen_from_home "after the new Topics"
 agent-device press 'label="Board"' >/dev/null
 agent-device wait 'label="Topic Fill 1"' 15000 >/dev/null || fail "no Fill Topics on the Board"
 # A scroll on a Board that still fills or moves stops short of its end.

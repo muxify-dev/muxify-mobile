@@ -15,7 +15,7 @@
 #   1  a Tab picked in the Title Sheet of a Session opened from the Sessions
 #      tab takes the Terminal Screen's place, and the Session Place saves the
 #      Window and the Tab
-#   2  after a relaunch, the Session opened from the Sessions tab, with no
+#   2  after a relaunch, the Session opened from the Sessions view, with no
 #      Attach up, has its page on top with no Terminal Screen first: one
 #      Client attaches, it is in the Place's Window, and the tmux Window keeps
 #      its size, because no Surface has said one
@@ -140,10 +140,10 @@ fresh_page() {
   [ "$(relayed)" -gt "$RELAYED_BEFORE" ] || fail "no Connection went through the slow relay"
 }
 
-# Opens a Session from a row of the Sessions tab and waits for it to attach.
+# Opens a Session from a row of the Sessions view and waits for it to attach.
 open_session() {
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen is not on top"
-  agent-device wait "label=\"Session $1\"" 15000 >/dev/null 2>&1 || fail "the Sessions tab does not list $1"
+  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+  agent-device wait "label=\"Session $1\"" 15000 >/dev/null 2>&1 || fail "the Sessions view does not list $1"
   agent-device press "label=\"Session $1\"" >/dev/null 2>&1
 }
 
@@ -200,8 +200,7 @@ tabs "$URL"
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
 echo "1/2  a Tab takes the Terminal Screen's place, and the Session Place saves it"
 open_session "$SESSION"
@@ -222,8 +221,7 @@ mac_sized
 on_host "tmux select-window -t '$SESSION:0'"
 [ "$(clients)" = 0 ] || fail "$SESSION still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 open_session "$SESSION"
 fresh_page "the Session opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 1, and Window 1 still $MAC_SIZE"

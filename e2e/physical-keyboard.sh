@@ -14,8 +14,8 @@ trap 'ad close >/dev/null 2>&1 || true' EXIT
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true
 OPENED=$(now_ms)
 ad open dev.muxify.app --platform ios --udid "$MUXIFY_E2E_DEVICE" --relaunch
-ad wait 'label="Host Dev Host"' 15000
-ad press 'label="Host Dev Host"'
+ad wait 'label="Options for Dev Host"' 15000
+ad press 'label="Sessions"'
 ad wait 'label="Session 0"' 15000
 ad press 'label="Session 0"'
 ad wait 'id="pane-command"' 20000

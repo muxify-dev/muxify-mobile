@@ -1,12 +1,12 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts`
+# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx`
 #
 # Runs the long-press menu, Mark as Read and Unread, Move Bench Line Here, the Move (across the
 # Bench line too), the Unbench, the Bench, the Settle, the Pin and Unpin and the Forget of the
-# Topic cards on the Host Screen
+# Topic cards on Home
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it waits until the Mac, asked
-# through the CLI, has the change, and then checks that the Host Screen shows
+# through the CLI, has the change, and then checks that Home shows
 # the Mac's order.
 #
 # Jest proves the items of each card's menu and the write that each item sends
@@ -177,12 +177,11 @@ expect() {
   echo "ok: $want"
 }
 
-# Relaunches the app on the Host Screen, waits for card $1 (P1), and opens the Bench, which shows card $2 (B1).
+# Relaunches the app on Home's Board, waits for card $1 (P1), and opens the Bench, which shows card $2 (B1).
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Host Dev Host"' 15000 >/dev/null || fail "no Dev Host"
-  agent-device press 'label="Host Dev Host"' >/dev/null
-  agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on the Host Screen"
+  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null || fail "no Dev Host on Home"
+  agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on Home"
   agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards move in under it.
   agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -196,10 +195,9 @@ menu_buttons() {
 import json, sys
 words = set(filter(None, sys.argv[2].split("|")))
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-# The whole tree has the rows of the list behind the menu too, such as the Bench
-# row's Bench. A tree of the menu's window alone has no roles and no list.
-parent = {n["index"]: n for n in nodes}
-row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+# The whole tree has the rows of Home behind the menu too, such as the Bench
+# row's Bench: SwiftUI accessibility nodes, where the menu's items are context menu cells.
+row = lambda n: n.get("role") == "SwiftUI.AccessibilityNode"
 print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("type") == "Button" and not row(n)))
 PY
 }

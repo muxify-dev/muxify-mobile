@@ -165,9 +165,8 @@ open_ship() {
   local out
   # The wait below decides: an open can report an error and still open the app. The error goes to the log.
   out=$(agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch 2>&1) || echo "the open said: $out"
-  agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
-  agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-  agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on the Host Screen"
+  agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
+  agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on Home"
   [ "$topic" != Ship ] || trace_start open
   agent-device press "label=\"Topic $topic\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 }
@@ -215,6 +214,7 @@ import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["openInChatView"] = True
 settings["scrollLogging"] = True
 json.dump(settings, open(path, "w"))
@@ -825,7 +825,7 @@ read_places=$(places)
 echo "$read_places" | grep -qx 40 && fail "the drags up did not take the newest row off the screen: rows $(echo $read_places)"
 [ -n "$read_places" ] || fail "no SUITE-PLACE row on screen after the drags up"
 agent-device back "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Back did not show the Host Screen"
+agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Back did not show the Topics"
 STEP_START_MS=$(now_ms)
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View when Ship opened again"

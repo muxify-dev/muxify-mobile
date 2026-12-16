@@ -117,6 +117,7 @@ import json, os, sys
 path = sys.argv[1]
 settings = json.load(open(path)) if os.path.exists(path) else {}
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY2
@@ -125,9 +126,8 @@ seed_crew || fail "could not seed Topic Crew"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Topic Crew"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Crew on the Host Screen"
+agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+agent-device wait 'label="Topic Crew"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Crew on Home"
 agent-device press 'label="Topic Crew"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 echo "== 1  the Status row counts the sub-agents that work"
