@@ -3,7 +3,7 @@ import { hostProblemNotice, tryAgainAction, type ScreenNotice } from '@/domain/s
 import { timeAgo } from '@/lib/relative-time';
 import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
-import { lastSnapshot, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
+import { lastSnapshot, listedSessions, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
 import type { CardSection, MenuCard } from '@/topics/topic-action';
 import { sessionOnHost, type SessionOnHost } from '@/topics/session-action';
 import { seededTopic, type TopicDetail } from '@/topics/topic-detail';
@@ -219,6 +219,8 @@ export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'li
 export function topicSections(
   topics: HostTopics,
 ): { sections: HostScreenSection[]; notices: HostScreenNotice[] } {
+  // The Title Sheet has no dimmed rows to keep: a Host Problem leaves it empty.
+  if (topics.kind === 'host-problem') return { sections: [], notices: [] };
   const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, withNoTopic: false, freshness: { kind: 'current' } });
   return {
     sections: withStatus(status, sections)
@@ -257,12 +259,12 @@ interface CardsContext {
  * The Board. Before a snapshot, it is one Board section with a row that
  * stands in for the cards and says why. With the last snapshot's cards on
  * show, a failure or an update of the list or of the Host CLI is a notice
- * over them. A Host Problem drops the list, and the Host Screen shows only
- * the Host Problem row.
+ * over them. A Host Problem keeps the last cards, and says the problem itself.
  */
 function boardSections(topics: HostTopics, context: CardsContext): TabSections {
-  if (topics.kind === 'host-problem') return { status: [], notices: [], sections: [] };
   const last = lastSnapshot(topics);
+  // A Host Problem keeps the last cards: Home dims them, and the Host Screen's Blocker locks them.
+  if (topics.kind === 'host-problem' && last === null) return { status: [], notices: [], sections: [] };
   const board = (rows: HostScreenRow[], notices: HostScreenNotice[]): TabSections => ({
     status: [],
     notices,
@@ -421,18 +423,19 @@ function cardRow(card: Card, { section, names, sessions }: CardRowContext): Host
  */
 function sessionsList(listing: Listing, topics: HostTopics, freshness: Freshness): TabSections {
   const running = runningSessions(listing, topics);
-  const rows: HostScreenRow[] = running === undefined
+  const shown = running ?? keptSessions(listing, topics);
+  const rows: HostScreenRow[] = shown === undefined
     ? []
-    : running.length === 0
+    : shown.length === 0
       ? [{ kind: 'note', text: 'No Sessions on this Host.' }]
-      : running.map((session) => ({
+      : shown.map((session) => ({
         kind: 'session',
         name: session.name,
         windowCount: session.windowCount,
         topicLabel: session.topicLabel === undefined ? null : session.topicLabel ?? 'No Topic',
         ...(session.onHost === undefined ? {} : { onHost: session.onHost }),
       }));
-  // A failed update drops the Sessions for its refusal, so only an update on its way has an old list to speak of.
+  // A refusal or a Host Problem keeps the old Sessions and says so itself, so only an update on its way adds a notice.
   const updating = freshness.kind === 'updating' && running !== undefined ? freshnessNotices(freshness) : [];
   const topicsSaid = hostScreenTabs(topics).includes('board') ? { rows: [], notices: [] } : topicsStatus(topics, false);
   // A Host with no Host Server keeps its line above the Sessions: it says why
@@ -456,6 +459,17 @@ export interface RunningSession {
   topicLabel: string | null | undefined;
   /** Its id and where it is, from the Host Server's snapshot. Undefined when the Host has not said. */
   onHost?: SessionOnHost;
+}
+
+/**
+ * The Sessions of the last snapshot, for a Listing that failed or met a Host
+ * Problem: the rows stay, and the screen says why they may be old. Undefined
+ * where there is no snapshot to keep.
+ */
+function keptSessions(listing: Listing, topics: HostTopics): RunningSession[] | undefined {
+  if (listing.phase !== 'failed' && listing.phase !== 'host-problem') return undefined;
+  const snapshot = lastSnapshot(topics);
+  return snapshot === null ? undefined : runningSessions({ phase: 'read', sessions: listedSessions(snapshot) }, topics);
 }
 
 /** The Host's Sessions in the order the Host lists them, or undefined while the Host has no answer. */

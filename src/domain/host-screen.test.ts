@@ -746,16 +746,27 @@ describe('the Host Problem on the Host Screen', () => {
   });
 
   // The cached snapshot stays in the state, so the Topics come back with no
-  // spinner, but the screen draws none of it.
+  // spinner, and Home keeps its rows under the Host Problem, dimmed.
   const cached: HostTopics = {
     kind: 'host-problem',
-    last: got(snapshot({ pinned: [topicCard('pinned')], unpinned: benchLine({ above: [topicCard('playing')] }) })),
+    last: got(snapshot({
+      pinned: [topicCard('pinned')],
+      unpinned: benchLine({ above: [topicCard('playing')] }),
+      sessions: [snapshotSession('$1', 'work', null)],
+    })),
   };
 
-  it.each(['sessions', 'board'] as const)('drops the cached Topics on the %s tab, and stands alone', (tab) => {
-    const input = { tab, listing: HOST_PROBLEM, topics: cached, opened: CLOSED, problem, freshness: CURRENT } as const;
+  it('keeps the cached Topics on the board tab, and the Host Problem still stands as one notice', () => {
+    const input = { tab: 'board', listing: HOST_PROBLEM, topics: cached, opened: CLOSED, problem, freshness: CURRENT } as const;
 
-    expect(hostScreen(input)).toEqual([]);
+    expect(hostScreen(input).map((shown) => shown.id)).toEqual(['pinned', 'unbenched']);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
+  });
+
+  it('keeps the cached Sessions on the sessions tab', () => {
+    const input = { tab: 'sessions', listing: HOST_PROBLEM, topics: cached, opened: CLOSED, problem, freshness: CURRENT } as const;
+
+    expect(hostScreen(input).flatMap((shown) => shown.rows.map((row) => (row.kind === 'session' ? row.name : row.kind)))).toEqual(['work']);
     expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }]);
   });
 
