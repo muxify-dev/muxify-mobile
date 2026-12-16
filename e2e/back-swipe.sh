@@ -236,6 +236,10 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 NARROW="http://$ADDRESS:$PORT/page.html?narrow"
 WIDE="http://$ADDRESS:$PORT/page.html?wide"
 WINDOW_ID=$(on_host "tmux display-message -p -t '$WINDOW' '#{window_id}'")
+# A Session that opens straight on its Tab has no Host Screen under the Web View
+# yet (terminal.tsx adds it only to a Terminal Screen), so a Back from the page
+# lands on Home; one that opened on the Terminal Screen lands on the Host Screen.
+below_web_view() { on_host_screen || on_home; }
 on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 # Opens the page at $1, the Tab at index $2, from Session 0. The Session may
 # open on its Window's active Tab, or on the Terminal Screen, whose Title
@@ -275,12 +279,12 @@ on_web_view || fail "a drag right from the middle of a wide page left the Web Vi
 drag 300 500 -200 0
 agent-device wait 'text="moved"' 5000 >/dev/null 2>&1 || fail "a second drag left on a wide page did not scroll it"
 drag 2 500 220 0
-wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the edge on a scrolled wide page did not go back to the Host Screen"
+wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a scrolled wide page did not go back"
 open_page "$NARROW" 0
 drag 60 500 250 0
 stays on_web_view || fail "a drag right from x = 60 on a narrow page left the Web View"
 drag 2 500 220 0
-wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the edge on a narrow page did not go back to the Host Screen"
+wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a narrow page did not go back"
 echo "     the middle stayed on both pages, the wide page scrolled, the edge went back"
 
 echo "PASS"
