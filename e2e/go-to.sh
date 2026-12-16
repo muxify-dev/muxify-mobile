@@ -97,6 +97,10 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
 LAYOUT=(bar "Home view" "Collapse Dev Host" "Topic One")
+# While Home moves, the tree gives the view control and the header the height of the screen, from y 0.
+home_still() { [ "$(edge "$(rects "Home view")" top "Home view")" -gt 0 ] 2>/dev/null; }
+agent-device wait stable 500 8000 >/dev/null 2>&1
+wait_until 10 "Home to stand still" home_still || fail "Home did not stand still: $(rects "${LAYOUT[@]}")"
 first=$(rects "${LAYOUT[@]}")
 layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
 bar=$(edge "$first" bottom bar)
@@ -115,7 +119,7 @@ for k in 1 2; do
   [ -n "$go_to_top" ] && [ "$go_to_top" -le "$bar" ] || fail "the Dev Host group starts at $go_to_top (time $k)"
   agent-device press 'role=button label="close"' >/dev/null
   agent-device wait 'label="Home view"' 5000 >/dev/null || fail "no view control after Go to closed (time $k)"
-  wait_until 5 "the layout from before Go to" layout_is_first \
+  wait_until 10 "the layout from before Go to" layout_is_first \
     || fail "after Go to closed (time $k), the layout is $(echo $(rects "${LAYOUT[@]}")), not $(echo $first)"
 done
 agent-device press 'label="Sessions"' >/dev/null
