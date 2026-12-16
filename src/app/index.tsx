@@ -1,9 +1,11 @@
-import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { SearchBarCommands } from 'react-native-screens';
 
 import {
   Button,
+  Form,
   Host,
   Image,
   LazyVStack,
@@ -24,11 +26,14 @@ import {
   ignoreSafeArea,
   multilineTextAlignment,
   padding,
+  scrollContentBackground,
   scrollTargetLayout,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
-import { coldStartRoute } from '@/browser/place-tab-route';
+import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HeaderBand } from '@/components/header-band';
+import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
+import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
 import { HomeHostSection } from '@/components/home-host-section';
 import { NoticeLayer } from '@/components/notice-layer';
 import { TabPicker } from '@/components/tab-picker';
@@ -36,10 +41,13 @@ import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
 import { readDevHost } from '@/dev/dev-host';
 import { placeOfLastPlace, placeToReconnect } from '@/domain/reconnect';
+import type { GoToMode } from '@/domain/go-to';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
+import type { GoTo } from '@/hooks/use-go-to';
+import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
-import { enabledHosts, type Host as HostRecord } from '@/storage/records';
+import { enabledHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
 /**
  * Whether this run of the app has looked for a Last Place yet. Module state
@@ -93,10 +101,101 @@ export default function HomeScreen() {
     });
   }, []);
 
+  // Go to in the bar searches every open Host, one group for each (`HomeGoToGroup`).
+  const search = useRef<SearchBarCommands>(null);
+  const [goTo, setGoTo] = useState<HomeGoToField & { only: string | null }>({ mode: null, query: '', only: null });
+  const groups = useRef(new Map<string, GoTo>());
+  /** The group that the List Keys moved to; null for the first group with rows. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  /** Each group's rows, which Home draws the highlight by. `groups` holds the Go tos that the keys call. */
+  const [groupRows, setGroupRows] = useState<ReadonlyMap<string, GroupRows>>(new Map());
+  const onGoTo = useCallback((hostId: string, go: GoTo | null) => {
+    if (go === null) groups.current.delete(hostId);
+    else groups.current.set(hostId, go);
+    setGroupRows((had) => {
+      const before = had.get(hostId);
+      if (go === null ? before === undefined : before?.total === go.rows.total && before.onShow === go.rows.onShow) return had;
+      const next = new Map(had);
+      if (go === null) next.delete(hostId);
+      else next.set(hostId, { total: go.rows.total, onShow: go.rows.onShow });
+      return next;
+    });
+  }, []);
+  const endField = useMemo(() => ({
+    // The bar's own Cancel ends its search itself, so Home ends it only for a pick or an Escape.
+    end: () => search.current?.cancelSearch(),
+  }), []);
+  const openGoTo = (mode: GoToMode, only: string | null = null) =>
+    setGoTo((had) => (had.mode === null ? { mode, query: '', only } : had));
+  const resetGoTo = useCallback(() => {
+    setGoTo({ mode: null, query: '', only: null });
+    setChosen(null);
+  }, []);
+  const closeGoTo = () => {
+    search.current?.cancelSearch();
+    resetGoTo();
+  };
+  // A pick: a Place with a Tab opens the page, in the Terminal Screen's place.
+  const entered = useCallback((tab: PlaceTab | null) => {
+    resetGoTo();
+    router.push(tab ? placeTabRoute(tab) : '/terminal');
+  }, [router, resetGoTo]);
+
+  /** New Session at a folder: Go to of the Host's folders, which the Host chooser sends back here. */
+  const { folderHost } = useLocalSearchParams<{ folderHost?: string }>();
+  // The open comes in the render that has the Host, and the field takes the keys after it.
+  const [folderAsked, setFolderAsked] = useState<string | undefined>();
+  if (folderHost !== folderAsked) {
+    setFolderAsked(folderHost);
+    if (folderHost) setGoTo({ mode: 'paths', query: '', only: folderHost });
+  }
+  useEffect(() => {
+    if (!folderHost) return;
+    router.setParams({ folderHost: undefined });
+    search.current?.focus();
+  }, [folderHost, router]);
+  /** The first step of ＋ and ⌘N: the Host, which a phone with one Host does not ask for. */
+  const newOnHost = (then: 'new-topic' | 'folder') => {
+    const only = hosts?.length === 1 ? hosts[0]! : null;
+    if (only === null) {
+      router.push({ pathname: '/choose-host', params: { then } });
+    } else if (then === 'new-topic') {
+      router.push({ pathname: '/new-topic', params: { hostId: only.id } });
+    } else {
+      openGoTo('paths', only.id);
+      search.current?.focus();
+    }
+  };
+
+  const setGoToNotices = useCallback((hostId: string, notices: readonly ScreenNotice[]) => setNotices(goToKey(hostId), notices), [setNotices]);
+
   const view = settings.homeTab ?? 'board';
   const collapsedHosts = settings.collapsedHosts ?? [];
   const toggleCollapsed = (hostId: string) =>
     update({ collapsedHosts: collapsedHosts.includes(hostId) ? collapsedHosts.filter((id) => id !== hostId) : [...collapsedHosts, hostId] });
+
+  const goToHosts = (hosts ?? []).filter((host) => goTo.only === null ? !collapsedHosts.includes(host.id) : host.id === goTo.only);
+  const order = goToHosts.map((host) => host.id);
+  const active = goTo.mode === null ? null : activeGroup(order, groupRows, chosen);
+  const moveHighlight = (step: 1 | -1) => {
+    if (active === null) return;
+    const next = nextHighlight(order, groupRows, active, step);
+    groups.current.get(next.hostId)?.highlight(next.row);
+    setChosen(next.hostId);
+  };
+  const activeGo = () => (active === null ? undefined : groups.current.get(active));
+  const listed = hosts !== null && hosts.length > 0;
+  useScreenKeyboardShortcuts({
+    ...(listed ? { 'go-to': () => search.current?.focus(), 'new-topic': () => newOnHost('new-topic') } : {}),
+    ...(listed && goTo.mode === null ? { 'switch-tab': () => update({ homeTab: view === 'board' ? 'sessions' : 'board' }) } : {}),
+    ...(goTo.mode === null ? {} : {
+      'list-up': () => moveHighlight(-1),
+      'list-down': () => moveHighlight(1),
+      'list-pick': () => activeGo()?.keys['list-pick']?.(),
+      'new-session-here': () => activeGo()?.keys['new-session-here']?.(),
+      'list-close': closeGoTo,
+    }),
+  });
 
   const swiftUIColors = [
     // See settings.tsx: SwiftUI follows the phone, not the app.
@@ -114,6 +213,36 @@ export default function HomeScreen() {
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button icon="gearshape" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
       </Stack.Toolbar>
+      {listed ? (
+        <>
+          <Stack.SearchBar
+            ref={search}
+            placeholder={goTo.mode === 'paths' ? 'New Session at a folder' : 'Go to'}
+            autoCapitalize="none"
+            onFocus={() => openGoTo('all')}
+            onChangeText={(event) => {
+              const query = event.nativeEvent.text ?? '';
+              // iOS empties a search field after its Cancel. That is not a search: Go to is closed.
+              setGoTo((had) => (had.mode === null ? had : { ...had, query }));
+              setChosen(null);
+            }}
+            onSearchButtonPress={() => activeGo()?.submit()}
+            onCancelButtonPress={resetGoTo}
+          />
+          <Stack.Toolbar placement="bottom">
+            <Stack.Toolbar.SearchBarSlot />
+            <Stack.Toolbar.Spacer />
+            <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
+              <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={() => newOnHost('new-topic')}>
+                New Topic
+              </Stack.Toolbar.MenuAction>
+              <Stack.Toolbar.MenuAction icon="terminal" onPress={() => newOnHost('folder')}>
+                New Session at a folder
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
+          </Stack.Toolbar>
+        </>
+      ) : null}
 
       {hosts === null ? null : hosts.length === 0 && savedCount > 0 ? (
         <AllOffState appearance={appearance} palette={palette} onOpenSettings={() => router.push('/settings')} />
@@ -126,7 +255,7 @@ export default function HomeScreen() {
         />
       ) : (
         <HeaderBand>
-          <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => hostNotices[host.id] ?? []), saveNotice)}>
+          <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
             <TabPicker
               label="Home view"
               tabs={HOME_VIEWS}
@@ -134,7 +263,8 @@ export default function HomeScreen() {
               onSelect={(next) => update({ homeTab: next })}
               modifiers={[...swiftUIColors, noTopInset]}
             />
-            <View style={styles.fill}>
+            {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
+            <View style={styles.fill} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
               <Host style={styles.fill} matchContents={false}>
                 <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
                   <ScrollView>
@@ -156,6 +286,30 @@ export default function HomeScreen() {
                 </VStack>
               </Host>
             </View>
+            {goTo.mode === null ? null : (
+              // A new List at each open, so Go to starts at the top.
+              <View style={StyleSheet.absoluteFill} testID="go-to-list">
+                <Host style={styles.fill} matchContents={false}>
+                  <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                    <Form modifiers={[scrollContentBackground('hidden')]}>
+                      {goToHosts.map((host) => (
+                        <HomeGoToGroup
+                          key={host.id}
+                          host={host}
+                          field={goTo}
+                          endField={endField}
+                          active={host.id === active}
+                          palette={palette}
+                          onGoTo={onGoTo}
+                          onNotices={setGoToNotices}
+                          onEntered={entered}
+                        />
+                      ))}
+                    </Form>
+                  </VStack>
+                </Host>
+              </View>
+            )}
           </NoticeLayer>
         </HeaderBand>
       )}
@@ -164,6 +318,9 @@ export default function HomeScreen() {
 }
 
 const HOME_VIEWS = ['board', 'sessions'] as const;
+
+/** Where a Host's Go to group keeps its notices among Home's, beside the section's own. */
+const goToKey = (hostId: string) => `${hostId}:go-to`;
 
 /** Hosts are saved and every one is turned off: where to turn one on. */
 function AllOffState({

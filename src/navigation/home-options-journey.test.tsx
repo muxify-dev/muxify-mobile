@@ -15,7 +15,7 @@ it("offers the Host's Options in its header, with New Session opening the form",
   expect(app.pathname()).toBe('/session-form');
   await app.back();
 
-  await app.press('New Topic');
+  await app.pressIn('Options for Dev Host', 'New Topic');
   expect(app.pathname()).toBe('/new-topic');
   expect(host).toBeDefined();
 });

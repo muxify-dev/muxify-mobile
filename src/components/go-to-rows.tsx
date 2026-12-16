@@ -35,11 +35,15 @@ export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShow
   };
 }
 
-/** The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`. */
-export function GoToRows({ go, palette }: {
-  go: GoTo; palette: Appearance;
+/**
+ * The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`.
+ * With `highlightShown` false no row is highlighted: on Home, only the group that has the List Keys shows one.
+ */
+export function GoToRows({ go, palette, highlightShown = true }: {
+  go: GoTo; palette: Appearance; highlightShown?: boolean;
 }) {
-  const { rows, read, hostEntry, budget } = go;
+  const { read, hostEntry, budget } = go;
+  const rows = highlightShown ? go.rows : { ...go.rows, onShow: -1 };
   return (
     <>
       <HostGoToList sections={limitRows(rows.ranked, budget.budget)} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} highlighted={rows.onShow}

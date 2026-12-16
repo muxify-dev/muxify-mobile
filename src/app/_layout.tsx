@@ -151,6 +151,16 @@ function AppStack() {
           }}
         />
         <Stack.Screen
+          name="choose-host"
+          options={{
+            // A short sheet over Home: the first step of ＋ and ⌘N with more than one Host.
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.4],
+            sheetGrabberVisible: true,
+            title: 'New Topic on',
+          }}
+        />
+        <Stack.Screen
           name="new-topic"
           options={{
             // Full height: the second step is a list above the keyboard.

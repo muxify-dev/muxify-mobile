@@ -207,6 +207,8 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     /** Null while Go to is closed. */
     mode, hasGoTo, ranked, hostEntry, keys,
     open, close, reset, change, submit,
+    /** Highlights the row at this index, as the List Keys do: for a list of several Go tos, such as Home's, that moves the keys across them. */
+    highlight: setHighlighted,
     // What `GoToRows` draws.
     rows: { ranked: rankedSections, rankedCount: rankedRows.length, local: localRows, total: rows.length, onShow },
     read, waits, budget, listedAt, locked, pick, pickRow, wakeRow, openFolder,
