@@ -69,9 +69,7 @@ export default function HomeScreen() {
       ]);
       const place = placeToReconnect(saved, records);
       if (!place || !navigation.isFocused()) return;
-      // Pushed in the order Back walks them, so the Terminal Screen or the
-      // Web View has the Host Screen and then Home under it, as if tapped to.
-      router.push({ pathname: '/hosts/[id]', params: { id: place.hostId } });
+      // The Terminal Screen or the Web View goes over Home, as if tapped to from it.
       router.push(coldStartRoute(place, placeOfLastPlace(records, place)?.tab ?? null));
     })();
   }, [router, navigation]);

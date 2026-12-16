@@ -64,7 +64,7 @@ export default function ChatThreadScreen() {
     const open = linkOpen(url, 'chat');
     if (open.kind === 'phoneTab' && hostId !== undefined && window !== null) {
       say(`a tap on ${open.url} opens a Phone Tab of ${window}`);
-      openThreadPhoneTab(router, { hostId, window, url: open.url });
+      openThreadPhoneTab(router, { window, url: open.url });
     } else if (open.kind !== 'tap') {
       void Linking.openURL(open.url).catch(() => undefined);
     }

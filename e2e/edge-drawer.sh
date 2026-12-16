@@ -12,7 +12,7 @@
 #
 #   1  a hold and a slide up and to the left run the Go to action, which opens
 #      the Go to sheet over the Terminal Screen with no Host Screen first, and
-#      a pick in it goes to the Session, one Back from the Host Screen
+#      a pick in it goes to the Session, one Back from Home
 #   2  a hold and a slide to the left run the Options action, which opens the
 #      Options sheet
 #   3  a hold, a slide up to Destinations and on to a Pane row goes to that Pane.
@@ -110,7 +110,7 @@ attach_to_grip() {
   grip_ready
 }
 
-# Opens Session 0 from the Host Screen, which a Back went to, and reads the Grip again. The app
+# Opens Session 0 from Home, which a Back went to, and reads the Grip again. The app
 # does not launch again, so its Log has no keyboard of this open to wait for (e2e/lib/attach.sh).
 reattach() {
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
@@ -210,13 +210,16 @@ cancel_go_to() {
 }
 
 # A pick in the Go to sheet ends on the screen of its Session with no sheet left, and one Back from there goes to
-# the Host Screen: no second Terminal Screen or Web View is under it.
+# Home: no second Terminal Screen or Web View is under it.
 pick_in_go_to() {
   agent-device press 'role=button label="Session 0"' >/dev/null 2>&1 || fail "$1: no press on the Session row of Go to"
   agent-device wait absent 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet stayed after a pick"
   agent-device wait 'id="BackButton"' 10000 >/dev/null 2>&1 || fail "$1: no screen with a Back button after a pick"
   agent-device press 'id="BackButton"' >/dev/null 2>&1 || fail "$1: no press on Back after a pick"
-  agent-device wait 'label="Host Options"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to the Host Screen"
+  agent-device wait 'label="Options for Dev Host"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to Home"
+  # Home is in the tree under the Terminal Screen too: the pop is over once the Header's titles are gone.
+  agent-device wait absent 'id="header-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Terminal Screen on top"
+  agent-device wait absent 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Web View on top"
 }
 
 # One slow straight slide of the finger, from $1,$2 to $3,$4, at SPEED points a second.
@@ -355,7 +358,7 @@ slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to"
 expect_go_to_sheet "Go to from the Terminal Screen"
 pick_in_go_to "a pick from the Terminal Screen"
-echo "      the Go to sheet over the Terminal Screen, a pick went to it, and one Back went to the Host Screen"
+echo "      the Go to sheet over the Terminal Screen, a pick went to it, and one Back went to Home"
 reattach
 
 echo "2/7  a slide to Options runs it, and opens the Options sheet"
@@ -425,7 +428,7 @@ slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to on the Web View"
 expect_go_to_sheet "Go to from the Web View"
 pick_in_go_to "a pick from the Web View"
-echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to the Host Screen"
+echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to Home"
 # The Session's Place has this Tab, so the Session opens on the page again, as step 7 wants it.
 agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"

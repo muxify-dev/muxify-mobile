@@ -27,6 +27,6 @@ terminal_up() {
   return 1
 }
 wait_until 30 "the Terminal Screen after the link" terminal_up
-# Back to the Host Screen and then Home is proved by
+# Back to Home is proved by
 # src/navigation/direct-terminal-journey.test.tsx.
 echo 'Cold direct entry opens the Terminal Screen past the iOS alert.'
