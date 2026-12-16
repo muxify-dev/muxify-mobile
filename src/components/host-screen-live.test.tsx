@@ -97,6 +97,7 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({
     load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }),
+    listingFor: async () => null,
     recentSessionsFor: async () => [],
   }),
 }));

@@ -30,7 +30,7 @@ const mockConnections: HostConnections = createHostConnections({
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
-jest.mock('@/storage/device-store', () => ({ deviceHostStore: () => ({ load: async () => ({ hosts: [host] }) }) }));
+jest.mock('@/storage/device-store', () => ({ deviceHostStore: () => ({ load: async () => ({ hosts: [host] }), listingFor: async () => null }) }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => mockConnections }));
 
 let reading: ReturnType<typeof useHostReading>;

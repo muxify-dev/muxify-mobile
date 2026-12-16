@@ -1,6 +1,6 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { LogBox } from 'react-native';
 
 import { LivePagesProvider } from '@/browser/live-pages-context';
@@ -9,7 +9,11 @@ import { KeyCommandsProvider, useKeyboardShortcuts } from '@/keyboard/key-comman
 import { backSwipeOptions } from '@/navigation/back-swipe';
 import { CONTENT_POP } from '@/navigation/use-back-swipe';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
+import { systemClock } from '@/lib/clock';
+import { deviceHostStore } from '@/storage/device-store';
 import { AttachProvider } from '@/tmux/attach-context';
+import { appConnections } from '@/tmux/ssh-connection';
+import { keepListingsSaved } from '@/topics/saved-listings';
 
 export const unstable_settings = { initialRouteName: 'index' };
 
@@ -21,6 +25,7 @@ export const unstable_settings = { initialRouteName: 'index' };
 LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate` with no listeners registered.']);
 
 export default function RootLayout() {
+  useEffect(() => keepListingsSaved(appConnections(), deviceHostStore(), systemClock), []);
   return (
     <SettingsProvider>
       {/* Above the navigator on purpose: the attached Session outlives every

@@ -1,5 +1,6 @@
 import type { MatchKey } from '@/browser/match-key';
 import type { IdentityKind } from '@/domain/validate-host-draft';
+import { parseEnvironment, type EnvironmentSnapshot } from '@/topics/environment';
 
 /** A machine Muxify can reach. Carries no credential — see Identity. */
 export interface Host {
@@ -179,10 +180,24 @@ export interface Records {
   phoneTabs: PhoneTab[];
   /** Page titles the phone has seen, the oldest first: see PageTitle. */
   pageTitles: PageTitle[];
+  /** The latest Listing of each Host, at most one each: see SavedListing. */
+  listings: SavedListing[];
 }
 
 export function emptyRecords(): Records {
-  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [] };
+  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
+}
+
+/**
+ * The last snapshot a Host Server pushed, and when the phone received it, in
+ * clock milliseconds. A cold start shows it as the Host's Topics before the
+ * Host answers. On disk the snapshot is in the Host's JSON layout, which
+ * `parseEnvironment` reads: see `encodeEnvironment`.
+ */
+export interface SavedListing {
+  hostId: string;
+  snapshot: EnvironmentSnapshot;
+  at: number;
 }
 
 /**
@@ -249,6 +264,21 @@ export function parsePageTitles(raw: unknown): PageTitle[] {
   return raw.flatMap((entry) => (isObject(entry) && isName(entry.hostId) && isName(entry.key) && isName(entry.title)
     ? [{ hostId: entry.hostId, key: entry.key as MatchKey, title: entry.title }]
     : []));
+}
+
+/** The Listings a saved file names. A bad entry is dropped on its own: its Host shows no Topics until it answers. */
+export function parseListings(raw: unknown): SavedListing[] {
+  if (!Array.isArray(raw)) return [];
+  const byHost = new Map<string, SavedListing>();
+  for (const entry of raw) {
+    if (!isObject(entry) || !isName(entry.hostId) || typeof entry.at !== 'number' || !Number.isFinite(entry.at)) continue;
+    try {
+      byHost.set(entry.hostId, { hostId: entry.hostId, snapshot: parseEnvironment(entry.snapshot), at: entry.at });
+    } catch {
+      // A snapshot this build cannot read is the same as none.
+    }
+  }
+  return [...byHost.values()];
 }
 
 function parsePhoneTab(raw: unknown): PhoneTab | null {

@@ -2,6 +2,9 @@ import { matchKey } from '@/browser/match-key';
 
 import { createHostStore, credentialKey, type JsonFile, type Secrets } from './store';
 
+import { parseEnvironment } from '@/topics/environment';
+import { snapshotPush } from '@/test-support/fake-host-server';
+
 import type { PhoneTab, Place } from './records';
 
 function fakeStorage(initial: string | null = null) {
@@ -216,6 +219,7 @@ describe('load', () => {
       places: [],
       phoneTabs: [],
       pageTitles: [],
+      listings: [],
     });
   });
 
@@ -231,6 +235,7 @@ describe('load', () => {
       places: [],
       phoneTabs: [],
       pageTitles: [],
+      listings: [],
     });
   });
 
@@ -246,6 +251,7 @@ describe('load', () => {
       places: [],
       phoneTabs: [],
       pageTitles: [],
+      listings: [],
     });
   });
 });
@@ -779,5 +785,63 @@ describe('page titles', () => {
     const { file, secrets } = fakeStorage(JSON.stringify({ pageTitles: [good, { ...good, title: '' }, { ...good, hostId: 7 }, 'not a title'] }));
 
     expect((await createHostStore(file, secrets).load()).pageTitles).toEqual([good]);
+  });
+});
+
+describe('saved Listings', () => {
+  const listing = (hostId: string, label: string, at: number) => ({
+    hostId,
+    snapshot: parseEnvironment(snapshotPush({ topics: [{ id: 't', label, benched: false }], sessions: [{ id: '$1', name: 'work', topic: 't' }] })),
+    at,
+  });
+
+  it('comes back after a relaunch, one per Host, the newest replacing the older', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const one = (await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' })).id;
+    const two = (await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' })).id;
+    await store.saveListing(listing(one, 'Old', 1));
+    await store.saveListing(listing(two, 'Other', 2));
+    await store.saveListing(listing(one, 'New', 3));
+
+    const relaunched = createHostStore(file, secrets, ids());
+    expect(await relaunched.listingFor(one)).toEqual(listing(one, 'New', 3));
+    expect(await relaunched.listingFor(two)).toEqual(listing(two, 'Other', 2));
+    expect(await relaunched.listingFor('host3')).toBeNull();
+    expect((await relaunched.load()).listings).toHaveLength(2);
+  });
+
+  it('is not saved for a Host that is no longer saved', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const removed = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    await store.removeHost(removed.id);
+
+    await store.saveListing(listing(removed.id, 'Late push', 1));
+
+    expect(await store.listingFor(removed.id)).toBeNull();
+  });
+
+  it('goes with its Host', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const removed = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    const other = (await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' })).id;
+    await store.saveListing(listing(removed.id, 'Gone', 1));
+    await store.saveListing(listing(other, 'Stays', 2));
+
+    await store.removeHost(removed.id);
+
+    expect(await store.listingFor(removed.id)).toBeNull();
+    expect(await store.listingFor(other)).not.toBeNull();
+  });
+
+  it('drops a bad entry and keeps the rest', async () => {
+    const good = JSON.parse(JSON.stringify({ ...listing('host1', 'Good', 5), snapshot: snapshotPush() }));
+    const { file, secrets } = fakeStorage(JSON.stringify({
+      listings: [good, { ...good, hostId: 'host2', snapshot: { nonsense: true } }, { ...good, hostId: 'host3', at: 'now' }, 'not a listing'],
+    }));
+
+    expect((await createHostStore(file, secrets).load()).listings.map((entry) => entry.hostId)).toEqual(['host1']);
   });
 });

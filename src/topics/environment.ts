@@ -196,6 +196,50 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
   };
 }
 
+/**
+ * The snapshot in the layout of the Host's JSON, so that `parseEnvironment`
+ * reads it back to an equal snapshot. What the phone saves for the next cold
+ * start is this form: the parsed snapshot itself is not a layout the parser reads.
+ */
+export function encodeEnvironment(snapshot: EnvironmentSnapshot): unknown {
+  const card = (each: Card): unknown => {
+    switch (each.kind) {
+      case 'topic':
+        return { kind: 'topic', mark: each.mark, sessions: each.sessions, topic: each.topic };
+      case 'session':
+        return { kind: 'session', mark: each.mark, sessions: each.sessions };
+      case 'dormant_session':
+        return { kind: 'dormant_session', id: each.id, name: each.name };
+      case 'unknown':
+        return { kind: each.sourceKind, mark: each.mark, sessions: each.sessions };
+    }
+  };
+  return {
+    ...(snapshot.sidebar === null ? {} : { sidebar: snapshot.sidebar }),
+    sessions: snapshot.sessions.map((session) => ({
+      id: session.id,
+      name: session.name,
+      activity: session.activity,
+      mark: session.mark,
+      topic: session.topic,
+      ...(session.windows === null ? {} : {
+        windows: session.windows.map((window) => ({
+          id: window.id,
+          index: window.index,
+          name: window.name,
+          active: window.active,
+          mark: window.mark,
+          ...(window.browserTabs.kind === 'pushed' ? { browser_tabs: window.browserTabs.tabs } : {}),
+          ...(window.agents === null ? {} : { agents: window.agents }),
+        })),
+      }),
+    })),
+    pinned: snapshot.pinned.map(card),
+    unpinned: { kind: 'bench_line', above: snapshot.unpinned.above.map(card), below: snapshot.unpinned.below.map(card) },
+    no_topic: snapshot.no_topic,
+  };
+}
+
 const AGENT_PHASES: readonly AgentPhase[] = ['starting', 'running'];
 
 function parseAgents(value: unknown, at: string): PaneAgent[] {

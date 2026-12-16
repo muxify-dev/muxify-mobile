@@ -8,6 +8,7 @@ import type { ChatListEvent, WireRow } from '@/chat/chat-list-contract';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
+import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
@@ -224,6 +225,8 @@ export interface MountOptions {
   settings?: Partial<Settings>;
   /** The Last Place saved before the app starts: a Session of the Host with the display name. */
   lastPlace?: { host: string; session: string; topicId?: string };
+  /** The Listings saved before the app starts: what the Host with the display name pushed last run, as its JSON. */
+  listings?: { host: string; snapshot: object; at?: number }[];
 }
 
 /** The labels of a node: its words, its title, its accessibility label, or the one in its SwiftUI modifiers. */
@@ -363,6 +366,12 @@ export async function mountApp(options: MountOptions = {}) {
     const host = hosts.find((each) => each.displayName === name);
     if (!host) throw new Error(`The Last Place names "${name}", which is no Host of mountApp's hosts.`);
     await deviceHostStore().rememberLastPlace({ hostId: host.id, session, topicId: topicId ?? null });
+  }
+
+  for (const { host: name, snapshot, at: received } of options.listings ?? []) {
+    const host = hosts.find((each) => each.displayName === name);
+    if (!host) throw new Error(`The saved Listing names "${name}", which is no Host of mountApp's hosts.`);
+    await deviceHostStore().saveListing({ hostId: host.id, snapshot: parseEnvironment(snapshot), at: received ?? Date.now() });
   }
 
   const at = typeof options.at === 'function' ? options.at(hosts) : options.at;
