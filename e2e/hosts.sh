@@ -68,10 +68,28 @@ done
 [ "$(saved_order)" = "Second Host Down Host Dev Host" ] || fail "the records order is '$(saved_order)'"
 echo "ok: the drag wrote the order to the records"
 
+# A press on a SwiftUI Toggle by its label lands on its container and does not
+# flip it. This presses the centre of the smallest switch inside the frame of
+# the switch labelled "$1", which is the control itself.
+press_switch() {
+  local xy
+  xy=$(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+import json, sys
+nodes = json.load(sys.stdin)["data"]["nodes"]
+outer = next((n["rect"] for n in nodes if n.get("label") == sys.argv[1]), None)
+if outer:
+    inside = lambda r: r["x"] >= outer["x"] and r["y"] >= outer["y"] and r["x"] + r["width"] <= outer["x"] + outer["width"] and r["y"] + r["height"] <= outer["y"] + outer["height"]
+    r = min((n["rect"] for n in nodes if "witch" in n.get("type", "") and inside(n["rect"])), key=lambda r: r["width"] * r["height"], default=outer)
+    print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
+' "$1")
+  [ -n "$xy" ] || fail "no switch labelled $1"
+  # shellcheck disable=SC2086
+  agent-device press $xy >/dev/null 2>&1
+}
 disabled_flag() {
   python3 -c 'import json, sys; print(" ".join(str(h.get("disabled", False)) for h in json.load(open(sys.argv[1]))["hosts"] if h["displayName"] == "Dev Host"))' "$RECORDS"
 }
-agent-device press 'label="Dev Host on"' >/dev/null 2>&1
+press_switch "Dev Host on"
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "True" ] && break; agent-device wait 500 >/dev/null 2>&1; done
 [ "$(disabled_flag)" = "True" ] || fail "the switch did not turn Dev Host off in the records"
 agent-device back >/dev/null 2>&1
@@ -79,7 +97,7 @@ agent-device wait 'label="Collapse Second Host"' 8000 >/dev/null 2>&1 || fail "H
 agent-device wait absent 'label="Collapse Dev Host"' 8000 >/dev/null 2>&1 || fail "Home still shows a section for Dev Host that is off"
 echo "ok: a Host turned off has no section on Home"
 open_settings
-agent-device press 'label="Dev Host on"' >/dev/null 2>&1
+press_switch "Dev Host on"
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "False" ] && break; agent-device wait 500 >/dev/null 2>&1; done
 [ "$(disabled_flag)" = "False" ] || fail "the switch did not turn Dev Host on in the records"
 agent-device back >/dev/null 2>&1
@@ -87,7 +105,7 @@ agent-device wait 'label="Collapse Dev Host"' 15000 >/dev/null 2>&1 || fail "Hom
 echo "ok: a Host turned on again has its section back"
 open_settings
 
-agent-device longpress 'label="Second Host"' >/dev/null 2>&1
+agent-device longpress 'role=button label="Second Host"' >/dev/null 2>&1
 agent-device wait 'label="Copy log"' 5000 >/dev/null 2>&1 || fail "no Copy log on a long press"
 echo "ok: a long press offers Copy log"
 agent-device close >/dev/null 2>&1
