@@ -33,7 +33,7 @@ let mockFocused = true;
 let mockBusySession: string | null = null;
 let mockAttachedHost: string | null = null;
 let mockSettings: { homeTab?: string } = {};
-let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock };
+let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock; trying: null; lastTry: null };
 const mockPalette = AppPalettes.dark;
 
 // The push of the screen has ended, so its rows mount.
@@ -52,11 +52,23 @@ jest.mock('expo-router', () => {
     },
   };
 });
+// Native views: the swipe shows the tab on show, as the accessibility tree does.
+jest.mock('@/components/tab-swipe', () => ({
+  TabSwipe: ({ tab, header, renderTab }: {
+    tab: string;
+    header: (shown: string) => React.ReactNode;
+    renderTab: (each: string) => React.ReactNode;
+  }) => [header(tab), renderTab(tab)],
+}));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({
   useNativeState: (value: unknown) => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).useMockNativeState(value),
 }));
-jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
+  get: (_, name) => name === 'shapes'
+    ? new Proxy({}, { get: (__, shape) => () => ({ shape }) })
+    : (value: unknown) => ({ name, value }),
+}));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
@@ -116,6 +128,8 @@ async function mount(topics: HostTopics = { kind: 'listed', ...got(snapshot()) }
     sessionsOnly: topics.kind === 'unavailable',
     problem: null,
     retry: jest.fn(),
+    trying: null,
+    lastTry: null,
   };
   await act(async () => { renderer = create(<Home />); });
   const field = searchBar(renderer);

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:swipe
-# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts`
+# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts` `src/components/tab-swipe.tsx` `src/lib/tab-swipe.ts`
 #
 # The back swipe: only the left edge goes back. See ADR 0034.
 #
@@ -14,7 +14,9 @@
 #      goes back, and the program gets nothing
 #   4  on Home, which is the root, no drag right goes anywhere: from the
 #      left edge or the middle, on the list or on the view control. A tap
-#      on ＋ still works after them
+#      on ＋ still works after them. A sideways drag on the Board | Sessions
+#      control or on the bar at the bottom changes the view, and one on the
+#      list does not
 #   5  on the Web View, a drag right from the middle of a page does not go
 #      back, also on a page as narrow as the screen, which has no sideways
 #      scroll to take the drag. A page wider than the screen scrolls
@@ -159,6 +161,26 @@ agent-device wait 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "a tap on ＋
 agent-device press 200 450 >/dev/null 2>&1
 agent-device wait absent 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "the ＋ menu did not close"
 echo "     on Home no drag went anywhere, and ＋ took its tap"
+# Home's own tab swipe: the control and the bar change its view, the list does not.
+read -r _ BAR_Y < <(centre SearchField)
+[ -n "${BAR_Y:-}" ] || fail "no Go to field on Home"
+home_view_is() { agent-device snapshot -i 2>/dev/null | grep -q "\"$1\" \[selected\]"; }
+expect_home_view() { wait_until 8 "Home on $1" home_view_is "$1" || fail "$2: Home is not on $1"; }
+agent-device press 'label="Board"' >/dev/null 2>&1
+expect_home_view Board "a tap on Board"
+drag 280 "$CONTROL_Y" -200 0
+expect_home_view Sessions "a drag left on Home's view control (y $CONTROL_Y)"
+agent-device wait stable 500 8000 >/dev/null 2>&1
+on_home || fail "a drag on Home's view control left Home"
+drag 100 "$BAR_Y" 200 0
+expect_home_view Board "a drag right on Home's bar (y $BAR_Y)"
+drag 280 "$BAR_Y" -200 0
+expect_home_view Sessions "a drag left on Home's bar (y $BAR_Y)"
+agent-device wait stable 500 8000 >/dev/null 2>&1
+drag 300 400 -200 0
+stays on_home || fail "a drag left on Home's list left Home"
+home_view_is Sessions || fail "a drag left on Home's list changed its view"
+echo "     on Home the control and the bar change the view, the list keeps its touches"
 
 echo "5/5  on the Web View, a drag right from the middle stays on the page, and the edge goes back"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)

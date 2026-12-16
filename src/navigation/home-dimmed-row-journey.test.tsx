@@ -15,7 +15,9 @@ it('tries the Host again from a tap on a dimmed row, and opens the row when the 
   await app.press('Topic Cached');
   await app.idle(500);
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Could not reach Down Host');
+  // The header shows the try for 0.6 s at least, and then says when it failed.
+  await app.idle(500);
+  await app.waitFor('Could not reach Down Host · just now');
   expect(app.ssh.dialed.length).toBeGreaterThan(1);
 
   app.ssh.down.delete('Down Host');

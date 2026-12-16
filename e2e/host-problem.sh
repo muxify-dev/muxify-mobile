@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
+# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
@@ -11,6 +11,9 @@
 #      With the sshd back on the same port, Try again shows Session 0. One Try
 #      again and no Retry on the row, and "Trying again…" with the reason while
 #      it runs: Jest proves them, in src/components/home-host-live.test.tsx.
+#      The header's own steps while a Try again runs, and "just now" after a
+#      failed one, are proved in src/domain/host-header.test.ts and
+#      src/domain/paced-steps.test.ts.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
 #      shows the Cover Blocker. The Title Sheet then has its own Blocker with
 #      exactly one Try again, and no screen shows Retry.

@@ -88,6 +88,12 @@ export interface ScreenOptions {
    * False closes the Connection and fails with HOST_KEY_REJECTED.
    */
   onHostKey?: (verdict: KeyVerdict, fingerprint: string) => boolean;
+  /**
+   * Hears each step of the dial this call starts. A call that finds a live
+   * Connection reports nothing, and one that waits on a dial another call
+   * started reports nothing either: only the call that dials hears it.
+   */
+  progress?: (step: ConnectStep) => void;
 }
 
 export interface HostConnections {
@@ -588,7 +594,7 @@ export function createHostConnections(options: {
     let entry: Entry;
     let dialed: Dialed;
     try {
-      ({ entry, dialed } = await acquire(host));
+      ({ entry, dialed } = await acquire(host, options?.progress));
       checkHostKey(entry, dialed, options);
     } catch (error) {
       throw unusable(host, error);

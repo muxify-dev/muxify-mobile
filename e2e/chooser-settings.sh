@@ -26,7 +26,7 @@ PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
 ad wait 'label="Options for Dev Host"' 15000
 # That New Topic opens its sheet is src/topics/new-topic-journey.test.tsx.
-ad press 'label="Options for Dev Host"'
+ad press 'role="button" label="Options for Dev Host"'
 ad wait 'label="New Session"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
 python3 - "$MUXIFY_E2E_ROOT/menu.json" <<'PY'

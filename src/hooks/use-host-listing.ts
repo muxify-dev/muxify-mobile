@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { answered, asking, HOST_PROBLEM, refused, UNASKED, type Listing } from '@/domain/host-listing';
+import type { TryStep } from '@/domain/host-header';
+import { pacedSteps } from '@/domain/paced-steps';
 import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
 import { systemClock } from '@/lib/clock';
 import { HostProblem } from '@/ssh/failures';
@@ -42,7 +44,10 @@ const say = speakingAs(deviceLog(), 'host');
  *
  * `retry` holds the Connection again after it could not be held, and lists the
  * Sessions again. `retrying` is true from its tap until the hold ends, and a
- * second tap meanwhile does nothing.
+ * second tap meanwhile does nothing. `trying` is what the header shows of the
+ * try, at a pace a person reads (`pacedSteps`): each step of the dial, then
+ * the Topics being read, until the try ends. `lastTry` is when a try that
+ * failed ended, for "just now".
  */
 export function useHostListing(hostId: string, held = true) {
   const [failure, setFailure] = useState<string | null>(null);
@@ -52,6 +57,28 @@ export function useHostListing(hostId: string, held = true) {
   // From the tap on Try again until the hold it starts ends, so the row says at once that it tries again.
   const [retrying, setRetrying] = useState(false);
   const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName });
+
+  const [trying, setTrying] = useState<TryStep | null>(null);
+  const [lastTry, setLastTry] = useState<number | null>(null);
+  /** The hold succeeded and the try waits for the Listing. */
+  const [reading, setReading] = useState(false);
+  const [pacer] = useState(() => pacedSteps<TryStep, { failed: boolean }>(systemClock, (shown) => {
+    if (shown.kind === 'trying') {
+      setTrying(shown.step);
+      return;
+    }
+    setTrying(null);
+    setLastTry(shown.result.failed ? systemClock.now() : null);
+  }));
+  const endTry = (failed: boolean) => {
+    setReading(false);
+    pacer.end({ failed });
+  };
+  useEffect(() => () => pacer.stop(), [pacer]);
+  // The Listing that answers the held Connection ends the try. Idle after the end, so a later render ends nothing.
+  useEffect(() => {
+    if (reading && topics.kind !== 'loading') pacer.end({ failed: topics.kind === 'failed' || topics.kind === 'host-problem' });
+  });
 
   // Home's collapsed section is on screen and reads what it has, but holds no Connection.
   const focused = useIsFocused() && held;
@@ -68,20 +95,24 @@ export function useHostListing(hostId: string, held = true) {
       if (!host) {
         setFailure('This Host is no longer saved.');
         setRetrying(false);
+        endTry(true);
         return;
       }
       setHostName(host.displayName);
       try {
-        const held = await appConnections().hold(host).finally(() => { if (!left) setRetrying(false); });
+        const held = await appConnections().hold(host, { progress: (step) => pacer.step(step) }).finally(() => { if (!left) setRetrying(false); });
         if (left) held();
         else {
           release = held;
           setFailure(null);
+          setReading(true);
+          pacer.step('reading');
         }
       } catch (error) {
         const message = describeConnectionFailure(error);
         say(`${host.displayName} could not be reached: ${message}`);
         if (left) return;
+        endTry(true);
         if (!(error instanceof HostProblem)) {
           setFailure(message);
           return;
@@ -130,10 +161,12 @@ export function useHostListing(hostId: string, held = true) {
   }, [focused, hostId, fallback, attempt]);
 
   const retry = useCallback(() => {
-    if (retrying) return;
+    if (retrying || trying !== null) return;
     setRetrying(true);
+    setReading(false);
+    pacer.start('connecting');
     setAttempt((count) => count + 1);
-  }, [retrying]);
+  }, [retrying, trying]);
   return {
     listing,
     topics,
@@ -146,6 +179,8 @@ export function useHostListing(hostId: string, held = true) {
     problem,
     retry,
     retrying,
+    trying,
+    lastTry,
   };
 }
 

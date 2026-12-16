@@ -22,6 +22,13 @@ import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics
 import { CARD_SESSION_ACTIONS, MENU_ITEM, sessionActionGroups, type NamedSession, type SessionAction } from '@/topics/session-action';
 import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
+/**
+ * One frame for the icon of every row, so a one-line row has one height
+ * whatever its symbol measures: the Bench's tray.2 is 26 pt high and No
+ * Topic's tray 20.
+ */
+const ROW_ICON = [frame({ width: 24, height: 24 })];
+
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
 /**
@@ -156,9 +163,9 @@ export function HostScreenRowView({
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
-            {actions.isBusy?.(row.id) ? <ProgressView /> : <Image
+            {actions.isBusy?.(row.id) ? <ProgressView modifiers={ROW_ICON} /> : <Image
               systemName={row.pinned ? 'pin.fill' : 'rectangle.stack'}
-              size={20}
+              size={20} modifiers={ROW_ICON}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />}
             <VStack spacing={2} alignment="leading">
@@ -189,9 +196,9 @@ export function HostScreenRowView({
           onPress={() => actions.onOpenBoardSession?.(row)}
           modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
-            {actions.isBusy?.(cardKey(row.card)) ? <ProgressView /> : <Image
+            {actions.isBusy?.(cardKey(row.card)) ? <ProgressView modifiers={ROW_ICON} /> : <Image
               systemName={row.pinned ? 'pin.fill' : 'terminal'}
-              size={20}
+              size={20} modifiers={ROW_ICON}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />}
             <VStack spacing={2} alignment="leading">
@@ -215,7 +222,7 @@ export function HostScreenRowView({
           onPress={() => actions.onToggle('bench')}
           modifiers={[buttonStyle('plain'), accessibilityLabel('Bench')]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-            <Image systemName="tray.2" size={20} color={palette.rowIcon} />
+            <Image systemName="tray.2" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ size: 17 })]}>Bench</Text>
             <Spacer />
             <Image
@@ -238,7 +245,7 @@ export function HostScreenRowView({
           onPress={() => actions.onToggle('no-topic')}
           modifiers={[buttonStyle('plain'), accessibilityLabel('No Topic')]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-            <Image systemName="tray" size={20} color={palette.rowIcon} />
+            <Image systemName="tray" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ size: 17 })]}>No Topic</Text>
             <Spacer />
             <Text modifiers={[font({ size: 17 }), foregroundColor(palette.secondaryLabel)]}>
@@ -419,7 +426,7 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
     <HStack
       spacing={12}
       modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(move.kind === 'none' ? 0.4 : 1)]}>
-      <Image systemName={face.icon} size={20} color={picked ? palette.controlAccent : face.iconColor} />
+      <Image systemName={face.icon} size={20} modifiers={ROW_ICON} color={picked ? palette.controlAccent : face.iconColor} />
       <Text
         modifiers={[
           font({ size: 17, weight: picked ? 'semibold' : 'regular' }),
@@ -483,9 +490,9 @@ function SessionRowView({
       onPress={onPress}
       modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-        {busy ? <ProgressView /> : <Image
+        {busy ? <ProgressView modifiers={ROW_ICON} /> : <Image
           systemName="terminal"
-          size={20}
+          size={20} modifiers={ROW_ICON}
           color={palette.rowIcon}
         />}
         <VStack spacing={2} alignment="leading">
