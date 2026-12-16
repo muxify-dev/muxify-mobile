@@ -4,7 +4,7 @@ import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
  * A cold start with the last run's Listing on disk and a Host that has not
- * answered yet: the Host Screen draws that run's Topics at once, and the
+ * answered yet: Home draws that run's Topics at once, and the
  * Host's own push replaces them.
  */
 
@@ -14,11 +14,10 @@ const LIVE = { id: 'live', label: 'Live Topic', benched: false };
 it('shows the saved Topics before the Host answers, then the live ones, and saves them', async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }],
+    silent: true,
     listings: [{ host: 'Dev Host', snapshot: snapshotPush({ topics: [SAVED] }) }],
   });
-  app.hostServer.streams.snapshot = [];
 
-  await app.press('Host Dev Host');
   await app.waitFor('Topic Saved Topic');
   expect(app.shows('Topic Live Topic')).toBe(false);
 

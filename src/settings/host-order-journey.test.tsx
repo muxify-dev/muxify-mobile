@@ -2,7 +2,7 @@ import { mountApp } from '@/test-support/whole-app';
 
 /**
  * The Host order across Home and Settings, but for the drag itself, which
- * `e2e/hosts.sh` makes on the simulator: Home lists the saved Hosts in their
+ * `e2e/hosts.sh` makes on the simulator: Home has a section for each saved Host in their
  * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋
  * Add opens the Host form.
  */
@@ -11,10 +11,10 @@ const HOSTS = ['Dev Host', 'Second Host', 'Down Host'];
 
 it('shows the Hosts on Home in the order that Settings sets', async () => {
   const app = await mountApp({ hosts: HOSTS.map((displayName) => ({ displayName })) });
-  const onHome = HOSTS.map((name) => `Host ${name}`);
+  const onHome = HOSTS.map((name) => `Collapse ${name}`);
 
-  await app.waitFor('Host Down Host');
-  expect(app.order(onHome)).toEqual(['Host Dev Host', 'Host Second Host', 'Host Down Host']);
+  await app.waitFor('Collapse Down Host');
+  expect(app.order(onHome)).toEqual(['Collapse Dev Host', 'Collapse Second Host', 'Collapse Down Host']);
 
   await app.press('Settings');
   expect(app.pathname()).toBe('/settings');
@@ -25,8 +25,8 @@ it('shows the Hosts on Home in the order that Settings sets', async () => {
 
   await app.back();
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Host Dev Host');
-  expect(app.order(onHome)).toEqual(['Host Second Host', 'Host Down Host', 'Host Dev Host']);
+  await app.waitFor('Collapse Dev Host');
+  expect(app.order(onHome)).toEqual(['Collapse Second Host', 'Collapse Down Host', 'Collapse Dev Host']);
 
   await app.press('Settings');
   await app.press('Add Host');

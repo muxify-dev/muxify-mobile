@@ -187,9 +187,14 @@ function fakeSsh() {
     commands,
     /** The Hosts dialed, in order. */
     dialed: [] as Host[],
+    /** The Hosts whose Connection was closed, in order. */
+    disconnected: [] as Host[],
+    /** The display names of Hosts that cannot be reached: a dial to one times out, as a Host that is off does. */
+    down: new Set<string>(),
     exec: (_command: string): TmuxExecResult => ({ stdout: '', stderr: '', exitCode: 0 }),
     dial: (async (host) => {
       ssh.dialed.push(host);
+      if (ssh.down.has(host.displayName)) throw Object.assign(new Error('Timed out'), { code: 'TIMEOUT' });
       return {
         transport: {
           exec: async (command) => {
@@ -198,12 +203,12 @@ function fakeSsh() {
           },
           openControl: () => Promise.reject(new Error('The harness has no Control Connection.')),
         },
-        // Its presence starts the Host Server; `startServer` answers in its place.
-        openServerChannel: () => Promise.reject(new Error('The harness Host Server needs no channel.')),
+        // Its presence starts the Host Server; `startServer` answers in its place, by the Host it names.
+        openServerChannel: Object.assign(() => Promise.reject(new Error('The harness Host Server needs no channel.')), { host }),
         fingerprint: 'SHA256:harness',
         verdict: { kind: 'known' },
         isConnected: () => true,
-        disconnect: async () => {},
+        disconnect: async () => { ssh.disconnected.push(host); },
       };
     }) as Dial,
   };
@@ -222,9 +227,18 @@ export interface MountOptions {
   /** The Hosts saved on the phone before the app starts. */
   hosts?: HostSeed[];
   /** The settings saved before the app starts; the rest are the defaults. */
-  settings?: Partial<Settings>;
+  settings?: Partial<Settings> | ((hosts: Host[]) => Partial<Settings>);
   /** The Last Place saved before the app starts: a Session of the Host with the display name. */
   lastPlace?: { host: string; session: string; topicId?: string };
+  /** The display names of Hosts that cannot be reached from the start: `app.ssh.down` changes it later. */
+  unreachable?: string[];
+  /**
+   * The display names of Hosts that have a Host Server of their own, `app.hostServers[name]`; every other Host
+   * is served by `app.hostServer`. A test that shows two Hosts with different Boards names both.
+   */
+  servers?: string[];
+  /** The Host Server pushes nothing until the test does: a Host that has not answered yet. */
+  silent?: boolean;
   /** The Listings saved before the app starts: what the Host with the display name pushed last run, as its JSON. */
   listings?: { host: string; snapshot: object; at?: number }[];
 }
@@ -343,12 +357,21 @@ function tap(target: Target): void {
 export async function mountApp(options: MountOptions = {}) {
   if (mockConnections) throw new Error('One mountApp per test file: the app\'s module state lives as long as the file\'s modules.');
   const ssh = fakeSsh();
+  for (const name of options.unreachable ?? []) ssh.down.add(name);
   const hostServer = fakeHostServer();
-  hostServer.streams.snapshot = [snapshotPush()];
+  hostServer.streams.snapshot = options.silent ? [] : [snapshotPush()];
+  const hostServers: Record<string, ReturnType<typeof fakeHostServer>> = {};
+  for (const name of options.servers ?? []) {
+    hostServers[name] = fakeHostServer();
+    hostServers[name].streams.snapshot = options.silent ? [] : [snapshotPush()];
+  }
   mockConnections = createHostConnections({
     dial: ssh.dial,
     store: deviceHostStore(),
-    startServer: () => hostServer.server,
+    startServer: (server) => {
+      const host = (server.open as { host?: Host }).host;
+      return (host && hostServers[host.displayName] ? hostServers[host.displayName]! : hostServer).server;
+    },
     connectionId: () => 'test',
   });
   const hosts: Host[] = [];
@@ -360,7 +383,10 @@ export async function mountApp(options: MountOptions = {}) {
     }));
   }
 
-  if (options.settings) await deviceSettingsStore().save({ ...(await deviceSettingsStore().load()), ...options.settings });
+  if (options.settings) {
+    const settings = typeof options.settings === 'function' ? options.settings(hosts) : options.settings;
+    await deviceSettingsStore().save({ ...(await deviceSettingsStore().load()), ...settings });
+  }
   if (options.lastPlace) {
     const { host: name, session, topicId } = options.lastPlace;
     const host = hosts.find((each) => each.displayName === name);
@@ -399,6 +425,8 @@ export async function mountApp(options: MountOptions = {}) {
   const app = {
     ssh,
     hostServer,
+    /** The Host Servers of the Hosts named in `servers`, by display name. */
+    hostServers,
     /** The Hosts saved before the start, with their ids. */
     hosts,
     /** The route on show, as `/hosts/abc`. */
@@ -415,6 +443,13 @@ export async function mountApp(options: MountOptions = {}) {
     press: async (label: string) => {
       const target = await only(label);
       await act(async () => tap(target));
+      await settle();
+    },
+    /** Picks a value of the segmented control with the label, as a tap on its segment does. */
+    select: async (label: string, value: string) => {
+      const target = await only(label);
+      if (target.kind !== 'node' || typeof target.node.props.onSelectionChange !== 'function') throw new Error(`"${label}" is no picker.`);
+      await act(async () => target.node.props.onSelectionChange(value));
       await settle();
     },
     /** The SF Symbols drawn in the one thing with the label on the top screen, as a card's mark. */
@@ -444,6 +479,13 @@ export async function mountApp(options: MountOptions = {}) {
       await act(async () => list.props.onChatListEvent({ nativeEvent: event }));
       await settle();
     },
+    /** Opens the Host Screen of the Host with the display name, which Home no longer opens by a tap. */
+    openHostScreen: async (name: string) => {
+      const host = hosts.find((each) => each.displayName === name);
+      if (!host) throw new Error(`No Host "${name}" among mountApp's hosts.`);
+      await act(async () => router.push(`/hosts/${host.id}`));
+      await settle();
+    },
     /** Goes back one screen, as the header's back button or the edge swipe does. */
     back: async () => {
       await act(async () => router.back());
@@ -464,9 +506,11 @@ export async function mountApp(options: MountOptions = {}) {
      * The Host's state changes: the Host Server pushes the whole of it to each
      * open `snapshot` subscription, and a later one starts from it.
      */
-    pushSnapshot: async (snapshot: object) => {
-      hostServer.streams.snapshot = [snapshot];
-      const open = hostServer.subscriptions.filter((each) => !each.cancelled && each.kind === 'snapshot');
+    pushSnapshot: async (snapshot: object, host?: string) => {
+      const server = host === undefined ? hostServer : hostServers[host];
+      if (!server) throw new Error(`"${host}" has no Host Server of its own: name it in mountApp's \`servers\`.`);
+      server.streams.snapshot = [snapshot];
+      const open = server.subscriptions.filter((each) => !each.cancelled && each.kind === 'snapshot');
       await act(async () => { for (const each of open) each.push(snapshot); });
       await settle();
     },

@@ -117,8 +117,8 @@ echo "     Session $SESSION has 2 Windows"
 echo "3/3  ⋯ on a Topic's Session: the Topic's section first, under its title, then Settle… and Settings"
 # Session 0 is on the Sessions tab, and the Topic's card on the Board tab.
 bash "$(dirname "$0")/topics-tab.sh" || fail "the Host Screen does not open on the Board tab"
-host_screen_open "${device[@]}"
-agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "no card of $TOPIC on the Host Screen"
+HOME_VIEW=Board host_screen_open "${device[@]}"
+agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "no card of $TOPIC on Home"
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "$TOPIC did not attach"
 agent-device wait stable 500 8000 >/dev/null 2>&1

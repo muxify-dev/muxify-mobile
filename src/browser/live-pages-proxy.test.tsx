@@ -64,8 +64,7 @@ const TOPIC = { id: 'topic-a', label: 'e2e Proxy Topic', benched: false };
 it("makes an open page again, where it is, when its Host's proxy listens on a new port", async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const hostId = app.hosts[0]!.id;
-  app.hostServer.streams.snapshot = [snapshotPush({ topics: [TOPIC] })];
-  await app.press('Host Dev Host');
+  await app.pushSnapshot(snapshotPush({ topics: [TOPIC] }));
   await app.waitFor('Topic e2e Proxy Topic');
   await app.idle(1000);
 

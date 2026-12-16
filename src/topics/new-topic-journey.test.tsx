@@ -12,10 +12,9 @@ const TITLE = "e2e New Topic it's";
 it('makes a Topic from the ＋ menu, and its card opens Add a Session', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const [host] = app.hosts;
-  app.hostServer.streams.snapshot = [snapshotPush()];
   app.hostServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
 
-  await app.press('Host Dev Host');
+  await app.openHostScreen('Dev Host');
   expect(app.pathname()).toBe(`/hosts/${host!.id}`);
   await app.waitFor('Host Options');
 

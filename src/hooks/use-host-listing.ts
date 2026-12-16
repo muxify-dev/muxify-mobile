@@ -36,11 +36,14 @@ const say = speakingAs(deviceLog(), 'host');
  * which `problem` is. The screen holds the Connection again when any use
  * reaches the Host and clears it.
  *
+ * With `held` false the screen is as if unfocused: it holds no Connection and
+ * reads nothing, and the Listing saved from the last run is what it shows.
+ *
  * `retry` holds the Connection again after it could not be held, and lists the
  * Sessions again. `retrying` is true from its tap until the hold ends, and a
  * second tap meanwhile does nothing.
  */
-export function useHostListing(hostId: string) {
+export function useHostListing(hostId: string, held = true) {
   const [failure, setFailure] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [hostName, setHostName] = useState('this Host');
@@ -49,7 +52,8 @@ export function useHostListing(hostId: string) {
   const [retrying, setRetrying] = useState(false);
   const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName });
 
-  const focused = useIsFocused();
+  // Home's collapsed section is on screen and reads what it has, but holds no Connection.
+  const focused = useIsFocused() && held;
   const closed = live?.server.kind === 'closed';
   // `closed` and `attempt` are here to hold the Connection again.
   useEffect(() => {

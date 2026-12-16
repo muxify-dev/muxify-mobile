@@ -27,6 +27,6 @@ it('opens the Host Screen from Go to Host on a cold start\'s reconnect, and Back
 
   await app.back();
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Host Dev Host');
+  await app.waitFor('Collapse Dev Host');
   await app.waitFor('Settings');
 });

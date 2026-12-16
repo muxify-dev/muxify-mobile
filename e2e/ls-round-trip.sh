@@ -64,9 +64,9 @@ echo "2/6  opening the Host and Session 0, with nothing over the Pane"
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "could not open the app"
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-agent-device wait stable 500 8000 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1
+agent-device wait stable 500 8000 >/dev/null 2>&1
+agent-device press 'label="Sessions"' >/dev/null 2>&1  # Home opens on the Board, with no Session row
 agent-device wait 'label="Session 0"' 15000 >/dev/null 2>&1
 agent-device press 'label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \

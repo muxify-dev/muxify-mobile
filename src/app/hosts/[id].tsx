@@ -1,9 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 
-import { Button, Form, Host, Picker, Section, SwipeActions, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, SwipeActions, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   animation,
@@ -12,10 +12,7 @@ import {
   environment,
   ignoreSafeArea,
   listRowBackground,
-  padding,
-  pickerStyle,
   scrollContentBackground,
-  tag,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 
@@ -34,6 +31,7 @@ import {
   type TopicRow,
 } from '@/components/host-screen-row-view';
 import { HeaderBand } from '@/components/header-band';
+import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
 import { SectionHeader } from '@/components/section-header';
 import { hostProblemWords } from '@/domain/cover';
@@ -74,8 +72,6 @@ import type { BoardCard } from '@/topics/board-card';
 import { lastReceived, lastSnapshot } from '@/topics/host-topics';
 import type { CardAction } from '@/topics/topic-action';
 import type { Drop } from '@/topics/topic-drop';
-
-const TAB_NAMES: Record<HostScreenTab, string> = { board: 'Board', sessions: 'Sessions' };
 
 /**
  * A Host: its Board or its Sessions, as the Mac's Sidebar shows them, and
@@ -380,7 +376,7 @@ export default function HostScreen() {
             onSwitch={(next) => rememberHostScreenTab(id, next)}
             header={(shown) =>
               pickerShown ? (
-                <TabPicker tabs={tabs} shown={shown} onSelect={(next) => rememberHostScreenTab(id, next)} modifiers={[...swiftUIColors, noTopInset]} />
+                <TabPicker label="Host Screen view" tabs={tabs} shown={shown} onSelect={(next) => rememberHostScreenTab(id, next)} modifiers={[...swiftUIColors, noTopInset]} />
               ) : null
             }
             renderTab={(each) => (
@@ -408,27 +404,6 @@ export default function HostScreen() {
         </View>
       </NoticeLayer>
     </HeaderBand>
-  );
-}
-
-/** The segmented control of the tabs. A Banner floats over it (ADR 0071). */
-function TabPicker({ tabs, shown, onSelect, modifiers }: {
-  tabs: readonly HostScreenTab[];
-  shown: HostScreenTab;
-  onSelect: (tab: HostScreenTab) => void;
-  modifiers: ComponentProps<typeof VStack>['modifiers'];
-}) {
-  return (
-    <Host matchContents={{ vertical: true }}>
-      <VStack modifiers={modifiers}>
-        <Picker
-          selection={shown}
-          onSelectionChange={onSelect}
-          modifiers={[pickerStyle('segmented'), accessibilityLabel('Host Screen view'), padding({ horizontal: 16, vertical: 8 })]}>
-          {tabs.map((each) => <Text key={each} modifiers={[tag(each)]}>{TAB_NAMES[each]}</Text>)}
-        </Picker>
-      </VStack>
-    </Host>
   );
 }
 

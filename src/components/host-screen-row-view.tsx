@@ -358,7 +358,8 @@ function entryKey(item: CardMenuItem): string {
   }
 }
 
-function MenuButton({ label, icon, destructive = false, onPress }: { label: string; icon: SFSymbol; destructive?: boolean; onPress: () => void }) {
+/** One item of a menu: a labelled Button, as the card menus and the Host's ⋯ menu list them. */
+export function MenuButton({ label, icon, destructive = false, onPress }: { label: string; icon: SFSymbol; destructive?: boolean; onPress: () => void }) {
   return (
     <Button
       label={label}
