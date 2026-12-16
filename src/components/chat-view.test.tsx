@@ -58,6 +58,9 @@ jest.mock('expo', () => {
     },
   };
 });
+// The Composer's native module: each moment the Chat View asks it to say who holds the keys.
+const mockKeysSaid: string[] = [];
+jest.mock('@/composer/say-keys', () => ({ sayComposerKeys: (why: string) => mockKeysSaid.push(why) }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
 const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444' } as TerminalPalette;
@@ -149,6 +152,7 @@ beforeEach(() => {
   copied.length = 0;
   mockBatches.length = 0;
   mockToBottom.length = 0;
+  mockKeysSaid.length = 0;
 });
 afterEach(async () => {
   await act(async () => renderer?.unmount());
@@ -352,6 +356,22 @@ describe('the Chat View', () => {
       expect(said()).toContain('/x/one.ts');
       expect(said()).toContain('/x/three.ts');
     });
+  });
+
+  it('asks the Composer to say who holds the keys when a new row comes, and not for the first rows or the same rows again', async () => {
+    const two = conversation([entry(0), entry(1)]);
+    const again = (state: ConversationState) => act(async () => renderer.update(
+      <Chat
+        scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
+        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+      />,
+    ));
+    await mount(two);
+    expect(mockKeysSaid).toEqual([]);
+    await again(conversation([entry(0), entry(1)]));
+    expect(mockKeysSaid).toEqual([]);
+    await again(conversation([entry(0), entry(1), entry(2)]));
+    expect(mockKeysSaid).toEqual(['new rows']);
   });
 
   it('writes no Entry text to the Log', async () => {
