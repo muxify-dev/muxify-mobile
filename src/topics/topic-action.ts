@@ -1,7 +1,7 @@
 import type { SFSymbol } from 'expo-symbols';
 
 import type { BoardCard } from './board-card';
-import type { EnvironmentSnapshot, Mark, TopicId } from './environment';
+import type { EnvironmentSnapshot, Mark, SessionId, TopicId } from './environment';
 
 /**
  * The orders in the long-press menu of a Topic row. Each is one command that
@@ -177,14 +177,31 @@ export function readAction(card: Pick<MenuCard, 'kind' | 'mark'>): ReadAction | 
  * closed.
  */
 export function topicMenuCard(snapshot: Pick<EnvironmentSnapshot, 'pinned' | 'unpinned'>, id: TopicId): MenuCard | null {
+  const found = findCard(snapshot, (card) => card.kind === 'topic' && card.topic.id === id);
+  return found === null ? null : { kind: 'topic', ...found };
+}
+
+/**
+ * The card of a live Board Session as its menu sees it, from a snapshot. Null
+ * for a Session with no card, such as one in a Topic or in No Topic.
+ */
+export function sessionMenuCard(snapshot: Pick<EnvironmentSnapshot, 'pinned' | 'unpinned'>, id: SessionId): MenuCard | null {
+  const found = findCard(snapshot, (card) => card.kind === 'session' && card.sessions[0] === id);
+  return found === null ? null : { kind: 'live-session', ...found };
+}
+
+function findCard(
+  snapshot: Pick<EnvironmentSnapshot, 'pinned' | 'unpinned'>,
+  matches: (card: EnvironmentSnapshot['pinned'][number]) => boolean,
+): Pick<MenuCard, 'section' | 'mark'> | null {
   const sections: [CardSection, EnvironmentSnapshot['pinned']][] = [
     ['pinned', snapshot.pinned],
     ['unbenched', snapshot.unpinned.above],
     ['bench', snapshot.unpinned.below],
   ];
   for (const [section, cards] of sections) {
-    const card = cards.find((each) => each.kind === 'topic' && each.topic.id === id);
-    if (card?.kind === 'topic') return { kind: 'topic', section, mark: card.mark };
+    const card = cards.find(matches);
+    if (card !== undefined && card.kind !== 'dormant_session') return { section, mark: card.mark };
   }
   return null;
 }

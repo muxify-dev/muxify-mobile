@@ -1,6 +1,6 @@
-import type { Mark } from './environment';
-import { cardMenu, type CardMenuItem, type MenuHandlers, type MenuPlace } from './card-menu';
-import { CARD_SESSION_ACTIONS } from './session-action';
+import type { Mark, SessionId } from './environment';
+import { cardMenu, endsSomething, sessionOptionsMenu, type CardMenuItem, type MenuHandlers, type MenuPlace } from './card-menu';
+import { CARD_SESSION_ACTIONS, type SessionPlace } from './session-action';
 import type { BoardCard } from './board-card';
 import type { CardSection } from './topic-action';
 
@@ -90,6 +90,48 @@ describe('the Topic menu at the top of ⋯ Options', () => {
       ['unbench', 'pin'],
       ['Settle…'],
     ]);
+  });
+});
+
+describe('the Session menu at the top of ⋯ Options, for an Attach with no Topic', () => {
+  const options = (place: SessionPlace, mark: Mark | null = null) => {
+    const card = place === 'pinned' || place === 'unbenched' ? { kind: 'live-session' as const, section: place, mark } : null;
+    return sessionOptionsMenu({ id: '$1' as SessionId, place }, card).map((s) => s.map(read));
+  };
+
+  it('has the Board Session card\'s items that work without the Board in view, and Kill Session… last', () => {
+    expect(options('unbenched', 'done')).toEqual([
+      ['mark-read'],
+      ['rename-session', 'move-to-topic'],
+      ['bench', 'pin'],
+      ['kill-session'],
+    ]);
+  });
+
+  it('has Unpin and no Bench on a Pinned Board Session', () => {
+    expect(options('pinned')).toEqual([
+      ['mark-unread'],
+      ['rename-session', 'move-to-topic'],
+      ['unpin'],
+      ['kill-session'],
+    ]);
+  });
+
+  it('has the Session Actions with Unbench for a Session in No Topic with no card', () => {
+    expect(options('no-card')).toEqual([
+      ['rename-session', 'move-to-topic'],
+      ['unbench'],
+      ['kill-session'],
+    ]);
+  });
+
+  it('puts only Kill Session… after the Pane\'s items, as the Topic\'s menu puts Settle…', () => {
+    const sections = sessionOptionsMenu({ id: '$1' as SessionId, place: 'no-card' }, null);
+    expect(sections.map(endsSomething)).toEqual([false, false, true]);
+    expect(cardMenu({
+      card: { kind: 'topic', section: 'unbenched', mark: null }, place: 'options', dormant: false, movesBenchLine: false,
+      sessionActions: [], handlers: ALL,
+    }).map(endsSomething)).toEqual([false, false, false, true]);
   });
 });
 

@@ -632,7 +632,8 @@ Session above the Bench line; and last Kill Session…, which asks first. A
 Pinned Board Session has neither Bench nor Unbench: the user Unpins it
 first. A row of the Sessions tab, a No Topic row of the Board tab and a
 Session card in the Title Sheet offer them, once the Host
-Server's Listing has the Session. ⋯ does not (ADR 0070). A live Board
+Server's Listing has the Session. ⋯ offers them for an Attach with no
+Topic, and not for a Session of the Topic the Attach holds (ADR 0076). A live Board
 Session's card offers them with no Bench or Unbench, which its own place
 section has.
 _Avoid_: tmux actions, Session commands
@@ -1132,9 +1133,14 @@ tick moves every item of the menu in. Where New Window in… shows too, for a
 Topic on a `topic-windows` Host, the two are in a Window submenu. Settle… comes
 next. It asks first, as the Topic card's Settle… does, and once the Host has
 Settled the Topic, it ends the Attach and returns to the Host Screen. Settings
-is last, in its own section, as in Host Options and Page Options. An Attach
-with no Topic has Zoom Pane, New Window and Settings only. The Grip's Options
-sheet shows the same items (ADR 0070).
+is last, in its own section, as in Host Options and Page Options. For an Attach
+with no Topic, the Session's menu takes the Topic's place, under the Session's
+name, once the Host Server's Listing has the Session (ADR 0076). A Board
+Session has its card's items that need no Board: Mark, Rename Session… and Move
+to Topic…, Bench (none when Pinned) and Pin or Unpin. A Session in No Topic
+with no card has Rename Session…, Move to Topic… and Unbench. Then come Zoom
+Pane and New Window, and Kill Session… in the place of Settle…. It asks first.
+The Grip's Options sheet shows the same items (ADR 0070).
 _Avoid_: menu (on its own), actions, overflow
 
 **Accessory Bar**:

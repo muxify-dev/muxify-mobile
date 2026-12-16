@@ -34,10 +34,11 @@ import { useChooserLists, useSettings } from '@/settings/settings-context';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
+import { sessionOptionsMenu } from '@/topics/card-menu';
 import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
-import { topicMenuCard } from '@/topics/topic-action';
+import { sessionMenuCard, topicMenuCard } from '@/topics/topic-action';
 import { markTopicRead } from '@/topics/unread-on-visit';
 import { MENU_ITEM, sessionActions, sessionOnHost, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
 
@@ -167,14 +168,14 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     const session = onHost.get(name)?.id;
     if (session !== undefined) sessionMenu.act({ id: session, name }, action as SessionAction);
   };
-  /** The Session the Attach is on, with the Actions its menu offers, once the live Listing knows it. */
+  /** The Session the Attach is on, with its menu in ⋯ Options, once the live Listing knows it. */
   const attachedName = state?.sessionName;
   const attachedSession = useMemo(() => {
     const session = attachedName === undefined ? undefined : onHost.get(attachedName);
-    return attachedName === undefined || session === undefined
+    return attachedName === undefined || session === undefined || served === null
       ? null
-      : { session: { id: session.id, name: attachedName }, actions: sessionActions(session) };
-  }, [onHost, attachedName]);
+      : { session: { id: session.id, name: attachedName }, menu: sessionOptionsMenu(session, sessionMenuCard(served, session.id)) };
+  }, [onHost, attachedName, served]);
   const actOnWindow = (row: TitleWindowRow, action: WindowAction) => {
     if (!hostId) return;
     if (action === 'rename-window') openSheet({ pathname: '/rename', params: { hostId, kind: 'window', id: row.id, name: row.name } });
