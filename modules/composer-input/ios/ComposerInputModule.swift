@@ -39,6 +39,24 @@ enum ComposerLog {
     })
   }
 
+  /// Says who holds the keys at a moment that JS names, and again 1 s later, after the native views have drawn it.
+  static func sayKeys(after why: String) {
+    say("\(why), keys at \(holder())")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { say("1 s after \(why), keys at \(holder())") }
+  }
+
+  /// The keyboard session that iOS gave the field, as a number: a new number says iOS connected the keyboard again.
+  private static let sessions = NSMapTable<AnyObject, NSNumber>.weakToStrongObjects()
+  private static var nextSession = 0
+
+  static func session(_ delegate: UITextInputDelegate?) -> String {
+    guard let delegate else { return " with no keyboard session" }
+    if let known = sessions.object(forKey: delegate as AnyObject) { return ", keyboard session \(known.intValue)" }
+    nextSession += 1
+    sessions.setObject(NSNumber(value: nextSession), forKey: delegate as AnyObject)
+    return ", keyboard session \(nextSession)"
+  }
+
   static func holder() -> String {
     found = nil
     UIApplication.shared.sendAction(#selector(UIResponder.muxifyComposerFindFirst(_:)), to: nil, from: nil, for: nil)
@@ -47,7 +65,7 @@ enum ComposerLog {
     guard let responder = found else { return "nothing; \(composers)" }
     if let input = responder as? PasteTextView, let field = input.superview as? ComposerInputView {
       return "Composer #\(field.logId)\(field.window == nil ? " off its window" : "")\(field.isOnScreen ? "" : " hidden")"
-        + "\(input.isEditable ? "" : " locked")\(input.inputDelegate == nil ? " with no keyboard session" : ""); \(composers)"
+        + "\(input.isEditable ? "" : " locked")\(session(input.inputDelegate)); \(composers)"
     }
     return "\(type(of: responder)); \(composers)"
   }
@@ -95,6 +113,10 @@ public class ComposerInputModule: Module {
       _ = PastedImages.providers.removeValue(forKey: id)
     }.runOnQueue(.main)
 
+    AsyncFunction("sayKeys") { (why: String) in
+      ComposerLog.sayKeys(after: why)
+    }.runOnQueue(.main)
+
     View(ComposerInputView.self) {
       Events("onTextChange", "onImagePaste", "onContentHeight", "onSubmit", "onKeyboardUser")
       Prop("value") { (view: ComposerInputView, value: ComposerText) in
@@ -104,7 +126,7 @@ public class ComposerInputModule: Module {
           ComposerLog.say("#\(view.logId) app set \(view.input.text.count) → \(value.text.count) characters (\(counts))")
           view.input.text = value.text
           view.typedSinceSaid = 0
-          view.keyboardSaid = false
+          view.keyboardSaid = []
           view.textDidChange()
         } else if view.input.markedTextRange != nil {
           ComposerLog.say("#\(view.logId) kept \(view.input.text.count) characters while composing, app has \(value.text.count) (\(counts))")
@@ -159,14 +181,38 @@ internal final class PasteTextView: UITextView {
 
   @objc private func sendDraft() { submit?() }
 
-  /// Every letter from the keyboard comes through here before the field changes. A line here with no "typed"
-  /// line after it says the field refused the letter; no line here says that the keyboard sent nothing.
+  /// The keyboard edits the field only through these calls, before the field changes. A line from them with no
+  /// "typed" line after it says the field refused the edit; no line from them says the keyboard sent nothing.
   override func insertText(_ text: String) {
-    if let field = superview as? ComposerInputView, !field.keyboardSaid {
-      field.keyboardSaid = true
-      ComposerLog.say("#\(field.logId) the keyboard sends a letter\(isEditable ? "" : ", locked")")
-    }
+    keyboardSends("a letter")
     super.insertText(text)
+  }
+
+  override func deleteBackward() {
+    keyboardSends("a delete")
+    super.deleteBackward()
+  }
+
+  override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+    keyboardSends("marked text")
+    super.setMarkedText(markedText, selectedRange: selectedRange)
+  }
+
+  override func unmarkText() {
+    keyboardSends("the end of marked text")
+    super.unmarkText()
+  }
+
+  override func replace(_ range: UITextRange, withText text: String) {
+    keyboardSends("a replace")
+    super.replace(range, withText: text)
+  }
+
+  /// One line for each kind of call after each move of the keys, not one per key. Never the text.
+  private func keyboardSends(_ kind: String) {
+    guard let field = superview as? ComposerInputView, !field.keyboardSaid.contains(kind) else { return }
+    field.keyboardSaid.insert(kind)
+    ComposerLog.say("#\(field.logId) the keyboard sends \(kind)\(isEditable ? "" : ", locked")")
   }
 
   @discardableResult
@@ -297,8 +343,8 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
   let logId = ComposerLog.newId()
   /// Typed changes since the last line about them: one line per run of typing, not one per key.
   var typedSinceSaid = 0
-  /// The keyboard sent a letter since the last line about the keys.
-  var keyboardSaid = false
+  /// The kinds of keyboard call said since the last line about the keys.
+  var keyboardSaid: Set<String> = []
 
   var isOnScreen: Bool {
     var view: UIView? = self
@@ -312,7 +358,7 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
   func sayKeys(_ what: String) {
     ComposerLog.say("#\(logId) \(what)\(driving > 0 ? " for the app" : "")\(window == nil ? ", off its window" : "")")
     typedSinceSaid = 0
-    keyboardSaid = false
+    keyboardSaid = []
   }
 
   /// Runs a change of the keys that the app asked for, so the field does not report it as the user's.

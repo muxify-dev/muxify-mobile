@@ -12,6 +12,7 @@ import { emptyConversation, type ConversationState } from '@/chat/conversation-s
 import type { PendingMessage } from '@/chat/pending';
 import { chatAdapterNotice } from '@/chat/adapter-notice';
 import { useOlderEntries, type EntryRead, type OlderEntries } from '@/chat/older-entries';
+import { sayComposerKeys } from '@/composer/say-keys';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { hostReadNotice, noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
@@ -192,6 +193,15 @@ export function ChatView({
   useEffect(() => {
     watch.rows(newestFirst.map((row) => row.key));
   }, [watch, newestFirst]);
+  // A new row is the suspect of the Composer that takes no letters: the App Log says who holds the keys after one.
+  const rowKeys = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const before = rowKeys.current;
+    const next = new Set(newestFirst.map((row) => row.key));
+    rowKeys.current = next;
+    if (before === null || (before.size === next.size && [...next].every((key) => before.has(key)))) return;
+    sayComposerKeys('new rows');
+  }, [newestFirst]);
   const toBottom = useCallback((who: string) => {
     watch.programmatic(who);
     native.current?.scrollToBottom();
