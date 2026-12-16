@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:swipe
-# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/components/tab-swipe.tsx` `src/lib/tab-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts` `modules/tab-swipe/*`
+# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts`
 #
 # The back swipe: only the left edge goes back. See ADR 0034.
 #
@@ -12,12 +12,9 @@
 #      does not go back
 #   3  in a Pane whose program listens for the mouse, a drag from the edge
 #      goes back, and the program gets nothing
-#   4  on the Host Screen (the Grip's Host Screen opens it from a Terminal
-#      Screen; Home has no tab swipe and no bar), a sideways drag on the tab control or on the bar
-#      at the bottom changes the tab, one on a row does not, a tap on ＋
-#      still works, a drag right from the middle of the list does not go
-#      back, and a drag from the edge on the list and on the tab control
-#      goes back to Home. On Home, a drag from the left edge stays on Home
+#   4  on Home, which is the root, no drag right goes anywhere: from the
+#      left edge or the middle, on the list or on the view control. A tap
+#      on ＋ still works after them
 #   5  on the Web View, a drag right from the middle of a page does not go
 #      back, also on a page as narrow as the screen, which has no sideways
 #      scroll to take the drag. A page wider than the screen scrolls
@@ -53,44 +50,18 @@ DEVICE_ARGS=()
 
 on_host() { sh -c "$*" 2>/dev/null; }
 
-DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-screen
-SETTINGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json"
-# The tab the Host Screen remembers for the dev Host, which is the one on show.
-tab_now() {
-  python3 -c "import json, sys; print(*json.load(open(sys.argv[1])).get('hostScreenTabs', {}).values())" "$SETTINGS"
-}
-tab_is() { [ "$(tab_now)" = "$1" ]; }
-expect_tab() {
-  wait_until 8 "the Host Screen on $1" tab_is "$1" || fail "$2: the Host Screen is on '$(tab_now)', not '$1'"
-}
-# For a drag that must change no tab: nothing shows that the drag is over.
-keeps_tab() {
-  # absence: no change of tab comes from the drag
-  sleep 1.5
-  tab_is "$1" || fail "$2: the Host Screen is on '$(tab_now)', not '$1'"
-}
 on_home() { home_on_top; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-# Step 4 left the Host Screen on Board, and it keeps the tab, so the Sessions
-# tab is pressed first.
+# host_screen_open relaunches the app on Home's Sessions view.
 attach_from_sessions_tab() {
   host_screen_open "${DEVICE_ARGS[@]}"
-  agent-device press 'label="Sessions"' >/dev/null 2>&1
   session_open "$SESSION" "${DEVICE_ARGS[@]}"
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 \
     || fail "never reached Connected"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
-}
-
-# From Home to the Host Screen, through Session 0's Terminal Screen and the
-# Grip's Host Screen: Home has no tab swipe and no bar, so step 4 needs the Host Screen.
-host_screen_via_terminal() {
-  host_screen_open "${DEVICE_ARGS[@]}"
-  session_open "$SESSION" "${DEVICE_ARGS[@]}"
-  host_from_terminal "${DEVICE_ARGS[@]}"
 }
 
 # A drag while the screen still moves, after a push, a pop or a change of
@@ -101,7 +72,6 @@ drag() {
 }
 
 on_terminal() { agent-device is exists 'label="Open Terminal chooser"' >/dev/null 2>&1; }
-on_host_screen() { agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && ! on_terminal; }
 # For a drag that must not go back: nothing shows that the drag is over.
 stays() {
   # absence: no pop comes from the drag
@@ -162,7 +132,7 @@ window_is "0 1" || fail "a drag from the edge on the mouse layer: the Window is 
   || fail "the program got mouse events from the back swipe"
 echo "     Home is on top, and the program got nothing"
 
-echo "4/5  on the Host Screen, the tab control and the bar change the tab, and only the edge goes back"
+echo "4/5  on Home, no drag right goes anywhere"
 # The centre of the first node of type $1, as "x y". The type, not the label:
 # the XCTest snapshot gives a container the label of its first child, so the
 # label "Go to" is on three containers before the field.
@@ -174,47 +144,21 @@ for n in json.load(sys.stdin)['data']['nodes']:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
 " "$1"
 }
-host_screen_via_terminal
-expect_tab sessions "after the Host Screen opened"
+host_screen_open "${DEVICE_ARGS[@]}"
+wait_until 8 "Home on top" on_home || fail "the relaunch did not open on Home"
 read -r _ CONTROL_Y < <(centre SegmentedControl)
-read -r _ BAR_Y < <(centre SearchField)
-[ -n "${CONTROL_Y:-}" ] && [ -n "${BAR_Y:-}" ] || fail "no tab control or Go to field on the Host Screen"
-drag 100 "$CONTROL_Y" 200 0
-expect_tab board "a drag right on the tab control (y $CONTROL_Y) on Sessions"
-# A pop that the drag began would be over once the screen stands still.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-on_host_screen || fail "a drag right on the tab control left the Host Screen"
-drag 280 "$BAR_Y" -200 0
-expect_tab sessions "a drag left on the Go to field (y $BAR_Y) on Board"
-agent-device press 'label="Board"' >/dev/null 2>&1
-expect_tab board "a tap on Board"
-board_row() { [ -n "$(centre Cell)" ]; }
-wait_until 8 "a row on Board" board_row || fail "no row on Board"
-# The row is read by where it is, so the tab must stand still first.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-read -r _ ROW_Y < <(centre Cell)
-[ -n "${ROW_Y:-}" ] || fail "no row on Board"
-drag 300 "$ROW_Y" -200 0
-keeps_tab board "a drag left on a row on Board"
+[ -n "${CONTROL_Y:-}" ] || fail "no view control on Home"
+drag 2 "$CONTROL_Y" 220 0
+stays on_home || fail "a drag right from the left edge on the view control left Home"
+drag 150 500 220 0
+stays on_home || fail "a drag right from the middle of the list left Home"
+drag 2 500 220 0
+stays on_home || fail "a drag right from the left edge on the list left Home"
 agent-device press 'role=button label="New"' >/dev/null 2>&1
 agent-device wait 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "a tap on ＋ did not open its menu"
 agent-device press 200 450 >/dev/null 2>&1
 agent-device wait absent 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "the ＋ menu did not close"
-expect_tab board "after ＋"
-drag 150 500 220 0
-stays on_host_screen || fail "a drag right from the middle of the list left the Host Screen"
-tab_is board || fail "a drag right from the middle of the list: the Host Screen is on '$(tab_now)', not 'board'"
-drag 2 500 220 0
-wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the list did not go back to Home"
-host_screen_via_terminal
-drag 2 "$CONTROL_Y" 220 0
-wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the tab control did not go back to Home"
-# Home is the root: a drag from its edge, and one on its view control, change nothing.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-drag 2 "$CONTROL_Y" 220 0
-stays on_home || fail "a drag from the left edge on Home left Home"
-echo "     on Home the edge goes nowhere"
-echo "     the control and the bar changed the tab, the row, the list and the tap kept theirs, the edge went back"
+echo "     on Home no drag went anywhere, and ＋ took its tap"
 
 echo "5/5  on the Web View, a drag right from the middle stays on the page, and the edge goes back"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
@@ -246,8 +190,6 @@ on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 open_page() {
   stored-tabs "$WINDOW_ID" "$2" "$NARROW" "$WIDE" || fail "could not store the Tabs of $WINDOW_ID"
   host_screen_open "${DEVICE_ARGS[@]}"
-  # Step 4 left the Host Screen on Board, and it keeps the tab.
-  agent-device press 'label="Sessions"' >/dev/null 2>&1
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
   agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 || fail "never reached Connected"

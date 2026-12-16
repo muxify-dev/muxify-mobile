@@ -51,9 +51,9 @@ _Avoid_: desktop CLI, desktop Muxify (when you mean the `muxify` command), remot
 
 **Host Server**:
 The Host CLI serving the phone over one channel of a Host's Connection, for as
-long as the Connection lives. Through it the Host Screen and the Topic Screen
-show the Host's changes as they happen. When it cannot run, the Host Screen
-shows only Sessions and says why Topics are unavailable. When the cause can
+long as the Connection lives. Through it Home and the Topic Screen
+show the Host's changes as they happen. When it cannot run, the Host's section
+on Home shows only Sessions and says why Topics are unavailable. When the cause can
 pass, as with no answer in time or repeated stops, the next return from the
 background, or a use of the Connection a minute later, starts it again. See
 ADR 0025 and ADR 0033.
@@ -156,8 +156,8 @@ _Avoid_: history (which is the shell's), buffer
 **Attach**:
 Opening a Control Connection onto a Session, and the thing that holds it
 afterwards. Attach itself only ever attaches, never creates — but Muxify can
-make a Session first, at a folder, from Go to and from the Host Screen's **＋**
-menu. Rename and kill are still refused. See ADR 0005 and ADR 0024.
+make a Session first, at a folder, from Go to and from the **＋** menu of
+Home. Rename and kill are still refused. See ADR 0005 and ADR 0024.
 
 It is what the *app* holds, not what a screen does: one Attach owns the
 Connection, the Control Connection, the Client and its size, the Topology, the
@@ -166,8 +166,8 @@ every screen that draws it. A Session switch sets its Session and Topic together
 A plain pick of the current Session changes nothing. A different Session keeps
 the Topic when the last Topic read includes it. An unrelated Session clears the
 Topic. An explicit Topic pick sets that Topic. Last Place stores the result.
-The Terminal Screen subscribes to whichever one is current; the Host Screen
-shows its phase and offers to end it. See ADR 0007.
+The Terminal Screen subscribes to whichever one is current. On Home, the row
+of its Session offers to end it. See ADR 0007.
 
 **Recent Session**:
 Muxify's memory of a Session this phone has opened, and when it last did. Not
@@ -190,58 +190,14 @@ first; else it opens the Terminal Screen.
 A Disconnect means "do not take me back", so the next cold start opens Home.
 _Avoid_: last session, resume point, saved state
 
-**Host Screen**:
-The screen of one Host. It has the two views of the Mac's Sidebar as tabs. The
-Board tab shows Pinned, the cards above the Bench line, the Bench row and
-the No Topic row. The Sessions tab shows every running Session in the order tmux lists
-them, with its Topic under the name, and no Bench. The Host's Config decides
-which tabs show, with `sidebar.topics` and `sidebar.sessions`, so the Mac and
-the phone show the same views. A Host CLI that does not say shows both. A Host
-with no Host CLI, or an old one, shows only Sessions, with a line above them
-that says why. One tab has no tab control. The phone remembers the last tab of
-each Host. A tap on the tab control changes the tab. So does a sideways swipe
-that starts on the tab control or on the bar at the bottom. The two lists
-follow the finger as one strip, with the numbers of the Pane Swipe, and the
-tab control changes at the commit point, with the tick. A swipe toward no tab
-springs back. A card has no swipe action: its long-press menu has Mark as Read
-and Mark as Unread. A swipe action takes a finger only: with a pointer, the
-row's menu has the same action. Only a drag from the left edge goes back.
-
-The Host Screen does not show where the Attach is: no row shows its phase, and
-the closed Bench row hides every card below the line (ADR 0074). The row of the
-Session that the Attach is on looks like any other, and a swipe on it or its
-menu offers Disconnect. It is found by tmux's id of the Session, so a rename on
-the Mac keeps it.
-
-What happens now to the Host or to the list on show is a Screen Notice at the
-top, and it goes when that ends: the Host Problem, "Updating…" and "Not
-updated" of the Listing, the install or update of the Host CLI or its failure,
-and a failed read of the Topics over their last cards. Each tab starts with
-the status section, which has no title, for a line that does not go away. No
-other section shows a status row: Pinned shows only the Pinned cards, and the
-status section comes before it. A row that stands in
-for a list that has nothing to show yet, as "Checking Topics…", stays where
-the list will be. The line that says why a Host shows only Sessions stays
-above the Sessions, because it does not go away.
-
-A bar at the bottom has the Go to field and the **＋** menu, with New Topic and
-New Session at a folder. The bar does not show while the user moves a Topic
-card. Home and the Terminal Screen have no bar. The
-Options menu ends with Settings, apart from the other items. On a Host CLI that
-is too old for Go to, the bar does not show, and the Options menu has New
-Session, which asks for a name and no folder, and New Topic, with the sheets
-from before. Edit Host and the Title Sheet's lists are in Settings. See ADR
-0024.
-_Avoid_: Sessions screen, Host page, Configure panels (the old choice of lists), panels
-
 **Go to**:
-The field in the bar of Home and of the Host Screen, and the one list it shows
-in place of the sections or the tab while it has the keys. On Home the list has
+The field in the bar of Home, and the one list it shows in place of the
+sections while it has the keys. On Home the list has
 one group for each open Host, in the Settings order, and each Host ranks its
 own group. A collapsed Host has no group. The List Keys go from the end of one
 group into the next. See ADR 0077. The field is there from the screen's first
 frame, before the Host is ready, so the page does not move when the Topics
-come. It stays while another screen covers the Host Screen, so a Back or a
+come. It stays while another screen covers Home, so a Back or a
 back swipe to it shows the field from its first frame too. A Go to opened before then says it reads, and reads when the Host is
 ready. A Host Server with `go-to` ranks the Topics
 and Sessions Sources of the Mac's Go to… palette. The phone sends the query,
@@ -265,18 +221,18 @@ Session, its Topic and its Session Path. An older Host records folder visits.
 The phone keeps the last list of each Host for an empty field and shows it at
 once. A new answer from the Host does not move rows that are on show: it shows
 when the user types or closes Go to. A pick that makes a Session is a Host
-Write. It waits for the Connection while the Host Screen has the focus, and
+Write. It waits for the Connection while Home has the focus, and
 sends nothing after the user leaves.
 
 The Terminal Screen and the Web View have no Go to field. ⌘P or the Go to
 Grip action opens Go to as a sheet over that screen, with its own field that
-has the keys at once and the same rows, List Keys and picks as the Host
-Screen's. The Host Screen is not on the way. Cancel, or Escape on a physical
+has the keys at once and the same rows, List Keys and picks as Go to on
+Home, for the one Host of the Attach (ADR 0077). Home is not on the way. Cancel, or Escape on a physical
 keyboard, closes the sheet and shows the screen under it as it was: the
 Terminal Screen, or the Web View with the same Live Page. A pick closes the
 sheet and ends on the Terminal Screen of that Session, or on the page of its
 Place's Tab, in the place of the screen the sheet was over, so one Back goes to
-the Host Screen. See ADR 0059.
+Home. See ADR 0059.
 _Avoid_: search, command palette, quick open, switcher
 
 **New Session at a folder**:
@@ -286,20 +242,67 @@ Topic there, with the next free name.
 _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 
 **Home**:
-The first screen: one section for each Host that is on, in the order set in
-Settings, each with its header and that Host's Board, or its Sessions in the
-Sessions view. A tap on a header collapses the section. Its bar has Go to and
-**＋**, which asks for the Host first when more than one is on (ADR 0077).
-The fixed navigation order is Home, then the Terminal Screen. The Host Screen
-is not under the Terminal Screen: it opens only from Disconnect, Go to Host and
-the Grip action Host Screen, until the Host Screen goes.
+The first screen, and the only screen that shows a Host: one section for each
+Host that is on, in the order set in Settings. Each section has a header and
+that Host's Board, or its Sessions in the Sessions view. The header has the
+Host name, one line of state, and a ⋯ with the Host Options: New Session, New
+Topic and Mark All as Read. A tap on a header collapses the section. See ADR
+0078.
+
+One view control, Board | Sessions, sets the view of every section, and the
+phone remembers it (`homeTab`). The Board view shows Pinned, the cards above
+the Bench line, the Bench row and the No Topic row. The Sessions view shows
+every running Session in the order tmux lists them, with its Topic under the
+name, and no Bench. The Host's Config decides which views a Host shows, with
+`sidebar.topics` and `sidebar.sessions`, so the Mac and the phone show the
+same views. A Host CLI that does not say shows both. A Host that does not show
+the chosen view shows its first view in its section. A Host with no Host CLI,
+or an old one, shows only Sessions, with a line above them that says why. A
+tap on the view control changes the view, and so does ⌥⌘T. Home has no
+sideways swipe that changes the view. A card has no swipe action: its
+long-press menu has Mark as Read and Mark as Unread. A swipe action takes a
+finger only: with a pointer, the row's menu has the same action.
+
+Home does not show where the Attach is: no row shows its phase, and the closed
+Bench row hides every card below the line (ADR 0074). The row of the Session
+that the Attach is on looks like any other, and a swipe on it or its menu
+offers Disconnect. It is found by tmux's id of the Session, so a rename on the
+Mac keeps it.
+
+The header's line of state says what happens now to the Host: "Reading…",
+"Updating…", "Not updated · <age>", "Installing Muxify…", "Topics
+unavailable", or the Host Problem. It has Try again for the Host Problem, for
+a first read that failed, and for a list that was not updated. A collapsed
+section holds no Connection: its line says only how old the last known
+Listing is, with no Try again. A Host Problem on Home is not a Blocker: the
+section keeps its rows, dimmed, and the header gives the problem and Try
+again. A tap on a dimmed row tries the Host again, and opens the row when the
+Host answers. Each view starts with the status section, which has no title,
+for a line that does not go away. No other section shows a status row: Pinned
+shows only the Pinned cards, and the status section comes before it. A row
+that stands in for a list that has nothing to show yet, as "Checking
+Topics…", stays where the list will be. The line that says why a Host shows
+only Sessions stays above the Sessions, because it does not go away.
+
+Its bar at the bottom has the Go to field and the **＋** menu, with New Topic
+and New Session at a folder. **＋** asks for the Host first when more than one
+is on (ADR 0077). The Terminal Screen has no bar. Settings is the gear at the
+top left. Edit Host and the Title Sheet's lists are in Settings. See ADR 0024.
+
+The fixed navigation order is Home, then the Terminal Screen. Home is the
+root: no drag right goes back from it. Back from the Terminal Screen, the Web
+View or a thread goes to Home. Disconnect, Go Home and the Grip action Home go
+back to Home and scroll to the header of that Host's section (ADR 0078).
 Native Back has a chevron only and moves up one level without ending the Attach.
 Cold reconnect and direct Terminal entry construct the same parent screens.
 Adding, editing, deleting, and ordering Hosts is in Settings.
+_Avoid_: Host Screen (the old screen of one Host, ADR 0078), Sessions screen,
+Host page, Board tab and Sessions tab (they are views), Configure panels (the
+old choice of lists), panels
 
 **Listing**:
 What a Host last said its Topics and Sessions were. The Host Server pushes a new
-Listing whenever it changes on the Host, and the Host Screen draws it at once:
+Listing whenever it changes on the Host, and Home draws it at once:
 the answer it holds stays on screen, its rows still tappable, until the next
 one arrives. Only the first Listing of a Connection has nothing to show and a
 spinner to stand in for it. The phone knows the Listing on screen is the
@@ -308,12 +311,11 @@ still runs. The doubt begins when the app goes to the background, when the
 subscription ends, when the Host Server stops being live, or when the
 Connection closes. A push from a subscription that ran before the background
 does not end the doubt: only the first item of a new subscription does. The
-Host Screen says "Updating…" as a Wait only when the phone has not known the
-list for 30 s and has asked again for at least 1 s; the Wait then shows after
-its own 0.5 s, so a short absence or a quick answer shows nothing. When the
-update fails with the list still on screen, an Event says "Not updated ·
-<age>" with the reason, Try again and ✕: the old list still works, so it is
-not a Blocker. The age is from
+header of the Host's section on Home says "Updating…" only when the phone has
+not known the list for 30 s and has asked again for at least 1 s, so a short
+absence or a quick answer shows nothing. When the update fails with the list
+still on screen, the header says "Not updated · <age>" with Try again: the old
+list still works, so it is not a Blocker. The age is from
 the last moment the phone knew the list, not from the last push: a Host where
 nothing changed for hours sends no push. A tap on a Topic that the newest Listing no
 longer has says that the Topic was closed. A refusal with no Listing drops the
@@ -326,8 +328,9 @@ _Avoid_: sessions (which are the Sessions themselves), fetch, cache
 Why the phone could not use a Host the last time it tried: the Host did not
 answer, refused the Identity, or presented a key that was refused. One per
 Host. The Connections keep it, because every use of a Host goes through them.
-Any use that reaches the Host clears it, even one the Host refuses. A screen shows it in one place with one Try again: a Blocker on the Host
-Screen and on the Title Sheet. Try again reads the Host again, and the
+Any use that reaches the Host clears it, even one the Host refuses. A screen shows it in one place with one Try again: on Home, the
+header of the Host's section, over its dimmed rows (ADR 0078); on the Title
+Sheet, a Blocker. Try again reads the Host again, and the
 reads that met the Host Problem do not show it a second time. On the Terminal
 Screen the Cover says why the Attach stopped. A refusal from a Host that
 answered is not a Host Problem: the screen that asked shows it.
@@ -352,8 +355,8 @@ _Avoid_: request (a Request is the Host CLI command of a Host Write, with its id
 
 **Host Read**:
 One question the user asks of a Host, from the tap or keystroke until its
-answer, its failure or a newer question: the Go to list, the hold of the Host
-Screen, and the reads of folders and Topics that a sheet makes before
+answer, its failure or a newer question: the Go to list, the hold of each open
+section of Home, and the reads of folders and Topics that a sheet makes before
 the user can act. A screen owns each Host Read separately, and each one is pending in the render
 of the tap. A Wait shows after 0.5 s, and a failure shows the reason with Try
 again in a Blocker. The last answer stays on screen, and the user can tap its rows,
@@ -369,7 +372,7 @@ _Avoid_: query, fetch, load, request (a Request belongs to a Host Write)
 
 **Screen Frame**:
 The part of a screen that the user acts on before its content comes: the
-header with Back, the title and Options, the tabs and the Go to bar. It shows
+header with Back, the title and Options, the view control and the Go to bar. It shows
 in the render of the tap and takes taps and keys at once. The content area
 shows its progress line, and its rows mount a few at a time, after a push
 ends. See ADR 0041.
@@ -409,7 +412,7 @@ files itself.
 
 **Topic**:
 One thing the user wants to get done, such as "Fix reward drop bug in GS". It
-groups Sessions with no limit per folder or repository. The Host Screen shows
+groups Sessions with no limit per folder or repository. Home shows
 the Topics of a Host in the order that the Mac shows them.
 _Avoid_: task, project, workspace, thread
 
@@ -439,8 +442,8 @@ _Avoid_: next step, comment, description, memo
 
 **Dormant**:
 An open Topic that has no live Session but remembers Sessions, or a Board
-Session with no live Session, for example after a tmux restart. The Host
-Screen shows it dimmed at its place: a Dormant Topic with "No live Sessions",
+Session with no live Session, for example after a tmux restart. Home
+shows it dimmed at its place: a Dormant Topic with "No live Sessions",
 a Dormant Board Session with "Dormant". The phone offers Reopen, Start Fresh
 and Cancel when its card is tapped. After a successful wake of a Topic it reads
 the Topic once and opens a Session; after a wake of a Board Session it opens
@@ -450,7 +453,7 @@ _Avoid_: inactive, sleeping, suspended
 
 **Empty**:
 An open Topic that has no live Session and remembers no Session: the user
-stopped, removed or moved away its last Session. The Host Screen shows it dimmed,
+stopped, removed or moved away its last Session. Home shows it dimmed,
 with "No live Sessions", the same as a Dormant Topic. A tap opens Add a Session.
 Cancel leaves the Empty Topic on the Host.
 _Avoid_: Dormant (when it remembers no Session), blank, cleared
@@ -471,15 +474,15 @@ is the new name of Make a Guest, and the card menu of a Benched Topic offers it.
 _Avoid_: Make a Guest, Fill
 
 **Bench**:
-The open Topics below the Bench line. The Host Screen shows them as one Bench
+The open Topics below the Bench line. Home shows them as one Bench
 row, with no count and no marks, that opens to show their cards. A Board
 Session is never on the Bench.
 _Avoid_: backlog, hidden Topics, overflow
 
 **Bench peek**:
-The Mac's card of its Location under the hidden Bench. The phone has none: the
-Host Screen covers the Terminal, so it does not show where the Attach is, and a
-closed Bench row shows only itself (ADR 0074).
+The Mac's card of its Location under the hidden Bench. The phone has none:
+Home does not show where the Attach is, and a closed Bench row shows only
+itself (ADR 0074).
 _Avoid_: current card, pinned card
 
 **Unread on visit**:
@@ -502,15 +505,15 @@ newly shows.
 _Avoid_: auto-read, mark seen
 
 **No Topic**:
-The Sessions on a Host that belong to no Topic. The Board tab of the Host
-Screen shows them in a separate group after the Topics and the Bench. Its No
+The Sessions on a Host that belong to no Topic. The Board view of Home
+shows them in a separate group after the Topics and the Bench. Its No
 Topic row shows the count and opens to list the Sessions. An empty group is
 not shown.
 _Avoid_: ungrouped Sessions, other Topics, Bench
 
 **New Topic**:
-The sheet that the **＋** menu of Home or the Host Screen opens, as New Topic on the Mac
-does. It has two steps. The first has a title. Return, or Create,
+The sheet that the **＋** menu of Home, or the Host Options of a Host's
+section, opens, as New Topic on the Mac does. It has two steps. The first has a title. Return, or Create,
 makes an Empty Topic on the Host. An empty title makes nothing, and the sheet
 says "Give the Topic a title." The second step is in the same sheet: a search
 field and the Session Paths, Worktrees and typed folder of the Go to list,
@@ -587,12 +590,12 @@ _Avoid_: retry (for the second send), idempotency key, transaction
 
 **Board**:
 The cards of a Host's open Topics and Board Sessions in one order, as the Mac
-shows them: Pinned, the cards above the Bench line and the Bench. The Host
-Screen shows it in its Board tab.
+shows them: Pinned, the cards above the Bench line and the Bench. Home shows
+it in its Board view, one Board for each Host.
 _Avoid_: Topics list, Topics view, Topics tab
 
 **Card menu**:
-The long-press menu of a card on the Board tab, and the Topic's menu: ⋯ shows
+The long-press menu of a card in the Board view, and the Topic's menu: ⋯ shows
 the same menu for the Topic of the Attach (ADR 0070). Each option has one menu,
 the menu of the thing it acts on. It has sections, with a divider between them
 and no empty section: wake (Reopen and Start Fresh, on a Dormant card), place on
@@ -626,7 +629,7 @@ Board, Move…, Move Bench Line Here, and Pin or Unpin. A live one also has Rena
 Session…, Move to Topic… and, last, Kill Session…, which asks first, as the
 Mac's card does. Its Mark item follows the card menu's rule, as on a Topic card. It has no mark of its own, so both act on the Agents of its
 Session: Read clears their Unread, and Unread makes each Agent that is not
-working Unread. The Host Screen cannot see whether the Session has such an
+working Unread. Home cannot see whether the Session has such an
 Agent, so Mark as Unread can change nothing.
 _Avoid_: Locked Session, Lock, Guest Session
 
@@ -636,7 +639,7 @@ Rename Session… and Move to Topic…; then Remove from Topic for a Session in 
 Topic, Unbench for a Session in No Topic with no card, or Bench for a Board
 Session above the Bench line; and last Kill Session…, which asks first. A
 Pinned Board Session has neither Bench nor Unbench: the user Unpins it
-first. A row of the Sessions tab, a No Topic row of the Board tab and a
+first. A row of the Sessions view, a No Topic row of the Board view and a
 Session card in the Title Sheet offer them, once the Host
 Server's Listing has the Session. ⋯ offers them for an Attach with no
 Topic, and not for a Session of the Topic the Attach holds (ADR 0076). A live Board
@@ -661,7 +664,7 @@ and, if the Web View was on top, the Browser Tab and how far the page was
 scrolled. The phone keeps one for each Session of each Host, by the Session's
 name, so a renamed Session starts with none. It is the Topic Place's twin, for
 an Attach that holds no Topic: the same writes, and opening the Session again
-from the Host Screen, from Go to or on a cold start goes back to it in the same
+from Home, from Go to or on a cold start goes back to it in the same
 way. A Board Session's card opens a Session with no Topic, so it has one too.
 A pick of another Session in the Title Sheet's Sessions list, and Choose a
 Session after a Session ended, also go back to it, as a Topic pick in the
@@ -755,8 +758,8 @@ left edge of the screen. A drag right from anywhere else is the content's. It
 scrolls a page, changes the Pane on the Terminal Screen, opens a swipe action
 or does nothing. It never goes back. Each layer with its own sideways drag
 gives a drag right that starts in the edge band, the 24 points at the left
-edge, to the Back Swipe. On the Host Screen, a drag right that starts on the
-tab control or the bar at the bottom changes the tab. The Terminal Screen has
+edge, to the Back Swipe. On Home, no drag right goes back: Home is the root
+(ADR 0078). The Terminal Screen has
 no Back Swipe while a Selection is open, because a handle can be at the
 edge. Only a finger makes a Back Swipe. A two-finger scroll on a trackpad
 never goes back: it is the content's sideways drag, wherever the pointer is.
@@ -874,7 +877,7 @@ _Avoid_: menu, radial menu, pie
 One slot of the Fan. The slot at 12 o'clock is always Destinations, which
 opens the Edge Drawer. Settings chooses the other three, as it chooses the
 Key Row quick actions. The catalog is Go to, Compose, Options, Quick actions,
-Keyboard, Title Sheet, Host Screen, Split right, Split down, New Window, Zoom
+Keyboard, Title Sheet, Home, Split right, Split down, New Window, Zoom
 Pane, Paste, Copy Pane text and Chat View. An empty slot stays empty, an
 action cannot be in two slots, and the defaults are Go to, Compose and Quick
 actions. Options stays in the catalog, and in the Header's ⋯.
@@ -885,8 +888,10 @@ Pane catalog, which keeps the Pane actions that left Options (ADR 0070). A
 slot or a tile is a shortcut, not a home: Settings can remove it. Compose says "Close composer" while the Composer
 is open. Chat View switches the active Pane to its Chat View, says "Terminal
 View" while the Chat View shows, and is dimmed for a Pane with no Agent. Options opens the Options table in a sheet, because iOS cannot open
-the Header's ⋯ menu from code. The Web View runs Go to, Title Sheet and Host
-Screen, and dims the rest.
+the Header's ⋯ menu from code. Home, with the `house` symbol, goes back to
+Home and scrolls to the header of that Host's section. A slot saved as Host
+Screen reads as Home (ADR 0078). The Web View runs Go to, Title Sheet and
+Home, and dims the rest.
 _Avoid_: shortcut, gesture action
 
 **Quick actions**:
@@ -915,7 +920,7 @@ _Avoid_: Thumb grid (that is the Key Row's), menu, popover
 The chooser that the Grip's Destinations action opens: a floating panel at the right
 in the clear glass of a Quick actions tile, with its dark film, white rim and
 white text in both appearances, that lists the Destinations of the place on screen, and nothing of other
-Topics or Sessions; the Host Screen reaches those. It is the Title Sheet's
+Topics or Sessions; Home reaches those. It is the Title Sheet's
 second presentation: a pick in it does what the same pick in the Title
 Sheet does. Its title is the Topic the Attach holds, or the attached Session
 when it holds none. On a Host that declared `topic-windows`, the Topic's Windows are
@@ -956,8 +961,8 @@ home indicator. It does not move with the finger. With VoiceOver it ends at
 the Grip's centre (ADR 0037, ADR 0042).
 On a phone it covers 85 % of the width, up to 420 points, over a light scrim. On an iPad it is a
 320-point column with no scrim, and the terminal beside it stays live. A Dormant or Empty
-Topic has no live Session, so it is not in the drawer: the Title Sheet or the
-Host Screen opens it.
+Topic has no live Session, so it is not in the drawer: the Title Sheet or
+Home opens it.
 
 The trial setting "Hide the Panes picker", off by default, hides every way
 into the Panes picker: the Layout Map, the Panes key and Options › Panes. So
@@ -1013,7 +1018,7 @@ _Avoid_: title bar, toolbar
 **Title Sheet**:
 The chooser opened by the Header title or its down chevron, on the Terminal
 Screen and on the Web View. Each Host has its own enabled lists and their
-order. The tabs of the Host Screen do not change them. Windows is the
+order. The view of Home does not change them. Windows is the
 default. Sessions includes previews and marks the current
 Session. Topics can be enabled separately. The first enabled list opens first.
 A single enabled list has no tab control. The Title chooser section of
@@ -1138,7 +1143,7 @@ action with no tick: it says Unzoom Pane while the Window is zoomed, because a
 tick moves every item of the menu in. Where New Window in… shows too, for a
 Topic on a `topic-windows` Host, the two are in a Window submenu. Settle… comes
 next. It asks first, as the Topic card's Settle… does, and once the Host has
-Settled the Topic, it ends the Attach and returns to the Host Screen. Settings
+Settled the Topic, it ends the Attach and goes Home. Settings
 is last, in its own section, as in Host Options and Page Options. For an Attach
 with no Topic, the Session's menu takes the Topic's place, under the Session's
 name, once the Host Server's Listing has the Session (ADR 0076). A Board
@@ -1216,8 +1221,9 @@ and previous Pane in the order of the Pane Swipe, ⌘C copies the active Pane's 
 active Pane between its Chat View and its Terminal View, and ⌘K clears
 the active Pane: the program in it draws its screen again and the Scrollback
 goes. tmux finds the Pane on a side, wraps at the edge, and keeps the Zoom.
-On the Host Screen, ⌘P puts the keys in the Go to field, ⌘N opens New Topic
-and ⌥⌘T goes to the other tab. In the Terminal and the Web View, ⌘P opens the Go to
+On Home, ⌘P puts the keys in the Go to field, ⌘N opens New Topic (it asks
+for the Host first when more than one is on, ADR 0077) and ⌥⌘T goes to the
+other view. In the Terminal and the Web View, ⌘P opens the Go to
 sheet. On the Web View, ⌘W leaves the page for the Pane as a Window pick in
 the Title Sheet does, and the Live Page stays loaded; ⌘R reloads the page. No
 key closes the page. In the Go to list, ⌘↩ is New Session here
@@ -1365,7 +1371,7 @@ _Avoid_: loading, progress row
 
 **Blocker**:
 A Screen Notice for a fault that stops the screen: a Banner with what is wrong,
-the reason, and the fix (Try again, Reconnect, Check, Edit Host, Go to Host).
+the reason, and the fix (Try again, Reconnect, Check, Edit Host, Go Home).
 It shows at once and goes when the fault clears; the user cannot close it.
 A failure is a Blocker only over content that needs the failed source; when the
 content works without it, the failure is an Event.
@@ -1417,7 +1423,7 @@ Pane's feed. `onOpen` plans as `down`. A new Agent with an empty conversation
 settles it `up` (the user will write), and an Agent with a conversation, no
 Agent, or no Host Server settles it `down` (ADR 0057). The Attach holds
 it, so it stays through a split, a Pane change, a Composer, a sheet, and a trip
-to the Host Screen and back. Only a user act changes it: the Keyboard key, a tap
+to Home and back. Only a user act changes it: the Keyboard key, a tap
 on the Pane, a tap on the docked Composer that raises the keyboard, a dismiss of
 it (the hide key, a drag down, a tap on the Chat View's list), Compose in the Chat View, a physical keyboard that stops being in use (the Attach does this
 once, while Typing is open and a Terminal Screen is in focus: the Attach cannot
@@ -1462,13 +1468,14 @@ _Avoid_: presence, keyboard frame
 What the Terminal Screen draws over the Window while Typing is not open, and
 before the Attach has painted anything. With nothing painted yet, it is the
 Connection Screen: the steps of the connect,
-the failure if there is one, and Go to Host. With content painted, it is a Wait
+the failure if there is one, and Go Home. With content painted, it is a Wait
 for a wait, and a Blocker over that content, dimmed, for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
 where a retry by the user could work, Edit Host where the Host record could be
 the cause, Choose a Session for a Session that ended, Accept new key for a
-changed key, and always Go to Host. Choose a Session reads the Topic of the
+changed key, and always Go Home, which goes back to Home and scrolls to the
+header of that Host's section (ADR 0078). Choose a Session reads the Topic of the
 Session that ended: when that Topic is Empty, it opens Add a Session for it, as
-the Topic's card on the Host Screen does. Else it opens the Title Sheet with
+the Topic's card on Home does. Else it opens the Title Sheet with
 the Host's Sessions only. A Session switch dims and says nothing:
 the Title Sheet shows it. No Surface shows before its Pane is painted, so an
 empty Surface is never on screen.

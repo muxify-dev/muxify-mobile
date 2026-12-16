@@ -17,6 +17,11 @@ describe('gripActionSlots', () => {
     expect(gripActionSlots(['paste', 'paste', 'removed-action'])).toEqual(['paste', null, null]);
   });
 
+  it('reads Host Screen, saved before the Host Screen went, as Home', () => {
+    expect(gripActionSlots(['host-screen', 'go-to', 'home'])).toEqual(['home', 'go-to', null]);
+    expect(gripQuickTiles(['paste', 'host-screen', null, null])).toEqual(['paste', 'home', null, null]);
+  });
+
   it('reads at most three slots, and fills a short list with empty ones', () => {
     expect(gripActionSlots(['go-to', 'compose', 'options', 'keyboard'])).toEqual(['go-to', 'compose', 'options']);
     expect(gripActionSlots(['zoom-pane'])).toEqual(['zoom-pane', null, null]);
@@ -24,7 +29,7 @@ describe('gripActionSlots', () => {
 
   it('offers each action once with a title and a symbol', () => {
     expect(Object.keys(GRIP_ACTIONS)).toEqual([
-      'go-to', 'compose', 'options', 'quick-actions', 'keyboard', 'title-sheet', 'host-screen',
+      'go-to', 'compose', 'options', 'quick-actions', 'keyboard', 'title-sheet', 'home',
       'split-right', 'split-down', 'new-window', 'new-window-in', 'zoom-pane', 'paste', 'copy-pane', 'chat-view',
     ]);
   });

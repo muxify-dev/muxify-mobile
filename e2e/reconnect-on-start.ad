@@ -3,8 +3,8 @@ context platform=ios kind=simulator
 # Reconnect on start: a cold start goes back to the Last Place.
 #
 # Attaching to e2e-reconnect, a Session the script makes, writes the Last
-# Place. A relaunch then shows "Trying to reconnect" with Go to Host, and ends on
-# that Session, Connected. Back from there to the Host Screen and Home, Jest
+# Place. A relaunch then shows "Trying to reconnect" with Go Home, and ends on
+# that Session, Connected. Back from there to Home, Jest
 # proves (src/navigation/reconnect-back-journey.test.tsx).
 #
 # Run with:  bash e2e/reconnect-on-start.sh
@@ -25,7 +25,7 @@ is "text" "id=\"attached-session\"" "e2e-reconnect"
 open "dev.muxify.app" --relaunch
 snapshot
 wait "id=\"connection-screen\"" 15000
-is "visible" "label=\"Go to Host\""
+is "visible" "label=\"Go Home\""
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 # The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.

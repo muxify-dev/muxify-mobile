@@ -13,7 +13,6 @@ import {
 } from '@/constants/app-theme';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { deviceSettingsStore } from './device-settings';
-import type { HostScreenTab } from '@/domain/host-screen';
 import { DEFAULT_SETTINGS, resolveTheme, chooserListsFor, type ChooserLists, type Settings } from './settings';
 import { describeError } from '@/lib/describe-error';
 import { Appearance as NativeAppearance, useColorScheme } from 'react-native';
@@ -25,8 +24,6 @@ interface SettingsContextValue {
   /** Changes one or more settings, and writes them. */
   update: (change: Partial<Settings>) => void;
   updateChooserLists: (hostId: string, lists: ChooserLists) => void;
-  /** Remembers the Host Screen tab the user chose on this Host. */
-  rememberHostScreenTab: (hostId: string, tab: HostScreenTab) => void;
   /**
    * The Event for a save that failed, or null: Try again writes the settings
    * again and ✕ closes it. A screen that changes settings gives it to its
@@ -99,10 +96,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     change((value) => ({ ...value, ...patch }));
   }, [change]);
 
-  const rememberHostScreenTab = useCallback((hostId: string, tab: HostScreenTab) => {
-    change((value) => ({ ...value, hostScreenTabs: { ...value.hostScreenTabs, [hostId]: tab } }));
-  }, [change]);
-
   const updateChooserLists = useCallback((hostId: string, lists: ChooserLists) => {
     change((value) => ({ ...value, chooserListPreferences: {
       ...value.chooserListPreferences, [hostId]: lists,
@@ -130,7 +123,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     () => ({
       settings,
       update,
-      rememberHostScreenTab,
       updateChooserLists,
       saveNotice,
       theme,
@@ -140,7 +132,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       terminal: Themes[theme].palette,
       ansi: Themes[theme].ansi,
     }),
-    [settings, theme, update, rememberHostScreenTab, updateChooserLists, saveNotice],
+    [settings, theme, update, updateChooserLists, saveNotice],
   );
 
   if (!ready) return null;

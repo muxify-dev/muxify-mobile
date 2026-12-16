@@ -15,7 +15,7 @@ Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit
 
 ## How to get to it (user POV)
 
-- On the Host Screen, press `New`, then `New Topic`.
+- On Home, press `New`, then `New Topic`.
 - Long-press a Topic card.
 - Open a Topic, then press its Edit button.
 

@@ -11,7 +11,7 @@
 # gets a Phone Tab before step 5:
 #
 #   1  a hold and a slide up and to the left run the Go to action, which opens
-#      the Go to sheet over the Terminal Screen with no Host Screen first, and
+#      the Go to sheet over the Terminal Screen, and
 #      a pick in it goes to the Session, one Back from Home
 #   2  a hold and a slide to the left run the Options action, which opens the
 #      Options sheet
@@ -195,12 +195,9 @@ rows_current() {
   [ "$(grep -c 'shows Pane ' <<<"$batch")" = "$panes" ]
 }
 
-# The Go to sheet is over the screen that asked for it: its field has the keys, and the Host Screen
-# is not on the way. The Host Screen's "Host Options" is on no screen while the sheet is up.
+# The Go to sheet is over the screen that asked for it, and its field has the keys.
 expect_go_to_sheet() {
   agent-device wait 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet did not open"
-  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && fail "$1: the Host Screen showed before Go to"
-  return 0
 }
 
 cancel_go_to() {
@@ -349,7 +346,7 @@ PY
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "1/7  a slide to Go to runs it, opens the Go to sheet with no Host Screen, and a pick goes to the Session"
+echo "1/7  a slide to Go to runs it, opens the Go to sheet, and a pick goes to the Session"
 attach_to_grip
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"

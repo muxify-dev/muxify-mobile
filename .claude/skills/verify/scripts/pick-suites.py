@@ -29,7 +29,7 @@ SKILL = pathlib.Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[2]
 FEATURES = SKILL/'features'
 E2E = REPO/'e2e'
-# The smoke suite: it opens Home, a Host Screen and the Terminal Screen, types, and goes back
+# The smoke suite: it opens Home and the Terminal Screen, types, and goes back
 # (journey:open-session). It runs with the suites of every change.
 SMOKE = 'ls-round-trip'
 # Only these change what the app or a suite does; a doc or a skill needs no suite.

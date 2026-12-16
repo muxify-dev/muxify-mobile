@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -131,7 +131,7 @@ echo "ok: Rename Session"
 menu "Session $in_topic" "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…" "Remove from Topic"
 wait_until 10 "$in_topic in no Topic" in_no_topic "$in_topic_id" || fail "the Mac still has $in_topic in the Topic"
 # That the row then offers no Remove from Topic is proved in Jest, in
-# src/components/host-screen-live.test.tsx. The push of the change redraws the
+# src/components/home-host-live.test.tsx. The push of the change redraws the
 # rows: wait for them to settle before the next long-press.
 agent-device wait stable 500 8000 >/dev/null
 echo "ok: Remove from Topic"

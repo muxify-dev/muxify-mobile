@@ -45,7 +45,7 @@ export function useGoToPick(hostId: string, onOpened: () => void) {
     void request(
       JSON.stringify([opening.directory, opening.name]),
       ({ host, step, refuse }, id) => newSession(host, opening.directory, opening.name, id, () => {
-        if (!focused.current) refuse('You left the Host Screen before the Connection was up.');
+        if (!focused.current) refuse('You left Go to before the Connection was up.');
         step('sending');
       }),
       (added, { host, step }) => attach(added.session, opening.directory, host, step),

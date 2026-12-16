@@ -1,23 +1,17 @@
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * A Host whose Host CLI has no Host Server: the Host Screen shows Sessions
- * only, with no ＋ menu and no New Topic, and Options offers New Session,
- * which opens the New Session sheet.
+ * A Host whose Host CLI has no Host Server: its section on Home shows
+ * Sessions only, and its ⋯ offers New Session and no New Topic. New Session
+ * opens the New Session sheet.
  */
 
-it('offers New Session in Options when the Host has no Host Server, and opens its sheet', async () => {
+it('offers New Session in the Host\'s ⋯ when the Host has no Host Server, and opens its sheet', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
-  const [host] = app.hosts;
   app.hostServer.become({ kind: 'sessions-only', reason: 'the Host CLI could not be installed (no muxify)' });
 
-  await app.openHostScreen('Dev Host');
-  expect(app.pathname()).toBe(`/hosts/${host!.id}`);
-  await app.waitFor('Host Options');
-  expect(app.shows('New')).toBe(false);
-  expect(app.shows('New Topic')).toBe(false);
-
-  await app.press('New Session');
+  await app.waitFor('Options for Dev Host');
+  await app.pressIn('Options for Dev Host', 'New Session');
   expect(app.pathname()).toBe('/session-form');
   await app.waitFor('Create');
 });

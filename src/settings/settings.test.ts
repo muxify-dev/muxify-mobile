@@ -36,7 +36,6 @@ describe('parseSettings', () => {
         lightTheme: 'gruvbox-light',
         darkTheme: 'gruvbox-dark-hard',
         zoomMultipaneWindows: false,
-        hostScreenTabs: { host1: 'sessions' },
         reconnectOnStart: true,
         hidePanesPicker: true,
         openInChatView: true,
@@ -49,7 +48,6 @@ describe('parseSettings', () => {
       lightTheme: 'gruvbox-light',
       darkTheme: 'gruvbox-dark-hard',
       zoomMultipaneWindows: false,
-      hostScreenTabs: { host1: 'sessions' },
       reconnectOnStart: true,
       hidePanesPicker: true,
       openInChatView: true,
@@ -134,7 +132,6 @@ describe('parseSettings', () => {
         lightTheme: 42,
         darkTheme: 'dracula',
         zoomMultipaneWindows: 'yes',
-        hostScreenTabs: 7,
         reconnectOnStart: 'yes',
         hidePanesPicker: 'yes',
         openInChatView: 'yes',
@@ -177,13 +174,8 @@ describe('parseSettings', () => {
     expect(parseSettings({ reconnectOnStart: saved }).reconnectOnStart).toBe(on);
   });
 
-  it('keeps the last Host Screen tab of each Host, and drops a tab it does not know', () => {
-    expect(parseSettings({ hostScreenTabs: { host1: 'sessions', host2: 'board', host3: 'recent', host4: 7 } }).hostScreenTabs)
-      .toEqual({ host1: 'sessions', host2: 'board' });
-  });
-
-  it('reads the Board tab saved under its old name', () => {
-    expect(parseSettings({ hostScreenTabs: { host1: 'topics' } }).hostScreenTabs).toEqual({ host1: 'board' });
+  it('drops the Host Screen tab of each Host, saved before the Host Screen went', () => {
+    expect(parseSettings({ hostScreenTabs: { host1: 'sessions' } })).not.toHaveProperty('hostScreenTabs');
   });
 
   it('carries over none of the Host Screen lists of Configure panels', () => {

@@ -18,7 +18,7 @@ Suites: `ls-round-trip` `header` `selection` `open-links` `split-focus` `regress
 
 ## How to get to it (user POV)
 
-- On the Host Screen, press `Session 0`.
+- On Home, press `Session 0`.
 - Press the title in the Header (`id="header-title"`).
 - Long-press text in the Pane.
 

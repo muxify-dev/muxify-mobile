@@ -24,7 +24,7 @@ import { speakingAs } from '@/diagnostics/log';
 import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
 import type { TabToOpen } from '@/domain/window-pages';
-import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
+import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -79,8 +79,8 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
  *
  * It has the Terminal Header's title and the same Title Sheet. While it is on
  * top, the Attach keeps its Tab in the Place of its Topic, or of its Session
- * when it holds no Topic. It stands in the Terminal Screen's place, over the
- * Host Screen: Back and the swipe from the edge go there and leave the Tab in
+ * when it holds no Topic. It stands in the Terminal Screen's place, over
+ * Home: Back and the swipe from the edge go there and leave the Tab in
  * the Place, so opening the Topic or Session again opens the page again, and a
  * pick in the Title Sheet puts the Terminal Screen back. See ADR 0020.
  */
@@ -165,14 +165,14 @@ export default function WebViewScreen() {
         attach.leaveTab(mine);
       } else {
         attach.updateTab(mine, view.where());
-        say('Back: to the Host Screen, and the Live Page waits');
+        say('Back: to Home, and the Live Page waits');
       }
     };
   }, [attach, page, view, kept]);
 
-  // The page sits right over the Host Screen, in the Terminal Screen's place,
-  // so Back and the swipe from the edge are the stack's own and go to the Host
-  // Screen, and the Place keeps the page. A pick in the Title Sheet gives the
+  // The page sits right over Home, in the Terminal Screen's place, so Back
+  // and the swipe from the edge are the stack's own and go to Home, and the
+  // Place keeps the page. A pick in the Title Sheet gives the
   // place back to the Terminal Screen.
   const hostId = attach?.hostId ?? coldStart?.hostId;
   const [release, setRelease] = useState<(() => void) | null>(null);
@@ -220,7 +220,7 @@ export default function WebViewScreen() {
   const chooser = useTitleSheet({ attach, state, hostId, onOpenTab: showTab, onMoved: moved,
     onScreen });
   const switcher = useEdgeSwitcher(chooser.drawer, chooser.openDrawer);
-  const goHost = useGoHost(hostId);
+  const goHome = useGoHome(hostId);
   /**
    * The Grip actions this screen runs. The page has no Pane, Composer or
    * Options of its own, so those slots are dimmed and keep their places.
@@ -229,7 +229,7 @@ export default function WebViewScreen() {
     ...NO_GRIP_ACTIONS,
     'go-to': hostId ? () => router.push({ pathname: '/go-to', params: { hostId } }) : undefined,
     'title-sheet': chooser.openTitleSheet,
-    'host-screen': goHost,
+    home: goHome,
   };
 
   // A new Attach, or a Topic that the Attach went to from elsewhere, is
@@ -246,7 +246,7 @@ export default function WebViewScreen() {
 
   // The cold start's Connection Screen, until its Attach is attached. The
   // page counts as the Attach's first paint: after it, a wait or a failure
-  // leaves the page as it is, as on a page opened from the Host Screen.
+  // leaves the page as it is, as on a page opened from Home.
   const [pageShownFor, setPageShownFor] = useState<Attach | null>(null);
   if (attach && attach !== pageShownFor && state?.typing.kind === 'open') setPageShownFor(attach);
   const place = {

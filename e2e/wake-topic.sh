@@ -10,7 +10,7 @@
 # Start Fresh, and Reopen and Start Fresh from the long-press menu of a card,
 # send the same wake with another word or from another item: Jest proves it,
 # in src/hooks/use-host-entry.test.tsx, src/topics/host-writes.test.ts,
-# src/topics/card-menu.test.ts and src/components/host-screen-live.test.tsx.
+# src/topics/card-menu.test.ts and src/components/home-host-live.test.tsx.
 #
 # Reopen makes real Sessions, so this runs only through the sandbox, on its own
 # tmux server. A Topic is Dormant when its Session is gone and it still

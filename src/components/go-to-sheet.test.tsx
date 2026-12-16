@@ -20,7 +20,7 @@ jest.mock('expo-router', () => {
     ...require('@/test-support/toolbar').mockStack,
     useRouter: () => mockRouter,
     useLocalSearchParams: () => ({ hostId: 'host' }),
-    useNavigation: () => ({ getState: () => ({ routes: [{ name: 'hosts/[id]' }, { name: mockUnder }, { name: 'go-to' }] }) }),
+    useNavigation: () => ({ getState: () => ({ routes: [{ name: 'index' }, { name: mockUnder }, { name: 'go-to' }] }) }),
     useFocusEffect: (effect: () => void) => { React.useEffect(effect, [effect]); },
   };
 });

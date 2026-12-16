@@ -43,8 +43,8 @@ agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 # that the Host lacks stops at the failure, and Choose a Session reads the
 # Sessions again (src/navigation/reconnect-failed-journey.test.tsx), or opens
 # Add a Session when the Last Place's Topic is Empty
-# (src/navigation/choose-session-empty-topic-journey.test.tsx), and Go to
-# Host opens the Host Screen (src/navigation/reconnect-go-to-host-journey.test.tsx).
+# (src/navigation/choose-session-empty-topic-journey.test.tsx), and Go Home
+# goes to the Host's section on Home (src/navigation/reconnect-go-home-journey.test.tsx).
 # Disconnect clearing the Last Place is e2e/header.sh.
 host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPlace"]["hostId"])' "$RECORDS")
 

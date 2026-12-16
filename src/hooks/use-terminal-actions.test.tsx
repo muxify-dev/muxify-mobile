@@ -46,7 +46,7 @@ function fakeAttach() {
 
 let attach: ReturnType<typeof fakeAttach>;
 let holder: { current: () => Attach | null; disconnect: jest.Mock<Promise<void>, []> };
-let goHost: jest.Mock;
+let goHome: jest.Mock;
 let actions: ReturnType<typeof useTerminalActions>;
 let raise: Raise;
 
@@ -55,7 +55,7 @@ function Screen() {
   const shown = useTerminalActions({
     attach: attach as unknown as Attach,
     holder: holder as unknown as AttachHolder,
-    goHost,
+    goHome,
     showVerb: (_doing, verb) => verb(),
     raise: raised,
   });
@@ -81,7 +81,7 @@ function pressOnBanner(label: string) {
 beforeEach(() => {
   attach = fakeAttach();
   holder = { current: () => attach as unknown as Attach, disconnect: jest.fn() };
-  goHost = jest.fn();
+  goHome = jest.fn();
   render(<Screen />);
 });
 
@@ -145,12 +145,12 @@ describe('Try again on the Terminal menu', () => {
     act(() => actions.disconnect());
     await settle();
     expect(screen.getByText('Could not disconnect')).toBeTruthy();
-    expect(goHost).not.toHaveBeenCalled();
+    expect(goHome).not.toHaveBeenCalled();
 
     pressOnBanner('Try again');
     await settle();
     expect(holder.disconnect).toHaveBeenCalledTimes(2);
-    expect(goHost).toHaveBeenCalledTimes(1);
+    expect(goHome).toHaveBeenCalledTimes(1);
   });
 });
 

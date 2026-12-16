@@ -30,31 +30,6 @@ import { fakeHostServer, snapshotPush } from './fake-host-server';
  */
 
 /**
- * A native element: a host element with the name, whose sub-elements
- * (`ContextMenu.Items`) are named the same way. Views in its props, as a
- * Section's `header`, render before its children, as iOS shows them.
- */
-function mockNativeElement(name: string): unknown {
-  // One component for each name: a new one at each access would be a new element type in each render, which mounts its children again.
-  // On the function itself: the jest.mock factories call this before the module's own lines run.
-  const elements = (mockNativeElement as { made?: Map<string, unknown> }).made ??= new Map<string, unknown>();
-  const made = elements.get(name);
-  if (made !== undefined) return made;
-  const React = jest.requireActual<typeof import('react')>('react');
-  const element = (props: { children?: unknown }) => {
-    const slots = Object.entries(props).filter(([key, value]) => key !== 'children' && React.isValidElement(value));
-    if (slots.length === 0) return React.createElement(name, props);
-    return React.createElement(name, props, ...slots.map(([key, value]) => React.cloneElement(value as React.ReactElement, { key: `slot:${key}` })), props.children as React.ReactNode);
-  };
-  element.displayName = name;
-  const proxy = new Proxy(element, {
-    get: (target, key) => (typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(`${name}.${key}`) : Reflect.get(target, key)),
-  });
-  elements.set(name, proxy);
-  return proxy;
-}
-
-/**
  * The Chat List (ADR 0072) as native holds it: a host element `ChatList` with `rows`, the rows in their order with the
  * content of each, from all the batches it got. A batch carries the content only of a row that native does not have.
  */
@@ -70,16 +45,6 @@ function mockChatList(): unknown {
     }
     return React.createElement('ChatList', { ...props, rows }, props.children);
   };
-}
-
-/** A module whose every export is a native element, as the accessibility tree would show it. */
-function mockNativeElements(hooks: Record<string, unknown> = {}): object {
-  return new Proxy(hooks, {
-    get: (target, key) => {
-      if (key in target) return target[key as string];
-      return typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(key) : undefined;
-    },
-  });
 }
 
 /** SwiftUI modifiers as plain records, so a test reads `accessibilityLabel` from them. */
@@ -106,20 +71,20 @@ jest.mock('expo', () => {
     ...jest.requireActual('expo'),
     requireOptionalNativeModule: module,
     requireNativeModule: module,
-    requireNativeView: (moduleName: string, viewName?: string) => (moduleName === 'ChatList' ? mockChatList() : mockNativeElement(viewName ?? moduleName)),
+    requireNativeView: (moduleName: string, viewName?: string) => (moduleName === 'ChatList' ? mockChatList() : (require('./native-elements') as typeof import('./native-elements')).mockNativeElement(viewName ?? moduleName)),
   };
 });
 // The app's CSS is for the web build, and Jest would read it as JavaScript.
 jest.mock('@/global.css', () => ({}));
-jest.mock('@expo/ui/swift-ui', () => mockNativeElements({
+jest.mock('@expo/ui/swift-ui', () => (require('./native-elements') as typeof import('./native-elements')).mockNativeElements({
   __esModule: false,
-  useNativeState: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value }).current,
+  useNativeState: (value: unknown) => (require('./native-elements') as typeof import('./native-elements')).useMockNativeState(value),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => mockModifiers());
-jest.mock('@expo/ui/community/masked-view', () => mockNativeElements());
-jest.mock('react-native-webview', () => mockNativeElements());
-jest.mock('expo-libghostty', () => mockNativeElements());
-jest.mock('expo-symbols', () => mockNativeElements());
+jest.mock('@expo/ui/community/masked-view', () => (require('./native-elements') as typeof import('./native-elements')).mockNativeElements());
+jest.mock('react-native-webview', () => (require('./native-elements') as typeof import('./native-elements')).mockNativeElements());
+jest.mock('expo-libghostty', () => (require('./native-elements') as typeof import('./native-elements')).mockNativeElements());
+jest.mock('expo-symbols', () => (require('./native-elements') as typeof import('./native-elements')).mockNativeElements());
 jest.mock('react-native-worklets', () => jest.requireActual('react-native-worklets/src/mock'));
 jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
 jest.mock('@osuki-dev/react-native-ssh', () => ({
@@ -448,7 +413,7 @@ export async function mountApp(options: MountOptions = {}) {
     hostServers,
     /** The Hosts saved before the start, with their ids. */
     hosts,
-    /** The route on show, as `/hosts/abc`. */
+    /** The route on show, as `/terminal`. */
     pathname: () => rendered.getPathname(),
     waitFor: waitForLabel,
     /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
@@ -514,12 +479,12 @@ export async function mountApp(options: MountOptions = {}) {
       await act(async () => list.props.onChatListEvent({ nativeEvent: event }));
       await settle();
     },
-    /** Opens the Host Screen of the Host with the display name, which Home no longer opens by a tap. */
-    openHostScreen: async (name: string) => {
-      const host = hosts.find((each) => each.displayName === name);
-      if (!host) throw new Error(`No Host "${name}" among mountApp's hosts.`);
-      await act(async () => router.push(`/hosts/${host.id}`));
-      await settle();
+    /** The id that the top screen's list was last told to scroll to, as its `scrollPosition` holds it, or null for none. */
+    scrolledTo: (): string | null => {
+      const lists = topScreen().findAll((node) => String(node.type) === 'ScrollView');
+      const position = lists.flatMap((node) => (node.props.modifiers as { name: string; value: { value: string | null } }[] | undefined) ?? [])
+        .find((modifier) => modifier.name === 'scrollPosition');
+      return position?.value.value ?? null;
     },
     /** The Go to field in the bar of the top screen: a tap on it, its text, its Return and its Cancel, as iOS sends them. */
     searchBar: {

@@ -22,16 +22,16 @@ export type MenuVerb = keyof typeof MENU_VERBS;
  * fail. No sheet is open to show the failure, so the Event does, and its Try
  * again runs the action again on what the user first asked for.
  */
-export function useTerminalActions({ attach, holder, goHost, showVerb, raise }: {
+export function useTerminalActions({ attach, holder, goHome, showVerb, raise }: {
   attach: Attach | null;
   holder: AttachHolder;
-  goHost: () => void;
+  goHome: () => void;
   showVerb: ShownVerbs['showVerb'];
   raise: Raise;
 }) {
   const disconnect = useCallback(() => {
-    void raise.attempt(() => holder.disconnect().then(goHost), (error) => ({ title: 'Could not disconnect', reason: describeError(error) }));
-  }, [holder, goHost, raise]);
+    void raise.attempt(() => holder.disconnect().then(goHome), (error) => ({ title: 'Could not disconnect', reason: describeError(error) }));
+  }, [holder, goHome, raise]);
 
   /** A tmux verb, on the Session and the Pane that are active now. Its Try again runs there again, wherever the user went since. */
   const runVerb = useCallback((id: MenuVerb) => {
