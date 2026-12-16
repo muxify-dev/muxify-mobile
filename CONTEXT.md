@@ -235,8 +235,11 @@ from before. Edit Host and the Title Sheet's lists are in Settings. See ADR
 _Avoid_: Sessions screen, Host page, Configure panels (the old choice of lists), panels
 
 **Go to**:
-The field in the bar of the Host Screen, and the one list it shows in place of
-the tab while it has the keys. The field is there from the screen's first
+The field in the bar of Home and of the Host Screen, and the one list it shows
+in place of the sections or the tab while it has the keys. On Home the list has
+one group for each open Host, in the Settings order, and each Host ranks its
+own group. A collapsed Host has no group. The List Keys go from the end of one
+group into the next. See ADR 0077. The field is there from the screen's first
 frame, before the Host is ready, so the page does not move when the Topics
 come. It stays while another screen covers the Host Screen, so a Back or a
 back swipe to it shows the field from its first frame too. A Go to opened before then says it reads, and reads when the Host is
@@ -283,9 +286,10 @@ Topic there, with the next free name.
 _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 
 **Home**:
-The list of saved Hosts, in the order set in Settings. Each row shows the Host
-name and address.
-A tap opens the Host Screen. Home does not read remote Listings.
+The first screen: one section for each Host that is on, in the order set in
+Settings, each with its header and that Host's Board, or its Sessions in the
+Sessions view. A tap on a header collapses the section. Its bar has Go to and
+**＋**, which asks for the Host first when more than one is on (ADR 0077).
 The fixed navigation order is Home, then the Terminal Screen. The Host Screen
 is not under the Terminal Screen: it opens only from Disconnect, Go to Host and
 the Grip action Host Screen, until the Host Screen goes.
@@ -505,7 +509,7 @@ not shown.
 _Avoid_: ungrouped Sessions, other Topics, Bench
 
 **New Topic**:
-The sheet that the **＋** menu of the Host Screen opens, as New Topic on the Mac
+The sheet that the **＋** menu of Home or the Host Screen opens, as New Topic on the Mac
 does. It has two steps. The first has a title. Return, or Create,
 makes an Empty Topic on the Host. An empty title makes nothing, and the sheet
 says "Give the Topic a title." The second step is in the same sheet: a search

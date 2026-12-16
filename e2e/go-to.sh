@@ -1,18 +1,18 @@
 #!/bin/bash
 # e2e: drawing:go-to
-# e2e proves: `src/app/go-to.tsx` `src/app/hosts/*` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts` `src/components/home-host-section.tsx` `e2e/host-screen.sh` `e2e/topics-tab.sh`
+# e2e proves: `src/app/go-to.tsx` `src/app/hosts/*` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts` `src/components/home-host-section.tsx` `src/components/home-go-to.tsx` `src/domain/home-go-to.ts` `src/app/choose-host.tsx` `e2e/host-screen.sh` `e2e/topics-tab.sh`
 #
-# Runs Go to and the bar at the bottom of the Host Screen against a sandboxed
-# Muxify on this Mac, the dev Host (see e2e/sandbox.sh). Home has no Go to and
-# no bar: the Host Screen that has them opens from a Terminal Screen with the
-# Grip action Host Screen, until the Host Screen is gone. Home has the Cancel of a move,
-# in the header of the Host's section.
+# Runs Go to and the bar at the bottom of Home and of the Host Screen against a
+# sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). The Host
+# Screen opens from a Terminal Screen with the Grip action Host Screen, until the
+# Host Screen is gone. Home has the Cancel of a move, in the header of the Host's
+# section. Go to on Home lists the Dev Host's rows under its name (ADR 0077).
 #
 # The tab control shows below the navigation bar and takes a tap, also after
 # Go to opened and closed: the rows come back right under it. While Go to has
 # the keys, the navigation bar hides and the Go to list starts at the top.
 #
-# The bar shows only on the Host Screen, not on Home, and only while no Topic card moves.
+# The bar shows on Home and on the Host Screen, and on the Host Screen only while no Topic card moves.
 # It takes a tap again after a Topic Screen was on top of it. A pick of a
 # Session Path makes a Session in no Topic there and opens it.
 #
@@ -82,7 +82,7 @@ DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-scre
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Options for Dev Host"' 45000 >/dev/null || fail "no Dev Host on Home"
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on Home"
-bar_on_screen && fail "the bar shows on Home"
+bar_on_screen || fail "no bar on Home"
 
 echo "== The bar"
 agent-device press 'label="Topic One"' >/dev/null
@@ -154,11 +154,11 @@ agent-device wait 'label="Go to"' 5000 >/dev/null || fail "the bar did not come 
 echo "ok: the bar goes away while a Topic card moves"
 
 back_to_home
-bar_on_screen && fail "the bar shows on Home"
-echo "ok: the bar is not on Home"
+bar_on_screen || fail "no bar on Home after the Host Screen"
+echo "ok: the bar is on Home"
 
 echo "== Cancel Move on Home"
-# Home has no bar to go away. A move shows its Cancel in the header of the Host's section.
+# A move on Home shows its Cancel in the header of the Host's section.
 agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "Home did not show Topic One"
 agent-device longpress 'label="Topic One"' 1000 --settle >/dev/null
 agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the menu of One on Home"
@@ -169,9 +169,11 @@ agent-device wait absent 'label="Cancel Move"' 5000 >/dev/null || fail "Cancel M
 echo "ok: a move on Home has its Cancel Move in the header, and Cancel ends it"
 
 echo "== Go to"
-host_screen_from_home "for Go to"
-open_go_to "on the Host Screen"
-agent-device wait "label=\"Folder $PROJECTS/gamma\"" 8000 >/dev/null || fail "no gamma in the Go to list"
+open_go_to "on Home"
+agent-device wait 'label="Go to on Dev Host"' 8000 >/dev/null || fail "no Dev Host group in Go to on Home"
+# The group's header puts the last rows under the bar, so the folder is typed, as a user finds one.
+agent-device type gamma >/dev/null
+agent-device wait "label=\"Folder $PROJECTS/gamma\"" 8000 >/dev/null || fail "no gamma in the Go to list on Home"
 
 sessions_at_gamma() { tmux list-sessions -F '#{session_name} #{session_path}' | awk -v dir="$PROJECTS/gamma" '$2 == dir { print $1 }'; }
 agent-device press "label=\"Folder $PROJECTS/gamma\"" >/dev/null
@@ -180,7 +182,7 @@ agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the pick of gamm
 muxify environment show --json | python3 -c 'import json, sys; e = json.load(sys.stdin); sys.exit(not any(s["name"] == "gamma" and s["topic"] is None for s in e["sessions"]))' \
   || fail "gamma is in a Topic"
 agent-device wait 'label="gamma"' 5000 >/dev/null || fail "the Terminal does not show gamma"
-echo "ok: a pick of a path makes a Session in no Topic there and opens it"
+echo "ok: Go to on Home lists the Dev Host's rows, and a pick of a path makes a Session in no Topic there and opens it"
 
 # Both Session names match the same query with the same score. The first
 # comparison checks their order on the phone. Picking the lower one must also

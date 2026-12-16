@@ -35,6 +35,11 @@ import { fakeHostServer, snapshotPush } from './fake-host-server';
  * Section's `header`, render before its children, as iOS shows them.
  */
 function mockNativeElement(name: string): unknown {
+  // One component for each name: a new one at each access would be a new element type in each render, which mounts its children again.
+  // On the function itself: the jest.mock factories call this before the module's own lines run.
+  const elements = (mockNativeElement as { made?: Map<string, unknown> }).made ??= new Map<string, unknown>();
+  const made = elements.get(name);
+  if (made !== undefined) return made;
   const React = jest.requireActual<typeof import('react')>('react');
   const element = (props: { children?: unknown }) => {
     const slots = Object.entries(props).filter(([key, value]) => key !== 'children' && React.isValidElement(value));
@@ -42,9 +47,11 @@ function mockNativeElement(name: string): unknown {
     return React.createElement(name, props, ...slots.map(([key, value]) => React.cloneElement(value as React.ReactElement, { key: `slot:${key}` })), props.children as React.ReactNode);
   };
   element.displayName = name;
-  return new Proxy(element, {
+  const proxy = new Proxy(element, {
     get: (target, key) => (typeof key === 'string' && /^[A-Z]/.test(key) ? mockNativeElement(`${name}.${key}`) : Reflect.get(target, key)),
   });
+  elements.set(name, proxy);
+  return proxy;
 }
 
 /**
@@ -427,6 +434,13 @@ export async function mountApp(options: MountOptions = {}) {
     return found[0]!;
   };
 
+  const searchBarAct = async (send: (bar: ReactTestInstance) => void) => {
+    const [bar] = topScreen().findAll((node) => String(node.type) === 'RNSSearchBar');
+    if (!bar) throw new Error(`No Go to field in the bar of ${rendered.getPathname()}.`);
+    await act(async () => send(bar));
+    await settle();
+  };
+
   const app = {
     ssh,
     hostServer,
@@ -448,6 +462,15 @@ export async function mountApp(options: MountOptions = {}) {
     press: async (label: string) => {
       const target = await only(label);
       await act(async () => tap(target));
+      await settle();
+    },
+    /** Taps the one thing with the label inside the one menu or view with the label `within`: an item of ＋ that a Host's ⋯ also has. */
+    pressIn: async (within: string, label: string) => {
+      const outer = await only(within);
+      if (outer.kind !== 'node') throw new Error(`"${within}" is a header item: press its item by its own label.`);
+      const found = outer.node.findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label));
+      if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
+      await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
     },
     /** Sets the switch with the label, as a tap on it does. */
@@ -497,6 +520,15 @@ export async function mountApp(options: MountOptions = {}) {
       if (!host) throw new Error(`No Host "${name}" among mountApp's hosts.`);
       await act(async () => router.push(`/hosts/${host.id}`));
       await settle();
+    },
+    /** The Go to field in the bar of the top screen: a tap on it, its text, its Return and its Cancel, as iOS sends them. */
+    searchBar: {
+      focus: () => searchBarAct((bar) => bar.props.onSearchFocus?.({ nativeEvent: {} })),
+      type: (text: string) => searchBarAct((bar) => bar.props.onChangeText?.({ nativeEvent: { text } })),
+      submit: () => searchBarAct((bar) => bar.props.onSearchButtonPress?.({ nativeEvent: {} })),
+      cancel: () => searchBarAct((bar) => bar.props.onCancelButtonPress?.({ nativeEvent: {} })),
+      /** The words in the field while it is empty, or null when the top screen has no Go to field. */
+      placeholder: () => (topScreen().findAll((node) => String(node.type) === 'RNSSearchBar')[0]?.props.placeholder as string | undefined) ?? null,
     },
     /** Goes back one screen, as the header's back button or the edge swipe does. */
     back: async () => {
