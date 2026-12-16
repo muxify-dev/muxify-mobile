@@ -149,7 +149,8 @@ export function useHostListing(hostId: string) {
  * as `liveReading` draws them with what the screen read itself: `sessions`
  * from tmux, for Sessions only and while the Host CLI install puts a first
  * `muxify` on the Host, and `failure`, a Connection that could not be had.
- * The latest push stays until the next Connection's first push. The Topics
+ * The latest push stays until the next Connection's first push; before any
+ * push of this run, the Listing saved from the last run stands in for it. The Topics
  * say where the Host CLI install stands. A Host Problem stands in for both,
  * and `problem` says why.
  */
@@ -162,6 +163,18 @@ export function useLiveReading(hostId: string, read: { sessions: Listing; failur
   );
   /** The latest push and the doubt of it, which stay on screen until the next Connection's first push. */
   const [last, setLast] = useState<Shown | null>(null);
+  // A cold start has no push yet: the Listing saved from the last one stands in
+  // for it, in doubt since then, until this Connection's first push replaces it.
+  useEffect(() => {
+    let left = false;
+    void deviceHostStore().listingFor(hostId).then((saved) => {
+      if (left || saved === null) return;
+      setLast((had) => had ?? { received: { snapshot: saved.snapshot, at: saved.at }, doubt: { since: saved.at, asked: systemClock.now() } });
+    }, () => {});
+    return () => {
+      left = true;
+    };
+  }, [hostId]);
   if (live?.received && (live.received !== last?.received || live.doubt !== last.doubt)) {
     setLast({ received: live.received, doubt: live.doubt });
   }

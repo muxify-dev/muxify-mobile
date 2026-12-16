@@ -1,5 +1,6 @@
 import type { MatchKey } from '@/browser/match-key';
 import { systemClock } from '@/lib/clock';
+import { encodeEnvironment } from '@/topics/environment';
 
 import {
   emptyRecords,
@@ -9,6 +10,7 @@ import {
   type Identity,
   type LastPlace,
   parseLastPlace,
+  parseListings,
   parsePageTitles,
   parsePhoneTabs,
   parsePlaces,
@@ -18,6 +20,7 @@ import {
   type PlaceOwner,
   type RecentSession,
   type Records,
+  type SavedListing,
   samePhoneTab,
   samePlace,
   withPageTitle,
@@ -84,6 +87,10 @@ export interface HostStore {
    * the read.
    */
   pruneSessionPlaces(hostId: string, had: ReadonlySet<string>, readAt: Date): Promise<void>;
+  /** The latest Listing saved for the Host, or null: what a cold start shows before the Host answers. */
+  listingFor(hostId: string): Promise<SavedListing | null>;
+  /** Saves the Listing as the Host's only one. A Host that is no longer saved gets none. */
+  saveListing(entry: SavedListing): Promise<void>;
   /** The Phone Tabs of this Host, in the order they were opened. */
   phoneTabsFor(hostId: string): Promise<PhoneTab[]>;
   /** Adds the Phone Tab, or replaces the one with its key and keeps its place in the order. */
@@ -182,6 +189,7 @@ export function createHostStore(
         places: parsePlaces(parsed.places, (parsed as { topicPlaces?: unknown }).topicPlaces),
         phoneTabs: parsePhoneTabs(parsed.phoneTabs),
         pageTitles: parsePageTitles(parsed.pageTitles),
+        listings: parseListings(parsed.listings),
       };
     } catch {
       // Unreadable records are treated as none rather than as a crash on
@@ -192,7 +200,8 @@ export function createHostStore(
   }
 
   const save = async (records: Records) => {
-    await file.write(JSON.stringify(records, null, 2));
+    const onDisk = { ...records, listings: records.listings.map((entry) => ({ ...entry, snapshot: encodeEnvironment(entry.snapshot) })) };
+    await file.write(JSON.stringify(onDisk, null, 2));
     keepPages(records);
   };
 
@@ -261,6 +270,7 @@ export function createHostStore(
           places: records.places.filter((candidate) => candidate.hostId !== hostId),
           phoneTabs: records.phoneTabs.filter((candidate) => candidate.hostId !== hostId),
           pageTitles: records.pageTitles.filter((candidate) => candidate.hostId !== hostId),
+          listings: records.listings.filter((candidate) => candidate.hostId !== hostId),
         });
         if (!stillUsed) {
           await secrets.remove(credentialKey(host.identityId));
@@ -370,6 +380,20 @@ export function createHostStore(
           || Date.parse(candidate.at) >= readAt.getTime());
         if (places.length === records.places.length) return;
         await save({ ...records, places });
+      });
+    },
+
+    async listingFor(hostId: string): Promise<SavedListing | null> {
+      const records = await load();
+      return records.listings.find((candidate) => candidate.hostId === hostId) ?? null;
+    },
+
+    saveListing(entry: SavedListing): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        // A push saved after its Host was removed would bring the Listing back.
+        if (!records.hosts.some((host) => host.id === entry.hostId)) return;
+        await save({ ...records, listings: [...records.listings.filter((candidate) => candidate.hostId !== entry.hostId), entry] });
       });
     },
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
+# e2e proves: `src/domain/host-screen.ts` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
@@ -17,6 +17,9 @@
 #
 #   3  Host Screen under the Host Problem: with the sshd stopped and Session 0
 #      held, the rows are dimmed, and a tap on one opens nothing.
+#   4  Cold start before the Host answers: the app saved Dev Host's Listing,
+#      so after a relaunch, with the sshd paused mid-handshake, the Board
+#      shows Session 0's No Topic row again.
 #
 #   bash e2e/host-problem.sh
 
@@ -61,7 +64,7 @@ start_sshd() {
     || fail "the sandbox sshd does not answer on $port"
 }
 
-echo "1/3  Host Screen with Dev Host unreachable"
+echo "1/4  Host Screen with Dev Host unreachable"
 stop_sshd
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
@@ -80,7 +83,7 @@ ad wait 'label="Session 0"' 20000 >/dev/null 2>&1 || fail "Try again did not bri
 ad is absent 'label="Try again"' >/dev/null 2>&1 || fail "Try again stayed after the Host answered"
 echo "ok: Try again reads the Host again and shows Session 0"
 
-echo "2/3  Terminal Screen and Title Sheet after the link drops"
+echo "2/4  Terminal Screen and Title Sheet after the link drops"
 ad press 'label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
@@ -104,8 +107,8 @@ on_screen=$(grep '\[button\]' <<<"$snap")
 [ "$(count Retry "$on_screen")" = 0 ] || fail "the Title Sheet has a Retry button"
 echo "ok: the Title Sheet has exactly one Try again, no Retry"
 
-echo "3/3  Host Screen under the Host Problem: a dimmed row takes no tap"
-ad press 'label="Close Choose"' >/dev/null 2>&1
+echo "3/4  Host Screen under the Host Problem: a dimmed row takes no tap"
+ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 ad press 'label="Back"' >/dev/null 2>&1
 ad wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen never came back"
@@ -115,6 +118,42 @@ ad wait 3000 >/dev/null 2>&1
 ad is absent 'id="pane-command"' >/dev/null 2>&1 || fail "a tap on a dimmed row opened the Session"
 ad is exists 'label="Host Options"' >/dev/null 2>&1 || fail "the Host Screen is gone after a tap on a dimmed row"
 echo "ok: a tap on a dimmed row opens nothing"
+
+echo "4/4  Cold start: the saved Listing shows before the Host answers"
+DOCUMENTS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents"
+python3 - "$DOCUMENTS/muxify-records.json" <<'PY' || fail "the records hold no saved Listing of Dev Host"
+import json, sys
+records = json.load(open(sys.argv[1]))
+hosts = {host["id"] for host in records["hosts"] if host.get("displayName") == "Dev Host"}
+assert any(entry["hostId"] in hosts for entry in records.get("listings", [])), records.get("listings")
+PY
+# A paused sshd takes the phone's dial and never answers it, so the Host
+# stays unanswered, not a Host Problem, while the step looks.
+start_sshd
+paused=$(cat "$MUXIFY_E2E_ROOT/sshd.pid") || fail "no sshd.pid in the sandbox"
+trap 'kill -CONT "$paused" 2>/dev/null' EXIT
+kill -STOP "$paused" || fail "could not pause the sandbox sshd"
+# The relaunch opens Dev Host on its Board, which shows the saved Topics.
+ad close >/dev/null 2>&1
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+python3 - "$DOCUMENTS/muxify-records.json" "$DOCUMENTS/muxify-settings.json" <<'PY' || fail "could not set the Board tab for Dev Host"
+import json, sys
+records, settings_path = json.load(open(sys.argv[1])), sys.argv[2]
+settings = json.load(open(settings_path))
+for host in records["hosts"]:
+    if host.get("displayName") == "Dev Host":
+        settings.setdefault("hostScreenTabs", {})[host["id"]] = "board"
+json.dump(settings, open(settings_path, "w"), indent=2)
+PY
+ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
+ad wait 'label="Host Dev Host"' 25000 >/dev/null 2>&1 || fail "Home never showed Dev Host after the relaunch"
+ad press 'label="Host Dev Host"' >/dev/null 2>&1
+ad wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen never opened after the relaunch"
+ad wait 'label="Board"' 10000 >/dev/null 2>&1 || fail "no Board tab after the relaunch: the saved Listing did not load"
+ad wait 'label="No Topic"' 10000 >/dev/null 2>&1 || fail "the Board did not show the saved No Topic row of Session 0 after a cold start"
+ad is absent 'id="notice-dimmed"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"
+kill -CONT "$paused"
+echo "ok: after a cold start the Board shows the saved No Topic row before the Host answers"
 
 ad close >/dev/null 2>&1
 echo "PASS: one Host Problem, one Try again on each screen"
