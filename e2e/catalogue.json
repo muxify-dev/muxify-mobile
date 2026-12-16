@@ -1,7 +1,7 @@
 {
  "drawing:go-to": {
   "limit": 1,
-  "proves": "The Go to bar sits at the bottom of the Host Screen, Go to opens at the top, and its rows stay while the Host reads"
+  "proves": "The Go to bar sits at the bottom of Home, Go to opens at the top, and its rows stay while the Host reads"
  },
  "drawing:notice-still": {
   "limit": 1,
@@ -61,7 +61,7 @@
  },
  "journey:shown-lists": {
   "limit": 1,
-  "proves": "The lists that the user chooses are the lists that the Host Screen and the Title Sheet show"
+  "proves": "The lists that the user chooses are the lists that the Title Sheet shows"
  },
  "journey:topic-life": {
   "limit": 3,
@@ -121,7 +121,7 @@
  },
  "seam:url-scheme": {
   "limit": 1,
-  "proves": "A muxify:// link opens the Pane past the iOS alert, and Back goes through the Host Screen to Hosts"
+  "proves": "A muxify:// link opens the Pane past the iOS alert, and Back goes to Home"
  },
  "seam:web-proxy": {
   "limit": 1,

@@ -11,6 +11,7 @@ import {
   LazyVStack,
   ScrollView,
   Spacer,
+  useNativeState,
   Text,
   VStack,
 } from '@expo/ui/swift-ui';
@@ -27,6 +28,7 @@ import {
   multilineTextAlignment,
   padding,
   scrollContentBackground,
+  scrollPosition,
   scrollTargetLayout,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
@@ -34,7 +36,7 @@ import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HeaderBand } from '@/components/header-band';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
-import { HomeHostSection } from '@/components/home-host-section';
+import { headerId, HomeHostSection } from '@/components/home-host-section';
 import { NoticeLayer } from '@/components/notice-layer';
 import { TabPicker } from '@/components/tab-picker';
 import type { Appearance } from '@/constants/app-theme';
@@ -141,8 +143,17 @@ export default function HomeScreen() {
     router.push(tab ? placeTabRoute(tab) : '/terminal');
   }, [router, resetGoTo]);
 
-  /** New Session at a folder: Go to of the Host's folders, which the Host chooser sends back here. */
-  const { folderHost } = useLocalSearchParams<{ folderHost?: string }>();
+  /**
+   * New Session at a folder: Go to of the Host's folders, which the Host chooser sends back here.
+   * Go Home from a Host's screen: Home scrolls to that Host's header.
+   */
+  const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
+  const scrolledTo = useNativeState<string | null>(null);
+  useEffect(() => {
+    if (!toHost) return;
+    scrolledTo.set(headerId(toHost));
+    router.setParams({ toHost: undefined });
+  }, [toHost, router, scrolledTo]);
   // The open comes in the render that has the Host, and the field takes the keys after it.
   const [folderAsked, setFolderAsked] = useState<string | undefined>();
   if (folderHost !== folderAsked) {
@@ -267,7 +278,7 @@ export default function HomeScreen() {
             <View style={styles.fill} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
               <Host style={styles.fill} matchContents={false}>
                 <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                  <ScrollView>
+                  <ScrollView modifiers={[scrollPosition(scrolledTo, { anchor: 'top' })]}>
                     {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
                     <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
                       {hosts.map((host) => (

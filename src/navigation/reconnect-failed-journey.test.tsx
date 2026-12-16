@@ -3,7 +3,7 @@ import { mountApp } from '@/test-support/whole-app';
 /**
  * A cold start whose Last Place names a Session the Host does not have: the
  * reconnect stops at "Looking for the Session" and stays there, with Choose
- * a Session and Go to Host and no Try again, as a retry would fail the same
+ * a Session and Go Home and no Try again, as a retry would fail the same
  * way. Choose a Session reads the Host's Sessions again, so it lists one
  * that the Host made since.
  */
@@ -21,7 +21,7 @@ it('stops a cold start at a missing Session, and Choose a Session lists the Host
   expect(app.pathname()).toBe('/terminal');
   await app.waitFor('Looking for the Session, failed');
   await app.waitFor('Choose a Session');
-  await app.waitFor('Go to Host');
+  await app.waitFor('Go Home');
   expect(app.shows('Try again')).toBe(false);
 
   // absence: no retry by itself, and the screen stays.

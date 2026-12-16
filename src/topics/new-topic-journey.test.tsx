@@ -2,26 +2,23 @@ import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
- * New Topic across the screens: Home, the Host Screen, the New Topic sheet
- * and its folder step, back to the Host Screen with the new Topic's card,
- * and Add a Session from that card.
+ * New Topic across the screens: Home, the New Topic sheet and its folder
+ * step, back to Home with the new Topic's card, and Add a Session from that
+ * card.
  */
 
 const TITLE = "e2e New Topic it's";
 
 it('makes a Topic from the ＋ menu, and its card opens Add a Session', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
-  const [host] = app.hosts;
   app.hostServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
 
-  await app.openHostScreen('Dev Host');
-  expect(app.pathname()).toBe(`/hosts/${host!.id}`);
-  await app.waitFor('Host Options');
+  await app.waitFor('Collapse Dev Host');
 
-  // A Host Server serves Go to, so its bar has the ＋ menu, with New Topic.
+  // Home's bar has the ＋ menu, with New Topic. With one Host it asks for no Host.
   await app.press('New');
   expect(app.shows('New Session at a folder')).toBe(true);
-  await app.press('New Topic');
+  await app.pressIn('New', 'New Topic');
   expect(app.pathname()).toBe('/new-topic');
   await app.fill('Topic title', TITLE);
   await app.press('Create');
@@ -34,7 +31,7 @@ it('makes a Topic from the ＋ menu, and its card opens Add a Session', async ()
   await app.waitFor('Search folders');
   expect(app.pathname()).toBe('/new-topic');
   await app.press('Add later');
-  expect(app.pathname()).toBe(`/hosts/${host!.id}`);
+  expect(app.pathname()).toBe('/');
 
   await app.pushSnapshot(snapshotPush({ topics: [{ id: 'made', label: TITLE, benched: false }] }));
   await app.press(`Topic ${TITLE}`);
@@ -43,6 +40,6 @@ it('makes a Topic from the ＋ menu, and its card opens Add a Session', async ()
   await app.waitFor('Search folders');
 
   await app.press('Cancel');
-  expect(app.pathname()).toBe(`/hosts/${host!.id}`);
+  expect(app.pathname()).toBe('/');
   await app.waitFor(`Topic ${TITLE}`);
 });

@@ -43,7 +43,7 @@ Each feature file starts with an H1, one paragraph and a `Suites:` line. `Suites
 ## Features
 
 - [Home, Hosts and Settings](./home-hosts.md): Home, the Host form, Host Problems, Reconnect on start, Logs, the Host Server link.
-- [Host Screen and Go to](./host-screen.md): Go to, Board Sessions, Session Actions, the shown lists, a live Host Screen.
+- [Home and Go to](./home.md): Go to, Board Sessions, Session Actions, the shown lists, a live Home, Go Home.
 - [Topics](./topics.md): New Topic, Edit Topic, Add a Session, Reopen and Start Fresh, the Card menu, Unread on visit.
 - [Terminal Screen](./terminal.md): the Surface, the Header and Title Sheet, the pickers, the Selection, a split, the regressions.
 - [Grip, swipes and the Edge Drawer](./gestures.md): Pane Swipes, the Layout Map, the Back Swipe, the Fan, Quick actions.

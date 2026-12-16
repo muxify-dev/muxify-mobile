@@ -11,7 +11,7 @@
 #
 # Jest proves the items of each card's menu and the write that each item sends
 # (src/topics/card-menu.test.ts, src/topics/topic-action.test.ts,
-# src/topics/host-writes.test.ts and src/components/host-screen-live.test.tsx).
+# src/topics/host-writes.test.ts and src/components/home-host-live.test.tsx).
 # This suite keeps the gestures, and a round trip to the Mac for each of them.
 # Each write has one run here. Cancel Move is in e2e/go-to.sh, and a move on a
 # Board Session card is in e2e/board-sessions.sh.

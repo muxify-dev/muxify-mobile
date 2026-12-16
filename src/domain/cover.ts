@@ -20,8 +20,7 @@ export type CoverAction =
   | 'edit-host'
   | 'accept-key'
   | 'choose-session'
-  | 'go-to-host'
-  | 'go-to-hosts';
+  | 'go-home';
 
 /** One to three buttons: a Blocker has at least the fix, and a Banner has room for three. */
 export type CoverActions = OneTo3<CoverAction>;
@@ -29,7 +28,7 @@ export type CoverActions = OneTo3<CoverAction>;
 /**
  * The buttons for a Stop, in the order they show, the first one prominent.
  *
- * Go to Host is always there. A retry shows only where a retry the user asks
+ * Go Home is always there. A retry shows only where a retry the user asks
  * for could work, which is wider than the automatic retry (`retryCouldWork`):
  * the user can see the network come back, and the app cannot. Edit Host shows
  * where the Host record could be the cause.
@@ -37,23 +36,23 @@ export type CoverActions = OneTo3<CoverAction>;
 export function actionsFor(stop: Stop): CoverActions {
   switch (stop) {
     case 'transport-lost':
-      return ['reconnect', 'go-to-host'];
+      return ['reconnect', 'go-home'];
     case 'host-unreachable':
-      return ['try-again', 'edit-host', 'go-to-host'];
+      return ['try-again', 'edit-host', 'go-home'];
     case 'unknown':
-      return ['try-again', 'go-to-host'];
+      return ['try-again', 'go-home'];
     case 'authentication':
     case 'tmux-unavailable':
-      return ['edit-host', 'go-to-host'];
+      return ['edit-host', 'go-home'];
     case 'key-changed':
-      return ['accept-key', 'go-to-host'];
+      return ['accept-key', 'go-home'];
     case 'session-ended':
-      return ['choose-session', 'go-to-host'];
+      return ['choose-session', 'go-home'];
     case 'host-key':
     case 'user-closed':
-      return ['go-to-host'];
+      return ['go-home'];
     case 'host-missing':
-      return ['go-to-hosts'];
+      return ['go-home'];
   }
 }
 
@@ -69,10 +68,8 @@ export function actionLabel(action: CoverAction): string {
       return 'Accept new key';
     case 'choose-session':
       return 'Choose a Session';
-    case 'go-to-host':
-      return 'Go to Host';
-    case 'go-to-hosts':
-      return 'Go to Hosts';
+    case 'go-home':
+      return 'Go Home';
   }
 }
 
@@ -195,7 +192,7 @@ const WAIT_LABELS = { connecting: 'Connecting', reconnecting: 'Reconnecting', re
 const KEY_CHANGED_REASON = 'It may have been rebuilt, or something may be intercepting the connection.';
 
 function screen(title: string, steps: readonly StepMark[], failure: Failure | null): Cover {
-  return { kind: 'connection-screen', title, steps, failure, actions: failure?.actions ?? ['go-to-host'] };
+  return { kind: 'connection-screen', title, steps, failure, actions: failure?.actions ?? ['go-home'] };
 }
 
 function card(failure: Failure): Cover {

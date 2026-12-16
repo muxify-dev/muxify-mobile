@@ -1,8 +1,8 @@
 context platform=ios kind=simulator
 
 # The Session on screen has ended on the Host. Its last content stays, dimmed
-# and taking no touch, with a Blocker at the top that says so: Choose a Session and Go to
-# Host, and no Reconnect, which would fail the same way. Choose a Session opens
+# and taking no touch, with a Blocker at the top that says so: Choose a Session and Go
+# Home, and no Reconnect, which would fail the same way. Choose a Session opens
 # the Title Sheet with the Host's Sessions, and a pick attaches.
 #
 # Run with:  bash e2e/reconnect-on-start.sh
@@ -12,7 +12,7 @@ wait "id=\"notice-blocker\"" 15000
 is "visible" "id=\"notice-dimmed\""
 is "exists" "label=\"e2e-reconnect-ends has ended\""
 is "visible" "id=\"choose-session\""
-is "visible" "id=\"go-to-host\""
+is "visible" "id=\"go-home\""
 is "absent" "id=\"reconnect\""
 press "id=\"choose-session\""
 wait "label=\"e2e-reconnect\"" 15000

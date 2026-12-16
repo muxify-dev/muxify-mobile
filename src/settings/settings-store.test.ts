@@ -21,7 +21,6 @@ const CHANGED: Settings = {
   lightTheme: 'gruvbox-light',
   darkTheme: 'dracula',
   zoomMultipaneWindows: false,
-  hostScreenTabs: { host1: 'sessions' },
   reconnectOnStart: true,
   hidePanesPicker: true,
   openInChatView: true,

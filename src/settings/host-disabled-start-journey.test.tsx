@@ -19,9 +19,4 @@ it('starts with a Host off: no section, no dial, no reconnect to its Last Place'
   expect(app.shows('Collapse Dev Host')).toBe(false);
   expect(app.shows('Trying to reconnect')).toBe(false);
   expect(app.ssh.dialed.map((host) => host.displayName)).toEqual(['Second Host']);
-
-  // The Host Screen of the Host that is off finds no Host and does not dial it.
-  await app.openHostScreen('Dev Host');
-  await app.waitFor('This Host is no longer saved.');
-  expect(app.ssh.dialed.map((host) => host.displayName)).toEqual(['Second Host']);
 });

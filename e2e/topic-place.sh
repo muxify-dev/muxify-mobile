@@ -175,7 +175,7 @@ fresh_page() {
   [ "$(relayed)" -gt "$RELAYED_BEFORE" ] || fail "no Connection went through the slow relay"
 }
 
-# Back from the Terminal Screen or the Web View goes to the Host Screen, and another Back to Home: back_to_home.
+# Back from the Terminal Screen or the Web View goes to Home: back_to_home.
 echo "0/7  two Topics, the first with two Windows, and a page at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"

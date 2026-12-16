@@ -20,7 +20,7 @@ export const GRIP_ACTIONS = {
   'quick-actions': { title: 'Quick actions', symbol: 'bolt' },
   keyboard: { title: 'Keyboard', symbol: 'keyboard' },
   'title-sheet': { title: 'Title Sheet', symbol: 'list.bullet.rectangle' },
-  'host-screen': { title: 'Host Screen', symbol: 'house' },
+  home: { title: 'Home', symbol: 'house' },
   'split-right': { title: 'Split right', symbol: 'rectangle.split.2x1' },
   'split-down': { title: 'Split down', symbol: 'rectangle.split.1x2' },
   'new-window': { title: 'New Window', symbol: 'plus.rectangle' },
@@ -66,8 +66,12 @@ export type GripQuickTiles = readonly [TileSlot, TileSlot, TileSlot, TileSlot];
 export const DEFAULT_GRIP_ACTIONS: GripActionSlots = ['go-to', 'compose', 'quick-actions'];
 export const DEFAULT_GRIP_QUICK_TILES: GripQuickTiles = ['zoom-pane', 'new-window', 'split-down', 'split-right'];
 
+/** The ids that a saved value can still have, by the id that took their place: Host Screen became Home when the Host Screen went. */
+const RENAMED: Readonly<Record<string, GripActionId>> = { 'host-screen': 'home' };
+
 /** The action `raw[index]` names if `choices` has it and no earlier slot holds it, else null. */
-function chosen<T extends GripActionId>(raw: readonly unknown[], index: number, choices: readonly T[]): T | null {
+function chosen<T extends GripActionId>(saved: readonly unknown[], index: number, choices: readonly T[]): T | null {
+  const raw = saved.map((value) => (typeof value === 'string' ? RENAMED[value] ?? value : value));
   const action = choices.find((id) => id === raw[index]);
   return action && raw.indexOf(action) === index ? action : null;
 }

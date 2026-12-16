@@ -21,7 +21,6 @@ it("draws a sub-agent's row from its Pane's list, and opens a nested one with th
   const paneFeed = () => open().find((each) => each.payload.pane === '%1');
   const threadFeed = (id: string) => open().find((each) => each.payload.thread?.id === id);
 
-  await act(async () => router.push({ pathname: '/hosts/[id]', params: { id: hostId } }));
   await act(async () => router.push(threadRoute({
     hostId, thread: { id: 'a', kind: 'claude', title: 'Find callers' }, parent: 'conv-1', pane: '%1', title: null, window: '@3',
   })));

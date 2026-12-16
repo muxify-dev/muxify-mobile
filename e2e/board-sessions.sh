@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/app/hosts/*` `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
 #
 # Runs the Board Session cards on Home against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): one move of a card by a drawn
@@ -18,7 +18,7 @@
 # wake, on a Topic card or a Board Session card, live or Dormant) are proven
 # against the fake and a real Host Server by the contract of
 # src/test-support/host-server-contract.ts. The menus are proven by Jest
-# (src/topics/card-menu.test.ts, src/components/host-screen-live.test.tsx),
+# (src/topics/card-menu.test.ts, src/components/home-host-live.test.tsx),
 # and the native menu and the Cancel of a move by e2e/topic-actions.sh and
 # e2e/go-to.sh.
 #
@@ -34,8 +34,6 @@ set -uo pipefail
 . "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
-# The Grip's Host Screen opens the Host Screen from a Terminal, for Go to (host_from_terminal).
-DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-screen
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
 # The suite stops and starts the Host's tmux server. Make sure this one is the
@@ -220,7 +218,7 @@ open_host_screen() {
 # once the Terminal has stopped moving: a Back while it slides in is lost.
 home_after_launch() {
   home_on_top && return 0
-  if agent-device is exists 'id="pane-command"' >/dev/null 2>&1 || agent-device is exists 'label="Host Options"' >/dev/null 2>&1; then
+  if agent-device is exists 'id="pane-command"' >/dev/null 2>&1; then
     agent-device wait stable 500 8000 >/dev/null 2>&1
     agent-device back >/dev/null 2>&1
   fi
@@ -366,11 +364,6 @@ tmux has-session -t '=bsextra' || fail "tmux has no Session bsextra"
 echo "ok: the sandbox's tmux server has bsextra again"
 
 echo "== Long-press a Dormant Board Session in Go to: Start Fresh opens the Session the Host names"
-# Go to is on the Host Screen, not on Home: the Grip's Host Screen opens it from a Terminal.
-reveal "Session bsextra" || fail "no card bsextra"
-agent-device press 'label="Session bsextra"' >/dev/null
-agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "no Terminal for bsextra before Go to"
-host_from_terminal
 open_go_to "for bsguest"
 agent-device type bsguest >/dev/null
 agent-device wait 'label="Reopen bsguest"' 10000 >/dev/null || fail "Go to has no Dormant bsguest"
@@ -387,7 +380,7 @@ echo "ok: Start Fresh made bsguest again with one Window"
 
 # Rename Session… and Kill Session… on a live Board Session's card go to the
 # name sheet and ask first, then reach tmux as from the Sessions tab: Jest
-# proves the card's menu (src/components/host-screen-live.test.tsx), and
+# proves the card's menu (src/components/home-host-live.test.tsx), and
 # e2e/session-window-actions.sh proves the round trip to tmux.
 
 echo "== Move to Topic… from a Session card in the Title Sheet: the Attach holds the new Topic"

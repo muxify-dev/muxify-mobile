@@ -115,7 +115,6 @@ function AppStack() {
             title: 'New Host',
           }}
         />
-        <Stack.Screen name="hosts/[id]" options={{ title: 'Host' }} />
         <Stack.Screen
           name="go-to"
           options={{
@@ -131,8 +130,8 @@ function AppStack() {
         <Stack.Screen
           name="session-form"
           options={{
-            // A short sheet: one field, and the Host Screen stays visible
-            // behind it because that is where the new Session will appear.
+            // A short sheet: one field, and Home stays visible behind it
+            // because that is where the new Session will appear.
             presentation: 'formSheet',
             sheetAllowedDetents: [0.4],
             sheetGrabberVisible: true,
@@ -142,8 +141,8 @@ function AppStack() {
         <Stack.Screen
           name="topic-form"
           options={{
-            // A title field: half height leaves the Host Screen in view, where
-            // the new Topic will be.
+            // A title field: half height leaves Home in view, where the new
+            // Topic will be.
             presentation: 'formSheet',
             sheetAllowedDetents: [0.5],
             sheetGrabberVisible: true,

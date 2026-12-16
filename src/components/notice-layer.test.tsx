@@ -89,11 +89,11 @@ describe('what the content under a Screen Notice can do (D14)', () => {
       <NoticeLayer
         notices={[NOTICES.blocker]}
         clock={createTestClock(0)}
-        live={<Pressable onPress={onPress} accessibilityLabel="Go to Host" />}>
+        live={<Pressable onPress={onPress} accessibilityLabel="Go Home" />}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
-    fireEvent.press(screen.getByLabelText('Go to Host'));
+    fireEvent.press(screen.getByLabelText('Go Home'));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

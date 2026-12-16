@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, Picker } from '@expo/ui/swift-ui';
 
 import { AppPalettes } from '@/constants/app-theme';
-import HostScreen from '@/app/hosts/[id]';
+import Home from '@/app/index';
 import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import { fakeHostServer, OLDER_HOST, refused } from '@/test-support/fake-host-server';
@@ -16,8 +16,8 @@ import type { Freshness, HostTopics, Shown } from '@/topics/host-topics';
 import { sessionPathRowsJson, type SessionPathRow } from '@/topics/session-paths';
 
 const mockRouter = { push: jest.fn() };
-const mockNavigation = { addListener: () => () => undefined };
-const mockRemember = jest.fn();
+const mockNavigation = { addListener: () => () => undefined, isFocused: () => mockFocused };
+const mockUpdate = jest.fn();
 const mockReopen = jest.fn();
 const mockWake = jest.fn();
 const mockOpenTopic = jest.fn();
@@ -32,13 +32,12 @@ let mockFocused = true;
 /** The Session that opens from a tap, as `useHostEntry` reports it. */
 let mockBusySession: string | null = null;
 let mockAttachedHost: string | null = null;
-let mockSettings: { hostScreenTabs?: Record<string, string> } = {};
+let mockSettings: { homeTab?: string } = {};
 let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock };
 const mockPalette = AppPalettes.dark;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
-jest.mock('@/navigation/use-push-ended', () => ({ usePushEnded: () => true }));
 jest.mock('expo-router', () => {
   const React = require('react');
   return {
@@ -53,25 +52,10 @@ jest.mock('expo-router', () => {
     },
   };
 });
-// Native views: the strip shows the tab on show, as the accessibility tree does.
-jest.mock('@/components/tab-swipe', () => ({
-  TabSwipe: ({ tab, header, renderTab }: {
-    tab: string;
-    header: (shown: string) => React.ReactNode;
-    renderTab: (each: string) => React.ReactNode;
-  }) => [header(tab), renderTab(tab)],
-}));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
-jest.mock('@expo/ui/swift-ui', () => {
-  const through = ({ children }: { children?: React.ReactNode }) => children;
-  return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', Picker: 'Picker', ProgressView: 'ProgressView',
-    Section: 'Section', Text: 'Text', Image: 'Image', Spacer: 'Spacer',
-    Menu: 'Menu',
-    ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
-    SwipeActions: Object.assign(through, { Actions: through }),
-  };
-});
+jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({
+  useNativeState: (value: unknown) => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).useMockNativeState(value),
+}));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
@@ -89,7 +73,7 @@ jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: (_host: string, enter
 jest.mock('@/hooks/use-card-writes', () => ({ useCardWrites: () => ({ order: jest.fn(), close: jest.fn(), writing: () => false, notices: [] }) }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handlers: KeyboardHandlers) => { mockKeys = handlers; } }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
-  settings: mockSettings, appearance: 'dark', palette: mockPalette, rememberHostScreenTab: mockRemember, saveNotice: null,
+  settings: mockSettings, appearance: 'dark', palette: mockPalette, update: mockUpdate, saveNotice: null,
 }) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({
@@ -133,7 +117,7 @@ async function mount(topics: HostTopics = { kind: 'listed', ...got(snapshot()) }
     problem: null,
     retry: jest.fn(),
   };
-  await act(async () => { renderer = create(<HostScreen />); });
+  await act(async () => { renderer = create(<Home />); });
   const field = searchBar(renderer);
   if (field) field.props.ref.current = mockSearch;
 }
@@ -163,6 +147,14 @@ const newSessionOf = (payload: object) =>
 /** The `new_session` writes the Host Server got. */
 const newSessions = () => mockServer.requests.flatMap((payload) => newSessionOf(payload) ?? []);
 
+/** The buttons of the Host's header on Home, before its rows. */
+const HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
+/** What VoiceOver calls each button of the rows, in order, after the header's. */
+const rowLabels = () => {
+  const all = labels();
+  expect(all.slice(0, HEADER.length)).toEqual(HEADER);
+  return all.slice(HEADER.length);
+};
 /** What VoiceOver calls each button on screen, in order. */
 /** What the user sees: the Go to list while it is open, which hides the tab under it from VoiceOver. */
 const shownRoot = () => renderer.root.findAll((node) => node.props.testID === 'go-to-list')[0] ?? renderer.root;
@@ -194,7 +186,7 @@ describe('a Session that opens from a tap', () => {
   afterEach(() => { mockBusySession = null; });
 
   it('shows a spinner in its row on the Sessions tab and in Go to', async () => {
-    mockSettings = { hostScreenTabs: { host: 'sessions' } };
+    mockSettings = { homeTab: 'sessions' };
     mockBusySession = 'api';
     await mount();
     expect(row('Session api').findAllByType('ProgressView' as never)).toHaveLength(1);
@@ -205,23 +197,23 @@ describe('a Session that opens from a tap', () => {
   });
 });
 
-describe('the tabs', () => {
-  it('opens on the Board, and remembers Sessions for this Host on a tap and on ⌥⌘T', async () => {
+describe('the Home view', () => {
+  it('opens on the Board, and keeps Sessions for every Host on a tap and on ⌥⌘T', async () => {
     await mount();
 
     expect(labels()).toEqual(expect.arrayContaining(['Topic Fix login', 'No Topic']));
     await act(async () => { tabs()[0]!.props.onSelectionChange('sessions'); });
     await act(async () => { mockKeys['switch-tab']!(); });
 
-    expect(mockRemember.mock.calls).toEqual([['host', 'sessions'], ['host', 'sessions']]);
+    expect(mockUpdate.mock.calls).toEqual([[{ homeTab: 'sessions' }], [{ homeTab: 'sessions' }]]);
   });
 
   it('shows every running Session on the Sessions tab that the user last chose, with its Actions', async () => {
-    mockSettings = { hostScreenTabs: { host: 'sessions' } };
+    mockSettings = { homeTab: 'sessions' };
     await mount();
 
     // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
-    expect(labels()).toEqual([
+    expect(rowLabels()).toEqual([
       'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session api',
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session api/fix-login',
     ]);
@@ -230,18 +222,18 @@ describe('the tabs', () => {
 
 describe('the row of the Session the phone is attached to', () => {
   it('offers Disconnect and says nothing of the Connection', async () => {
-    mockSettings = { hostScreenTabs: { host: 'sessions' } };
+    mockSettings = { homeTab: 'sessions' };
     mockAttachedHost = 'host';
     await mount();
 
-    expect(labels().slice(0, 6)).toEqual(['Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Disconnect api', 'Session api']);
+    expect(rowLabels().slice(0, 6)).toEqual(['Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Disconnect api', 'Session api']);
     expect(renderer.root.findAll((node) => node.props.children === 'Connected')).toHaveLength(0);
   });
 });
 
 describe('a Host that cannot be reached', () => {
   it.each(['board', 'sessions'] as const)('says so once on the %s tab, with one Try again that holds the Host again', async (tab) => {
-    mockSettings = { hostScreenTabs: { host: tab } };
+    mockSettings = { homeTab: tab };
     await mount();
     mockReading = {
       ...mockReading,
@@ -249,38 +241,31 @@ describe('a Host that cannot be reached', () => {
       topics: { kind: 'host-problem', last: got(snapshot()) },
       problem: { kind: 'host-unreachable', detail: 'The Host did not answer in time.' },
     };
-    await act(async () => renderer.update(<HostScreen />));
+    await act(async () => renderer.update(<Home />));
 
-    expect(labels().filter((label) => label === 'Try again' || label === 'Retry')).toEqual(['Try again']);
+    expect(labels().filter((label) => label.startsWith('Try') || label === 'Retry')).toEqual(['Try Dev Host again']);
     // The last rows stay under the Blocker, which locks them.
     if (tab === 'board') expect(labels()).toContain('Topic Fix login');
-    await act(async () => row('Try again').props.onPress());
+    await act(async () => row('Try Dev Host again').props.onPress());
     expect(mockReading.retry).toHaveBeenCalled();
   });
 });
 
 describe('in Sessions only', () => {
-  it('has no bar and no New Topic, and keeps New Session in Options with the Session form', async () => {
+  it('has no group in Go to', async () => {
     await mount({ kind: 'unavailable', host: 'Dev Host', reason: 'the Host Server did not answer' });
+    await focusGoTo();
 
-    expect(searchBar(renderer)).toBeUndefined();
-    expect(menu()).toEqual(['New Session', 'Settings']);
-    await act(async () => toolbarMenuActions(renderer).get('Settings')!.props.onPress());
-    expect(mockRouter.push).toHaveBeenLastCalledWith('/settings');
-    expect(mockKeys['go-to']).toBeUndefined();
-    expect(mockKeys['new-topic']).toBeUndefined();
-
-    toolbarMenuActions(renderer).get('New Session')!.props.onPress();
-    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });
+    expect(goToLines()).toEqual([]);
   });
 });
 
 describe('the bar at the bottom', () => {
-  it('has Go to and ＋, and moves New Topic and New Session out of Options', async () => {
+  it('has Go to and ＋, which on one Host opens New Topic at once', async () => {
     await mount();
 
     expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
-    expect(menu()).toEqual(['Mark All as Read', 'Settings', 'New Topic', 'New Session at a folder']);
+    expect(menu()).toEqual(['New Topic', 'New Session at a folder']);
 
     toolbarMenuActions(renderer).get('New Topic')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/new-topic', params: { hostId: 'host' } });
@@ -296,12 +281,12 @@ describe('the bar at the bottom', () => {
   it('stays while another screen covers it, so a pop shows it at once', async () => {
     await mount();
     mockFocused = false;
-    await act(async () => { renderer.update(<HostScreen />); });
+    await act(async () => { renderer.update(<Home />); });
 
     expect(searchBar(renderer)).toBeDefined();
   });
 
-  it('stays on the Host Screen when Go to opened here is cancelled', async () => {
+  it('stays on Home when Go to opened here is cancelled', async () => {
     mockAttachedHost = 'host';
     await mount();
     await act(async () => { searchBar(renderer)!.props.onFocus(); });
@@ -319,19 +304,11 @@ describe('the bar at the bottom', () => {
     await type('api');
 
     mockReading = { ...mockReading, topics: { kind: 'listed', ...got(snapshot()) } };
-    await act(async () => { renderer.update(<HostScreen />); });
+    await act(async () => { renderer.update(<Home />); });
     await act(async () => { jest.runAllTimers(); });
 
     expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
     expect(goToLines()).toEqual(['Session api', 'Session api/fix-login', 'Folder /work/api']);
-  });
-
-  it('goes away while a Topic card moves', async () => {
-    await mount();
-    await act(async () => { row('Move…').props.onPress(); });
-
-    expect(searchBar(renderer)).toBeUndefined();
-    expect(mockKeys['go-to']).toBeUndefined();
   });
 });
 
@@ -390,8 +367,9 @@ describe('Go to on a Host that ranks the list', () => {
   it('highlights Swift Character offsets across an emoji family and a combining accent', async () => {
     const title = { text: 'A👨‍👩‍👧‍👦e\u0301Z', marks: [1, 2] };
     await ranked({ sections: [{ id: 'topics', title: null, rows: [{ ...rankedAnswer.sections[0].rows[0], title }] }] });
-    const bold = renderer.root.findAll((node) => node.type === ('Text' as never) &&
-      node.props.modifiers?.some((m: { name: string; value?: { weight?: string } }) => m.name === 'font' && m.value?.weight === 'bold'));
+    // The bold parts of the rows: the group's header is bold too.
+    const bold = shownRoot().findAllByType(Button).flatMap((button) => button.findAll((node) => String(node.type) === 'Text' &&
+      node.props.modifiers?.some((m: { name: string; value?: { weight?: string } }) => m.name === 'font' && m.value?.weight === 'bold')));
     expect(bold.map((part) => part.props.children)).toEqual(['👨‍👩‍👧‍👦e\u0301']);
   });
 

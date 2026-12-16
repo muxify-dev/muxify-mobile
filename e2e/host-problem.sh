@@ -10,7 +10,7 @@
 #      "Could not reach Dev Host" with a Try again, and no Blocker covers Home.
 #      With the sshd back on the same port, Try again shows Session 0. One Try
 #      again and no Retry on the row, and "Trying again…" with the reason while
-#      it runs: Jest proves them, in src/components/host-screen-live.test.tsx.
+#      it runs: Jest proves them, in src/components/home-host-live.test.tsx.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
 #      shows the Cover Blocker. The Title Sheet then has its own Blocker with
 #      exactly one Try again, and no screen shows Retry.
@@ -112,7 +112,6 @@ echo "ok: the Title Sheet has exactly one Try again, no Retry"
 echo "3/4  Home under the Host Problem: the rows stay, and a tap tries again"
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
-# Back lands on the Host Screen first, and the Host Screen is not the one under test.
 back_to_home
 ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"

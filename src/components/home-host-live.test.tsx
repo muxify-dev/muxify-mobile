@@ -1,22 +1,21 @@
 import React from 'react';
 import { Alert, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Button, Picker } from '@expo/ui/swift-ui';
+import { Button } from '@expo/ui/swift-ui';
 
 import { AppPalettes } from '@/constants/app-theme';
-import HostScreen from '@/app/hosts/[id]';
+import Home from '@/app/index';
 import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
-import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import type { HostCliState } from '@/topics/host-cli-install';
 
 /**
- * The Host Screen through a fake Host Server: the real Listing feed and the
- * real hook, on a registry that the test drives.
+ * Home with one Host, through a fake Host Server: the real Listing feed and
+ * the real hook, on a registry that the test drives.
  */
 
 const mockRouter = { push: jest.fn() };
@@ -32,7 +31,6 @@ let mockAttached: string | null = null;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
-jest.mock('@/navigation/use-push-ended', () => ({ usePushEnded: () => true }));
 jest.mock('expo-router', () => {
   const React = require('react');
   return {
@@ -40,32 +38,17 @@ jest.mock('expo-router', () => {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => ({ id: 'host' }),
     useIsFocused: () => mockFocused,
-    useNavigation: () => ({ addListener: () => () => undefined }),
+    useNavigation: () => ({ addListener: () => () => undefined, isFocused: () => mockFocused }),
     useFocusEffect: (effect: () => void) => {
       const focused = mockFocused;
       React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
     },
   };
 });
-// Native views: the strip shows the tab on show, as the accessibility tree does.
-jest.mock('@/components/tab-swipe', () => ({
-  TabSwipe: ({ tab, header, renderTab }: {
-    tab: string;
-    header: (shown: string) => React.ReactNode;
-    renderTab: (each: string) => React.ReactNode;
-  }) => [header(tab), renderTab(tab)],
-}));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
-jest.mock('@expo/ui/swift-ui', () => {
-  const through = ({ children }: { children?: React.ReactNode }) => children;
-  return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', Picker: 'Picker', ProgressView: 'ProgressView',
-    Section: 'Section', Text: 'Text', Image: 'Image', Spacer: 'Spacer',
-    Menu: 'Menu',
-    ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
-    SwipeActions: Object.assign(through, { Actions: through }),
-  };
-});
+jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({
+  useNativeState: (value: unknown) => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).useMockNativeState(value),
+}));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
@@ -92,7 +75,7 @@ jest.mock('@/topics/tmux-order', () => ({
 }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: () => {} }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
-  settings: mockSettings, appearance: 'dark', palette: mockPalette, rememberHostScreenTab: jest.fn(), saveNotice: null,
+  settings: mockSettings, appearance: 'dark', palette: mockPalette, update: jest.fn(), saveNotice: null,
 }) }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({
@@ -208,7 +191,7 @@ function connect(initial: HostServerState) {
 }
 
 async function mount() {
-  await act(async () => { renderer = create(<HostScreen />); });
+  await act(async () => { renderer = create(<Home />); });
 }
 
 beforeEach(() => {
@@ -261,8 +244,21 @@ const labelled = (label: string) => shownRoot().findAllByType(Button)
   .filter((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label));
 const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) => node.props.children), ...noticeTexts(renderer)];
 const topics = () => labels().filter((label) => label.startsWith('Topic '));
+/** The buttons of the Host's header on Home, before its rows: with a Host Server, and in Sessions only. */
+const HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
+const SESSIONS_ONLY_HEADER = ['Collapse Dev Host', 'New Session'];
+/** What VoiceOver calls each button of the rows, in order, after the header's. */
+const rowLabels = (header: readonly string[] = HEADER) => {
+  const all = labels();
+  expect(all.slice(0, header.length)).toEqual(header);
+  return all.slice(header.length);
+};
+/** The header's Try again, which names its Host. */
+const TRY_AGAIN = 'Try Dev Host again';
+const isDisabled = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
+  node.props.modifiers?.some((modifier) => modifier.name === 'disabled' && modifier.value === true) ?? false;
 
-describe('a live Host Screen', () => {
+describe('a live Host on Home', () => {
   it('says once that it cannot reach the Host, and holds it again when any use reaches it', async () => {
     const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
     connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
@@ -273,7 +269,7 @@ describe('a live Host Screen', () => {
     await mount();
 
     expect(texts()).toContain('Could not reach Dev Host');
-    expect(labels().filter((label) => label === 'Try again' || label === 'Retry')).toEqual(['Try again']);
+    expect(labels().filter((label) => label === TRY_AGAIN || label === 'Try again' || label === 'Retry')).toEqual([TRY_AGAIN]);
 
     await act(async () => { setProblem(null); });
 
@@ -281,7 +277,7 @@ describe('a live Host Screen', () => {
     expect(texts()).not.toContain('Could not reach Dev Host');
   });
 
-  it('says at once that it tries again, keeps the reason, and takes no second tap until the hold ends', async () => {
+  it('keeps the problem in the header while it tries again, and takes no second tap until the hold ends', async () => {
     const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
     connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     (mockConnections.hold as jest.Mock).mockImplementationOnce(async () => {
@@ -294,15 +290,16 @@ describe('a live Host Screen', () => {
       fail = () => reject(new HostProblem(unreachable));
     }));
 
-    act(() => { button('Try again').props.onPress(); });
-    expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'Could not reach Dev Host. Connection refused']));
-    expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
+    act(() => { button(TRY_AGAIN).props.onPress(); });
+    // The header's one line keeps the problem's title (the Task's header words), and its Try again waits.
+    expect(texts()).toContain('Could not reach Dev Host');
+    expect(isDisabled(button(TRY_AGAIN))).toBe(true);
     await act(async () => {});
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
 
     await act(async () => { fail(); });
-    expect(texts()).not.toContain('Trying again…');
-    expect(labels()).toContain('Try again');
+    expect(labels()).toContain(TRY_AGAIN);
+    expect(isDisabled(button(TRY_AGAIN))).toBe(false);
   });
 
   it('holds its Connection while focused, draws each pushed snapshot, and reads nothing on focus', async () => {
@@ -313,7 +310,7 @@ describe('a live Host Screen', () => {
 
     expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }));
     expect(server.subscriptions).toEqual([{ snapshot: {} }]);
-    expect(texts()).toContain('Reading Dev Host…');
+    expect(texts()).toContain('Reading…');
 
     await server.push(snapshotItem('Ship'));
     expect(topics()).toEqual(['Topic Ship']);
@@ -322,13 +319,13 @@ describe('a live Host Screen', () => {
     await server.push(snapshotItem('Ship', 'Docs'));
     expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
     await waitShows();
-    expect(texts()).not.toContain('Reading Dev Host…');
+    expect(texts()).not.toContain('Reading…');
 
     mockFocused = false;
-    await act(async () => { renderer.update(<HostScreen />); });
+    await act(async () => { renderer.update(<Home />); });
     expect(mockRelease).toHaveBeenCalledTimes(1);
     mockFocused = true;
-    await act(async () => { renderer.update(<HostScreen />); });
+    await act(async () => { renderer.update(<Home />); });
 
     expect(read).not.toHaveBeenCalled();
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
@@ -425,7 +422,7 @@ describe('a live Host Screen', () => {
     await mount();
     await server.push(boardFixtureItem());
 
-    expect(labels()).toEqual([
+    expect(rowLabels()).toEqual([
       'Move…', 'Unpin', 'Mark as Unread', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs',
       'Reopen', 'Start Fresh', 'Move…', 'Unpin', 'Session logs',
       'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Move Bench Line Here', 'Pin', 'Session scratch',
@@ -515,7 +512,7 @@ describe('a live Host Screen', () => {
 
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    mockSettings = { hostScreenTabs: { host: 'sessions' } };
+    mockSettings = { homeTab: 'sessions' };
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     const withScratch = (ship: string) => {
@@ -528,7 +525,7 @@ describe('a live Host Screen', () => {
     };
     await server.push(withScratch('ship'));
     // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
-    expect(labels()).toEqual([
+    expect(rowLabels()).toEqual([
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session ship',
       'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session scratch',
     ]);
@@ -567,7 +564,8 @@ describe('a live Host Screen', () => {
     await server.push({ ...stopped, no_topic: [], sessions: [stopped.sessions[0]] });
     expect(labels()).not.toContain('Session scratch');
 
-    await act(async () => { toolbarMenuActions(renderer).get('Mark All as Read')!.props.onPress(); });
+    // Mark All as Read is in the Host's ⋯ on its header.
+    await act(async () => { button('Mark All as Read').props.onPress(); });
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'mark-all-read' }, expect.any(Function));
     expect(read).not.toHaveBeenCalled();
   });
@@ -583,14 +581,14 @@ describe('a live Host Screen', () => {
     await act(async () => { second = connect({ kind: 'starting' }); });
 
     expect(topics()).toEqual(['Topic Ship']);
-    expect(texts()).not.toContain('Reading Dev Host…');
+    expect(texts()).not.toContain('Reading…');
     await act(async () => { second.become({ kind: 'live', build: 'muxify 1', protocol: 1 }); });
     await second.push(snapshotItem('Ship', 'Docs'));
     expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
   });
 });
 
-describe('a Host Screen after a return from the background', () => {
+describe('a Host on Home after a return from the background', () => {
   const LIVE = { kind: 'live', build: 'muxify 1', protocol: 1 } as const;
   const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
   /** The Connections, as the app goes away for `ms` and comes back: the Host Server has not been asked yet. */
@@ -646,7 +644,7 @@ describe('a Host Screen after a return from the background', () => {
   });
 
   // The Freshness waits 1 s for a quick answer, then the Wait Banner waits its own 0.5 s (ADR 0060, D7).
-  it('says "Updating…" from 1.5 s after a return from 2 min away until the first push of the new subscription', async () => {
+  it('says "Updating…" from 1 s after a return from 2 min away until the first push of the new subscription', async () => {
     const server = connect(LIVE);
     await mount();
     // An hour with no change on the Mac: the list stays the Host's.
@@ -655,9 +653,7 @@ describe('a Host Screen after a return from the background', () => {
     expect(updating()).toBe(false);
 
     await away(120_000);
-    await wait(1_000);
-    expect(updating()).toBe(false);
-    await wait(499);
+    await wait(999);
     expect(updating()).toBe(false);
     await wait(1);
     expect(updating()).toBe(true);
@@ -691,10 +687,9 @@ describe('a Host Screen after a return from the background', () => {
 
     expect(texts()).toContain('Not updated · 2 hr ago');
     expect(topics()).toEqual(['Topic Ship']);
-    // An Event, not a Blocker: the old list still works, and the user can close it.
+    // The header's line, not a Blocker: the old list still works.
     expect(renderer.root.findAllByProps({ testID: 'notice-dimmed' })).toEqual([]);
-    expect(noticeButton(renderer, 'Try again')).toBeDefined();
-    expect(noticeLabels(renderer)).toContain('Close');
+    expect(button(TRY_AGAIN)).toBeDefined();
   });
 });
 
@@ -705,14 +700,14 @@ describe('Sessions only', () => {
 
     expect(read).toHaveBeenCalledTimes(1);
     expect(texts()).toContain('Topics are unavailable on Dev Host: the Host Server did not answer');
-    expect(labels()).toEqual(['Session api']);
+    // Home's view is Board, and a Host with no Topics shows its Sessions in it all the same.
+    expect(mockSettings.homeTab).toBeUndefined();
+    // The header's ⋯ has New Session only: no New Topic and no Mark All as Read.
+    expect(rowLabels(SESSIONS_ONLY_HEADER)).toEqual(['Session api']);
     expect(labels().filter((label) => ['Pin', 'Unpin', 'Forget…'].includes(label))).toEqual([]);
     expect(labels().filter((label) => label.endsWith('Session…') || label === 'Remove from Topic')).toEqual([]);
-    expect(renderer.root.findAllByType(Picker)).toEqual([]);
-    expect(searchBar(renderer)).toBeUndefined();
-    expect([...toolbarMenuActions(renderer).keys()]).toEqual(['New Session', 'Settings']);
 
-    toolbarMenuActions(renderer).get('New Session')!.props.onPress();
+    button('New Session').props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });
   });
 
@@ -724,7 +719,7 @@ describe('Sessions only', () => {
     await act(async () => { server.become({ kind: 'sessions-only', reason: 'the Host Server stopped 3 times in a minute (boom)' }); });
 
     expect(topics()).toEqual([]);
-    expect(labels()).toEqual(['Session api']);
+    expect(rowLabels(SESSIONS_ONLY_HEADER)).toEqual(['Session api']);
     expect(texts()).toContain('Topics are unavailable on Dev Host: the Host Server stopped 3 times in a minute (boom)');
   });
 });
@@ -737,18 +732,19 @@ describe('the Host CLI install', () => {
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Installing Muxify on this Host…');
-    expect(labels()).toEqual(['Session api']);
+    expect(texts()).toContain('Installing Muxify…');
+    // An install is no Sessions only: the header's ⋯ has New Topic, and no Mark All as Read before the first snapshot.
+    expect(rowLabels(['Collapse Dev Host', 'New Session', 'New Topic'])).toEqual(['Session api']);
   });
 
-  it('says Muxify is being updated on a Host whose muxify is too old for a Host Server', async () => {
+  it('says Muxify is being installed on a Host whose muxify is too old for a Host Server, as for a new install', async () => {
     hostCli = { kind: 'running' };
     connect({ kind: 'sessions-only', reason: "the Host's muxify is too old (muxify 0)", tooOld: 'host' });
     jest.useFakeTimers();
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Updating Muxify on this Host…');
+    expect(texts()).toContain('Installing Muxify…');
   });
 
   it('keeps saying the app is too old, and nothing of an update, on a Host whose muxify is too new for the phone', async () => {
@@ -758,6 +754,6 @@ describe('the Host CLI install', () => {
 
     expect(texts()).toContain("Topics are unavailable on Dev Host: Muxify Mobile is too old for the Host's muxify (muxify 3). Update the app.");
     expect(texts()).not.toContain('Updating Muxify on this Host…');
-    expect(labels()).toEqual(['Session api']);
+    expect(rowLabels(SESSIONS_ONLY_HEADER)).toEqual(['Session api']);
   });
 });

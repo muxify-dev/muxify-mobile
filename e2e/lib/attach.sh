@@ -57,7 +57,7 @@ host_screen_open() {  # [agent-device flags...]
   agent-device wait stable 500 "$(attach_ms 8)" "$@" >/dev/null 2>&1
 }
 
-# Presses the Session's row on the Host Screen and returns when the open has
+# Presses the Session's row on Home and returns when the open has
 # settled: the header shows a program, which it does only once the Attach is
 # connected, and open_settled holds for the app's Log since the launch of
 # host_screen_open, so no keyboard of an earlier launch counts.

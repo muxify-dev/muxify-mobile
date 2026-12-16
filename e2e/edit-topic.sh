@@ -7,7 +7,7 @@
 # Session and shows its title, and the Edit sheet changes the title, the Note
 # and the Note. Then it checks that the Mac has the values the phone saved.
 # Last, Settle… in the Options menu Settles the Topic and keeps its Session,
-# and the phone goes to the Host Screen: the Mac lists the Topic no more, and
+# and the phone goes Home: the Mac lists the Topic no more, and
 # the Session runs with no Topic.
 #
 # The Topic starts with a Note. It is pinned, so it is at the top of the Board

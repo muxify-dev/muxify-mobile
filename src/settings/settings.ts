@@ -12,7 +12,7 @@ import type { HostScreenTab } from '@/domain/host-screen';
 import { parseKeyboardShortcuts, type KeyboardShortcuts } from '@/keyboard/keyboard-shortcuts';
 
 /**
- * What the user can change about the terminal and the Host Screen.
+ * What the user can change about the terminal and Home.
  *
  * Small on purpose: every one of these changes what the user sees, so each has
  * to be carried through to a screen. A setting that cannot be seen is not
@@ -44,8 +44,6 @@ export interface Settings {
    * starts on.
    */
   zoomMultipaneWindows: boolean;
-  /** The Host Screen tab the user last chose on each Host, by Host id. */
-  hostScreenTabs?: Readonly<Record<string, HostScreenTab>>;
   /** The one view of Home, for every Host's section: Board or Sessions. Absent means Board. */
   homeTab?: HostScreenTab;
   /** The ids of the Hosts whose section on Home the user collapsed. Absent means none. */
@@ -224,18 +222,6 @@ const DEFAULT_THEME_CHOICE: ThemeChoice = {
   darkTheme: DEFAULT_SETTINGS.darkTheme,
 };
 
-/**
- * The last tab of each Host a saved value names. A tab this version does not
- * know is dropped. The Board tab was saved as `topics` before it had the
- * Mac's name.
- */
-function parseHostScreenTabs(raw: unknown): Record<string, HostScreenTab> | undefined {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
-  const tabs = Object.entries(raw).flatMap(([host, tab]): [string, HostScreenTab][] =>
-    tab === 'board' || tab === 'topics' ? [[host, 'board']] : tab === 'sessions' ? [[host, 'sessions']] : []);
-  return tabs.length > 0 ? Object.fromEntries(tabs) : undefined;
-}
-
 function parseHomeTab(raw: unknown): HostScreenTab | undefined {
   return raw === 'board' || raw === 'sessions' ? raw : undefined;
 }
@@ -280,7 +266,6 @@ export function parseSettings(raw: unknown): Settings {
   const gripActions = parseGripActions(record.gripActions);
   const gripQuickTiles = parseGripQuickTiles(record.gripQuickTiles);
   const keyboardShortcuts = parseKeyboardShortcuts(record.keyboardShortcuts);
-  const hostScreenTabs = parseHostScreenTabs(record.hostScreenTabs);
   const homeTab = parseHomeTab(record.homeTab);
   const collapsedHosts = parseCollapsedHosts(record.collapsedHosts);
 
@@ -290,7 +275,6 @@ export function parseSettings(raw: unknown): Settings {
     ...(gripActions === undefined ? {} : { gripActions }),
     ...(gripQuickTiles === undefined ? {} : { gripQuickTiles }),
     ...(keyboardShortcuts === undefined ? {} : { keyboardShortcuts }),
-    ...(hostScreenTabs === undefined ? {} : { hostScreenTabs }),
     ...(homeTab === undefined ? {} : { homeTab }),
     ...(collapsedHosts === undefined ? {} : { collapsedHosts }),
     fontSize: typeof fontSize === 'number' ? clampFontSize(fontSize) : null,

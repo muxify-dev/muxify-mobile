@@ -16,8 +16,9 @@ press "label=\"Settle…\" role=button"
 # The confirm offers to keep the Sessions running or to stop them. Settle keeps them.
 wait "text=\"Settle keeps its Sessions running. Its Worktrees stay in both cases.\"" 8000
 press "label=\"Settle\" role=button"
-# Settled, the Terminal leaves for the Host Screen, and the Topic's card is gone.
-wait "label=\"Host Options\"" 20000
+# Settled, the Terminal leaves for Home, and the Topic's card is gone.
+wait absent "id=\"topic-title\"" 20000
+wait "label=\"Options for Dev Host\"" 20000
 wait absent "label=\"Topic e2e Edited it's\"" 15000
 
 close

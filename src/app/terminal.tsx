@@ -73,7 +73,7 @@ import type { TabToOpen } from '@/domain/window-pages';
 import {
   topicSeedParam,
 } from '@/topics/topic-detail';
-import { useCoverAction, useGoHost } from '@/hooks/use-cover-action';
+import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import type { PlaceTab } from '@/storage/records';
 import { base64ToBytes, bytesToBase64 } from '@/lib/base64';
@@ -189,7 +189,7 @@ export default function TerminalScreen() {
   const opening = useRouteSession(routeSession, 'terminal', say);
   const { missing, lookup } = opening;
 
-  const goHost = useGoHost(hostId);
+  const goHome = useGoHome(hostId);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
 
@@ -243,8 +243,8 @@ export default function TerminalScreen() {
   const closePicker = useCallback(() => setPicker({ open: false }), []);
   /**
    * A page picked in the Title Sheet: its Phone Tab in the Web View. The Attach
-   * stays up. The page takes this screen's place, so Back from it goes to the
-   * Host Screen, as Back from here does, and the Place keeps the page.
+   * stays up. The page takes this screen's place, so Back from it goes to
+   * Home, as Back from here does, and the Place keeps the page.
    */
   const showTab = useCallback(({ url, window, title, at }: TabToOpen) => {
     router.replace(phoneTabRoute(url, window, at, title));
@@ -1100,7 +1100,7 @@ export default function TerminalScreen() {
   }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows, settling]);
 
 
-  const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHost, showVerb, raise });
+  const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHome, showVerb, raise });
 
   const paneActions = useMemo(() => attach ? ({
     'split-right': () => runVerb('split-right'),
@@ -1333,7 +1333,7 @@ export default function TerminalScreen() {
     options: () => setOptionsOpen(true),
     keyboard: optionRun(paneCatalog, 'keyboard'),
     'title-sheet': openTitleSheet,
-    'host-screen': goHost,
+    home: goHome,
     'split-right': optionRun(paneCatalog, 'split-right'),
     'split-down': optionRun(paneCatalog, 'split-down'),
     'new-window': optionRun(paneCatalog, 'new-window'),

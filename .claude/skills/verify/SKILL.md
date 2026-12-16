@@ -7,7 +7,7 @@ description: Prove a change in the Muxify Mobile app on the iPhone simulator wit
 
 Muxify Mobile is an Expo app for iOS. The suites in `e2e/` drive its Debug build on one shared iOS simulator with `agent-device`. Each suite runs against a throwaway Host that `e2e/sandbox.sh` makes on this Mac: its own tmux server, Config, sshd and Host CLI stub. `e2e/run.sh` runs the suites one at a time and gives each a verdict. This skill tells you which suites to run, and when. `e2e/README.md` is the source of truth for the harness. Read it before you add or change a suite. Use the harness for every proof, and write no harness of your own.
 
-The terms in this skill are from `CONTEXT.md`: Host, Host Screen, Topic, Session, Window, Pane, Terminal Screen, Key Row, Chat View.
+The terms in this skill are from `CONTEXT.md`: Host, Home, Topic, Session, Window, Pane, Terminal Screen, Key Row, Chat View.
 
 ## The loop
 

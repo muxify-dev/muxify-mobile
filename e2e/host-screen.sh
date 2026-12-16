@@ -1,32 +1,23 @@
 # back_to_home for a suite that pushes the Terminal Screen or the Web View over
-# Home, host_from_terminal for a suite about the Host Screen, and open_go_to
-# for a suite that opens Go to. Sourced after e2e/wait.sh; the suite sets fail.
+# Home, home_from_terminal for a suite that goes Home with the Grip, and
+# open_go_to for a suite that opens Go to. Sourced after e2e/wait.sh; the
+# suite sets fail.
 #
 # Back from a Terminal Screen or a Web View lands on Home (ensureParents in
-# src/app/terminal.tsx). The Host Screen opens from a Terminal Screen with the
-# Grip action Host Screen, over Home, until the Host Screen is gone. A suite
-# that calls host_from_terminal runs `grip_slot_11_is host-screen` before the
-# app opens. back_to_home presses Back until Home is on top.
+# src/app/terminal.tsx). back_to_home presses Back until Home is on top. A
+# suite that calls home_from_terminal runs `grip_slot_11_is home` before the
+# app opens.
 #
-# The Host Screen stays in the tree under a screen pushed over it, until the
-# push ends or for as long as the Terminal Screen is up. So "Host Options" in
-# the tree does not show that the Host Screen is on top: each pushed screen's
-# header title must be gone too.
+# Home stays in the tree under a screen pushed over it, so its view control in
+# the tree does not show that Home is on top: each pushed screen's header
+# title must be gone too.
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/grip.sh"
 
-host_on_top() {
-  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 || return 1
-  agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && return 1
-  agent-device is exists 'id="header-title"' >/dev/null 2>&1 && return 1
-  return 0
-}
-
 # Home is on top: its view control shows (the Host's section can be scrolled
-# out of the tree), and no Host Screen, Terminal Screen or Web View is over it.
+# out of the tree), and no Terminal Screen or Web View is over it.
 home_on_top() {
   agent-device is exists 'label="Home view"' >/dev/null 2>&1 || return 1
-  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 1
   agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && return 1
   agent-device is exists 'id="header-title"' >/dev/null 2>&1 && return 1
   return 0
@@ -44,13 +35,13 @@ back_to_home() {
   fail "Back did not reach Home"
 }
 
-# From a Terminal Screen to the Host Screen, with the Grip's Host Screen. The arguments go to each agent-device call.
-host_from_terminal() {
+# From a Terminal Screen to Home, with the Grip's Home. The arguments go to each agent-device call.
+home_from_terminal() {
   # A slide while the Terminal Screen still moves in is lost.
   agent-device wait stable 500 8000 "$@" >/dev/null 2>&1
-  grip_host_screen "$@"
-  wait_until 15 "the Host Screen on top" host_on_top || fail "the Grip's Host Screen did not put the Host Screen on top"
-  # The next press on the Host Screen is lost while the push still moves.
+  grip_home "$@"
+  wait_until 15 "Home on top" home_on_top || fail "the Grip's Home did not put Home on top"
+  # The next press on Home is lost while the pop still moves.
   agent-device wait stable 500 8000 "$@" >/dev/null 2>&1
 }
 

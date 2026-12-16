@@ -17,7 +17,7 @@ Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `
 ## How to get to it (user POV)
 
 - On the Terminal Screen, press the title, then a Tab under `Browser tabs`.
-- Leave a Topic, then open it again from the Host Screen.
+- Leave a Topic, then open it again from Home.
 
 ## Driving it with the e2e harness
 
