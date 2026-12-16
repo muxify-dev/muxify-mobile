@@ -12,7 +12,7 @@
 #   4  the delete key, which removed one character however long it was held
 #   5  the bottom row, which a tap could not reach at all
 #   6  the row being typed on, which the keyboard has to stay off
-#   7  a second Session opened from the Host Screen, which used to be handed
+#   7  a second Session opened from Home, which used to be handed
 #      a Surface that had already spoken and so could wait for it forever
 #
 # Two bugs have no check here. The Session's options, which Muxify used to
@@ -50,6 +50,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
 . "$(dirname "$0")/lib/attach.sh"
 
 APP=dev.muxify.app
@@ -485,7 +486,7 @@ sleep 3
 [ "$(on_host "tmux display-message -p -t '$SESSION:' '#{window_height}'")" = "$FULL" ] \
   || fail "the keyboard changed the Window on the way down"
 
-echo "7/7  a second Session, opened from the Host Screen over the first, connects and paints"
+echo "7/7  a second Session, opened from Home over the first, connects and paints"
 # The Attach is replaced under a Terminal Screen that stays up, and the Surface
 # it measures with is mounted in the beat between the old Attach going and the
 # new one arriving. It reports its grid once, into that beat. The screen used to
@@ -498,10 +499,8 @@ SECOND=muxify-regressions-second
 on_host "tmux has-session -t '$SECOND' 2>/dev/null || tmux new-session -d -s '$SECOND'" \
   || fail "could not make a second Session on the dev Host"
 ensure_keyboard away
-# Back returns to the Host Screen with the new Session.
-agent-device back >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+# Back, twice, returns to Home with the new Session.
+back_to_home
 agent-device wait "label=\"Session $SECOND\"" 15000 >/dev/null 2>&1
 agent-device press "label=\"Session $SECOND\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
@@ -520,9 +519,7 @@ toggle_keyboard
 ensure_keyboard away
 echo "     second Session connected at $(surface), keyboard rose and fell"
 # Back to the first, the same way round, so the Session is left as found.
-agent-device back >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-agent-device wait 1500 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+back_to_home
 agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
 agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \

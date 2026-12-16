@@ -106,6 +106,7 @@ import json, os, sys
 path = sys.argv[1]
 settings = json.load(open(path)) if os.path.exists(path) else {}
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY2
@@ -114,9 +115,8 @@ seed_adapter || fail "could not seed Topic Adapter"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Topic Adapter"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Adapter on the Host Screen"
+agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+agent-device wait 'label="Topic Adapter"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Adapter on Home"
 agent-device press 'label="Topic Adapter"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 echo "== 1  the Chat View shows the Adapter's Entries"

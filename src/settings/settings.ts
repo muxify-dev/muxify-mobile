@@ -46,6 +46,10 @@ export interface Settings {
   zoomMultipaneWindows: boolean;
   /** The Host Screen tab the user last chose on each Host, by Host id. */
   hostScreenTabs?: Readonly<Record<string, HostScreenTab>>;
+  /** The one view of Home, for every Host's section: Board or Sessions. Absent means Board. */
+  homeTab?: HostScreenTab;
+  /** The ids of the Hosts whose section on Home the user collapsed. Absent means none. */
+  collapsedHosts?: readonly string[];
   /**
    * Whether a cold start opens the Last Place again, if there is one. Off by
    * default: an app that connects to a machine on launch is a surprise
@@ -232,6 +236,17 @@ function parseHostScreenTabs(raw: unknown): Record<string, HostScreenTab> | unde
   return tabs.length > 0 ? Object.fromEntries(tabs) : undefined;
 }
 
+function parseHomeTab(raw: unknown): HostScreenTab | undefined {
+  return raw === 'board' || raw === 'sessions' ? raw : undefined;
+}
+
+/** The Host ids a saved value names, once each. Anything else is dropped. */
+function parseCollapsedHosts(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const ids = [...new Set(raw.filter((id): id is string => typeof id === 'string' && id !== ''))];
+  return ids.length > 0 ? ids : undefined;
+}
+
 /**
  * Reads settings back off disk, taking what it recognises and defaulting the
  * rest.
@@ -266,6 +281,8 @@ export function parseSettings(raw: unknown): Settings {
   const gripQuickTiles = parseGripQuickTiles(record.gripQuickTiles);
   const keyboardShortcuts = parseKeyboardShortcuts(record.keyboardShortcuts);
   const hostScreenTabs = parseHostScreenTabs(record.hostScreenTabs);
+  const homeTab = parseHomeTab(record.homeTab);
+  const collapsedHosts = parseCollapsedHosts(record.collapsedHosts);
 
   return {
     ...(chooserListPreferences === undefined ? {} : { chooserListPreferences }),
@@ -274,6 +291,8 @@ export function parseSettings(raw: unknown): Settings {
     ...(gripQuickTiles === undefined ? {} : { gripQuickTiles }),
     ...(keyboardShortcuts === undefined ? {} : { keyboardShortcuts }),
     ...(hostScreenTabs === undefined ? {} : { hostScreenTabs }),
+    ...(homeTab === undefined ? {} : { homeTab }),
+    ...(collapsedHosts === undefined ? {} : { collapsedHosts }),
     fontSize: typeof fontSize === 'number' ? clampFontSize(fontSize) : null,
     ligatures: typeof ligatures === 'boolean' ? ligatures : DEFAULT_SETTINGS.ligatures,
     ...parseThemeChoice(record),

@@ -5,10 +5,9 @@ import { StyleSheet, View } from 'react-native';
 import {
   Button,
   Host,
-  HStack,
   Image,
-  List,
-  Section,
+  LazyVStack,
+  ScrollView,
   Spacer,
   Text,
   VStack,
@@ -22,19 +21,22 @@ import {
   font,
   foregroundColor,
   frame,
-  listRowBackground,
-  listStyle,
+  ignoreSafeArea,
   multilineTextAlignment,
   padding,
-  scrollContentBackground,
+  scrollTargetLayout,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { coldStartRoute } from '@/browser/place-tab-route';
-import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { HeaderBand } from '@/components/header-band';
+import { HomeHostSection } from '@/components/home-host-section';
+import { NoticeLayer } from '@/components/notice-layer';
+import { TabPicker } from '@/components/tab-picker';
 import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
 import { readDevHost } from '@/dev/dev-host';
 import { placeOfLastPlace, placeToReconnect } from '@/domain/reconnect';
+import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host as HostRecord } from '@/storage/records';
@@ -49,19 +51,21 @@ let coldStartChecked = false;
 export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const { appearance, palette } = useSettings();
+  const { settings, update, appearance, palette, saveNotice } = useSettings();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
+  /** What each Host's section says of its own actions, for the one NoticeLayer. */
+  const [hostNotices, setHostNotices] = useState<Readonly<Record<string, readonly ScreenNotice[]>>>({});
 
   useEffect(() => {
     if (coldStartChecked) return;
     coldStartChecked = true;
     if (!navigation.isFocused()) return;
     void (async () => {
-      const [settings, records] = await Promise.all([
+      const [saved, records] = await Promise.all([
         deviceSettingsStore().load(),
         deviceHostStore().load(),
       ]);
-      const place = placeToReconnect(settings, records);
+      const place = placeToReconnect(saved, records);
       if (!place || !navigation.isFocused()) return;
       // Pushed in the order Back walks them, so the Terminal Screen or the
       // Web View has the Host Screen and then Home under it, as if tapped to.
@@ -81,6 +85,28 @@ export default function HomeScreen() {
     }, [reload]),
   );
 
+  const setNotices = useCallback((hostId: string, notices: readonly ScreenNotice[]) => {
+    setHostNotices((had) => {
+      const before = had[hostId] ?? [];
+      return before.length === notices.length && before.every((notice, at) => notice === notices[at]) ? had : { ...had, [hostId]: notices };
+    });
+  }, []);
+
+  const view = settings.homeTab ?? 'board';
+  const collapsedHosts = settings.collapsedHosts ?? [];
+  const toggleCollapsed = (hostId: string) =>
+    update({ collapsedHosts: collapsedHosts.includes(hostId) ? collapsedHosts.filter((id) => id !== hostId) : [...collapsedHosts, hostId] });
+
+  const swiftUIColors = [
+    // See settings.tsx: SwiftUI follows the phone, not the app.
+    environment('colorScheme', appearance),
+    background(palette.background),
+    tint(palette.controlAccent),
+  ];
+  // A SwiftUI Host keeps an old top inset when it moves, so React Native puts
+  // the content below the bar and each SwiftUI Host ignores its top inset.
+  const noTopInset = ignoreSafeArea({ regions: 'container', edges: 'top' });
+
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Hosts' }} />
@@ -96,50 +122,45 @@ export default function HomeScreen() {
           onAddDevHost={() => void addDevHost(reload)}
         />
       ) : (
-        <Host style={styles.fill} matchContents={false}>
-          <List
-            modifiers={[
-              // See settings.tsx: SwiftUI follows the phone, not the app.
-              environment('colorScheme', appearance),
-              listStyle('insetGrouped'),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            {hosts.map((host) => (
-              <HostSection key={host.id} host={host} appearance={appearance} palette={palette} />
-            ))}
-          </List>
-        </Host>
+        <HeaderBand>
+          <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => hostNotices[host.id] ?? []), saveNotice)}>
+            <TabPicker
+              label="Home view"
+              tabs={HOME_VIEWS}
+              shown={view}
+              onSelect={(next) => update({ homeTab: next })}
+              modifiers={[...swiftUIColors, noTopInset]}
+            />
+            <View style={styles.fill}>
+              <Host style={styles.fill} matchContents={false}>
+                <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                  <ScrollView>
+                    {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
+                    <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                      {hosts.map((host) => (
+                        <HomeHostSection
+                          key={host.id}
+                          host={host}
+                          view={view}
+                          collapsed={collapsedHosts.includes(host.id)}
+                          onToggleCollapsed={() => toggleCollapsed(host.id)}
+                          palette={palette}
+                          onNotices={setNotices}
+                        />
+                      ))}
+                    </LazyVStack>
+                  </ScrollView>
+                </VStack>
+              </Host>
+            </View>
+          </NoticeLayer>
+        </HeaderBand>
       )}
     </View>
   );
 }
 
-function HostSection({ host, palette }: {
-  host: HostRecord;
-  appearance: 'light' | 'dark';
-  palette: Appearance;
-}) {
-  const router = useRouter();
-  return (
-    <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-      <Button
-        onPress={() => router.push({ pathname: '/hosts/[id]', params: { id: host.id } })}
-        modifiers={[buttonStyle('plain'), accessibilityLabel(`Host ${host.displayName}`)]}>
-        <HStack spacing={12} modifiers={[padding({ vertical: 12 }), frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-          <Image systemName="server.rack" size={22} color={palette.controlAccent} />
-          <VStack alignment="leading" spacing={4}>
-            <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(palette.toolbarTint)]}>{host.displayName}</Text>
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{host.address}</Text>
-          </VStack>
-          <Spacer />
-          <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
-        </HStack>
-      </Button>
-    </Section>
-  );
-}
+const HOME_VIEWS = ['board', 'sessions'] as const;
 
 /** Nothing saved yet: what this app is for, and the one thing to do about it. */
 function EmptyState({

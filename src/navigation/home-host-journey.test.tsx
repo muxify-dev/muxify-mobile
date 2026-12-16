@@ -2,29 +2,24 @@ import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
- * Home and the Host Screen, as `e2e/home.ad` walked them on the simulator:
- * Home lists the Host and no Session, the Host's row opens its Host Screen
- * with the Host's Sessions, and Back comes to Home with its Settings.
+ * Home with one Host, as `e2e/home.ad` walked it on the simulator: Home shows
+ * the Host's Board and Sessions in its section, with no visit to a Host Screen.
  */
 
-it('opens the Host Screen from the Host row, and Back comes to Home', async () => {
+it("shows the Host's Board on Home, and its Sessions under the Sessions view", async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
-  const [host] = app.hosts;
-  app.hostServer.streams.snapshot = [snapshotPush({ sessions: [{ id: '$0', name: '0' }] })];
+  await app.pushSnapshot(snapshotPush({
+    topics: [{ id: 'a', label: 'Alpha', benched: false }],
+    sessions: [{ id: '$0', name: 'dev-session' }],
+  }));
 
-  await app.waitFor('Host Dev Host');
+  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Topic Alpha');
   expect(app.pathname()).toBe('/');
-  expect(app.shows('Session 0')).toBe(false);
+  expect(app.shows('Session dev-session')).toBe(false);
 
-  await app.press('Host Dev Host');
-  expect(app.pathname()).toBe(`/hosts/${host!.id}`);
-  await app.waitFor('Host Options');
-  await app.waitFor('Session 0');
-  expect(app.shows('Settings')).toBe(false);
-
-  await app.back();
+  await app.select('Home view', 'sessions');
+  await app.waitFor('Session dev-session');
+  expect(app.shows('Topic Alpha')).toBe(false);
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Settings');
-  await app.waitFor('Host Dev Host');
-  expect(app.shows('Session 0')).toBe(false);
 });

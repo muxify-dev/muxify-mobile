@@ -11,7 +11,7 @@ it('offers New Session in Options when the Host has no Host Server, and opens it
   const [host] = app.hosts;
   app.hostServer.become({ kind: 'sessions-only', reason: 'the Host CLI could not be installed (no muxify)' });
 
-  await app.press('Host Dev Host');
+  await app.openHostScreen('Dev Host');
   expect(app.pathname()).toBe(`/hosts/${host!.id}`);
   await app.waitFor('Host Options');
   expect(app.shows('New')).toBe(false);

@@ -15,9 +15,9 @@ const MADE_ON_THE_HOST = { id: 'made', label: 'e2e Made on the Host', benched: f
 it('shows a Topic that the Host Server pushes while the Host Screen is open', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const [host] = app.hosts;
-  app.hostServer.streams.snapshot = [snapshotPush({ topics: [ALREADY_THERE] })];
+  await app.pushSnapshot(snapshotPush({ topics: [ALREADY_THERE] }));
 
-  await app.press('Host Dev Host');
+  await app.openHostScreen('Dev Host');
   await app.waitFor('Topic e2e Already There');
   expect(app.shows('Topic e2e Made on the Host')).toBe(false);
 

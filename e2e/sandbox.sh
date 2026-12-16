@@ -20,9 +20,10 @@
 # - The app, over SSH: a private sshd on a free port sets the same variables
 #   with SetEnv. The app's saved Dev Host is pointed at that port for the run,
 #   with no Fingerprint, no Recent Sessions, no Last Place and no Places,
-#   because the sandbox is a Host the app has never seen. Its Host Screen
-#   starts on the Sessions tab, where Session 0 is. A suite about Topic cards
-#   takes hostScreenTabs out of the settings, which gives the Board tab.
+#   because the sandbox is a Host the app has never seen. Home (and the Host
+#   Screen) start on the Sessions view, where Session 0 is. A suite about Topic
+#   cards takes homeTab and hostScreenTabs out of the settings, which gives the
+#   Board view (e2e/topics-tab.sh).
 #   The run starts from the default settings, whatever the simulator's file
 #   holds, and the file is put back at the end.
 #   The sshd takes the keys in your ~/.ssh/authorized_keys, and the app's
@@ -350,7 +351,7 @@ json.dump(records, open(path, "w"))
 # Every run starts from the default settings, not from the simulator's file:
 # a font size or a Chat View setting left there by a suite, or by hand, would
 # change what each later suite sees.
-json.dump({"hostScreenTabs": {host: "sessions" for host in ids}}, open(settings_path, "w"))
+json.dump({"homeTab": "sessions", "hostScreenTabs": {host: "sessions" for host in ids}}, open(settings_path, "w"))
 PY
 
 sandboxed() {

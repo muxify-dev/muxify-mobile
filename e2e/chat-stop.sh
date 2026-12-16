@@ -57,6 +57,7 @@ import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
 PY
@@ -69,9 +70,8 @@ seed_ship || fail "could not seed Ship"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 OPENED=$(now_ms)
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-show 'label="Host Dev Host"' 25000 || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-show 'label="Topic Ship"' || fail "no Topic Ship on the Host Screen"
+show 'label="Options for Dev Host"' 25000 || fail "no Dev Host"
+show 'label="Topic Ship"' || fail "no Topic Ship on Home"
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'id="chat-view"' 20000 || fail "Ship has no Chat View"
 # The Composer moves up and back with the keyboard of the open: a tap on Stop then lands where Stop was.

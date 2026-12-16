@@ -7,14 +7,14 @@
 #
 # What this proves, against two Topics in the sandbox:
 #
-#   1  a Topic opens from the Host Screen, and a Tab picked in the Title Sheet
+#   1  a Topic opens from Home, and a Tab picked in the Title Sheet
 #      loads its page in the Web View, under the Topic's title
 #   2  the Web View's title opens the Title Sheet, and its Topics list opens
 #      another Topic on the Terminal Screen
-#   3  the first Topic opened again from the Host Screen has its Web View on
+#   3  the first Topic opened again from Home has its Web View on
 #      top again, with the same page, in the Window the phone was in,
 #      although the Mac moved tmux's active Window meanwhile
-#   4  after a relaunch, the Topic opened from the Host Screen, with no Attach
+#   4  after a relaunch, the Topic opened from Home, with no Attach
 #      up, has its page on top with no Terminal Screen first: one Client
 #      attaches, it is in the Place's Window, and the tmux Window keeps its
 #      size, because no Surface has said one
@@ -125,10 +125,10 @@ open_title_sheet() {
   fail "the Title Sheet never opened from $1"
 }
 
-# Opens a Topic card on the Host Screen and waits for its Session.
+# Opens a Topic card on Home and waits for its Session.
 open_topic() {
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen is not on top"
-  agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "the Host Screen does not list $1"
+  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+  agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "Home does not list $1"
   agent-device press "label=\"Topic $1\"" >/dev/null 2>&1
   agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "$1 did not attach"
 }
@@ -175,7 +175,7 @@ fresh_page() {
   [ "$(relayed)" -gt "$RELAYED_BEFORE" ] || fail "no Connection went through the slow relay"
 }
 
-# Back from the Terminal Screen or the Web View: both go to the Host Screen.
+# Back from the Terminal Screen or the Web View goes to the Host Screen, and another Back to Home: back_to_home.
 echo "0/7  two Topics, the first with two Windows, and a page at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
@@ -193,6 +193,7 @@ import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings["chooserListPreferences"] = {host["id"]: ["windows", "topics"] for host in records["hosts"]}
 json.dump(settings, open(path, "w"))
@@ -209,8 +210,7 @@ tabs "$URL"
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' --settle >/dev/null 2>&1
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
 echo "1/7  a Tab of the Topic's Window opens in the Web View"
 open_topic "$TOPIC"
@@ -234,7 +234,7 @@ echo "     $OTHER on the Terminal Screen"
 
 echo "3/7  $TOPIC opened again has its page on top, in the Window the phone was in"
 on_host "tmux select-window -t '$TOPIC_SESSION:1'"
-back_to_host
+back_to_home
 open_topic "$TOPIC"
 page_on_top "the reopened Topic did not show its page"
 wait_until 10 "Window 0 of the Place" in_window 0 \
@@ -252,9 +252,8 @@ on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 [ "$(clients)" = 0 ] || fail "the Topic's Session still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "the Host Screen is not on top"
-agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "the Host Screen does not list $TOPIC"
+agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "Home does not list $TOPIC"
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
 fresh_page "the Topic opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
@@ -291,7 +290,7 @@ agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window 
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Window pick"
 wait_until 10 "the terminal to size Window 1" phone_sized 1 \
   || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
-back_to_host
+back_to_home
 open_topic "$TOPIC"
 # The Window is already the picked one, so only time shows that no restore moves it.
 # absence: the forgotten page over the terminal, and a move off Window 1
@@ -305,7 +304,7 @@ open_title_sheet header-title
 press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
-back_to_host
+back_to_home
 open_topic "$TOPIC"
 # ADR 0068: the page is a Phone Tab of the Window, so the Mac's list does not release it.
 page_on_top "the Topic did not open on its page after the Host listed its Tab no more"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/hosts/*`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/hosts/*` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
@@ -9,10 +9,10 @@
 #   1  Logs page: a tap on Copy log shows the Note "Log copied". Copy log and
 #      the rows around it keep their frames while the Note shows and after it
 #      goes.
-#   2  Host Screen: with the sandbox sshd stopped, the Blocker shows. The tab
-#      control keeps its frame under it. With the sshd back, Try again takes the
-#      Blocker away, and the tab control and the rows have the frames they had
-#      before.
+#   2  Home: with the sandbox sshd stopped, the Host's header says the problem
+#      with a Try again, and no Blocker shows. The view control and the rows
+#      keep their frames. With the sshd back, Try again takes the problem away,
+#      and the view control and the rows have the frames they had before.
 #
 # Jest proves that a new Banner lets touches through for 0.5 s
 # (src/components/notice-layer.test.tsx).
@@ -101,33 +101,30 @@ after=$(frames "${ROWS[@]}")
 [ "$after" = "$before" ] || fail "the rows moved when the Note went: before $before, after $after"
 echo "ok: the rows keep their frames after the Note goes"
 
-echo "2/2  Host Screen: a Blocker comes and goes"
+echo "2/2  Home: a Host Problem comes and goes"
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Host Dev Host"' 45000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
-ad press 'label="Host Dev Host"' >/dev/null 2>&1
-ad wait 'label="Topic One"' 15000 >/dev/null 2>&1 || fail "the Host Screen never showed Topic One"
+ad wait 'label="Options for Dev Host"' 45000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
+ad wait 'label="Topic One"' 15000 >/dev/null 2>&1 || fail "Home never showed Topic One"
 ad wait stable 500 8000 >/dev/null 2>&1
-LAYOUT=("Host Screen view" "Topic One" "Topic Two")
+LAYOUT=("Home view" "Topic One" "Topic Two")
 before=$(frames "${LAYOUT[@]}")
-[ "$(tr '|' '\n' <<<"$before" | wc -l)" -eq 3 ] || fail "no tab control or Topic rows on the Host Screen: $before"
-control=$(tr '|' '\n' <<<"$before" | grep '^Host Screen view=')
+[ "$(tr '|' '\n' <<<"$before" | wc -l)" -eq 3 ] || fail "no view control or Topic rows on Home: $before"
 stop_sshd
-ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "no Blocker after the sshd stopped"
+# Home has no Blocker for a Host Problem: its header says it, with Try again, and the rows stay, dimmed.
+ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "no Try Dev Host again in the header after the sshd stopped"
+ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker shows over Home under a Host Problem"
 ad wait stable 500 8000 >/dev/null 2>&1
-# Under the Blocker the rows leave the accessibility tree; the tab control stays in it.
-under=$(frames "Host Screen view" notice-blocker)
-grep -q 'notice-blocker=' <<<"$under" || fail "the Blocker left before its frames were read"
-grep -qF "$control" <<<"$under" || fail "the tab control moved under the Blocker: before $control, with the Blocker $under"
-echo "ok: the tab control keeps its frame under the Blocker ($control)"
+under=$(frames "${LAYOUT[@]}")
+[ "$under" = "$before" ] || fail "Home moved when the Host Problem came: before $before, with the problem $under"
+echo "ok: the view control and the rows keep their frames under the Host Problem ($before)"
 start_sshd
-ad press 'label="Try again"' >/dev/null 2>&1
-ad wait absent 'id="notice-blocker"' 20000 >/dev/null 2>&1 || fail "Try again did not take the Blocker away"
-ad wait 'label="Topic One"' 15000 >/dev/null 2>&1 || fail "Topic One did not come back"
+ad press 'label="Try Dev Host again"' >/dev/null 2>&1
+ad wait absent 'label="Try Dev Host again"' 20000 >/dev/null 2>&1 || fail "Try again did not take the Host Problem away"
 ad wait stable 500 8000 >/dev/null 2>&1
 after=$(frames "${LAYOUT[@]}")
-[ "$after" = "$before" ] || fail "the Host Screen moved when the Blocker went: before $before, after $after"
-echo "ok: the tab control and the rows keep their frames after the Blocker goes"
+[ "$after" = "$before" ] || fail "Home moved when the Host Problem went: before $before, after $after"
+echo "ok: the view control and the rows keep their frames after the Host Problem goes"
 
 ad close >/dev/null 2>&1
 echo "PASS: a Banner never moves the content"

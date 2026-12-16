@@ -13,9 +13,9 @@ const bay = (mark?: string) => ({ id: 'bay', label: 'Bay', state: 'empty', bench
 
 it('makes an Empty Topic read when its card opens Add a Session, and the card loses its mark', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
-  app.hostServer.streams.snapshot = [snapshotPush({ topics: [bay('unread')] })];
+  await app.pushSnapshot(snapshotPush({ topics: [bay('unread')] }));
 
-  await app.press('Host Dev Host');
+  await app.openHostScreen('Dev Host');
   expect(await app.symbolsIn('Topic Bay')).toContain('circle.fill');
 
   await app.press('Topic Bay');

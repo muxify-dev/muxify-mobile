@@ -12,11 +12,12 @@
 #      does not go back
 #   3  in a Pane whose program listens for the mouse, a drag from the edge
 #      goes back, and the program gets nothing
-#   4  on the Host Screen, a sideways drag on the tab control or on the bar
+#   4  on the Host Screen (a Back from a Terminal Screen lands on it; Home has
+#      no tab swipe and no bar), a sideways drag on the tab control or on the bar
 #      at the bottom changes the tab, one on a row does not, a tap on ＋
 #      still works, a drag right from the middle of the list does not go
 #      back, and a drag from the edge on the list and on the tab control
-#      goes back to Home
+#      goes back to Home. On Home, a drag from the left edge stays on Home
 #   5  on the Web View, a drag right from the middle of a page does not go
 #      back, also on a page as narrow as the screen, which has no sideways
 #      scroll to take the drag. A page wider than the screen scrolls
@@ -67,7 +68,7 @@ keeps_tab() {
   sleep 1.5
   tab_is "$1" || fail "$2: the Host Screen is on '$(tab_now)', not '$1'"
 }
-on_home() { agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1 && ! agent-device is exists 'label="Host Options"' >/dev/null 2>&1; }
+on_home() { home_on_top; }
 
 fail() { echo "FAIL: $1"; exit 1; }
 
@@ -81,6 +82,14 @@ attach_from_sessions_tab() {
     || fail "never reached Connected"
   agent-device wait 'role="text-view" editable=true' 20000 >/dev/null 2>&1 \
     || fail "the Surface never became ready for input"
+}
+
+# From Home to the Host Screen, over Session 0's Terminal Screen that a Back
+# leaves: Home has no tab swipe and no bar, so step 4 needs the Host Screen.
+host_screen_via_terminal() {
+  host_screen_open "${DEVICE_ARGS[@]}"
+  session_open "$SESSION" "${DEVICE_ARGS[@]}"
+  back_to_host
 }
 
 # A drag while the screen still moves, after a push, a pop or a change of
@@ -164,7 +173,7 @@ for n in json.load(sys.stdin)['data']['nodes']:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
 " "$1"
 }
-host_screen_open "${DEVICE_ARGS[@]}"
+host_screen_via_terminal
 expect_tab sessions "after the Host Screen opened"
 read -r _ CONTROL_Y < <(centre SegmentedControl)
 read -r _ BAR_Y < <(centre SearchField)
@@ -196,9 +205,14 @@ stays on_host_screen || fail "a drag right from the middle of the list left the 
 tab_is board || fail "a drag right from the middle of the list: the Host Screen is on '$(tab_now)', not 'board'"
 drag 2 500 220 0
 wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the list did not go back to Home"
-host_screen_open "${DEVICE_ARGS[@]}"
+host_screen_via_terminal
 drag 2 "$CONTROL_Y" 220 0
 wait_until 8 "Home on top" on_home || fail "a drag right from the left edge on the tab control did not go back to Home"
+# Home is the root: a drag from its edge, and one on its view control, change nothing.
+agent-device wait stable 500 8000 >/dev/null 2>&1
+drag 2 "$CONTROL_Y" 220 0
+stays on_home || fail "a drag from the left edge on Home left Home"
+echo "     on Home the edge goes nowhere"
 echo "     the control and the bar changed the tab, the row, the list and the tap kept theirs, the edge went back"
 
 echo "5/5  on the Web View, a drag right from the middle stays on the page, and the edge goes back"
@@ -222,6 +236,10 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 NARROW="http://$ADDRESS:$PORT/page.html?narrow"
 WIDE="http://$ADDRESS:$PORT/page.html?wide"
 WINDOW_ID=$(on_host "tmux display-message -p -t '$WINDOW' '#{window_id}'")
+# A Session that opens straight on its Tab has no Host Screen under the Web View
+# yet (terminal.tsx adds it only to a Terminal Screen), so a Back from the page
+# lands on Home; one that opened on the Terminal Screen lands on the Host Screen.
+below_web_view() { on_host_screen || on_home; }
 on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 # Opens the page at $1, the Tab at index $2, from Session 0. The Session may
 # open on its Window's active Tab, or on the Terminal Screen, whose Title
@@ -239,10 +257,11 @@ open_page() {
   agent-device wait stable 500 8000 >/dev/null 2>&1
   if ! agent-device is exists "text=\"$1\"" >/dev/null 2>&1; then
     agent-device press 'label="Open Terminal chooser"' >/dev/null 2>&1
-    agent-device wait "label=\"Tab $1\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list $1"
+    # The Title Sheet lists a Tab by its address, with no scheme.
+    agent-device wait "label=\"Tab ${1#http://}\"" 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list $1"
     # A press on a sheet that still moves lands nowhere.
     agent-device wait stable 500 8000 >/dev/null 2>&1
-    agent-device press "label=\"Tab $1\"" >/dev/null 2>&1
+    agent-device press "label=\"Tab ${1#http://}\"" >/dev/null 2>&1
   fi
   agent-device wait 'text="at 0"' 20000 >/dev/null 2>&1 || fail "the Web View did not show $1"
   on_web_view || fail "$1 did not open in the Web View"
@@ -260,12 +279,12 @@ on_web_view || fail "a drag right from the middle of a wide page left the Web Vi
 drag 300 500 -200 0
 agent-device wait 'text="moved"' 5000 >/dev/null 2>&1 || fail "a second drag left on a wide page did not scroll it"
 drag 2 500 220 0
-wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the edge on a scrolled wide page did not go back to the Host Screen"
+wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a scrolled wide page did not go back"
 open_page "$NARROW" 0
 drag 60 500 250 0
 stays on_web_view || fail "a drag right from x = 60 on a narrow page left the Web View"
 drag 2 500 220 0
-wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the edge on a narrow page did not go back to the Host Screen"
+wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a narrow page did not go back"
 echo "     the middle stayed on both pages, the wide page scrolled, the edge went back"
 
 echo "PASS"

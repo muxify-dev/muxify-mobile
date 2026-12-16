@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts`
+# e2e proves: `src/app/hosts/*` `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -12,7 +12,7 @@
 #   offered only for the Session in a Topic, and Kill asks first.
 # - The Title Sheet's Windows: Rename Window… and Close Window… in a Window
 #   row's long-press menu. Close asks first.
-# - Host Options: Mark All as Read. Mark as Unread on a Topic card is
+# - Options for Dev Host: Mark All as Read. Mark as Unread on a Topic card is
 #   e2e/topic-actions.sh.
 #
 #   bash e2e/session-window-actions.sh
@@ -53,10 +53,9 @@ menu_items() {
 import json, sys
 words = sys.argv[2].split("|")
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-# The whole tree has the rows of the list behind the menu too, such as the Bench
-# row's Bench. A tree of the menu's window alone has no roles and no list.
-parent = {n["index"]: n for n in nodes}
-row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+# The whole tree has the rows of Home behind the menu too, such as the Bench
+# row's Bench: SwiftUI accessibility nodes, where the menu's items are context menu cells.
+row = lambda n: n.get("role") == "SwiftUI.AccessibilityNode"
 print("|".join(n["label"] for n in nodes if n.get("label") in words and n.get("type") == "Button" and not row(n)))
 PY
 }
@@ -117,10 +116,9 @@ rename_to() {
 }
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 25000 >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
-# A long-press while the push onto the Host Screen still moves opens no menu.
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null || fail "no Dev Host on Home"
+agent-device press 'label="Sessions"' >/dev/null 2>&1 || fail "no Sessions view on Home"
+# A long-press while Home still moves opens no menu.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 
 echo "== Sessions tab"
@@ -147,8 +145,8 @@ agent-device wait absent 'label="Session renamed"' 10000 >/dev/null || fail "the
 echo "ok: Kill Session"
 
 echo "== Mark All as Read"
-agent-device press 'label="Host Options"' --settle >/dev/null
-agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Host Options"
+agent-device press 'label="Options for Dev Host"' --settle >/dev/null
+agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Options for Dev Host"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 # Mark as Unread on a Topic card is e2e/topic-actions.sh.
 echo "ok: Mark All as Read"

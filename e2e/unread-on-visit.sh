@@ -8,7 +8,7 @@
 #
 # - Opening Ship's card shows its Session's Pane on the Terminal Screen, which
 #   sends `mark_read` for the Pane: the Mac makes the Agent read, and back on
-#   the Host Screen Ship's card has no mark. Dock's stays.
+#   Home Ship's card has no mark. Dock's stays.
 # - Picking Dock in the Title Sheet switches the Attach to Dock's Session,
 #   which makes its Agent read the same way. Dock's own Unread stays: a visit
 #   does not clear a Topic's Unread.
@@ -24,6 +24,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
@@ -87,22 +88,13 @@ seeded() { mac_mark_is Ship done && agent_mark_is Dock done && mac_mark_is Dock 
 # The Pane $1's shell has exec'd the fake Agent: its process runs claude.
 runs_claude() { [[ "$(ps -o comm= -p "$(tmux display-message -p -t "$1" '#{pane_pid}')")" == */claude ]]; }
 
-# Back from the Terminal Screen to the Host Screen. Host Options is in the tree
-# under the Terminal Screen too, so Back is pressed once, on a still screen.
-back_to_host() {
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device press 'id="BackButton"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1 || fail "Back did not reach the Host Screen"
-  # The next press on the Host Screen is lost while the pop still moves.
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-}
-
-# The Host Screen on the Board tab, and a Title Sheet with the Topics, as in e2e/topic-place.sh.
+# The Board view of Home, and a Title Sheet with the Topics, as in e2e/topic-place.sh.
 python3 - "$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 settings = json.load(open(path))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings["chooserListPreferences"] = {host["id"]: ["windows", "topics"] for host in records["hosts"]}
 json.dump(settings, open(path, "w"))
@@ -129,9 +121,8 @@ wait_until 10 "the seeded marks on the Mac" seeded \
   || fail "the Mac has Ship $(mac_mark Ship), Dock $(mac_mark Dock) with its Agent $(agent_mark Dock)"
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 25000 >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-agent-device wait 'label="Topic Ship"' 15000 >/dev/null || fail "no Topics on the Host Screen"
+agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null || fail "no Dev Host on Home"
+agent-device wait 'label="Topic Ship"' 15000 >/dev/null || fail "no Topics on Home"
 wait_until 30 "the cards' marks" cards_show done unread \
   || fail "the cards do not show the marks: Ship $(card_mark Ship), Dock $(card_mark Dock)"
 echo "ok: Ship shows its done Agent, and Dock its Unread"
@@ -141,7 +132,7 @@ agent-device press 'label="Topic Ship"' >/dev/null 2>&1
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Ship did not attach"
 wait_until 10 "no mark of Ship on the Mac" mac_mark_is Ship none || fail "the Mac still has Ship $(mac_mark Ship)"
 [ "$(agent_mark Dock)" = done ] || fail "the visit of Ship changed Dock's Agent to $(agent_mark Dock)"
-back_to_host
+back_to_home
 wait_until 30 "no mark on Ship's card" card_mark_is Ship none || fail "Ship's card still shows $(card_mark Ship)"
 [ "$(card_mark Dock)" = unread ] || fail "Dock's card shows $(card_mark Dock) with no visit"
 echo "ok: Ship's Agent is read, and its card has no mark"
@@ -166,7 +157,7 @@ agent-device press 'label="Topic Dock"' >/dev/null 2>&1
 wait_until 10 "no mark of Dock's Agent on the Mac" agent_mark_is Dock none || fail "the Mac still has Dock's Agent $(agent_mark Dock)"
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Dock did not attach"
 [ "$(mac_mark Dock)" = unread ] || fail "the visit of Dock cleared its own Unread: the Mac has $(mac_mark Dock)"
-back_to_host
+back_to_home
 wait_until 30 "Dock's card Unread" card_mark_is Dock unread || fail "Dock's card shows $(card_mark Dock), not its Unread"
 echo "ok: Dock's Agent is read, and Dock stays Unread"
 

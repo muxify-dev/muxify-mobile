@@ -28,5 +28,5 @@ it('goes Back from a cold start\'s Terminal Screen to the Host Screen, then Home
 
   await app.back();
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Host Dev Host');
+  await app.waitFor('Collapse Dev Host');
 });

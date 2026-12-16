@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:open-session
-# e2e proves: `src/app/index.tsx` `src/app/hosts/*` `src/app/terminal.tsx` `src/components/connection-screen.tsx` `src/lib/terminal-input.ts` `src/tmux/input-lane.ts` `src/tmux/input-outbox.ts` `e2e/run.sh` `e2e/sandbox.sh` `e2e/wait.sh` `e2e/seed-dev-host.sh` `e2e/lib/app-identity.sh`
+# e2e proves: `src/app/index.tsx` `src/app/hosts/*` `src/app/terminal.tsx` `src/components/connection-screen.tsx` `src/lib/terminal-input.ts` `src/tmux/input-lane.ts` `src/tmux/input-outbox.ts` `e2e/run.sh` `e2e/sandbox.sh` `e2e/wait.sh` `e2e/seed-dev-host.sh` `e2e/lib/app-identity.sh` `e2e/lib/attach.sh`
 #
 # The user opens a Host and Session 0, types `ls` and Enter, goes back and
 # opens the Session again (tickets 03, 04 and 05):
@@ -64,9 +64,9 @@ echo "2/6  opening the Host and Session 0, with nothing over the Pane"
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "could not open the app"
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device press 'label="Host Dev Host"' >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 15000 >/dev/null 2>&1
-agent-device wait stable 500 8000 >/dev/null 2>&1  # Home is under the Host Screen until the push settles
+agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1
+agent-device wait stable 500 8000 >/dev/null 2>&1
+agent-device press 'label="Sessions"' >/dev/null 2>&1  # Home opens on the Board, with no Session row
 agent-device wait 'label="Session 0"' 15000 >/dev/null 2>&1
 agent-device press 'label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \

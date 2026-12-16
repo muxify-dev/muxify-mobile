@@ -1,8 +1,8 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/app/hosts/*` `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx`
+# e2e proves: `src/app/hosts/*` `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
 #
-# Runs the Board Session cards on the Host Screen against a sandboxed Muxify on
+# Runs the Board Session cards on Home against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): one move of a card by a drawn
 # target, a tap on a live card, the cards after a restart of tmux, the tap
 # on a Dormant card with its native action sheet, Start Fresh from the menu of
@@ -11,7 +11,7 @@
 # and the attached Session's row in it, a Sessions tab row and a Session
 # card in the Title Sheet. The ⋯ Options have no Session menu (ADR 0070). A Pinned Board Session has no Bench in any
 # of them. It keeps one write of the Board Sessions as the
-# smoke check of the whole path to the Mac, and checks that the Host Screen
+# smoke check of the whole path to the Mac, and checks that the Home
 # shows the Mac's order after it.
 #
 # The other Board writes (move, pin, unpin, bench, settle, forget and
@@ -203,15 +203,12 @@ expect() {
   echo "ok: $1"
 }
 
-# Relaunches the app on the Host Screen, waits for $1, and opens the Bench.
+# Relaunches the app on Home, waits for $1, and opens the Bench.
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-  wait_until 30 "Home or the Host Screen" home_or_host_screen 2>/dev/null
-  if agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1; then
-    agent-device press 'label="Host Dev Host"' --settle >/dev/null
-  fi
-  agent-device wait 'label="Host Options"' 15000 >/dev/null || fail "no Host Screen"
-  agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1 on the Host Screen"
+  wait_until 30 "Home" home_after_launch 2>/dev/null
+  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null || fail "no Dev Host on Home"
+  agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1 on Home"
   reveal "Bench" || fail "no Bench row"
   agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards slide in under the row before the list can be read.
@@ -219,10 +216,9 @@ open_host_screen() {
 }
 # The app opens on the screen it was on last. From a Terminal it goes Back,
 # once the Terminal has stopped moving: a Back while it slides in is lost.
-home_or_host_screen() {
-  agent-device is exists 'label="Host Dev Host"' >/dev/null 2>&1 && return 0
-  agent-device is exists 'label="Host Options"' >/dev/null 2>&1 && return 0
-  if agent-device is exists 'id="pane-command"' >/dev/null 2>&1; then
+home_after_launch() {
+  home_on_top && return 0
+  if agent-device is exists 'id="pane-command"' >/dev/null 2>&1 || agent-device is exists 'label="Host Options"' >/dev/null 2>&1; then
     agent-device wait stable 500 8000 >/dev/null 2>&1
     agent-device back >/dev/null 2>&1
   fi
@@ -243,17 +239,14 @@ above_on_screen() {
   python3 -c 'import sys; c = sys.argv[1].split("\n"); sys.exit(not (sys.argv[2] in c and sys.argv[3] in c and c.index(sys.argv[2]) < c.index(sys.argv[3])))' "$(cards_on_screen)" "$1" "$2"
 }
 
-# Waits for the Terminal on Session $2 after $1, then goes back to the Host Screen.
+# Waits for the Terminal on Session $2 after $1, then goes back to Home.
 attaches() {
   agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "no Terminal after $1"
   agent-device is text 'id="attached-session"' "$2" >/dev/null 2>&1 || fail "$1 attached to '$(agent-device get text 'id="attached-session"' 2>/dev/null)', not $2"
   echo "ok: $1 attached to $2"
-  # A Back while the Terminal slides in is lost, and the list is read once the
-  # Host Screen has slid back.
-  agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device back >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not reach the Host Screen"
-  agent-device wait stable 500 8000 >/dev/null 2>&1
+  # A Back while the Terminal slides in is lost, and the list is read once
+  # Home has slid back.
+  back_to_home
 }
 
 # Taps Dormant card $1, and checks that its native action sheet asks Reopen. Then presses $2.
@@ -371,6 +364,11 @@ tmux has-session -t '=bsextra' || fail "tmux has no Session bsextra"
 echo "ok: the sandbox's tmux server has bsextra again"
 
 echo "== Long-press a Dormant Board Session in Go to: Start Fresh opens the Session the Host names"
+# Go to is on the Host Screen, not on Home: a Terminal's Back lands on the Host Screen first.
+reveal "Session bsextra" || fail "no card bsextra"
+agent-device press 'label="Session bsextra"' >/dev/null
+agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "no Terminal for bsextra before Go to"
+back_to_host
 open_go_to "for bsguest"
 agent-device type bsguest >/dev/null
 agent-device wait 'label="Reopen bsguest"' 10000 >/dev/null || fail "Go to has no Dormant bsguest"
@@ -453,16 +451,15 @@ expect_place() {
   echo "ok: the Mac has $1 $2"
 }
 # The Session Actions of the open menu, from the whole tree. The tree has the
-# rows of the list behind the menu too, such as the Bench row's Bench: those
-# are in a list cell, and a menu item is not.
+# rows of Home behind the menu too, such as the Bench row's Bench: those are
+# SwiftUI accessibility nodes, and a menu item is not.
 menu_items() {
   snap whole || return 1
   python3 - "$SNAPSHOT" <<'PY'
 import json, sys
 words = ["Rename Session…", "Move to Topic…", "Remove from Topic", "Unbench", "Bench", "Kill Session…"]
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-parent = {n["index"]: n for n in nodes}
-row = lambda n: parent.get(n.get("parentIndex"), {}).get("role") == "SwiftUI.ListCollectionViewCell"
+row = lambda n: n.get("role") == "SwiftUI.AccessibilityNode"
 seen = []
 for n in nodes:
     if n.get("label") in words and n.get("type") == "Button" and not row(n) and n["label"] not in seen:
@@ -524,7 +521,7 @@ PINNED="$EDITS|Kill Session…"
 mkdir -p "$MUXIFY_E2E_ROOT/bsloose"
 muxify session new "$MUXIFY_E2E_ROOT/bsloose" --name bsloose --json >/dev/null || exit 1
 expect_place bsloose no-topic
-back_to_host
+back_to_home
 
 echo "-- A No Topic row of the Board tab"
 reveal "No Topic" || fail "no No Topic row"
@@ -552,11 +549,11 @@ wait_until 15 "bsloose under the No Topic row" placed "Session bsloose" "No Topi
 echo "ok: bsloose is in the No Topic row again"
 
 echo "-- The row of the attached Session, in the No Topic row"
-# An Attach and Back show the Board. The Host Screen shows no Bench peek, so the
+# An Attach and Back show the Board. Home shows no Bench peek, so the
 # attached Session is only in the No Topic row, and its menu has the Session Actions.
 agent-device press 'label="Session bsloose" hittable=true' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsloose did not attach"
-back_to_host
+back_to_home
 scroll_to bottom
 if ! placed "Session bsloose" "No Topic" below; then agent-device press 'label="No Topic"' >/dev/null; fi
 wait_until 15 "the attached bsloose under the No Topic row" placed "Session bsloose" "No Topic" below 2>/dev/null \
@@ -583,7 +580,7 @@ long_pick bsloose "$PINNED" "Kill Session…"
 agent-device press 'label="bsloose" hittable=true' >/dev/null || fail "no card bsloose in the Title Sheet"
 attached_to() { agent-device is text 'id="attached-session"' "$1" >/dev/null 2>&1; }
 wait_until 20 "the Terminal on bsloose" attached_to bsloose 2>/dev/null || fail "the pick of bsloose did not attach it"
-back_to_host
+back_to_home
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
 long_pick "Session bsloose" "$PINNED" "Kill Session…"
 tmux has-session -t '=bsloose' || fail "a Cancel of Kill Session… stopped bsloose"

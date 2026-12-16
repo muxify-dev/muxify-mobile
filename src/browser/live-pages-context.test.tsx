@@ -53,8 +53,7 @@ const loaded = () => screen.UNSAFE_root.findAll((node) => String(node.type) === 
 it('gives each Topic its own page of the same Tab, keeps it across a reopen, and releases it when the Host lists no Topic', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   const hostId = app.hosts[0]!.id;
-  app.hostServer.streams.snapshot = [snapshotPush({ topics: [TOPIC_A, TOPIC_B], sessions: [SESSION_A, SESSION_B] })];
-  await app.press('Host Dev Host');
+  await app.pushSnapshot(snapshotPush({ topics: [TOPIC_A, TOPIC_B], sessions: [SESSION_A, SESSION_B] }));
   await app.waitFor('Topic e2e Live Topic B');
   await app.idle(1000);
 

@@ -253,6 +253,7 @@ path = sys.argv[1]
 settings = json.load(open(path))
 records = json.load(open(path.replace("muxify-settings.json", "muxify-records.json")))
 settings.pop("hostScreenTabs", None)
+settings.pop("homeTab", None)
 settings["chooserListPreferences"] = {host["id"]: ["sessions", "windows", "topics"] for host in records["hosts"]}
 settings["openInChatView"] = True
 json.dump(settings, open(path, "w"))
@@ -263,9 +264,8 @@ PY
 seed_ship || fail "could not seed Ship"
 
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
-agent-device press 'label="Host Dev Host"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
-agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Ship on the Host Screen"
+agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Ship on Home"
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 
