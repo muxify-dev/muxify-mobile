@@ -59,7 +59,7 @@ windows_are() { [ "$(windows)" = "$1" ]; }
 # Whether Session 0 has a Board Session card on the Mac, as `yes` or `no`.
 carded() {
   local id
-  id=$(on_host "tmux display-message -p -t '=$SESSION' '#{session_id}'")
+  id=$(on_host "tmux list-sessions -F '#{session_id} #{session_name}'" | awk -v name="$SESSION" '$2 == name { print $1 }')
   muxify environment show --json | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
