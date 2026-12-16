@@ -15,6 +15,15 @@ Identity authenticates to it. Persists whether or not anything is connected. The
 which the user sets in Settings, and Home shows them in it.
 _Avoid_: Server, box, machine, target
 
+**Disabled Host**:
+A saved Host that the user turned off with the switch on its row in Settings → Hosts.
+It stays in that list, dimmed and marked Off, and keeps its credential and records. The app
+shows it nowhere else and opens no Connection to it: a Connection in use ends when it is turned
+off, an attached Session on it is disconnected, and Reconnect on start skips a Last Place on it.
+Turning it on again undoes all of it. The Hosts the app uses are the saved Hosts that are not
+disabled.
+_Avoid_: Hidden Host, paused Host, inactive Host
+
 **Identity**:
 A stored SSH credential — a password or a private key — owned separately from
 any Host so one credential can serve several.

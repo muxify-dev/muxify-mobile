@@ -12,6 +12,7 @@ import { describeError } from '@/lib/describe-error';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
+import { findEnabledHost } from '@/storage/records';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -100,7 +101,7 @@ export function useRouteSession(route: RouteSession | null, shows: RouteShows, s
     let left = false;
     void (async () => {
       const records = await deviceHostStore().load();
-      const host = records.hosts.find((candidate) => candidate.id === requested.hostId);
+      const host = findEnabledHost(records, requested.hostId ?? '');
       if (left) return;
       if (!host) {
         say('the Host in the route is no longer saved');

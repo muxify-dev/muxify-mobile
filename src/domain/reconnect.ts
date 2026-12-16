@@ -2,7 +2,7 @@ import { describeError } from '@/lib/describe-error';
 import type { Settings } from '@/settings/settings';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import type { KeyVerdict } from '@/ssh/host-key';
-import { findPlace, placeOwner, type LastPlace, type Place, type Records } from '@/storage/records';
+import { findEnabledHost, findPlace, placeOwner, type LastPlace, type Place, type Records } from '@/storage/records';
 
 /** What the Connection Screen shows for a cold start, in the order a reconnect goes through them. */
 export const RECONNECT_STEPS = [
@@ -36,7 +36,7 @@ export const LOOKUP_START: Lookup = { kind: 'at', step: 'connecting' };
 
 /**
  * The Last Place a cold start opens, or null for the Hosts list: the switch is
- * off, nothing is saved, or the Host it names has been deleted since.
+ * off, nothing is saved, or the Host it names has been deleted or turned off since.
  */
 export function placeToReconnect(
   settings: Pick<Settings, 'reconnectOnStart'>,
@@ -44,7 +44,7 @@ export function placeToReconnect(
 ): LastPlace | null {
   const place = records.lastPlace;
   if (!settings.reconnectOnStart || place === null) return null;
-  return records.hosts.some((host) => host.id === place.hostId) ? place : null;
+  return findEnabledHost(records, place.hostId) ? place : null;
 }
 
 /**

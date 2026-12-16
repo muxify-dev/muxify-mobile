@@ -25,6 +25,7 @@ describe('placeToReconnect', () => {
     ['the switch is off', false, [HOST], PLACE],
     ['there is no Last Place, as after a Disconnect', true, [HOST], null],
     ['its Host was deleted', true, [], PLACE],
+    ['its Host was turned off', true, [{ ...HOST, disabled: true as const }], PLACE],
   ])('is the Hosts list when %s', (_, on, hosts, lastPlace) => {
     expect(placeToReconnect({ reconnectOnStart: on }, { hosts, lastPlace })).toBeNull();
   });

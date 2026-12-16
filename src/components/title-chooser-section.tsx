@@ -19,7 +19,7 @@ import type { Appearance } from '@/constants/app-theme';
 import { CHOOSER_LIST_NAMES, chooserListsFor } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
-import type { Host } from '@/storage/records';
+import { enabledHosts, type Host } from '@/storage/records';
 
 /**
  * The Settings section for the Title Sheet's lists: one row for each Host,
@@ -37,7 +37,7 @@ export function TitleChooserSection({ palette }: { palette: Appearance }) {
     useCallback(() => {
       let current = true;
       void deviceHostStore().load().then((records) => {
-        if (current) setHosts(records.hosts);
+        if (current) setHosts(enabledHosts(records));
       });
       return () => {
         current = false;

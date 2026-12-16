@@ -11,6 +11,7 @@ import type { TopicId } from './environment';
 import { topicsUnavailable } from './host-topics';
 import { pushedTopic } from './host-writes';
 import type { TopicRead } from './topic-detail';
+import { findEnabledHost } from '@/storage/records';
 
 const say = speakingAs(deviceLog(), 'topic');
 
@@ -23,7 +24,7 @@ const say = speakingAs(deviceLog(), 'topic');
  * cannot show are each a failed read that carries its reason.
  */
 export async function readTopic(hostId: string, topicId: TopicId, clock: Clock = systemClock): Promise<TopicRead> {
-  const host = (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+  const host = findEnabledHost(await deviceHostStore().load(), hostId);
   if (!host) return { kind: 'failed', error: 'This Host is no longer saved.' };
   // The whole wait the screen sees, the connect included. The Host Server's own time is on its request line.
   const started = clock.now();

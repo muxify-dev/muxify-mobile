@@ -155,6 +155,20 @@ export interface HostConnections {
   problem(hostId: string): DisconnectReason | null;
   /** Hears every change of a Host's Host Problem. Answers the way to stop hearing. */
   subscribeProblem(listener: (hostId: string) => void): () => void;
+  /**
+   * Turns a Host off or on for this run. Off closes its Connection at once, and
+   * every later request for it fails with `HostOff` before any dial, also when
+   * the caller holds a Host record read before it was turned off.
+   */
+  setHostOff(hostId: string, off: boolean): Promise<void>;
+}
+
+/** A request for a Host that is turned off. Nothing reached the Host. */
+export class HostOff extends Error {
+  constructor(name: string) {
+    super(`${name} is turned off.`);
+    this.name = 'HostOff';
+  }
 }
 
 /** An exec that passed its deadline. Its Connection is suspect. */
@@ -253,8 +267,15 @@ export function createHostConnections(options: {
   const NOT_STARTED: HostCliState = { kind: 'idle' };
   const problems = new Map<string, DisconnectReason>();
   const problemListeners = new Set<(hostId: string) => void>();
+  /** Hosts turned off in this run: a record read before that carries no flag. */
+  const off = new Set<string>();
   let backgrounded = false;
   const lifecycleListeners = new Set<(phase: LifecyclePhase) => void>();
+
+  /** Throws `HostOff` for a Host turned off. Runs before any dial, and sets no Host Problem: the Host is not at fault. */
+  function refuseIfOff(host: Host): void {
+    if (host.disabled === true || off.has(host.id)) throw new HostOff(host.displayName);
+  }
 
   function open(host: Host, progress?: (step: ConnectStep) => void): Entry {
     const id = (options.connectionId ?? newConnectionId)();
@@ -563,6 +584,7 @@ export function createHostConnections(options: {
    * then its Host Server and the Host CLI install started on it.
    */
   async function acquireForScreen(host: Host, options: ScreenOptions | undefined): Promise<{ entry: Entry; dialed: Dialed }> {
+    refuseIfOff(host);
     let entry: Entry;
     let dialed: Dialed;
     try {
@@ -655,6 +677,7 @@ export function createHostConnections(options: {
 
   return {
     async openConnection(host: Host, progress?: (step: ConnectStep) => void): Promise<HostConnection> {
+      refuseIfOff(host);
       let opened: { entry: Entry; dialed: Dialed };
       try {
         opened = await acquire(host, progress);
@@ -758,6 +781,17 @@ export function createHostConnections(options: {
     },
 
     problem: (hostId) => problems.get(hostId) ?? null,
+
+    async setHostOff(hostId, turnOff) {
+      if (!turnOff) {
+        off.delete(hostId);
+        return;
+      }
+      off.add(hostId);
+      problems.delete(hostId);
+      const entry = entries.get(hostId);
+      if (entry) await drop(entry, 'the Host was turned off');
+    },
 
     subscribeProblem(listener) {
       problemListeners.add(listener);

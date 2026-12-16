@@ -272,6 +272,18 @@ describe('the one Attach the app holds', () => {
     expect(seen).toEqual([null, 'work', null]);
   });
 
+  it('ends the Attach of a Host that is turned off, and leaves the Attach of another Host', async () => {
+    const { holder, log } = holderOn();
+    await holder.open({ host: host('a'), destination: { sessionName: 'work', topic: null }, zoomed: true });
+
+    await holder.disconnectHost('b');
+    expect(holder.current()).not.toBeNull();
+
+    await holder.disconnectHost('a');
+    expect(holder.current()).toBeNull();
+    expect(log).toEqual(['open a:work', 'close a:work', 'forget Last Place']);
+  });
+
   it('has nothing to disconnect when nothing is attached', async () => {
     const { holder, log } = holderOn();
     await holder.disconnect();

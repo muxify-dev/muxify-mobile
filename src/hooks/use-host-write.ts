@@ -4,6 +4,7 @@ import { check, ended, IDLE, reached, send, type HostWrite, type HostWriteEnd, t
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
+import { findEnabledHost } from '@/storage/records';
 import { intentAfter, intentFor, WriteOutcomeUnknown, type Intent, type RequestId, type UnknownOutcome } from '@/topics/request';
 
 /** What a write's code gets while it runs. */
@@ -188,5 +189,5 @@ export function useHostWrite(hostId: string) {
 }
 
 async function loadHost(hostId: string): Promise<Host | undefined> {
-  return (await deviceHostStore().load()).hosts.find((candidate) => candidate.id === hostId);
+  return findEnabledHost(await deviceHostStore().load(), hostId);
 }

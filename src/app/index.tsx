@@ -39,7 +39,7 @@ import { placeOfLastPlace, placeToReconnect } from '@/domain/reconnect';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
-import type { Host as HostRecord } from '@/storage/records';
+import { enabledHosts, type Host as HostRecord } from '@/storage/records';
 
 /**
  * Whether this run of the app has looked for a Last Place yet. Module state
@@ -53,6 +53,8 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const { settings, update, appearance, palette, saveNotice } = useSettings();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
+  /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
+  const [savedCount, setSavedCount] = useState(0);
   /** What each Host's section says of its own actions, for the one NoticeLayer. */
   const [hostNotices, setHostNotices] = useState<Readonly<Record<string, readonly ScreenNotice[]>>>({});
 
@@ -76,7 +78,8 @@ export default function HomeScreen() {
 
   const reload = useCallback(async () => {
     const records = await deviceHostStore().load();
-    setHosts(records.hosts);
+    setHosts(enabledHosts(records));
+    setSavedCount(records.hosts.length);
   }, []);
 
   useFocusEffect(
@@ -114,7 +117,9 @@ export default function HomeScreen() {
         <Stack.Toolbar.Button icon="gearshape" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
       </Stack.Toolbar>
 
-      {hosts === null ? null : hosts.length === 0 ? (
+      {hosts === null ? null : hosts.length === 0 && savedCount > 0 ? (
+        <AllOffState appearance={appearance} palette={palette} onOpenSettings={() => router.push('/settings')} />
+      ) : hosts.length === 0 ? (
         <EmptyState
           appearance={appearance}
           palette={palette}
@@ -161,6 +166,57 @@ export default function HomeScreen() {
 }
 
 const HOME_VIEWS = ['board', 'sessions'] as const;
+
+/** Hosts are saved and every one is turned off: where to turn one on. */
+function AllOffState({
+  appearance,
+  palette,
+  onOpenSettings,
+}: {
+  appearance: 'light' | 'dark';
+  palette: Appearance;
+  onOpenSettings: () => void;
+}) {
+  return (
+    <Host style={styles.fill} matchContents={false}>
+      <VStack
+        spacing={0}
+        modifiers={[
+          environment('colorScheme', appearance),
+          frame({ maxWidth: 3000, maxHeight: 3000 }),
+        ]}>
+        <Spacer />
+        <Image systemName="power" size={64} color={palette.secondaryLabel} />
+        <Text modifiers={[font({ size: 22, weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
+          All Hosts are off
+        </Text>
+        <Text
+          modifiers={[
+            font({ size: 17 }),
+            foregroundColor(palette.secondaryLabel),
+            multilineTextAlignment('center'),
+            padding({ horizontal: 40, bottom: 24 }),
+          ]}>
+          Turn one on in Settings.
+        </Text>
+        <Button
+          label="Settings"
+          systemImage="gearshape"
+          onPress={onOpenSettings}
+          modifiers={[
+            buttonStyle('glass'),
+            controlSize('large'),
+            font({ size: 17, weight: 'semibold' }),
+            tint(palette.controlAccent),
+            accessibilityLabel('Open Settings'),
+          ]}
+        />
+        <Spacer />
+        <Spacer modifiers={[frame({ height: 48 })]} />
+      </VStack>
+    </Host>
+  );
+}
 
 /** Nothing saved yet: what this app is for, and the one thing to do about it. */
 function EmptyState({

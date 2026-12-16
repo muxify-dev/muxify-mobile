@@ -9,6 +9,7 @@ import { CHOOSER_LIST_NAMES, hiddenChooserLists, moveChooserLists, switchChooser
 import { SettingsPage } from '@/components/settings-page';
 import { useChooserLists, useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
+import { findEnabledHost } from '@/storage/records';
 
 /** The lists of the Title Sheet for one Host: which ones show, and in which order. */
 export default function ChooserListsScreen() {
@@ -19,7 +20,7 @@ export default function ChooserListsScreen() {
   useEffect(() => {
     let current = true;
     void deviceHostStore().load().then((records) => {
-      if (current) setHostName(records.hosts.find((host) => host.id === hostId)?.displayName ?? null);
+      if (current) setHostName(findEnabledHost(records, hostId)?.displayName ?? null);
     });
     return () => {
       current = false;

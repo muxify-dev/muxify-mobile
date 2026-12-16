@@ -40,6 +40,7 @@ import { showWindow } from '@/tmux/show-window';
 import { newWindowSections, windowCount } from '@/topics/new-window';
 import { intentAfter, intentFor, type Intent } from '@/topics/request';
 import { sessionPathSections, type SessionPathChoice } from '@/topics/session-paths';
+import { findEnabledHost } from '@/storage/records';
 
 const say = speakingAs(deviceLog(), 'add-session');
 
@@ -78,7 +79,7 @@ export default function TopicAddSessionScreen() {
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const folders = useHostRead<string, SessionPathChoice[]>({
     read: async (topic, signal) => {
-      const host = (await deviceHostStore().load()).hosts.find((entry) => entry.id === hostId);
+      const host = findEnabledHost(await deviceHostStore().load(), hostId);
       if (!host) throw new Error('This Host is no longer saved.');
       return topicSessionPaths(host, topic as TopicId, appConnections(), signal);
     },

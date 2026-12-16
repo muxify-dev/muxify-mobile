@@ -10,6 +10,7 @@ import {
   Section,
   Spacer,
   Text,
+  Toggle,
   VStack,
 } from '@expo/ui/swift-ui';
 import {
@@ -19,7 +20,10 @@ import {
   foregroundColor,
   frame,
   lineLimit,
+  labelsHidden,
   listRowBackground,
+  opacity,
+  tint,
   truncationMode,
 } from '@expo/ui/swift-ui/modifiers';
 
@@ -28,6 +32,7 @@ import { LogMenu } from '@/components/log-menu';
 import { SectionHeader } from '@/components/section-header';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import type { Appearance } from '@/constants/app-theme';
+import { useSetHostDisabled } from '@/hooks/use-set-host-disabled';
 import { movedHostIds } from '@/domain/host-order';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -44,6 +49,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
   const router = useRouter();
   const [hosts, setHosts] = useState<Host[]>([]);
   const { pages: livePages } = useLivePages();
+  const setHostDisabled = useSetHostDisabled();
 
   const reload = useCallback(async () => {
     setHosts((await deviceHostStore().load()).hosts);
@@ -63,6 +69,16 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
     void deviceHostStore()
       .reorderHosts(ids)
       .then(reload);
+  };
+
+  const toggle = (host: Host, on: boolean) => {
+    // Drawn before it is saved, so the row does not jump back while the file is written.
+    setHosts((had) => had.map((each) => {
+      if (each.id !== host.id) return each;
+      const { disabled: _, ...rest } = each;
+      return on ? rest : { ...rest, disabled: true as const };
+    }));
+    void setHostDisabled(host.id, !on).then(reload);
   };
 
   const confirmRemove = (doomed: Host[]) => {
@@ -100,7 +116,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
       }
       footer={
         <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
-          Drag a Host to change the order on Home. A tap opens it to edit.
+          Drag a Host to change the order on Home. A tap opens it to edit. A Host that is off stays here, and the app shows it nowhere else and never connects to it.
         </Text>
       }
       modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -113,7 +129,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
             <Button
               onPress={() => router.push({ pathname: '/host-form', params: { id: host.id } })}
               modifiers={[buttonStyle('plain'), accessibilityLabel(host.displayName)]}>
-              <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
+              <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(host.disabled ? 0.5 : 1)]}>
                 <Image systemName="server.rack" size={20} color={palette.rowIcon} />
                 <VStack spacing={2} alignment="leading">
                   {/* One line each, however long: a row that wraps is taller
@@ -133,13 +149,18 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
                       lineLimit(1),
                       truncationMode('tail'),
                     ]}>
-                    {`${host.address}:${host.port}`}
+                    {host.disabled ? `Off · ${host.address}:${host.port}` : `${host.address}:${host.port}`}
                   </Text>
                 </VStack>
                 <Spacer />
               </HStack>
             </Button>
           </LogMenu>
+          <Toggle
+            isOn={host.disabled !== true}
+            onIsOnChange={(on) => toggle(host, on)}
+            modifiers={[labelsHidden(), tint(palette.controlAccent), accessibilityLabel(`${host.displayName} on`)]}
+          />
           </HStack>
         ))}
       </List.ForEach>

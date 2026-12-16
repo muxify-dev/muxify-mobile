@@ -10,6 +10,7 @@ import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { appConnections } from '@/tmux/ssh-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
+import { findEnabledHost } from '@/storage/records';
 
 /** The screens' own voice in the Log: what the Host answered when asked. */
 const say = speakingAs(deviceLog(), 'host');
@@ -40,7 +41,7 @@ export function useHostReading(hostId: string) {
     metProblem.current = false;
     setSessions(asking);
     const records = await deviceHostStore().load();
-    const found = records.hosts.find((candidate) => candidate.id === hostId);
+    const found = findEnabledHost(records, hostId);
     if (!found) {
       setSessions(refused('This Host is no longer saved.'));
       setFailure('This Host is no longer saved.');
