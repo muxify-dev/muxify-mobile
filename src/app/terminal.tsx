@@ -199,14 +199,11 @@ export default function TerminalScreen() {
       if (!navigation.isFocused()) return;
       const stack = navigation.getState();
       if (!stack || stack.routes[stack.index]?.name !== 'terminal') return;
-      const parent = stack.routes[stack.index - 1];
-      if (stack.index === 2 && stack.routes[0]?.name === 'index' && parent?.name === 'hosts/[id]' && (parent.params as { id?: string })?.id === hostId) return;
+      if (stack.index === 1 && stack.routes[0]?.name === 'index') return;
       const home = stack.routes.find((route) => route.name === 'index') ?? { name: 'index' };
-      const host = stack.routes.find((route) => route.name === 'hosts/[id]' && (route.params as { id?: string })?.id === hostId)
-        ?? { name: 'hosts/[id]', params: { id: hostId } };
-      const routes: { key?: string; name: string; params?: object }[] = [home, host, stack.routes[stack.index]];
-      say('restoring Host parents for Terminal');
-      navigation.reset({ index: 2, routes });
+      const routes: { key?: string; name: string; params?: object }[] = [home, stack.routes[stack.index]];
+      say('restoring Home under the Terminal');
+      navigation.reset({ index: 1, routes });
     };
     const stop = navigation.addListener('state', ensureParents);
     ensureParents();

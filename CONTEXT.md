@@ -286,7 +286,9 @@ _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 The list of saved Hosts, in the order set in Settings. Each row shows the Host
 name and address.
 A tap opens the Host Screen. Home does not read remote Listings.
-The fixed navigation order is Home, Host Screen, then Terminal Screen.
+The fixed navigation order is Home, then the Terminal Screen. The Host Screen
+is not under the Terminal Screen: it opens only from Disconnect, Go to Host and
+the Grip action Host Screen, until the Host Screen goes.
 Native Back has a chevron only and moves up one level without ending the Attach.
 Cold reconnect and direct Terminal entry construct the same parent screens.
 Adding, editing, deleting, and ordering Hosts is in Settings.
@@ -987,7 +989,7 @@ Terminal Screen the Theme's terminal background, or the chrome while the
 Connection Screen covers the Surface, and on the Web View the chrome. So
 during a Back Swipe the band moves with its screen, and the screen under it
 comes in with its own colour.
-Back goes to the Host Screen and leaves the Attach alive (ADR 0007). The content area starts
+Back goes to Home and leaves the Attach alive (ADR 0007). The content area starts
 below the Header. The title is the Session name over the program that runs in
 the active Pane, as tmux's `#{pane_current_command}` names it. For a Session
 opened from a Topic, it is the Topic title over one line with the program and
@@ -1069,12 +1071,12 @@ the title opens the Title Sheet. A Window pick there goes to the Terminal
 Screen. A Session or Topic pick goes there too, or to the page of its Place
 when its Place has a Tab. A Tab pick shows that Tab in the same Web View.
 Reload, and a pull down on the page, load the page again. A page that does not
-load shows the reason and **Try again**. Back goes to the Host Screen, as Back
+load shows the reason and **Try again**. Back goes to Home, as Back
 on the Terminal Screen does, and the Topic Place, or the Session Place for a
 Session with no Topic, keeps the Tab, so opening the Topic or the Session again
 shows the page again. A cold start whose Last Place has a Tab opens the page
 directly, with the Connection Screen over it until the Session is attached. The page stands in the Terminal Screen's place, so the
-swipe from the edge shows the Host Screen under it. A Window pick in the Title
+swipe from the edge shows Home under it. A Window pick in the Title
 Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab
 hide the page and do not end it. **Close Page** ends it: the Terminal Screen
@@ -1786,7 +1788,7 @@ and only reads: it has no Composer, no Status row and no view icon. Its Header
 has the sub-agent's name, as its thread row names it, and the Pane in the dim
 line. The sub-agent's Approvals show on its Pane. The left edge goes back to the
 Chat View at the place it had. A web link in it opens a Phone Tab of the
-Pane's Window, with Back to the Host Screen, as in the Chat View.
+Pane's Window, with Back to Home, as in the Chat View.
 _Avoid_: sub-agent view, thread view
 
 ### Diagnosing

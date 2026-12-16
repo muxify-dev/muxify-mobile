@@ -34,6 +34,8 @@ set -uo pipefail
 . "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
+# The Grip's Host Screen opens the Host Screen from a Terminal, for Go to (host_from_terminal).
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-screen
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
 # The suite stops and starts the Host's tmux server. Make sure this one is the
@@ -364,11 +366,11 @@ tmux has-session -t '=bsextra' || fail "tmux has no Session bsextra"
 echo "ok: the sandbox's tmux server has bsextra again"
 
 echo "== Long-press a Dormant Board Session in Go to: Start Fresh opens the Session the Host names"
-# Go to is on the Host Screen, not on Home: a Terminal's Back lands on the Host Screen first.
+# Go to is on the Host Screen, not on Home: the Grip's Host Screen opens it from a Terminal.
 reveal "Session bsextra" || fail "no card bsextra"
 agent-device press 'label="Session bsextra"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "no Terminal for bsextra before Go to"
-back_to_host
+host_from_terminal
 open_go_to "for bsguest"
 agent-device type bsguest >/dev/null
 agent-device wait 'label="Reopen bsguest"' 10000 >/dev/null || fail "Go to has no Dormant bsguest"

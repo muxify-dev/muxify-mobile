@@ -48,3 +48,12 @@ px, py = $gx + 44.5 * math.cos(a), $gy - 44.5 * math.sin(a)
 print(int(1.2 * (px - sx)), int(1.2 * (py - sy)))")
   agent-device gesture pan "$((gx + 20))" "$((gy + 20))" $to 1500 "$@" >/dev/null 2>&1
 }
+
+# Opens the Host Screen from a Terminal Screen with the Grip action Host
+# Screen, which `grip_slot_11_is host-screen` put in the slot before the app
+# opened. Back from a Terminal Screen goes to Home, so this is the way to the
+# Host Screen while it is there. The arguments go to each agent-device call.
+grip_host_screen() {
+  grip_slot_11 "$@"
+  agent-device wait 'label="Host Options"' 10000 "$@" >/dev/null 2>&1 || fail "the Grip's Host Screen did not open the Host Screen"
+}

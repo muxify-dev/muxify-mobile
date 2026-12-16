@@ -7,13 +7,13 @@
 # What this proves, against the sandbox's Session 0:
 #
 #   1  on the Terminal Screen, a drag right from the left edge goes back to
-#      the Host Screen and changes no Pane
+#      Home and changes no Pane
 #   2  on the Terminal Screen with a Selection open, a drag from the edge
 #      does not go back
 #   3  in a Pane whose program listens for the mouse, a drag from the edge
 #      goes back, and the program gets nothing
-#   4  on the Host Screen (a Back from a Terminal Screen lands on it; Home has
-#      no tab swipe and no bar), a sideways drag on the tab control or on the bar
+#   4  on the Host Screen (the Grip's Host Screen opens it from a Terminal
+#      Screen; Home has no tab swipe and no bar), a sideways drag on the tab control or on the bar
 #      at the bottom changes the tab, one on a row does not, a tap on ＋
 #      still works, a drag right from the middle of the list does not go
 #      back, and a drag from the edge on the list and on the tab control
@@ -53,6 +53,7 @@ DEVICE_ARGS=()
 
 on_host() { sh -c "$*" 2>/dev/null; }
 
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-screen
 SETTINGS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-settings.json"
 # The tab the Host Screen remembers for the dev Host, which is the one on show.
 tab_now() {
@@ -84,12 +85,12 @@ attach_from_sessions_tab() {
     || fail "the Surface never became ready for input"
 }
 
-# From Home to the Host Screen, over Session 0's Terminal Screen that a Back
-# leaves: Home has no tab swipe and no bar, so step 4 needs the Host Screen.
+# From Home to the Host Screen, through Session 0's Terminal Screen and the
+# Grip's Host Screen: Home has no tab swipe and no bar, so step 4 needs the Host Screen.
 host_screen_via_terminal() {
   host_screen_open "${DEVICE_ARGS[@]}"
   session_open "$SESSION" "${DEVICE_ARGS[@]}"
-  back_to_host
+  host_from_terminal "${DEVICE_ARGS[@]}"
 }
 
 # A drag while the screen still moves, after a push, a pop or a change of
@@ -125,13 +126,13 @@ echo "1/5  on the Terminal Screen, a drag from the left edge goes back"
 attach_from_sessions_tab
 expect_window "0 1" "after the Attach"
 drag 2 400 220 0
-wait_until 8 "the Host Screen on top" on_host_screen || fail "a drag from the left edge did not leave the Terminal Screen"
-# The drag is over once the Host Screen is on top, so the Pane reads at once.
+wait_until 8 "Home on top" on_home || fail "a drag from the left edge did not leave the Terminal Screen for Home"
+# The drag is over once Home is on top, so the Pane reads at once.
 window_is "0 1" || fail "a drag from the left edge: the Window is at '$(window_now)', not '0 1'"
-echo "     the Host Screen is on top, and the Pane did not change"
+echo "     Home is on top, and the Pane did not change"
 
 echo "2/5  with a Selection open, a drag from the edge does not go back"
-# Step 1 went back to the Host Screen.
+# Step 1 went back to Home.
 attach_from_sessions_tab
 expect_window "0 1" "after the second Attach"
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -153,13 +154,13 @@ on_host "tmux send-keys -t '$PANE' 'x'"
 wait_until 5 "the Pane to ask for the mouse" mouse_flag_is 1 || fail "the Pane never asked for the mouse"
 agent-device wait 'id="mouse-layer"' 5000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
 drag 2 400 220 0
-wait_until 8 "the Host Screen on top" on_host_screen \
-  || fail "a drag from the edge on the mouse layer did not leave the Terminal Screen"
-# The drag is over once the Host Screen is on top, so the Pane reads at once.
+wait_until 8 "Home on top" on_home \
+  || fail "a drag from the edge on the mouse layer did not leave the Terminal Screen for Home"
+# The drag is over once Home is on top, so the Pane reads at once.
 window_is "0 1" || fail "a drag from the edge on the mouse layer: the Window is at '$(window_now)', not '0 1'"
 [ "$(on_host "tmux capture-pane -p -t '$PANE'" | grep -c '\[<')" = 0 ] \
   || fail "the program got mouse events from the back swipe"
-echo "     the Host Screen is on top, and the program got nothing"
+echo "     Home is on top, and the program got nothing"
 
 echo "4/5  on the Host Screen, the tab control and the bar change the tab, and only the edge goes back"
 # The centre of the first node of type $1, as "x y". The type, not the label:
@@ -236,10 +237,8 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 NARROW="http://$ADDRESS:$PORT/page.html?narrow"
 WIDE="http://$ADDRESS:$PORT/page.html?wide"
 WINDOW_ID=$(on_host "tmux display-message -p -t '$WINDOW' '#{window_id}'")
-# A Session that opens straight on its Tab has no Host Screen under the Web View
-# yet (terminal.tsx adds it only to a Terminal Screen), so a Back from the page
-# lands on Home; one that opened on the Terminal Screen lands on the Host Screen.
-below_web_view() { on_host_screen || on_home; }
+# Home is under the Web View, also when the Session opened straight on its Tab.
+below_web_view() { on_home; }
 on_web_view() { agent-device is exists 'id="web-view-title"' >/dev/null 2>&1; }
 # Opens the page at $1, the Tab at index $2, from Session 0. The Session may
 # open on its Window's active Tab, or on the Terminal Screen, whose Title
@@ -279,12 +278,12 @@ on_web_view || fail "a drag right from the middle of a wide page left the Web Vi
 drag 300 500 -200 0
 agent-device wait 'text="moved"' 5000 >/dev/null 2>&1 || fail "a second drag left on a wide page did not scroll it"
 drag 2 500 220 0
-wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a scrolled wide page did not go back"
+wait_until 8 "Home on top" below_web_view || fail "a drag from the edge on a scrolled wide page did not go back"
 open_page "$NARROW" 0
 drag 60 500 250 0
 stays on_web_view || fail "a drag right from x = 60 on a narrow page left the Web View"
 drag 2 500 220 0
-wait_until 8 "Home or the Host Screen on top" below_web_view || fail "a drag from the edge on a narrow page did not go back"
+wait_until 8 "Home on top" below_web_view || fail "a drag from the edge on a narrow page did not go back"
 echo "     the middle stayed on both pages, the wide page scrolled, the edge went back"
 
 echo "PASS"

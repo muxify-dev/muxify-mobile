@@ -76,17 +76,17 @@ export function readThreadParams(params: Partial<Record<keyof ChatThreadParams, 
 
 /**
  * A tap on a web link in a thread's chat: the Phone Tab of the Pane's Window,
- * with the screens that the same tap in the Terminal View leaves, the Host
- * Screen and the Web View over it. The thread and the Pane under it go. Back
- * from the page comes to the Host Screen, and the Phone Tab is in the Place.
+ * with the screens that the same tap in the Terminal View leaves, Home and the
+ * Web View over it. The thread and the Pane under it go. Back from the page
+ * comes to Home, and the Phone Tab is in the Place.
  *
- * `dismissTo` pops to the Host Screen however deep the threads are, as a
- * thread can open a thread; `push` then puts the page over it.
+ * `dismissTo` pops to Home however deep the threads are, as a thread can open
+ * a thread; `push` then puts the page over it.
  */
 export function openThreadPhoneTab(
   router: { dismissTo: (href: Href) => void; push: (href: Href) => void },
-  { hostId, window, url }: { hostId: string; window: string; url: string },
+  { window, url }: { window: string; url: string },
 ): void {
-  router.dismissTo({ pathname: '/hosts/[id]', params: { id: hostId } });
+  router.dismissTo('/');
   router.push(phoneTabRoute(url, window));
 }

@@ -4,8 +4,8 @@
 #
 # Runs Go to and the bar at the bottom of the Host Screen against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). Home has no Go to and
-# no bar: the Host Screen that has them opens as a Back from a Terminal Screen
-# lands on it, until the Host Screen is gone. Home has the Cancel of a move,
+# no bar: the Host Screen that has them opens from a Terminal Screen with the
+# Grip action Host Screen, until the Host Screen is gone. Home has the Cancel of a move,
 # in the header of the Host's section.
 #
 # The tab control shows below the navigation bar and takes a tap, also after
@@ -60,13 +60,13 @@ muxify topic add-session "$PROJECTS/alpha" --topic "$id" --json >/dev/null || ex
 on_screen() { agent-device snapshot -i 2>/dev/null | grep -qF "\"$1\""; }
 bar_on_screen() { on_screen "Go to" || on_screen "New"; }
 
+# Back from a Terminal Screen goes to Home: the Grip's Host Screen opens the Host Screen over Home.
 back_to_host_screen() {
-  agent-device press 'id="BackButton"' >/dev/null
-  agent-device wait 'label="Host Options"' 8000 >/dev/null || fail "Back did not return to the Host Screen"
+  host_from_terminal "${device[@]}"
 }
 
-# From Home to the Host Screen, over a Topic Screen that Back leaves: a tap on Topic One,
-# and a Back that waits for the Topic Screen to stand still.
+# From Home to the Host Screen, through a Topic Screen: a tap on Topic One,
+# and the Grip's Host Screen once the Topic Screen stands still.
 host_screen_from_home() {  # $1 = why
   agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topic One on Home ($1)"
   agent-device press 'label="Topic One"' >/dev/null
@@ -78,6 +78,7 @@ host_screen_from_home() {  # $1 = why
 
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}} grip_slot_11_is host-screen
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Options for Dev Host"' 45000 >/dev/null || fail "no Dev Host on Home"
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on Home"

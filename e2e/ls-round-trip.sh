@@ -127,8 +127,8 @@ wait_until 10 "the software keyboard to go down" keyboard_down \
 # Back takes once the screen stands still after the keyboard.
 agent-device wait stable 500 10000 >/dev/null 2>&1
 agent-device back >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back did not come to the Host Screen"
-# Host Options is in the tree under the Terminal Screen too: wait until the pop has ended.
+agent-device wait 'label="Options for Dev Host"' 8000 >/dev/null 2>&1 || fail "Back did not come to Home"
+# Home is in the tree under the Terminal Screen too: wait until the pop has ended.
 agent-device wait stable 500 10000 >/dev/null 2>&1
 agent-device press 'label="Session 0"' >/dev/null 2>&1
 # Three seconds: the Attach is held, so the Session opens with no new Connection.
@@ -138,7 +138,7 @@ agent-device is text 'id="attached-session"' "0" >/dev/null 2>&1 \
   || fail "the header does not show Session 0 after it opened again"
 agent-device wait stable 500 10000 >/dev/null 2>&1
 agent-device back >/dev/null 2>&1
-agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back did not come to the Host Screen again"
+agent-device wait 'label="Options for Dev Host"' 8000 >/dev/null 2>&1 || fail "Back did not come to Home again"
 agent-device close >/dev/null 2>&1
 
 echo

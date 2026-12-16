@@ -15,7 +15,7 @@
 #   3  a tap on a Tab loads its page in the Web View, and the page's title is
 #      the screen's title. Its Page Options ends with Settings, which opens
 #      Settings over the page
-#   4  Back from the Web View goes to the Host Screen with the Session still
+#   4  Back from the Web View goes to Home with the Session still
 #      attached, and the Session opened again has the page on top again; a
 #      Window pick there goes to the Terminal Screen. Each way back to the
 #      Terminal Screen is also the check on a crash: the Surface is freed and
@@ -82,7 +82,7 @@ serve() {
     || fail "the page is not up at the Tailscale address"
 }
 
-# The centre of the Session's row on the Host Screen, "x y", or nothing when
+# The centre of the Session's row on Home, "x y", or nothing when
 # the snapshot has no row. agent-device's XCTest snapshot, which it falls back
 # to under load, can leave the rows of that list out while they show; back()
 # then presses the row where the attach saw it.
@@ -95,7 +95,7 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
         r = n["rect"]; print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); break' "Session $SESSION"
 }
 
-# The attach, with the Session's row read from the Host Screen on the way.
+# The attach, with the Session's row read from Home on the way.
 attach_noting_row() {
   host_screen_open "${device[@]}"
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
@@ -118,19 +118,19 @@ open_title_sheet() {
 # asks for ignore-size and is no one's Client, as tmux-client.ts counts them.
 clients() { on_host "tmux list-clients -t '$SESSION' -F '#{client_flags}'" | grep -vc ignore-size; }
 
-# Back from the Web View to the Host Screen, then the Session again, whose
+# Back from the Web View to Home, then the Session again, whose
 # Session Place has the page on top, then the Window in the Title Sheet, which
 # goes to the Terminal Screen.
 back() {
   agent-device press 'id="BackButton"' >/dev/null 2>&1
-  agent-device wait 'label="Host Options"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to the Host Screen"
-  [ "$(clients)" = 1 ] || fail "the Session is not attached under the Host Screen after Back from the Web View"
-  # Host Options shows while the pop still moves, and a press then is lost.
+  agent-device wait 'label="Options for Dev Host"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to Home"
+  [ "$(clients)" = 1 ] || fail "the Session is not attached under Home after Back from the Web View"
+  # Home's section shows while the pop still moves, and a press then is lost.
   if agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1; then
     agent-device wait stable 500 8000 >/dev/null 2>&1
     agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
   else
-    [ -n "$ROW" ] || fail "the Host Screen has no row of Session $SESSION, and the attach saw none either"
+    [ -n "$ROW" ] || fail "Home has no row of Session $SESSION, and the attach saw none either"
     echo "the snapshot has no row of Session $SESSION; pressing it at $ROW, where the attach saw it"
     agent-device wait stable 500 8000 >/dev/null 2>&1
     # shellcheck disable=SC2086 # "x y", two arguments
@@ -241,7 +241,7 @@ else
   echo "     SKIP: this Mac has no *.ts.net name that resolves, so plain http at a name is not checked"
 fi
 
-echo "4/7  Back went to the Host Screen, and the Session stayed attached"
+echo "4/7  Back went to Home, and the Session stayed attached"
 CLIENTS=$(clients)
 [ "$CLIENTS" = 1 ] || fail "the Host has $CLIENTS Client(s) on Session $SESSION after the Web View, not 1"
 echo "     one Client on the Host, as before"
@@ -284,7 +284,7 @@ agent-device close >/dev/null 2>&1
 echo
 echo "PASS: the Title Sheet lists the Window's web Browser Tabs and no other,"
 echo "      a tap loads the page in the Web View with the"
-echo "      page's title, Back goes to the Host Screen with the Session attached"
+echo "      page's title, Back goes to Home with the Session attached"
 echo "      and the Session opened again shows the page again, a page that is down"
 echo "      shows the reason and loads on Try again, and a Window with no Browser"
 echo "      has no Opened on Mac section, and a Tab stored while the sheet is open"
