@@ -63,7 +63,8 @@ import { fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { cardKey } from '@/topics/board-card';
-import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
+import { cardMenu, endsSomething, type CardMenuItem } from '@/topics/card-menu';
+import { MENU_ITEM } from '@/topics/session-action';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
@@ -1226,9 +1227,11 @@ export default function TerminalScreen() {
   /**
    * The ⋯ menu (ADR 0070): the held Topic's menu, as its card's long press
    * builds it, then Zoom Pane and New Window, then Settle…, then Settings. An
-   * Attach with no Topic has only the Pane section and Settings. New Window is
-   * in a Window submenu only with New Window in… beside it.
+   * Attach with no Topic has the attached Session's menu in the Topic's place,
+   * with Kill Session… where Settle… is (ADR 0076). New Window is in a Window
+   * submenu only with New Window in… beside it.
    */
+  const { attachedSession, actOnAttachedSession } = chooser;
   const options = useMemo((): OptionsItem[] => {
     const pick = (id: string) => paneCatalog.filter((item) => item.kind !== 'divider' && item.id === id);
     const windowIn = pick('new-window-in');
@@ -1243,8 +1246,40 @@ export default function TerminalScreen() {
       { kind: 'divider', id: 'settings' },
       action('settings', 'Settings', 'gearshape', () => router.push('/settings')),
     ];
+    /** The menu of what the Attach holds, its Pane's items before its items that end something. */
+    const around = (title: string | undefined, sections: CardMenuItem[][], item: (entry: CardMenuItem) => OptionsItem[]): OptionsItem[] => {
+      const group = (section: CardMenuItem[], index: number): OptionsItem[] => [
+        { kind: 'divider', id: `held-${index}`, ...(index === 0 ? { title } : {}) },
+        ...section.flatMap(item),
+      ];
+      return [
+        ...sections.filter((section) => !endsSomething(section)).flatMap(group),
+        ...pane,
+        ...sections.filter(endsSomething).flatMap((section) => group(section, sections.length)),
+        ...settings,
+      ];
+    };
     const held = state?.topic;
-    if (!held) return [...pane, ...settings];
+    if (!held) {
+      // Before the live Listing has the Session, the menu has only the Pane's items: the Session's depend on where it is.
+      const attached = attachedSession;
+      if (attached === null) return [...pane, ...settings];
+      const writeCard = (cardAction: CardAction) =>
+        void topicWrites.order({ kind: 'live-session', session: attached.session.id }, { kind: 'action', action: cardAction });
+      return around(attached.session.name, attached.menu, (entry) => {
+        switch (entry.kind) {
+          case 'action':
+            return [action(entry.action, TOPIC_ACTION_LABEL[entry.action], TOPIC_ACTION_ICON[entry.action], () => writeCard(entry.action))];
+          case 'session': {
+            const { label, icon, destructive } = MENU_ITEM[entry.action];
+            return [action(entry.action, label, icon, () => actOnAttachedSession(attached.session, entry.action), { destructive })];
+          }
+          default:
+            // A Session's menu has no Topic items: `sessionOptionsMenu` leaves them out.
+            return [];
+        }
+      });
+    }
     const writeCard = (cardAction: CardAction) => void topicWrites.order({ kind: 'topic', id: held.id }, { kind: 'action', action: cardAction });
     const item = (entry: CardMenuItem): OptionsItem[] => {
       switch (entry.kind) {
@@ -1283,18 +1318,11 @@ export default function TerminalScreen() {
         benchLine: false, move: false, settle: true, forget: false,
       },
     });
-    const closing = (section: CardMenuItem[]) => section.some((entry) => entry.kind === 'close');
-    const group = (section: CardMenuItem[], index: number): OptionsItem[] => [
-      { kind: 'divider', id: `topic-${index}`, ...(index === 0 ? { title: topic?.label } : {}) },
-      ...section.flatMap(item),
-    ];
-    return [
-      ...sections.filter((section) => !closing(section)).flatMap(group),
-      ...pane,
-      ...sections.filter(closing).flatMap((section) => group(section, sections.length)),
-      ...settings,
-    ];
-  }, [action, paneCatalog, state?.topic, topic, hostId, router, chooser.topicCard, chooser.topicWindows, topicWrites, settling, disconnect]);
+    return around(topic?.label, sections, item);
+  }, [
+    action, paneCatalog, state?.topic, topic, hostId, router, chooser.topicCard, chooser.topicWindows, attachedSession,
+    actOnAttachedSession, topicWrites, settling, disconnect,
+  ]);
 
   /**
    * What each Grip action does on this screen. Most are a Pane action of the

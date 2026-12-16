@@ -4,6 +4,8 @@ Decided on 2026-12-13, in Gleb's answers D1 to D10 on the menus proposal.
 
 > Changes in part [ADR 0044](0044-the-phone-draws-the-bench-line.md): Move Up, Move Down and Move Bench Line Above go, and Move Bench Line Below is now Move Bench Line Here. Changes in part [ADR 0042](0042-the-grip-is-a-round-button-whose-hold-opens-a-fan-of-grip-actions.md): the Grip runs the Pane catalog, not the ⋯ menu.
 
+> Changed in part by [ADR 0076](0076-options-has-the-sessions-menu-for-an-attach-with-no-topic.md): an Attach with no Topic has the Session's menu in ⋯.
+
 The Header's ⋯ had 16 items, and the card menu had a Move submenu with four moves of one card. The same option was in two or three menus, and the Topic's options were one submenu down in ⋯. Gleb found the menus long, and he could not tell why an option was in one menu and not in another.
 
 ## Decision

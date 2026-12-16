@@ -1,11 +1,12 @@
 import type { BoardCard } from './board-card';
-import type { Mark } from './environment';
+import type { EnvironmentSnapshot, Mark, SessionId } from './environment';
 import {
   benchAction,
   closeAlert,
   menuReadAction,
   pinAction,
   readAction,
+  sessionMenuCard,
   type CardSection,
   type ReadAction,
   type TopicAction,
@@ -80,5 +81,22 @@ describe('Mark as Read or Mark as Unread on a card', () => {
 
   it('offers nothing on a Dormant Board Session', () => {
     expect(readAction({ kind: 'dormant-session', mark: null })).toBeNull();
+  });
+});
+
+describe('the card of a live Board Session, for its menu in ⋯', () => {
+  const session = (id: string, mark: Mark | null = null) => ({ kind: 'session' as const, mark, sessions: [id as SessionId] as [SessionId] });
+  const snapshot = {
+    pinned: [session('$1', 'unread')],
+    unpinned: { above: [session('$2')], below: [] },
+  } as unknown as Pick<EnvironmentSnapshot, 'pinned' | 'unpinned'>;
+
+  it('has the section and the mark of the Session\'s card', () => {
+    expect(sessionMenuCard(snapshot, '$1' as SessionId)).toEqual({ kind: 'live-session', section: 'pinned', mark: 'unread' });
+    expect(sessionMenuCard(snapshot, '$2' as SessionId)).toEqual({ kind: 'live-session', section: 'unbenched', mark: null });
+  });
+
+  it('is none for a Session with no card', () => {
+    expect(sessionMenuCard(snapshot, '$3' as SessionId)).toBeNull();
   });
 });

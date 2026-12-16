@@ -1,4 +1,4 @@
-import type { SessionAction } from './session-action';
+import { CARD_SESSION_ACTIONS, sessionActionGroups, type SessionAction, type SessionOnHost } from './session-action';
 import { benchAction, menuReadAction, pinAction, type CardAction, type MenuCard } from './topic-action';
 import type { Wake } from './wake-topic';
 
@@ -87,4 +87,32 @@ export function cardMenu({ card, place, dormant, movesBenchLine, sessionActions,
   if (sessionActions.includes('kill-session')) close.push({ kind: 'session', action: 'kill-session' });
   const sections = onCard ? [wake, placing, read, edit, close] : [read, edit, placing, close];
   return sections.filter((section) => section.length > 0);
+}
+
+/**
+ * The attached Session's menu at the top of ⋯ Options, for an Attach with no
+ * Topic: the Session takes the Topic's place (ADR 0076). A Board Session has
+ * the menu of its card in ⋯, as the Topic has: Mark, Rename Session… and Move
+ * to Topic…, Bench and Pin, and Kill Session… last. A Session with no card has
+ * its Session Actions: Rename Session… and Move to Topic…, Unbench, and Kill
+ * Session… last.
+ */
+export function sessionOptionsMenu(session: SessionOnHost, card: MenuCard | null): CardMenuItem[][] {
+  if (card === null) return sessionActionGroups(session).map((group) => group.map((action) => ({ kind: 'session', action })));
+  return cardMenu({
+    card,
+    place: 'options',
+    dormant: false,
+    movesBenchLine: false,
+    sessionActions: [...CARD_SESSION_ACTIONS],
+    handlers: {
+      wake: false, actions: true, editTopic: false, addSession: false, newWindowIn: false,
+      benchLine: false, move: false, settle: false, forget: false,
+    },
+  });
+}
+
+/** Whether a section of the menu ends something, so ⋯ puts it after the Pane's items. */
+export function endsSomething(section: CardMenuItem[]): boolean {
+  return section.some((entry) => entry.kind === 'close' || (entry.kind === 'session' && entry.action === 'kill-session'));
 }

@@ -9,7 +9,7 @@
 # a Dormant Board Session in Go to, Move to Topic from a Session card in the
 # Title Sheet, and Unbench and Bench from every Session menu: a No Topic row
 # and the attached Session's row in it, a Sessions tab row and a Session
-# card in the Title Sheet. The ⋯ Options have no Session menu (ADR 0070). A Pinned Board Session has no Bench in any
+# card in the Title Sheet. The ⋯ Options' Session menu is e2e/header.sh (ADR 0076). A Pinned Board Session has no Bench in any
 # of them. It keeps one write of the Board Sessions as the
 # smoke check of the whole path to the Mac, and checks that the Home
 # shows the Mac's order after it.
