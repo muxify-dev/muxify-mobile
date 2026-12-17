@@ -145,7 +145,7 @@ agent-device wait absent 'label="Session renamed"' 10000 >/dev/null || fail "the
 echo "ok: Kill Session"
 
 echo "== Mark All as Read"
-agent-device press 'label="Options for Dev Host"' --settle >/dev/null
+agent-device press 'role="button" label="Options for Dev Host"' --settle >/dev/null
 agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Options for Dev Host"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 # Mark as Unread on a Topic card is e2e/topic-actions.sh.

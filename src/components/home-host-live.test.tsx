@@ -5,6 +5,7 @@ import { Button } from '@expo/ui/swift-ui';
 
 import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
+import { MIN_TRY_MS } from '@/domain/paced-steps';
 import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
@@ -45,11 +46,23 @@ jest.mock('expo-router', () => {
     },
   };
 });
+// Native views: the swipe shows the tab on show, as the accessibility tree does.
+jest.mock('@/components/tab-swipe', () => ({
+  TabSwipe: ({ tab, header, renderTab }: {
+    tab: string;
+    header: (shown: string) => React.ReactNode;
+    renderTab: (each: string) => React.ReactNode;
+  }) => [header(tab), renderTab(tab)],
+}));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({
   useNativeState: (value: unknown) => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).useMockNativeState(value),
 }));
-jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
+  get: (_, name) => name === 'shapes'
+    ? new Proxy({}, { get: (__, shape) => () => ({ shape }) })
+    : (value: unknown) => ({ name, value }),
+}));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
 // The budget has its own test. Here every row mounts in the first render.
@@ -284,6 +297,7 @@ describe('a live Host on Home', () => {
       setProblem(unreachable);
       throw new HostProblem(unreachable);
     });
+    jest.useFakeTimers();
     await mount();
     let fail!: () => void;
     (mockConnections.hold as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => {
@@ -291,15 +305,19 @@ describe('a live Host on Home', () => {
     }));
 
     act(() => { button(TRY_AGAIN).props.onPress(); });
-    // The header's one line keeps the problem's title (the Task's header words), and its Try again waits.
-    expect(texts()).toContain('Could not reach Dev Host');
-    expect(isDisabled(button(TRY_AGAIN))).toBe(true);
+    // The header's one line says the step of the dial, and has no Try again to tap a second time.
+    expect(texts().some((text) => text.startsWith('Connecting to'))).toBe(true);
+    expect(labels()).not.toContain(TRY_AGAIN);
     await act(async () => {});
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
 
     await act(async () => { fail(); });
+    // A try that fails at once still shows for a moment, so it reads as a try.
+    expect(labels()).not.toContain(TRY_AGAIN);
+    await act(async () => { jest.advanceTimersByTime(MIN_TRY_MS); });
     expect(labels()).toContain(TRY_AGAIN);
     expect(isDisabled(button(TRY_AGAIN))).toBe(false);
+    expect(texts().some((text) => text.startsWith('Could not reach Dev Host · just now'))).toBe(true);
   });
 
   it('holds its Connection while focused, draws each pushed snapshot, and reads nothing on focus', async () => {
@@ -308,7 +326,7 @@ describe('a live Host on Home', () => {
     await mount();
     await waitShows();
 
-    expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }));
+    expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), expect.anything());
     expect(server.subscriptions).toEqual([{ snapshot: {} }]);
     expect(texts()).toContain('Reading…');
 

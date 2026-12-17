@@ -415,6 +415,19 @@ describe('the app’s Connections', () => {
     expect(links[0]?.disconnected).toBe(true);
   });
 
+  it('tells a hold the steps of the dial it starts, and nothing when the Connection is live', async () => {
+    const { connections } = setup();
+    const steps: string[] = [];
+
+    const first = await connections.hold(HOST, { progress: (step) => steps.push(step) });
+    expect(steps).toEqual(['checking-host-key', 'signing-in']);
+
+    const second = await connections.hold(HOST, { progress: (step) => steps.push(`again ${step}`) });
+    expect(steps).toEqual(['checking-host-key', 'signing-in']);
+    first();
+    second();
+  });
+
   it('closes, on return from the background, a Connection that only a screen holds', async () => {
     const { links, connections } = setup();
     await connections.hold(HOST);

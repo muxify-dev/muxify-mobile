@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 const shown = (at = NOW, doubt: Shown['doubt'] = null): Shown => ({ received: { snapshot: parseEnvironment(snapshotPush()), at }, doubt });
 const CURRENT: Freshness = { kind: 'current' };
 
-const base: HostHeaderInput = { listing: answered([]), topics: { kind: 'listed', ...shown() }, freshness: CURRENT, problem: null, held: true, now: NOW };
+const base: HostHeaderInput = { listing: answered([]), topics: { kind: 'listed', ...shown() }, freshness: CURRENT, problem: null, held: true, now: NOW, trying: null, address: '10.0.0.1', lastTry: null };
 const said = (over: Partial<HostHeaderInput>) => hostHeaderState({ ...base, ...over });
 
 const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolean }][] = [
@@ -41,6 +41,34 @@ const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolea
 
 it.each(cases)('%s', (_, over, expected) => {
   expect(said(over)).toEqual(expected);
+});
+
+describe('a try that the user started', () => {
+  const problem = { title: 'Could not reach Dev Host' };
+  const failed: Partial<HostHeaderInput> = { topics: { kind: 'host-problem', last: shown() }, listing: HOST_PROBLEM, problem };
+
+  it.each([
+    ['connecting', 'Connecting to 10.0.0.1…'],
+    ['checking-host-key', 'Checking the Host key…'],
+    ['signing-in', 'Signing in…'],
+    ['attaching', 'Reading Topics…'],
+    ['reading', 'Reading Topics…'],
+  ] as const)('says %s as "%s", busy and with no Try again', (step, text) => {
+    expect(said({ ...failed, trying: step })).toEqual({ text, tryAgain: false, busy: true });
+  });
+
+  it('says how long ago a failed try ended, after the Host Problem', () => {
+    expect(said({ ...failed, lastTry: NOW - 1000 })).toEqual({ text: 'Could not reach Dev Host · just now', tryAgain: true });
+    expect(said({ ...failed, lastTry: NOW - 2 * MINUTE })).toEqual({ text: 'Could not reach Dev Host · 2 min ago', tryAgain: true });
+  });
+
+  it('says it after a refusal with no Listing too', () => {
+    expect(said({ topics: { kind: 'failed', error: 'tmux is not installed', last: null }, listing: refused('tmux is not installed'), lastTry: NOW })).toEqual({ text: 'tmux is not installed · just now', tryAgain: true });
+  });
+
+  it('says nothing of a try on a collapsed section', () => {
+    expect(said({ held: false, trying: 'signing-in', lastTry: NOW })).toEqual({ text: '', tryAgain: false });
+  });
 });
 
 describe('a collapsed section, which holds no Connection', () => {

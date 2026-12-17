@@ -5,7 +5,7 @@ import { Button, Spacer, Text } from '@expo/ui/swift-ui';
 import { accessibilityLabel, buttonStyle, font, foregroundColor } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { GroupedRow, GroupTitle, groupPlace, HostHeader } from '@/components/home-list-parts';
+import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP, HostHeader, type GroupPlace } from '@/components/home-list-parts';
 import {
   HostScreenRowView,
   MenuButton,
@@ -67,16 +67,40 @@ export interface HomeHostSectionProps {
 /** The id of a Host's header among Home's scroll targets. */
 export const headerId = (hostId: string) => `${hostId}:header`;
 
-/** One row of a Host's group: a title or a Host Screen row, with the id it scrolls by. */
+/**
+ * One direct child of Home's list: a group's title above its card, or one row
+ * of a card, with the place it has in the card and the space under the card.
+ */
 type GroupItem =
   | { kind: 'title'; id: string; text: string }
-  | { kind: 'row'; id: string; row: HostScreenRow };
+  | { kind: 'row'; id: string; row: HostScreenRow; place: GroupPlace; gapBelow: number };
 
+/**
+ * The Board's groups as cards: one for each section, except that the No Topic
+ * row joins the Bench row's card, which is then the last. A group's title goes
+ * above its card, not in it.
+ */
 function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): GroupItem[] {
-  return sections.flatMap((section) => [
-    ...(section.title === null ? [] : [{ kind: 'title', id: `${hostId}:title:${section.id}`, text: section.title } as const]),
-    ...section.rows.map((row, index) => ({ kind: 'row', id: `${hostId}:${rowKey(row, index)}`, row }) as const),
-  ]);
+  const cards: (typeof sections)[] = [];
+  sections.forEach((section, at) => {
+    if (section.id === 'no-topic' && sections[at - 1]?.id === 'bench') cards[cards.length - 1]!.push(section);
+    else cards.push([section]);
+  });
+  return cards.flatMap((card, cardAt) => {
+    const title = card[0]!.title;
+    const rows = card.flatMap((section) => section.rows.map((row, index) => ({ section, row, index })));
+    const gapBelow = cardAt === cards.length - 1 ? HOST_GAP : CARD_GAP;
+    return [
+      ...(title === null ? [] : [{ kind: 'title', id: `${hostId}:title:${card[0]!.id}`, text: title } as const]),
+      ...rows.map(({ row, index }, at) => ({
+        kind: 'row',
+        id: `${hostId}:${rowKey(row, index)}`,
+        row,
+        place: groupPlace(at, rows.length),
+        gapBelow,
+      }) as const),
+    ];
+  });
 }
 
 /**
@@ -93,7 +117,7 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, !collapsed);
-  const { listing, topics, freshness, sessionsOnly, topicWindows, problem, retry, retrying } = hostListing;
+  const { listing, topics, freshness, sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry } = hostListing;
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -192,7 +216,7 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   };
 
   const items = collapsed || !answered ? [] : groupItems(hostId, sections);
-  const state = hostHeaderState({ listing, topics, freshness, problem: words, held: !collapsed, now: systemClock.now() });
+  const state = hostHeaderState({ listing, topics, freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 
   return (
@@ -202,7 +226,6 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
         name={host.displayName}
         collapsed={collapsed}
         state={state}
-        retrying={retrying}
         onToggle={onToggleCollapsed}
         onTryAgain={retry}
         palette={palette}
@@ -224,9 +247,11 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
           </>
         }
       />
-      {items.map((item, index) => (
-        <GroupedRow key={item.id} rowId={item.id} place={groupPlace(index, items.length)} palette={palette} dimmed={problem !== null}>
-          {item.kind === 'title' ? <GroupTitle palette={palette}>{item.text}</GroupTitle> : renderRow(item.row)}
+      {items.map((item) => item.kind === 'title' ? (
+        <GroupTitle key={item.id} titleId={item.id} palette={palette}>{item.text}</GroupTitle>
+      ) : (
+        <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={problem !== null}>
+          {renderRow(item.row)}
         </GroupedRow>
       ))}
     </>
