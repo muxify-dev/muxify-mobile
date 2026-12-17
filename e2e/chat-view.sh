@@ -235,14 +235,17 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
         print(int(r["y"]), int(r["height"])); break
 PY
 }
-# Scrolls up, toward older rows, until the label $1 is on screen: at most $2 pans.
-# The pans start under the top of the list, where the "Loading earlier messages…" Banner shows while a page is on
-# its way: a drag that starts on the Banner does not move the list.
-scroll_up_to() {
-  local pass
-  for pass in $(seq "${2:-100}"); do
+# Flicks up, toward older rows, until the label $1 is on screen: at most $2 batches of four quick flicks. A flick goes
+# a few screens on its momentum, and the screen is read once a batch: one slow drag a screen, with a read after each,
+# made the scroll through Long's 1,000 Entries take 4 minutes. The flicks start under the top of the list, where the
+# "Loading earlier messages…" Banner shows while a page is on its way: a flick that starts on the Banner does not
+# move the list.
+fling_up_to() {
+  local batch
+  for batch in $(seq "${2:-40}"); do
     shows "$1" && return 0
-    drag 200 300 0 350 400
+    agent-device swipe 200 300 200 750 --count 4 --pause-ms 150 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+    wait_until 10 "the screen to stop moving after the flicks" settled
   done
   shows "$1"
 }
@@ -509,7 +512,7 @@ long_steps() {
   local server y0 h0 y1 moved first
   server=$(sandbox_server) || fail "no Host Server of the sandbox runs"
   kill -STOP $server
-  scroll_up_to "Bash echo LONG-800, 13 B" 80 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
+  fling_up_to "Bash echo LONG-800, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
   # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
   if until_true 'exists "id=\"notice-wait\""' 10; then
     shot chat-older
@@ -538,9 +541,8 @@ long_steps() {
   wait_until 10 "the list to stop moving after the status-bar tap" settled || fail "the list did not stop moving after the status-bar tap"
   shows "Bash echo LONG-800, 13 B" || fail "a status-bar tap moved the list away from the row in view"
   echo "a status-bar tap leaves the row in view where it was"
-  # On to Entry 0, four more pages. A scroll stops at the top while a page is on its way, so it starts again.
-  local tries
-  for tries in $(seq 40); do scroll_up_to "LONG-0 the first message" 20 && break; done
+  # On to Entry 0, four more pages. A flick stops at the top while a page is on its way, so the next batch starts again.
+  fling_up_to "LONG-0 the first message" 60
   shows "LONG-0 the first message" || fail "Entry 0 is not on screen after a scroll to the top"
   trace_stop
   # Nothing new came while the list was up, and the way back to the end is there all the same.
