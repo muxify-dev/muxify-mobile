@@ -14,6 +14,7 @@ import {
   VStack,
 } from '@expo/ui/swift-ui';
 import {
+  accessibilityIdentifier,
   accessibilityLabel,
   buttonStyle,
   contentShape,
@@ -166,7 +167,7 @@ export function HostHeader({ headerId, name, collapsed, state, onToggle, onTryAg
               modifiers={[frame({ width: MENU_TOUCH, height: MENU_TOUCH }), contentShape(shapes.rectangle())]}
             />
           }
-          modifiers={[buttonStyle('plain'), accessibilityLabel(`Options for ${name}`)]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel(`Options for ${name}`), accessibilityIdentifier(`host-options-${name}`)]}>
           {options}
         </Menu>
       </HStack>
