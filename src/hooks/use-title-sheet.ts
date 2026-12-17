@@ -372,15 +372,34 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     return null;
   }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise]);
   useEffect(() => { latestChoose.current = choose; }, [choose]);
+  /**
+   * A pick in the sheet. One of another Session lets the sheet leave before
+   * the Attach moves, as a Topic does: a dismissal that runs while the screen
+   * under it changes Session can stop before its end, and its container then
+   * takes every touch. No sheet shows that move, so it goes on as a move from
+   * the Edge Drawer does, and a failure is an Event on the screen.
+   */
+  const chooseFromSheet = useCallback((pick: TitlePick, explicitTopic: boolean) => {
+    if (pick.session === null || pick.session === state?.sessionName) {
+      choose(pick, explicitTopic);
+      return;
+    }
+    const session = state?.sessionName;
+    handOver(() => {
+      if (holder.current() === attach && attach?.state().sessionName === session && navigation.isFocused()) {
+        choose(pick, explicitTopic, undefined, 'drawer');
+      }
+    });
+  }, [attach, choose, handOver, holder, navigation, state?.sessionName]);
   const selectSession = useCallback((session: string) => {
     if (!sessionsFromHost) {
-      choose({ session, window: null }, false);
+      chooseFromSheet({ session, window: null }, false);
       return;
     }
     // The Attach has stopped, so the pick is a new one.
     say(`choosing ${session} in place of a Session that has stopped`);
     hostEntry.openSession(session);
-  }, [choose, sessionsFromHost, hostEntry]);
+  }, [chooseFromSheet, sessionsFromHost, hostEntry]);
 
   const openSessionsOnly = useCallback(() => {
     systemClock.cancel(handover.current);
@@ -412,7 +431,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       router.push({ pathname: '/topic-add-session', params: { hostId, topicId, seed: topicSeedParam(read.topic), ...fromAttach } });
     });
   }, [hostId, holder, router, openSessionsOnly]);
-  const pickTitleRow = useCallback((pick: TitlePick) => choose(pick, true), [choose]);
+  const pickTitleRow = useCallback((pick: TitlePick) => chooseFromSheet(pick, true), [chooseFromSheet]);
 
   /**
    * The one Try again for a Host Problem: every read of the Host the sheet
