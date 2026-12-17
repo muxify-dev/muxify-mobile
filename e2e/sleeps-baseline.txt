@@ -1,1 +1,3 @@
 keyboard-latch.sh 6
+lib/codex-approvals.sh 3
+lib/transcript.sh 5

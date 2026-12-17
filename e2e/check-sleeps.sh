@@ -2,7 +2,7 @@
 #
 # Fails when a suite waits a fixed time where it should wait for a condition.
 #
-# A fixed wait is `sleep <n>` in an e2e/*.sh, or `wait <ms>` in an e2e/*.ad. It
+# A fixed wait is `sleep <n>` in an e2e/*.sh or e2e/lib/*.sh, or `wait <ms>` in an e2e/*.ad. It
 # is allowed only to prove that something does NOT happen, with an `# absence:`
 # comment on its line or the line above that says what must stay away. Use
 # wait_until (e2e/wait.sh) or `agent-device wait <selector>` for the rest.
@@ -34,24 +34,27 @@ own_attach = re.compile(r'^attach\(\)')
 own_attaches = []
 
 counts = {}
-for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')):
-    if path.name in ('wait.sh', 'check-sleeps.sh'):
+# wait.sh and lib/agent-device.sh poll a condition against a deadline: their sleeps are the pause between two looks.
+POLLERS = ('wait.sh', 'check-sleeps.sh', 'lib/agent-device.sh')
+for path in sorted(here.glob('*.sh')) + sorted(here.glob('*.ad')) + sorted(here.glob('lib/*.sh')):
+    name = path.relative_to(here).as_posix()
+    if name in POLLERS:
         continue
     lines = path.read_text().splitlines()
     count = 0
     for i, line in enumerate(lines):
         code = line.split('#', 1)[0] if path.suffix == '.sh' else line
         if path.suffix == '.sh' and own_attach.match(line):
-            own_attaches.append(f'{path.name}:{i + 1}')
+            own_attaches.append(f'{name}:{i + 1}')
         if path.suffix == '.sh' and frozen.search(code):
-            frozen_waits.append(f'{path.name}:{i + 1}')
+            frozen_waits.append(f'{name}:{i + 1}')
         if not fixed[path.suffix].search(code):
             continue
         if '# absence:' in line or (i > 0 and lines[i - 1].strip().startswith('# absence:')):
             continue
         count += 1
     if count:
-        counts[path.name] = count
+        counts[name] = count
 
 if mode == '--update':
     baseline_file.write_text(''.join(f'{name} {count}\n' for name, count in counts.items()))
