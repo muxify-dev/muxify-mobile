@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   BottomSheet,
@@ -68,6 +68,8 @@ import { MENU_ITEM, WINDOW_ACTIONS, type WindowAction } from '@/topics/session-a
 import { SheetHeader, SheetNote } from './sheet-chrome';
 import { MarkImage } from './topic-marks';
 import { HEADER_TO_CONTENT, SHEET_PADDING } from './sheet-layout';
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
 
 /**
  * What a tap on a row asks for: a Session by name, or null for the attached
@@ -116,6 +118,9 @@ export interface SheetTopics {
   isBusy?: (id: string) => boolean;
 }
 
+/** The sheet's own lines in the App Log: when it is asked to show or close, and when UIKit's dismissal ends (#262). */
+const say = speakingAs(deviceLog(), 'screen');
+
 const ROW_HEIGHT = 44;
 const PAGE_ROW_HEIGHT = 56;
 const PHONE_TABS_ID = 'phone-tabs';
@@ -149,6 +154,12 @@ export function TitleSheet({
   const scrolledTo = useNativeState<string | null>(null);
   const startsAtPhoneTabs = isPresented && startAt === 'phone-tabs' && selectedTab === 'windows' && tabs.phone.length > 0;
   useEffect(() => { scrolledTo.set(startsAtPhoneTabs ? PHONE_TABS_ID : null); }, [scrolledTo, startsAtPhoneTabs]);
+  const wasPresented = useRef(isPresented);
+  useEffect(() => {
+    if (wasPresented.current === isPresented) return;
+    wasPresented.current = isPresented;
+    say(isPresented ? 'Title Sheet asked to show' : 'Title Sheet asked to close');
+  }, [isPresented]);
   const height = screen.height * 0.65;
   const failed = notices.length > 0;
   const windows = titleWindows(rows);
@@ -160,7 +171,8 @@ export function TitleSheet({
         isPresented={isPresented}
         onIsPresentedChange={(presented) => {
           if (!presented) onDismiss();
-        }}>
+        }}
+        onDismiss={() => say('Title Sheet dismissal ended')}>
         <Group
           modifiers={[
             presentationDetents([{ height }, 'large'], { selection: { height } }),
