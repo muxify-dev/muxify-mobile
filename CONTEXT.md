@@ -764,7 +764,8 @@ no Back Swipe while a Selection is open, because a handle can be at the
 edge. Only a finger makes a Back Swipe. A two-finger scroll on a trackpad
 never goes back: it is the content's sideways drag, wherever the pointer is.
 With a pointer or a keyboard, Back is Back in the Header or ⌘[. Back in the
-Header always works. See ADR 0034 and ADR 0063.
+Header always works. The Back Swipe is UIKit's edge pop, so only a real
+finger starts it, and no e2e drag can. See ADR 0034, ADR 0063 and ADR 0080.
 _Avoid_: swipe back, edge swipe, pop gesture
 
 **Pane Swipe**:

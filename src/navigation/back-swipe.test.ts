@@ -14,18 +14,11 @@ describe('startsAtBackEdge', () => {
 });
 
 describe('backSwipeOptions', () => {
-  it('lets the back swipe begin only in the band', () => {
-    const { gestureEnabled, fullScreenGestureEnabled, gestureResponseDistance } = backSwipeOptions('edge', true);
-    expect(gestureEnabled).toBe(true);
-    expect(fullScreenGestureEnabled).toBe(true);
-    expect(gestureResponseDistance).toEqual({ start: -1, end: BACK_EDGE, top: -1, bottom: -1 });
-  });
-
-  it('keeps UIKit\'s edge pop before iOS 26', () => {
-    expect(backSwipeOptions('edge', false).fullScreenGestureEnabled).toBe(false);
+  it('goes back with UIKit\'s edge pop, and keeps the content pop off', () => {
+    expect(backSwipeOptions('edge')).toEqual({ gestureEnabled: true, fullScreenGestureEnabled: false });
   });
 
   it('does not go back at all when off', () => {
-    expect(backSwipeOptions('off', true).gestureEnabled).toBe(false);
+    expect(backSwipeOptions('off').gestureEnabled).toBe(false);
   });
 });

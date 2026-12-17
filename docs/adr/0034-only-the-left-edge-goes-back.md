@@ -1,5 +1,10 @@
 # Only the left edge goes back
 
+> **Status: superseded in part by [ADR 0080](0080-the-back-swipe-is-uikits-edge-pop.md).**
+> The back swipe is UIKit's edge pop. The limited content pop, its patch and
+> the e2e check of the edge no longer apply. The rule, only the left edge
+> goes back, still applies.
+>
 > **Status: superseded in part by [ADR 0063](0063-the-trackpad-does-not-go-back.md).**
 > No trackpad scroll goes back now. The "A trackpad scroll follows the same
 > rule" point no longer applies.
