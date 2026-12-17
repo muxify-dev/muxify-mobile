@@ -221,9 +221,9 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toEqual({
         id: 0,
         kind: 'hello',
-        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents'] },
+        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks'] },
       });
-      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents']).toEqual([...PHONE_CAPABILITIES]);
+      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks']).toEqual([...PHONE_CAPABILITIES]);
     });
 
     it.each([

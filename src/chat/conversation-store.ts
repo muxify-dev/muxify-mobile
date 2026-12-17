@@ -1,4 +1,4 @@
-import type { AdapterFailure, AgentStatus, Approval, ConversationEntries, ConversationItem, Entry, Head, HeadVerb, Marker, Subagent, TurnSpan } from './conversation';
+import type { AdapterFailure, AgentStatus, Approval, BackgroundTask, ConversationEntries, ConversationItem, Entry, Head, HeadVerb, Marker, Subagent, TurnSpan } from './conversation';
 
 /**
  * What the phone holds of one Agent conversation: the Entries in index order,
@@ -24,6 +24,8 @@ export interface ConversationState {
    * which the phone shows with no sub-agent running.
    */
   subagents: readonly Subagent[] | null;
+  /** The Host's list of the shells and Monitors that run: null while the Host sent none. */
+  tasks: readonly BackgroundTask[] | null;
   /** What the last `head` said the Agent's Chat Adapter takes. */
   verbs: readonly HeadVerb[];
   /** What the last `head` said: the Agent's Chat Adapter cannot run. */
@@ -32,7 +34,7 @@ export interface ConversationState {
 
 export const emptyConversation: ConversationState = {
   id: null, agent: null, starting: false, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
-  approvals: [], subagents: null, verbs: [], adapterFailure: null,
+  approvals: [], subagents: null, tasks: null, verbs: [], adapterFailure: null,
 };
 
 /**
@@ -58,6 +60,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         clockOffset: held.clockOffset,
         approvals: held.approvals.filter((approval) => head.approvals.includes(approval.id)),
         subagents: held.subagents,
+        tasks: held.tasks,
         verbs: head.verbs,
         adapterFailure: head.adapterFailure,
       };
@@ -83,6 +86,8 @@ export function reduceConversation(state: ConversationState, item: ConversationI
       return { ...state, turns: { ...state.turns, [item.turn.turn]: item.turn } };
     case 'subagents':
       return { ...state, subagents: item.list };
+    case 'tasks':
+      return { ...state, tasks: item.list };
     case 'approval':
       return {
         ...state,

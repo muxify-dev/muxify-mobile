@@ -2,7 +2,7 @@ import React, { useEffect, useState, type ComponentProps } from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 
 import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
-import type { ConversationEntries, Entry, Subagent } from '@/chat/conversation';
+import type { BackgroundTask, ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/chat/older-entries';
 import type { TerminalPalette } from '@/constants/app-theme';
@@ -719,6 +719,54 @@ describe('the sub-agents that work, as the Host lists them', () => {
     await mountWith({ ...three, entries: [...three.entries, notice(6, 'c')], subagents: [three.subagents![0]!, three.subagents![1]!, sub('c', { running: false })] });
     expect(statusLabel()).toMatch(/2 sub-agents active$/);
     expect(said()).toContain('33 tools · 9 min');
+  });
+
+  describe('with the background shells and Monitors that run', () => {
+    const task = (id: string, over: Partial<BackgroundTask> = {}): BackgroundTask => ({ id, owner: null, kind: 'shell', title: `run ${id}`, ...over });
+    const sheetRows = () => renderer.root.findAll((node) => (node.props.testID === 'sub-agent-row' || node.props.testID === 'task-row') && typeof node.type === 'string');
+    const rowLabels = () => sheetRows().map((row) => row.props.accessibilityLabel);
+
+    it('counts them apart from the sub-agents in the Status row, and lists each task under its owner', async () => {
+      await mountWith(conversation([...launch(0, 'a')], {
+        subagents: [sub('a')],
+        tasks: [task('s1'), task('s2', { owner: 'a' }), task('m1', { kind: 'monitor', title: 'Watch the log', owner: 'a' })],
+      }));
+      expect(statusLabel()).toMatch(/working · .* · 1 sub-agent · 2 shells · 1 monitor active$/);
+      await tap('chat-status');
+      expect(byTestID('sub-agents-sheet')).toHaveLength(1);
+      expect(texts()).toEqual(expect.arrayContaining(['1 sub-agent · 2 shells · 1 monitor active', 'shell · run s1', 'shell · run s2', 'monitor · Watch the log']));
+      expect(rowLabels()).toEqual(['shell · run s1', 'Explore, Task a, working', 'shell · run s2', 'monitor · Watch the log']);
+      const [own, , owned] = sheetRows();
+      expect(own!.props.style).toContainEqual(expect.objectContaining({ marginLeft: 0 }));
+      expect(owned!.props.style).toContainEqual(expect.objectContaining({ marginLeft: 16 }));
+    });
+
+    it('opens nothing from a task row, and the sheet stays', async () => {
+      await mountWith(conversation([], { tasks: [task('s1')] }));
+      await tap('chat-status');
+      expect(rowLabels()).toEqual(['shell · run s1']);
+      expect(byTestID('task-row')[0]!.props.onPress).toBeUndefined();
+      expect(opened).toEqual([]);
+      expect(byTestID('sub-agents-sheet')).toHaveLength(1);
+    });
+
+    it('opens the Status row for shells alone, and closes the sheet when the last one ends', async () => {
+      const held = conversation([], { tasks: [task('s1')] });
+      await mountWith(held);
+      expect(byTestID('chat-status')[0]!.props.accessibilityRole).toBe('button');
+      expect(statusLabel()).toMatch(/· 1 shell active$/);
+      await tap('chat-status');
+      expect(byTestID('sub-agents-sheet')).toHaveLength(1);
+      await act(async () => renderer.update(
+        <Chat
+          scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        />,
+      ));
+      expect(byTestID('chat-status')[0]!.props.accessibilityRole).toBeUndefined();
+      expect(byTestID('sub-agents-sheet')).toHaveLength(0);
+      expect(texts().join(' ')).not.toContain('shell');
+    });
   });
 
   it('shows no count and no running row with no list from the Host, whatever the Entries say', async () => {

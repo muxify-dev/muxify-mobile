@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { subagentActivityLine, type ListedSubagent } from '@/chat/chat-rows';
+import { activeWords, subagentActivityLine, type ActiveCounts, type SheetRow } from '@/chat/chat-rows';
 import type { Subagent } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
 
@@ -9,14 +9,14 @@ import type { TerminalPalette } from '@/constants/app-theme';
 const INDENT = 16;
 
 /**
- * The sub-agents that work, as the Host's list says, one row each and a nested one under its parent: its name and
- * title, and what it does now in a Tool group's words. A parent that does not run is dimmed. A tap on one hands it to
- * `onOpen`, which opens its Thread Screen after the sheet closes.
+ * What runs, as the Host's lists say, one row each: a sub-agent with its name and title and what it does now in a Tool
+ * group's words, and under its owner each shell or Monitor, which opens nothing. A parent that does not run is dimmed.
+ * A tap on a sub-agent hands it to `onOpen`, which opens its Thread Screen after the sheet closes.
  */
-export function SubAgentsSheet({ listed, count, visible, onOpen, onClose, onDismissed, palette }: {
-  listed: readonly ListedSubagent[];
-  /** How many of them run. */
-  count: number;
+export function SubAgentsSheet({ rows, active, visible, onOpen, onClose, onDismissed, palette }: {
+  rows: readonly SheetRow[];
+  /** How many of each run. */
+  active: ActiveCounts;
   visible: boolean;
   onOpen: (subagent: Subagent) => void;
   onClose: () => void;
@@ -29,14 +29,28 @@ export function SubAgentsSheet({ listed, count, visible, onOpen, onClose, onDism
       <View style={[styles.sheet, { backgroundColor: palette.background }]} testID="sub-agents-sheet">
         <View style={styles.bar}>
           <Text style={[styles.title, { color: palette.foreground }]}>
-            {count === 1 ? '1 sub-agent active' : `${count} sub-agents active`}
+            {activeWords(active)}
           </Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" hitSlop={8}>
             <Text style={[styles.done, { color: palette.foreground }]}>Done</Text>
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.list}>
-          {listed.map(({ subagent, depth }) => {
+          {rows.map((row) => {
+            if (row.kind === 'task') {
+              return (
+                <View
+                  key={`task-${row.task.id}`}
+                  accessibilityLabel={row.words}
+                  style={[styles.row, { borderColor: palette.grey + '55', marginLeft: INDENT * row.depth }]}
+                  testID="task-row">
+                  <View style={styles.words}>
+                    <Text numberOfLines={2} style={[styles.line, { color: palette.foreground }]}>{row.words}</Text>
+                  </View>
+                </View>
+              );
+            }
+            const { subagent, depth } = row;
             const live = subagentActivityLine(subagent);
             const now = !subagent.running ? '' : live === null ? 'working' : live.detail === '' ? live.title : `${live.title} · ${live.detail}`;
             const tint = subagent.running ? palette.foreground : palette.dim;

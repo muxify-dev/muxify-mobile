@@ -87,6 +87,28 @@ describe('the pinned subagents frames', () => {
   });
 });
 
+describe('the pinned tasks frames', () => {
+  const frames = protocolFrames('17-tasks');
+
+  it('reads each whole list of the shells and Monitors that run, a sub-agent’s task with its owner, and an empty list', () => {
+    const items = frames.filter((frame) => frame.kind === 'item' && 'tasks' in frame.item).map((frame) => parseConversationItem(frame.item));
+    expect(items).toEqual([
+      {
+        kind: 'tasks', list: [
+          { id: 'bsh1', owner: null, kind: 'shell', title: 'make test' },
+          { id: 'mon1', owner: 'a7c3e9d2b14f', kind: 'monitor', title: 'Watch the build log' },
+        ],
+      },
+      { kind: 'tasks', list: [{ id: 'mon1', owner: 'a7c3e9d2b14f', kind: 'monitor', title: 'Watch the build log' }] },
+    ]);
+    expect(parseConversationItem({ tasks: [] })).toEqual({ kind: 'tasks', list: [] });
+    expect(() => parseConversationItem({ tasks: [{ id: 'x', kind: 'shell' }] })).toThrow('tasks[0].title');
+    // A kind that this phone does not know is not listed: a newer Host may send one.
+    expect(parseConversationItem({ tasks: [{ id: 'x', kind: 'cron', title: 't' }, { id: 'y', kind: 'shell', title: 'u' }] }))
+      .toEqual({ kind: 'tasks', list: [{ id: 'y', owner: null, kind: 'shell', title: 'u' }] });
+  });
+});
+
 it('reads the Turn Spans in the pinned range reply and its Entries', () => {
   const end = protocolFrames('11-turn-spans').find((frame) => frame.kind === 'end');
   expect(parseConversationEntries(end?.end.ok)).toMatchObject({
