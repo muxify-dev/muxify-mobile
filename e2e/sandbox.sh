@@ -211,10 +211,13 @@ cleanup() {
       rm -f "$DOCUMENTS/$name"
     fi
   done
-  [ -f "$ROOT/saved/fast-refresh" ] && set_fast_refresh "$(cat "$ROOT/saved/fast-refresh")"
+  # Only what the setup changed: it set false in both.
+  case "$(cat "$ROOT/saved/fast-refresh" 2>/dev/null)" in
+    '' | false) ;;
+    *) set_fast_refresh "$(cat "$ROOT/saved/fast-refresh")" ;;
+  esac
   case "$(cat "$ROOT/saved/keyboard-minimization" 2>/dev/null)" in
     1) keyboard_minimization write -bool true ;;
-    0) keyboard_minimization write -bool false ;;
     unset) keyboard_minimization delete 2>/dev/null ;;
   esac
   agent_device_server_stop
@@ -298,10 +301,12 @@ for name in "${GO_TO_CACHES[@]}"; do
     touch "$ROOT/saved/$name.absent" || exit 1
   fi
 done
+# Each write is a process in the simulator, 0.4 s: a setting that has the
+# run's value already gets none, here and in cleanup.
 { keyboard_minimization read 2>/dev/null || echo unset; } >"$ROOT/saved/keyboard-minimization"
-keyboard_minimization write -bool false || exit 1
+[ "$(cat "$ROOT/saved/keyboard-minimization")" = 0 ] || keyboard_minimization write -bool false || exit 1
 fast_refresh >"$ROOT/saved/fast-refresh" || exit 1
-set_fast_refresh false || exit 1
+[ "$(cat "$ROOT/saved/fast-refresh")" = false ] || set_fast_refresh false || exit 1
 
 # The simulator's GameController always reports the Mac's keyboard, while
 # UIKit, with "Connect Hardware Keyboard" off, has none. The app then proves
