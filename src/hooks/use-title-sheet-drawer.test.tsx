@@ -152,7 +152,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => renderer?.unmount()); });
 
-it('opens the drawer, not the Title Sheet, reads no Tabs from the Host, and lists each Window’s Phone Tabs under it, and Manage last', async () => {
+it('opens the drawer, not the Title Sheet, reads no Tabs from the Host, and lists each Window’s Phone Tabs under it, and All tabs last', async () => {
   await onDisk([phoneTab(), phoneTab({ window: '@2', url: OTHER }), phoneTab({ owner: { kind: 'session', session: 'other' }, url: 'http://elsewhere/' })]);
   await mountAndOpen();
 
@@ -162,7 +162,7 @@ it('opens the drawer, not the Title Sheet, reads no Tabs from the Host, and list
   expect(chooser.drawer.rows.map((row) => row.key)).toEqual([
     'window:gs-server:@1', 'pane:%0', 'pane:%1', `tab:@1:${TAPPED}`,
     'window:gs-server:@2', `tab:@2:${OTHER}`,
-    'manage',
+    'all-tabs',
   ]);
 });
 
@@ -188,23 +188,74 @@ it('opens a Phone Tab of the Window on screen at once, at the page and scroll it
   expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ url: TAPPED, window: '@1', at: phoneTab() }));
 });
 
-it('lists no Tab of the Mac, also when the Host Server pushes them', async () => {
-  mockLive = pushing({ '@1': [GRAFANA], '@2': [LOGS] });
+const DOCS: BrowserTab = { url: 'https://docs.tail1234.ts.net/', title: 'Docs', active: false };
+const WIKI: BrowserTab = { url: 'https://wiki.tail1234.ts.net/', title: 'Wiki', active: false };
+const macKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'mac').map((row) => row.key);
+const allTabs = () => chooser.drawer.rows.find((row) => row.kind === 'all-tabs');
+
+it('lists the pushed Tabs of the Window on screen above All tabs, the Tab the Browser shows first, with no read', async () => {
+  mockLive = pushing({ '@1': [DOCS, GRAFANA], '@2': [LOGS] });
   await mountAndOpen();
 
-  expect(tabKeys()).toEqual([]);
+  expect(macKeys()).toEqual([`mac:@1:${GRAFANA.url}`, `mac:@1:${DOCS.url}`]);
+  expect(chooser.drawer.rows.slice(-3).map((row) => row.key)).toEqual([...macKeys(), 'all-tabs']);
+  expect(allTabs()).toMatchObject({ hidden: 0 });
   expect(mockReadTabs).not.toHaveBeenCalled();
 });
 
-it('closes the drawer at Manage and opens the Title Sheet in its place', async () => {
+it('lists two Mac Tabs at most, and All tabs counts the rest', async () => {
+  mockLive = pushing({ '@1': [DOCS, WIKI, GRAFANA, { ...LOGS, active: false }] });
+  await mountAndOpen();
+
+  expect(macKeys()).toHaveLength(2);
+  expect(allTabs()).toMatchObject({ hidden: 2 });
+});
+
+it('lists no Mac Tab that is a Phone Tab of the Window already', async () => {
+  await onDisk([phoneTab({ url: GRAFANA.url, page: GRAFANA.url })]);
+  mockLive = pushing({ '@1': [GRAFANA, DOCS] });
+  await mountAndOpen();
+
+  expect(macKeys()).toEqual([`mac:@1:${DOCS.url}`]);
+});
+
+it('lists no Mac row and reads nothing from a Host CLI that pushes no Tabs', async () => {
+  mockLive = pushing({});
+  await mountAndOpen();
+
+  expect(macKeys()).toEqual([]);
+  expect(allTabs()).toMatchObject({ hidden: 0 });
+  expect(mockReadTabs).not.toHaveBeenCalled();
+});
+
+it('opens the page of a Mac row as a Phone Tab of the Window on screen, and closes the drawer', async () => {
+  mockLive = pushing({ '@1': [GRAFANA] });
   const { asked } = await mountAndOpen();
 
-  await pick('manage');
+  await pick(`mac:@1:${GRAFANA.url}`);
+
+  expect(asked).toEqual([]);
+  expect(openedTab).toHaveBeenCalledWith({ url: GRAFANA.url, window: '@1', title: 'Grafana' });
+  expect(chooser.drawer.open).toBe(false);
+});
+
+it('closes the drawer at All tabs and opens the Title Sheet at its Phone tabs in its place', async () => {
+  const { asked } = await mountAndOpen();
+
+  await pick('all-tabs');
 
   expect(chooser.drawer.open).toBe(false);
   expect(chooser.sheet.isPresented).toBe(true);
+  expect(chooser.sheet.startAt).toBe('phone-tabs');
   expect(asked).toEqual([]);
   expect(moved).not.toHaveBeenCalled();
+});
+
+it('opens the Title Sheet from the Header at its top', async () => {
+  await mountAndOpen();
+  await act(async () => { chooser.openTitleSheet(); });
+
+  expect(chooser.sheet.startAt).toBeUndefined();
 });
 
 it('goes to a Pane and tells the screen it moved, so the Web View gives way to the Terminal Screen', async () => {

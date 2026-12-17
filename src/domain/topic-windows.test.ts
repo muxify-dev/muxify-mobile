@@ -71,11 +71,11 @@ describe('the Topic Windows of an open Topic', () => {
     const topic = topicOf(session('gs/fix', [listed('@1', 1, 'editor')]), session('client/fix', [listed('@7', 0, 'claude')]));
     const rows = destinationRows({
       topic: topic.label, rows: openTopicRows(topic, attached, true), attachedSession: 'gs/fix',
-      panes: [], pages: new Map(), onScreen: { kind: 'pane' },
+      panes: [], pages: new Map(), mac: null, onScreen: { kind: 'pane' },
     });
 
     expect(rows.map((row) => [row.kind, row.kind === 'window' ? row.session : null])).toEqual([
-      ['topic', null], ['window', 'gs/fix'], ['window', 'gs/fix'], ['window', 'client/fix'], ['manage', null],
+      ['topic', null], ['window', 'gs/fix'], ['window', 'gs/fix'], ['window', 'client/fix'], ['all-tabs', null],
     ]);
   });
 });

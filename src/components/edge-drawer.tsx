@@ -413,8 +413,8 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
       sections.push({ key: row.key, name: row.name, current: row.current, rows: [] });
       continue;
     }
-    // Manage goes last in the attached Session's card, below.
-    if (row.kind === 'manage') continue;
+    // The Mac rows and All tabs go last in the attached Session's card, below.
+    if (row.kind === 'mac' || row.kind === 'all-tabs') continue;
     // With no Topic the rows start at a Window, which names its Session.
     if (sections.length === 0) {
       const name = row.kind === 'pane' ? '' : row.session;
@@ -424,8 +424,8 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
   }
   const ordered = [...sections.filter((each) => !each.current).reverse(), ...sections.filter((each) => each.current)];
   // The row nearest the Grip and the finger.
-  const manage = rows.find((row) => row.kind === 'manage');
-  if (manage && ordered.length > 0) ordered[ordered.length - 1].rows.push(manage);
+  const tail = rows.filter((row) => row.kind === 'mac' || row.kind === 'all-tabs');
+  if (ordered.length > 0) ordered[ordered.length - 1].rows.push(...tail);
   const items = ordered.flatMap((section): DrawerItem[] => {
     // With no Topic the one Session is the title: a header would say it again.
     const header: DrawerItem[] = topic && grouped ? [{ kind: 'header', key: section.key, name: section.name, current: section.current }] : [];
@@ -521,8 +521,15 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
         name: row.page.title, detail: tabAddress(row.page.phone), icon: 'iphone', indent: 1, label: `Tab ${row.page.title}`,
         value: phoneValue(row.page),
       };
-    case 'manage':
-      return { name: row.label, icon: 'gearshape', indent: 0, label: row.label };
+    case 'mac':
+      return {
+        name: row.page.title, detail: `on Mac · ${tabAddress(row.page.tab)}`, icon: 'laptopcomputer', indent: 0, label: `Mac Tab ${row.page.title}`,
+      };
+    case 'all-tabs':
+      return {
+        name: 'All tabs', detail: row.hidden > 0 ? `${row.hidden} more on Mac` : undefined, icon: 'square.on.square', indent: 0,
+        label: 'All tabs', value: row.hidden > 0 ? `${row.hidden} more on Mac` : undefined,
+      };
   }
 }
 

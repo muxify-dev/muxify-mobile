@@ -14,7 +14,10 @@ jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+/** The scroll state of the Windows list: what the sheet last asked it to scroll to. */
+const mockScrolledTo = { value: null as string | null, set: jest.fn() };
 jest.mock('@expo/ui/swift-ui', () => ({
+  useNativeState: () => mockScrolledTo,
   BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
   HStack: 'HStack', Image: 'Image', List: 'List', Picker: 'Picker', ProgressView: 'ProgressView', RNHostView: ({ children }: { children: unknown }) => children, ScrollView: 'ScrollView',
   Section: 'Section', Spacer: 'Spacer', Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
@@ -101,6 +104,20 @@ it('names the Window of a Phone tabs row that is not the Window on screen', asyn
   await mount();
   await select('windows');
   expect(renderer.root.findAllByType(Text).map((node) => String(node.props.children))).toContain('Window 2 e2e · 127.0.0.1:3000');
+});
+
+it('starts the Windows list at Phone tabs when asked, and at its top otherwise', async () => {
+  props.lists = ['windows'];
+  props.tabs = { phone: [{ phone: phoneTab, title: 'Vite', mac: null }], mac: [] };
+  mockScrolledTo.set.mockClear();
+  await mount();
+  expect(mockScrolledTo.set).toHaveBeenLastCalledWith(null);
+
+  await act(async () => renderer.update(<TitleSheet {...props} startAt="phone-tabs" />));
+  expect(mockScrolledTo.set).toHaveBeenLastCalledWith('phone-tabs');
+
+  await act(async () => renderer.update(<TitleSheet {...props} isPresented={false} startAt="phone-tabs" />));
+  expect(mockScrolledTo.set).toHaveBeenLastCalledWith(null);
 });
 
 it('has no header for a group with no rows', async () => {

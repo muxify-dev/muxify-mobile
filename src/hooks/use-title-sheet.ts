@@ -49,11 +49,12 @@ const say = speakingAs(deviceLog(), 'screen');
  * the Header title, or the Edge Drawer, from the Grip. They share the picks,
  * the revision that a late answer is checked against, and the error a pick
  * leaves. `sessionsOnly` is the sheet opened by Choose a Session, on a
- * Session that has ended.
+ * Session that has ended. `startAt` is where the Windows list starts: All
+ * tabs of the Edge Drawer opens it at Phone tabs (ADR 0079).
  */
 type TitleSheetState =
   | { open: false }
-  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: ActError; sessionsOnly?: boolean };
+  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: ActError; sessionsOnly?: boolean; startAt?: 'phone-tabs' };
 
 /** A move to a pick. See `choose` in useTitleSheet. */
 type Choose = (pick: TitlePick, explicitTopic: boolean, then?: () => void, from?: 'sheet' | 'drawer') => string | null;
@@ -276,15 +277,18 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     ? windowTabs.tabs
     : NO_TABS);
 
-  const openTitleSheet = useCallback(() => {
+  const presentTitleSheet = useCallback((startAt?: 'phone-tabs') => {
     if (!attach) return;
     systemClock.cancel(handover.current);
     beforeOpen?.();
-    setTitleSheet({ open: true, via: 'sheet', revision: ++chooserRevision.current });
+    setTitleSheet({ open: true, via: 'sheet', revision: ++chooserRevision.current, startAt });
     attach.refreshTopology();
     if (sessionsOn) attach.capturePreviews((state?.sessions ?? []).map((session) => `${session.name}:`));
     if (topicsOn) void readHost();
   }, [attach, state, topicsOn, sessionsOn, readHost, beforeOpen]);
+
+  /** The Header title's open: the sheet at its top. */
+  const openTitleSheet = useCallback(() => presentTitleSheet(), [presentTitleSheet]);
 
   /**
    * The Windows list's pages: the Phone Tabs of every Window it shows, and the
@@ -449,6 +453,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   const sheet: TitleSheetProps = {
     isPresented: titleSheet.open && titleSheet.via === 'sheet',
+    startAt: titleSheet.open ? titleSheet.startAt : undefined,
     onDismiss: closeChooser,
     lists: titleSheet.open && titleSheet.sessionsOnly ? SESSIONS_ONLY : chooserLists,
     rows: titleRows,
@@ -476,7 +481,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     onClosePhone: useCallback((page: PhonePage) => openPages.close(page.phone), [openPages]),
   };
 
-  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages });
+  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages, macTabs: pushedActive });
   /**
    * Closes the Edge Drawer at a pick and keeps the pick's revision, so the
    * move goes on: the drawer is a quick switch, and an open drawer would
@@ -519,15 +524,19 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         leaveDrawer();
         choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(openPhonePage(row.page)), 'drawer');
         return;
-      case 'manage':
+      case 'mac':
+        // As a pick in Opened on Mac: the page becomes a Phone Tab of the Window on screen (ADR 0068).
+        openTab(openMacPage(row.page, row.window));
+        return;
+      case 'all-tabs':
         // The drawer is no sheet, so the Title Sheet takes its place with no handover.
-        openTitleSheet();
+        presentTitleSheet('phone-tabs');
         return;
       case 'topic':
         closeChooser();
         return;
     }
-  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab, openTitleSheet]);
+  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab, presentTitleSheet]);
 
   /** A Topic picked in the sheet is on its way: the Attach can already be in it. */
   const openingTopic = hostEntry.busyCard !== null;

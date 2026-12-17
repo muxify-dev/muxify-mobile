@@ -52,7 +52,7 @@ jest.mock('@expo/ui/swift-ui', () => {
     BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
     HStack: 'HStack', Image: 'Image', Picker: 'Picker', RNHostView: through, ScrollView: 'ScrollView', Spacer: 'Spacer',
     Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack', ProgressView: 'ProgressView',
-    Menu: 'Menu',
+    Menu: 'Menu', useNativeState: (value: unknown) => ({ value, set: () => {} }),
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
     List: 'List', Section: 'Section',
     SwipeActions: Object.assign(through, { Actions: through }),
