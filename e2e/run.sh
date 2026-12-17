@@ -224,9 +224,13 @@ for document in sys.stdin.read().replace("}\n{", "}\0{").split("\0"):
       [ -n "$session" ] && agent-device close --session "$session" >/dev/null 2>&1
     done
   # A system alert outlives the app: "Open in “muxify”?" after a link, for one.
+  # agent-device looks for a system alert on SpringBoard first, whatever app
+  # its session has, so a session on the device finds it with no launch of the
+  # app (2.3 s) and no look through the app's own tree (1 s). The app's own
+  # alerts end with the app.
   # A simctl call can hang on a loaded Mac, and with no limit one such call
   # stops the whole run: each call here has one.
-  if timeout 60 agent-device open "$APP" --platform ios >/dev/null 2>&1; then
+  if timeout 60 agent-device open --platform ios --udid "$DEVICE" >/dev/null 2>&1; then
     # `alert dismiss` waits 2 s for an alert to come. One that outlived the app is
     # there already, so one look with `alert get` decides, and a run with no alert waits for none.
     agent-device alert get >/dev/null 2>&1 && agent-device alert dismiss >/dev/null 2>&1
