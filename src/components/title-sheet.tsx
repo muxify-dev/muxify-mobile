@@ -154,6 +154,14 @@ export function TitleSheet({
   const scrolledTo = useNativeState<string | null>(null);
   const startsAtPhoneTabs = isPresented && startAt === 'phone-tabs' && selectedTab === 'windows' && tabs.phone.length > 0;
   useEffect(() => { scrolledTo.set(startsAtPhoneTabs ? PHONE_TABS_ID : null); }, [scrolledTo, startsAtPhoneTabs]);
+  /**
+   * Whether the user pulled the sheet up to the large detent. It goes back as
+   * the selection, so a render during the close does not move the sheet to
+   * the other detent while UIKit dismisses it: that left the dismissal
+   * unfinished, and Back did nothing after it (#262). It resets only when the
+   * dismissal has ended, so the next open starts at the low detent.
+   */
+  const [large, setLarge] = useState(false);
   const wasPresented = useRef(isPresented);
   useEffect(() => {
     if (wasPresented.current === isPresented) return;
@@ -172,10 +180,19 @@ export function TitleSheet({
         onIsPresentedChange={(presented) => {
           if (!presented) onDismiss();
         }}
-        onDismiss={() => say('Title Sheet dismissal ended')}>
+        onDismiss={() => {
+          say('Title Sheet dismissal ended');
+          setLarge(false);
+        }}>
         <Group
           modifiers={[
-            presentationDetents([{ height }, 'large'], { selection: { height } }),
+            presentationDetents([{ height }, 'large'], {
+              selection: large ? 'large' : { height },
+              onSelectionChange: (detent) => {
+                say(`Title Sheet detent ${detent === 'large' ? 'large' : 'height'}`);
+                setLarge(detent === 'large');
+              },
+            }),
             presentationDragIndicator('hidden'),
             environment('colorScheme', appearance),
             presentationBackground(palette.sheet),
