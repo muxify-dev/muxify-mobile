@@ -356,6 +356,25 @@ describe('Go to on a Host that ranks the list', () => {
     expect(mockOpenSession).toHaveBeenCalledWith('muxify');
   });
 
+  /** The Sections that VoiceOver calls the group of the Dev Host: the one that has its header. */
+  const groupSections = () => shownRoot().findAll((node) => String(node.type) === 'Section' && labelOf(node) === 'Go to on Dev Host');
+
+  it("puts the Host's name on the Section of its first rows, so no empty Section stands under it", async () => {
+    await ranked();
+    const [group, ...more] = groupSections();
+    expect(more).toEqual([]);
+    expect(group.findAllByType(Button).map((node) => labelOf(node))[0]).toBe('Topic Ship music');
+  });
+
+  it("keeps the Host's name on a Section of its own while the Host has not answered", async () => {
+    mockServer.on.go_to = () => new Promise(() => {});
+    await mount(undefined, true);
+    await focusGoTo();
+    const [group, ...more] = groupSections();
+    expect(more).toEqual([]);
+    expect(group.findAllByType(Button)).toEqual([]);
+  });
+
   it('opens the Session Path at its directory with the launch name the Host sent', async () => {
     await ranked();
     await act(async () => { row('Folder /code/music').props.onPress(); });

@@ -11,6 +11,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 
+import { SectionHeader } from '@/components/section-header';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToRow } from '@/domain/go-to';
@@ -27,6 +28,17 @@ export function goToRowKey(row: GoToRow): string {
     case 'typed':
       return 'typed';
   }
+}
+
+/** The header of one Host's group in Home's Go to: the Host's name, and what VoiceOver calls the group. */
+export interface GoToGroup {
+  title: string;
+  label: string;
+}
+
+/** Whether a Go to list draws its Section: it has rows, or it says that nothing matches. */
+export function goToListDraws(rows: number, listed: number | undefined, reading: GoToListReading): boolean {
+  return rows > 0 || ((listed ?? rows) === 0 && !reading.isPending && !reading.failed);
 }
 
 /** What the rows of a Go to list say about the read: it runs, or it failed. */
@@ -52,7 +64,10 @@ export function GoToList({
   folderMenu,
   listed,
   opening,
+  group,
 }: {
+  /** The header of the group that these rows start. */
+  group?: GoToGroup;
   rows: readonly GoToRow[];
   /** How many rows the whole list has, mounted or not: the Host's and these. Nothing matches only when it is 0. */
   listed?: number;
@@ -74,7 +89,9 @@ export function GoToList({
   const nothing = (listed ?? rows.length) === 0 && !reading.isPending && !reading.failed;
   return (
     <>
-      {rows.length || nothing ? <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+      {goToListDraws(rows.length, listed, reading) ? <Section
+        header={group ? <SectionHeader palette={palette}>{group.title}</SectionHeader> : undefined}
+        modifiers={[listRowBackground(palette.rowSurface), ...(group ? [accessibilityLabel(group.label)] : [])]}>
         {rows.map((row, index) => {
           const face = rowFace(row, now);
           const line = (
