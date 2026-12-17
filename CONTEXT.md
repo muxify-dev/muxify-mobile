@@ -929,11 +929,16 @@ Otherwise each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
 and the Phone Tabs of each Window after its Panes, in a block with a light
-fill, each with the `iphone` symbol. It lists no Browser Tab of the Mac, so it
-reads nothing from the Host when it opens. Its last row is Manage, in the
-attached Session's card: a pick of it closes the drawer and opens the Title
-Sheet, where Close and the Mac's Tabs are. Manage is no Destination
-(ADR 0069). A lit row has the accent as its fill, as a lit tile
+fill, each with the `iphone` symbol. Right above its last row, in the
+attached Session's card, are up to two Mac rows: the Browser Tabs of the
+Window on screen that are no Phone Tab, the Tab the Mac shows first, each with
+the `laptopcomputer` symbol and "on Mac · <host>" on its second line. A pick of
+one opens its page as a Phone Tab. They come from the push, so the drawer reads
+nothing from the Host when it opens, and a Host CLI that pushes no Tabs gives
+none. Its last row is All tabs, with "N more on Mac" when the drawer hides
+Mac Tabs: a pick of it closes the drawer and opens the Title Sheet at Phone
+tabs, where Close and every Mac Tab are. All tabs is no Destination
+(ADR 0079). A lit row has the accent as its fill, as a lit tile
 has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
 Pane, or the Window when the Panes are not listed. One row at most has it,
@@ -972,9 +977,9 @@ decided after use. See ADR 0036.
 _Avoid_: switcher overlay, quick switcher, sidebar
 
 **Destination**:
-One place the Edge Drawer goes to: a Pane, a Window, a Session or a Phone Tab
-of a Window. The Mac's Browser Tabs are no Destinations: the Title Sheet lists
-them (ADR 0069).
+One place the Edge Drawer goes to: a Pane, a Window, a Session, a Phone Tab
+of a Window, or a Mac Tab of the Window on screen, which a pick makes a Phone
+Tab. The All tabs row is no Destination: it opens the Title Sheet (ADR 0079).
 _Avoid_: target, location
 
 **Lift Lane**:
@@ -1049,8 +1054,10 @@ _Avoid_: Windows picker, Windows sheet, Topic sheet
 **Browser Tab**:
 One page that is open in a Window's Browser on the Host. The Browser and its
 Tabs are desktop Muxify's, and the phone reads them from the Host Server's
-`browser_tabs` for one Window, named by tmux's id: the Tabs desktop Muxify
-stored in the Window's tmux options. Each Tab has a URL, a title (empty for a
+`browser_tabs` for one Window, named by tmux's id, and pushes them with each
+Window of its `snapshot` and `topic` items (ADR 0050); the phone reads
+`browser_tabs` only for a Host CLI that pushes none. They are the Tabs desktop
+Muxify stored in the Window's tmux options. Each Tab has a URL, a title (empty for a
 stored Tab with no title in tmux or Browser History) and whether it is the Tab
 that the Browser shows. The phone lists
 every Tab that is an http or https page, at any address: a Tailscale address
@@ -1110,7 +1117,7 @@ does not close it. The phone stores it on disk, so it stays after an app
 restart: its Host, owner, Window id, URL, last page, title and scroll. Close
 Page, a complete Listing that no longer has its Window, and deleting the Host
 end it. The Title Sheet lists it under Phone tabs, and the Edge Drawer under
-its Window before the Mac's other Browser Tabs. When the Window has a Browser
+its Window, with up to two of the Mac's other Browser Tabs above its last row. When the Window has a Browser
 Tab with the same match key, as the link or as the page it shows now, the row
 is the Phone Tab, marked "also opened on Mac", and that Tab has no row of its
 own. See ADR 0055, ADR 0056, ADR 0061 and ADR 0068.

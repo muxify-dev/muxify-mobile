@@ -2,6 +2,8 @@
 
 Decided on 2026-12-08, in Gleb's answer D5 and section 7 of the phone-and-mac-tabs proposal.
 
+> **Status: superseded in part by [ADR 0079](0079-the-edge-drawer-shows-two-mac-tabs-and-all-tabs.md):** the drawer lists up to two Mac Tabs of the Window on screen, and its last row is All tabs, not Manage.
+
 > Changes in part [ADR 0050](0050-the-phone-takes-browser-tabs-from-the-push.md): the Edge Drawer no longer shows pushed Tabs or reads `browser_tabs`. The Title Sheet still does. Changes in part [ADR 0056](0056-the-phone-keeps-its-phone-tabs-and-lists-them-first.md): the drawer lists the Phone Tabs of each Window only, with no Mac Tabs after them.
 
 The Edge Drawer is the quick switch by the Grip. Before this, it listed the pages of each Window under that Window: the phone's pages, then the Mac's other Browser Tabs. A Window with many Mac Tabs pushed its Panes and Windows out of reach, and Gleb found the Panes and the pages hard to tell apart: only a small symbol was different.

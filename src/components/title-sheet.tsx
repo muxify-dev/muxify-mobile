@@ -17,6 +17,7 @@ import {
   Spacer,
   SwipeActions,
   Text,
+  useNativeState,
   VStack,
   ZStack,
 } from '@expo/ui/swift-ui';
@@ -30,6 +31,7 @@ import {
   font,
   foregroundColor,
   frame,
+  id,
   lineLimit,
   listRowBackground,
   listRowInsets,
@@ -37,6 +39,7 @@ import {
   padding,
   pickerStyle,
   scrollContentBackground,
+  scrollPosition,
   tag,
   tint,
   onGeometryChange,
@@ -77,6 +80,8 @@ export interface TitlePick {
 
 export interface TitleSheetProps {
   isPresented: boolean;
+  /** Where the Windows list starts when the sheet opens: at its top, or at Phone tabs (ADR 0079). */
+  startAt?: 'phone-tabs';
   lists: ChooserLists;
   onDismiss: () => void;
   rows: TitleRow[];
@@ -113,9 +118,11 @@ export interface SheetTopics {
 
 const ROW_HEIGHT = 44;
 const PAGE_ROW_HEIGHT = 56;
+const PHONE_TABS_ID = 'phone-tabs';
 
 export function TitleSheet({
   isPresented,
+  startAt,
   lists,
   onDismiss,
   rows,
@@ -138,6 +145,10 @@ export function TitleSheet({
   const selectedTab = isPresented && lists.includes(selected) ? selected : lists[0];
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   useEffect(() => { setSelectedTab(lists[0]); }, [isPresented, lists]);
+  // The native List scrolls to the view whose `id` this state names; null leaves it at its top.
+  const scrolledTo = useNativeState<string | null>(null);
+  const startsAtPhoneTabs = isPresented && startAt === 'phone-tabs' && selectedTab === 'windows' && tabs.phone.length > 0;
+  useEffect(() => { scrolledTo.set(startsAtPhoneTabs ? PHONE_TABS_ID : null); }, [scrolledTo, startsAtPhoneTabs]);
   const height = screen.height * 0.65;
   const failed = notices.length > 0;
   const windows = titleWindows(rows);
@@ -216,7 +227,7 @@ export function TitleSheet({
                       ) : null}
 
                       {topic || rows.length > 0 || tabs.phone.length > 0 || tabs.mac.length > 0 ? (
-                        <List modifiers={[listStyle('plain'), scrollContentBackground('hidden')]}>
+                        <List modifiers={[listStyle('plain'), scrollContentBackground('hidden'), scrollPosition(scrolledTo, { anchor: 'top' })]}>
                           <Section modifiers={LIST_ROWS(palette)}>
                             {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
                               <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
@@ -271,7 +282,7 @@ export function TitleSheet({
                             )}
                           </Section>
                           {tabs.phone.length > 0 ? (
-                            <Section header={<GroupHeader symbol="iphone" palette={palette}>Phone tabs</GroupHeader>} modifiers={LIST_ROWS(palette)}>
+                            <Section header={<GroupHeader symbol="iphone" palette={palette}>Phone tabs</GroupHeader>} modifiers={[...LIST_ROWS(palette), id(PHONE_TABS_ID)]}>
                               {tabs.phone.map((page) => {
                                 const window = windows.find((candidate) => candidate.id === page.phone.window);
                                 return (

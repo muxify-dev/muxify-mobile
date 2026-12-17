@@ -7,8 +7,8 @@
 # What this proves, against the sandbox's Session 0, with Window 0 split in
 # two Panes and a Window 1 `logs` whose Browser has one Tab, and some more
 # Windows after it (see extra_windows). Window 0 keeps one Pane after the
-# Pane Swipe. The drawer lists only the phone's pages (ADR 0069), so Window 1
-# gets a Phone Tab before step 5:
+# Pane Swipe. The drawer lists the Mac Tabs of the Window on screen only (ADR 0079), so Window 1
+# gets a Phone Tab before step 6:
 #
 #   1  a hold and a slide up and to the left run the Go to action, which opens
 #      the Go to sheet over the Terminal Screen, and
@@ -18,23 +18,26 @@
 #   3  a hold, a slide up to Destinations and on to a Pane row goes to that Pane.
 #      The first slide up opens the Edge Drawer at the point where the finger
 #      lit Destinations, and its lift in the Lift Lane closes it and picks
-#      nothing: the drawer is drag-only. The drawer lists no Tab of the Mac,
-#      and its last row is Manage
+#      nothing: the drawer is drag-only. The drawer lists no Tab of the Mac of
+#      another Window, and its last row is All tabs
 #   4  a quick drag that starts on the Grip is still a Pane Swipe
-#   5  a slide onto a Phone Tab of another Window goes to that Window first,
+#   5  the drawer lists two Mac Tabs of the Window on screen right above
+#      All tabs, the Tab that the Mac shows first, then the Browser's order
+#   6  a slide onto a Phone Tab of another Window goes to that Window first,
 #      then opens the page in the Web View
-#   6  the Web View has the Grip too: Go to runs there as a sheet over the
+#   7  the Web View has the Grip too: Go to runs there as a sheet over the
 #      page, and a pick in it goes to the Session
-#   7  after a lost link, with keys that cannot reach the Pane, a hold on the
+#   8  after a lost link, with keys that cannot reach the Pane, a hold on the
 #      Grip still opens the Fan, and a Window pick on the Web View goes back
 #      to the Terminal Screen on that Window. That a lift on the Grip, where
 #      the Fan opened, runs nothing is in src/navigation/grip.test.ts
 #
 # Jest proves which row the drawer marks as on screen: the Tab on the Web
 # View, and the active Pane or the Window on the Terminal Screen
-# (src/domain/destinations.test.ts). Jest proves that a pick of Manage opens
-# the Title Sheet (src/hooks/use-title-sheet-drawer.test.tsx): Manage is the
-# row nearest the finger, which a straight slide does not reach.
+# (src/domain/destinations.test.ts). Jest proves that a pick of All tabs opens
+# the Title Sheet at Phone tabs, and that a pick of a Mac row opens a Phone Tab
+# (src/hooks/use-title-sheet-drawer.test.tsx): they are the rows nearest the
+# finger, which a straight slide does not reach.
 #
 # agent-device draws straight lines only, and the Fan wants a bend: up to
 # light Destinations, then left to a row. So a slide to a row is one straight
@@ -69,7 +72,7 @@ DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || DEVICE_ARGS=(--udid "$MUXIFY_E2E_DEVICE")
 
 TAB_URL=https://example.com/
-# The Phone Tab of Window 1, which the suite writes before step 5. Its row's name is its title: the real
+# The Phone Tab of Window 1, which the suite writes before step 6. Its row's name is its title: the real
 # title of TAB_URL, so the name stays when the phone loads the page.
 PAGE_TITLE="Example Domain"
 # How far the finger moves each second, in points. At 50 a 280 point slide ends within the runner's 6 seconds.
@@ -346,7 +349,7 @@ PY
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "1/7  a slide to Go to runs it, opens the Go to sheet, and a pick goes to the Session"
+echo "1/8  a slide to Go to runs it, opens the Go to sheet, and a pick goes to the Session"
 attach_to_grip
 read -r GX GY <<<"$(grip_centre)"
 [ -n "${GX:-}" ] || fail "the Grip is not in the accessibility tree"
@@ -358,7 +361,7 @@ pick_in_go_to "a pick from the Terminal Screen"
 echo "      the Go to sheet over the Terminal Screen, a pick went to it, and one Back went to Home"
 reattach
 
-echo "2/7  a slide to Options runs it, and opens the Options sheet"
+echo "2/8  a slide to Options runs it, and opens the Options sheet"
 RAN=$(said "the Fan ran options")
 slide_to_slot 180
 said_more "the Fan ran options" "$RAN" || fail "the lift on the Options slot ran no Options"
@@ -368,19 +371,20 @@ agent-device press 'role=button label="Close Options"' >/dev/null 2>&1
 agent-device wait absent 'label="Close Options"' 10000 >/dev/null 2>&1 || fail "the Options sheet did not close"
 echo "      the Options sheet opened and closed"
 
-echo "3/7  a slide up to Destinations and on to a Pane row goes to that Pane, and the first lift in the Lift Lane picks nothing"
+echo "3/8  a slide up to Destinations and on to a Pane row goes to that Pane, and the first lift in the Lift Lane picks nothing"
 BLANK=$(no_windows)
 LANE_CHECK=1 slide_to "Pane 1 bash" "a Pane"
 expect_now "0.1" "a slide onto Pane 1"
-# The probe of that slide wrote the rows. Window 1 has a Tab of the Mac and no Phone Tab.
-last_batch | grep -qF 'shows Tab ' && fail "the drawer lists a Tab of the Mac"
-[ "$(last_batch | grep -F 'the Edge Drawer shows ' | sort -t, -k2 -n | tail -1 | grep -c 'shows Manage at ')" = 1 ] \
-  || fail "Manage is not the drawer's last row"
+# The probe of that slide wrote the rows. Window 1 has a Tab of the Mac and no Phone Tab, and Window 0 is on screen.
+last_batch | grep -qF 'shows Tab ' && fail "the drawer lists a Phone Tab that is not there"
+last_batch | grep -qF 'shows Mac Tab ' && fail "the drawer lists a Tab of the Mac of another Window"
+[ "$(last_batch | grep -F 'the Edge Drawer shows ' | sort -t, -k2 -n | tail -1 | grep -c 'shows All tabs at ')" = 1 ] \
+  || fail "All tabs is not the drawer's last row"
 drawer_open && fail "the drawer stayed open after the pick"
 [ "$(no_windows)" = "$BLANK" ] || fail "after the pick, the app's log says the Topology has no Windows"
 echo "      on Pane 1, the drawer closed, and the Topology kept its Windows"
 
-echo "4/7  a quick drag that starts on the Grip is still a Pane Swipe"
+echo "4/8  a quick drag that starts on the Grip is still a Pane Swipe"
 FANS=$(said "the Fan opened")
 # A swipe while the screen still moves after the pick can be lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -394,7 +398,27 @@ echo "      the drag went to the next Pane, and no Fan or drawer opened"
 on_host "tmux kill-pane -t '$SESSION:0.1'"
 [ "$(on_host "tmux display-message -p -t '$SESSION:0' '#{window_panes}'")" = 1 ] || fail "Window 0 kept its two Panes"
 
-echo "5/7  a Phone Tab of another Window: its Window first, then the Web View"
+echo "5/8  the Mac Tabs of the Window on screen: two rows by the finger, the shown one first, then All tabs"
+# Four Tabs, the second one shown on the Mac: the drawer lists it, then the first, and hides two.
+stored-tabs "$SESSION:0" 1 https://example.org/first https://example.org/shown https://example.org/third https://example.org/fourth \
+  || fail "could not store the Tabs of Window 0"
+mac_rows() { last_batch | grep -F 'the Edge Drawer shows Mac Tab ' | sort -t, -k2 -n | sed -E 's/.*Mac Tab (.*) at [0-9]+,[0-9]+".*/\1/'; }
+two_mac_rows() { [ "$(mac_rows | wc -l | tr -d ' ')" = 2 ]; }
+for _ in 1 2 3; do
+  probe || fail "the drawer did not open for the Mac Tabs"
+  agent-device wait absent 'label="Close Destinations"' 3000 >/dev/null 2>&1
+  two_mac_rows && break
+done
+two_mac_rows || fail "the drawer does not list two Mac Tabs of the Window on screen: $(mac_rows | tr '\n' ' ')"
+mac_rows | head -1 | grep -qF '/shown' || fail "the Tab the Mac shows is not the first Mac row: $(mac_rows | tr '\n' ' ')"
+mac_rows | tail -1 | grep -qF '/first' || fail "the second Mac row is not the next Tab in the Browser's order: $(mac_rows | tr '\n' ' ')"
+[ "$(last_batch | grep -F 'the Edge Drawer shows ' | sort -t, -k2 -n | tail -1 | grep -c 'shows All tabs at ')" = 1 ] \
+  || fail "All tabs is not the drawer's last row under the Mac rows"
+expect_now "0.0" "a lift in the Lift Lane over the Mac rows"
+stored-tabs "$SESSION:0" || fail "could not clear the Tabs of Window 0"
+echo "      two Mac rows, the shown Tab first, and All tabs last; the lift picked nothing"
+
+echo "6/8  a Phone Tab of another Window: its Window first, then the Web View"
 # The app keeps its records in memory, so the Phone Tab goes in while it is closed.
 agent-device close >/dev/null 2>&1
 WINDOW_1=$(on_host "tmux display-message -p -t '$SESSION:1' '#{window_id}'")
@@ -412,21 +436,21 @@ PY
 PHONE_TAB=1
 attach_to_grip
 read -r GX GY <<<"$(grip_centre)"
-# Window 0, Window 1, its Phone Tab, more1 and Manage: the Phone Tab is third from the bottom.
+# Window 0, Window 1, its Phone Tab, more1 and All tabs: the Phone Tab is third from the bottom.
 extra_windows 1
 slide_to "Tab $PAGE_TITLE" "a Phone Tab"
 agent-device wait 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "the Phone Tab did not open the Web View"
 expect_now "1.0" "a Phone Tab of Window 1"
 echo "      Window 1, then the page in the Web View"
 
-echo "6/7  the Web View has the Grip too: Go to runs there"
+echo "7/8  the Web View has the Grip too: Go to runs there"
 RAN=$(said "the Fan ran go-to")
 slide_to_slot 120
 said_more "the Fan ran go-to" "$RAN" || fail "the lift on the Go to slot ran no Go to on the Web View"
 expect_go_to_sheet "Go to from the Web View"
 pick_in_go_to "a pick from the Web View"
 echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to Home"
-# The Session's Place has this Tab, so the Session opens on the page again, as step 7 wants it.
+# The Session's Place has this Tab, so the Session opens on the page again, as step 8 wants it.
 agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"
 
@@ -435,9 +459,9 @@ agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Sessi
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "7/7  after a lost link, a hold on the Grip still opens the Fan"
+echo "8/8  after a lost link, a hold on the Grip still opens the Fan"
 # Step 6 left the page on screen. The Session opens on it again after a relaunch, so the Grip goes back.
-# Window 0, Window 1, its Phone Tab and Manage: Window 0 is fourth from the bottom.
+# Window 0, Window 1, its Phone Tab and All tabs: Window 0 is fourth from the bottom.
 extra_windows 0
 slide_to "Window 0 bash" "back to the Terminal Screen"
 agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 2>&1 \
