@@ -39,8 +39,9 @@ assert 'Configure panels' not in labels, labels
 print('Options for Dev Host has New Session and New Topic, and no Configure chooser.')
 PY
 # Settings, from the gear of Home, has the chooser of each Host: its Title chooser section.
-# The first press on the gear closes the open menu.
-ad press 'role=button label="Settings"'
+# Back closes the open menu. A press on the gear behind it needs the gear in the snapshot, and agent-device's
+# XCTest snapshot of an open menu has only the menu.
+ad back
 ad wait absent 'label="New Session"' 8000
 
 # With no saved choice, Windows opens directly with no list selector: Jest
