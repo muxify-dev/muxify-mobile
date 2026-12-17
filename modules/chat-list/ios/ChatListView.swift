@@ -83,6 +83,9 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     list.contentInsetAdjustmentBehavior = .never
     list.showsVerticalScrollIndicator = false
     list.alwaysBounceVertical = true
+    // A status-bar tap would throw the reader's place away: near the top each older page loads, and the scroll
+    // goes on through them to the first Entry. The way through the chat is the finger, and back is the ↓ button.
+    list.scrollsToTop = false
     list.keyboardDismissMode = .none
     list.dataSource = self
     list.delegate = self
