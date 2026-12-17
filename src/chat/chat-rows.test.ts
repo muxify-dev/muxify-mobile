@@ -1,7 +1,7 @@
-import type { EndedTurnSpan, Entry, MarkerKind, Subagent } from './conversation';
+import type { BackgroundTask, EndedTurnSpan, Entry, MarkerKind, Subagent } from './conversation';
 import {
   chatRows, flattenGroups, formatBytes, formatSince, groupToolRows, noticeUsage, statusBeganAt, statusLine, textBytes, textPieces, threadLine,
-  activeSubagentCount, listedSubagents, subagentActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
+  activeCounts, sheetRows, subagentActivityLine, threadTrail, toolGroupLine, toolSummary, toolUsesText, turnLine, type ChatRow,
   type ThreadRow,
 } from './chat-rows';
 
@@ -310,12 +310,33 @@ describe('the sub-agents that work, as the Host lists them', () => {
   });
   const threadRow = (entries: Entry[], subagents: Subagent[] | null) =>
     chatRows({ entries, markers: [], subagents }).find((row) => row.kind === 'thread') as ThreadRow;
-  const listed = (list: Subagent[] | null) => listedSubagents(list).map(({ subagent, depth }) => `${depth} ${subagent.thread}`);
+  const task = (id: string, over: Partial<BackgroundTask> = {}): BackgroundTask => ({ id, owner: null, kind: 'shell', title: `run ${id}`, ...over });
+  const sheet = (list: Subagent[] | null, tasks: BackgroundTask[] | null = null) =>
+    sheetRows(list, tasks).map((row) => (row.kind === 'subagent' ? `${row.depth} ${row.subagent.thread}` : `${row.depth} ${row.words}`));
+  const listed = (list: Subagent[] | null) => sheet(list);
 
   it('counts the running sub-agents at every depth, and none with no list', () => {
-    expect(activeSubagentCount([sub('a'), sub('b', { parent: 'a' }), sub('c', { running: false }), sub('d', { parent: 'b' })])).toBe(3);
-    expect(activeSubagentCount(null)).toBe(0);
-    expect(activeSubagentCount([])).toBe(0);
+    expect(activeCounts([sub('a'), sub('b', { parent: 'a' }), sub('c', { running: false }), sub('d', { parent: 'b' })], null)).toEqual({ subagents: 3, shells: 0, monitors: 0 });
+    expect(activeCounts(null, null)).toEqual({ subagents: 0, shells: 0, monitors: 0 });
+    expect(activeCounts([], [])).toEqual({ subagents: 0, shells: 0, monitors: 0 });
+  });
+
+  it('counts the shells and the Monitors apart from the sub-agents, at every owner', () => {
+    expect(activeCounts([sub('a')], [task('s1'), task('s2', { owner: 'a' }), task('m1', { kind: 'monitor' }), task('s3', { owner: 'gone' })]))
+      .toEqual({ subagents: 1, shells: 3, monitors: 1 });
+    expect(activeCounts(null, [task('m1', { kind: 'monitor' })])).toEqual({ subagents: 0, shells: 0, monitors: 1 });
+  });
+
+  it('lists the Pane’s own tasks first, then each sub-agent with its tasks one level deeper and its sub-agents after them', () => {
+    expect(sheet(
+      [sub('a'), sub('a1', { parent: 'a' }), sub('b')],
+      [task('s1', { owner: 'a' }), task('m1', { kind: 'monitor', owner: 'a1' }), task('s0'), task('s9', { owner: 'gone' })],
+    )).toEqual(['0 shell · run s0', '0 shell · run s9', '0 a', '1 shell · run s1', '1 a1', '2 monitor · run m1', '0 b']);
+  });
+
+  it('lists a sub-agent that does not run when a task or a sub-agent under it runs', () => {
+    expect(sheet([sub('a', { running: false }), sub('b', { running: false })], [task('s1', { owner: 'a' })])).toEqual(['0 a', '1 shell · run s1']);
+    expect(sheet([sub('a', { running: false }), sub('b', { running: false })], [])).toEqual([]);
   });
 
   it('lists each running one under its parent, depth first, and a parent that does not run only for a running one under it', () => {
@@ -351,8 +372,12 @@ describe('the sub-agents that work, as the Host lists them', () => {
 
   it('adds the count to the Status line', () => {
     const time = { since: 0, now: 10 * 60_000 };
-    expect(statusLine({ agent: 'claude', status: 'working', ...time, subAgents: 1 })).toBe('Claude Code · working · 10 min ago · 1 sub-agent active');
-    expect(statusLine({ agent: 'codex', status: 'done', ...time, subAgents: 3 })).toBe('Codex · done · 10 min ago · 3 sub-agents active');
+    const active = (subagents: number, shells = 0, monitors = 0) => ({ subagents, shells, monitors });
+    expect(statusLine({ agent: 'claude', status: 'working', ...time, active: active(1) })).toBe('Claude Code · working · 10 min ago · 1 sub-agent active');
+    expect(statusLine({ agent: 'codex', status: 'done', ...time, active: active(3) })).toBe('Codex · done · 10 min ago · 3 sub-agents active');
+    expect(statusLine({ agent: 'claude', status: 'working', ...time, active: active(1, 2, 1) })).toBe('Claude Code · working · 10 min ago · 1 sub-agent · 2 shells · 1 monitor active');
+    expect(statusLine({ agent: 'claude', status: 'done', ...time, active: active(0, 1, 2) })).toBe('Claude Code · done · 10 min ago · 1 shell · 2 monitors active');
+    expect(statusLine({ agent: 'claude', status: 'done', ...time, active: active(0) })).toBe('Claude Code · done · 10 min ago');
   });
 });
 

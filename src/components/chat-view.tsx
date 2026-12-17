@@ -6,8 +6,8 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
 import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
-import { activeSubagentCount, chatRows, flattenGroups, groupToolRows, listedSubagents, type ChatRow } from '@/chat/chat-rows';
-import type { ConversationEntries, EntryThread, Subagent } from '@/chat/conversation';
+import { activeCounts, chatRows, flattenGroups, groupToolRows, sheetRows, type ChatRow } from '@/chat/chat-rows';
+import type { BackgroundTask, ConversationEntries, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
 import { chatAdapterNotice } from '@/chat/adapter-notice';
@@ -75,6 +75,8 @@ export interface ChatNotices {
   rows: ChatRow[];
   /** The Host's list of the Pane's sub-agents that the rows read: null while the Host sent none. */
   subagents: readonly Subagent[] | null;
+  /** The Host's list of the Pane's shells and Monitors that run: null while the Host sent none. */
+  tasks: readonly BackgroundTask[] | null;
   older: OlderEntries;
   /** The conversation has no row yet, and says that it loads. */
   loading: boolean;
@@ -86,13 +88,15 @@ export interface ChatNotices {
  * conversation that has not come is a Wait, and a page of older Entries that
  * failed is an Event, because the rows already held still work.
  */
-export function useChatNotices({ conversation: held, subagents: paneSubagents, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
+export function useChatNotices({ conversation: held, subagents: paneSubagents, tasks: paneTasks, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
   conversation: ConversationState | null;
   /**
    * The Host's list of the Pane's sub-agents. A sub-agent's chat passes its Pane's, since the Host sends the list only
    * on the Pane's feed. Left out, the conversation's own list.
    */
   subagents?: readonly Subagent[] | null;
+  /** The Host's list of the Pane's background tasks, passed with `subagents` for the same reason. */
+  tasks?: readonly BackgroundTask[] | null;
   pending?: readonly PendingMessage[];
   /** Set while the Pane's Agent starts: the Chat View says so itself, so the conversation does not load yet. */
   start?: AgentStart | null;
@@ -105,6 +109,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, p
   const conversation = held ?? emptyConversation;
   const { entries, markers, agent, turns, adapterFailure } = conversation;
   const subagents = paneSubagents === undefined ? conversation.subagents : paneSubagents;
+  const tasks = paneTasks === undefined ? conversation.tasks : paneTasks;
   const rows = useMemo(() => chatRows({ entries, markers, agent, subagents, turns }, pending), [entries, markers, agent, subagents, turns, pending]);
   const older = useOlderEntries(conversation, read, onOlder);
   const olderFailure = useFailureEvent(older.error);
@@ -116,7 +121,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, p
       key: 'chat-older', read: older, doing: 'Loading earlier messages', failure: 'event', at: olderFailure.at, onClose: olderFailure.close,
     }),
   );
-  return { notices, rows, subagents, older, loading };
+  return { notices, rows, subagents, tasks, older, loading };
 }
 
 /**
@@ -152,12 +157,13 @@ export function ChatView({
   const { rows: logical, older } = chat;
   // The rows with each run of tool rows as one Tool group. An open group's members join the list after it.
   const rows = useMemo(() => groupToolRows(logical), [logical]);
-  // The Host's list of the sub-agents at every depth: the Status row counts the running ones, and its sheet lists them.
-  const subAgents = activeSubagentCount(chat.subagents);
-  const subAgentRows = useMemo(() => listedSubagents(chat.subagents), [chat.subagents]);
+  // The Host's lists of the sub-agents at every depth and of the tasks that run: the Status row counts them, and its sheet lists them.
+  const active = useMemo(() => activeCounts(chat.subagents, chat.tasks), [chat.subagents, chat.tasks]);
+  const anyActive = active.subagents + active.shells + active.monitors > 0;
+  const sheet = useMemo(() => sheetRows(chat.subagents, chat.tasks), [chat.subagents, chat.tasks]);
   const [listing, setListing] = useState(false);
-  // The last sub-agent ended: the sheet has nothing to list and must not come back with the next one.
-  if (listing && subAgents === 0) setListing(false);
+  // The last sub-agent or task ended: the sheet has nothing to list and must not come back with the next one.
+  if (listing && !anyActive) setListing(false);
   // A tap on a sub-agent closes the sheet first: the Thread Screen opens when the sheet is gone.
   const toOpen = useRef<EntryThread | null>(null);
   const openedFromSheet = useCallback(() => {
@@ -310,7 +316,7 @@ export function ChatView({
   const loading = chat.loading;
 
   const statusRow = statusSince === null || start !== null ? null : (
-    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} subAgents={subAgents} onSubAgents={() => setListing(true)} palette={palette} />
+    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} active={active} onActive={() => setListing(true)} palette={palette} />
   );
   // What the bottom of the list holds after the rows: the open Approvals and the Status row. With no row, what the
   // view says in their place comes before them.
@@ -364,8 +370,8 @@ export function ChatView({
       </View>
       <WholeEntrySheet whole={whole} palette={palette} />
       <SubAgentsSheet
-        listed={subAgentRows}
-        count={subAgents}
+        rows={sheet}
+        active={active}
         visible={listing}
         onOpen={(subagent) => {
           // A sub-agent at any depth is a thread of the Pane's Agent kind.

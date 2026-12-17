@@ -44,12 +44,13 @@ export default function ChatThreadScreen() {
   const { feed, server, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });
   const read = useMemo(() => (server === null ? null : entryReader(server)), [server]);
   const conversation = feed.kind === 'following' ? feed.conversation : null;
-  // The Host sends the list of sub-agents only on the Pane's feed, so the thread follows its Pane too, for the list.
+  // The Host sends the list of sub-agents only on the Pane's feed, so the thread follows its Pane too, for the lists.
   const pane = params?.pane ?? null;
   const paneTarget = useMemo(() => (pane === null ? null : { pane }), [pane]);
   const { feed: paneFeed } = useConversation(hostId, paneTarget, { active: focused, watch: false });
   const subagents = paneFeed.kind === 'following' ? paneFeed.conversation.subagents : null;
-  const chat = useChatNotices({ conversation, subagents, read, onOlder: addOlder, onLeave: { label: 'Back', onPress: router.back } });
+  const tasks = paneFeed.kind === 'following' ? paneFeed.conversation.tasks : null;
+  const chat = useChatNotices({ conversation, subagents, tasks, read, onOlder: addOlder, onLeave: { label: 'Back', onPress: router.back } });
   // A sub-agent that this one started opens with the Pane's conversation as its parent too, as the Host finds it from there.
   const parent = params?.target.thread.parent ?? null;
   const title = params?.title ?? null;

@@ -2,7 +2,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { statusLine } from '@/chat/chat-rows';
+import { statusLine, type ActiveCounts } from '@/chat/chat-rows';
 import type { AgentStatus } from '@/chat/conversation';
 import type { TerminalPalette } from '@/constants/app-theme';
 import { systemClock, type Timer } from '@/lib/clock';
@@ -16,15 +16,15 @@ const STATUS_SYMBOL: Record<AgentStatus, SFSymbol> = {
 
 /**
  * The last row: the Status with its mark, the time since it changed (it ticks while it shows) and the
- * sub-agents that work. With any, it is a button that opens their list; with none, it is plain text.
+ * sub-agents, shells and Monitors that run. With any, it is a button that opens their list; with none, it is plain text.
  */
-export function StatusRow({ agent, status, since, clockOffset, subAgents, onSubAgents, palette }: {
+export function StatusRow({ agent, status, since, clockOffset, active, onActive, palette }: {
   agent: string | null;
   status: AgentStatus | null;
   since: number;
   clockOffset: number;
-  subAgents: number;
-  onSubAgents: () => void;
+  active: ActiveCounts;
+  onActive: () => void;
   palette: TerminalPalette;
 }) {
   const [now, setNow] = useState(() => systemClock.now());
@@ -35,22 +35,23 @@ export function StatusRow({ agent, status, since, clockOffset, subAgents, onSubA
     });
     return () => systemClock.cancel(timer);
   }, []);
-  const line = statusLine({ agent, status, since, now: now + clockOffset, subAgents });
+  const line = statusLine({ agent, status, since, now: now + clockOffset, active });
+  const anyActive = active.subagents + active.shells + active.monitors > 0;
   const content = (
     <>
       {status === null ? null : <SymbolView name={STATUS_SYMBOL[status]} tintColor={palette.dim} size={13} style={styles.statusMark} />}
       <Text style={[styles.statusText, { color: palette.dim }]}>{line}</Text>
-      {subAgents === 0 ? null : <SymbolView name="chevron.up" tintColor={palette.dim} size={10} style={styles.chevron} />}
+      {!anyActive ? null : <SymbolView name="chevron.up" tintColor={palette.dim} size={10} style={styles.chevron} />}
     </>
   );
-  return subAgents === 0 ? (
+  return !anyActive ? (
     <View style={styles.status} testID="chat-status">{content}</View>
   ) : (
     <Pressable
-      onPress={onSubAgents}
+      onPress={onActive}
       accessibilityRole="button"
       accessibilityLabel={line}
-      accessibilityHint="Lists the sub-agents"
+      accessibilityHint="Lists what runs"
       style={styles.status}
       testID="chat-status">
       {content}

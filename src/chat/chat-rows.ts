@@ -1,4 +1,4 @@
-import { agentName, type AgentStatus, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type Subagent, type TurnSpan } from './conversation';
+import { agentName, type AgentStatus, type BackgroundTask, type EndedTurnSpan, type Entry, type EntryNotice, type EntryThread, type MarkerKind, type Subagent, type TurnSpan } from './conversation';
 import type { ConversationState } from './conversation-store';
 import { pendingLine, type PendingMessage } from './pending';
 
@@ -209,35 +209,58 @@ export function threadRunning(row: ThreadRow): boolean {
   return row.subagent?.running ?? false;
 }
 
-/** How many sub-agents run, at every depth, by the Host's list. None with no list. */
-export function activeSubagentCount(list: readonly Subagent[] | null): number {
-  return list?.filter((subagent) => subagent.running).length ?? 0;
+/** How many of each thing run, as the Status row counts them. */
+export interface ActiveCounts {
+  subagents: number;
+  shells: number;
+  monitors: number;
 }
 
-/** One row of the Status row's list: a running sub-agent, or a parent that does not run with a running one under it. */
-export interface ListedSubagent {
-  subagent: Subagent;
-  /** 0 for a sub-agent of the Pane's Agent, 1 for one that it started, and so on. */
-  depth: number;
+/** What runs, at every depth, by the Host's lists (ADR 0131, ADR 0137 of the desktop). None runs with no list. */
+export function activeCounts(subagents: readonly Subagent[] | null, tasks: readonly BackgroundTask[] | null): ActiveCounts {
+  return {
+    subagents: subagents?.filter((subagent) => subagent.running).length ?? 0,
+    shells: tasks?.filter((task) => task.kind === 'shell').length ?? 0,
+    monitors: tasks?.filter((task) => task.kind === 'monitor').length ?? 0,
+  };
 }
+
+/** One row of the sheet that the Status row opens: a sub-agent, or a task that runs, `depth` levels right. */
+export type SheetRow =
+  /** A running sub-agent, or a parent that does not run with something that runs under it. */
+  | { kind: 'subagent'; subagent: Subagent; depth: number }
+  | { kind: 'task'; task: BackgroundTask; depth: number; /** "shell · make test" */ words: string };
 
 /**
- * The running sub-agents, each one under its parent, depth first in the order of the list. A parent that does not
- * run is listed when a running one is under it, so a nested one is never out of its place. A parent that the list
- * does not have puts its sub-agent at the top.
+ * The rows of the sheet: the Pane's own tasks first, then each running sub-agent with its tasks one level deeper and
+ * its sub-agents after them, depth first. A sub-agent that does not run is listed when a sub-agent or a task under it
+ * runs, so nothing is out of its place. A parent that the list does not have puts its sub-agent at the top, and an
+ * owner that it does not have puts its task at the top, so each counted task has its row.
  */
-export function listedSubagents(list: readonly Subagent[] | null): ListedSubagent[] {
-  if (list === null) return [];
+export function sheetRows(subagents: readonly Subagent[] | null, tasks: readonly BackgroundTask[] | null): SheetRow[] {
+  const list = subagents ?? [];
   const known = new Set(list.map((subagent) => subagent.thread));
+  const placed = (id: string | null) => (id !== null && known.has(id) ? id : null);
   const children = new Map<string | null, Subagent[]>();
   for (const subagent of list) {
-    const parent = subagent.parent !== null && known.has(subagent.parent) ? subagent.parent : null;
+    const parent = placed(subagent.parent);
     children.set(parent, [...(children.get(parent) ?? []), subagent]);
   }
-  const runs = (subagent: Subagent): boolean => subagent.running || (children.get(subagent.thread) ?? []).some(runs);
-  const rows = (parent: string | null, depth: number): ListedSubagent[] =>
-    (children.get(parent) ?? []).filter(runs).flatMap((subagent) => [{ subagent, depth }, ...rows(subagent.thread, depth + 1)]);
-  return rows(null, 0);
+  const owned = new Map<string | null, BackgroundTask[]>();
+  for (const task of tasks ?? []) {
+    const owner = placed(task.owner);
+    owned.set(owner, [...(owned.get(owner) ?? []), task]);
+  }
+  const taskRow = (task: BackgroundTask, depth: number): SheetRow => ({ kind: 'task', task, depth, words: `${task.kind} · ${task.title}` });
+  const runs = (subagent: Subagent): boolean =>
+    subagent.running || (owned.get(subagent.thread) ?? []).length > 0 || (children.get(subagent.thread) ?? []).some(runs);
+  const under = (parent: string | null, depth: number): SheetRow[] =>
+    (children.get(parent) ?? []).filter(runs).flatMap((subagent): SheetRow[] => [
+      { kind: 'subagent', subagent, depth },
+      ...(owned.get(subagent.thread) ?? []).map((task) => taskRow(task, depth + 1)),
+      ...under(subagent.thread, depth + 1),
+    ]);
+  return [...(owned.get(null) ?? []).map((task) => taskRow(task, 0)), ...under(null, 0)];
 }
 
 /**
@@ -408,18 +431,28 @@ export function formatSince(ms: number): string {
 }
 
 /**
- * The Agent, its Status and the time since it changed. The sub-agents that
- * work come last.
+ * The Agent, its Status and the time since it changed. What runs comes last: "1 sub-agent · 2 shells · 1 monitor
+ * active", each part only when its count is not 0.
  */
-export function statusLine({ agent, status, since, now, subAgents = 0 }: Pick<ConversationState, 'agent' | 'status'> & {
+export function statusLine({ agent, status, since, now, active = NOTHING_ACTIVE }: Pick<ConversationState, 'agent' | 'status'> & {
   since: number;
   now: number;
-  subAgents?: number;
+  active?: ActiveCounts;
 }): string {
   const name = agent === null ? '' : `${agentName(agent)} · `;
   const line = status === null ? 'No turn yet' : `${name}${STATUS_WORD[status]} · ${formatSince(now - since)}`;
-  return subAgents === 0 ? line : `${line} · ${subAgents === 1 ? '1 sub-agent' : `${subAgents} sub-agents`} active`;
+  const words = activeWords(active);
+  return words === '' ? line : `${line} · ${words}`;
 }
+
+/** "1 sub-agent · 2 shells · 1 monitor active": each part only when its count is not 0. Empty when all are 0. */
+export function activeWords(active: ActiveCounts): string {
+  const part = (count: number, noun: string) => (count === 0 ? [] : [`${count} ${noun}${count === 1 ? '' : 's'}`]);
+  const parts = [...part(active.subagents, 'sub-agent'), ...part(active.shells, 'shell'), ...part(active.monitors, 'monitor')];
+  return parts.length === 0 ? '' : `${parts.join(' · ')} active`;
+}
+
+const NOTHING_ACTIVE: ActiveCounts = { subagents: 0, shells: 0, monitors: 0 };
 
 /**
  * When the Status began, in the Host's clock. A working Status dates from

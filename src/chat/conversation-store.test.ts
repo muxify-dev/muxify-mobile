@@ -23,6 +23,16 @@ describe('the conversation store', () => {
     expect(resumed.count).toBe(842);
   });
 
+  it('keeps the latest list of tasks, through a head of the same conversation, and drops it with a new conversation', () => {
+    const task = (id: string) => ({ id, owner: null, kind: 'shell' as const, title: id });
+    expect(play([head()]).tasks).toBeNull();
+    const held = play([head(), { kind: 'tasks', list: [task('a'), task('b')] }, { kind: 'tasks', list: [task('a')] }]);
+    expect(held.tasks).toEqual([task('a')]);
+    expect(play([head({ status: 'done' })], held).tasks).toEqual([task('a')]);
+    expect(play([head({ id: 'c2' })], held).tasks).toBeNull();
+    expect(play([{ kind: 'tasks', list: [] }], held).tasks).toEqual([]);
+  });
+
   it('keeps the latest list of sub-agents, through a head of the same conversation, and drops it with a new conversation', () => {
     const sub = (thread: string, running: boolean) => ({ thread, parent: null, title: thread, name: 'Explore', running, tools: 0, now: null });
     expect(play([head()]).subagents).toBeNull();

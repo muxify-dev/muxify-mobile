@@ -40,6 +40,20 @@ export interface EntryNotice {
   durationMs: number | null;
 }
 
+export type BackgroundTaskKind = 'shell' | 'monitor';
+
+/**
+ * A background shell or Monitor of a Pane's Agent that runs now (ADR 0137 of the desktop). The `tasks` item holds
+ * all of them, and the phone counts and lists them as they are.
+ */
+export interface BackgroundTask {
+  id: string;
+  /** The `thread` of the sub-agent that started it. Null for a task of the Pane's own Agent. */
+  owner: string | null;
+  kind: BackgroundTaskKind;
+  title: string;
+}
+
 /**
  * One sub-agent of a Pane's conversation, at any depth, as the Host says it stands (ADR 0131 of the desktop). The
  * `subagents` item holds all of them, and the phone draws them as they are: it has no rule of its own.
@@ -183,6 +197,8 @@ export type ConversationItem =
   | { kind: 'turn'; turn: TurnSpan }
   /** The whole list of the Pane's sub-agents: it replaces the one before. */
   | { kind: 'subagents'; list: Subagent[] }
+  /** The whole list of the Pane's background tasks that run: it replaces the one before. */
+  | { kind: 'tasks'; list: BackgroundTask[] }
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
 
@@ -310,6 +326,16 @@ function parseTurn(value: unknown, at: string): TurnSpan | null {
   };
 }
 
+const TASK_KINDS: readonly BackgroundTaskKind[] = ['shell', 'monitor'];
+
+/** A task of a kind that this phone does not know gives null: a newer Host may send one, and it is not listed. */
+function parseTask(value: unknown, at: string): BackgroundTask | null {
+  const task = object(value, at);
+  const kind = oneOf(TASK_KINDS, task.kind);
+  const parsed = { id: string(task.id, `${at}.id`), owner: optionalString(task.owner, `${at}.owner`), title: string(task.title, `${at}.title`) };
+  return kind && { ...parsed, kind };
+}
+
 function parseSubagent(value: unknown, at: string): Subagent {
   const subagent = object(value, at);
   const now = subagent.now === undefined || subagent.now === null ? null : object(subagent.now, `${at}.now`);
@@ -412,6 +438,7 @@ export function parseConversationItem(json: unknown): ConversationItem | null {
     return turn && { kind: 'turn', turn };
   }
   if ('subagents' in item) return { kind: 'subagents', list: array(item.subagents, 'subagents').map((each, i) => parseSubagent(each, `subagents[${i}]`)) };
+  if ('tasks' in item) return { kind: 'tasks', list: array(item.tasks, 'tasks').flatMap((each, i) => parseTask(each, `tasks[${i}]`) ?? []) };
   if ('approval' in item) return { kind: 'approval', approval: parseApproval(item.approval) };
   if ('approval_closed' in item) {
     const closed = object(item.approval_closed, 'approval_closed');
