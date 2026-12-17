@@ -18,6 +18,17 @@
 # conversation id (desktop 02). The Transcript is a copy of MuxifyCore's
 # fixture, so its text is real Claude Code output.
 
+. "$(dirname "${BASH_SOURCE[0]}")/../wait.sh"
+
+# Holds when the Pane $1 runs $2: the shell exec'd it, so the Pane's process has $2 as its first argument. A seed
+# names the fake Agent only after that, because the Host finds an Agent by its Pane's command.
+runs_in_pane() {
+  local pid
+  pid=$(tmux display -p -t "$1" '#{pane_pid}') || return 1
+  case "$(ps -o args= -p "$pid")" in "$2" | "$2 "*) return 0 ;; esac
+  return 1
+}
+
 # The fixture folder of the desktop repository that built the Host CLI:
 # <desktop>/build/host-cli/muxify-darwin-<arch> -> <desktop>/Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures
 fixture_dir() {
@@ -49,7 +60,7 @@ seed_ship() {
   TRANSCRIPT="$MUXIFY_E2E_ROOT/transcripts/$CONVERSATION_ID.jsonl"
   cp "$fixtures/$TRANSCRIPT_FIXTURE" "$TRANSCRIPT"
   tmux send-keys -t "$PANE_A" "${SHIP_AGENT_LINE:-exec $MUXIFY_E2E_ROOT/claude 100000}" Enter
-  sleep 1
+  wait_until 10 "the fake claude in PANE_A" runs_in_pane "$PANE_A" "$MUXIFY_E2E_ROOT/claude" || return 1
   tmux set -p -t "$PANE_A" @muxify_agent claude
   tmux set -p -t "$PANE_A" @muxify_agent_status working
   tmux set -p -t "$PANE_A" @muxify_agent_conversation "$CONVERSATION_ID"
@@ -69,7 +80,7 @@ seed_fresh() {
   PANE_FRESH=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Ff]resh\// { print $2; exit }')
   [ -n "$PANE_FRESH" ] || { echo "no Pane in the Session of Fresh"; return 1; }
   tmux send-keys -t "$PANE_FRESH" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
-  sleep 1
+  wait_until 10 "the fake claude in PANE_FRESH" runs_in_pane "$PANE_FRESH" "$MUXIFY_E2E_ROOT/claude" || return 1
   tmux set -p -t "$PANE_FRESH" @muxify_agent claude
   tmux set -p -t "$PANE_FRESH" @muxify_agent_status idle
 }
@@ -125,7 +136,7 @@ seed_long() {
   # The Pane's Scrollback has as many lines, for the Terminal View's baseline of the same scroll.
   python3 -I -c 'import sys; print("\n".join("SCROLLBACK-%d a line" % i for i in range(1000)))' >"$MUXIFY_E2E_ROOT/Long/scrollback.txt"
   tmux send-keys -t "$PANE_LONG" "cat $MUXIFY_E2E_ROOT/Long/scrollback.txt; exec $MUXIFY_E2E_ROOT/claude 100000" Enter
-  sleep 1
+  wait_until 10 "the fake claude in PANE_LONG" runs_in_pane "$PANE_LONG" "$MUXIFY_E2E_ROOT/claude" || return 1
   tmux set -p -t "$PANE_LONG" @muxify_agent claude
   tmux set -p -t "$PANE_LONG" @muxify_agent_status working
   tmux set -p -t "$PANE_LONG" @muxify_agent_conversation "$LONG_CONVERSATION_ID"
@@ -150,7 +161,7 @@ seed_probe() {
   local i
   for i in $(seq "$1"); do probe_append assistant "PROBE-ROW-$i a row to read"; done
   tmux send-keys -t "$PANE_PROBE" "exec $MUXIFY_E2E_ROOT/claude 100000" Enter
-  sleep 1
+  wait_until 10 "the fake claude in PANE_PROBE" runs_in_pane "$PANE_PROBE" "$MUXIFY_E2E_ROOT/claude" || return 1
   tmux set -p -t "$PANE_PROBE" @muxify_agent claude
   tmux set -p -t "$PANE_PROBE" @muxify_agent_status working
   tmux set -p -t "$PANE_PROBE" @muxify_agent_conversation "$PROBE_CONVERSATION_ID"
