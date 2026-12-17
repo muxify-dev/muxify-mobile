@@ -7,7 +7,7 @@
  * sideways drag (the Surface, the Mouse Layer, the Host Screen's tab swipe)
  * gives a drag right that starts in the band to back, with `startsAtBackEdge`,
  * so the two never compete. A screen turns the back swipe off with
- * `useBackSwipe`. See ADR 0034.
+ * `useBackSwipe`. See ADR 0034 and ADR 0080.
  */
 
 export type BackSwipe = 'edge' | 'off';
@@ -18,26 +18,15 @@ export const BACK_EDGE = 24;
 type StackOptions = {
   gestureEnabled: boolean;
   fullScreenGestureEnabled: boolean;
-  gestureResponseDistance: { start: number; end: number; top: number; bottom: number };
 };
-
-/** The band, as the stack's limit on where its back swipe may begin. */
-const IN_THE_BAND = { start: -1, end: BACK_EDGE, top: -1, bottom: -1 };
 
 /**
  * The native stack's options for a mode. The layout's screenOptions use
- * 'edge'. `contentPop` is whether the system has a content pop, as iOS 26
- * does. The stack checks its limit against where the finger landed
- * (patches/react-native-screens.patch), so the pop begins only in the band.
- * Before iOS 26 the stack would draw a pop of its own, so the back swipe is
- * UIKit's edge pop there.
+ * 'edge'. The back swipe is UIKit's edge pop on every iOS: the iOS 26 content
+ * pop stays off, so the stack gives it no touch.
  */
-export function backSwipeOptions(mode: BackSwipe, contentPop: boolean): StackOptions {
-  return {
-    gestureEnabled: mode === 'edge',
-    fullScreenGestureEnabled: contentPop,
-    gestureResponseDistance: IN_THE_BAND,
-  };
+export function backSwipeOptions(mode: BackSwipe): StackOptions {
+  return { gestureEnabled: mode === 'edge', fullScreenGestureEnabled: false };
 }
 
 /**

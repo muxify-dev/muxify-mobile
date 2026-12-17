@@ -7,7 +7,6 @@ import { LivePagesProvider } from '@/browser/live-pages-context';
 import { chromeHeaderColors } from '@/constants/app-theme';
 import { KeyCommandsProvider, useKeyboardShortcuts } from '@/keyboard/key-commands';
 import { backSwipeOptions } from '@/navigation/back-swipe';
-import { CONTENT_POP } from '@/navigation/use-back-swipe';
 import { SettingsProvider, useSettings } from '@/settings/settings-context';
 import { systemClock } from '@/lib/clock';
 import { deviceHostStore } from '@/storage/device-store';
@@ -94,8 +93,8 @@ function AppStack() {
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: palette.background },
           // Back from the left edge only: a drag in the content is the
-          // content's. See ADR 0034.
-          ...backSwipeOptions('edge', CONTENT_POP),
+          // content's. See ADR 0080.
+          ...backSwipeOptions('edge'),
         }}>
         <Stack.Screen name="index" options={{ title: 'Hosts' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
