@@ -1674,8 +1674,10 @@ _Avoid_: raw view, terminal mode
 A Pane where an Agent runs, shown as a native chat of the Agent's
 conversation, in the place of the Surfaces, with the Composer docked under it. It shows the active Pane alone and
 fills the area as Zoom does. The newest row is at the bottom, and the view stays
-there while the user is. Scrolled up, a "↓ N new" pill in the place and look of
-Jump to latest says what came and takes the user back. User text is a bubble,
+there while the user is. Off the end, a round ↓ button in the glass of Jump to
+latest, centred over the Composer, takes the user back; when rows come while the
+user is up, it grows into "↓ N new". A status-bar tap does not scroll it to the
+top. User text is a bubble,
 assistant text is markdown, each tool call with its result is one closed row
 with the tool name, a one-line summary and the result size (a run of two or
 more such rows folds into one Tool group row), a command is a monospace user

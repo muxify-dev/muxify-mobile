@@ -470,6 +470,25 @@ describe('the Chat View reads from the Host', () => {
     expect(byTestID('chat-new')).toHaveLength(0);
   });
 
+  it('offers the way back to the end off the end, also when nothing new came', async () => {
+    await mountScreen(newest(790));
+    expect(byTestID('chat-end')).toHaveLength(0);
+    await scrollTo(600);
+    expect(byTestID('chat-end')).not.toHaveLength(0);
+    await press('Jump to the end');
+    expect(mockToBottom).toEqual([true]);
+    await scrollTo(4360, true);
+    expect(byTestID('chat-end')).toHaveLength(0);
+  });
+
+  it('grows the way back into the count of new rows when rows come', async () => {
+    await mountScreen(newest(790));
+    await scrollTo(600);
+    await act(async () => reset((was) => ({ ...was, entries: [...was.entries, entry(800)], count: 801 })));
+    expect(byTestID('chat-end')).toHaveLength(0);
+    expect(texts()).toContain('↓ 1 new');
+  });
+
   describe('with Scroll logging', () => {
     const scrolls = () => recordedWithTag.filter((line) => line.startsWith('scroll '));
 

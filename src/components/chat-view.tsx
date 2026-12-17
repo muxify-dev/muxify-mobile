@@ -36,7 +36,6 @@ const savedPlaces = new Map<string, SavedPlace>();
 
 /** The widest the rows run: on an iPad they sit in a centred column. */
 const READING_COLUMN = 720;
-const PILL_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
 
 export interface ChatViewProps {
   /** Names the Pane's or thread's chat, for its scroll place. */
@@ -328,11 +327,14 @@ export function ChatView({
     : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>;
   // The rows run in a centred column on a screen wider than it.
   const column = { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) };
-  const pill = !atBottom && cards ? (
+  // Off the end there is always a way back: a round ↓ that grows into what came while the user read.
+  const pill = atBottom ? null : cards ? (
     <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
   ) : unseen > 0 ? (
     <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
-  ) : null;
+  ) : (
+    <NewPill text="↓" label="Jump to the end" palette={palette} appearance={appearance} onPress={() => toBottom('end button')} testID="chat-end" />
+  );
 
   return (
     <Animated.View
@@ -424,7 +426,10 @@ function Starting({ start, clockOffset, onShowTerminal, palette }: {
   );
 }
 
-/** In the place and look of the Scrollback's Jump to latest. */
+/**
+ * The way back to the end, centred over the Composer in the glass of the Scrollback's Jump to latest. With one
+ * arrow it is a circle, and with a longer text it grows into a lozenge.
+ */
 function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
   text: string;
   label?: string;
@@ -438,7 +443,6 @@ function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={PILL_SLOP}
       style={styles.pill}
       testID={testID}>
       {isGlassEffectAPIAvailable() ? (
@@ -467,11 +471,13 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   unseen: { opacity: 0 },
   empty: { fontSize: 13, textAlign: 'center', padding: 16 },
+  // 44 points, the size iOS asks for: with one arrow it is a circle.
   pill: {
     position: 'absolute', alignSelf: 'center', bottom: 12,
-    flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    minWidth: 44, height: 44, paddingHorizontal: 16, borderRadius: 999,
   },
-  pillText: { fontSize: 13, fontWeight: '600' },
+  pillText: { fontSize: 15, fontWeight: '600' },
   starting: { alignItems: 'center' },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   showTerminal: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },

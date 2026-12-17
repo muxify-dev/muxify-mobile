@@ -66,7 +66,9 @@
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
 #
 #   8  a scroll to the top brings the older pages in above until Entry 0 shows,
-#      and the row in view when a page comes does not move by more than a row
+#      and the row in view when a page comes does not move by more than a row.
+#      A status-bar tap does not move the list, and with nothing new the ↓
+#      button takes it back to the end.
 #
 # MUXIFY_E2E_LONG=1 runs step 8 only, and MUXIFY_E2E_PROBE=1 runs step 9 only.
 # With MUXIFY_E2E_BASELINE=1 too, it traces a scroll up Long's Scrollback instead, for page.trace's baseline.
@@ -529,12 +531,24 @@ long_steps() {
   moved=$(( y1 > y0 ? y1 - y0 : y0 - y1 ))
   echo "the row of Entry 800 moved $moved points (one row is $h0) as the page came"
   [ "$moved" -le "$h0" ] || fail "the row in view moved by more than one row: $moved points"
+  # A status-bar tap once took the list to Entry 0 at once, through every older page. Now it moves nothing.
+  agent-device press 201 8 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  # absence: a scroll to the top starts within a frame of the tap, and the pages it pulls in take about a second.
+  sleep 1.5
+  wait_until 10 "the list to stop moving after the status-bar tap" settled || fail "the list did not stop moving after the status-bar tap"
+  shows "Bash echo LONG-800, 13 B" || fail "a status-bar tap moved the list away from the row in view"
+  echo "a status-bar tap leaves the row in view where it was"
   # On to Entry 0, four more pages. A scroll stops at the top while a page is on its way, so it starts again.
   local tries
   for tries in $(seq 40); do scroll_up_to "LONG-0 the first message" 20 && break; done
   shows "LONG-0 the first message" || fail "Entry 0 is not on screen after a scroll to the top"
   trace_stop
-  echo "ok: Entry 0 is on screen, and the row in view stayed when its page came"
+  # Nothing new came while the list was up, and the way back to the end is there all the same.
+  until_true 'exists "id=\"chat-end\""' 5 || fail "no ↓ button to the end, scrolled up with nothing new"
+  agent-device press 'id="chat-end"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  until_true 'shows "LONG-LAST the last answer"' 15 || fail "the ↓ button did not take the list to the end"
+  until_true '! exists "id=\"chat-end\""' 5 || fail "the ↓ button stayed at the end"
+  echo "ok: Entry 0 is on screen, the row in view stayed when its page came, and ↓ goes back to the end"
 }
 
 if [ "${MUXIFY_E2E_PROBE:-0}" != 0 ]; then
