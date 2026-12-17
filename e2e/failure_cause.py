@@ -32,8 +32,8 @@ CAUSES = (
         r'|no Keyboard button in the Key Row'
         r'|the Keyboard button did not move the keyboard')),
     ('another agent-device session holds the simulator', 'log', re.compile(r'\bDEVICE_IN_USE\b')),
-    ("the Host CLI build is older than the protocol of the app's tests", 'log', re.compile(
-        r'host_cli: .* is not a build of ')),
+    # e2e/host_cli.py prints its one problem on a host_cli: line, and e2e/sandbox.sh then stops before the suite.
+    ("the Host CLI build does not fit the app's tests", 'log', re.compile(r'^(?:\[ *\d+s\] )?host_cli: ', re.M)),
     # A tool that could not write its file says nothing about the suite. The suite can pass on a second try only
     # when something else freed the disk in the meantime, which is no proof that it passed for a reason of its own.
     ("this Mac's disk is full", 'log', re.compile(r'\bENOSPC\b|[Nn]o space left on device')),
