@@ -97,6 +97,15 @@ class EnvironmentCauseTest(unittest.TestCase):
             "host_cli: muxify-linux-aarch64 is not a build of 'muxify 10018511 1796120189': build every part"
             ' again with (cd ../muxify && git pull && make host-cli)\n'))
 
+    def test_every_host_cli_refusal(self):
+        # e2e/sandbox.sh stops at once on each problem that e2e/host_cli.py finds, so a second try fails the same way.
+        for line in ("host_cli: the Host CLI 'muxify 2bbd1489 1797292583' is older than 'muxify bcdb381 1797472254'"
+                     ' on cli-latest: the app would install that one on each Connection',
+                     'host_cli: no Host CLI at /x/build/host-cli/muxify-darwin-arm64: build it with (cd ../muxify-shell'
+                     ' && make host-cli), or set MUXIFY_HOST_CLI_DIR'):
+            with self.subTest(line=line):
+                self.assertIn('Host CLI', environment_cause(log(line, 'FAIL: no Dev Host on Home')))
+
     def test_a_full_disk(self):
         for line in ("Error (UNKNOWN): ENOSPC: no space left on device, open '/x/.agent-device/test-artifacts/a/result.txt'",
                      'cp: /tmp/muxify-e2e.x/t.jsonl: No space left on device'):
