@@ -4,6 +4,8 @@ import { ON_PANE } from '@/domain/destinations';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import type { TitleSheetProps } from '@/components/title-sheet';
+import { systemClock } from '@/lib/clock';
+import type { TestClock } from '@/lib/test-clock';
 import type { Place } from '@/storage/records';
 import type { Attach, AttachState, SessionDestination } from '@/tmux/attach';
 
@@ -29,6 +31,10 @@ jest.mock('expo-router', () => {
     useFocusEffect: (effect: () => (() => void) | void) => React.useEffect(() => effect(), [effect]),
   };
 });
+jest.mock('@/lib/clock', () => ({
+  ...jest.requireActual('@/lib/clock'),
+  systemClock: jest.requireActual('@/lib/test-clock').createTestClock(Date.now()),
+}));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }),
@@ -104,7 +110,11 @@ async function mount(attach: Attach) {
   await act(async () => { renderer = create(<Screen attach={attach} seenRef={shownRef} />); });
 }
 
-const pick = (session: string) => act(async () => { shownRef.current!.sessions.onSelect(session); });
+/** A pick, and the time the sheet takes to leave before the Attach moves. */
+const pick = async (session: string) => {
+  await act(async () => { shownRef.current!.sessions.onSelect(session); });
+  await act(async () => { (systemClock as TestClock).advance(450); });
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -131,6 +141,17 @@ it('gives no Tab when the Topic held lists the Session, so the Topic stays and t
   await pick('play');
 
   expect(moved).toHaveBeenCalledWith(null);
+});
+
+it('moves the Attach to another Session only after the sheet has left', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'open' });
+  await mount(attach);
+
+  await act(async () => { shownRef.current!.sessions.onSelect('play'); });
+  expect(switches).toEqual([]);
+
+  await act(async () => { (systemClock as TestClock).advance(450); });
+  expect(switches).toEqual([{ sessionName: 'play', topic: null, restore: playPlace }]);
 });
 
 it('reads no Place for a pick of the Session held now', async () => {
