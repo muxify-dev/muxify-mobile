@@ -1,0 +1,16 @@
+diff --git a/src/swift-ui/Text/index.tsx b/src/swift-ui/Text/index.tsx
+index 2351ee84db1984243d4b65ed4a52dec843a74906..2cbe91fb645d2818238c427f97917331c78b83ba 100644
+--- a/src/swift-ui/Text/index.tsx
++++ b/src/swift-ui/Text/index.tsx
+@@ -129,8 +129,11 @@ export function Text(props: TextProps) {
+     }
+   }
+ 
++  // The native view keeps a prop that stops coming, so a Text that drew a plain
++  // string before must clear it, or the old string draws in front of the children.
+   return (
+     <TextNativeView
++      text=""
+       modifiers={modifiers}
+       {...(modifiers ? createViewModifierEventListener(modifiers) : undefined)}
+       {...restProps}>
