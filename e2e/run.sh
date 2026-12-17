@@ -227,7 +227,9 @@ for document in sys.stdin.read().replace("}\n{", "}\0{").split("\0"):
   # A simctl call can hang on a loaded Mac, and with no limit one such call
   # stops the whole run: each call here has one.
   if timeout 60 agent-device open "$APP" --platform ios >/dev/null 2>&1; then
-    agent-device alert dismiss >/dev/null 2>&1
+    # `alert dismiss` waits 2 s for an alert to come. One that outlived the app is
+    # there already, so one look with `alert get` decides, and a run with no alert waits for none.
+    agent-device alert get >/dev/null 2>&1 && agent-device alert dismiss >/dev/null 2>&1
     agent-device close >/dev/null 2>&1
   fi
   timeout 30 xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
