@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
+import { GoToRows, useCopyPath, useGoToNotices } from '@/components/go-to-rows';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToMode } from '@/domain/go-to';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
@@ -69,7 +69,9 @@ export function HomeGoToGroup({ host, field, endField, active, palette, onGoTo, 
   }, [field.mode, field.query]);
 
   const goNotices = useGoToNotices(go, { hostProblemShown: false });
-  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry);
+  // Home has no Pane, so its rows offer Copy Path and no Paste Path.
+  const copyPath = useCopyPath(`go-to-path-${hostId}`);
+  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry, ...copyPath.notices);
   // Each render builds new notices, so Home hears of them only when what they say changes: else Home's render renders them again.
   const said = JSON.stringify(notices);
   const latestNotices = useRef(notices);
@@ -83,6 +85,6 @@ export function HomeGoToGroup({ host, field, endField, active, palette, onGoTo, 
 
   // A Host with no Host Server has no Go to.
   if (go.sessionsOnly) return null;
-  return <GoToRows go={go} palette={palette} highlightShown={active}
+  return <GoToRows go={go} palette={palette} paths={{ copy: copyPath.copy, paste: null }} highlightShown={active}
     group={{ title: host.displayName, label: `Go to on ${host.displayName}` }} />;
 }

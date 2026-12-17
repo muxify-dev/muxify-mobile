@@ -1100,7 +1100,14 @@ export default function TerminalScreen() {
   }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows, settling]);
 
 
-  const { disconnect, runVerb } = useTerminalActions({ attach, holder, goHome, showVerb, raise });
+  const { disconnect, runVerb, pastePath } = useTerminalActions({ attach, holder, goHome, showVerb, raise });
+  // Paste Path from the Go to sheet over this screen: the sheet closes with the path in this route, which takes it once.
+  const { pastePath: pathToPaste } = useLocalSearchParams<{ pastePath?: string }>();
+  useEffect(() => {
+    if (!pathToPaste || !attach || paneView.undecided) return;
+    router.setParams({ pastePath: undefined });
+    pastePath(pathToPaste, paneView.chatShown ? 'chat' : 'terminal');
+  }, [pathToPaste, attach, paneView.undecided, paneView.chatShown, pastePath, router]);
 
   const paneActions = useMemo(() => attach ? ({
     'split-right': () => runVerb('split-right'),

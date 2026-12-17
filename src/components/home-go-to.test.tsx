@@ -24,6 +24,7 @@ const mockOpenTopic = jest.fn();
 const mockOpenSession = jest.fn();
 const mockOpen = jest.fn();
 const mockPaths = jest.fn();
+const mockCopied: string[] = [];
 let mockServer = fakeHostServer();
 const mockVisit = jest.fn();
 const mockSearch = { focus: jest.fn(), cancelSearch: jest.fn(), setText: jest.fn() };
@@ -99,6 +100,7 @@ jest.mock('@/tmux/attach-context', () => ({
   useAttachState: () => mockAttachedHost && { sessionName: 'api', sessionId: null, topic: null, phase: { kind: 'connected' } },
   useOpenSession: () => mockOpen,
 }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: async (text: string) => { mockCopied.push(text); return true; } }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
 
 const sid = (id: string) => id as SessionId;
@@ -376,6 +378,23 @@ describe('Go to on a Host that ranks the list', () => {
     const [group, ...more] = groupSections();
     expect(more).toEqual([]);
     expect(group.findAllByType(Button)).toEqual([]);
+  });
+
+  it('offers Copy Path, and no Paste Path, on the rows of a folder, which copies the folder and says so', async () => {
+    mockCopied.length = 0;
+    await ranked(protocolFrames('18-go-to-path')[3]!.end.ok);
+    const items = () => shownRoot().findAllByType(Button).flatMap((node) => (typeof node.props.label === 'string' ? [node.props.label as string] : []));
+    expect(items()).toEqual(['Copy Path', 'New Session here', 'Copy Path']);
+
+    const copies = shownRoot().findAllByType(Button).filter((node) => node.props.label === 'Copy Path');
+    await act(async () => { copies[1]!.props.onPress(); });
+    expect(mockCopied).toEqual(['/home/me/code/muxify']);
+    expect(noticeTexts(renderer)).toContain('Path copied');
+  });
+
+  it('offers no Copy Path on the rows of a Host that sends no folder', async () => {
+    await ranked();
+    expect(shownRoot().findAllByType(Button).some((node) => node.props.label === 'Copy Path')).toBe(false);
   });
 
   it('opens the Session Path at its directory with the launch name the Host sent', async () => {
