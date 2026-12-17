@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -101,6 +101,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
 . "$HERE/lib/open-settled.sh"
+. "$HERE/lib/host-cli-answer.sh"
 . "$HERE/wait.sh"
 
 APP=dev.muxify.app
@@ -248,17 +249,6 @@ fling_up_to() {
     wait_until 10 "the screen to stop moving after the flicks" settled
   done
   shows "$1"
-}
-# Whether one Host Server of the sandbox runs, and it started after the app installed the Host CLI in the sandbox's
-# ~/.local/bin. The app starts it again through the sandbox's stub, so its path does not say which one it is.
-restarted_server() {
-  local pids installed started
-  pids=$(sandbox_server) || return 1
-  set -- $pids
-  [ $# = 1 ] || return 1
-  installed=$(stat -f %m "$MUXIFY_E2E_ROOT/home/.local/bin/muxify") || return 1
-  started=$(LC_ALL=C date -j -f "%a %b %d %T %Y" "$(LC_ALL=C ps -o lstart= -p "$1" | sed 's/ *$//')" +%s 2>/dev/null) || return 1
-  [ "$started" -ge "$installed" ]
 }
 # The pids of the Host Server that the sandbox's sshd started (the stub and the CLI): each `muxify server`
 # whose environment has the sandbox's TMUX_TMPDIR. Never a process of the Muxify the user works in.
@@ -499,13 +489,8 @@ long_steps() {
   open_ship Long
   agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Long has no Chat View"
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
-  # The app installs the published Host CLI in the sandbox's ~/.local/bin once it connects, and then starts its Host
-  # Server again. The step stops the server by its PID, so it waits for the new one first.
-  if until_true '[ -x "$MUXIFY_E2E_ROOT/home/.local/bin/muxify" ]' 60; then
-    until_true restarted_server 15 || fail "no Host Server started after the Host CLI install"
-  else
-    echo "note: no Host CLI install seen in 60 s"
-  fi
+  # The step stops the Host Server by its PID, so it waits until an install of the Host CLI cannot start a new one.
+  host_cli_settled
   # Entry 800 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
   # "Bash echo LONG-800, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
   # page before it is on its way, with its progress line, when the suite looks.
