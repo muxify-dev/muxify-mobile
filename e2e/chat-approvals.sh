@@ -369,7 +369,13 @@ press approval-text-send
 hook_ends plan 5 || fail "the hook did not end after Send"
 decided plan '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"add tests"}}}' \
   || fail "the hook printed '$(hook_out plan)'"
-python3 -c 'print("# A long plan\n\n" + "".join("- Step %04d: change the parser and test it.\n" % n for n in range(1, 2000)))' >"$MUXIFY_E2E_ROOT/long-plan.md"
+# The plan is longer than LONG_PLAN in src/components/approval-card.tsx (4096), so the card cuts it into pieces and
+# mounts the pieces in sight: 399 steps are 5 pieces, and 2 or 3 flings reach the last. A trace measures the
+# mount of a much longer plan.
+last_step=399
+[ -z "${MUXIFY_E2E_TRACE:-}" ] || last_step=1999
+python3 -c 'import sys; print("# A long plan\n\n" + "".join("- Step %04d: change the parser and test it.\n" % n for n in range(1, int(sys.argv[1]) + 1)))' "$last_step" >"$MUXIFY_E2E_ROOT/long-plan.md"
+[ "$(wc -c <"$MUXIFY_E2E_ROOT/long-plan.md")" -gt $(( 4096 * 4 )) ] || fail "the long plan is not longer than four pieces"
 trace_start plan-long 8
 hook long "$(payload plan "$MUXIFY_E2E_ROOT/long-plan.md")"
 poll 'has approval-plan-box' 5 >/dev/null || fail "the long plan did not show as a card"
@@ -382,7 +388,7 @@ shot approval-plan-long
 read -r bx by bw bh <<<"$(rect_of approval-plan-box)"
 title_y=$(rect_of approval-title | cut -d' ' -f2)
 flings=0
-until shows_inside 'Step 1999:' approval-plan-box; do
+until shows_inside "Step $(printf %04d "$last_step"):" approval-plan-box; do
   [ "$flings" -lt 40 ] || fail "40 flings in the plan box did not show its last step"
   # Two flings for each snapshot: a snapshot costs about as much as a fling. A pan of 40 ms is fast enough to leave
   # momentum: about 190 steps a fling.
