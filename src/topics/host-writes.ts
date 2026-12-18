@@ -17,6 +17,7 @@ import { parseMoved, type MoveDestination, type Moved } from './move-to-topic';
 import { parseNewTopic, type NewTopicRead } from './new-topic';
 import { parseNewWindow, type NewWindowRead } from './new-window';
 import type { RequestId } from './request';
+import type { SortKey } from './sort-key';
 import { isReadable, READ_SCOPES, type CardAction, type TopicAction } from './topic-action';
 import { parseTopicDetail, TOPIC_GONE, type TopicDetail } from './topic-detail';
 import type { Drop } from './topic-drop';
@@ -107,6 +108,14 @@ export async function closingCommand(
 /** `move_card` next to a card. */
 export function dropCommand(drop: Drop): EnvironmentCommand {
   return { move_card: { move: { [drop.side]: { card: cardRef(drop.anchor) } } } };
+}
+
+/**
+ * `put_card` at a sort key: the Host puts the card where the key falls among
+ * its cards, above its Bench line or past it (ADR 0082). The target is the card.
+ */
+export function putCommand(key: SortKey): EnvironmentCommand {
+  return { put_card: { key } };
 }
 
 export function wakeCommand(wake: Wake): EnvironmentCommand {

@@ -84,7 +84,7 @@ describe('a write from a card', () => {
     const send = host({ kind: 'changed' });
     await mount({ order: send });
     await act(async () => { await card.order(TOPIC_CARD, PIN); });
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function), false);
     expect(order).toEqual(['write']);
     expect(noticeTexts(renderer)).toEqual([]);
   });
@@ -102,7 +102,7 @@ describe('a write from a card', () => {
     await act(async () => { await card.order(TOPIC_CARD, PIN); });
     await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, PIN, expect.any(Function), true);
   });
 
   it('says why a Try again cannot go while another write of the card runs', async () => {
@@ -143,7 +143,7 @@ describe('a write from a card', () => {
     await mount({ order: send });
     let running!: Promise<void>;
     await act(async () => { running = card.order(boardSession, { kind: 'action', action: 'bench' }); });
-    expect(send).toHaveBeenCalledWith(expect.anything(), boardSession, { kind: 'action', action: 'bench' }, expect.any(Function));
+    expect(send).toHaveBeenCalledWith(expect.anything(), boardSession, { kind: 'action', action: 'bench' }, expect.any(Function), false);
     expect(card.writing(key)).toBe(true);
     expect(card.writing(TOPIC)).toBe(false);
     await act(async () => { finish({ kind: 'failed', error: 'The Board Session ended.' }); await running; });
@@ -184,7 +184,7 @@ describe('a write from a card', () => {
     await mount({ order: send });
     let running!: Promise<void>;
     await act(async () => { running = card.order(TOPIC_CARD, pick); });
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, pick, expect.any(Function));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), TOPIC_CARD, pick, expect.any(Function), false);
     expect(card.writing(TOPIC)).toBe(true);
     await act(async () => { finish({ kind: 'failed', error: 'The Topic is gone.' }); await running; });
     expect(card.writing(TOPIC)).toBe(false);

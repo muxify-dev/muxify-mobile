@@ -102,7 +102,7 @@ describe('a Host Write on the Host Server', () => {
 
     const answer = await sendEnvironment(HOST, WRITE, () => {}, connections(server));
 
-    expect(answer).toEqual({ kind: 'failed', error: 'The Host refused the title.' });
+    expect(answer).toEqual({ kind: 'failed', error: 'The Host refused the title.', failureKind: 'tag_undefined' });
     expect(server.requests).toHaveLength(1);
   });
 

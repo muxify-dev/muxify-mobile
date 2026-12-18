@@ -54,7 +54,7 @@ describe('the Session and Window Actions', () => {
   it("ends failed with the Host's refusal, and unknown for a Request in doubt", async () => {
     mockServer.answer = () => { throw refused('No Session $3.', 'session_unavailable'); };
     await expect(sendTmuxOrder(HOST, { kind: 'kill-session', session: SESSION }, () => {}))
-      .resolves.toEqual({ kind: 'failed', error: 'No Session $3.' });
+      .resolves.toEqual({ kind: 'failed', error: 'No Session $3.', failureKind: 'session_unavailable' });
     mockServer.answer = () => { throw inDoubt('The Host may have it.'); };
     await expect(sendTmuxOrder(HOST, { kind: 'mark-all-read' }, () => {}))
       .resolves.toEqual({ kind: 'unknown', message: 'The Host may have it.' });
