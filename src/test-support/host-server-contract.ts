@@ -265,16 +265,19 @@ const window = {
 };
 /** The Host still sends each Topic's `tags` and the Config's `tags`; the phone ignores them, so they are listed and not checked. */
 const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: unchecked };
+/** A Host that declared `sort-keys` sends the place of a card, and of the Bench line, on the scale all Hosts share (ADR 0082). */
+const sortKey = optional(text);
 const topicCard = record({
   kind: exactly('topic'),
   mark: nullable(unchecked),
   sessions: listOf(text),
+  sort_key: sortKey,
   topic: record(topicFields),
 });
 
 /** A live Board Session's card, and a Dormant one's, which a tmux restart leaves. */
-const sessionCard = record({ kind: exactly('session'), mark: nullable(unchecked), sessions: listOf(text) });
-const dormantSessionCard = record({ kind: exactly('dormant_session'), id: text, name: text, sessions: listOf(text) });
+const sessionCard = record({ kind: exactly('session'), mark: nullable(unchecked), sessions: listOf(text), sort_key: sortKey });
+const dormantSessionCard = record({ kind: exactly('dormant_session'), id: text, name: text, sessions: listOf(text), sort_key: sortKey });
 const boardCard = anyOf(topicCard, sessionCard, dormantSessionCard);
 
 const snapshot = record({
@@ -283,7 +286,7 @@ const snapshot = record({
   sessions: listOf(record({ activity: count, id: text, mark: nullable(unchecked), name: text, topic: nullable(text), windows: listOf(record(window)) })),
   sidebar: record({ sessions: flag, topics: flag }),
   tags: unchecked,
-  unpinned: record({ kind: exactly('bench_line'), above: listOf(boardCard), below: listOf(boardCard) }),
+  unpinned: record({ kind: exactly('bench_line'), above: listOf(boardCard), below: listOf(boardCard), sort_key: sortKey }),
 });
 
 /** `hello`, `ping`, the first `snapshot`, and what the server does with a message it does not know. */
