@@ -20,6 +20,11 @@ describe('nextRefresh', () => {
     expect(run({ lineShown: true }, { listed: true }).count).toBe(0);
   });
 
+  it('settles when the line shows over a Listing that is current: no state change follows its own count', () => {
+    const state = run({ listed: true }, { listed: true, lineShown: true });
+    expect(nextRefresh(state, { cached: false, listed: true, lineShown: true })).toBe(state);
+  });
+
   it('counts each return once', () => {
     expect(run({ listed: true }, { lineShown: true }, { listed: true }, { lineShown: true }, { listed: true }).count).toBe(2);
   });

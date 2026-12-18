@@ -441,6 +441,8 @@ describe('a live Host on Home', () => {
     };
 
     describe('the order wait (ADR 0083)', () => {
+      /** The pill over the list: it is no row, and Show applies what waits. */
+      const SHOW_ONE = 'Show 1 change from Dev Host';
       it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
         const server = await started(ship, docs);
         await listAppears();
@@ -448,13 +450,13 @@ describe('a live Host on Home', () => {
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(texts()).toContain('Dev Host · 1 change');
+        expect(labels()).toContain(SHOW_ONE);
         await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
         expect(marks()).toEqual(['unread']);
 
-        await act(async () => { button('Show changes').props.onPress(); });
+        await act(async () => { button(SHOW_ONE).props.onPress(); });
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
-        expect(texts()).not.toContain('Dev Host · 1 change');
+        expect(labels()).not.toContain(SHOW_ONE);
       });
 
       it('keeps a reorder behind Show after a new subscription that no line on the strip showed', async () => {
@@ -468,7 +470,7 @@ describe('a live Host on Home', () => {
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(texts()).toContain('Dev Host · 1 change');
+        expect(labels()).toContain(SHOW_ONE);
       });
 
       it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
