@@ -1,5 +1,8 @@
+import { Section } from '@expo/ui/swift-ui';
+
 import type { Appearance } from '@/constants/app-theme';
-import { GoToList } from '@/components/go-to-list';
+import { GoToList, goToListDraws, type GoToGroup } from '@/components/go-to-list';
+import { SectionHeader } from '@/components/section-header';
 import { HostGoToList } from '@/components/host-go-to-list';
 import { MoreRows } from '@/components/more-rows';
 import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
@@ -39,14 +42,27 @@ export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShow
  * The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`.
  * With `highlightShown` false no row is highlighted: on Home, only the group that has the List Keys shows one.
  */
-export function GoToRows({ go, palette, highlightShown = true }: {
+export function GoToRows({ go, palette, highlightShown = true, group }: {
   go: GoTo; palette: Appearance; highlightShown?: boolean;
+  /** On Home, the Host's header. It goes on the first Section the rows draw, so no Section stands empty under it. */
+  group?: GoToGroup;
 }) {
   const { read, hostEntry, budget } = go;
   const rows = highlightShown ? go.rows : { ...go.rows, onShow: -1 };
+  const ranked = limitRows(rows.ranked, budget.budget);
+  const local = rows.local.slice(0, Math.max(budget.budget - rows.rankedCount, 0));
+  const reading = { isPending: read.isPending, failed: read.error !== null };
+  const localDraws = goToListDraws(local.length, rows.total, reading);
+  // Before any row comes, the header stands alone in a Section of its own.
+  const headerOnly = group && ranked.length === 0 && !localDraws;
   return (
     <>
-      <HostGoToList sections={limitRows(rows.ranked, budget.budget)} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} highlighted={rows.onShow}
+      {headerOnly ? (
+        <Section header={<SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader>}>
+          {null}
+        </Section>
+      ) : null}
+      <HostGoToList sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;
@@ -57,9 +73,10 @@ export function GoToRows({ go, palette, highlightShown = true }: {
         }} />
       <GoToList
         listed={rows.total}
-        rows={rows.local.slice(0, Math.max(budget.budget - rows.rankedCount, 0))}
+        rows={local}
+        group={ranked.length === 0 ? group : undefined}
         highlighted={rows.onShow - rows.rankedCount}
-        reading={{ isPending: read.isPending, failed: read.error !== null }}
+        reading={reading}
         opening={(row) => row.kind === 'session' && hostEntry.busySession === row.name}
         palette={palette}
         now={go.listedAt}

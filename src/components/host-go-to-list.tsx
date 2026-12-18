@@ -3,6 +3,7 @@ import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor,
 
 import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
+import type { GoToGroup } from '@/components/go-to-list';
 import { SectionHeader } from '@/components/section-header';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
@@ -35,8 +36,10 @@ function rowLabel({ target, title }: HostGoToRow): string {
   return `Reopen ${title.text}`;
 }
 
-export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, opening }: {
+export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, opening, group }: {
   sections: GoToSection[]; highlighted: number; palette: Appearance;
+  /** The header of the group that these rows start, on the first Section. */
+  group?: GoToGroup;
   locked: boolean; onPick: (row: HostGoToRow, another?: boolean) => void;
   /** Wakes the Dormant Board Session of a row, from its long-press menu. A tap on the row Reopens it. */
   onWake: (row: HostGoToRow, wake: Wake) => void;
@@ -44,8 +47,11 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
   opening?: (row: HostGoToRow) => boolean;
 }) {
   let index = 0;
-  return sections.map((section) => (
-    <Section key={section.id} header={section.title === null ? undefined : <SectionHeader palette={palette}>{section.title}</SectionHeader>}
+  return sections.map((section, at) => {
+    const title = at === 0 && group ? [group.title, section.title].filter((part) => part !== null).join(' · ') : section.title;
+    return (
+    <Section key={section.id}
+      header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
       modifiers={[listRowBackground(palette.rowSurface)]}>
       {section.rows.map((row) => {
         const line = (
@@ -77,5 +83,6 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
         </ContextMenu>;
       })}
     </Section>
-  ));
+    );
+  });
 }

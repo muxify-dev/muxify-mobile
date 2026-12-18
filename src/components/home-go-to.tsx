@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { Section } from '@expo/ui/swift-ui';
-import { accessibilityLabel } from '@expo/ui/swift-ui/modifiers';
-
 import { GoToRows, useGoToNotices } from '@/components/go-to-rows';
-import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToMode } from '@/domain/go-to';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
@@ -87,14 +83,6 @@ export function HomeGoToGroup({ host, field, endField, active, palette, onGoTo, 
 
   // A Host with no Host Server has no Go to.
   if (go.sessionsOnly) return null;
-  return (
-    <>
-      <Section
-        header={<SectionHeader palette={palette}>{host.displayName}</SectionHeader>}
-        modifiers={[accessibilityLabel(`Go to on ${host.displayName}`)]}>
-        {null}
-      </Section>
-      <GoToRows go={go} palette={palette} highlightShown={active} />
-    </>
-  );
+  return <GoToRows go={go} palette={palette} highlightShown={active}
+    group={{ title: host.displayName, label: `Go to on ${host.displayName}` }} />;
 }
