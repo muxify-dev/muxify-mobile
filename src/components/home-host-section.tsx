@@ -5,11 +5,11 @@ import { Button, Spacer, Text } from '@expo/ui/swift-ui';
 import { accessibilityLabel, buttonStyle, font, foregroundColor } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP, HostHeader, type GroupPlace } from '@/components/home-list-parts';
+import { GroupedRow, GroupTitle, HostHeader } from '@/components/home-list-parts';
+import { headerId, useSectionRows, type SectionRow } from '@/components/home-section-rows';
 import {
   HostScreenRowView,
   MenuButton,
-  rowKey,
   type MoveRole,
   type RowActions,
   type TopicRow,
@@ -20,23 +20,19 @@ import { hostHeaderState } from '@/domain/host-header';
 import {
   cardOf,
   cardTitle,
-  firstReadAnswered,
-  hostScreen,
-  hostScreenTabs,
   isAttachedRow,
-  tabOnShow,
   type CardRow,
-  type HostScreenInput,
   type HostScreenRow,
   type HostScreenTab,
   type OpenableRow,
 } from '@/domain/host-screen';
-import { findCardRow, moveTargetLabel, moveTargets, type MoveTarget } from '@/domain/host-screen-move';
+import { moveTargetLabel, type MoveTarget } from '@/domain/host-screen-move';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
+import { useHeldRows } from '@/hooks/use-touch-hold';
 import { systemClock } from '@/lib/clock';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
@@ -54,6 +50,11 @@ export interface HomeHostSectionProps {
   /** The view of the whole of Home. A Host with no Topics shows its Sessions in either. */
   view: HostScreenTab;
   collapsed: boolean;
+  /**
+   * Whether this section's rows go through Home's Touch hold: true for the view
+   * on show, false for the one on its way in, whose rows are drawn as they come.
+   */
+  holding: boolean;
   onToggleCollapsed: () => void;
   palette: Appearance;
   /**
@@ -62,45 +63,6 @@ export interface HomeHostSectionProps {
    * render, with notices that keep their identity while nothing changes.
    */
   onNotices: (hostId: string, notices: readonly ScreenNotice[]) => void;
-}
-
-/** The id of a Host's header among Home's scroll targets. */
-export const headerId = (hostId: string) => `${hostId}:header`;
-
-/**
- * One direct child of Home's list: a group's title above its card, or one row
- * of a card, with the place it has in the card and the space under the card.
- */
-type GroupItem =
-  | { kind: 'title'; id: string; text: string }
-  | { kind: 'row'; id: string; row: HostScreenRow; place: GroupPlace; gapBelow: number };
-
-/**
- * The Board's groups as cards: one for each section, except that the No Topic
- * row joins the Bench row's card, which is then the last. A group's title goes
- * above its card, not in it.
- */
-function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): GroupItem[] {
-  const cards: (typeof sections)[] = [];
-  sections.forEach((section, at) => {
-    if (section.id === 'no-topic' && sections[at - 1]?.id === 'bench') cards[cards.length - 1]!.push(section);
-    else cards.push([section]);
-  });
-  return cards.flatMap((card, cardAt) => {
-    const title = card[0]!.title;
-    const rows = card.flatMap((section) => section.rows.map((row, index) => ({ section, row, index })));
-    const gapBelow = cardAt === cards.length - 1 ? HOST_GAP : CARD_GAP;
-    return [
-      ...(title === null ? [] : [{ kind: 'title', id: `${hostId}:title:${card[0]!.id}`, text: title } as const]),
-      ...rows.map(({ row, index }, at) => ({
-        kind: 'row',
-        id: `${hostId}:${rowKey(row, index)}`,
-        row,
-        place: groupPlace(at, rows.length),
-        gapBelow,
-      }) as const),
-    ];
-  });
 }
 
 /**
@@ -113,11 +75,11 @@ function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): Gr
  * A Host Problem keeps the last rows, dimmed, and a tap on one tries the Host
  * again and then opens the row when the Host answers.
  */
-export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
+export function HomeHostSection({ host, view, collapsed, holding, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, !collapsed);
-  const { listing, topics, freshness, sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry } = hostListing;
+  const { sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry } = hostListing;
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -128,22 +90,15 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
 
-  const tab = tabOnShow(view, hostScreenTabs(topics));
+  const { listing, topics, freshness } = hostListing;
   const words = problem === null ? null : hostProblemWords(problem, host.displayName);
-  const input: Omit<HostScreenInput, 'opened'> = { tab, listing, topics, problem: words, freshness };
-  // A move opens the Bench: a card cannot go where the list hides it.
-  const movingSections = moving === null ? [] : hostScreen({ ...input, opened: new Set([...opened, 'bench']) });
-  // A Listing pushed during the move can drop the picked card, and the move ends with it.
-  const picked = moving === null ? undefined : findCardRow(movingSections, moving);
-  const targets = picked === undefined ? null : moveTargets(movingSections, cardOf(picked));
-  const sections = targets === null ? hostScreen({ ...input, opened }) : movingSections;
-  const answered = firstReadAnswered(input);
-
+  const { newest, picked, targets } = useSectionRows({ hostId, view, collapsed, listing, topics, problem: words, freshness, opened, moving });
   const entered = useCallback((placeTab: PlaceTab | null) => {
     router.push(placeTab ? placeTabRoute(placeTab) : '/terminal');
   }, [router]);
   const hostEntry = useHostEntry(hostId, entered);
-  const cardWrites = useCardWrites(hostId);
+  const [answeredWrites, setAnsweredWrites] = useState(0);
+  const cardWrites = useCardWrites(hostId, undefined, useCallback(() => setAnsweredWrites((count) => count + 1), []));
   const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]));
   const disconnect = useCallback(() => void holder.disconnect(), [holder]);
 
@@ -215,8 +170,9 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
     return <HostScreenRowView row={row} palette={palette} attached={attached} actions={actions} />;
   };
 
-  const items = collapsed || !answered ? [] : groupItems(hostId, sections);
-  const state = hostHeaderState({ listing, topics, freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
+  const items = useHeldRows(hostId, newest, { holding, scope: view, inputs: [collapsed, opened, moving], answeredWrites })
+    .filter((row): row is Extract<SectionRow, { kind: 'title' | 'row' }> => row.kind !== 'header');
+  const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 
   return (

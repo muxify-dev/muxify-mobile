@@ -36,7 +36,8 @@ import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HeaderBand } from '@/components/header-band';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
-import { headerId, HomeHostSection } from '@/components/home-host-section';
+import { HomeHostSection } from '@/components/home-host-section';
+import { headerId, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
 import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -47,6 +48,7 @@ import { placeOfLastPlace, placeToReconnect } from '@/domain/reconnect';
 import type { GoToMode } from '@/domain/go-to';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
+import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hold';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
@@ -150,6 +152,8 @@ export default function HomeScreen() {
    */
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
+  const listTouch = useListTouch();
+  const rowHold = useRowHold(refreshSectionRow, (hosts ?? []).map((host) => host.id), listTouch.touching);
   useEffect(() => {
     if (!toHost) return;
     scrolledTo.set(headerId(toHost));
@@ -269,47 +273,50 @@ export default function HomeScreen() {
         <HeaderBand>
           <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
-            <View style={styles.fill} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
-              {/* A sideways drag on the control or the bar at the bottom changes the view. The other view is drawn only while one is on its way in. */}
-              <TabSwipe
-                tabs={HOME_VIEWS}
-                tab={view}
-                enabled={goTo.mode === null}
-                onSwitch={(next) => update({ homeTab: next })}
-                header={(shown) => (
-                  <TabPicker
-                    label="Home view"
-                    tabs={HOME_VIEWS}
-                    shown={shown}
-                    onSelect={(next) => update({ homeTab: next })}
-                    modifiers={[...swiftUIColors, noTopInset]}
-                  />
-                )}
-                renderTab={(each) => (
-                  <Host style={styles.fill} matchContents={false}>
-                    <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                      <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' })] : undefined}>
-                        {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
-                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
-                          {hosts.map((host) => (
-                            <HomeHostSection
-                              key={host.id}
-                              host={host}
-                              view={each}
-                              collapsed={collapsedHosts.includes(host.id)}
-                              onToggleCollapsed={() => toggleCollapsed(host.id)}
-                              palette={palette}
-                              // The view on its way in says nothing of its own: the one on show says it.
-                              onNotices={each === view ? setNotices : ignoreNotices}
-                            />
-                          ))}
-                        </LazyVStack>
-                      </ScrollView>
-                    </VStack>
-                  </Host>
-                )}
-              />
-            </View>
+            <RowHoldProvider value={rowHold}>
+              <View style={styles.fill} {...listTouch.handlers} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
+                {/* A sideways drag on the control or the bar at the bottom changes the view. The other view is drawn only while one is on its way in. */}
+                <TabSwipe
+                  tabs={HOME_VIEWS}
+                  tab={view}
+                  enabled={goTo.mode === null}
+                  onSwitch={(next) => update({ homeTab: next })}
+                  header={(shown) => (
+                    <TabPicker
+                      label="Home view"
+                      tabs={HOME_VIEWS}
+                      shown={shown}
+                      onSelect={(next) => update({ homeTab: next })}
+                      modifiers={[...swiftUIColors, noTopInset]}
+                    />
+                  )}
+                  renderTab={(each) => (
+                    <Host style={styles.fill} matchContents={false}>
+                      <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                        <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase] : undefined}>
+                          {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
+                          <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                            {hosts.map((host) => (
+                              <HomeHostSection
+                                key={host.id}
+                                host={host}
+                                view={each}
+                                collapsed={collapsedHosts.includes(host.id)}
+                                holding={each === view}
+                                onToggleCollapsed={() => toggleCollapsed(host.id)}
+                                palette={palette}
+                                // The view on its way in says nothing of its own: the one on show says it.
+                                onNotices={each === view ? setNotices : ignoreNotices}
+                              />
+                            ))}
+                          </LazyVStack>
+                        </ScrollView>
+                      </VStack>
+                    </Host>
+                  )}
+                />
+              </View>
+            </RowHoldProvider>
             {goTo.mode === null ? null : (
               // A new List at each open, so Go to starts at the top.
               <View style={StyleSheet.absoluteFill} testID="go-to-list">

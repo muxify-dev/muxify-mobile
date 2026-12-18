@@ -26,10 +26,11 @@ const HOST_SENDS: CardSends = { order: sendCardOrder, close: closeTopic };
  * runs, and a second order for it is ignored. The menu has closed by then, so
  * the end comes as an Event on the screen: `notices`. Nothing is read after
  * the write: the Host Server pushes the Listing that shows where the Mac put
- * the card, which is also the check of an unsure write.
+ * the card, which is also the check of an unsure write. `onDone` runs when a
+ * write ended done.
  */
-export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS) {
-  const writes = useHostWrites(hostId);
+export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onDone?: () => void) {
+  const writes = useHostWrites(hostId, undefined, onDone);
   const { raise, notices } = useRaisedNotices('card-write');
   return useMemo(() => {
     const report = (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>, done?: () => void) =>
