@@ -69,10 +69,10 @@ export interface RowHold<T extends HeldRow> {
   adopt(hostId: string): void;
   /** A finger is on the list, or a scroll that it started still runs. */
   touching(down: boolean): void;
-  /** What the scope's rows draw: the newest rows in the order that is on screen. It is `newest` before the first report of the scope. */
+  /** The list was scrolled by the app (Go Home, Go to): the rows on screen are asked again, as after a touch. */
+  scrolled(): void;
+  /** What the scope's rows draw: the newest rows in the order that is on screen. It is `newest` before the first report of the scope. It keeps its identity until what is drawn changes, so it is a store snapshot. */
   view(hostId: string, scope: string, newest: readonly T[]): readonly T[];
-  /** Changes whenever what a section draws changes. */
-  version(): number;
   subscribe(listener: () => void): () => void;
   /** Drops the timer, for a screen that goes away. */
   stop(): void;
@@ -144,7 +144,6 @@ export function rowHold<T extends HeldRow>(
   let moveAt = Number.NEGATIVE_INFINITY;
   let pendingSince: number | null = null;
   let timer: Timer | null = null;
-  let counter = 0;
   let waiting: Waiting | null = null;
   let away = false;
   /** The rows on screen that the last probe found, the change it was made for, and whether one runs. */
@@ -157,7 +156,6 @@ export function rowHold<T extends HeldRow>(
   const listeners = new Set<() => void>();
 
   const changed = () => {
-    counter += 1;
     for (const listener of [...listeners]) listener();
   };
   const sequence = (pick: (entry: Entry<T>) => readonly T[]) =>
@@ -320,11 +318,14 @@ export function rowHold<T extends HeldRow>(
       if (!now) epoch += 1;
       settle();
     },
+    scrolled() {
+      epoch += 1;
+      settle();
+    },
     view(hostId, scope, newest) {
       const entry = entries.get(hostId);
       return entry?.scope === scope ? entry.drawn : newest;
     },
-    version: () => counter,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

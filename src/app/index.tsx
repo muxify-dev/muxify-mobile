@@ -170,12 +170,16 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!toHost || view !== 'sessions') return;
     scrolledTo.set(headerId(toHost));
+    rowHold.scrolled();
     router.setParams({ toHost: undefined });
-  }, [toHost, view, router, scrolledTo]);
+  }, [toHost, view, router, scrolledTo, rowHold]);
   const scrolledToCard = useCallback((rowId: string | null) => {
-    if (rowId !== null) scrolledTo.set(rowId);
+    if (rowId !== null) {
+      scrolledTo.set(rowId);
+      rowHold.scrolled();
+    }
     router.setParams({ toHost: undefined });
-  }, [router, scrolledTo]);
+  }, [router, scrolledTo, rowHold]);
   const hide = useCallback((hostId: string, hidden: boolean) => {
     void deviceHostStore().setHostHidden(hostId, hidden).then(reload);
   }, [reload]);

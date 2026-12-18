@@ -137,7 +137,8 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
   const hold = useContext(RowHoldContext) as RowHold<T> | null;
   if (hold === null) throw new Error('useHeldRows needs a RowHoldProvider above it');
   const last = useRef<Seen | null>(null);
-  useSyncExternalStore(hold.subscribe, hold.version);
+  // The snapshot is the rows themselves, so a render never draws rows that the hold has since changed.
+  const drawn = useSyncExternalStore(hold.subscribe, () => hold.view(hostId, scope, rows));
 
   useLayoutEffect(() => {
     if (!holding) {
@@ -153,7 +154,7 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
     if (answeredWrites > 0) hold.adopt(hostId);
   }, [hold, hostId, answeredWrites]);
 
-  return holding ? hold.view(hostId, scope, rows) : rows;
+  return holding ? drawn : rows;
 }
 
 /** Whether the user's own choices differ from the ones of the last report. A section with no last report has made no choice: the hold knows a new view by its scope. */

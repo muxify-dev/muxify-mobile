@@ -446,6 +446,20 @@ describe('rowHold order wait', () => {
     expect(lines).toContain('Touch hold: the view was left, the waiting changes are gone');
   });
 
+  it('asks the rows on screen again after a scroll that the app made, and shows what is then off screen', () => {
+    const { send, drawn, hold, clock, viewport } = setup(['a:1', 'b:1', 'c:1'], ['b', 'c']);
+    send(['a:1', 'c:1', 'b:1']);
+    clock.advance(SETTLE_MS);
+    expect(viewport.asked).toBe(1);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    viewport.onScreen = new Set(['a']);
+    hold.scrolled();
+    expect(viewport.asked).toBe(2);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('a:1', 'c:1', 'b:1')).toBe('a1 c1 b1');
+  });
+
   it('shows a line that comes while changes wait, and keeps the changes waiting', () => {
     const { send, drawn, hold, clock } = setup(['a:1', 'b:1'], ['a', 'b']);
     send(['b:1', 'a:1']);
