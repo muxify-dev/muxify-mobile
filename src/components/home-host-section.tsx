@@ -5,6 +5,7 @@ import { Button, Spacer, Text } from '@expo/ui/swift-ui';
 import { accessibilityLabel, buttonStyle, font, foregroundColor } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
+import { rowHeight } from '@/components/host-screen-row-height';
 import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP, HostHeader, type GroupPlace } from '@/components/home-list-parts';
 import {
   HostScreenRowView,
@@ -17,7 +18,7 @@ import {
 import type { Appearance } from '@/constants/app-theme';
 import { hostProblemWords } from '@/domain/cover';
 import { hostHeaderState } from '@/domain/host-header';
-import { movesRows } from '@/domain/touch-hold';
+import type { HeldRow } from '@/domain/touch-hold';
 import {
   cardOf,
   cardTitle,
@@ -38,15 +39,14 @@ import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
-import { useTouchHold } from '@/hooks/use-touch-hold';
+import { useHeldRows } from '@/hooks/use-touch-hold';
 import { systemClock } from '@/lib/clock';
-import { sameValue } from '@/lib/same-value';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import { movesBenchLine } from '@/topics/bench-line';
 import type { BoardCard } from '@/topics/board-card';
-import { lastSnapshot } from '@/topics/host-topics';
+import { lastReceived, lastSnapshot } from '@/topics/host-topics';
 import type { CardAction } from '@/topics/topic-action';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { fieldsParam } from '@/topics/topic-edit';
@@ -57,6 +57,11 @@ export interface HomeHostSectionProps {
   /** The view of the whole of Home. A Host with no Topics shows its Sessions in either. */
   view: HostScreenTab;
   collapsed: boolean;
+  /**
+   * Whether this section's rows go through Home's Touch hold: true for the view
+   * on show, false for the one on its way in, whose rows are drawn as they come.
+   */
+  holding: boolean;
   onToggleCollapsed: () => void;
   palette: Appearance;
   /**
@@ -67,9 +72,6 @@ export interface HomeHostSectionProps {
   onNotices: (hostId: string, notices: readonly ScreenNotice[]) => void;
 }
 
-/** What of a Host's reading draws its rows, and what the touch hold keeps still. */
-type Reading = Pick<HostScreenInput, 'listing' | 'topics' | 'freshness'>;
-
 /** The id of a Host's header among Home's scroll targets. */
 export const headerId = (hostId: string) => `${hostId}:header`;
 
@@ -78,8 +80,25 @@ export const headerId = (hostId: string) => `${hostId}:header`;
  * of a card, with the place it has in the card and the space under the card.
  */
 type GroupItem =
-  | { kind: 'title'; id: string; text: string }
-  | { kind: 'row'; id: string; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+  | { kind: 'title'; id: string; height: string; text: string }
+  | { kind: 'row'; id: string; height: string; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+
+/**
+ * What a section tells the Touch hold, in display order: its header, then each
+ * title and row. The hold keeps their order, and `height` says when one grows.
+ */
+export type SectionRow = HeldRow & ({ kind: 'header' } | GroupItem);
+
+/**
+ * A row of the order that the hold keeps, with the content of the newest one:
+ * the place and the space under a card are of the order, the row and the text
+ * of the content.
+ */
+export function refreshSectionRow(shown: SectionRow, newest: SectionRow): SectionRow {
+  if (shown.kind === 'row' && newest.kind === 'row') return { ...shown, row: newest.row };
+  if (shown.kind === 'title' && newest.kind === 'title') return { ...shown, text: newest.text };
+  return shown;
+}
 
 /**
  * The Board's groups as cards: one for each section, except that the No Topic
@@ -97,10 +116,11 @@ function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): Gr
     const rows = card.flatMap((section) => section.rows.map((row, index) => ({ section, row, index })));
     const gapBelow = cardAt === cards.length - 1 ? HOST_GAP : CARD_GAP;
     return [
-      ...(title === null ? [] : [{ kind: 'title', id: `${hostId}:title:${card[0]!.id}`, text: title } as const]),
+      ...(title === null ? [] : [{ kind: 'title', id: `${hostId}:title:${card[0]!.id}`, height: 'title', text: title } as const]),
       ...rows.map(({ row, index }, at) => ({
         kind: 'row',
         id: `${hostId}:${rowKey(row, index)}`,
+        height: rowHeight(row),
         row,
         place: groupPlace(at, rows.length),
         gapBelow,
@@ -119,7 +139,7 @@ function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): Gr
  * A Host Problem keeps the last rows, dimmed, and a tap on one tries the Host
  * again and then opens the row when the Host answers.
  */
-export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
+export function HomeHostSection({ host, view, collapsed, holding, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, !collapsed);
@@ -134,27 +154,11 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
 
-  // What the rows draw comes through the touch hold: no row moves under a finger. The header keeps the live state.
-  const live: Reading = { listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness };
-  const { listing, topics, freshness } = useTouchHold<Reading>(hostId, live, {
-    same: sameValue,
-    moves: (shown, latest) => movesRows(rowIds(shown), rowIds(latest)),
-  });
-  const rowInput = (reading: Reading): Omit<HostScreenInput, 'opened'> => ({
-    tab: tabOnShow(view, hostScreenTabs(reading.topics)),
-    problem: null,
-    ...reading,
-  });
+  const { listing, topics, freshness } = hostListing;
+  const words = problem === null ? null : hostProblemWords(problem, host.displayName);
+  const input: Omit<HostScreenInput, 'opened'> = { tab: tabOnShow(view, hostScreenTabs(topics)), listing, topics, problem: words, freshness };
   // A move opens the Bench: a card cannot go where the list hides it.
   const benchOpened = new Set([...opened, 'bench' as const]);
-  /** The ids of the rows that a reading draws, in order: what the hold compares to see a row move. */
-  const rowIds = (reading: Reading): string[] =>
-    collapsed || !firstReadAnswered(reading)
-      ? []
-      : groupItems(hostId, hostScreen({ ...rowInput(reading), opened: moving === null ? opened : benchOpened })).map((item) => item.id);
-
-  const words = problem === null ? null : hostProblemWords(problem, host.displayName);
-  const input: Omit<HostScreenInput, 'opened'> = { ...rowInput({ listing, topics, freshness }), problem: words };
   const movingSections = moving === null ? [] : hostScreen({ ...input, opened: benchOpened });
   // A Listing pushed during the move can drop the picked card, and the move ends with it.
   const picked = moving === null ? undefined : findCardRow(movingSections, moving);
@@ -238,7 +242,13 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
     return <HostScreenRowView row={row} palette={palette} attached={attached} actions={actions} />;
   };
 
-  const items = collapsed || !answered ? [] : groupItems(hostId, sections);
+  // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content. The header is live.
+  const newest: SectionRow[] = [
+    { kind: 'header', id: headerId(hostId), height: 'header' },
+    ...(collapsed || !answered ? [] : groupItems(hostId, sections)),
+  ];
+  const items = useHeldRows(hostId, newest, { holding, inputs: [collapsed, view, opened, moving], listing: lastReceived(topics), answered })
+    .filter((row): row is Extract<SectionRow, { kind: 'title' | 'row' }> => row.kind !== 'header');
   const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 

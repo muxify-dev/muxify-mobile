@@ -1,82 +1,144 @@
 import type { Clock, Timer } from '@/lib/clock';
 
-/** How long a change that moves rows waits before it shows (ADR 0078). */
+/** How long a change that moves rows waits, from the last change that moved rows, before it shows (ADR 0081). */
 export const SETTLE_MS = 500;
+/** The longest a pending move waits, from its first arrival, when no finger is down: a Host that keeps moving rows still shows its order. */
+export const CAP_MS = 2000;
 
 /**
- * Whether going from the rows `from` to the rows `to` moves a row on screen: a
- * row of `from` dropped, or one that has another place in `to`. Rows added
- * after the last one, and rows where there were none, move nothing, and the
- * same ids in the same order change in place (a mark, a name, a status).
+ * One thing in Home's list, as the hold sees it: an `id` for its place, and a
+ * `height` that changes when the thing grows or shrinks (a line that comes or
+ * goes), so a change of height counts as a move.
  */
-export function movesRows(from: readonly string[], to: readonly string[]): boolean {
-  return from.some((id, at) => to[at] !== id);
+export interface HeldRow {
+  readonly id: string;
+  readonly height: string;
 }
 
-/** Whether showing `latest` where `shown` is on screen moves a row. */
-export type Moves<T> = (shown: T, latest: T) => boolean;
+const keyOf = (row: HeldRow) => `${row.id}\u0000${row.height}`;
+const keysOf = (rows: readonly HeldRow[]) => rows.map(keyOf);
 
-export interface TouchHold<T> {
-  /** A value from the Host. It shows at once, or waits for the finger and the settle time. */
-  offer(value: T, moves: Moves<T>): void;
-  /** A value that the user's own action made: it shows at once, a finger or not. */
-  offerOwn(value: T): void;
+/**
+ * Whether going from the keys `from` to the keys `to` moves a row on screen: a
+ * row of `from` dropped, or one that has another place in `to`. Rows added
+ * after the last one, and rows where there were none, move nothing, and the
+ * same keys in the same order change in place (a mark, a name, a status).
+ */
+export function movesRows(from: readonly string[], to: readonly string[]): boolean {
+  return from.some((key, at) => to[at] !== key);
+}
+
+/**
+ * What a Host's rows draw while the hold keeps their order: the sequence that
+ * is on screen (`shown`), each row with the content of the newest value
+ * (`refresh`). A row that the newest value dropped stays as `shown` has it,
+ * and a row that is new waits. With no hold, or the same sequence, it is
+ * `newest` itself.
+ */
+export function holdOrder<T extends HeldRow>(shown: readonly T[] | undefined, newest: readonly T[], refresh: (shown: T, newest: T) => T): readonly T[] {
+  if (shown === undefined) return newest;
+  const same = shown.length === newest.length && shown.every((row, at) => keyOf(row) === keyOf(newest[at]!));
+  if (same) return newest;
+  const byKey = new Map(newest.map((row) => [keyOf(row), row]));
+  return shown.map((row) => {
+    const latest = byKey.get(keyOf(row));
+    return latest === undefined ? row : refresh(row, latest);
+  });
+}
+
+/** How a report reaches the hold. */
+export type Arrival =
+  /** The Host's newest value: its order is held. */
+  | 'host'
+  /** The first rows of a Host that has just answered: no settle time, but a finger still holds them. */
+  | 'first'
+  /** The user's own action (a write's answer, a collapse, a change of view): it shows at once, a finger or not. */
+  | 'own';
+
+export interface RowHold<T extends HeldRow> {
+  /** The Hosts in the order Home draws them. The hold judges moves over all their rows as one sequence. */
+  order(hostIds: readonly string[]): void;
+  /**
+   * A section's newest rows, with the section's `owner` token. A report from
+   * an owner that is new for this Host shows at once: it is a view that has
+   * just begun.
+   */
+  report(hostId: string, owner: object, rows: readonly T[], arrival: Arrival): void;
+  /** The section is gone; only the owner that reported last can take its Host out. */
+  leave(hostId: string, owner: object): void;
   /** A finger is on the list, or a scroll that it started still runs. */
   touching(down: boolean): void;
+  /** What the owner's rows draw: `newest` in the order that is on screen (`holdOrder`). It is `newest` before the owner's first report. */
+  view(hostId: string, owner: object, newest: readonly T[]): readonly T[];
+  /** Changes whenever the order on screen changes. */
+  version(): number;
+  subscribe(listener: () => void): () => void;
   /** Drops the timer, for a screen that goes away. */
   stop(): void;
 }
 
-/**
- * Keeps the rows of a list from moving under the user's finger. The values
- * that the Host sends go in with `offer`; `show` hears the one to draw.
- *
- * - With no finger down, a change that moves no row shows at once.
- * - A change that moves a row shows after SETTLE_MS from its arrival, so a
- *   touch that begins in that time finds the rows as they were.
- * - While a finger is down, nothing shows. When it lifts, the newest value
- *   shows, and the ones that it overtook never do.
- * - A change that arrives again restarts the wait of a moving change: the rows
- *   move once the Host has gone quiet for SETTLE_MS.
- *
- * The first value shows at once, and a change that the user's own action made
- * (`offerOwn`) shows at once whatever the finger does.
- */
-export function touchHold<T>(
-  clock: Clock,
-  first: T,
-  show: (value: T) => void,
-  /** Whether two values are one change: a value that comes again unchanged is not offered again. */
-  same: (a: T, b: T) => boolean,
-): TouchHold<T> {
-  let shown = first;
-  let latest = first;
-  let moves: Moves<T> | null = null;
-  let arrived = clock.now();
-  let down = false;
-  let timer: Timer | null = null;
+interface Entry<T> {
+  owner: object;
+  newest: readonly T[];
+  shown: readonly T[];
+}
 
-  const cancel = () => {
+/**
+ * Keeps the rows of Home from moving under the user's finger, as one hold over
+ * every Host's rows in display order (ADR 0081). It holds the order only: the
+ * content of each row is the newest value's at once, a mark or a name too.
+ *
+ * - With no finger down, a change that moves no row (judged over the whole
+ *   sequence, so rows that a Host adds above another Host's rows count)
+ *   shows at once.
+ * - A change that moves a row waits until SETTLE_MS after the last change that
+ *   moved rows, and at most CAP_MS after the first one that still waits.
+ * - While a finger is down, the order does not change. When it lifts, the
+ *   newest order shows, once the settle time is over.
+ */
+export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, newest: T) => T): RowHold<T> {
+  let hosts: readonly string[] = [];
+  const entries = new Map<string, Entry<T>>();
+  let down = false;
+  let moveAt = Number.NEGATIVE_INFINITY;
+  let pendingSince: number | null = null;
+  let timer: Timer | null = null;
+  let counter = 0;
+  const listeners = new Set<() => void>();
+
+  const changed = () => {
+    counter += 1;
+    for (const listener of [...listeners]) listener();
+  };
+  const sequence = (pick: (entry: Entry<T>) => readonly T[]) =>
+    hosts.flatMap((id) => {
+      const entry = entries.get(id);
+      return entry === undefined ? [] : keysOf(pick(entry));
+    });
+  const shownKeys = () => sequence((entry) => entry.shown);
+  const newestKeys = () => sequence((entry) => entry.newest);
+  const adopt = () => {
+    for (const entry of entries.values()) entry.shown = entry.newest;
+    pendingSince = null;
+    changed();
+  };
+
+  const settle = () => {
     clock.cancel(timer);
     timer = null;
-  };
-  const unchanged = () => same(shown, latest);
-  const apply = () => {
-    cancel();
-    if (unchanged()) return;
-    shown = latest;
-    show(latest);
-  };
-  /** Shows what may show now, and starts the timer for what must wait for time alone. */
-  const settle = () => {
-    cancel();
-    if (unchanged() || down || moves === null) return;
-    if (!moves(shown, latest)) {
-      apply();
+    const shown = shownKeys();
+    const newest = newestKeys();
+    if (!movesRows(shown, newest)) {
+      pendingSince = null;
+      // Rows only added after the last one wait for a finger, but not for time.
+      if (!down && shown.length !== newest.length) adopt();
       return;
     }
-    const wait = arrived + SETTLE_MS - clock.now();
-    if (wait <= 0) apply();
+    const now = clock.now();
+    pendingSince ??= now;
+    if (down) return;
+    const wait = Math.min(moveAt + SETTLE_MS, pendingSince + CAP_MS) - now;
+    if (wait <= 0) adopt();
     else timer = clock.after(wait, () => {
       timer = null;
       settle();
@@ -84,21 +146,51 @@ export function touchHold<T>(
   };
 
   return {
-    offer(value, next) {
-      moves = next;
-      if (same(latest, value)) return;
-      latest = value;
-      arrived = clock.now();
+    order(next) {
+      if (next.length === hosts.length && next.every((id, at) => id === hosts[at])) return;
+      hosts = [...next];
       settle();
     },
-    offerOwn(value) {
-      latest = value;
-      apply();
+    report(hostId, owner, rows, arrival) {
+      const entry = entries.get(hostId);
+      if (entry === undefined || entry.owner !== owner) {
+        entries.set(hostId, { owner, newest: rows, shown: rows });
+        settle();
+        return;
+      }
+      const before = newestKeys();
+      entry.newest = rows;
+      if (arrival === 'own') {
+        entry.shown = rows;
+        changed();
+      } else {
+        entry.shown = holdOrder(entry.shown, rows, refresh);
+      }
+      if (arrival === 'host' && movesRows(before, newestKeys())) moveAt = clock.now();
+      settle();
+    },
+    leave(hostId, owner) {
+      if (entries.get(hostId)?.owner !== owner) return;
+      entries.delete(hostId);
+      settle();
     },
     touching(now) {
+      if (down === now) return;
       down = now;
       settle();
     },
-    stop: cancel,
+    view(hostId, owner, newest) {
+      const entry = entries.get(hostId);
+      return holdOrder(entry?.owner === owner ? entry.shown : undefined, newest, refresh);
+    },
+    version: () => counter,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    stop() {
+      clock.cancel(timer);
+      timer = null;
+    },
   };
 }

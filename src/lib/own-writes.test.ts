@@ -1,16 +1,22 @@
 import { createTestClock } from './test-clock';
-import { isOwnChange, noteOwnWrite, OWN_WRITE_MS } from './own-writes';
+import { forgetOwnWrites, noteWriteAnswered, OWN_WRITE_MS, takeOwnListing } from './own-writes';
 
 describe('own writes', () => {
-  it('takes a change as the user own for OWN_WRITE_MS after a write, of that Host only', () => {
+  beforeEach(forgetOwnWrites);
+
+  it('takes the first Listing after a write is answered as its result, once, and of that Host only', () => {
     const clock = createTestClock(1000);
-    expect(isOwnChange('own-a', clock)).toBe(false);
-    noteOwnWrite('own-a', clock);
-    expect(isOwnChange('own-a', clock)).toBe(true);
-    expect(isOwnChange('own-b', clock)).toBe(false);
-    clock.advance(OWN_WRITE_MS - 1);
-    expect(isOwnChange('own-a', clock)).toBe(true);
-    clock.advance(1);
-    expect(isOwnChange('own-a', clock)).toBe(false);
+    expect(takeOwnListing('a', clock)).toBe(false);
+    noteWriteAnswered('a', clock);
+    expect(takeOwnListing('b', clock)).toBe(false);
+    expect(takeOwnListing('a', clock)).toBe(true);
+    expect(takeOwnListing('a', clock)).toBe(false);
+  });
+
+  it('takes no Listing later than OWN_WRITE_MS after the answer', () => {
+    const clock = createTestClock(1000);
+    noteWriteAnswered('a', clock);
+    clock.advance(OWN_WRITE_MS);
+    expect(takeOwnListing('a', clock)).toBe(false);
   });
 });
