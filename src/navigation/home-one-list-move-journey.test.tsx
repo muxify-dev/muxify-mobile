@@ -16,6 +16,11 @@ it('sends put_card with a key between the two neighbours to the Host of the card
   await app.waitFor('Topic Gamma');
   await app.waitFor('Topic Delta');
 
+  // Cancel is in the bar, which stays on screen while the list scrolls.
+  await app.pressInRowMenu('Topic Alpha', 'Move…');
+  await app.press('Cancel Move');
+  expect(app.shows('Move below Beta')).toBe(false);
+
   await app.pressInRowMenu('Topic Alpha', 'Move…');
   await app.press('Move below Beta');
 

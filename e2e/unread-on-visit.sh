@@ -121,7 +121,7 @@ wait_until 10 "the seeded marks on the Mac" seeded \
   || fail "the Mac has Ship $(mac_mark Ship), Dock $(mac_mark Dock) with its Agent $(agent_mark Dock)"
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Dev Host on Home"
 agent-device wait 'label="Topic Ship"' 15000 >/dev/null || fail "no Topics on Home"
 wait_until 30 "the cards' marks" cards_show done unread \
   || fail "the cards do not show the marks: Ship $(card_mark Ship), Dock $(card_mark Dock)"

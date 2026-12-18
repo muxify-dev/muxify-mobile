@@ -168,7 +168,7 @@ open_ship() {
   local out
   # The wait below decides: an open can report an error and still open the app. The error goes to the log.
   out=$(agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch 2>&1) || echo "the open said: $out"
-  agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
+  agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
   agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on Home"
   [ "$topic" != Ship ] || trace_start open
   agent-device press "label=\"Topic $topic\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1

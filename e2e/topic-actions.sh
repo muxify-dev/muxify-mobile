@@ -180,7 +180,7 @@ expect() {
 # Relaunches the app on Home's Board, waits for card $1 (P1), and opens the Bench, which shows card $2 (B1).
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null || fail "no Dev Host on Home"
+  agent-device wait 'label="Home view"' 15000 >/dev/null || fail "no Dev Host on Home"
   agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on Home"
   agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards move in under it.

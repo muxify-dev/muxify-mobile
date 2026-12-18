@@ -9,9 +9,9 @@
 #   1  Logs page: a tap on Copy log shows the Note "Log copied". Copy log and
 #      the rows around it keep their frames while the Note shows and after it
 #      goes.
-#   2  Home: with the sandbox sshd stopped, the Host's header says the problem
-#      with a Try again, and no Blocker shows. The view control and the rows
-#      keep their frames. With the sshd back, Try again takes the problem away,
+#   2  Home: with the sandbox sshd stopped, the strip line says the problem
+#      with a Try again, and no Blocker shows. The view control keeps its
+#      frame, and the rows go down together by the strip line. With the sshd back, Try again takes the problem away,
 #      and the view control and the rows have the frames they had before.
 #
 # Jest proves that a new Banner lets touches through for 0.5 s
@@ -104,7 +104,7 @@ echo "ok: the rows keep their frames after the Note goes"
 echo "2/2  Home: a Host Problem comes and goes"
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Options for Dev Host"' 45000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
+ad wait 'label="Home view"' 45000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
 ad wait 'label="Topic One"' 15000 >/dev/null 2>&1 || fail "Home never showed Topic One"
 ad wait stable 500 8000 >/dev/null 2>&1
 LAYOUT=("Home view" "Topic One" "Topic Two")
@@ -115,9 +115,19 @@ stop_sshd
 ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "no Try Dev Host again in the header after the sshd stopped"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker shows over Home under a Host Problem"
 ad wait stable 500 8000 >/dev/null 2>&1
+# The strip line is a row at the top of the list (ADR 0082): the view control keeps its frame,
+# and the rows go down together by the height of the line, with the gaps between them as before.
 under=$(frames "${LAYOUT[@]}")
-[ "$under" = "$before" ] || fail "Home moved when the Host Problem came: before $before, with the problem $under"
-echo "ok: the view control and the rows keep their frames under the Host Problem ($before)"
+shifts() { python3 -I -c '
+import sys
+a = dict(x.split("=") for x in sys.argv[1].split("|"))
+b = dict(x.split("=") for x in sys.argv[2].split("|"))
+top = lambda d, k: int(d[k].split("..")[0])
+print(top(b, "Home view") - top(a, "Home view"), top(b, "Topic One") - top(a, "Topic One"), top(b, "Topic Two") - top(a, "Topic Two"))' "$1" "$2"; }
+read -r control_shift one_shift two_shift <<<"$(shifts "$before" "$under")"
+[ "$control_shift" -eq 0 ] || fail "the view control moved when the Host Problem came: before $before, with the problem $under"
+[ "$one_shift" -eq "$two_shift" ] && [ "$one_shift" -gt 0 ] && [ "$one_shift" -le 48 ] || fail "the rows did not go down together by one strip line: before $before, with the problem $under"
+echo "ok: the view control keeps its frame, the rows go down by one strip line ($before -> $under)"
 start_sshd
 ad press 'label="Try Dev Host again"' >/dev/null 2>&1
 ad wait absent 'label="Try Dev Host again"' 20000 >/dev/null 2>&1 || fail "Try again did not take the Host Problem away"

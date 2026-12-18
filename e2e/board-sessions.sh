@@ -207,7 +207,7 @@ expect() {
 open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
   wait_until 30 "Home" home_after_launch 2>/dev/null
-  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null || fail "no Dev Host on Home"
+  agent-device wait 'label="Home view"' 15000 >/dev/null || fail "no Dev Host on Home"
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1 on Home"
   reveal "Bench" || fail "no Bench row"
   agent-device press 'label="Bench"' >/dev/null

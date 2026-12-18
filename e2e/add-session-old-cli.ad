@@ -1,8 +1,7 @@
 context platform=ios kind=simulator
 
 open "dev.muxify.app" --relaunch
-wait "text" "Dev Host" 15000
-wait "label=\"Options for Dev Host\"" 15000
+wait "label=\"Home view\"" 15000
 wait stable 500 10000
 
 wait "label=\"Topic e2e Add Session\"" 15000

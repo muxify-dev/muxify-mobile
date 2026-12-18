@@ -89,7 +89,7 @@ seed_ship || fail "could not seed Ship"
 seed_fresh || fail "could not seed Fresh"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-show 'label="Options for Dev Host"' 25000 || fail "no Dev Host"
+show 'label="Home view"' 25000 || fail "no Dev Host"
 show 'label="Topic Ship"' || fail "no Topic Ship on Home"
 press 'label="Topic Ship"'
 show 'id="composer-input"' 20000 || fail "Ship has no docked Composer"

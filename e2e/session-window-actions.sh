@@ -116,7 +116,7 @@ rename_to() {
 }
 
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Dev Host on Home"
 agent-device press 'label="Sessions"' >/dev/null 2>&1 || fail "no Sessions view on Home"
 # A long-press while Home still moves opens no menu.
 agent-device wait stable 500 8000 >/dev/null 2>&1

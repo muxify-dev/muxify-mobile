@@ -70,7 +70,7 @@ seed_ship || fail "could not seed Ship"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 OPENED=$(now_ms)
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-show 'label="Options for Dev Host"' 25000 || fail "no Dev Host"
+show 'label="Home view"' 25000 || fail "no Dev Host"
 show 'label="Topic Ship"' || fail "no Topic Ship on Home"
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'id="chat-view"' 20000 || fail "Ship has no Chat View"

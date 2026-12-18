@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Button, HStack, Menu, ProgressView, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -149,7 +149,14 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
 
   return (
     <>
-      {holding ? <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} /> : null}
+      {holding ? (
+        // The bar stays on screen while the list scrolls to a target: Cancel is in it, and the Hosts' menu waits.
+        movingTitle !== null ? (
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button accessibilityLabel="Cancel Move" onPress={() => setMoving(null)}>Cancel</Stack.Toolbar.Button>
+          </Stack.Toolbar>
+        ) : <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} />
+      ) : null}
       {hosts.map((host) => (
         // A held Connection for each shown Host: Board has no collapse.
         <HostFeed key={host.id} host={host} held onFeed={onFeed} onMove={onMove} />
@@ -157,7 +164,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       {items.map((item) => {
         if (item.kind === 'strip') {
           return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} onCancel={() => setMoving(null)} palette={palette} feeds={feeds} />
+            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} />
           );
         }
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette}>{item.text}</GroupTitle>;
@@ -218,14 +225,13 @@ const STRIP_HEIGHT = 24;
 /**
  * The one line at the top of the list. A Host that is not live names itself
  * and its state, with Try again; two or more share one line with Details,
- * which lists each with its Try again. While a card moves, it says which and
- * offers Cancel.
+ * which lists each with its Try again. While a card moves, it says which
+ * (Cancel is in the bar).
  */
-function StripLine({ rowId, strip, moving, onCancel, palette, feeds }: {
+function StripLine({ rowId, strip, moving, palette, feeds }: {
   rowId: string;
   strip: HostStrip | null;
   moving: string | null;
-  onCancel: () => void;
   palette: Appearance;
   feeds: Readonly<Record<string, HostFeedState>>;
 }) {
@@ -237,8 +243,6 @@ function StripLine({ rowId, strip, moving, onCancel, palette, feeds }: {
         {moving !== null ? (
           <>
             <Text modifiers={words}>{`Moving ${moving}`}</Text>
-            <Spacer />
-            <Button label="Cancel" onPress={onCancel} modifiers={[...accent, accessibilityLabel('Cancel Move')]} />
           </>
         ) : strip === null ? null : strip.kind === 'one' ? (
           <>
