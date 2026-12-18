@@ -10,6 +10,8 @@ import {
   foregroundColor,
   frame,
   id,
+  onAppear,
+  onDisappear,
   padding,
 } from '@expo/ui/swift-ui/modifiers';
 
@@ -22,13 +24,14 @@ import { cardTitle, type CardRow, type HostScreenRow, type OpenableRow } from '@
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
 import { hostStrip, type HostStrip } from '@/domain/host-strip';
 import { oneList, type OneListSection } from '@/domain/one-list';
+import { waitingText } from '@/domain/order-wait';
 import type { ScreenNotice } from '@/domain/screen-notice';
-import { useHeldRows } from '@/hooks/use-touch-hold';
+import { useHeldRows, useSeen, useWaiting } from '@/hooks/use-touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord } from '@/storage/records';
 import type { BoardCard } from '@/topics/board-card';
-import type { SectionRow } from '@/components/home-section-rows';
+import type { SectionRow, StripItem } from '@/components/home-section-rows';
 
 /** The id of the one list among the Touch hold's: its rows are all the Hosts' rows together. */
 export const ONE_LIST_ID = 'one-list';
@@ -106,7 +109,19 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     ...listItems(sections),
   ], [sections, strip, movingTitle]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
-  const items = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving], answeredWrites });
+  const held = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving], answeredWrites });
+  const seen = useSeen();
+  // The order changes that wait (ADR 0083) share the strip line: the line is theirs when no Host-state line or move is there.
+  const { waiting, show } = useWaiting();
+  const wait = useMemo<WaitingLine | null>(() => {
+    if (!holding || waiting === null || movingTitle !== null) return null;
+    const names = hosts.filter((host) => waiting.hosts.includes(host.id)).map((host) => host.displayName);
+    return names.length === 0 ? null : { text: waitingText(names, waiting.count), show };
+  }, [holding, waiting, movingTitle, hosts, show]);
+  const items = useMemo<readonly SectionRow[]>(
+    () => (wait === null || held[0]?.kind === 'strip' ? held : [WAITING_ROW, ...held]),
+    [held, wait],
+  );
 
   // Go Home: scroll to the first card of the Host. A Host that has answered with no card has none to scroll to.
   useEffect(() => {
@@ -164,14 +179,14 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       {items.map((item) => {
         if (item.kind === 'strip') {
           return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} />
+            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} wait={wait} palette={palette} feeds={feeds} onScreen={(on) => seen(item.id, on)} />
           );
         }
-        if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette}>{item.text}</GroupTitle>;
+        if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onScreen={(on) => seen(item.id, on)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onScreen={(on) => seen(item.id, on)}>
             {renderRow(item.hostId, item.row)}
           </GroupedRow>
         );
@@ -219,6 +234,15 @@ function listItems(sections: readonly OneListSection[]): Extract<SectionRow, { k
   });
 }
 
+/** The line of order changes that wait: its words and what Show does. */
+interface WaitingLine {
+  text: string;
+  show: () => void;
+}
+
+/** The strip line's slot when only a wait fills it. It is no row of the hold: the hold's own rows come after it. */
+const WAITING_ROW: StripItem = { kind: 'strip', id: `${LIST}:strip`, height: 'waiting', strip: null, moving: null };
+
 /** The height of the strip line: one line of 13 pt text, a line that moves no row under it. */
 const STRIP_HEIGHT = 24;
 
@@ -226,25 +250,37 @@ const STRIP_HEIGHT = 24;
  * The one line at the top of the list. A Host that is not live names itself
  * and its state, with Try again; two or more share one line with Details,
  * which lists each with its Try again. While a card moves, it says which
- * (Cancel is in the bar).
+ * (Cancel is in the bar). With no Host that is not live, order changes that
+ * wait say "N changes · Show"; with one, Show is in Details, and a Host that is
+ * not live always keeps the words of the line (ADR 0083).
  */
-function StripLine({ rowId, strip, moving, palette, feeds }: {
+function StripLine({ rowId, strip, moving, wait, palette, feeds, onScreen }: {
   rowId: string;
   strip: HostStrip | null;
   moving: string | null;
+  wait: WaitingLine | null;
   palette: Appearance;
   feeds: Readonly<Record<string, HostFeedState>>;
+  onScreen: (onScreen: boolean) => void;
 }) {
   const words = [font({ size: 13 }), foregroundColor(palette.secondaryLabel)];
   const accent = [buttonStyle('plain'), font({ size: 13, weight: 'semibold' }), foregroundColor(palette.controlAccent)];
   return (
-    <VStack alignment="leading" spacing={0} modifiers={[id(rowId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
+    <VStack alignment="leading" spacing={0} modifiers={[id(rowId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' }), onAppear(() => onScreen(true)), onDisappear(() => onScreen(false))]}>
       <HStack spacing={4} modifiers={[frame({ maxWidth: 3000, height: STRIP_HEIGHT, alignment: 'leading' })]}>
         {moving !== null ? (
           <>
             <Text modifiers={words}>{`Moving ${moving}`}</Text>
           </>
-        ) : strip === null ? null : strip.kind === 'one' ? (
+        ) : strip === null ? (
+          wait === null ? null : (
+            <>
+              <Text modifiers={words}>{wait.text}</Text>
+              <Text modifiers={words}>·</Text>
+              <Button label="Show" onPress={wait.show} modifiers={[...accent, accessibilityLabel('Show changes')]} />
+            </>
+          )
+        ) : strip.kind === 'one' && wait === null ? (
           <>
             {strip.host.state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: 16, height: 16 })]} /> : null}
             <Text modifiers={words}>{strip.text}</Text>
@@ -257,10 +293,10 @@ function StripLine({ rowId, strip, moving, palette, feeds }: {
           </>
         ) : (
           <>
-            <Text modifiers={words}>{strip.text}</Text>
+            <Text modifiers={words}>{strip.kind === 'many' ? strip.text : `${strip.host.name} · Not updated`}</Text>
             <Text modifiers={words}>·</Text>
             <Menu label="Details" modifiers={[...accent, accessibilityLabel('Host details')]}>
-              {strip.hosts.map((host) => (
+              {(strip.kind === 'many' ? strip.hosts : [strip.host]).map((host) => (
                 <Button
                   key={host.hostId}
                   label={host.state.tryAgain ? `${host.name} · ${host.state.text} · Try again` : `${host.name} · ${host.state.text}`}
@@ -268,6 +304,7 @@ function StripLine({ rowId, strip, moving, palette, feeds }: {
                   onPress={() => feeds[host.hostId]?.retry()}
                 />
               ))}
+              {wait === null ? null : <Button label={`${wait.text} · Show`} systemImage="arrow.down.circle" onPress={wait.show} />}
             </Menu>
           </>
         )}

@@ -38,7 +38,7 @@ import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
 import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeHostSection } from '@/components/home-host-section';
-import { headerId, refreshSectionRow } from '@/components/home-section-rows';
+import { describeSectionRow, headerId, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
 import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -156,8 +156,12 @@ export default function HomeScreen() {
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
-  const rowHold = useRowHold(refreshSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
+  const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
+  // Leaving the Board for the Sessions view applies what waits: the Board is drawn fresh when the user comes back.
+  useEffect(() => {
+    if (view !== 'board') rowHold.leave('board');
+  }, [view, rowHold]);
   useEffect(() => {
     if (!toHost || view !== 'sessions') return;
     scrolledTo.set(headerId(toHost));

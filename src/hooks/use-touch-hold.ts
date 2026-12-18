@@ -4,7 +4,7 @@ import { AppState, type GestureResponderEvent } from 'react-native';
 
 import { onScrollPhaseChange } from '@expo/ui/swift-ui/modifiers';
 
-import { rowHold, type HeldRow, type RowHold } from '@/domain/touch-hold';
+import { rowHold, type DescribeRow, type HeldRow, type RowHold, type Waiting } from '@/domain/touch-hold';
 import { systemClock, type Timer } from '@/lib/clock';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -77,16 +77,33 @@ const say = speakingAs(deviceLog(), 'touch-hold');
  * order of the Hosts and whether the list is touched. The sections reach it
  * through `RowHoldProvider` and `useHeldRows`.
  */
-export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, hostIds: readonly string[], touching: boolean): RowHold<T> {
+export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, describe: DescribeRow<T>, hostIds: readonly string[], touching: boolean): RowHold<T> {
   const [hold] = useState(() => {
-    const made = rowHold<T>(systemClock, refresh, say);
+    const made = rowHold<T>(systemClock, refresh, say, describe);
     made.order(hostIds);
     return made;
   });
   useLayoutEffect(() => hold.order(hostIds), [hold, hostIds]);
   useLayoutEffect(() => hold.touching(touching), [hold, touching]);
+  const away = useAway();
+  useLayoutEffect(() => hold.away(away), [hold, away]);
   useEffect(() => () => hold.stop(), [hold]);
   return hold;
+}
+
+/** Whether Home is off the screen: another screen is over it, or the app is in the background. Order changes apply at once then (ADR 0083). */
+function useAway(): boolean {
+  const [focused, setFocused] = useState(true);
+  const [active, setActive] = useState(true);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  return !focused || !active;
 }
 
 const RowHoldContext = createContext<RowHold<any> | null>(null);
@@ -141,4 +158,19 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
 /** Whether the user's own choices differ from the ones of the last report. A section with no last report has made no choice: the hold knows a new view by its scope. */
 function ownChoice(before: Seen | null, inputs: readonly unknown[]): boolean {
   return before !== null && before.inputs.some((input, at) => !Object.is(input, inputs[at]));
+}
+
+/** The order changes that wait behind "N changes · Show", from the hold of Home, and what Show does. */
+export function useWaiting(): { waiting: Waiting | null; show: () => void } {
+  const hold = useContext(RowHoldContext);
+  if (hold === null) throw new Error('useWaiting needs a RowHoldProvider above it');
+  useSyncExternalStore(hold.subscribe, hold.version);
+  return { waiting: hold.waiting(), show: hold.show };
+}
+
+/** Tells the hold that a row is drawn on screen or is not, for the rows that Home's order wait judges by. */
+export function useSeen(): (id: string, onScreen: boolean) => void {
+  const hold = useContext(RowHoldContext);
+  if (hold === null) throw new Error('useSeen needs a RowHoldProvider above it');
+  return hold.seen;
 }

@@ -1,4 +1,5 @@
 import type { Clock, Timer } from '@/lib/clock';
+import { orderWait, type WaitRow } from '@/domain/order-wait';
 
 /** How long a change that moves rows waits, from the last change that moved rows, before it shows (ADR 0081). */
 export const SETTLE_MS = 500;
@@ -74,7 +75,26 @@ export interface RowHold<T extends HeldRow> {
   subscribe(listener: () => void): () => void;
   /** Drops the timer, for a screen that goes away. */
   stop(): void;
+  /** The row `id` is drawn on screen, or no longer is. The order wait judges a change by these rows (ADR 0083). */
+  seen(id: string, onScreen: boolean): void;
+  /** The order changes that wait behind "N changes · Show", or null. Its identity changes only when its hosts or its count do. */
+  waiting(): Waiting | null;
+  /** Show: the waiting changes apply. */
+  show(): void;
+  /** Home is not on screen (another screen, the background): changes apply at once, and the waiting ones apply now. */
+  away(away: boolean): void;
+  /** The view of Home that `scope` names is left: its rows are forgotten, so a return draws the newest ones, and its waiting changes are gone. */
+  leave(scope: string): void;
 }
+
+/** The Hosts whose cards change their place on screen, and how many cards: what the line says. */
+export interface Waiting {
+  readonly hosts: readonly string[];
+  readonly count: number;
+}
+
+/** What the order wait needs to know of a row: the Host that orders it, and whether it is the line's slot. */
+export type DescribeRow<T> = (row: T) => { host: string | null; line: boolean };
 
 interface Entry<T> {
   scope: string;
@@ -97,9 +117,19 @@ interface Entry<T> {
  * - While a finger is down, the order does not change. When it lifts, the
  *   newest order shows, once the settle time is over.
  *
+ * - With `describe`, a change that moves a row on screen and changes the order
+ *   of a Host's cards does not apply by itself (`orderWait`): it waits until
+ *   `show`, until Home is left, or until the rows that it moved are no longer
+ *   on screen.
+ *
  * `say` gets one line when a move starts to wait and one when it shows.
  */
-export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, newest: T) => T, say: (text: string) => void = () => {}): RowHold<T> {
+export function rowHold<T extends HeldRow>(
+  clock: Clock,
+  refresh: (shown: T, newest: T) => T,
+  say: (text: string) => void = () => {},
+  describe?: DescribeRow<T>,
+): RowHold<T> {
   let hosts: readonly string[] = [];
   const entries = new Map<string, Entry<T>>();
   let down = false;
@@ -107,6 +137,9 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
   let pendingSince: number | null = null;
   let timer: Timer | null = null;
   let counter = 0;
+  let waiting: Waiting | null = null;
+  let away = false;
+  const onScreen = new Set<string>();
   const listeners = new Set<() => void>();
 
   const changed = () => {
@@ -128,7 +161,20 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
     for (const entry of entries.values()) adoptEntry(entry);
     if (pendingSince !== null) say(`Touch hold: the move shows after ${clock.now() - pendingSince} ms (${why})`);
     pendingSince = null;
+    waiting = null;
     changed();
+  };
+  const wordsOf = (next: Waiting) => `${next.count} change${next.count === 1 ? '' : 's'} of ${next.hosts.join(', ')}`;
+  /** Whether the order change that is pending must wait for Show. */
+  const orderWaits = (): Waiting | null => {
+    if (describe === undefined) return null;
+    const rowsOf = (pick: (entry: Entry<T>) => readonly T[]): WaitRow[] =>
+      hosts.flatMap((id) => {
+        const entry = entries.get(id);
+        return entry === undefined ? [] : pick(entry).map((row) => ({ id: row.id, height: row.height, ...describe(row) }));
+      });
+    const verdict = orderWait(rowsOf((entry) => entry.shown), rowsOf((entry) => entry.newest), onScreen);
+    return verdict.kind === 'wait' ? { hosts: verdict.hosts, count: verdict.count } : null;
   };
 
   const settle = () => {
@@ -137,10 +183,18 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
     const shown = shownKeys();
     const newest = newestKeys();
     if (!movesRows(shown, newest)) {
+      if (waiting !== null) {
+        waiting = null;
+        changed();
+      }
       if (pendingSince !== null) say(`Touch hold: the move is gone, the rows are as they were (${clock.now() - pendingSince} ms)`);
       pendingSince = null;
       // Rows only added after the last one wait for a finger, but not for time.
       if (!down && shown.length !== newest.length) adoptAll('rows added at the end');
+      return;
+    }
+    if (away) {
+      adoptAll('Home is not on screen');
       return;
     }
     const now = clock.now();
@@ -149,6 +203,19 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
       say(`Touch hold: a move of rows waits (${down ? 'a finger is down' : `${SETTLE_MS} ms settle`})`);
     }
     if (down) return;
+    const waits = orderWaits();
+    if (waits !== null) {
+      if (waiting === null || waiting.count !== waits.count || waiting.hosts.join() !== waits.hosts.join()) {
+        say(`Touch hold: ${wordsOf(waits)} wait behind Show`);
+        waiting = waits;
+        changed();
+      }
+      return;
+    }
+    if (waiting !== null) {
+      waiting = null;
+      changed();
+    }
     const wait = Math.min(moveAt + SETTLE_MS, pendingSince + CAP_MS) - now;
     if (wait <= 0) adoptAll(now - moveAt < SETTLE_MS && now - pendingSince >= CAP_MS ? 'cap' : 'settled');
     else timer = clock.after(wait, () => {
@@ -174,7 +241,7 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
       if (entry.newest === rows) return;
       const before = newestKeys();
       entry.newest = rows;
-      if (arrival === 'own' && !down) adoptEntry(entry);
+      if (away || (arrival === 'own' && !down)) adoptEntry(entry);
       else entry.drawn = holdOrder(entry.shown, rows, refresh);
       if (arrival === 'host' && movesRows(before, newestKeys())) moveAt = clock.now();
       changed();
@@ -205,6 +272,37 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
     stop() {
       clock.cancel(timer);
       timer = null;
+    },
+    seen(id, on) {
+      if (on === onScreen.has(id)) return;
+      if (on) onScreen.add(id);
+      else onScreen.delete(id);
+      // Only a change that waits depends on what is on screen.
+      if (waiting !== null || pendingSince !== null) settle();
+    },
+    waiting: () => waiting,
+    show() {
+      if (waiting === null) return;
+      adoptAll('Show');
+    },
+    away(now) {
+      if (away === now) return;
+      away = now;
+      if (away) settle();
+    },
+    leave(scope) {
+      let left = false;
+      for (const [id, entry] of [...entries]) {
+        if (entry.scope !== scope) continue;
+        entries.delete(id);
+        left = true;
+      }
+      if (!left) return;
+      if (waiting !== null) say('Touch hold: the view was left, the waiting changes are gone');
+      waiting = null;
+      pendingSince = null;
+      changed();
+      settle();
     },
   };
 }

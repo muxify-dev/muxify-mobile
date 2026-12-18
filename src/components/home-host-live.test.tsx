@@ -6,7 +6,7 @@ import { Button } from '@expo/ui/swift-ui';
 import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
-import { SETTLE_MS } from '@/domain/touch-hold';
+import { CAP_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
 import { TabSwipe } from '@/components/tab-swipe';
 import { HostProblem } from '@/ssh/failures';
@@ -418,6 +418,48 @@ describe('a live Host on Home', () => {
 
       lift();
       expect(topics()).toEqual(['Topic Docs', 'Topic Ship', 'Topic Fix']);
+    });
+
+    /** Every row that the list drew says it is on screen, as the lazy stack does for the rows in view. */
+    const rowsAppear = () => act(() => {
+      for (const node of renderer.root.findAll((each) => (each.props.modifiers ?? []).some((modifier: { name: string }) => modifier.name === 'onAppear'))) {
+        if (typeof node.type === 'string') continue;
+        node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'onAppear').value();
+      }
+    });
+
+    describe('the order wait (ADR 0083)', () => {
+      it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
+        const server = await started(ship, docs);
+        await rowsAppear();
+        await server.push(board(docs, ship));
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(texts()).toContain('Dev Host · 1 change');
+        await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
+        expect(marks()).toEqual(['unread']);
+
+        await act(async () => { button('Show changes').props.onPress(); });
+        expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
+        expect(texts()).not.toContain('Dev Host · 1 change');
+      });
+
+      it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
+        const server = await started(ship, docs, fix);
+        await rowsAppear();
+        await act(async () => {
+          // Only the first card is on screen.
+          for (const node of renderer.root.findAll((each) => (each.props.modifiers ?? []).some((modifier: { name: string }) => modifier.name === 'onDisappear'))) {
+            if (typeof node.type === 'string') continue;
+            const id = node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'id')?.value as string | undefined;
+            if (id !== undefined && /docs|fix/.test(id)) node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'onDisappear').value();
+          }
+        });
+        await server.push(board(ship, fix, docs));
+        await rowsSettle();
+        expect(topics()).toEqual(['Topic Ship', 'Topic Fix', 'Topic Docs']);
+        expect(texts().some((text) => typeof text === 'string' && text.includes('change'))).toBe(false);
+      });
     });
 
     it('keeps a row that the newest Listing dropped, with its last content, and a new row out, until the finger lifts', async () => {

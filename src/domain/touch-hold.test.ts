@@ -320,3 +320,112 @@ describe('rowHold', () => {
     expect(clock.pending()).toBe(0);
   });
 });
+
+describe('rowHold order wait', () => {
+  const owner = 'board';
+  const describeRow = (each: Row) => ({ host: each.id === 'line' ? null : 'h', line: each.id === 'line' });
+  function setup(first: readonly string[], onScreen: readonly string[]) {
+    const clock = createTestClock();
+    const lines: string[] = [];
+    const hold: RowHold<Row> = rowHold<Row>(clock, refresh, (text) => lines.push(text), describeRow);
+    hold.order(['h']);
+    hold.report('h', owner, rows(...first), 'host');
+    for (const id of onScreen) hold.seen(id, true);
+    const send = (list: readonly string[], arrival: Arrival = 'host') => hold.report('h', owner, rows(...list), arrival);
+    const drawn = (...list: string[]) => show(hold.view('h', owner, rows(...list)));
+    return { clock, hold, lines, send, drawn };
+  }
+
+  it('keeps a move of a row on screen behind Show, however long it waits', () => {
+    const { send, drawn, hold, clock, lines } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    send(['c:1', 'a:1', 'b:1']);
+    clock.advance(10 * CAP_MS);
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('a1 b1 c1');
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)', 'Touch hold: 1 change of h wait behind Show']);
+    hold.show();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
+    expect(hold.waiting()).toBeNull();
+    expect(lines[2]).toBe('Touch hold: the move shows after 20000 ms (Show)');
+  });
+
+  it('shows the content of a waiting row at once: a mark never waits', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['b:2', 'a:2']);
+    expect(drawn('b:2', 'a:2')).toBe('a2 b2');
+    expect(hold.waiting()).not.toBeNull();
+  });
+
+  it('applies a reorder of rows off screen after the settle time, with no wait', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
+    send(['a:1', 'b:1', 'd:1', 'c:1']);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('a:1', 'b:1', 'd:1', 'c:1')).toBe('a1 b1 c1 d1');
+    clock.advance(SETTLE_MS);
+    expect(drawn('a:1', 'b:1', 'd:1', 'c:1')).toBe('a1 b1 d1 c1');
+  });
+
+  it('applies a waiting change when the rows that it moves leave the screen', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
+    send(['b:1', 'a:1', 'c:1', 'd:1']);
+    expect(hold.waiting()).not.toBeNull();
+    hold.seen('a', false);
+    hold.seen('b', false);
+    hold.seen('c', true);
+    hold.seen('d', true);
+    expect(hold.waiting()).toBeNull();
+    clock.advance(SETTLE_MS);
+    expect(drawn('b:1', 'a:1', 'c:1', 'd:1')).toBe('b1 a1 c1 d1');
+  });
+
+  it('applies the user\'s own change at once, with the waiting ones in its Host', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['a:1', 'b:1', 'c:1'], 'own');
+    expect(drawn('a:1', 'b:1', 'c:1')).toBe('a1 b1 c1');
+    expect(hold.waiting()).toBeNull();
+  });
+
+  it('does not wait for a finger that is down, and decides at the lift', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    hold.touching(true);
+    send(['b:1', 'a:1']);
+    expect(hold.waiting()).toBeNull();
+    hold.touching(false);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(drawn('b:1', 'a:1')).toBe('a1 b1');
+  });
+
+  it('applies changes at once while Home is away, and the waiting ones when it goes away', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    hold.away(true);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('b:1', 'a:1')).toBe('b1 a1');
+    send(['a:1', 'b:1']);
+    expect(drawn('a:1', 'b:1')).toBe('a1 b1');
+    hold.away(false);
+    send(['b:1', 'a:1']);
+    expect(hold.waiting()).not.toBeNull();
+  });
+
+  it('forgets the rows of a view that is left, so a return draws the newest', () => {
+    const { send, drawn, hold, lines } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    hold.leave(owner);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('b:1', 'a:1')).toBe('b1 a1');
+    expect(lines).toContain('Touch hold: the view was left, the waiting changes are gone');
+  });
+
+  it('ends a wait when the line slot changes: a Host that is down shows', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    expect(hold.waiting()).not.toBeNull();
+    send(['line:1:t', 'b:1', 'a:1']);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('line:1:t', 'b:1', 'a:1')).toBe('line1/t b1 a1');
+  });
+});

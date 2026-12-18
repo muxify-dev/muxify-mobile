@@ -62,6 +62,16 @@ export function refreshSectionRow(shown: SectionRow, newest: SectionRow): Sectio
 }
 
 /**
+ * What the order wait needs of a row (ADR 0083): the Host that orders it, for a
+ * row of the one list that has a Host (a card, an opened Session), and whether
+ * it is the strip line's slot. The Sessions view's rows have no Host here: its
+ * sections are held by the Touch hold only.
+ */
+export function describeSectionRow(row: SectionRow): { host: string | null; line: boolean } {
+  return { host: row.kind === 'row' ? row.hostId ?? null : null, line: row.kind === 'strip' };
+}
+
+/**
  * The Board's groups as cards: one for each section, except that the No Topic
  * row joins the Bench row's card, which is then the last. A group's title goes
  * above its card, not in it.
