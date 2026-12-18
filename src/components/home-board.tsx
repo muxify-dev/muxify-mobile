@@ -14,11 +14,12 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP } from '@/components/home-list-parts';
+import { drawnSections } from '@/components/home-drawn-sections';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { rowHeight } from '@/components/host-screen-row-height';
 import { HostScreenRowView, rowKey, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
-import { cardTitle, type CardRow, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
+import { cardTitle, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
 import { hostStrip, type HostStrip } from '@/domain/host-strip';
 import { oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
@@ -92,16 +93,11 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   // A move opens the Bench: a card cannot go where the list hides it.
   const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench'])), [hostIds, opened, moving]);
   const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
-  const { sections, picked, targets } = useMemo(() => {
-    const { sections } = layout(units);
-    const places = new Map<string, HostPlace>(boards.map((board) => [board.hostId, { keyed: board.keyed, lineKey: board.lineKey }]));
-    // A Listing pushed during the move can drop the picked card, and the move ends with it.
-    const picked = moving === null ? undefined : findCardRow(sections, moving.hostId, moving.card);
-    const targets = picked === undefined || moving === null ? null : moveTargets(sections, moving, places);
-    return { sections, picked, targets };
-  }, [layout, units, boards, moving]);
-
-  const movingTitle = picked === undefined ? null : cardTitle(picked.row as CardRow);
+  const places = useMemo(() => new Map<string, HostPlace>(boards.map((board) => [board.hostId, { keyed: board.keyed, lineKey: board.lineKey }])), [boards]);
+  const sections = useMemo(() => layout(units).sections, [layout, units]);
+  // A Listing pushed during the move can drop the picked card, and the move ends with it.
+  const newestPicked = moving === null ? undefined : findCardRow(sections, moving.hostId, moving.card);
+  const movingTitle = newestPicked === undefined ? null : cardTitle(newestPicked.row);
   const build = useMemo(() => (listed: ReadonlyMap<string, HostBoard>): SectionRow[] => [
     ...(strip === null && movingTitle === null ? [] : [{
       kind: 'strip' as const,
@@ -113,9 +109,21 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     ...layout(listed).items,
   ], [layout, strip, movingTitle]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
-  // Hiding or showing a Host, a collapse and a move are the user's own choices: they show at once.
+  // Hiding or showing a Host, a collapse and the Bench that a move opens are the user's own choices: they show at once, and no Host's waiting change comes with them.
   const newest = useMemo(() => build(units), [build, units]);
-  const held = useHeldList(ONE_LIST_ID, units, build, { holding, scope: 'board', newest, inputs: [moving], counts });
+  const held = useHeldList(ONE_LIST_ID, units, build, { holding, scope: 'board', newest, inputs: [], counts });
+  // The targets come from the rows that the user sees, with the keys of those rows: a card lands between the two rows drawn around its target, whatever waits behind the pill.
+  const { picked, pickedId, targetOf } = useMemo(() => {
+    const { sections: drawn, idOf } = drawnSections(held);
+    const picked = moving === null || movingTitle === null ? undefined : findCardRow(drawn, moving.hostId, moving.card);
+    const targets = picked === undefined || moving === null ? null : moveTargets(drawn, moving, places);
+    const targetOf = new Map<string, MoveTarget>();
+    for (const [listed, target] of targets?.rows ?? []) {
+      const id = idOf.get(listed);
+      if (id !== undefined) targetOf.set(id, target);
+    }
+    return { picked, pickedId: picked === undefined ? undefined : idOf.get(picked), targetOf: targets === null ? null : targetOf };
+  }, [held, moving, movingTitle, places]);
   const viewport = useViewport();
   const { waiting, show } = useWaiting();
   // A card that the newest Listing dropped, still drawn while order changes wait: a tap on it applies them, since it is gone.
@@ -144,21 +152,20 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       : target.kind === 'put' ? { kind: 'put', key: target.key, pastLine: target.pastLine }
       : { kind: 'action', action: target.action });
   };
-  const targetOf = useMemo(() => new Map([...(targets?.rows ?? [])].map(([listed, target]) => [listed.row, target])), [targets]);
-  const moveRole = (row: HostScreenRow): MoveRole => {
-    if (picked === undefined || targets === null) return { kind: 'none' };
-    if (row === picked.row) return { kind: 'picked' };
-    const target = targetOf.get(row);
+  const moveRole = (id: string): MoveRole => {
+    if (picked === undefined || targetOf === null) return { kind: 'none' };
+    if (id === pickedId) return { kind: 'picked' };
+    const target = targetOf.get(id);
     return target === undefined
       ? { kind: 'none' }
-      : { kind: 'target', label: moveTargetLabel(target), card: target.kind === 'order' ? cardTitle(picked.row as CardRow) : undefined, onPress: () => sendMove(target) };
+      : { kind: 'target', label: moveTargetLabel(target), card: target.kind === 'order' ? cardTitle(picked.row) : undefined, onPress: () => sendMove(target) };
   };
   // While a card moves, a tap does not leave the screen, and no row has a menu.
   const movingActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
   const listActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
 
-  const renderRow = (hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
-    if (targets !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(row)} />;
+  const renderRow = (id: string, hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
+    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} />;
     const feed = hostId === null || hostId === undefined ? undefined : feeds[hostId];
     if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} />;
     const actions: RowActions = { ...feed.actions, onToggle: toggleOpened };
@@ -199,7 +206,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
         return (
           <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
-            {renderRow(item.hostId, item.row, goneIds?.has(item.id) === true)}
+            {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}
           </GroupedRow>
         );
       })}
@@ -252,11 +259,11 @@ function listItems(sections: readonly OneListSection[]): Extract<SectionRow, { k
   });
   return cards.flatMap((card, cardAt) => {
     const title = card[0]!.title;
-    const rows = card.flatMap((section) => section.rows);
+    const rows = card.flatMap((section) => section.rows.map((listed) => ({ ...listed, section: section.id })));
     const gapBelow = cardAt === cards.length - 1 ? HOST_GAP : CARD_GAP;
     return [
       ...(title === null ? [] : [{ kind: 'title', id: `${LIST}:title:${card[0]!.id}:${title}`, height: 'title', text: title } as const]),
-      ...rows.map(({ hostId, row, index }, at) => ({
+      ...rows.map(({ hostId, row, index, section }, at) => ({
         kind: 'row',
         id: `${hostId ?? LIST}:${rowKey(row, index)}`,
         height: rowHeight(row),
@@ -264,6 +271,8 @@ function listItems(sections: readonly OneListSection[]): Extract<SectionRow, { k
         row,
         place: groupPlace(at, rows.length),
         gapBelow,
+        section,
+        ...('sortKey' in row && row.sortKey !== undefined ? { sortKey: row.sortKey } : {}),
       }) as const),
     ];
   });

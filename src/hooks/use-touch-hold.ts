@@ -116,7 +116,7 @@ export interface HeldRowsSource {
   holding: boolean;
   /** The view of Home that the rows belong to: two sections that draw one view share the order that the hold keeps for it. */
   scope: string;
-  /** The user's own choices that change the rows: collapse, opened rows, a move. A change in one shows at once. */
+  /** The user's own choices that change the rows: collapse, opened rows. A change in one shows at once. */
   inputs: readonly unknown[];
   /** Goes up when a write of the user to this Host was answered as done; its Listing shows at once. */
   answeredWrites: number;
@@ -173,7 +173,7 @@ export interface HostCounts {
  * newest ones), and the hold keeps the Listing that is on screen for each
  * Host, so a Host's order waits on its own (ADR 0083). A Host whose own write
  * count or refresh count goes up has its newest Listing adopted at once; a
- * change of `inputs` (a choice that the rows' targets depend on) shows every
+ * change of `inputs` (a choice that needs every Host's newest) shows every
  * Host's newest; a count that falls (a Host hidden, a feed that mounts again)
  * adopts nothing.
  */

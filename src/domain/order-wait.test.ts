@@ -1,4 +1,4 @@
-import { orderWait, waitingText, type WaitRow } from './order-wait';
+import { orderWait, type WaitRow } from './order-wait';
 
 /** "a@h" is a card `a` of Host `h`; "T" is a title, "line" the line's slot; a "/t" suffix makes a row tall. */
 const row = (text: string): WaitRow => {

@@ -53,7 +53,7 @@ export function holdOrder<T extends HeldRow>(shown: readonly T[] | undefined, ne
 export type Arrival =
   /** The Host's newest value: its order is held. */
   | 'host'
-  /** The user's own action (a collapse, an opened row, a move): it shows at once when no finger is down, and waits for the lift like a Host's move when one is. */
+  /** The user's own action (a collapse, an opened row): it shows at once when no finger is down, and waits for the lift like a Host's move when one is. */
   | 'own';
 
 export interface RowHold<T extends HeldRow> {
@@ -76,8 +76,7 @@ export interface RowHold<T extends HeldRow> {
    * has not seen shows at once, one that is gone is dropped at once, and
    * `build` (the user's own choices, the strip line) is the newest at once when
    * no finger is down, and at the lift when one is. An `own` arrival is a
-   * choice that the rows' targets depend on (a move): every Host's newest unit
-   * shows with it.
+   * choice that needs every Host's newest unit: they all show with it.
    */
   reportList<U>(listId: string, scope: string, units: ReadonlyMap<string, U>, build: (units: ReadonlyMap<string, U>) => readonly T[], arrival: Arrival): void;
   /** The user's own write to this Host was answered as done: its newest rows show at once when no finger is down, and at the lift when one is. Its next Listing within OWN_PUSH_MS counts as the write's result. Other Hosts keep their order. */

@@ -54,8 +54,10 @@ nothing that they read, and it needs no care.
   - a refresh adopts the Listing of its Host only. The count that says so goes up for that Host's own feed, so a
     Host that is hidden or whose feed mounts again adopts nothing;
   - the user's own choices that no Host makes (the Bench opened, a collapse, the strip line) are part of the builder and
-    show at once, with the Listings that are on screen: a Host's waiting change stays waiting. A move, whose targets
-    are the newest rows, shows every Host's newest;
+    show at once, with the Listings that are on screen: a Host's waiting change stays waiting. A move is such a choice: its
+    targets are made of the rows that are drawn, with the keys of those rows, so the card lands between the two rows that the
+    user sees around the target. Its start, its end and its Cancel adopt no Host's Listing, and the write of the move is the
+    user's own write to the card's Host;
   - a Host that the hold has not seen shows at once, and one that is gone is dropped at once.
 - **Marks, names and notes** are as ADR 0081 says: a mark applies at once. A height change counts as a move.
 - **A refresh is a refresh the user saw.** The first push of a Listing after rows that the user saw as old replaces

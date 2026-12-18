@@ -15,6 +15,8 @@ import {
   type OpenableRow,
 } from '@/domain/host-screen';
 import type { HostStrip } from '@/domain/host-strip';
+import type { OneListSection } from '@/domain/one-list';
+import type { SortKey } from '@/topics/sort-key';
 import type { HeldRow } from '@/domain/touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { lastReceived, type Freshness, type HostTopics } from '@/topics/host-topics';
@@ -29,7 +31,18 @@ export const headerId = (hostId: string) => `${hostId}:header`;
 export type GroupItem =
   | { kind: 'title'; id: string; height: string; text: string }
   /** `hostId`: the Host of a row of Home's one list, or null for a row of none (the Bench row). */
-  | { kind: 'row'; id: string; height: string; hostId?: string | null; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+  | {
+      kind: 'row';
+      id: string;
+      height: string;
+      hostId?: string | null;
+      row: HostScreenRow;
+      place: GroupPlace;
+      gapBelow: number;
+      /** The section of the one list that the row is in, and the key that put it there: of the order, like `place`, so a row drawn in a held place keeps the key of that place. */
+      section?: OneListSection['id'];
+      sortKey?: SortKey;
+    };
 
 /**
  * The one line at the top of Home's one list: the Hosts that are not live, or
