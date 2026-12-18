@@ -21,12 +21,12 @@ import type { Appearance } from '@/constants/app-theme';
 import { cardTitle, type CardRow, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
 import { hostStrip, type HostStrip } from '@/domain/host-strip';
-import { oneList, type OneListSection } from '@/domain/one-list';
+import { oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
 import type { Frame } from '@/domain/viewport-probe';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { ScreenNotice } from '@/domain/screen-notice';
-import { useHeldRows, useViewport, useWaiting } from '@/hooks/use-touch-hold';
+import { useHeldList, useViewport, useWaiting } from '@/hooks/use-touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord } from '@/storage/records';
@@ -77,8 +77,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
   const boards = useShallowStable(live.map((feed) => feed.board));
   const strip = useStripLine(live);
-  const refreshes = live.reduce((sum, feed) => sum + feed.refreshes, 0);
-  const answeredWrites = live.reduce((sum, feed) => sum + feed.answeredWrites, 0);
+  const counts = live.map((feed) => ({ hostId: feed.host.id, writes: feed.answeredWrites, refreshes: feed.refreshes }));
 
   useEffect(() => {
     for (const feed of live) onNotices(feed.host.id, feed.notices);
@@ -89,19 +88,23 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hosts.map((host) => host.id).join()]);
 
+  // The list from the Listing of each Host. The Touch hold asks for it with the Listings that are on screen and with the newest ones (ADR 0083);
+  // one answer for each set of Listings, so the rows of the newest are the very rows that the move targets name.
+  const hostIds = useShallowStable(hosts.map((host) => host.id));
+  // A move opens the Bench: a card cannot go where the list hides it.
+  const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench'])), [hostIds, opened, moving]);
+  const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
   const { sections, picked, targets } = useMemo(() => {
-    // A move opens the Bench: a card cannot go where the list hides it.
-    const shown = moving === null ? opened : new Set<OpenableRow>([...opened, 'bench']);
-    const sections = oneList(boards, shown);
+    const { sections } = layout(units);
     const places = new Map<string, HostPlace>(boards.map((board) => [board.hostId, { keyed: board.keyed, lineKey: board.lineKey }]));
     // A Listing pushed during the move can drop the picked card, and the move ends with it.
     const picked = moving === null ? undefined : findCardRow(sections, moving.hostId, moving.card);
     const targets = picked === undefined || moving === null ? null : moveTargets(sections, moving, places);
     return { sections, picked, targets };
-  }, [boards, opened, moving]);
+  }, [layout, units, boards, moving]);
 
   const movingTitle = picked === undefined ? null : cardTitle(picked.row as CardRow);
-  const newest = useMemo<SectionRow[]>(() => [
+  const build = useMemo(() => (listed: ReadonlyMap<string, HostBoard>): SectionRow[] => [
     ...(strip === null && movingTitle === null ? [] : [{
       kind: 'strip' as const,
       id: `${LIST}:strip`,
@@ -109,12 +112,12 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       strip,
       moving: movingTitle,
     }]),
-    ...listItems(sections),
-  ], [sections, strip, movingTitle]);
+    ...layout(listed).items,
+  ], [layout, strip, movingTitle]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
-  // Hiding or showing a Host is the user's own choice: its rows go or come at once.
-  const shownHosts = useMemo(() => hosts.map((host) => host.id).join(), [hosts]);
-  const held = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving, refreshes, shownHosts], answeredWrites });
+  // Hiding or showing a Host, a collapse and a move are the user's own choices: they show at once.
+  const newest = useMemo(() => build(units), [build, units]);
+  const held = useHeldList(ONE_LIST_ID, units, build, { holding, scope: 'board', newest, inputs: [moving], counts });
   const viewport = useViewport();
   const { waiting, show } = useWaiting();
   // A card that the newest Listing dropped, still drawn while order changes wait: a tap on it applies them, since it is gone.
@@ -205,6 +208,24 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       })}
     </>
   );
+}
+
+interface Laid {
+  sections: OneListSection[];
+  items: ReturnType<typeof listItems>;
+}
+
+/** The list of the Hosts' Listings, as one answer for each set of Listings (a set is told apart by its identity). */
+function layoutOf(hostIds: readonly string[], shown: ReadonlySet<OpenableRow>): (listed: ReadonlyMap<string, HostBoard>) => Laid {
+  const made = new WeakMap<ReadonlyMap<string, HostBoard>, Laid>();
+  return (listed) => {
+    const had = made.get(listed);
+    if (had !== undefined) return had;
+    const sections = oneList(hostIds.flatMap((id) => listed.get(id) ?? []), shown);
+    const laid = { sections, items: listItems(sections) };
+    made.set(listed, laid);
+    return laid;
+  };
 }
 
 /** The strip line over Home's list: the Hosts that are not live, from their feeds, with a stable identity while the words stay. */

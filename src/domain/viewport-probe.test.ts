@@ -86,4 +86,16 @@ describe('viewportProbe', () => {
     expect(answers).toEqual([new Set(['a'])]);
     expect(probe.probing()).toBe(false);
   });
+
+  it('leaves no timer and no answer after cancel, whether it runs or waits a tick', () => {
+    const { clock, probe, answers, ask } = setup();
+    probe.container({ y: 0, height: 100 });
+    ask();
+    probe.frame('a', { y: 0, height: 10 });
+    probe.cancel();
+    expect(probe.probing()).toBe(false);
+    expect(clock.pending()).toBe(0);
+    clock.advance(LIMIT_MS);
+    expect(answers).toEqual([]);
+  });
 });

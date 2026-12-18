@@ -33,16 +33,28 @@ nothing that they read, and it needs no care.
   first row, and "Moving …" while a card moves. It never says "N changes". The pill and the line are independent, so a
   Host that is not live and a wait show both.
 - **A change of the strip line slot does not end a wait.** When a Host's state line comes or goes, the rows below it shift
-  by one line, and that shift goes through as ADR 0082 has it (the hold applies the line's slot at once while the changes
-  wait). The waiting changes keep waiting.
+  by one line, and that shift goes through as ADR 0082 has it (the line is part of the builder, so it is the newest at
+  once). The waiting changes keep waiting.
 - **A tap on a card that the Host removed** while changes wait applies them instead of opening the card, which is gone,
   and the App Log says so.
 - **Leaving Home applies the waiting changes.** Another screen over Home, the app in the background, or a change of the view
   (Board to Sessions) applies them, because nothing on screen is left to protect. The view that is left forgets its rows, so
   a return draws the newest.
 - **The user's own move applies at once** (ADR 0081), and a finger down or a slide still holds every change, whatever the
-- **The Listing that follows the answer is the write's own result.** A Host can send it after the answer, when the write moves a card across two Hosts. For `OWN_PUSH_MS` (3 s) after an answer with no finger down, a Listing shows at once. After that window it waits as any other.
-  verdict.
+  verdict. A choice that the finger held (a refresh, a write's answer, the Bench opened, a move) shows at the lift, not
+  behind the pill.
+- **The hold keeps each Host's Listing, not one row array.** The Board's list is built from the Listing of each Host
+  (`oneList`), and the Touch hold keeps the Listing of each Host that is on screen (`reportList`) and draws the rows that
+  the builder makes of those. So everything that applies a Host's change acts on that Host alone:
+  - the user's own write to Host A, its answer, and the `OWN_PUSH_MS` (3 s) window after it adopt A's newest Listing only.
+    The window is A's: a reorder of Host B in the same 3 s waits, and so does one that was already waiting.
+    The Listing that follows the answer is the write's own result, since a Host can send it after the answer;
+  - a refresh adopts the Listing of its Host only. The count that says so goes up for that Host's own feed, so a
+    Host that is hidden or whose feed mounts again adopts nothing;
+  - the user's own choices that no Host makes (the Bench opened, a collapse, the strip line) are part of the builder and
+    show at once, with the Listings that are on screen: a Host's waiting change stays waiting. A move, whose targets
+    are the newest rows, shows every Host's newest;
+  - a Host that the hold has not seen shows at once, and one that is gone is dropped at once.
 - **Marks, names and notes** are as ADR 0081 says: a mark applies at once. A height change counts as a move.
 - **A refresh is a refresh the user saw.** The first push of a Listing after rows that the user saw as old replaces
   them at once, like the user's own arrival: the cached Listing of an app start, and a Host that the strip showed as not

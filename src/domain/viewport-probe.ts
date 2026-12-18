@@ -27,6 +27,8 @@ export interface ViewportProbe {
   frame(id: string, frame: Frame): void;
   /** The scroll view's own frame, in the same coordinates. It changes with the layout, not with a scroll. */
   container(frame: Frame): void;
+  /** Drops a probe in flight: no timer stays and `done` is never called. */
+  cancel(): void;
   /** Whether the rows must send their frames now. */
   probing(): boolean;
   subscribe(listener: () => void): () => void;
@@ -100,6 +102,18 @@ export function viewportProbe(clock: Clock): ViewportProbe {
     },
     container(frame) {
       container = frame;
+    },
+    cancel() {
+      clock.cancel(quiet);
+      clock.cancel(limit);
+      clock.cancel(deferred);
+      quiet = null;
+      limit = null;
+      deferred = null;
+      frames.clear();
+      const was = done !== null;
+      done = null;
+      if (was) tell();
     },
     probing: () => done !== null,
     subscribe(listener) {

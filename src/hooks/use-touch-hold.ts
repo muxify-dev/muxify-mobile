@@ -149,11 +149,60 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hold, hostId, holding, scope, rows, ...inputs]);
   // After the report of the same commit: the Listing that a write brought came before its answer.
+  const adopted = useRef(answeredWrites);
   useLayoutEffect(() => {
-    if (answeredWrites > 0) hold.adopt(hostId);
+    if (answeredWrites > adopted.current) hold.adopt(hostId);
+    adopted.current = answeredWrites;
   }, [hold, hostId, answeredWrites]);
 
   return holding ? drawn : rows;
+}
+
+/** What the one list of Home's Board tells the hold of each Host, to adopt its own changes. */
+export interface HostCounts {
+  hostId: string;
+  /** Goes up when a write of the user to this Host was answered as done. */
+  writes: number;
+  /** Goes up when the Host's Listing refreshed rows that the user saw as old. */
+  refreshes: number;
+}
+
+/**
+ * The rows of Home's one list, as `useHeldRows` for the sections: `build`
+ * makes them from the Listing of each Host (`newest` is what it makes of the newest ones), and the hold keeps the Listing
+ * that is on screen for each Host, so a Host's order waits on its own
+ * (ADR 0083). A Host whose own write count or refresh count goes up has its
+ * newest Listing adopted at once; a change of `inputs` (a choice that the
+ * rows' targets depend on) shows every Host's newest; a count that falls (a Host hidden, a feed
+ * that mounts again) adopts nothing.
+ */
+export function useHeldList<T extends HeldRow, U>(listId: string, units: ReadonlyMap<string, U>, build: (units: ReadonlyMap<string, U>) => readonly T[], { holding, scope, newest, inputs, counts }: { holding: boolean; scope: string; newest: readonly T[]; inputs: readonly unknown[]; counts: readonly HostCounts[] }): readonly T[] {
+  const hold = useContext(RowHoldContext) as RowHold<T> | null;
+  if (hold === null) throw new Error('useHeldList needs a RowHoldProvider above it');
+  const drawn = useSyncExternalStore(hold.subscribe, () => hold.view(listId, scope, newest));
+  const seen = useRef(new Map<string, HostCounts>());
+
+  const last = useRef<Seen | null>(null);
+  useLayoutEffect(() => {
+    if (!holding) {
+      last.current = null;
+      return;
+    }
+    hold.reportList(listId, scope, units, build, ownChoice(last.current, inputs) ? 'own' : 'host');
+    last.current = { inputs };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold, listId, holding, scope, units, build, ...inputs]);
+  // After the report of the same commit: the Listing that a write or a refresh brought came before its count.
+  useLayoutEffect(() => {
+    for (const count of counts) {
+      const last = seen.current.get(count.hostId);
+      if (count.writes > (last?.writes ?? 0)) hold.adopt(count.hostId);
+      else if (count.refreshes > (last?.refreshes ?? 0)) hold.refreshed(count.hostId);
+      seen.current.set(count.hostId, count);
+    }
+  });
+
+  return holding ? drawn : newest;
 }
 
 /** Whether the user's own choices differ from the ones of the last report. A section with no last report has made no choice: the hold knows a new view by its scope. */
