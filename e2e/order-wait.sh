@@ -158,8 +158,8 @@ sleep 4
 [ "$(card_edges)" = "$mid_edges" ] || fail "the pill moved a row: '$(card_edges)' was '$mid_edges'"
 agent-device press "role=button $PILL" --settle >/dev/null || fail "no tap on Show"
 wait_until 10 "the pill gone after Show" no_line || fail "the pill stays after Show"
-screen_shifted() { [ "$(order_on_screen)" != "$mid_order" ]; }
-wait_until 15 "the rows shifted by the new card" screen_shifted || fail "Show left the rows as they were: '$(order_on_screen)'"
+# the list keeps the rows that the user reads, so what Show applied is at the top
+wait_until 30 "the new card at the top" at_top "TNEW T05" || fail "the top shows '$(order_on_screen)' after Show"
 echo "ok: a card added above the rows on screen waited behind the pill and moved no row"
 
 agent-device close >/dev/null 2>&1
