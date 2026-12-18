@@ -90,8 +90,8 @@ export function GoToList({
   return (
     <>
       {goToListDraws(rows.length, listed, reading) ? <Section
-        header={group ? <SectionHeader palette={palette}>{group.title}</SectionHeader> : undefined}
-        modifiers={[listRowBackground(palette.rowSurface), ...(group ? [accessibilityLabel(group.label)] : [])]}>
+        header={group ? <SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader> : undefined}
+        modifiers={[listRowBackground(palette.rowSurface)]}>
         {rows.map((row, index) => {
           const face = rowFace(row, now);
           const line = (

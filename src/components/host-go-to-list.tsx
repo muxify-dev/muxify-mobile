@@ -50,8 +50,9 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
   return sections.map((section, at) => {
     const title = at === 0 && group ? [group.title, section.title].filter((part) => part !== null).join(' · ') : section.title;
     return (
-    <Section key={section.id} header={title === null ? undefined : <SectionHeader palette={palette}>{title}</SectionHeader>}
-      modifiers={[listRowBackground(palette.rowSurface), ...(at === 0 && group ? [accessibilityLabel(group.label)] : [])]}>
+    <Section key={section.id}
+      header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
+      modifiers={[listRowBackground(palette.rowSurface)]}>
       {section.rows.map((row) => {
         const line = (
           <Button key={row.id} onPress={() => onPick(row)} modifiers={[buttonStyle('plain'), disabled(locked), accessibilityLabel(rowLabel(row))]}>

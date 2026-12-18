@@ -356,14 +356,17 @@ describe('Go to on a Host that ranks the list', () => {
     expect(mockOpenSession).toHaveBeenCalledWith('muxify');
   });
 
-  /** The Sections that VoiceOver calls the group of the Dev Host: the one that has its header. */
-  const groupSections = () => shownRoot().findAll((node) => String(node.type) === 'Section' && labelOf(node) === 'Go to on Dev Host');
+  /** The Sections whose header VoiceOver calls the group of the Dev Host. */
+  const groupSections = () => shownRoot().findAll((node) => String(node.type) === 'Section'
+    && node.findAll((inner) => typeof inner.props.children === 'string' && labelOf(inner) === 'Go to on Dev Host').length > 0);
 
   it("puts the Host's name on the Section of its first rows, so no empty Section stands under it", async () => {
     await ranked();
     const [group, ...more] = groupSections();
     expect(more).toEqual([]);
     expect(group.findAllByType(Button).map((node) => labelOf(node))[0]).toBe('Topic Ship music');
+    // SwiftUI gives a Section's label to each of its rows, so the group's label is on the header only.
+    expect(labelOf(group)).toBeUndefined();
   });
 
   it("keeps the Host's name on a Section of its own while the Host has not answered", async () => {

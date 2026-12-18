@@ -1,5 +1,4 @@
 import { Section } from '@expo/ui/swift-ui';
-import { accessibilityLabel } from '@expo/ui/swift-ui/modifiers';
 
 import type { Appearance } from '@/constants/app-theme';
 import { GoToList, goToListDraws, type GoToGroup } from '@/components/go-to-list';
@@ -59,7 +58,7 @@ export function GoToRows({ go, palette, highlightShown = true, group }: {
   return (
     <>
       {headerOnly ? (
-        <Section header={<SectionHeader palette={palette}>{group.title}</SectionHeader>} modifiers={[accessibilityLabel(group.label)]}>
+        <Section header={<SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader>}>
           {null}
         </Section>
       ) : null}
