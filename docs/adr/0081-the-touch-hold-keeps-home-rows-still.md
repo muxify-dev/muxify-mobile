@@ -53,7 +53,8 @@ so a mark or a status never waits, except on a row that also changes height (bel
   that is a write's result has arrived when its answer does. When a Host Write from Home's card or Board actions ends
   done and no finger is down, that Host's newest rows show at the answer (`useCardWrites`' `onDone`). No time window and
   no match of a Listing to a write is needed, and a Listing after the answer is held as any other. While the write runs,
-  the hold works as usual. A chat answer, a tmux write and a write that fails show nothing at their end. An own change
+  the hold works as usual. A chat answer and a write that fails show nothing at their end. A tmux write that the user picks as a Session Action (Bench,
+  Unbench, and the rest) is their own write and counts like a card's (ADR 0083). An own change
   that shows at once takes the whole of its Host's newest rows with it, a move that was held for that Host included.
 - **Two slots of a view switch** draw one view. The hold keeps one entry for each Host, with the view it was drawn for,
   so the slot that takes over keeps the order that a finger holds. A view that has just begun replaces the entry and

@@ -497,9 +497,8 @@ open_title_sheet() {
   agent-device scroll down 0.5 --until 'label="bsloose" hittable=true' --max-passes 5 --settle >/dev/null 2>&1 \
     || fail "the Title Sheet has no card bsloose"
 }
-# Whether each node labelled $1 is $3 (above or below) the first node labelled $2.
+# Whether each node labelled $1 is $3 (above or below) the first node labelled $2. The user's own Unbench and Bench show at once: no pill press.
 placed() {
-  press_pill
   snap whole || return 1
   python3 - "$SNAPSHOT" "$1" "$2" "$3" <<'PY'
 import json, sys
@@ -538,7 +537,6 @@ long_pick "Session bsloose" "$BENCH" Bench
 expect_place bsloose no-topic
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 agent-device wait stable 500 8000 >/dev/null 2>&1
-press_pill
 scroll_to bottom
 if ! reveal "Session bsloose"; then
   agent-device press 'label="No Topic"' >/dev/null

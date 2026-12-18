@@ -14,8 +14,8 @@ export type SessionSheet =
  * The Session Actions of every menu that offers them. `open` shows a sheet;
  * a screen that must close something first passes its own.
  */
-export function useSessionActions(hostId: string, open: (sheet: SessionSheet) => void) {
-  const tmuxWrites = useTmuxWrites(hostId);
+export function useSessionActions(hostId: string, open: (sheet: SessionSheet) => void, onDone?: () => void) {
+  const tmuxWrites = useTmuxWrites(hostId, undefined, onDone);
   const act = useCallback(({ id, name }: NamedSession, action: SessionAction) => {
     switch (action) {
       case 'rename-session':

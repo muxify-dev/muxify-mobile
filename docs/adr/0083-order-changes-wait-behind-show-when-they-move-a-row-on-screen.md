@@ -47,6 +47,8 @@ nothing that they read, and it needs no care.
   (`oneList`), and the Touch hold keeps the Listing of each Host that is on screen (`reportList`) and draws the rows that
   the builder makes of those. So everything that applies a Host's change acts on that Host alone:
   - the user's own write to Host A, its answer, and the `OWN_PUSH_MS` (3 s) window after it adopt A's newest Listing only.
+    A Session Action that the user picks from a menu (Bench, Unbench, Remove from Topic, Mark All as Read, and the rest that
+    write to the Host) is such a write: its answer counts like a card's, so the Board shows its result at once;
     The window is A's: a reorder of Host B in the same 3 s waits, and so does one that was already waiting.
     The Listing that follows the answer is the write's own result, since a Host can send it after the answer;
   - a refresh adopts the Listing of its Host only. The count that says so goes up for that Host's own feed, so a

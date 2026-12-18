@@ -910,10 +910,28 @@ describe('a live Host on Home', () => {
       expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function), false);
   });
 
+  it('shows at once the Listing that follows the answer to a Session Action, as the result of the user\'s own write', async () => {
+    mockSettings = { homeTab: 'sessions' };
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    await mount();
+    const item = snapshotItem('Ship');
+    const scratch = { ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null };
+    const listing = (...sessions: unknown[]) => ({ ...item, no_topic: ['$9'], sessions });
+    await server.push(listing(item.sessions[0], scratch));
+    await rowsSettle();
+    const sessionRows = () => labels().filter((label) => label.startsWith('Session '));
+    expect(sessionRows()).toEqual(['Session ship', 'Session scratch']);
+
+    await act(async () => { button('Unbench').props.onPress(); });
+    await server.push(listing(scratch, item.sessions[0]));
+    expect(sessionRows()).toEqual(['Session scratch', 'Session ship']);
+  });
+
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockSettings = { homeTab: 'sessions' };
-    // A tmux write is not Home's own write: the Listings that follow wait as any other.
+    // A Session Action is the user's own write: the Listing that follows its answer shows at once (ADR 0083).
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();

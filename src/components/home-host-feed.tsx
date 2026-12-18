@@ -135,8 +135,9 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
   }, [router]);
   const hostEntry = useHostEntry(hostId, entered);
   const [answeredWrites, setAnsweredWrites] = useState(0);
-  const cardWrites = useCardWrites(hostId, undefined, useCallback(() => setAnsweredWrites((count) => count + 1), []));
-  const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]));
+  const writeAnswered = useCallback(() => setAnsweredWrites((count) => count + 1), []);
+  const cardWrites = useCardWrites(hostId, undefined, writeAnswered);
+  const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]), writeAnswered);
   const disconnect = useCallback(() => void holder.disconnect(), [holder]);
 
   const afterAnswer = useAfterAnswer({ problem: problem !== null, retrying, answered: topics.kind === 'listed' || topics.kind === 'unavailable' || topics.kind === 'absent', failed: topics.kind === 'failed', retry });
