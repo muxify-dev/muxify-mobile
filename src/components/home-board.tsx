@@ -23,13 +23,17 @@ import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTar
 import { hostStrip, type HostStrip } from '@/domain/host-strip';
 import { oneList, type OneListSection } from '@/domain/one-list';
 import type { Frame } from '@/domain/viewport-probe';
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
 import type { ScreenNotice } from '@/domain/screen-notice';
-import { useHeldRows, useViewport } from '@/hooks/use-touch-hold';
+import { useHeldRows, useViewport, useWaiting } from '@/hooks/use-touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord } from '@/storage/records';
 import type { BoardCard } from '@/topics/board-card';
 import type { SectionRow } from '@/components/home-section-rows';
+
+const say = speakingAs(deviceLog(), 'touch-hold');
 
 /** The id of the one list among the Touch hold's: its rows are all the Hosts' rows together. */
 export const ONE_LIST_ID = 'one-list';
@@ -112,6 +116,13 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const shownHosts = useMemo(() => hosts.map((host) => host.id).join(), [hosts]);
   const held = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving, refreshes, shownHosts], answeredWrites });
   const viewport = useViewport();
+  const { waiting, show } = useWaiting();
+  // A card that the newest Listing dropped, still drawn while order changes wait: a tap on it applies them, since it is gone.
+  const goneIds = useMemo(() => {
+    if (waiting === null) return null;
+    const present = new Set(newest.map((row) => row.id));
+    return new Set(held.flatMap((row) => (row.kind === 'row' && !present.has(row.id) ? [row.id] : [])));
+  }, [waiting, newest, held]);
   /** A row says where it is only while the order wait asks. */
   const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
   // Go Home: scroll to the first card of the Host. A Host that has answered with no card has none to scroll to.
@@ -146,11 +157,21 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const movingActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
   const listActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
 
-  const renderRow = (hostId: string | null | undefined, row: HostScreenRow) => {
+  const renderRow = (hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
     if (targets !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(row)} />;
     const feed = hostId === null || hostId === undefined ? undefined : feeds[hostId];
     if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} />;
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={{ ...feed.actions, onToggle: toggleOpened }} />;
+    const actions: RowActions = { ...feed.actions, onToggle: toggleOpened };
+    if (gone) {
+      const applied = () => {
+        say('a tap on a card that the Host removed: the waiting changes show instead');
+        show();
+      };
+      actions.onOpenSession = applied;
+      actions.onOpenTopic = applied;
+      actions.onOpenBoardSession = applied;
+    }
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} />;
   };
 
   return (
@@ -178,7 +199,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
         return (
           <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
-            {renderRow(item.hostId, item.row)}
+            {renderRow(item.hostId, item.row, goneIds?.has(item.id) === true)}
           </GroupedRow>
         );
       })}

@@ -87,7 +87,8 @@ jest.mock('@/hooks/use-row-budget', () => ({
   useRowBudget: (total: number) => ({ budget: total, more: () => {} }),
 }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
-jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), openBoardSession: jest.fn(), busyCard: null, notices: [] }) }));
+const mockOpenTopic = jest.fn();
+jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: mockOpenTopic, openBoardSession: jest.fn(), busyCard: null, notices: [] }) }));
 jest.mock('@/hooks/use-go-to-paths', () => {
   // A Go to list that was never asked: these tests are about the Listing.
   const unasked = { isPending: false, data: undefined, dataKey: undefined, error: null, ask: () => {}, retry: () => {}, cancel: () => {}, forget: () => {}, whenAnswered: () => {} };
@@ -471,6 +472,24 @@ describe('a live Host on Home', () => {
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
         expect(labels()).toContain(SHOW_ONE);
+      });
+
+      it('applies the waiting changes, and opens nothing, on a tap on a card that the Host removed', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        await server.push(board(docs));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(labels()).toContain(SHOW_ONE);
+
+        await act(async () => { button('Topic Ship').props.onPress(); });
+        expect(mockOpenTopic).not.toHaveBeenCalled();
+        expect(topics()).toEqual(['Topic Docs']);
+        expect(labels()).not.toContain(SHOW_ONE);
+
+        await act(async () => { button('Topic Docs').props.onPress(); });
+        expect(mockOpenTopic).toHaveBeenCalledTimes(1);
       });
 
       it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
