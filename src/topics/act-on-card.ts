@@ -59,18 +59,26 @@ export function orderLabel(order: CardOrder): string {
  *
  * `retry`: this is a Try again of an order that may have gone through before.
  * A put of a Board Session past the Bench line takes it off the Board, so the
- * retry gets a missing-card refusal when the first send worked: that is done
- * (ADR 0082).
+ * retry gets the Host's refusal of a card that is not on the Board when the
+ * first send worked: `card_hidden` for a live one, `source_unavailable` for a
+ * Dormant one. That is done (ADR 0082).
  */
 export async function sendCardOrder(host: Host, card: BoardCard, order: CardOrder, sending: () => void, retry = false): Promise<TopicWrite> {
   const end = await logged(host, orderLabel(order), () =>
     order.kind === 'bench-line'
       ? benchLineWrite(host, card, newRequestId(), sending)
       : writeCard(host, card, orderCommand(card, order), newRequestId(), sending));
-  return retry && order.kind === 'put' && order.pastLine && card.kind !== 'topic' && end.kind === 'failed' && end.failureKind === 'topic_unavailable'
+  return retry && order.kind === 'put' && order.pastLine && end.kind === 'failed' && end.failureKind === OFF_THE_BOARD[card.kind]
     ? { kind: 'changed' }
     : end;
 }
+
+/** What the Host answers to a put of a Board Session that its first put took off the Board, by the card's target. A Topic stays on it. */
+const OFF_THE_BOARD: Record<BoardCard['kind'], string | undefined> = {
+  topic: undefined,
+  'live-session': 'card_hidden',
+  'dormant-session': 'source_unavailable',
+};
 
 /**
  * Settles or Forgets a Topic, as `sendCardOrder` sends an order. It first asks

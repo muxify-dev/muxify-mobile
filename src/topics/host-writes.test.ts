@@ -202,25 +202,30 @@ describe('a put of a card at a sort key', () => {
     expect(sent()).toEqual({ command: { put_card: { key: '2V' } }, target: { board_session: 's1' } });
   });
 
-  describe('when the Host says the card is gone', () => {
-    const gone = () => { mockServer.answer = () => { throw refused('No such card.', 'topic_unavailable'); }; };
+  describe('when the Host says the card is not on the Board', () => {
+    const LIVE = { kind: 'live-session', session: '$1' as SessionId } as const;
+    const gone = (kind: string) => { mockServer.answer = () => { throw refused('No such card.', kind); }; };
 
     it('fails on a first send: the card is not there', async () => {
-      gone();
-      await expect(sendCardOrder(HOST, DORMANT, put(true), () => {})).resolves.toMatchObject({ kind: 'failed', failureKind: 'topic_unavailable' });
+      gone('source_unavailable');
+      await expect(sendCardOrder(HOST, DORMANT, put(true), () => {})).resolves.toMatchObject({ kind: 'failed', failureKind: 'source_unavailable' });
     });
 
-    it('is done on a retry of a Board Session put past the line, which the first send took off the Board', async () => {
-      gone();
-      await expect(sendCardOrder(HOST, DORMANT, put(true), () => {}, true)).resolves.toEqual({ kind: 'changed' });
+    it.each<[string, BoardCard, string]>([
+      ['a Dormant Board Session', DORMANT, 'source_unavailable'],
+      ['a live Board Session', LIVE, 'card_hidden'],
+    ])('is done on a retry of a put past the line of %s, which the first send took off the Board', async (_name, card, kind) => {
+      gone(kind);
+      await expect(sendCardOrder(HOST, card, put(true), () => {}, true)).resolves.toEqual({ kind: 'changed' });
     });
 
-    it.each<[string, BoardCard, CardOrder]>([
-      ['above the line', DORMANT, put(false)],
-      ['a Topic', { kind: 'topic', id: TOPIC }, put(true)],
-      ['any other order', DORMANT, { kind: 'action', action: 'pin' }],
-    ])('is still failed on a retry for %s', async (_name, card, order) => {
-      gone();
+    it.each<[string, BoardCard, CardOrder, string]>([
+      ['above the line', DORMANT, put(false), 'source_unavailable'],
+      ['a Topic', { kind: 'topic', id: TOPIC }, put(true), 'topic_unavailable'],
+      ['any other order', DORMANT, { kind: 'action', action: 'pin' }, 'source_unavailable'],
+      ['the refusal of the other kind', DORMANT, put(true), 'card_hidden'],
+    ])('is still failed on a retry for %s', async (_name, card, order, kind) => {
+      gone(kind);
       await expect(sendCardOrder(HOST, card, order, () => {}, true)).resolves.toMatchObject({ kind: 'failed' });
     });
 
