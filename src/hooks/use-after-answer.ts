@@ -9,13 +9,11 @@ import { useEffect, useRef } from 'react';
 export function useAfterAnswer({ problem, retrying, answered, failed, retry }: {
   problem: boolean;
   retrying: boolean;
-  /** The Host's Topics are the Host's own again. */
   answered: boolean;
   failed: boolean;
   retry: () => void;
 }) {
   const pending = useRef<(() => void) | null>(null);
-  // Runs after each render, so it sees the render in which the Host answered or did not.
   useEffect(() => {
     const work = pending.current;
     if (work === null || retrying) return;

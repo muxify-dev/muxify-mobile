@@ -17,13 +17,11 @@ const live = (name: string, session: string, section: CardSection, sortKey?: str
   ({ kind: 'board-session', card: { kind: 'live-session', session: session as SessionId }, name, mark: null, pinned: section === 'pinned', section, ...withKey(sortKey) });
 const dormant = (name: string, id: string, section: CardSection, sortKey?: string): HostScreenRow =>
   ({ kind: 'board-session', card: { kind: 'dormant-session', id: id as BoardSessionId }, name, mark: null, pinned: section === 'pinned', section, ...withKey(sortKey) });
-/** A section of the list whose rows all belong to one Host, except the Bench row, which belongs to none. */
 const section = (id: OneListSection['id'], rows: HostScreenRow[], hostId = 'h'): OneListSection => ({
   id,
   title: id,
   rows: rows.map((row, index): ListedRow => ({ hostId: row.kind === 'bench' ? null : hostId, row, index })),
 });
-/** The one Host, with no keys: what a Host was before the list had keys. */
 const UNKEYED: ReadonlyMap<string, HostPlace> = new Map([['h', { keyed: false }]]);
 
 /**
@@ -71,7 +69,6 @@ function command(target: MoveTarget): string {
   return `${target.drop.side} ${anchorName(target.drop.anchor)}`;
 }
 
-/** Each row's button and the command it sends, as the user of Home meets them. */
 function offered(sections: OneListSection[], picked: string | BoardCard, hosts = UNKEYED, hostId = 'h', digit: () => number = () => 0): Record<string, string> {
   const card: BoardCard = typeof picked === 'string' ? { kind: 'topic', id: picked as TopicId } : picked;
   const { rows } = moveTargets(sections, { hostId, card }, hosts, digit);
@@ -162,10 +159,6 @@ it('offers nothing for a card the sections do not show', () => {
 });
 
 describe('the targets across Hosts', () => {
-  /**
-   * Host a has its Bench line at 4 and host b at 6. Above the lines: a1 2, b1 25, a2 3, b2 5. On the Bench: a-b 5, a-b2 7, b-b 8.
-   * The Pinned cards are a-pin 1 and b-pin 2.
-   */
   const hosts: ReadonlyMap<string, HostPlace> = new Map([
     ['a', { keyed: true, lineKey: key('4') }],
     ['b', { keyed: true, lineKey: key('6') }],
@@ -188,7 +181,6 @@ describe('the targets across Hosts', () => {
     ];
   };
 
-  /** Where each target puts the card: its side and its key, with what the key must lie between. */
   function puts(picked: string, hostId: string): Record<string, { side: string; key: string; pastLine: boolean }> {
     const { rows } = moveTargets(board(), { hostId, card: { kind: 'topic', id: picked as TopicId } }, hosts);
     const out: Record<string, { side: string; key: string; pastLine: boolean }> = {};
@@ -210,7 +202,6 @@ describe('the targets across Hosts', () => {
   });
 
   it('puts a card above its own Host line, never past it: the Host would bench it', () => {
-    // After b2 (5), host a's line (4) is below the lower neighbour: no key fits.
     expect(puts('a1', 'a')['b2']).toBeUndefined();
   });
 
@@ -232,7 +223,6 @@ describe('the targets across Hosts', () => {
   });
 
   it('has no target between the cards of a Host that would put the card on the wrong side of its line', () => {
-    // b's card a-b at 5 lies past b's line (6) on screen only because the lists are per Host: from b, nothing goes before a-b.
     expect(puts('b-b', 'b')['a-b']).toBeUndefined();
   });
 
@@ -266,7 +256,6 @@ describe('the targets across Hosts', () => {
     ];
     const { rows } = moveTargets(tied, { hostId: 'a', card: { kind: 'topic', id: 'z' as TopicId } }, hosts);
 
-    // Before y is between x (3) and y (3): no key. Before x has nothing below it: a key.
     expect([...rows].map(([listed, target]) => [name(listed.row), target.kind])).toEqual([['x', 'put']]);
   });
 

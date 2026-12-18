@@ -21,7 +21,6 @@ export type MoveTarget =
   | { kind: 'order'; action: 'bench' | 'unbench' };
 
 export interface MoveTargets {
-  /** The target of each row that has one, by the row of the list. */
   rows: ReadonlyMap<ListedRow, MoveTarget>;
 }
 
@@ -31,7 +30,6 @@ export interface PickedCard {
   card: BoardCard;
 }
 
-/** What the move needs to know of each Host's place for its cards. */
 export interface HostPlace {
   /** Whether the Host sent the key of every card, so a put can name a place. */
   keyed: boolean;
@@ -46,7 +44,6 @@ export function moveTargetLabel(target: MoveTarget): string {
   return side === 'before' ? 'Move above' : 'Move below';
 }
 
-/** A row that is one card of a Board, listed under its Host. */
 type BoardRow = ListedRow & { hostId: string; row: Extract<HostScreenRow, { kind: 'topic' | 'board-session' | 'unknown-card' }> };
 
 function isBoardRow(listed: ListedRow): listed is BoardRow {
@@ -91,7 +88,6 @@ export function moveTargets(
     for (const section of home) {
       // A Host with no line key has every card above its line, as its BenchLineCut reads it: no key can put a card past it.
       if (section.id === 'bench' && home === unpinned && place.lineKey === undefined) continue;
-      // The neighbours are the cards of the section the card would stand in, without the card itself.
       const neighbours = section.rows.filter(isBoardRow).filter((listed) => !isPicked(listed) && hosts.get(listed.hostId)?.keyed === true);
       neighbours.forEach((listed, at) => {
         const side = sideOf(listed);
@@ -115,13 +111,6 @@ export function moveTargets(
   return { rows };
 }
 
-/**
- * The key that puts the picked card directly before or after `neighbours[at]`:
- * between that card's key and the key of the card on the other side of the
- * gap. Past the Bench line, the key stays above the Host's line key, and above
- * it, below. Null when no key fits: the neighbours' keys do not part, or the
- * line is in the way.
- */
 function keyFor(side: 'before' | 'after', neighbours: readonly BoardRow[], at: number, benched: boolean, lineKey: SortKey | undefined, digit?: DigitSource): SortKey | null {
   const key = (listed: BoardRow | undefined) => listed?.row.sortKey ?? null;
   let lower = side === 'before' ? key(neighbours[at - 1]) : key(neighbours[at]);

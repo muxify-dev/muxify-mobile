@@ -7,7 +7,6 @@ import { oneList, type HostBoard, type OneListSection } from './one-list';
 
 const key = (text: string) => parseSortKey(text)!;
 
-/** A Topic row; `id` is `<key>` for a keyed Host's card, or a plain id. */
 const topic = (id: string, section: CardSection, sortKey?: string): HostScreenRow =>
   ({ kind: 'topic', id: id as TopicId, label: id, section, pinned: section === 'pinned', ...(sortKey === undefined ? {} : { sortKey: key(sortKey) }) }) as HostScreenRow;
 

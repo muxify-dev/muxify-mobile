@@ -1,11 +1,6 @@
 import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
-/**
- * Hide in a Host's options of Home's ⋯ menu takes its cards out of the list and
- * its Connection with them; Settings and the ⋯ menu show it again (ADR 0082).
- */
-
 const topic = (id: string, label: string) => ({ id, label, benched: false });
 
 it('hides a Host from the one list with its Connection, and shows it again from Settings and from the menu', async () => {

@@ -30,7 +30,6 @@ let mockSettings: Record<string, unknown> = {};
 const mockRelease = jest.fn();
 let mockFocused = true;
 const mockFocusListeners = new Set<(focused: boolean) => void>();
-/** Home gains or loses focus, as the navigation tells every hook that asks. */
 const focus = (focused: boolean) => act(async () => { mockFocused = focused; for (const listener of mockFocusListeners) listener(focused); });
 let mockConnections: Record<string, unknown>;
 const mockPalette = AppPalettes.dark;
@@ -54,7 +53,6 @@ jest.mock('expo-router', () => {
     ...require('@/test-support/toolbar').mockStack,
     useRouter: () => mockRouter,
     useLocalSearchParams: () => ({ id: 'host' }),
-    // Reactive as navigation's: a Host's feed hears of the focus on its own, with no render of Home.
     useIsFocused: useFocused,
     useNavigation: () => ({ addListener: () => () => undefined, isFocused: () => mockFocused }),
     useFocusEffect: (effect: () => void) => {
@@ -285,10 +283,8 @@ const labelled = (label: string) => shownRoot().findAllByType(Button)
   .filter((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label));
 const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) => node.props.children), ...noticeTexts(renderer)];
 const topics = () => labels().filter((label) => label.startsWith('Topic '));
-/** The buttons before the rows of Home's one list: none, since the Host's options are in the bar's ⋯ menu and not drawn here. */
 const HEADER: string[] = [];
 const SESSIONS_ONLY_HEADER: string[] = [];
-/** The Sessions view keeps the header of each Host: collapse, then the Host's own buttons. */
 const SESSIONS_VIEW_HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
 /** What VoiceOver calls each button of the rows, in order, after the header's. */
 const rowLabels = (header: readonly string[] = HEADER) => {
@@ -316,7 +312,6 @@ describe('a live Host on Home', () => {
     expect(labels().filter((label) => label === TRY_AGAIN || label === 'Try again' || label === 'Retry')).toEqual([TRY_AGAIN]);
 
     await act(async () => { setProblem(null); });
-    // The strip leaves with the rows' own settle: it moves every row under it (ADR 0082).
     await rowsSettle();
 
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
@@ -626,7 +621,6 @@ describe('a live Host on Home', () => {
 
     expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), expect.anything());
     expect(server.subscriptions).toEqual([{ snapshot: {} }]);
-    // The first read is no strip: a Host that is not yet answered is not a Host that is not live.
     expect(texts().some((text) => text.includes('Dev Host'))).toBe(false);
 
     await server.push(snapshotItem('Ship'));
@@ -975,7 +969,6 @@ describe('a Host on Home after a return from the background', () => {
     await wait(999);
     expect(updating()).toBe(false);
     await wait(1);
-    // The strip is a row: it shows with the rows' own settle.
     await rowsSettle();
     expect(updating()).toBe(true);
     expect(noticeLabels(renderer)).toEqual([]);
@@ -1036,7 +1029,6 @@ describe('Sessions only', () => {
     expect(labels().filter((label) => ['Pin', 'Unpin', 'Forget…'].includes(label))).toEqual([]);
     expect(labels().filter((label) => label.endsWith('Session…') || label === 'Remove from Topic')).toEqual([]);
 
-    // Home's ⋯ menu has the Host's New Session only: no New Topic and no Mark All as Read.
     expect([...toolbarMenuActions(renderer).keys()]).toEqual(['New Topic', 'New Session at a folder', 'New Session', 'Hide']);
     toolbarMenuActions(renderer).get('New Session')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });

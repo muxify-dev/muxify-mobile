@@ -51,7 +51,6 @@ describe('newKeyBetween', () => {
   });
 
   it('keeps room below an upper key that the plain between key is a prefix of', () => {
-    // between(V, V1) is V0V; V0V is not a prefix of V1, but between(a, a0V..) can be. Walk a long chain of moves into one gap.
     let upper: SortKey = key('V1');
     for (let move = 0; move < 20; move += 1) {
       const made = newKeyBetween(key('V'), upper, sequence(61, 61))!;

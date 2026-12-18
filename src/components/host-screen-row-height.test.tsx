@@ -38,7 +38,7 @@ const BASE: { [K in Kind]: Extract<HostScreenRow, { kind: K }> } = {
 
 /** Another value for each field that is not an identity, as a push could bring it. */
 const OTHER: { [K in Kind]: { [F in keyof Extract<HostScreenRow, { kind: K }>]?: Extract<HostScreenRow, { kind: K }>[F] } } = {
-  session: { windowCount: 2, topicLabel: 'Ship', onHost: { id: '$1' as SessionId, name: 'api' } as never },
+  session: { windowCount: 2, topicLabel: 'Ship', hostName: 'Studio Mac', onHost: { id: '$1' as SessionId, name: 'api' } as never },
   note: { text: 'Something else' },
   topic: { label: 'Renamed', note: 'A note', mark: 'unread', pinned: true, section: 'pinned', dimmed: true, seed: { ...seed, label: 'Renamed' } },
   'board-session': { card: { kind: 'dormant-session', id: 'b1' as BoardSessionId }, name: 'renamed', mark: 'done', pinned: true, section: 'pinned' },

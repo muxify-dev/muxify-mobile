@@ -335,7 +335,6 @@ function cards(value: unknown, at: string): Card[] {
   return array(value, at).map((card, index) => parseCard(card, `${at}[${index}]`));
 }
 
-/** A key that is not one is no key: the Host is then drawn as a block (`sortKeyed`). */
 function parseCard(value: unknown, at: string): Card {
   const card = object(value, at);
   const sortKey = parseSortKey(card.sort_key);

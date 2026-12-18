@@ -11,7 +11,6 @@ it('keeps a Host with no Topics on its Sessions in the Board view', async () => 
   app.hostServers['Old Host']!.become({ kind: 'sessions-only', reason: 'no muxify' });
 
   await app.waitFor('Topic Alpha');
-  // Its Sessions come under its name, with the note that says why there are no Topics.
   await app.waitFor('Old Host');
   await app.waitFor('Topics are unavailable on Old Host: no muxify');
 });

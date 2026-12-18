@@ -115,8 +115,6 @@ stop_sshd
 ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "no Try Dev Host again in the header after the sshd stopped"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker shows over Home under a Host Problem"
 ad wait stable 500 8000 >/dev/null 2>&1
-# The strip line is a row at the top of the list (ADR 0082): the view control keeps its frame,
-# and the rows go down together by the height of the line, with the gaps between them as before.
 under=$(frames "${LAYOUT[@]}")
 shifts() { python3 -I -c '
 import sys

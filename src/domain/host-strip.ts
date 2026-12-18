@@ -1,6 +1,5 @@
 import type { HostHeaderState } from '@/domain/host-header';
 
-/** One Host that is not live, as the strip names it. */
 export interface StripHost {
   hostId: string;
   name: string;
@@ -29,7 +28,6 @@ export function hostStrip(hosts: readonly StripHost[]): HostStrip | null {
   if (notLive.length === 0) return null;
   if (notLive.length === 1) {
     const host = notLive[0]!;
-    // A Host Problem's words already name the Host: "Could not reach Studio Mac".
     return { kind: 'one', host, text: host.state.text.includes(host.name) ? host.state.text : `${host.name} · ${host.state.text}` };
   }
   return { kind: 'many', hosts: notLive, text: `${notLive.map((host) => host.name).join(', ')} · Not updated` };

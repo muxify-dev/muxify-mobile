@@ -38,13 +38,11 @@ export interface OneListSection {
 
 const GROUP_TITLES = { pinned: 'Pinned', unbenched: 'Unbenched' } as const;
 
-/** A row that is a card of a Board: the rows that sort. */
 type CardListed = ListedRow & { hostId: string; row: Extract<HostScreenRow, { kind: 'topic' | 'board-session' | 'unknown-card' }> };
 
 const isCard = (listed: ListedRow): listed is CardListed =>
   listed.hostId !== null && (listed.row.kind === 'topic' || listed.row.kind === 'board-session' || listed.row.kind === 'unknown-card');
 
-/** The key of a card row, or undefined for a Host that sends none. */
 const keyOf = (listed: CardListed): SortKey | undefined => listed.row.sortKey;
 
 /**
@@ -72,7 +70,6 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
   const benched = group(['bench']);
   const noTopic = boardsWithTopics.flatMap((board) => listed(board, 'no-topic'));
   const noTopicCount = noTopic.reduce((sum, { row }) => sum + (row.kind === 'no-topic' ? row.count : 0), 0);
-  // Two Hosts may each have a Session named `main`: the Host's name tells them apart.
   const noTopicSessions = noTopic.flatMap((listed): ListedRow[] => {
     if (listed.row.kind !== 'session') return [];
     const host = boards.find((board) => board.hostId === listed.hostId);
@@ -95,7 +92,6 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
     { id: 'unbenched', title: GROUP_TITLES.unbenched, rows: unbenched },
     { id: 'bench', title: null, rows: benchRow },
     { id: 'no-topic', title: null, rows: noTopicRows },
-    // Each Host with no Board lists its Sessions under its name.
     ...sessionHosts.map((board): OneListSection => ({
       id: 'sessions',
       title: board.name,
@@ -104,7 +100,6 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
   ];
   const sections = all.filter((section) => section.rows.length > 0);
 
-  // A Board with no card at all says so once, however many Hosts have none.
   const answered = boardsWithTopics.some((board) => board.sections.some((section) => section.rows.length > 0));
   return sections.length > 0 || !answered
     ? sections
@@ -113,10 +108,6 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
 
 const isCardRow = (row: HostScreenRow) => row.kind === 'topic' || row.kind === 'board-session' || row.kind === 'unknown-card';
 
-/**
- * One group's cards: the cards of the Hosts that sent keys, sorted by key, then
- * the other Hosts' cards, each Host as one block in its own order.
- */
 function ordered(boards: readonly HostBoard[], cardsOf: (board: HostBoard) => ListedRow[]): ListedRow[] {
   const keyed = boards.filter((board) => board.keyed).flatMap(cardsOf).filter(isCard);
   const blocks = boards.filter((board) => !board.keyed).flatMap(cardsOf);

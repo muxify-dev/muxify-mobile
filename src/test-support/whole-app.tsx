@@ -241,7 +241,6 @@ interface HeaderItem {
   title?: string;
   label?: string;
   menu?: { items?: HeaderItem[] };
-  /** The items of a submenu inside a menu. */
   items?: HeaderItem[];
 }
 
@@ -435,7 +434,6 @@ export async function mountApp(options: MountOptions = {}) {
     pressIn: async (within: string, label: string) => {
       const outer = await only(within);
       if (outer.kind === 'header') {
-        // A submenu of the bar: the item with the label among its own items.
         const items: HeaderItem[] = [];
         const visit = (list: HeaderItem[] | undefined) => {
           for (const item of list ?? []) {

@@ -73,7 +73,6 @@ export async function sendCardOrder(host: Host, card: BoardCard, order: CardOrde
     : end;
 }
 
-/** What the Host answers to a put of a Board Session that its first put took off the Board, by the card's target. A Topic stays on it. */
 const OFF_THE_BOARD: Record<BoardCard['kind'], string | undefined> = {
   topic: undefined,
   'live-session': 'card_hidden',

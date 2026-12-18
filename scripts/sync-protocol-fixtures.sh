@@ -11,9 +11,6 @@
 #                                               the pinned commit; warn when the
 #                                               desktop's master has newer ones
 #
-# The shared cases of the sort key (`sort-key-cases.json`, ADR 0138) travel with
-# them: the copy is src/ssh/__fixtures__/sort-key-cases.json, at the same commit.
-#
 # MUXIFY_DESKTOP_REPO is the repository to read: a URL or a local clone.
 
 set -euo pipefail

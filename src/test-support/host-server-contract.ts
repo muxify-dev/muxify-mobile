@@ -265,7 +265,6 @@ const window = {
 };
 /** The Host still sends each Topic's `tags` and the Config's `tags`; the phone ignores them, so they are listed and not checked. */
 const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: unchecked };
-/** A Host that declared `sort-keys` sends the place of a card, and of the Bench line, on the scale all Hosts share (ADR 0082). */
 const sortKey = optional(text);
 const topicCard = record({
   kind: exactly('topic'),

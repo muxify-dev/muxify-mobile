@@ -67,7 +67,6 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const { settings, update, appearance, palette, saveNotice } = useSettings();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
-  /** Enabled Hosts that are hidden on Home: they hold no Connection, and Home's ⋯ menu shows each again. */
   const [hiddenHosts, setHiddenHosts] = useState<HostRecord[]>([]);
   /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
   const [savedCount, setSavedCount] = useState(0);
@@ -159,7 +158,6 @@ export default function HomeScreen() {
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
-  // The Board is one list with no headers: it scrolls to the first card of the Host itself (`HomeBoard`). The Sessions view scrolls to the Host's header.
   useEffect(() => {
     if (!toHost || view !== 'sessions') return;
     scrolledTo.set(headerId(toHost));
@@ -318,7 +316,6 @@ export default function HomeScreen() {
                                 holding={each === view}
                                 toHost={view === 'board' ? toHost : undefined}
                                 onScrolled={scrolledToCard}
-                                // The view on its way in says nothing of its own: the one on show says it.
                                 onNotices={each === view ? setNotices : ignoreNotices}
                                 onHide={hide}
                               />
@@ -390,9 +387,7 @@ function AllOffState({
 }: {
   appearance: 'light' | 'dark';
   palette: Appearance;
-  /** Opens Settings, or, for hidden Hosts, shows them again. */
   onOpenSettings: () => void;
-  /** Every Host is on but hidden on Home. */
   hidden?: boolean;
 }) {
   return (

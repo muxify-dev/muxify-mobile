@@ -3,8 +3,6 @@ import { mountApp } from '@/test-support/whole-app';
 import { router } from 'expo-router';
 import { act } from 'expo-router/testing-library';
 
-/** Go Home in the Sessions view: Home scrolls to the Host's header, since the Sessions view keeps a section for each Host. */
-
 it("goes Home and scrolls to the Host header", async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }],

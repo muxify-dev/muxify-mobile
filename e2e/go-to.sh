@@ -115,7 +115,6 @@ under_control=$(edge "$first" bottom "Home view")
 first_row=$(edge "$first" top "Topic One")
 [ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, view control or first card on Home: $first"
 [ "$control" -ge "$bar" ] || fail "the view control (top $control) is under the navigation bar (bottom $bar)"
-# The Board has no Host header: the first card follows the control, with its group title between.
 [ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 48 ] \
   || fail "the first card (top $first_row) is not right under the view control (bottom $under_control)"
 for k in 1 2; do
