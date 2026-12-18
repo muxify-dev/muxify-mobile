@@ -97,7 +97,6 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
     router.push(placeTab ? placeTabRoute(placeTab) : '/terminal');
   }, [router]);
   const hostEntry = useHostEntry(hostId, entered);
-  // Counts the writes of the user to this Host that ended done: the Listing that a write brought shows at once (ADR 0081).
   const [answeredWrites, setAnsweredWrites] = useState(0);
   const cardWrites = useCardWrites(hostId, undefined, useCallback(() => setAnsweredWrites((count) => count + 1), []));
   const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]));
@@ -171,7 +170,6 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
     return <HostScreenRowView row={row} palette={palette} attached={attached} actions={actions} />;
   };
 
-  // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content. The header is live.
   const items = useHeldRows(hostId, newest, { holding, scope: view, inputs: [collapsed, opened, moving], answeredWrites })
     .filter((row): row is Extract<SectionRow, { kind: 'title' | 'row' }> => row.kind !== 'header');
   const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });

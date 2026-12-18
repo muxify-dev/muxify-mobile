@@ -28,7 +28,6 @@ export const SLIDE_MS = 3000;
 export function useListTouch() {
   const [fingers, setFingers] = useState(0);
   const [scrolling, setScrolling] = useState(false);
-  // One timer that stays, shared by the scroll phase callback and the clearing.
   const [slide] = useState(oneTimer);
   const clear = useCallback(() => {
     slide.stop();
@@ -41,7 +40,6 @@ export function useListTouch() {
     });
     return () => subscription.remove();
   }, [clear]);
-  // The cleanup of a focused screen runs when it loses focus.
   useFocusEffect(useCallback(() => clear, [clear]));
   useEffect(() => slide.stop, [slide]);
 
@@ -72,7 +70,6 @@ function oneTimer() {
   };
 }
 
-/** The hold's lines in the App Log: when a move of rows waits and when it shows, so a held list shows in the log. */
 const say = speakingAs(deviceLog(), 'touch-hold');
 
 /**
@@ -92,7 +89,6 @@ export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => 
   return hold;
 }
 
-// One context for every row type: only Home's sections read it, and each reads it as its own `T` in `useHeldRows`.
 const RowHoldContext = createContext<RowHold<any> | null>(null);
 export const RowHoldProvider = RowHoldContext.Provider;
 
@@ -104,7 +100,7 @@ export interface HeldRowsSource {
   scope: string;
   /** The user's own choices that change the rows: collapse, opened rows, a move. A change in one shows at once. */
   inputs: readonly unknown[];
-  /** Goes up each time a write of the user to this Host was answered as done: the Listing that is its result has come before the answer, and shows at once. */
+  /** Goes up when a write of the user to this Host was answered as done; its Listing shows at once. */
   answeredWrites: number;
 }
 
@@ -125,7 +121,6 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
   const last = useRef<Seen | null>(null);
   useSyncExternalStore(hold.subscribe, hold.version);
 
-  // A layout effect, so a report that shows something at once is drawn before the frame. It runs when the rows or the user's choices change, not on every render.
   useLayoutEffect(() => {
     if (!holding) {
       last.current = null;
@@ -133,7 +128,6 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
     }
     hold.report(hostId, scope, rows, ownChoice(last.current, inputs) ? 'own' : 'host');
     last.current = { inputs };
-    // The inputs are spread: a list that is as long as the caller's, always.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hold, hostId, holding, scope, rows, ...inputs]);
   // After the report of the same commit: the Listing that a write brought came before its answer.

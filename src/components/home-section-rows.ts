@@ -78,7 +78,6 @@ function groupItems(hostId: string, sections: ReturnType<typeof hostScreen>): Gr
   });
 }
 
-
 /** What a section's rows are built from: the Host's state and the user's own choices. */
 export interface SectionSource {
   hostId: string;
@@ -117,11 +116,9 @@ export function sectionRows({ hostId, view, collapsed, listing, topics, problem,
 
 /**
  * `sectionRows`, made again only when something it reads changed, so the rows
- * keep their identity between renders (a new array is a new report to the
- * hold). The Listing is derived from what the Host pushed (`lastReceived`) or
- * is a state of the hook, so its identity, with its phase and message, says
- * when it changed: `home-section-rows.test.tsx` fails when a change of the
- * Listing leaves this key as it was.
+ * keep their identity (a new array is a new report to the hold).
+ * `home-section-rows.test.tsx` fails when a change of the Listing leaves the
+ * memo key as it was.
  */
 export function useSectionRows(source: SectionSource) {
   // The hooks make a new object of the same fields in each render: one identity for each.

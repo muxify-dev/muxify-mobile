@@ -46,7 +46,6 @@ export function holdOrder<T extends HeldRow>(shown: readonly T[] | undefined, ne
   });
 }
 
-/** How a report reaches the hold. */
 export type Arrival =
   /** The Host's newest value: its order is held. */
   | 'host'
@@ -80,7 +79,6 @@ export interface RowHold<T extends HeldRow> {
 interface Entry<T> {
   scope: string;
   newest: readonly T[];
-  /** The rows in the order that is on screen. */
   shown: readonly T[];
   /** What the section draws: `shown` in order, with the content of `newest`. Made once for each change of either. */
   drawn: readonly T[];

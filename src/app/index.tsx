@@ -152,7 +152,6 @@ export default function HomeScreen() {
    */
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
-  // A finger on the list, or a scroll still sliding, holds the order of every Host's rows (ADR 0081).
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, (hosts ?? []).map((host) => host.id), listTouch.touching);
   useEffect(() => {
