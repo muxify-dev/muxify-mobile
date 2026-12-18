@@ -150,7 +150,7 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
     }
     if (down) return;
     const wait = Math.min(moveAt + SETTLE_MS, pendingSince + CAP_MS) - now;
-    if (wait <= 0) adoptAll(now - pendingSince >= CAP_MS ? 'cap' : 'settled');
+    if (wait <= 0) adoptAll(now - moveAt < SETTLE_MS && now - pendingSince >= CAP_MS ? 'cap' : 'settled');
     else timer = clock.after(wait, () => {
       timer = null;
       settle();
