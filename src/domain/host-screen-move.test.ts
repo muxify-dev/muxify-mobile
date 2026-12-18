@@ -236,6 +236,16 @@ describe('the targets across Hosts', () => {
     expect(puts('b-b', 'b')['a-b']).toBeUndefined();
   });
 
+  it('has no Bench target for a card of a keyed Host that has no line key: every card of that Host is above its line', () => {
+    const noLine: ReadonlyMap<string, HostPlace> = new Map([['a', { keyed: true }], ['b', { keyed: true, lineKey: key('6') }]]);
+    const { rows } = moveTargets(board(), { hostId: 'a', card: { kind: 'topic', id: 'a1' as TopicId } }, noLine);
+    const named = [...rows].filter(([, target]) => target.kind === 'put').map(([listed]) => name(listed.row));
+
+    expect(named).toEqual(expect.arrayContaining(['a2', 'b1']));
+    expect(named).not.toEqual(expect.arrayContaining(['a-b']));
+    expect(named).not.toContain('b-b');
+  });
+
   it('puts a Pinned card among all Pinned cards with no line in the way', () => {
     const targets = puts('a-pin', 'a');
 

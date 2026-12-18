@@ -89,6 +89,8 @@ export function moveTargets(
 
   if (place?.keyed === true) {
     for (const section of home) {
+      // A Host with no line key has every card above its line, as its BenchLineCut reads it: no key can put a card past it.
+      if (section.id === 'bench' && home === unpinned && place.lineKey === undefined) continue;
       // The neighbours are the cards of the section the card would stand in, without the card itself.
       const neighbours = section.rows.filter(isBoardRow).filter((listed) => !isPicked(listed) && hosts.get(listed.hostId)?.keyed === true);
       neighbours.forEach((listed, at) => {
