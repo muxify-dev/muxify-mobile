@@ -53,6 +53,7 @@ mac_ends() { [[ "$(mac_listing)" == *"$1" ]]; }
 mac_starts() { [[ "$(mac_listing)" == "$1"* ]]; }
 screen_ends() { [[ "$(order_on_screen)" == *"$1" ]]; }
 screen_starts() { [[ "$(order_on_screen)" == "$1"* ]]; }
+shot() { [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" >/dev/null 2>&1; }; }
 PILL='label="Show 1 change from Dev Host"'
 line_shows() { agent-device is exists "$PILL" >/dev/null 2>&1; }
 # The top edge of each Topic card that is on screen, top to bottom: rows that do not move keep these.
@@ -154,6 +155,7 @@ wait_until 10 "the Mac has TNEW first" mac_starts "TNEW T05" || fail "the Mac ha
 wait_until 20 "the pill, with the list scrolled" line_shows || fail "no pill for the card added above the rows on screen"
 # absence: no row moves while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
+shot pill-mid-list
 [ "$(order_on_screen)" = "$mid_order" ] || fail "rows moved before Show: '$(order_on_screen)' was '$mid_order'"
 [ "$(card_edges)" = "$mid_edges" ] || fail "the pill moved a row: '$(card_edges)' was '$mid_edges'"
 agent-device press "role=button $PILL" --settle >/dev/null || fail "no tap on Show"
