@@ -100,14 +100,11 @@ export interface HeldRowsSource {
   inputs: readonly unknown[];
   /** Stands for the Host's Listing: it changes when a new one arrives, and not between renders. */
   listing: unknown;
-  /** The Host has answered: its rows are there. The first rows show with no settle time. */
-  answered: boolean;
 }
 
 interface Seen {
   inputs: readonly unknown[];
   listing: unknown;
-  answered: boolean;
 }
 
 /**
@@ -116,7 +113,7 @@ interface Seen {
  * Each section reads its rows through this, so no Host's change moves a row
  * under a finger.
  */
-export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[], { holding, inputs, listing, answered }: HeldRowsSource): readonly T[] {
+export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[], { holding, inputs, listing }: HeldRowsSource): readonly T[] {
   const hold = useContext(RowHoldContext) as RowHold<T> | null;
   if (hold === null) throw new Error('useHeldRows needs a RowHoldProvider above it');
   const [owner] = useState(() => ({}));
@@ -130,7 +127,7 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
       last.current = null;
       return;
     }
-    const now = { inputs, listing, answered };
+    const now = { inputs, listing };
     hold.report(hostId, owner, rows, arrivalOf(hostId, last.current, now));
     last.current = now;
   });
@@ -141,7 +138,6 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
 
 function arrivalOf(hostId: string, before: Seen | null, now: Seen): Arrival {
   if (before === null || before.inputs.length !== now.inputs.length || before.inputs.some((input, at) => !Object.is(input, now.inputs[at]))) return 'own';
-  if (!before.answered && now.answered) return 'first';
   if (!Object.is(before.listing, now.listing) && takeOwnListing(hostId)) return 'own';
   return 'host';
 }

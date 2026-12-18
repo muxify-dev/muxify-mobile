@@ -50,8 +50,6 @@ export function holdOrder<T extends HeldRow>(shown: readonly T[] | undefined, ne
 export type Arrival =
   /** The Host's newest value: its order is held. */
   | 'host'
-  /** The first rows of a Host that has just answered: no settle time, but a finger still holds them. */
-  | 'first'
   /** The user's own action (a write's answer, a collapse, a change of view): it shows at once, a finger or not. */
   | 'own';
 

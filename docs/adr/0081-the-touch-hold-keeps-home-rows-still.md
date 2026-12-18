@@ -24,8 +24,9 @@ so a mark, a name or a status never waits.
   rows), because rows that one Host adds push every lower Host down. The sections report their rows to it; the single
   list of the next step uses the same place.
 - **What counts as a move.** The sequence is made of keys, a row's id and its height. A change moves rows when a key of the
-  sequence on screen is dropped or has another place (`movesRows`). Keys added after the last one, and the first rows of
-  a Host, move nothing. A row that gains or loses a line (a note, "No live Sessions", a Dormant line) changes its height
+  sequence on screen is dropped or has another place (`movesRows`). Keys added after the last one move nothing. A Host's
+  first answer is no special case: when its rows push the rows of a Host below them down, it moves them, and it waits like
+  any move; when its rows come after every other row, it moves nothing. A row that gains or loses a line (a note, "No live Sessions", a Dormant line) changes its height
   and so moves: `src/components/host-screen-row-height.ts` lists the fields of each row kind that change its height, and
   a test fails when the row view draws a line for a field that the list calls content.
 - **While touched, the order does not change.** Rows that the newest Listing dropped stay, with their last content, and

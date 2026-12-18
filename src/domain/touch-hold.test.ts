@@ -170,16 +170,23 @@ describe('rowHold', () => {
     expect(seen('h', 'a:2:t', 'b:2')).toBe('a2/t b2');
   });
 
-  it('shows the first rows of a Host with no settle time, but not under a finger', () => {
-    const { send, seen, hold } = setup(undefined, { one: ['a:1'], two: [] });
-    send('two', ['x:1'], 'first');
-    expect(seen('two', 'x:1')).toBe('x1');
+  it('gives the first rows of a Host no special case: they wait when they push rows below them, and not when they are the last', () => {
+    const { send, seen, hold, clock } = setup(undefined, { one: ['a:1'], two: ['x:1'], three: [] });
+    send('three', ['q:1']);
+    expect(seen('three', 'q:1')).toBe('q1');
 
+    // A first answer that pushes the Hosts below it down waits like any move.
+    send('one', ['a:1', 'b:1']);
+    expect(seen('one', 'a:1', 'b:1')).toBe('a1');
+    clock.advance(SETTLE_MS);
+    expect(seen('one', 'a:1', 'b:1')).toBe('a1 b1');
+
+    // A finger holds even the rows that move nothing.
     hold.touching(true);
-    send('one', ['a:1', 'b:1', 'c:1'], 'first');
-    expect(seen('one', 'a:1', 'b:1', 'c:1')).toBe('a1');
+    send('three', ['q:1', 'r:1']);
+    expect(seen('three', 'q:1', 'r:1')).toBe('q1');
     hold.touching(false);
-    expect(seen('one', 'a:1', 'b:1', 'c:1')).toBe('a1 b1 c1');
+    expect(seen('three', 'q:1', 'r:1')).toBe('q1 r1');
   });
 
   it("shows the user's own change at once, under a finger too, and only for its Host", () => {

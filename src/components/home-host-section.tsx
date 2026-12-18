@@ -247,7 +247,7 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
     { kind: 'header', id: headerId(hostId), height: 'header' },
     ...(collapsed || !answered ? [] : groupItems(hostId, sections)),
   ];
-  const items = useHeldRows(hostId, newest, { holding, inputs: [collapsed, view, opened, moving], listing: lastReceived(topics), answered })
+  const items = useHeldRows(hostId, newest, { holding, inputs: [collapsed, view, opened, moving], listing: lastReceived(topics) })
     .filter((row): row is Extract<SectionRow, { kind: 'title' | 'row' }> => row.kind !== 'header');
   const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
