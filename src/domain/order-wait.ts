@@ -8,7 +8,7 @@ export interface WaitRow {
   readonly height: string;
   /** The Host whose order the row is in; null for a row that no Host orders (a title, the Bench row). */
   readonly host: string | null;
-  /** The first row, which says what a Host or a wait is: it is no part of an order. */
+  /** The first row, which says what a Host is doing: it is no part of an order. */
   readonly line: boolean;
 }
 
@@ -107,7 +107,7 @@ function longestRun(values: readonly number[]): number[] {
   return run;
 }
 
-/** The words of the waiting line before its Show: "Studio Mac, Dev Host · 3 changes". */
+/** The words of the pill before its Show: "Studio Mac, Dev Host · 3 changes". */
 export function waitingText(names: readonly string[], count: number): string {
   return `${names.join(', ')} · ${count} ${count === 1 ? 'change' : 'changes'}`;
 }
