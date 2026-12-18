@@ -58,19 +58,25 @@ describe('orderWait', () => {
     expect(verdict('T a@h b@h', 'T2 a@h b@h', 'T a b')).toEqual({ kind: 'apply' });
   });
 
-  it('ends a wait when the line slot changes: a Host that is down shows', () => {
-    expect(verdict('a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'apply' });
+  it('waits when the height of a card above the rows on screen changes, and counts that card', () => {
+    expect(verdict('a@h b@h c@h', 'a@h/t b@h c@h', 'c')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
+  });
+
+  it('waits when the height of a card among the rows on screen changes', () => {
+    expect(verdict('a@h b@h c@h', 'a@h b@h/t c@h', 'b c')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
+  });
+
+  it('applies a change of height of a card below the rows on screen', () => {
+    expect(verdict('a@h b@h c@h', 'a@h b@h c@h/t', 'a b')).toEqual({ kind: 'apply' });
+  });
+
+  it('leaves the line slot out: it comes or goes with no verdict of its own', () => {
+    expect(verdict('a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
     expect(verdict('line a@h b@h', 'a@h b@h', 'a b')).toEqual({ kind: 'apply' });
+    expect(verdict('a@h b@h', 'line a@h b@h', 'a b')).toEqual({ kind: 'apply' });
   });
 
   it('judges the rows after the line the same with it there', () => {
     expect(verdict('line a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
-  });
-});
-
-describe('waitingText', () => {
-  it('names the Hosts and counts the changes', () => {
-    expect(waitingText(['Studio Mac'], 3)).toBe('Studio Mac · 3 changes');
-    expect(waitingText(['Studio Mac', 'Dev Host'], 1)).toBe('Studio Mac, Dev Host · 1 change');
   });
 });

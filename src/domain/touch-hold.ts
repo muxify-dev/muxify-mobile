@@ -127,7 +127,8 @@ interface Entry<T> {
  * - With `rules`, a change that moves a row on screen and changes the order
  *   of a Host's cards does not apply by itself (`orderWait`): it waits until
  *   `show`, until Home is left, or until the rows that it moved are no longer
- *   on screen.
+ *   on screen. The line's slot is not part of that change: while changes wait,
+ *   a line that comes or goes shows at once.
  *
  * `say` gets one line when a move starts to wait and one when it shows.
  */
@@ -176,6 +177,22 @@ export function rowHold<T extends HeldRow>(
     pendingSince = null;
     waiting = null;
     changed();
+  };
+  /**
+   * The line's slot shows its newest at once while order changes wait: a line
+   * that comes or goes shifts the rows by itself, and it is no change that
+   * Show applies (ADR 0083).
+   */
+  const adoptLines = () => {
+    if (rules === undefined) return;
+    for (const entry of entries.values()) {
+      const lines = (rows: readonly T[]) => rows.filter((row) => rules.describe(row).line);
+      const now = lines(entry.newest);
+      if (keysOf(now).join() === keysOf(lines(entry.shown)).join()) continue;
+      entry.shown = [...now, ...entry.shown.filter((row) => !rules.describe(row).line)];
+      entry.drawn = holdOrder(entry.shown, entry.newest, refresh);
+      changed();
+    }
   };
   const wordsOf = (next: Waiting) => `${next.count} change${next.count === 1 ? '' : 's'} of ${next.hosts.join(', ')}`;
   /**
@@ -244,6 +261,7 @@ export function rowHold<T extends HeldRow>(
     if (down) return;
     const waits = orderWaits();
     if (waits !== null && waits !== 'asking') {
+      adoptLines();
       if (waiting === null || waiting.count !== waits.count || waiting.hosts.join() !== waits.hosts.join()) {
         say(`Touch hold: ${wordsOf(waits)} wait behind Show`);
         waiting = waits;

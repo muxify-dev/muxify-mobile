@@ -26,29 +26,35 @@ const keyOf = (row: WaitRow) => `${row.id}\u0000${row.height}`;
  * a row on screen would change its place: the rows from the first to the last
  * of `onScreen` must stay one run, under rows of the same heights (rows above
  * them may be reordered, but not added, dropped or resized). Rows that change
- * only below the window apply. A change that no Host's card makes (a title, a
- * height) is not an order change: the Touch hold's own rules hold it. A change
- * of the line's slot applies at once with everything that waits, so a Host that
- * is not live shows.
+ * only below the window apply. A row at or above the last one on screen whose
+ * height changes is a change of a card too. A change that no Host's card makes
+ * (a title) is not an order change: the Touch hold's own rules hold it. The
+ * line's slot is no part of an order: it is left out of both sides.
  */
 export function orderWait(shown: readonly WaitRow[], newest: readonly WaitRow[], onScreen: ReadonlySet<string>): OrderVerdict {
-  if (!sameKeys(shown.filter((row) => row.line), newest.filter((row) => row.line))) return APPLY;
   const before = shown.filter((row) => !row.line);
   const after = newest.filter((row) => !row.line);
-  const cards = changedCards(before, after);
-  if (cards.length === 0) return APPLY;
-
   const seen = before.flatMap((row, at) => (onScreen.has(row.id) ? [at] : []));
   if (seen.length === 0) return APPLY;
   const first = seen[0]!;
   const last = seen[seen.length - 1]!;
+  const cards = [...changedCards(before, after), ...resizedCards(before, after, last)];
+  const changed = [...new Map(cards.map((row) => [row.id, row])).values()];
+  if (changed.length === 0) return APPLY;
+
   const window = before.slice(first, last + 1).map(keyOf);
   const start = after.findIndex((row) => keyOf(row) === window[0]);
   const stays = start >= 0 && window.every((key, at) => after[start + at] !== undefined && keyOf(after[start + at]!) === key);
   if (stays && sameHeights(before.slice(0, first), after.slice(0, start))) return APPLY;
 
-  const hosts = [...new Set(cards.map((row) => row.host!))];
-  return { kind: 'wait', hosts, count: cards.length };
+  const hosts = [...new Set(changed.map((row) => row.host!))];
+  return { kind: 'wait', hosts, count: changed.length };
+}
+
+/** The cards at or above place `last` of `before` whose height changed: they move the rows under them. */
+function resizedCards(before: readonly WaitRow[], after: readonly WaitRow[], last: number): WaitRow[] {
+  const heights = new Map(after.map((row) => [row.id, row.height]));
+  return before.filter((row, at) => at <= last && row.host !== null && heights.has(row.id) && heights.get(row.id) !== row.height);
 }
 
 const sameKeys = (a: readonly WaitRow[], b: readonly WaitRow[]) => a.length === b.length && a.every((row, at) => keyOf(row) === keyOf(b[at]!));

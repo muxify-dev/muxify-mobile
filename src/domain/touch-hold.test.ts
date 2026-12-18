@@ -446,13 +446,25 @@ describe('rowHold order wait', () => {
     expect(lines).toContain('Touch hold: the view was left, the waiting changes are gone');
   });
 
-  it('ends a wait when the line slot changes: a Host that is down shows', () => {
+  it('shows a line that comes while changes wait, and keeps the changes waiting', () => {
     const { send, drawn, hold, clock } = setup(['a:1', 'b:1'], ['a', 'b']);
     send(['b:1', 'a:1']);
     expect(hold.waiting()).not.toBeNull();
     send(['line:1:t', 'b:1', 'a:1']);
     clock.advance(SETTLE_MS);
-    expect(hold.waiting()).toBeNull();
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(drawn('line:1:t', 'b:1', 'a:1')).toBe('line1/t a1 b1');
+    hold.show();
     expect(drawn('line:1:t', 'b:1', 'a:1')).toBe('line1/t b1 a1');
+  });
+
+  it('shows a line that goes while changes wait, and keeps the changes waiting', () => {
+    const { send, drawn, hold, clock } = setup(['line:1:t', 'a:1', 'b:1'], ['a', 'b']);
+    send(['line:1:t', 'b:1', 'a:1']);
+    expect(hold.waiting()).not.toBeNull();
+    send(['b:1', 'a:1']);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(drawn('b:1', 'a:1')).toBe('a1 b1');
   });
 });
