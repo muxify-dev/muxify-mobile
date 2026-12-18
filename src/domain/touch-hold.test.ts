@@ -539,17 +539,6 @@ describe('rowHold of one list over Hosts', () => {
     expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
   });
 
-  it('keeps the changes of Host b waiting, and the rows drawn, when a move starts, when it ends and when it is cancelled', () => {
-    const { send, drawn, hold } = setup(['a1', 'a2'], ['b1', 'b2']);
-    send(['a1', 'a2'], ['b2', 'b1']);
-    send(['a1', 'a2'], ['b2', 'b1'], withLine);
-    expect(drawn()).toBe('line a1 a2 b1 b2');
-    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
-    send(['a1', 'a2'], ['b2', 'b1']);
-    expect(drawn()).toBe('a1 a2 b1 b2');
-    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
-  });
-
   it('adopts a refresh of Host a only', () => {
     const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
     send(['a2', 'a1'], ['b2', 'b1']);

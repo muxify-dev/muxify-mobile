@@ -222,8 +222,8 @@ interface Laid {
 /**
  * The list of the Hosts' Listings, as one answer for each set of Listings (a
  * set is told apart by its identity). The Touch hold asks for the list of the
- * Listings on screen and of the newest ones (ADR 0083); the rows of the newest
- * are the very rows that the move targets name.
+ * Listings on screen and of the newest ones (ADR 0083). The move's targets come
+ * from the rows on screen.
  */
 function layoutOf(hostIds: readonly string[], shown: ReadonlySet<OpenableRow>): (listed: ReadonlyMap<string, HostBoard>) => Laid {
   const made = new WeakMap<ReadonlyMap<string, HostBoard>, Laid>();

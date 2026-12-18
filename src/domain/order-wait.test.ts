@@ -79,4 +79,29 @@ describe('orderWait', () => {
   it('judges the rows after the line the same with it there', () => {
     expect(verdict('line a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
   });
+
+  describe('a card that passes a row no Host orders (the Bench row)', () => {
+    it('waits when a Host moves its Bench line past a benched card: the card is the change', () => {
+      expect(verdict('a1@a b1@b b2@b a2@a bench bX@b aX@a', 'a1@a b1@b b2@b a2@a bX@b bench aX@a', 'a1 b1 b2 a2 bench bX aX'))
+        .toEqual({ kind: 'wait', hosts: ['b'], count: 1 });
+    });
+
+    it('waits the same when the card passes the Bench row the other way', () => {
+      expect(verdict('a1@a b1@b b2@b a2@a bX@b bench aX@a', 'a1@a b1@b b2@b a2@a bench bX@b aX@a', 'a1 b1 b2 a2 bX bench aX'))
+        .toEqual({ kind: 'wait', hosts: ['b'], count: 1 });
+    });
+
+    it('waits the same with the line of the strip over the rows', () => {
+      expect(verdict('line a1@a b1@b bench bX@b aX@a', 'line a1@a b1@b bX@b bench aX@a', 'a1 b1 bench bX aX'))
+        .toEqual({ kind: 'wait', hosts: ['b'], count: 1 });
+    });
+
+    it('applies when the card that passes the Bench row is below the rows on screen', () => {
+      expect(verdict('a1@a b1@b bench bX@b aX@a', 'a1@a b1@b bX@b bench aX@a', 'a1 b1')).toEqual({ kind: 'apply' });
+    });
+
+    it('applies when no card passes the Bench row', () => {
+      expect(verdict('a1@a bench bX@b aX@a', 'a1@a bench aX@a bX@b', 'a1')).toEqual({ kind: 'apply' });
+    });
+  });
 });

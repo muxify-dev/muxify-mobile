@@ -70,7 +70,7 @@ function sameHeights(a: readonly WaitRow[], b: readonly WaitRow[]): boolean {
  * The cards (rows that a Host orders) that a change drops, adds or puts in
  * another place. A card that moves is one change, not one for each card that it
  * passes: the cards that keep their relative order (the longest run) do not
- * count.
+ * count. A card that passes a row that no Host orders is changed too.
  */
 function changedCards(before: readonly WaitRow[], after: readonly WaitRow[]): WaitRow[] {
   const was = new Map(before.map((row, at) => [row.id, at]));
@@ -80,8 +80,25 @@ function changedCards(before: readonly WaitRow[], after: readonly WaitRow[]): Wa
   const changed = [
     ...after.filter((row) => !was.has(row.id) || !kept.has(row.id)),
     ...before.filter((row) => !is.has(row.id)),
+    ...crossedCards(before, after),
   ];
   return changed.filter((row) => row.host !== null);
+}
+
+/**
+ * The cards that a row no Host orders (a title, the Bench row) passes: a card
+ * that was above such a row and is under it now, or the other way. The row
+ * itself is no card, so the card is the change, whichever of the two the
+ * longest run keeps.
+ */
+function crossedCards(before: readonly WaitRow[], after: readonly WaitRow[]): WaitRow[] {
+  const was = new Map(before.map((row, at) => [row.id, at]));
+  const at = new Map(after.map((row, place) => [row.id, place]));
+  const fixed = before.filter((row) => row.host === null && at.has(row.id));
+  const cards = after.filter((row) => row.host !== null && was.has(row.id));
+  return cards.filter((card) =>
+    fixed.some((mark) => (was.get(card.id)! < was.get(mark.id)!) !== (at.get(card.id)! < at.get(mark.id)!)),
+  );
 }
 
 /** The indices of the longest strictly rising run of `values`. */
