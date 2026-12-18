@@ -241,6 +241,8 @@ interface HeaderItem {
   title?: string;
   label?: string;
   menu?: { items?: HeaderItem[] };
+  /** The items of a submenu inside a menu. */
+  items?: HeaderItem[];
 }
 
 /** One thing a tap can reach: a node of the screen, or an item of its header bar. */
@@ -429,12 +431,39 @@ export async function mountApp(options: MountOptions = {}) {
       await act(async () => tap(target));
       await settle();
     },
-    /** Taps the one thing with the label inside the one menu or view with the label `within`: an item of ＋ that a Host's ⋯ also has. */
+    /** Taps the one thing with the label inside the one menu or view with the label `within`: an item of ＋ that a Host's ⋯ also has, or of a Host's submenu in the bar. */
     pressIn: async (within: string, label: string) => {
       const outer = await only(within);
-      if (outer.kind !== 'node') throw new Error(`"${within}" is a header item: press its item by its own label.`);
+      if (outer.kind === 'header') {
+        // A submenu of the bar: the item with the label among its own items.
+        const items: HeaderItem[] = [];
+        const visit = (list: HeaderItem[] | undefined) => {
+          for (const item of list ?? []) {
+            if (item.hidden) continue;
+            if (labelsOf(item as Record<string, unknown>).includes(label)) items.push(item);
+            visit(item.items ?? item.menu?.items);
+          }
+        };
+        visit(outer.item.items ?? outer.item.menu?.items);
+        if (items.length !== 1) throw new Error(`${items.length} things with the label "${label}" in the menu "${within}" on ${rendered.getPathname()}.`);
+        await act(async () => tap({ kind: 'header', config: outer.config, item: items[0]! }));
+        await settle();
+        return;
+      }
       const found = outer.node.findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label));
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
+      await act(async () => tap({ kind: 'node', node: found[0]! }));
+      await settle();
+    },
+    /** Taps the item with the label in the context menu of the one row with the label `row`: the nearest menu that holds the item. */
+    pressInRowMenu: async (row: string, label: string) => {
+      const target = await only(row);
+      if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no context menu.`);
+      let menu: ReactTestInstance | null = target.node.parent;
+      const itemsOf = (node: ReactTestInstance) => node.findAll((each) => typeof each.type === 'string' && each.props.hidden !== true && labelsOf(each.props).includes(label));
+      while (menu && itemsOf(menu).length === 0) menu = menu.parent;
+      const found = menu ? itemsOf(menu) : [];
+      if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in the menu of "${row}" on ${rendered.getPathname()}.`);
       await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
     },
