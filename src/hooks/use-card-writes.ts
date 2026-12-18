@@ -33,14 +33,14 @@ export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onD
   const writes = useHostWrites(hostId, undefined, onDone);
   const { raise, notices } = useRaisedNotices('card-write');
   return useMemo(() => {
-    const report = (card: BoardCard, label: string, send: (run: HostWriteRun) => Promise<TopicWrite>, done?: () => void) =>
-      reportWrite(raise, label, () => writes.sendAndReport(cardKey(card), async (run) => {
-        const write = await send(run);
+    const report = (card: BoardCard, label: string, send: (run: HostWriteRun, retry: boolean) => Promise<TopicWrite>, done?: () => void) =>
+      reportWrite(raise, label, (again) => writes.sendAndReport(cardKey(card), async (run) => {
+        const write = await send(run, again);
         if (write.kind === 'failed') run.refuse(write.error);
         if (write.kind === 'unknown') run.unsure(write.message);
       }), done);
     const order = (card: BoardCard, order: CardOrder) =>
-      report(card, orderLabel(order), ({ host, step }) => sends.order(host, card, order, () => step('sending')));
+      report(card, orderLabel(order), ({ host, step }, retry) => sends.order(host, card, order, () => step('sending'), retry));
     /** `done` runs once the Host has closed the Topic, also after a Try again. */
     const close = (topic: TopicId, action: ClosingAction, done?: () => void) =>
       report({ kind: 'topic', id: topic }, TOPIC_ACTION_LABEL[action], ({ host, step }) =>
@@ -67,9 +67,9 @@ export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onD
  * then does nothing, but Try again says so, since the user waits for an answer.
  * `done` runs when the write, or its Try again, went through.
  */
-export function reportWrite(raise: Pick<Raise, 'fail'>, label: string, write: () => Promise<HostWrite | undefined>, done?: () => void): Promise<void> {
+export function reportWrite(raise: Pick<Raise, 'fail'>, label: string, write: (again: boolean) => Promise<HostWrite | undefined>, done?: () => void): Promise<void> {
   const send = async (again: boolean): Promise<void> => {
-    const end = await write();
+    const end = await write(again);
     const retry = () => void send(true);
     if (end?.kind === 'idle') done?.();
     if (end !== undefined) raiseCardWrite(raise, label, end, { retry });

@@ -13,7 +13,7 @@ it('makes a Topic from the ＋ menu, and its card opens Add a Session', async ()
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
   app.hostServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
 
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Settings');
 
   // Home's bar has the ＋ menu, with New Topic. With one Host it asks for no Host.
   await app.press('New');

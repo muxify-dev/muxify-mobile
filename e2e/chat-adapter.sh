@@ -115,7 +115,7 @@ seed_adapter || fail "could not seed Topic Adapter"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
 agent-device wait 'label="Topic Adapter"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Adapter on Home"
 agent-device press 'label="Topic Adapter"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 

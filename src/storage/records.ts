@@ -19,11 +19,22 @@ export interface Host {
    * shows it nowhere else and opens no Connection to it. Absent means on.
    */
   disabled?: true;
+  /**
+   * Hidden on Home: Home shows none of the Host's cards and holds no Connection
+   * to it, but the Host stays on, so Go to of the Settings and a New Session
+   * still find it. Home's ⋯ menu or Settings shows it again. Absent means shown.
+   */
+  hidden?: true;
 }
 
 /** The Hosts the app uses: every saved Host that is not turned off. The one list a screen or a start-up step reads in place of `Records.hosts`. */
 export function enabledHosts(records: Pick<Records, 'hosts'>): Host[] {
   return records.hosts.filter((host) => host.disabled !== true);
+}
+
+/** The Hosts that Home draws: the enabled ones that are not hidden on Home. */
+export function shownHosts(records: Pick<Records, 'hosts'>): Host[] {
+  return enabledHosts(records).filter((host) => host.hidden !== true);
 }
 
 /** The enabled Host with this id, or undefined when it is not saved or is turned off. */
@@ -34,9 +45,9 @@ export function findEnabledHost(records: Pick<Records, 'hosts'>, hostId: string)
 /** Reads saved Hosts. A record from before Hosts could be turned off has no `disabled`, so it reads as on. */
 export function parseHosts(raw: unknown): Host[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((entry: Host & { disabled?: unknown }) => {
-    const { disabled, ...host } = entry;
-    return disabled === true ? { ...host, disabled } : host;
+  return raw.map((entry: Host & { disabled?: unknown; hidden?: unknown }) => {
+    const { disabled, hidden, ...host } = entry;
+    return { ...host, ...(disabled === true ? { disabled } : {}), ...(hidden === true ? { hidden } : {}) };
   });
 }
 

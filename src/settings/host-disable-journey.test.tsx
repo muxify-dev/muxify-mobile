@@ -8,7 +8,7 @@ import { mountApp } from '@/test-support/whole-app';
  */
 
 it('hides a Host that is turned off, closes its Connection, and brings it back when turned on', async () => {
-  const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }], servers: ['Second Host'] });
+  const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }], servers: ['Second Host'], settings: { homeTab: 'sessions' } });
   await app.waitFor('Collapse Dev Host');
   await app.waitFor('Collapse Second Host');
   expect(app.ssh.dialed.map((host) => host.displayName).sort()).toEqual(['Dev Host', 'Second Host']);

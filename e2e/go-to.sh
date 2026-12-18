@@ -68,7 +68,7 @@ bar_on_screen() { on_screen "Go to" || on_screen "New"; }
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 45000 >/dev/null || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 45000 >/dev/null || fail "no Dev Host on Home"
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on Home"
 bar_on_screen || fail "no bar on Home"
 
@@ -102,7 +102,7 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
-LAYOUT=(bar "Home view" "Collapse Dev Host" "Topic One")
+LAYOUT=(bar "Home view" "Topic One")
 # While Home moves, the tree gives the view control and the header the height of the screen, from y 0.
 home_still() { [ "$(edge "$(rects "Home view")" top "Home view")" -gt 0 ] 2>/dev/null; }
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -112,11 +112,11 @@ layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
 bar=$(edge "$first" bottom bar)
 control=$(edge "$first" top "Home view")
 under_control=$(edge "$first" bottom "Home view")
-first_row=$(edge "$first" top "Collapse Dev Host")
-[ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, view control or Dev Host header on Home: $first"
+first_row=$(edge "$first" top "Topic One")
+[ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, view control or first card on Home: $first"
 [ "$control" -ge "$bar" ] || fail "the view control (top $control) is under the navigation bar (bottom $bar)"
-[ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 24 ] \
-  || fail "the Dev Host header (top $first_row) is not right under the view control (bottom $under_control)"
+[ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 48 ] \
+  || fail "the first card (top $first_row) is not right under the view control (bottom $under_control)"
 for k in 1 2; do
   open_go_to "time $k"
   on_screen "Back" && fail "the navigation bar shows while Go to has the keys (time $k)"

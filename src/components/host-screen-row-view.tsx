@@ -494,7 +494,7 @@ function SessionRowView({
   onAction?: (session: NamedSession, action: SessionAction) => void;
 }) {
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
-  const about = [row.topicLabel, windows].filter((part) => part !== null).join(' · ');
+  const about = [row.hostName, row.topicLabel, windows].filter((part) => part !== null).join(' · ');
   const line = (
     <Button
       onPress={onPress}

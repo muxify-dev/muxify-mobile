@@ -149,13 +149,20 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
                       lineLimit(1),
                       truncationMode('tail'),
                     ]}>
-                    {host.disabled ? `Off · ${host.address}:${host.port}` : `${host.address}:${host.port}`}
+                    {`${host.disabled ? 'Off · ' : host.hidden ? 'Hidden on Home · ' : ''}${host.address}:${host.port}`}
                   </Text>
                 </VStack>
                 <Spacer />
               </HStack>
             </Button>
           </LogMenu>
+          {host.hidden && host.disabled !== true ? (
+            <Button
+              label="Show"
+              onPress={() => void deviceHostStore().setHostHidden(host.id, false).then(reload)}
+              modifiers={[buttonStyle('borderless'), accessibilityLabel(`Show ${host.displayName} on Home`)]}
+            />
+          ) : null}
           <Toggle
             isOn={host.disabled !== true}
             onIsOnChange={(on) => toggle(host, on)}

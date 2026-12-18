@@ -2,7 +2,7 @@ import { mountApp } from '@/test-support/whole-app';
 
 /**
  * The Host order across Home and Settings, but for the drag itself, which
- * `e2e/hosts.sh` makes on the simulator: Home has a section for each saved Host in their
+ * `e2e/hosts.sh` makes on the simulator: Home has a header for each saved Host in the Sessions view in their
  * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋
  * Add opens the Host form.
  */
@@ -10,7 +10,7 @@ import { mountApp } from '@/test-support/whole-app';
 const HOSTS = ['Dev Host', 'Second Host', 'Down Host'];
 
 it('shows the Hosts on Home in the order that Settings sets', async () => {
-  const app = await mountApp({ hosts: HOSTS.map((displayName) => ({ displayName })) });
+  const app = await mountApp({ hosts: HOSTS.map((displayName) => ({ displayName })), settings: { homeTab: 'sessions' } });
   const onHome = HOSTS.map((name) => `Collapse ${name}`);
 
   await app.waitFor('Collapse Down Host');

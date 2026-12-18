@@ -60,6 +60,8 @@ export interface HostStore {
   removeHost(hostId: string): Promise<void>;
   /** Turns a saved Host off or on. The Host keeps its place, credential and records. */
   setHostDisabled(hostId: string, disabled: boolean): Promise<void>;
+  /** Hides a saved Host on Home or shows it again. The Host stays on. */
+  setHostHidden(hostId: string, hidden: boolean): Promise<void>;
   /**
    * Puts the Hosts in the order of these ids, which is the order Home and
    * Settings show them in. A Host the ids leave out keeps its place after the
@@ -234,8 +236,14 @@ export function createHostStore(
           kind: identity.kind,
         };
         // An edit of the form keeps a Host's on/off: only Settings' switch changes it.
-        const wasOff = records.hosts.find((candidate) => candidate.id === hostId)?.disabled === true;
-        const savedHost: Host = { ...host, id: hostId, identityId, ...(wasOff ? { disabled: true as const } : {}) };
+        const before = records.hosts.find((candidate) => candidate.id === hostId);
+        const savedHost: Host = {
+          ...host,
+          id: hostId,
+          identityId,
+          ...(before?.disabled === true ? { disabled: true as const } : {}),
+          ...(before?.hidden === true ? { hidden: true as const } : {}),
+        };
 
         await save({
           ...records,
@@ -291,6 +299,18 @@ export function createHostStore(
           if (host.id !== hostId) return host;
           const { disabled: _, ...rest } = host;
           return disabled ? { ...rest, disabled: true as const } : rest;
+        });
+        await save({ ...records, hosts });
+      });
+    },
+
+    setHostHidden(hostId: string, hidden: boolean): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const hosts = records.hosts.map((host) => {
+          if (host.id !== hostId) return host;
+          const { hidden: _, ...rest } = host;
+          return hidden ? { ...rest, hidden: true as const } : rest;
         });
         await save({ ...records, hosts });
       });

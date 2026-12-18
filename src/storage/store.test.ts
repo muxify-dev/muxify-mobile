@@ -5,7 +5,7 @@ import { createHostStore, credentialKey, type JsonFile, type Secrets } from './s
 import { parseEnvironment } from '@/topics/environment';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
-import type { PhoneTab, Place } from './records';
+import { shownHosts, type PhoneTab, type Place } from './records';
 
 function fakeStorage(initial: string | null = null) {
   let contents = initial;
@@ -895,5 +895,39 @@ describe('turning a Host off', () => {
     await store.saveListing({ hostId: dev.id, snapshot: parseEnvironment(snapshotPush()), at: 1 });
 
     expect(await store.listingFor(dev.id)).toBeNull();
+  });
+});
+
+describe('hiding a Host on Home', () => {
+  async function twoHosts() {
+    const { file, secrets } = fakeStorage(null);
+    const store = createHostStore(file, secrets, ids());
+    const dev = await store.saveHost({ host: { ...HOST, displayName: 'Dev' }, identity: IDENTITY, credential: 'x' });
+    const other = await store.saveHost({ host: { ...HOST, displayName: 'Other' }, identity: IDENTITY, credential: 'x' });
+    return { store, dev, other };
+  }
+
+  it('flags the Host and keeps it on; showing it again takes the flag away', async () => {
+    const { store, dev } = await twoHosts();
+
+    await store.setHostHidden(dev.id, true);
+    expect((await store.load()).hosts.map((host) => [host.displayName, host.hidden, host.disabled])).toEqual([['Dev', true, undefined], ['Other', undefined, undefined]]);
+    expect(shownHosts(await store.load()).map((host) => host.displayName)).toEqual(['Other']);
+
+    await store.setHostHidden(dev.id, false);
+    expect(shownHosts(await store.load()).map((host) => host.displayName)).toEqual(['Dev', 'Other']);
+  });
+
+  it('stays hidden when the Host is edited, and reads only `true` as hidden', async () => {
+    const { store, dev } = await twoHosts();
+    await store.setHostHidden(dev.id, true);
+
+    await store.saveHost({ host: { ...HOST, id: dev.id, displayName: 'Dev renamed' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
+    expect((await store.load()).hosts[0]).toMatchObject({ displayName: 'Dev renamed', hidden: true });
+
+    const onDisk = JSON.parse(JSON.stringify(await store.load())) as { hosts: Record<string, unknown>[] };
+    onDisk.hosts[0]!.hidden = 'yes';
+    const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
+    expect((await reread.load()).hosts.map((host) => host.hidden)).toEqual([undefined, undefined]);
   });
 });

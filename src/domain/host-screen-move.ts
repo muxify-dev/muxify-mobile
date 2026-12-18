@@ -1,97 +1,147 @@
 import { cardKey, type BoardCard } from '@/topics/board-card';
+import { compareKeys, LONGEST_PUT, newKeyBetween, type DigitSource, type SortKey } from '@/topics/sort-key';
 import type { Drop, DropAnchor } from '@/topics/topic-drop';
 
-import { rowCard, type CardRow, type HostScreenRow, type HostScreenSection } from './host-screen';
+import { rowCard, type CardRow, type HostScreenRow } from './host-screen';
+import type { ListedRow, OneListSection } from './one-list';
 
 /**
- * What a tap on a target sends: one Host Write that the Mac's rules decide, a
- * drop of the card next to or onto another card, or one of the menu's orders.
+ * What a tap on a target sends, to the picked card's own Host: a drop of the
+ * card next to a card of that Host, which the Host's rules decide (a Host with
+ * no keys); a put of the card at a key that the phone chose between the two
+ * neighbours it sees (ADR 0082); or one of the menu's orders.
  */
 export type MoveTarget =
   | { kind: 'drop'; drop: Drop }
+  /**
+   * `pastLine`: the key is past the Host's Bench line, so the card goes to the
+   * Bench. A Board Session that goes there leaves the Board (ADR 0044).
+   */
+  | { kind: 'put'; side: 'before' | 'after'; key: SortKey; pastLine: boolean }
   | { kind: 'order'; action: 'bench' | 'unbench' };
 
 export interface MoveTargets {
-  /** The target of each row that has one, by the row the Host Screen draws. */
-  rows: ReadonlyMap<HostScreenRow, MoveTarget>;
+  rows: ReadonlyMap<ListedRow, MoveTarget>;
+}
+
+/** The card that moves, and the Host that keeps it: a card cannot leave its Host. */
+export interface PickedCard {
+  hostId: string;
+  card: BoardCard;
+}
+
+export interface HostPlace {
+  /** Whether the Host sent the key of every card, so a put can name a place. */
+  keyed: boolean;
+  /** Where the Host's Bench line is on the scale, which a put never crosses. */
+  lineKey?: SortKey;
 }
 
 /** The words on a target, as the user reads them before the tap. */
 export function moveTargetLabel(target: MoveTarget): string {
   if (target.kind === 'order') return target.action === 'bench' ? 'Bench' : 'Unbench';
-  return target.drop.side === 'before' ? 'Move above' : 'Move below';
+  const side = target.kind === 'drop' ? target.drop.side : target.side;
+  return side === 'before' ? 'Move above' : 'Move below';
 }
 
-/** A row that is one card of the Board. */
-type BoardRow = Extract<HostScreenRow, { kind: 'topic' | 'board-session' | 'unknown-card' }>;
+type BoardRow = ListedRow & { hostId: string; row: Extract<HostScreenRow, { kind: 'topic' | 'board-session' | 'unknown-card' }> };
 
-/**
- * Cards that a move keeps a card among, in the order of the Board. A card
- * moves anywhere in its own group. The cards above the Bench line and the
- * Bench are one group, as they are one list on the Mac, so a drop on a card
- * across the line puts the card next to it, as on its own side. The Pinned
- * cards are a group of their own, so a card never goes onto or off a Pinned
- * card.
- */
-type Group = BoardRow[];
+function isBoardRow(listed: ListedRow): listed is BoardRow {
+  return listed.hostId !== null && (listed.row.kind === 'topic' || listed.row.kind === 'board-session' || listed.row.kind === 'unknown-card');
+}
 
 /**
  * The target of every row for the picked card, a Topic or a Board Session,
- * from the sections the Host Screen draws with the Bench opened. The picked
- * card and a row that no command can name have none. No target is a move
- * that would do nothing. The Bench row is the Bench line: a tap on it takes
- * the picked card across, to the Bench or back above the line.
+ * from the sections of the one list with the Bench opened. The picked card and
+ * a row that no command can name have none. No target is a move that would do
+ * nothing, or that the card's Host could not keep.
+ *
+ * A card moves anywhere in its group, which holds the cards of every Host: the
+ * Pinned cards are a group, and the cards above the Bench line and the Bench
+ * are the other, as they are one list on the Mac. A card of a Host with keys
+ * is put at a key between the two cards it would stand between, so it never
+ * goes where its own Host's Bench line would put it on the other side. A card
+ * of a Host with no keys moves among the cards of its own Host. The Bench row
+ * is the Bench line: a tap on it takes the picked card across, to the Bench or
+ * back above the line.
  */
-export function moveTargets(sections: HostScreenSection[], picked: BoardCard): MoveTargets {
-  const rows = new Map<HostScreenRow, MoveTarget>();
-  const pinned = sections.filter((section) => section.id === 'pinned').flatMap(boardRows);
-  const unpinned = sections.filter((section) => section.id === 'unbenched' || section.id === 'bench').flatMap(boardRows);
-  const isPicked = (card: BoardRow) => isCard(card, picked);
-  const home: Group | undefined = [pinned, unpinned].find((group) => group.some(isPicked));
+export function moveTargets(
+  sections: OneListSection[],
+  picked: PickedCard,
+  hosts: ReadonlyMap<string, HostPlace>,
+  digit?: DigitSource,
+): MoveTargets {
+  const rows = new Map<ListedRow, MoveTarget>();
+  const inSections = (...ids: OneListSection['id'][]) => sections.filter((section) => ids.includes(section.id));
+  const pinned = inSections('pinned');
+  const unpinned = inSections('unbenched', 'bench');
+  const isPicked = (listed: ListedRow) => isBoardRow(listed) && listed.hostId === picked.hostId && sameCard(listed.row, picked.card);
+  const home = [pinned, unpinned].find((group) => group.some((section) => section.rows.some(isPicked)));
   if (home === undefined) return { rows };
 
-  const from = home.findIndex(isPicked);
-  home.forEach((card, index) => {
-    const anchor = anchorOf(card);
-    if (index === from || anchor === null) return;
-    const side = index < from ? 'before' : 'after';
-    rows.set(card, { kind: 'drop', drop: { side, anchor } });
-  });
+  const place = hosts.get(picked.hostId);
+  const group = home.flatMap((section) => section.rows).filter(isBoardRow);
+  const from = group.findIndex(isPicked);
+  const sideOf = (listed: BoardRow) => (group.indexOf(listed) < from ? 'before' : 'after');
+
+  if (place?.keyed === true) {
+    for (const section of home) {
+      // A Host with no line key has every card above its line, as its BenchLineCut reads it: no key can put a card past it.
+      if (section.id === 'bench' && home === unpinned && place.lineKey === undefined) continue;
+      const neighbours = section.rows.filter(isBoardRow).filter((listed) => !isPicked(listed) && hosts.get(listed.hostId)?.keyed === true);
+      neighbours.forEach((listed, at) => {
+        const side = sideOf(listed);
+        const key = keyFor(side, neighbours, at, section.id === 'bench', home === unpinned ? place.lineKey : undefined, digit);
+        if (key !== null) rows.set(listed, { kind: 'put', side, key, pastLine: section.id === 'bench' });
+      });
+    }
+  } else {
+    for (const listed of group) {
+      const anchor = anchorOf(listed.row);
+      if (isPicked(listed) || listed.hostId !== picked.hostId || anchor === null) continue;
+      rows.set(listed, { kind: 'drop', drop: { side: sideOf(listed), anchor } });
+    }
+  }
 
   if (home === pinned) return { rows };
-  const bench = sections.find((section) => section.id === 'bench');
-  const line = bench?.rows.find((row) => row.kind === 'bench');
-  const benched = bench?.rows.some((row) => isBoardRow(row) && isPicked(row)) ?? false;
+  const bench = inSections('bench')[0];
+  const line = bench?.rows.find((listed) => listed.row.kind === 'bench');
+  const benched = bench?.rows.some(isPicked) ?? false;
   if (line !== undefined) rows.set(line, { kind: 'order', action: benched ? 'unbench' : 'bench' });
   return { rows };
 }
 
+function keyFor(side: 'before' | 'after', neighbours: readonly BoardRow[], at: number, benched: boolean, lineKey: SortKey | undefined, digit?: DigitSource): SortKey | null {
+  const key = (listed: BoardRow | undefined) => listed?.row.sortKey ?? null;
+  let lower = side === 'before' ? key(neighbours[at - 1]) : key(neighbours[at]);
+  let upper = side === 'before' ? key(neighbours[at]) : key(neighbours[at + 1]);
+  if (lineKey !== undefined) {
+    if (benched && (lower === null || compareKeys(lower, lineKey) < 0)) lower = lineKey;
+    if (!benched && (upper === null || compareKeys(upper, lineKey) > 0)) upper = lineKey;
+  }
+  if (lower !== null && upper !== null && compareKeys(lower, upper) >= 0) return null;
+  const made = newKeyBetween(lower, upper, digit);
+  return made !== null && made.length <= LONGEST_PUT ? made : null;
+}
+
 /** The row of `card` among the sections, or undefined once a pushed Listing has dropped it. */
-export function findCardRow(sections: HostScreenSection[], card: BoardCard): CardRow | undefined {
+export function findCardRow(sections: OneListSection[], hostId: string, card: BoardCard): (ListedRow & { row: CardRow }) | undefined {
   return sections
     .flatMap((section) => section.rows)
-    .find((row): row is CardRow => isCard(row, card));
+    .find((listed): listed is ListedRow & { row: CardRow } => listed.hostId === hostId && sameCard(listed.row, card));
 }
 
-function boardRows(section: HostScreenSection): BoardRow[] {
-  return section.rows.filter(isBoardRow);
-}
-
-function isBoardRow(row: HostScreenRow): row is BoardRow {
-  return row.kind === 'topic' || row.kind === 'board-session' || row.kind === 'unknown-card';
-}
-
-function isCard(row: HostScreenRow, card: BoardCard): boolean {
+function sameCard(row: HostScreenRow, card: BoardCard): boolean {
   const its = rowCard(row);
   return its !== null && cardKey(its) === cardKey(card);
 }
 
 /** The card a drop names, or null for a card this phone does not know. */
-function anchorOf(card: BoardRow): DropAnchor | null {
-  switch (card.kind) {
+function anchorOf(row: BoardRow['row']): DropAnchor | null {
+  switch (row.kind) {
     case 'topic':
     case 'board-session':
-      return rowCard(card);
+      return rowCard(row);
     case 'unknown-card':
       return null;
   }

@@ -127,7 +127,7 @@ open_title_sheet() {
 
 # Opens a Topic card on Home and waits for its Session.
 open_topic() {
-  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+  agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
   agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "Home does not list $1"
   agent-device press "label=\"Topic $1\"" >/dev/null 2>&1
   agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "$1 did not attach"
@@ -210,7 +210,7 @@ tabs "$URL"
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
 echo "1/7  a Tab of the Topic's Window opens in the Web View"
 open_topic "$TOPIC"
@@ -252,7 +252,7 @@ on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 [ "$(clients)" = 0 ] || fail "the Topic's Session still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "Home does not list $TOPIC"
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
 fresh_page "the Topic opened after a relaunch did not show its page"

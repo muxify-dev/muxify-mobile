@@ -10,6 +10,7 @@ it('starts with a Host off: no section, no dial, no reconnect to its Last Place'
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host', disabled: true }, { displayName: 'Second Host' }],
     servers: ['Second Host'],
+    settings: { homeTab: 'sessions' },
     lastPlace: { host: 'Dev Host', session: 'e2e-reconnect' },
   });
 

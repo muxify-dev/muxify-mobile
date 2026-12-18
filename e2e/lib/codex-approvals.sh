@@ -62,7 +62,7 @@ seed_kite || fail "could not seed Kite"
 DAEMON_PANE=$(tmux display -p -t 0:0.0 '#{pane_id}')
 
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
+agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
 agent-device wait 'label="Topic Kite"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Kite on Home"
 agent-device press 'label="Topic Kite"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 # The Header offers the Chat View once the Host has read the Codex report and the rollout. A Pane opens in its last

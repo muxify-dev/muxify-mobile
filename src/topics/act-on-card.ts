@@ -6,8 +6,9 @@ import { BENCH_LINE_LABEL } from './bench-line';
 import type { BoardCard } from './board-card';
 import type { TopicId } from './environment';
 import type { EnvironmentCommand } from './host-write-request';
-import { actionCommand, benchLineWrite, closingCommand, dropCommand, wakeCommand, writeCard, type ClosingAction } from './host-writes';
+import { actionCommand, benchLineWrite, closingCommand, dropCommand, putCommand, wakeCommand, writeCard, type ClosingAction } from './host-writes';
 import { newRequestId } from './request';
+import type { SortKey } from './sort-key';
 import { TOPIC_ACTION_LABEL, type CardAction } from './topic-action';
 import { DROP_LABEL, type Drop } from './topic-drop';
 import type { TopicWrite } from './topic-edit';
@@ -23,6 +24,11 @@ const say = speakingAs(deviceLog(), 'topic');
 export type CardOrder =
   | { kind: 'action'; action: CardAction }
   | { kind: 'drop'; drop: Drop }
+  /**
+   * A card put at a sort key between its two neighbours. `pastLine`: the key is
+   * past the Bench line of the Host, so the card goes to the Bench.
+   */
+  | { kind: 'put'; key: SortKey; pastLine: boolean }
   | { kind: 'wake'; wake: Wake }
   /** Move Bench Line Here: the line goes directly below the card. It takes no target on the Host. */
   | { kind: 'bench-line' };
@@ -33,6 +39,8 @@ export function orderLabel(order: CardOrder): string {
     case 'action':
       return TOPIC_ACTION_LABEL[order.action];
     case 'drop':
+      return DROP_LABEL;
+    case 'put':
       return DROP_LABEL;
     case 'wake':
       return WAKE_LABEL[order.wake];
@@ -48,13 +56,28 @@ export function orderLabel(order: CardOrder): string {
  * only the caller knows whether the order had left the phone: `sending` is
  * called just before it does. Each call is one tap, so each has its own
  * Request id.
+ *
+ * `retry`: this is a Try again of an order that may have gone through before.
+ * A put of a Board Session past the Bench line takes it off the Board, so the
+ * retry gets the Host's refusal of a card that is not on the Board when the
+ * first send worked: `card_hidden` for a live one, `source_unavailable` for a
+ * Dormant one. That is done (ADR 0082).
  */
-export function sendCardOrder(host: Host, card: BoardCard, order: CardOrder, sending: () => void): Promise<TopicWrite> {
-  return logged(host, orderLabel(order), () =>
+export async function sendCardOrder(host: Host, card: BoardCard, order: CardOrder, sending: () => void, retry = false): Promise<TopicWrite> {
+  const end = await logged(host, orderLabel(order), () =>
     order.kind === 'bench-line'
       ? benchLineWrite(host, card, newRequestId(), sending)
       : writeCard(host, card, orderCommand(card, order), newRequestId(), sending));
+  return retry && order.kind === 'put' && order.pastLine && end.kind === 'failed' && end.failureKind === OFF_THE_BOARD[card.kind]
+    ? { kind: 'changed' }
+    : end;
 }
+
+const OFF_THE_BOARD: Record<BoardCard['kind'], string | undefined> = {
+  topic: undefined,
+  'live-session': 'card_hidden',
+  'dormant-session': 'source_unavailable',
+};
 
 /**
  * Settles or Forgets a Topic, as `sendCardOrder` sends an order. It first asks
@@ -72,6 +95,8 @@ function orderCommand(card: BoardCard, order: Exclude<CardOrder, { kind: 'bench-
       return actionCommand(order.action, card.kind);
     case 'drop':
       return dropCommand(order.drop);
+    case 'put':
+      return putCommand(order.key);
     case 'wake':
       return wakeCommand(order.wake);
   }

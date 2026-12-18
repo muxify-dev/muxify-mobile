@@ -21,7 +21,7 @@ export type TopicChange =
   | { field: 'note'; note: string | null };
 
 /** What one write came to. `unknown` is a Request in doubt: the Host may have made the change. */
-export type TopicWrite = { kind: 'changed' } | { kind: 'failed'; error: string } | UnknownOutcome;
+export type TopicWrite = { kind: 'changed' } | { kind: 'failed'; error: string; failureKind?: string } | UnknownOutcome;
 
 /** The Host's reason, under the field whose write it refused. */
 export type FieldErrors = Partial<Record<TopicField, string>>;

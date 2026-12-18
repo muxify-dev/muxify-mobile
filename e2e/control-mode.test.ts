@@ -83,6 +83,7 @@ function memoryStore(record: Host) {
     removeHost: () => Promise.resolve(),
     reorderHosts: () => Promise.resolve(),
     setHostDisabled: () => Promise.resolve(),
+    setHostHidden: () => Promise.resolve(),
     credentialFor: () => Promise.resolve('unused'),
     rememberFingerprint: () => Promise.resolve(),
     fingerprintFor: () => Promise.resolve(undefined),

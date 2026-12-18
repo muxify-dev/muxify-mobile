@@ -12,12 +12,12 @@ const CURRENT: Freshness = { kind: 'current' };
 const base: HostHeaderInput = { listing: answered([]), topics: { kind: 'listed', ...shown() }, freshness: CURRENT, problem: null, held: true, now: NOW, trying: null, address: '10.0.0.1', lastTry: null };
 const said = (over: Partial<HostHeaderInput>) => hostHeaderState({ ...base, ...over });
 
-const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolean }][] = [
+const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolean; busy?: true }][] = [
   ['a current Listing says nothing', {}, { text: '', tryAgain: false }],
   ['a quiet wait says nothing', { freshness: { kind: 'quiet', until: NOW + 1 } }, { text: '', tryAgain: false }],
   ['the first read with nothing saved is Reading…', { listing: UNASKED, topics: { kind: 'loading', last: null } }, { text: 'Reading…', tryAgain: false }],
   ['a saved Listing shows no Reading…', { listing: { phase: 'reading', sessions: [] }, topics: { kind: 'loading', last: shown() } }, { text: '', tryAgain: false }],
-  ['an update on its way is Updating…', { freshness: { kind: 'updating' } }, { text: 'Updating…', tryAgain: false }],
+  ['an update on its way is Updating…', { freshness: { kind: 'updating' } }, { text: 'Updating…', tryAgain: false, busy: true }],
   [
     'a failed update says how old the Listing is, with Try again',
     { topics: { kind: 'failed', error: 'no route', last: shown() }, listing: refused('no route'), freshness: { kind: 'not-updated', at: NOW - 5 * MINUTE, error: 'no route' } },
@@ -30,8 +30,8 @@ const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolea
     { text: 'Could not reach Dev Host', tryAgain: true },
   ],
   ['a Host Problem with nothing kept says its title too', { topics: { kind: 'host-problem', last: null }, listing: HOST_PROBLEM, problem: { title: 'Could not reach Dev Host' } }, { text: 'Could not reach Dev Host', tryAgain: true }],
-  ['the Host CLI install is Installing Muxify…', { topics: { kind: 'installing' } }, { text: 'Installing Muxify…', tryAgain: false }],
-  ['a Host CLI update is Installing Muxify…', { topics: { kind: 'updating', last: null } }, { text: 'Installing Muxify…', tryAgain: false }],
+  ['the Host CLI install is Installing Muxify…', { topics: { kind: 'installing' } }, { text: 'Installing Muxify…', tryAgain: false, busy: true }],
+  ['a Host CLI update is Installing Muxify…', { topics: { kind: 'updating', last: null } }, { text: 'Installing Muxify…', tryAgain: false, busy: true }],
   [
     'a Host with no Host Server says Topics unavailable',
     { topics: { kind: 'unavailable', host: 'Dev Host', reason: 'no muxify' }, listing: answered([]) },

@@ -20,15 +20,15 @@ type FieldKinds<Row> = { [Field in keyof Row]-?: 'height' | 'content' | 'identit
 type RowOf<Kind extends HostScreenRow['kind']> = Extract<HostScreenRow, { kind: Kind }>;
 
 export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kind>> } = {
-  session: { kind: 'identity', name: 'identity', windowCount: 'height', topicLabel: 'height', onHost: 'content' },
+  session: { kind: 'identity', name: 'identity', windowCount: 'height', topicLabel: 'height', hostName: 'height', onHost: 'content' },
   note: { kind: 'identity', text: 'height' },
   topic: {
     kind: 'identity', id: 'identity', label: 'height', note: 'height', mark: 'content', pinned: 'content',
-    section: 'content', dimmed: 'height', seed: 'content',
+    section: 'content', dimmed: 'height', seed: 'content', sortKey: 'identity',
   },
-  'board-session': { kind: 'identity', card: 'height', name: 'height', mark: 'content', pinned: 'content', section: 'content' },
+  'board-session': { kind: 'identity', card: 'height', name: 'height', mark: 'content', pinned: 'content', section: 'content', sortKey: 'identity' },
   bench: { kind: 'identity', opened: 'content' },
-  'unknown-card': { kind: 'identity', text: 'height' },
+  'unknown-card': { kind: 'identity', text: 'height', sortKey: 'identity' },
   'no-topic': { kind: 'identity', count: 'content', opened: 'content' },
 };
 
@@ -41,7 +41,7 @@ export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kin
 export function rowHeight(row: HostScreenRow): string {
   switch (row.kind) {
     case 'session':
-      return `session:${row.topicLabel ?? ''}:${row.windowCount !== undefined}`;
+      return `session:${row.hostName ?? ''}:${row.topicLabel ?? ''}:${row.windowCount !== undefined}`;
     case 'note':
     case 'unknown-card':
       return `${row.kind}:${row.text}`;

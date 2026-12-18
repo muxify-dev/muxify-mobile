@@ -17,6 +17,7 @@ import {
   wakeBoardSession,
 } from './host-writes';
 import { newRequestId } from './request';
+import { parseSortKey } from './sort-key';
 
 let mockServer = fakeHostServer();
 const mockExecs: string[] = [];
@@ -187,6 +188,54 @@ describe('the orders of a Topic card', () => {
   });
 });
 
+describe('a put of a card at a sort key', () => {
+  const put = (pastLine: boolean): CardOrder => ({ kind: 'put', key: parseSortKey('2V')!, pastLine });
+  const DORMANT = { kind: 'dormant-session', id: 's1' as BoardSessionId } as const;
+
+  it('sends put_card with the key, on the card, as the Host Server pins it', async () => {
+    await expect(sendCardOrder(HOST, { kind: 'topic', id: TOPIC }, put(false), () => {})).resolves.toEqual({ kind: 'changed' });
+    expect(sent()).toEqual({ command: { put_card: { key: '2V' } }, target: { topic: { id: 't1' } } });
+  });
+
+  it('sends it on a Board Session by its id', async () => {
+    await sendCardOrder(HOST, DORMANT, put(true), () => {});
+    expect(sent()).toEqual({ command: { put_card: { key: '2V' } }, target: { board_session: 's1' } });
+  });
+
+  describe('when the Host says the card is not on the Board', () => {
+    const LIVE = { kind: 'live-session', session: '$1' as SessionId } as const;
+    const gone = (kind: string) => { mockServer.answer = () => { throw refused('No such card.', kind); }; };
+
+    it('fails on a first send: the card is not there', async () => {
+      gone('source_unavailable');
+      await expect(sendCardOrder(HOST, DORMANT, put(true), () => {})).resolves.toMatchObject({ kind: 'failed', failureKind: 'source_unavailable' });
+    });
+
+    it.each<[string, BoardCard, string]>([
+      ['a Dormant Board Session', DORMANT, 'source_unavailable'],
+      ['a live Board Session', LIVE, 'card_hidden'],
+    ])('is done on a retry of a put past the line of %s, which the first send took off the Board', async (_name, card, kind) => {
+      gone(kind);
+      await expect(sendCardOrder(HOST, card, put(true), () => {}, true)).resolves.toEqual({ kind: 'changed' });
+    });
+
+    it.each<[string, BoardCard, CardOrder, string]>([
+      ['above the line', DORMANT, put(false), 'source_unavailable'],
+      ['a Topic', { kind: 'topic', id: TOPIC }, put(true), 'topic_unavailable'],
+      ['any other order', DORMANT, { kind: 'action', action: 'pin' }, 'source_unavailable'],
+      ['the refusal of the other kind', DORMANT, put(true), 'card_hidden'],
+    ])('is still failed on a retry for %s', async (_name, card, order, kind) => {
+      gone(kind);
+      await expect(sendCardOrder(HOST, card, order, () => {}, true)).resolves.toMatchObject({ kind: 'failed' });
+    });
+
+    it('is still failed on a retry for another refusal', async () => {
+      mockServer.answer = () => { throw refused('Nope.', 'tag_undefined'); };
+      await expect(sendCardOrder(HOST, DORMANT, put(true), () => {}, true)).resolves.toMatchObject({ kind: 'failed' });
+    });
+  });
+});
+
 describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
   /** The `environment` request of each request frame of the `5-board` fixture, by the command it sends. */
   const pinned = protocolFrames('5-board')
@@ -243,7 +292,7 @@ describe('the orders of a Board Session card, as MuxifyCore pins them', () => {
     mockServer.answer = () => { throw refused('The Board Session s1 is gone.', 'topic_unavailable'); };
 
     await expect(wakeBoardSession(HOST, 's1' as BoardSessionId, 'start-fresh', newRequestId()))
-      .resolves.toEqual({ kind: 'failed', error: 'The Board Session s1 is gone.' });
+      .resolves.toEqual({ kind: 'failed', error: 'The Board Session s1 is gone.', failureKind: 'topic_unavailable' });
   });
 });
 

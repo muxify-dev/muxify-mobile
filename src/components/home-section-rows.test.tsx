@@ -35,7 +35,7 @@ const sessions = (...names: string[]) => names.map((name) => ({ name, windowCoun
 interface Reading { live: LiveListing | null; last: Shown | null; sessions: Listing; failure: string | null; problem: boolean }
 const nothing: Reading = { live: null, last: null, sessions: UNASKED, failure: null, problem: false };
 const base: SectionSource = {
-  hostId: 'host', view: 'board', collapsed: false, ...liveReading({ ...nothing, host: 'Dev' }), problem: null, freshness: CURRENT, opened: new Set(), moving: null,
+  hostId: 'host', view: 'board', collapsed: false, ...liveReading({ ...nothing, host: 'Dev' }), problem: null, freshness: CURRENT, opened: new Set(),
 };
 const kept = { received: received(1), doubt: null };
 

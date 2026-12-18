@@ -1,0 +1,144 @@
+#!/bin/bash
+# e2e: journey:one-list
+# e2e proves: `src/domain/one-list.ts` `src/hooks/use-after-answer.ts` `src/domain/host-screen-move.ts` `src/domain/host-strip.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
+#
+# Home's one list of the Topics of every Host, against a sandboxed Muxify on
+# this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a Second Host
+# that reaches the same sandbox, and a Down Host on a closed port. So each
+# Topic of the sandbox shows twice, once for each Host that is up, and the two
+# copies have one sort key.
+#
+# It proves, with the Host CLI that has sort keys (desktop ADR 0138):
+# - the Board is one list with no Host header, the copies of a Topic next to
+#   each other, in the order of the Mac, with the Down Host's strip line above;
+# - a Move to a target of the other Host's copy sends put_card with a key
+#   between the two neighbours, and the Mac has the new order;
+# - Hide in the ⋯ menu of Second Host leaves one copy of each Topic, and the
+#   record says hidden.
+# Jest proves the order of the list, the keys and the strip words
+# (src/domain/one-list.test.ts, src/domain/host-screen-move.test.ts,
+# src/navigation/home-one-list-move-journey.test.tsx).
+#
+# MUXIFY_HOST_CLI_DIR must name a Host CLI that has sort keys:
+#
+#   MUXIFY_HOST_CLI_DIR=<build/host-cli> bash e2e/one-list.sh
+
+[ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
+
+set -uo pipefail
+
+. "$(dirname "$0")/wait.sh"
+
+APP=dev.muxify.app
+DATA="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents"
+RECORDS="$DATA/muxify-records.json"
+SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
+
+fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+
+snap_once() {
+  agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null
+}
+snap() { wait_until 10 "a snapshot of the screen" snap_once; }
+
+# The Topic cards on screen, top to bottom, one per line, with their y.
+cards_on_screen() {
+  snap || return 1
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+rows = sorted({(n["rect"]["y"], n["label"]) for n in nodes
+               if (n.get("label") or "").startswith("Topic ") and "Reorder" not in n.get("type", "")})
+print("\n".join(f"{round(y)} {label.removeprefix('Topic ')}" for y, label in rows))
+PY
+}
+# The labels of the cards, top to bottom, on one line.
+order_on_screen() { cards_on_screen | awk '{ printf "%s%s", sep, $2; sep = " " } END { print "" }'; }
+screen_is() { [ "$(order_on_screen)" = "$1" ]; }
+
+case "$(tmux display-message -p '#{socket_path}')" in
+  "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
+  *) echo "tmux is not the sandbox's server"; exit 1 ;;
+esac
+
+bash "$(dirname "$0")/topics-tab.sh" || exit 1
+: >"$MUXIFY_CONFIG"
+
+new_topic() {
+  local id
+  id=$(muxify topic new "$1" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
+  mkdir -p "$MUXIFY_E2E_ROOT/$1"
+  muxify topic add-session "$MUXIFY_E2E_ROOT/$1" --topic "$id" --json >/dev/null || exit 1
+}
+for title in TA TB TC; do new_topic "$title"; done
+muxify topic choose-unbenched --topic TA --topic TB --topic TC --json >/dev/null || exit 1
+
+# The Mac's cards above the Bench line, on one line.
+mac_listing() {
+  muxify environment show --json | python3 -c '
+import json, sys
+e = json.load(sys.stdin)
+print(" ".join(c["topic"]["label"] for c in e["bench_line_board"]["above"]))'
+}
+mac_listing_is() { [ "$(mac_listing)" = "$1" ]; }
+
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+python3 - "$RECORDS" <<'PY' || exit 1
+import json, sys
+path = sys.argv[1]
+records = json.load(open(path))
+dev = records["hosts"][0]
+records["hosts"] = [dev, {**dev, "id": "e2e-second", "displayName": "Second Host"}, {**dev, "id": "e2e-down", "displayName": "Down Host", "port": 9}]
+json.dump(records, open(path, "w"))
+PY
+
+agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
+agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Home"
+
+echo "== The one list"
+# Two copies of each Topic, side by side, in the Mac's order; no Host header.
+wait_until 60 "each Topic twice in the Mac's order" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)'"
+agent-device is absent 'label="Collapse Dev Host"' >/dev/null 2>&1 || fail "Home still has a header for Dev Host"
+# The Down Host is not live: one line says so, with its Try again.
+agent-device wait 'label="Try Down Host again"' 30000 >/dev/null || fail "no strip line for Down Host"
+echo "ok: one list, copies side by side, one strip line"
+
+echo "== A move to a copy of the other Host"
+# Picks the first TA, then the last target "Move below TC": TA goes below both copies of TC.
+# Two cards have the label TA, so the touch goes to the centre of the first.
+xy=$(cards_on_screen | awk 'NR == 1 { printf "%d", $1 + 20 }')
+agent-device longpress 200 "$xy" 1000 --settle >/dev/null 2>&1
+agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of TA"
+agent-device press 'role=button label="Move…"' --settle >/dev/null
+agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of TA did not start"
+agent-device scroll bottom --settle >/dev/null 2>&1
+snap || fail "no snapshot"
+xy=$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+t = [n for n in nodes if n.get("label") == "Move below TC"]
+r = max(t, key=lambda n: n["rect"]["y"])["rect"]
+print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
+PY
+)
+[ -n "$xy" ] || fail "no target Move below TC"
+# shellcheck disable=SC2086
+agent-device press $xy --settle >/dev/null
+wait_until 10 "the Mac's order TB TC TA" mac_listing_is "TB TC TA" || fail "the Mac has '$(mac_listing)'"
+agent-device scroll top --settle >/dev/null 2>&1
+wait_until 30 "the new order on screen" screen_is "TB TB TC TC TA TA" || fail "the screen shows '$(order_on_screen)'"
+echo "ok: put_card with a key between the neighbours; the Mac and Home agree"
+
+echo "== Hide"
+agent-device press 'role=button label="Hosts"' --settle >/dev/null || fail "no Hosts menu"
+agent-device wait 'role=button label="Second Host"' 5000 >/dev/null || fail "no submenu of Second Host"
+agent-device press 'role=button label="Second Host"' --settle >/dev/null
+agent-device wait 'role=button label="Hide"' 5000 >/dev/null || fail "no Hide in the options of Second Host"
+agent-device press 'role=button label="Hide"' --settle >/dev/null
+wait_until 30 "one copy of each Topic" screen_is "TB TC TA" || fail "the screen shows '$(order_on_screen)'"
+hidden=$(python3 -c 'import json, sys; print([h.get("hidden", False) for h in json.load(open(sys.argv[1]))["hosts"] if h["displayName"] == "Second Host"][0])' "$RECORDS")
+[ "$hidden" = "True" ] || fail "the record of Second Host is not hidden: $hidden"
+echo "ok: Hide leaves one copy of each Topic and is saved"
+
+agent-device close >/dev/null 2>&1
+echo "PASS"

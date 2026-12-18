@@ -34,7 +34,11 @@ export interface EnvironmentWrite {
 }
 
 /** What one Host Write came to: the Host's answer, its refusal, or a Request in doubt. */
-export type EnvironmentAnswer = { kind: 'answered'; answer: unknown } | { kind: 'failed'; error: string } | UnknownOutcome;
+export type EnvironmentAnswer =
+  | { kind: 'answered'; answer: unknown }
+  /** `failureKind` is the `kind` of the Host's `topic_failure`, such as `topic_unavailable` for a card that is gone. */
+  | { kind: 'failed'; error: string; failureKind?: string }
+  | UnknownOutcome;
 
 /** The part of the Connections that a Host Write uses. */
 export type ServerConnections = { onServer<T>(host: Host, work: (server: HostServer) => Promise<T>): Promise<T> };
@@ -133,7 +137,7 @@ function refusal(host: Host, write: EnvironmentWrite, error: HostServerError): E
     say(`phone bug: ${host.displayName} refused Request ${write.request}, which came before with other arguments: ${error.message}`);
     return { kind: 'failed', error: REQUEST_MISMATCH_ERROR };
   }
-  return { kind: 'failed', error: error.message };
+  return { kind: 'failed', error: error.message, ...(typeof kind === 'string' ? { failureKind: kind } : {}) };
 }
 
 /**
