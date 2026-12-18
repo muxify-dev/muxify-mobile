@@ -88,8 +88,6 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hosts.map((host) => host.id).join()]);
 
-  // The list from the Listing of each Host. The Touch hold asks for it with the Listings that are on screen and with the newest ones (ADR 0083);
-  // one answer for each set of Listings, so the rows of the newest are the very rows that the move targets name.
   const hostIds = useShallowStable(hosts.map((host) => host.id));
   // A move opens the Bench: a card cannot go where the list hides it.
   const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench'])), [hostIds, opened, moving]);
@@ -126,7 +124,6 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     const present = new Set(newest.map((row) => row.id));
     return new Set(held.flatMap((row) => (row.kind === 'row' && !present.has(row.id) ? [row.id] : [])));
   }, [waiting, newest, held]);
-  /** A row says where it is only while the order wait asks. */
   const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
   // Go Home: scroll to the first card of the Host. A Host that has answered with no card has none to scroll to.
   useEffect(() => {
@@ -215,7 +212,12 @@ interface Laid {
   items: ReturnType<typeof listItems>;
 }
 
-/** The list of the Hosts' Listings, as one answer for each set of Listings (a set is told apart by its identity). */
+/**
+ * The list of the Hosts' Listings, as one answer for each set of Listings (a
+ * set is told apart by its identity). The Touch hold asks for the list of the
+ * Listings on screen and of the newest ones (ADR 0083); the rows of the newest
+ * are the very rows that the move targets name.
+ */
 function layoutOf(hostIds: readonly string[], shown: ReadonlySet<OpenableRow>): (listed: ReadonlyMap<string, HostBoard>) => Laid {
   const made = new WeakMap<ReadonlyMap<string, HostBoard>, Laid>();
   return (listed) => {

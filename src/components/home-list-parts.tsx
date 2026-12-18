@@ -102,7 +102,6 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
   );
 }
 
-/** The modifier that tells `onFrame` where the row is, while the order wait asks (ADR 0083). */
 const frameEvents = (onFrame: ((frame: Frame) => void) | undefined) =>
   onFrame === undefined ? [] : [onGeometryChange(({ y, height }) => onFrame({ y, height }))];
 

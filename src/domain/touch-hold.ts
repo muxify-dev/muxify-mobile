@@ -105,7 +105,7 @@ export interface RowHold<T extends HeldRow> {
   leave(scope: string): void;
 }
 
-/** The Hosts whose cards change their place on screen, and how many cards: what the line says. */
+/** The Hosts whose cards change their place on screen, and how many cards: what the pill says. */
 export interface Waiting {
   readonly hosts: readonly string[];
   readonly count: number;
@@ -186,7 +186,7 @@ export function rowHold<T extends HeldRow>(
   let probedFor: string | null = null;
   let probing = false;
   let starting = false;
-  /** Goes up when a touch or a slide ends: the user may have scrolled, so the rows on screen are asked again. */
+  /** Goes up when a touch or a slide ends, or when the app scrolls: the list may have scrolled, so the rows on screen are asked again. */
   let epoch = 0;
   const listeners = new Set<() => void>();
 
@@ -395,7 +395,6 @@ export function rowHold<T extends HeldRow>(
       put(listId, scope, units, build, arrival === 'own');
     },
     adopt(hostId) {
-      // The answer can come before the push that carries the write's result: that push shows at once too.
       ownUntil.set(hostId, clock.now() + OWN_PUSH_MS);
       if (adoptHost(hostId, `a write of the user to ${hostId} was answered`)) settle();
     },

@@ -442,7 +442,6 @@ describe('a live Host on Home', () => {
     };
 
     describe('the order wait (ADR 0083)', () => {
-      /** The pill over the list: it is no row, and Show applies what waits. */
       const SHOW_ONE = 'Show 1 change from Dev Host';
       it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
         const server = await started(ship, docs);

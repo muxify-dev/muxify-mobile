@@ -351,7 +351,6 @@ export default function HomeScreen() {
                       <Host style={styles.fill} matchContents={false}>
                         <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
                           {each === 'board' ? (
-                            // The pill is an overlay of the scroll view: it moves no row, and it shows wherever the list is scrolled to (ADR 0083).
                             <Overlay alignment="top">
                               {scroll}
                               <Overlay.Content>

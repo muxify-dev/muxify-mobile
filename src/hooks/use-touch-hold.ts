@@ -169,12 +169,13 @@ export interface HostCounts {
 
 /**
  * The rows of Home's one list, as `useHeldRows` for the sections: `build`
- * makes them from the Listing of each Host (`newest` is what it makes of the newest ones), and the hold keeps the Listing
- * that is on screen for each Host, so a Host's order waits on its own
- * (ADR 0083). A Host whose own write count or refresh count goes up has its
- * newest Listing adopted at once; a change of `inputs` (a choice that the
- * rows' targets depend on) shows every Host's newest; a count that falls (a Host hidden, a feed
- * that mounts again) adopts nothing.
+ * makes them from the Listing of each Host (`newest` is what it makes of the
+ * newest ones), and the hold keeps the Listing that is on screen for each
+ * Host, so a Host's order waits on its own (ADR 0083). A Host whose own write
+ * count or refresh count goes up has its newest Listing adopted at once; a
+ * change of `inputs` (a choice that the rows' targets depend on) shows every
+ * Host's newest; a count that falls (a Host hidden, a feed that mounts again)
+ * adopts nothing.
  */
 export function useHeldList<T extends HeldRow, U>(listId: string, units: ReadonlyMap<string, U>, build: (units: ReadonlyMap<string, U>) => readonly T[], { holding, scope, newest, inputs, counts }: { holding: boolean; scope: string; newest: readonly T[]; inputs: readonly unknown[]; counts: readonly HostCounts[] }): readonly T[] {
   const hold = useContext(RowHoldContext) as RowHold<T> | null;

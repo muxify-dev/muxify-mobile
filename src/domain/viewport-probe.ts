@@ -78,7 +78,6 @@ export function viewportProbe(clock: Clock): ViewportProbe {
   return {
     probe(next) {
       if (done !== null || deferred !== null) return;
-      // A list that has not told where it is has no rows to place: nothing is known, and nothing waits.
       if (container === null) {
         next(null);
         return;
