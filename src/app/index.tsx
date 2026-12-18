@@ -202,7 +202,7 @@ export default function HomeScreen() {
   const toggleCollapsed = (hostId: string) =>
     update({ collapsedHosts: collapsedHosts.includes(hostId) ? collapsedHosts.filter((id) => id !== hostId) : [...collapsedHosts, hostId] });
 
-  const goToHosts = (hosts ?? []).filter((host) => goTo.only === null ? !collapsedHosts.includes(host.id) : host.id === goTo.only);
+  const goToHosts = (hosts ?? []).filter((host) => goTo.only === null ? view === 'board' || !collapsedHosts.includes(host.id) : host.id === goTo.only);
   const order = goToHosts.map((host) => host.id);
   const active = goTo.mode === null ? null : activeGroup(order, groupRows, chosen);
   const moveHighlight = (step: 1 | -1) => {
