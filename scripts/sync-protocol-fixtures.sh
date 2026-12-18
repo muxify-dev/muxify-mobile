@@ -11,6 +11,9 @@
 #                                               the pinned commit; warn when the
 #                                               desktop's master has newer ones
 #
+# The shared cases of the sort key (`sort-key-cases.json`, ADR 0138) travel with
+# them: the copy is src/ssh/__fixtures__/sort-key-cases.json, at the same commit.
+#
 # MUXIFY_DESKTOP_REPO is the repository to read: a URL or a local clone.
 
 set -euo pipefail
@@ -18,7 +21,9 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 DESKTOP=${MUXIFY_DESKTOP_REPO:-https://github.com/muxify-dev/muxify.git}
 SOURCE=Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures/Protocol
+CASES_SOURCE=Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures/sort-key-cases.json
 COPY=$REPO/src/ssh/__fixtures__/host-server
+CASES_COPY=$REPO/src/ssh/__fixtures__/sort-key-cases.json
 PIN=$COPY.commit
 
 WORK=$(mktemp -d)
@@ -35,19 +40,19 @@ fetch() {
 
 # The fixtures of a commit, in $WORK/$SOURCE.
 fixtures_at() {
-  git -C "$WORK" checkout -q "$1" -- "$SOURCE"
+  git -C "$WORK" checkout -q "$1" -- "$SOURCE" "$CASES_SOURCE"
 }
 
 if [ "${1:-}" = --check ]; then
   pinned=$(cat "$PIN")
   fetch "$pinned" >/dev/null
   fixtures_at "$pinned"
-  if ! diff -r "$WORK/$SOURCE" "$COPY"; then
+  if ! diff -r "$WORK/$SOURCE" "$COPY" || ! diff "$WORK/$CASES_SOURCE" "$CASES_COPY"; then
     echo "The protocol fixtures differ from the desktop's commit $pinned. Do not edit them here: change them in the desktop repository, then run scripts/sync-protocol-fixtures.sh." >&2
     exit 1
   fi
   latest=$(fetch master)
-  if [ "$(git -C "$WORK" rev-parse "$pinned:$SOURCE")" != "$(git -C "$WORK" rev-parse "$latest:$SOURCE")" ]; then
+  if [ "$(git -C "$WORK" rev-parse "$pinned:$SOURCE" "$pinned:$CASES_SOURCE")" != "$(git -C "$WORK" rev-parse "$latest:$SOURCE" "$latest:$CASES_SOURCE")" ]; then
     message="The desktop's master has newer protocol fixtures than $pinned. Run scripts/sync-protocol-fixtures.sh and fix the tests they break."
     if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::$message"; else echo "warning: $message" >&2; fi
   fi
@@ -59,5 +64,6 @@ commit=$(fetch "${1:-master}")
 fixtures_at "$commit"
 rm -rf -- "${COPY:?}"
 cp -R "$WORK/$SOURCE" "$COPY"
+cp "$WORK/$CASES_SOURCE" "$CASES_COPY"
 echo "$commit" >"$PIN"
 echo "Copied the protocol fixtures of the desktop's $commit. Run pnpm test."

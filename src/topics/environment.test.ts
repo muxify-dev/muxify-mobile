@@ -2,7 +2,7 @@ import benchLine from './__fixtures__/environment-bench-line.json';
 import list from './__fixtures__/environment-flat-list.json';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
-import { HostCliTooOld, paneAgentIn, parseEnvironment, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
+import { boardCards, encodeEnvironment, HostCliTooOld, paneAgentIn, parseEnvironment, sortKeyed, windowIdsHad, type Card, type EnvironmentSnapshot } from './environment';
 
 /** Every Topic card of a snapshot, in the order the phone draws them. */
 function topicLabels(cards: Card[]): string[] {
@@ -156,6 +156,41 @@ describe('parsing the snapshot of the board fixture, which MuxifyCore pins', () 
       { kind: 'dormant_session', id: 's2', name: 'scratch' },
       { kind: 'dormant_session', id: 's1', name: 'notes' },
     ]);
+  });
+});
+
+describe('parsing the snapshot of the sort-keys fixture, which MuxifyCore pins', () => {
+  const frames = protocolFrames('19-sort-keys');
+  const items = frames.filter((frame) => frame.kind === 'item' && 'pinned' in frame.item).map((frame) => frame.item);
+
+  it('reads the key of each card and of the Bench line', () => {
+    const snapshot = parseEnvironment(items[0]);
+
+    expect(snapshot.pinned.map((card) => card.sortKey)).toEqual(['1']);
+    expect(snapshot.unpinned.above.map((card) => card.sortKey)).toEqual(['3k']);
+    expect(snapshot.unpinned.below.map((card) => card.sortKey)).toEqual(['5m']);
+    expect(snapshot.unpinned.lineKey).toBe('4');
+    expect(sortKeyed(snapshot)).toBe(true);
+  });
+
+  it('reads the frame of a Host that sends no key as a Host with no keys', () => {
+    const snapshot = parseEnvironment(items[1]);
+
+    expect(snapshot.unpinned.lineKey).toBeUndefined();
+    expect(boardCards(snapshot).every((card) => card.sortKey === undefined)).toBe(true);
+    expect(sortKeyed(snapshot)).toBe(false);
+  });
+
+  it('keeps the keys through the saved layout', () => {
+    const snapshot = parseEnvironment(items[0]);
+    expect(parseEnvironment(encodeEnvironment(snapshot))).toEqual(snapshot);
+  });
+
+  it('counts a Host as unkeyed when one card has no key, and a key that is not a key as none', () => {
+    const [pinned] = items[0].pinned;
+    const missing = { ...items[0], pinned: [pinned, { ...pinned, sort_key: '30' }] };
+    expect(sortKeyed(parseEnvironment(missing))).toBe(false);
+    expect(sortKeyed(parseEnvironment({ ...items[0], pinned: [], unpinned: { ...items[0].unpinned, above: [], below: [] } }))).toBe(false);
   });
 });
 

@@ -4,13 +4,14 @@
  *
  * The JSON has no version field, so this file is the one place that decides
  * what a shape means. Every array keeps the order it came in: the order is the
- * Mac's Sidebar order, and sorting it on the phone would put a card somewhere
- * the Mac does not.
+ * Host's Board order. Only Home's one list sorts cards across Hosts, by the
+ * keys that a Host sends (`sortKey`), and a Host without keys stays a block in its own order.
  */
 
 import { parsePushedTabs, type BrowserTabs } from '@/browser/tabs';
 
 import { array, number, object, string } from './json-shape';
+import { parseSortKey, type SortKey } from './sort-key';
 
 export type SessionId = string & { readonly __brand: 'SessionId' };
 export type TopicId = string & { readonly __brand: 'TopicId' };
@@ -29,14 +30,19 @@ export interface TopicSummary {
   state: TopicState;
 }
 
-export type Card =
+/**
+ * A card on the Board. `sortKey` is its place on the scale that every Host
+ * shares: only a Host that declared `sort-keys` sends it (see `sortKeyed`).
+ */
+export type Card = (
   | { kind: 'topic'; mark: Mark | null; sessions: SessionId[]; topic: TopicSummary }
   /** A live Board Session: a Session in no Topic with its own card, named only by its tmux id. */
   | { kind: 'session'; mark: Mark | null; sessions: [SessionId] }
   /** A Dormant Board Session: its card stays after a tmux restart, named only by its Board Session id. */
   | { kind: 'dormant_session'; id: BoardSessionId; name: string }
   /** A kind this phone does not know. Drawn as a plain row, never a failure. */
-  | { kind: 'unknown'; sourceKind: string; mark: Mark | null; sessions: SessionId[] };
+  | { kind: 'unknown'; sourceKind: string; mark: Mark | null; sessions: SessionId[] }
+) & { sortKey?: SortKey };
 
 /**
  * The cards that are not Pinned, in the Board's order, cut by the Bench line:
@@ -45,6 +51,8 @@ export type Card =
 export interface Unpinned {
   above: Card[];
   below: Card[];
+  /** The Bench line's place on the shared scale, from a Host that sends keys and has a line. */
+  lineKey?: SortKey;
 }
 
 /**
@@ -116,6 +124,16 @@ export interface EnvironmentSnapshot {
 /** Every card on the Board, in the Mac's order. */
 export function boardCards({ pinned, unpinned }: EnvironmentSnapshot): Card[] {
   return [...pinned, ...unpinned.above, ...unpinned.below];
+}
+
+/**
+ * Whether the Host sent the place of every card on its Board, so the card can
+ * go in one list with the cards of other Hosts. A Host that did not declare
+ * `sort-keys` sends none, and a Board with no card has nothing to place.
+ */
+export function sortKeyed(snapshot: EnvironmentSnapshot): boolean {
+  const cards = boardCards(snapshot);
+  return cards.length > 0 && cards.every((card) => card.sortKey !== undefined);
 }
 
 /** The open Topics, in Board order. */
@@ -203,15 +221,16 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
  */
 export function encodeEnvironment(snapshot: EnvironmentSnapshot): unknown {
   const card = (each: Card): unknown => {
+    const key = each.sortKey === undefined ? {} : { sort_key: each.sortKey };
     switch (each.kind) {
       case 'topic':
-        return { kind: 'topic', mark: each.mark, sessions: each.sessions, topic: each.topic };
+        return { kind: 'topic', mark: each.mark, sessions: each.sessions, topic: each.topic, ...key };
       case 'session':
-        return { kind: 'session', mark: each.mark, sessions: each.sessions };
+        return { kind: 'session', mark: each.mark, sessions: each.sessions, ...key };
       case 'dormant_session':
-        return { kind: 'dormant_session', id: each.id, name: each.name };
+        return { kind: 'dormant_session', id: each.id, name: each.name, ...key };
       case 'unknown':
-        return { kind: each.sourceKind, mark: each.mark, sessions: each.sessions };
+        return { kind: each.sourceKind, mark: each.mark, sessions: each.sessions, ...key };
     }
   };
   return {
@@ -235,7 +254,12 @@ export function encodeEnvironment(snapshot: EnvironmentSnapshot): unknown {
       }),
     })),
     pinned: snapshot.pinned.map(card),
-    unpinned: { kind: 'bench_line', above: snapshot.unpinned.above.map(card), below: snapshot.unpinned.below.map(card) },
+    unpinned: {
+      kind: 'bench_line',
+      above: snapshot.unpinned.above.map(card),
+      below: snapshot.unpinned.below.map(card),
+      ...(snapshot.unpinned.lineKey === undefined ? {} : { sort_key: snapshot.unpinned.lineKey }),
+    },
     no_topic: snapshot.no_topic,
   };
 }
@@ -291,11 +315,14 @@ function parseSidebar(value: unknown): Sidebar | null {
 
 function parseUnpinned(unpinned: Record<string, unknown>): Unpinned {
   switch (unpinned.kind) {
-    case 'bench_line':
+    case 'bench_line': {
+      const lineKey = parseSortKey(unpinned.sort_key);
       return {
         above: cards(unpinned.above, 'unpinned.above'),
         below: cards(unpinned.below, 'unpinned.below'),
+        ...(lineKey === null ? {} : { lineKey }),
       };
+    }
     case 'in_play':
     case 'list':
       throw new HostCliTooOld();
@@ -308,8 +335,14 @@ function cards(value: unknown, at: string): Card[] {
   return array(value, at).map((card, index) => parseCard(card, `${at}[${index}]`));
 }
 
+/** A key that is not one is no key: the Host is then drawn as a block (`sortKeyed`). */
 function parseCard(value: unknown, at: string): Card {
   const card = object(value, at);
+  const sortKey = parseSortKey(card.sort_key);
+  return { ...parseCardKind(card, at), ...(sortKey === null ? {} : { sortKey }) };
+}
+
+function parseCardKind(card: Record<string, unknown>, at: string): Card {
   switch (card.kind) {
     case 'topic': {
       const topic = object(card.topic, `${at}.topic`);
