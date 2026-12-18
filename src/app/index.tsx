@@ -317,35 +317,35 @@ export default function HomeScreen() {
                   )}
                   renderTab={(each) => {
                     const scroll = (
-                          <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : undefined}>
-                            {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
-                            <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
-                              {each === 'board' ? (
-                                <HomeBoard
-                                  hosts={hosts}
-                                  hiddenHosts={hiddenHosts}
-                                  palette={palette}
-                                  holding={each === view}
-                                  toHost={view === 'board' ? toHost : undefined}
-                                  onScrolled={scrolledToCard}
-                                  onNotices={each === view ? setNotices : ignoreNotices}
-                                  onHide={hide}
-                                />
-                              ) : hosts.map((host) => (
-                                <HomeHostSection
-                                  key={host.id}
-                                  host={host}
-                                  view={each}
-                                  collapsed={collapsedHosts.includes(host.id)}
-                                  holding={each === view}
-                                  onToggleCollapsed={() => toggleCollapsed(host.id)}
-                                  palette={palette}
-                                  // The view on its way in says nothing of its own: the one on show says it.
-                                  onNotices={each === view ? setNotices : ignoreNotices}
-                                />
-                              ))}
-                            </LazyVStack>
-                          </ScrollView>
+                      <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : undefined}>
+                        {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
+                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                          {each === 'board' ? (
+                            <HomeBoard
+                              hosts={hosts}
+                              hiddenHosts={hiddenHosts}
+                              palette={palette}
+                              holding={each === view}
+                              toHost={view === 'board' ? toHost : undefined}
+                              onScrolled={scrolledToCard}
+                              onNotices={each === view ? setNotices : ignoreNotices}
+                              onHide={hide}
+                            />
+                          ) : hosts.map((host) => (
+                            <HomeHostSection
+                              key={host.id}
+                              host={host}
+                              view={each}
+                              collapsed={collapsedHosts.includes(host.id)}
+                              holding={each === view}
+                              onToggleCollapsed={() => toggleCollapsed(host.id)}
+                              palette={palette}
+                              // The view on its way in says nothing of its own: the one on show says it.
+                              onNotices={each === view ? setNotices : ignoreNotices}
+                            />
+                          ))}
+                        </LazyVStack>
+                      </ScrollView>
                     );
                     return (
                       <Host style={styles.fill} matchContents={false}>

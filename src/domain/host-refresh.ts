@@ -25,7 +25,7 @@ export const NO_REFRESH: RefreshState = { known: false, pending: false, count: 0
  * Listing of an app start, or a Host that the strip showed as not live. It
  * applies at once. A new subscription that no line showed is no refresh: its
  * changes are an order change like any other, and wait for Show when they move
-. A Host that was never seen has nothing to refresh.
+ * a row on screen. A Host that was never seen has nothing to refresh.
  */
 export function nextRefresh(state: RefreshState, { cached, listed, lineShown }: RefreshInput): RefreshState {
   const pending = state.pending || (state.known && lineShown && !listed) || (cached && !state.known);

@@ -195,9 +195,9 @@ export function useHeldList<T extends HeldRow, U>(listId: string, units: Readonl
   // After the report of the same commit: the Listing that a write or a refresh brought came before its count.
   useLayoutEffect(() => {
     for (const count of counts) {
-      const last = seen.current.get(count.hostId);
-      if (count.writes > (last?.writes ?? 0)) hold.adopt(count.hostId);
-      else if (count.refreshes > (last?.refreshes ?? 0)) hold.refreshed(count.hostId);
+      const before = seen.current.get(count.hostId);
+      if (count.writes > (before?.writes ?? 0)) hold.adopt(count.hostId);
+      else if (count.refreshes > (before?.refreshes ?? 0)) hold.refreshed(count.hostId);
       seen.current.set(count.hostId, count);
     }
   });

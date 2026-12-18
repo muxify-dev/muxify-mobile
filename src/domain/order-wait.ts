@@ -57,8 +57,6 @@ function resizedCards(before: readonly WaitRow[], after: readonly WaitRow[], las
   return before.filter((row, at) => at <= last && row.host !== null && heights.has(row.id) && heights.get(row.id) !== row.height);
 }
 
-const sameKeys = (a: readonly WaitRow[], b: readonly WaitRow[]) => a.length === b.length && a.every((row, at) => keyOf(row) === keyOf(b[at]!));
-
 /** Rows above a window keep the place of the window when they have the same heights, whatever their order. */
 function sameHeights(a: readonly WaitRow[], b: readonly WaitRow[]): boolean {
   if (a.length !== b.length) return false;
