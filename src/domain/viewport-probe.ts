@@ -38,6 +38,9 @@ export function viewportProbe(clock: Clock): ViewportProbe {
   const frames = new Map<string, Frame>();
   let quiet: Timer | null = null;
   let limit: Timer | null = null;
+  /** True while `done`'s callback of a finished probe runs: a probe asked there starts a tick later. */
+  let answering = false;
+  let deferred: Timer | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of [...listeners]) listener();
@@ -55,21 +58,39 @@ export function viewportProbe(clock: Clock): ViewportProbe {
     );
     frames.clear();
     tell();
-    answer?.(seen);
+    answering = true;
+    try {
+      answer?.(seen);
+    } finally {
+      answering = false;
+    }
+  };
+
+  const begin = (next: (onScreen: ReadonlySet<string> | null) => void) => {
+    done = next;
+    frames.clear();
+    limit = clock.after(LIMIT_MS, finish);
+    tell();
   };
 
   return {
     probe(next) {
-      if (done !== null) return;
+      if (done !== null || deferred !== null) return;
       // A list that has not told where it is has no rows to place: nothing is known, and nothing waits.
       if (container === null) {
         next(null);
         return;
       }
-      done = next;
-      frames.clear();
-      limit = clock.after(LIMIT_MS, finish);
-      tell();
+      // The rows send a frame when they get the modifier. A probe that starts in the same tick as the end of the last one
+      // leaves them with it, and they say nothing: it waits a tick, for the rows to drop it.
+      if (answering) {
+        deferred = clock.after(0, () => {
+          deferred = null;
+          begin(next);
+        });
+        return;
+      }
+      begin(next);
     },
     frame(id, frame) {
       if (done === null) return;

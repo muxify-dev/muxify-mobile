@@ -1,15 +1,18 @@
 #!/bin/bash
 # e2e: journey:order-wait
-# e2e proves: `src/domain/order-wait.ts` `src/domain/touch-hold.ts` `src/hooks/use-touch-hold.ts` `src/components/home-board.tsx` `src/components/home-list-parts.tsx` `src/components/home-section-rows.ts`
+# e2e proves: `src/domain/order-wait.ts` `src/domain/touch-hold.ts` `src/hooks/use-touch-hold.ts` `src/components/home-board.tsx` `src/components/home-list-parts.tsx` `src/components/home-section-rows.ts` `src/components/order-wait-pill.tsx` `src/domain/host-refresh.ts` `src/domain/viewport-probe.ts`
 #
 # A Host's order changes on Home's one list (ADR 0083), against a sandboxed
 # Muxify on this Mac (see e2e/sandbox.sh). The Mac holds 30 Topics, so the
 # list is longer than the screen. It proves, with the Host CLI that has sort
 # keys (MUXIFY_HOST_CLI_DIR, as `one-list`):
 # - a reorder of cards below the rows on screen shows by itself, with no line;
-# - a reorder of a card on screen does not move any row, and the strip line
-#   says "Dev Host · 1 change · Show", until a tap on Show;
-# - the changes that wait show when the user leaves Home.
+# - a reorder of a card on screen does not move any row, and a pill over the
+#   list says "Dev Host · 1 change · Show" (label "Show 1 change from Dev
+#   Host"), until a tap on Show; the pill moves no row when it comes or goes;
+# - the changes that wait show when the user leaves Home;
+# - with the list scrolled to the middle, a card that the Host adds above the
+#   rows on screen waits behind the pill and moves no row, until Show.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -50,13 +53,24 @@ mac_ends() { [[ "$(mac_listing)" == *"$1" ]]; }
 mac_starts() { [[ "$(mac_listing)" == "$1"* ]]; }
 screen_ends() { [[ "$(order_on_screen)" == *"$1" ]]; }
 screen_starts() { [[ "$(order_on_screen)" == "$1"* ]]; }
-line_shows() { agent-device is exists 'label="Show changes"' >/dev/null 2>&1; }
+PILL='label="Show 1 change from Dev Host"'
+line_shows() { agent-device is exists "$PILL" >/dev/null 2>&1; }
+# The top edge of each Topic card that is on screen, top to bottom: rows that do not move keep these.
+card_edges() {
+  snap || return 1
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+print(" ".join(str(y) for y in sorted({n["rect"]["y"] for n in nodes
+      if (n.get("label") or "").startswith("Topic ") and "Reorder" not in n.get("type", "")})))
+PY
+}
 # `scroll top` stops on a long list after a pass or two, so a fling does it.
 at_top() {
   agent-device swipe 200 300 200 700 >/dev/null 2>&1
   screen_starts "$1"
 }
-no_line() { ! agent-device is exists 'label="Show changes"' >/dev/null 2>&1; }
+no_line() { ! agent-device is exists "$PILL" >/dev/null 2>&1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
@@ -80,6 +94,7 @@ agent-device open "$APP" --platform ios --relaunch || fail "open failed"
 agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Home"
 wait_until 60 "the Topics in the Mac's order" screen_starts "T01 T02 T03" || fail "the screen shows '$(order_on_screen)'"
 first_screen="$(order_on_screen)"
+first_edges="$(card_edges)"
 echo "on screen: $first_screen"
 [[ "$first_screen" != *T30* ]] || fail "T30 is on screen: the list is not longer than the screen"
 echo "ok: a list longer than the screen"
@@ -100,15 +115,17 @@ echo "== A reorder of a card on screen"
 muxify topic move --topic T03 --before T01 --json >/dev/null || fail "no move of T03"
 wait_until 10 "the Mac has T03 first" mac_starts "T03 T01 T02" || fail "the Mac has '$(mac_listing)'"
 wait_until 20 "the line of the waiting change" line_shows || fail "no Show for the change of T03"
-agent-device is exists 'label="Dev Host · 1 change"' >/dev/null 2>&1 || fail "the line does not say 'Dev Host · 1 change'"
 # absence: the rows on screen must not move while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
 [ "$(order_on_screen | cut -c1-11)" = "T01 T02 T03" ] || fail "rows moved before Show: '$(order_on_screen)'"
-line_shows || fail "the line went before Show"
-agent-device press 'role=button label="Show changes"' --settle >/dev/null || fail "no tap on Show"
+# the pill is no row: with it on screen, each card keeps its edge
+[ "$(card_edges)" = "$first_edges" ] || fail "the pill moved a row: '$(card_edges)' was '$first_edges'"
+line_shows || fail "the pill went before Show"
+agent-device press "role=button $PILL" --settle >/dev/null || fail "no tap on Show"
 wait_until 15 "the new order after Show" screen_starts "T03 T01 T02" || fail "Show left '$(order_on_screen)'"
-wait_until 10 "the line gone after Show" no_line || fail "the line stays after Show"
-echo "ok: the change waited behind Show, and Show applied it"
+wait_until 10 "the pill gone after Show" no_line || fail "the pill stays after Show"
+[ "$(card_edges)" = "$first_edges" ] || fail "the pill going moved a row: '$(card_edges)' was '$first_edges'"
+echo "ok: the change waited behind the pill, the pill moved no row, and Show applied the change"
 
 echo "== Leaving Home"
 muxify topic move --topic T05 --before T03 --json >/dev/null || fail "no move of T05"
@@ -120,6 +137,30 @@ agent-device wait 'label="Home view"' 8000 >/dev/null 2>&1 || fail "Home did not
 wait_until 15 "the order that waited, with no line" screen_starts "T05 T03 T01" || fail "Home shows '$(order_on_screen)' after a visit to Settings"
 no_line || fail "the line stays after Home was left"
 echo "ok: a visit to Settings applied the waiting change"
+
+echo "== A card added above the rows on screen, mid-list"
+agent-device swipe 200 700 200 250 >/dev/null 2>&1
+agent-device swipe 200 700 200 250 >/dev/null 2>&1
+sleep 1
+mid_order="$(order_on_screen)"
+mid_edges="$(card_edges)"
+echo "mid-list: $mid_order"
+[[ "$mid_order" != T05* ]] || fail "the list is not scrolled: '$mid_order'"
+id=$(muxify topic new TNEW --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || fail "no new Topic"
+mkdir -p "$MUXIFY_E2E_ROOT/TNEW"
+muxify topic add-session "$MUXIFY_E2E_ROOT/TNEW" --topic "$id" --json >/dev/null || fail "no Session for TNEW"
+muxify topic move --topic TNEW --before T05 --json >/dev/null || fail "no move of TNEW"
+wait_until 10 "the Mac has TNEW first" mac_starts "TNEW T05" || fail "the Mac has '$(mac_listing)'"
+wait_until 20 "the pill, with the list scrolled" line_shows || fail "no pill for the card added above the rows on screen"
+# absence: no row moves while the change waits, longer than the Touch hold's cap (2 s)
+sleep 4
+[ "$(order_on_screen)" = "$mid_order" ] || fail "rows moved before Show: '$(order_on_screen)' was '$mid_order'"
+[ "$(card_edges)" = "$mid_edges" ] || fail "the pill moved a row: '$(card_edges)' was '$mid_edges'"
+agent-device press "role=button $PILL" --settle >/dev/null || fail "no tap on Show"
+wait_until 10 "the pill gone after Show" no_line || fail "the pill stays after Show"
+screen_shifted() { [ "$(order_on_screen)" != "$mid_order" ]; }
+wait_until 15 "the rows shifted by the new card" screen_shifted || fail "Show left the rows as they were: '$(order_on_screen)'"
+echo "ok: a card added above the rows on screen waited behind the pill and moved no row"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

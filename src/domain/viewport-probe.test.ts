@@ -69,4 +69,21 @@ describe('viewportProbe', () => {
     clock.advance(QUIET_MS);
     expect(heard).toHaveBeenCalledTimes(2);
   });
+
+  it('starts a probe that is asked in the answer of another a tick later, so the rows drop their modifier and get it again', () => {
+    const { clock, probe, answers, ask } = setup();
+    probe.container({ y: 0, height: 100 });
+    probe.probe(() => {
+      ask();
+      // The rows still have the first probe's modifier.
+      expect(probe.probing()).toBe(false);
+    });
+    probe.frame('a', { y: 0, height: 10 });
+    clock.advance(QUIET_MS);
+    expect(probe.probing()).toBe(true);
+    probe.frame('a', { y: 0, height: 10 });
+    clock.advance(QUIET_MS);
+    expect(answers).toEqual([new Set(['a'])]);
+    expect(probe.probing()).toBe(false);
+  });
 });
