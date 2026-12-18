@@ -7,7 +7,7 @@ import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
 import { QUIET_MS } from '@/domain/viewport-probe';
-import { CAP_MS, SETTLE_MS } from '@/domain/touch-hold';
+import { CAP_MS, OWN_PUSH_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
 import { TabSwipe } from '@/components/tab-swipe';
 import { HostProblem } from '@/ssh/failures';
@@ -618,12 +618,24 @@ describe('a live Host on Home', () => {
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
       });
 
-      it('holds the Listing that comes after the answer, as any other', async () => {
+      it('shows at once the Listing that comes right after the answer, the write\'s own result', async () => {
         const server = await started(ship, docs);
         const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
         await server.push(board(docs, ship));
         await answer({ kind: 'changed' });
+
+        await server.push(board(ship, docs));
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      });
+
+      it('holds the Listing that comes long after the answer, as any other', async () => {
+        const server = await started(ship, docs);
+        const answer = writeRuns();
+        await act(async () => { button('Bench').props.onPress(); });
+        await server.push(board(docs, ship));
+        await answer({ kind: 'changed' });
+        await advance(OWN_PUSH_MS);
 
         await server.push(board(ship, docs));
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);

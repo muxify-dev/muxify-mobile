@@ -1,6 +1,6 @@
 import { createTestClock } from '@/lib/test-clock';
 
-import { CAP_MS, holdOrder, movesRows, rowHold, SETTLE_MS, type Arrival, type RowHold } from './touch-hold';
+import { CAP_MS, holdOrder, OWN_PUSH_MS, movesRows, rowHold, SETTLE_MS, type Arrival, type RowHold } from './touch-hold';
 
 /** A row is "id:content"; its height is its id's first letter, so "a" rows are tall and the rest short. */
 interface Row { id: string; height: string; content: string }
@@ -246,7 +246,7 @@ describe('rowHold', () => {
   });
 
   it('adopts the newest rows of one Host at once for the answer of a write of the user when no finger is down, and only when something waits', () => {
-    const { hold, send, seen } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
+    const { hold, send, seen, clock } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
     send('one', ['b:1', 'a:1']);
     send('two', ['y:1', 'x:1']);
     hold.adopt('one');
@@ -256,7 +256,8 @@ describe('rowHold', () => {
     hold.subscribe(heard);
     hold.adopt('one');
     expect(heard).not.toHaveBeenCalled();
-    // A Listing that comes after the answer is held again.
+    // A Listing that comes long after the answer is held again.
+    clock.advance(OWN_PUSH_MS);
     send('one', ['a:1', 'b:1']);
     expect(seen('one', 'a:1', 'b:1')).toBe('b1 a1');
   });
@@ -443,6 +444,18 @@ describe('rowHold order wait', () => {
     expect(hold.waiting()).toBeNull();
     expect(drawn('b:1', 'a:1')).toBe('b1 a1');
     expect(lines).toContain('Touch hold: the view was left, the waiting changes are gone');
+  });
+
+  it('shows at once the Listing that follows the answer to a write of the user, within OWN_PUSH_MS', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    hold.adopt('h');
+    send(['c:1', 'a:1', 'b:1']);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
+    clock.advance(OWN_PUSH_MS);
+    send(['a:1', 'b:1', 'c:1']);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
   });
 
   it('asks the rows on screen again after a scroll that the app made, and shows what is then off screen', () => {

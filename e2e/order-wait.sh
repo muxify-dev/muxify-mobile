@@ -142,7 +142,7 @@ echo "ok: a visit to Settings applied the waiting change"
 echo "== A card added above the rows on screen, mid-list"
 agent-device swipe 200 700 200 250 >/dev/null 2>&1
 agent-device swipe 200 700 200 250 >/dev/null 2>&1
-sleep 1
+agent-device wait stable 500 8000 >/dev/null 2>&1
 mid_order="$(order_on_screen)"
 mid_edges="$(card_edges)"
 echo "mid-list: $mid_order"

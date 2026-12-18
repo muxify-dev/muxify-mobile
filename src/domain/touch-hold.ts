@@ -6,6 +6,8 @@ import type { ViewportProbe } from '@/domain/viewport-probe';
 export const SETTLE_MS = 500;
 /** The longest a pending move waits, from its first arrival, when no finger is down: a Host that keeps moving rows still shows its order. */
 export const CAP_MS = 2000;
+/** How long after the answer to a write of the user the Host's next Listing still counts as the write's result and shows at once: the answer can come before the push that carries it. */
+export const OWN_PUSH_MS = 3000;
 
 /**
  * One thing in Home's list, as the hold sees it: an `id` for its place, and a
@@ -146,6 +148,8 @@ export function rowHold<T extends HeldRow>(
   let timer: Timer | null = null;
   let waiting: Waiting | null = null;
   let away = false;
+  /** Until when a Listing that arrives is the result of the user's own write. */
+  let ownUntil = Number.NEGATIVE_INFINITY;
   /** The rows on screen that the last probe found, the change it was made for, and whether one runs. */
   let onScreen: ReadonlySet<string> | null = null;
   let probedFor: string | null = null;
@@ -298,7 +302,7 @@ export function rowHold<T extends HeldRow>(
       if (entry.newest === rows) return;
       const before = newestKeys();
       entry.newest = rows;
-      if (away || (arrival === 'own' && !down)) adoptEntry(entry);
+      if (away || ((arrival === 'own' || clock.now() < ownUntil) && !down)) adoptEntry(entry);
       else entry.drawn = holdOrder(entry.shown, rows, refresh);
       if (arrival === 'host' && movesRows(before, newestKeys())) moveAt = clock.now();
       changed();
@@ -306,7 +310,10 @@ export function rowHold<T extends HeldRow>(
     },
     adopt(hostId) {
       const entry = entries.get(hostId);
-      if (down || entry === undefined || entry.shown === entry.newest) return;
+      if (down || entry === undefined) return;
+      // The answer can come before the push that carries the write's result: that push shows at once too.
+      ownUntil = clock.now() + OWN_PUSH_MS;
+      if (entry.shown === entry.newest) return;
       if (movesRows(keysOf(entry.shown), keysOf(entry.newest))) say(`Touch hold: a write of the user to ${hostId} was answered, its rows show at once`);
       adoptEntry(entry);
       changed();

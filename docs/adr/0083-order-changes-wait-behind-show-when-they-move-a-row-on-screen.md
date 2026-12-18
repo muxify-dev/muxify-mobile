@@ -41,6 +41,7 @@ nothing that they read, and it needs no care.
   (Board to Sessions) applies them, because nothing on screen is left to protect. The view that is left forgets its rows, so
   a return draws the newest.
 - **The user's own move applies at once** (ADR 0081), and a finger down or a slide still holds every change, whatever the
+- **The Listing that follows the answer is the write's own result.** A Host can send it after the answer, when the write moves a card across two Hosts. For `OWN_PUSH_MS` (3 s) after an answer with no finger down, a Listing shows at once. After that window it waits as any other.
   verdict.
 - **Marks, names and notes** are as ADR 0081 says: a mark applies at once. A height change counts as a move.
 - **A refresh is a refresh the user saw.** The first push of a Listing after rows that the user saw as old replaces
