@@ -315,6 +315,10 @@ stands still. A Listing that moves a row (one is dropped, has another place or
 another height) shows only 0.5 s after the last change that moved rows, at most
 2 s after the first. The user's own action, and the Listing that a write of
 the user brought, show at once (the second at the write's answer). The header of a section is not held.
+On the Board's one list, a change of order that would move a row on screen (or a row above that shifts one) waits
+whatever the time, behind the line "{Host} · N changes · Show" in the first row (ADR 0083); a change that moves no row on
+screen shows by itself. Show, and leaving Home, apply them. A Host that is not live keeps the words of the line, and Show
+is in its Details.
 _Avoid_: freeze, lock, debounce
 
 **Listing**:
