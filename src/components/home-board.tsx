@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
@@ -74,7 +74,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
   const boards = useShallowStable(live.map((feed) => feed.board));
   const strip = useStripLine(live);
-  const refreshes = useRefreshes(live);
+  const refreshes = live.reduce((sum, feed) => sum + feed.refreshes, 0);
   const answeredWrites = live.reduce((sum, feed) => sum + feed.answeredWrites, 0);
 
   useEffect(() => {
@@ -197,23 +197,6 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       })}
     </>
   );
-}
-
-/**
- * How many times a Host has answered anew the rows that it showed from an earlier
- * Listing (a cold start, a return to the foreground, a new Connection). That
- * refresh is the user's own: it shows at once, not behind "N changes · Show"
- * (ADR 0083). A Host that was never seen is no refresh: its cards are an order
- * change like any other.
- */
-function useRefreshes(feeds: readonly HostFeedState[]): number {
-  const seen = useRef({ cached: new Set<string>(), count: 0 });
-  for (const feed of feeds) {
-    const id = feed.host.id;
-    if (feed.cached) seen.current.cached.add(id);
-    else if (seen.current.cached.delete(id) && feed.listed) seen.current.count += 1;
-  }
-  return seen.current.count;
 }
 
 /** The strip line over Home's list: the Hosts that are not live, from their feeds, with a stable identity while the words stay. */

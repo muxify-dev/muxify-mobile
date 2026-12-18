@@ -457,6 +457,20 @@ describe('a live Host on Home', () => {
         expect(texts()).not.toContain('Dev Host · 1 change');
       });
 
+      it('keeps a reorder behind Show after a new subscription that no line on the strip showed', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        // The Connection restarts and is live again before a line says so: the next push is no refresh the user saw.
+        await act(async () => { server.become({ kind: 'starting' }); });
+        await act(async () => { server.become(live); });
+        await server.push(board(ship, docs));
+        await server.push(board(docs, ship));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(texts()).toContain('Dev Host · 1 change');
+      });
+
       it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
         const server = await started(ship, docs, fix);
         await listAppears();

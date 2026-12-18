@@ -18,6 +18,8 @@ import {
   type OpenableRow,
 } from '@/domain/host-screen';
 import type { HostBoard } from '@/domain/one-list';
+import { isNotLive } from '@/domain/host-strip';
+import { nextRefresh, NO_REFRESH, type RefreshInput } from '@/domain/host-refresh';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { useAfterAnswer } from '@/hooks/use-after-answer';
 import { useCardWrites } from '@/hooks/use-card-writes';
@@ -47,10 +49,8 @@ export interface HostFeedState {
   board: HostBoard;
   /** Whether the Host's first read ended, with Topics or with a refusal: the list shows nothing of a Host before it. */
   answered: boolean;
-  /** Whether the rows are an earlier Listing that the Host has not answered again: its next push refreshes them, which is no order change of the Host. */
-  cached: boolean;
-  /** Whether the Host's Listing is on screen as its newest. */
-  listed: boolean;
+  /** How many times the Host has answered anew rows that the user saw as old (ADR 0083): each shows at once, as no order change of the Host. */
+  refreshes: number;
   /** Whether the Host has a Host Problem: its rows dim. */
   problem: boolean;
   /** What the Host's state line says: the strip line's words. */
@@ -172,6 +172,12 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
 
   const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
+  // A Listing in doubt is an earlier one: a new Connection's first push settles it.
+  const refreshes = useRefreshes({
+    cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,
+    listed: topics.kind === 'listed' && topics.doubt === null,
+    lineShown: isNotLive(state),
+  });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 
   // Tells Home after each render, with the newest of everything; Home's own render does not draw this component again, so the two do not loop.
@@ -180,9 +186,7 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
       host,
       board,
       answered,
-      // A Listing in doubt is an earlier one: a new Connection's first push settles it.
-      cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,
-      listed: topics.kind === 'listed' && topics.doubt === null,
+      refreshes: refreshes.count,
       problem: problem !== null,
       state,
       retry,
@@ -200,3 +204,11 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
   });
   return null;
 });
+
+/** The refresh rule of ADR 0083, kept as state that is set in the render that sees the change, so no ref is read in render. */
+function useRefreshes(input: RefreshInput) {
+  const [state, setState] = useState(NO_REFRESH);
+  const next = nextRefresh(state, input);
+  if (next !== state) setState(next);
+  return next;
+}
