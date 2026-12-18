@@ -53,7 +53,7 @@ describe('holdOrder', () => {
 });
 
 describe('rowHold', () => {
-  const owner = {};
+  const owner = 'board';
   function setup(first: readonly string[] = ['a:1', 'b:1'], hosts: Record<string, readonly string[]> = { h: first }) {
     const clock = createTestClock();
     const hold: RowHold<Row> = rowHold<Row>(clock, refresh);
@@ -65,10 +65,9 @@ describe('rowHold', () => {
   }
 
   it('shows a change that moves no row at once when no finger is down', () => {
-    const { send, seen, hold } = setup();
+    const { send, hold } = setup();
     send('h', ['a:2', 'b:2']);
     expect(show(hold.view('h', owner, rows('a:2', 'b:2')))).toBe('a2 b2');
-    expect(seen('h', 'b:3', 'a:3')).toBe('a3 b3');
   });
 
   it('shows a change that moves a row after SETTLE_MS, with the content of the newest at once', () => {
@@ -198,25 +197,89 @@ describe('rowHold', () => {
     expect(seen('two', 'y:1', 'x:1')).toBe('x1 y1');
   });
 
-  it('shows the first report of a new owner at once, and the old owner cannot take the Host out', () => {
+  it('shows the first report of a new scope at once, and keeps the order for two sections of one scope', () => {
     const { hold, send } = setup();
     send('h', ['b:1', 'a:1']);
-    const next = {};
-    hold.report('h', next, rows('b:1', 'a:1'), 'host');
-    expect(show(hold.view('h', next, rows('b:1', 'a:1')))).toBe('b1 a1');
-    hold.leave('h', owner);
-    expect(show(hold.view('h', next, rows('a:1')))).toBe('b1 a1');
+    expect(show(hold.view('h', 'board', rows('b:1', 'a:1')))).toBe('a1 b1');
+    // The other view begins: its rows show as they are, a finger or not.
+    hold.touching(true);
+    hold.report('h', 'sessions', rows('b:1', 'a:1'), 'host');
+    expect(show(hold.view('h', 'sessions', rows('b:1', 'a:1')))).toBe('b1 a1');
+
+    // Then the view of one slot is drawn by another slot, with rows that are equal but new: the order that is held stays.
+    hold.report('h', 'sessions', rows('a:1', 'b:1'), 'host');
+    hold.report('h', 'sessions', rows('a:1', 'b:1'), 'host');
+    expect(show(hold.view('h', 'sessions', rows('a:1', 'b:1')))).toBe('b1 a1');
+  });
+
+  it('keeps the held order when a second slot of the same view takes over, with no touch ending', () => {
+    const { hold } = setup();
+    hold.report('h', 'board', rows('a:1', 'b:1'), 'host');
+    hold.touching(true);
+    hold.report('h', 'board', rows('b:1', 'a:1'), 'host');
+    // The slot that took over reports rows that are the same as the newest ones.
+    hold.report('h', 'board', rows('b:1', 'a:1'), 'host');
+    expect(show(hold.view('h', 'board', rows('b:1', 'a:1')))).toBe('a1 b1');
+    hold.touching(false);
+    expect(show(hold.view('h', 'board', rows('b:1', 'a:1')))).toBe('a1 b1');
+  });
+
+  it('forgets a Host that is no longer in the order of Hosts', () => {
+    const { hold, clock } = setup(undefined, { one: ['a:1'], two: ['x:1'] });
+    hold.order(['one']);
+    hold.order(['one', 'two']);
+    hold.report('two', owner, rows('x:1', 'y:1'), 'host');
+    clock.advance(0);
+    expect(show(hold.view('two', owner, rows('x:1', 'y:1')))).toBe('x1 y1');
+  });
+
+  it('adopts the newest rows of one Host at once for the answer of a write of the user, under a finger too, and only when something waits', () => {
+    const { hold, send, seen } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
+    hold.touching(true);
+    send('one', ['b:1', 'a:1']);
+    send('two', ['y:1', 'x:1']);
+    hold.adopt('one');
+    expect(seen('one', 'b:1', 'a:1')).toBe('b1 a1');
+    expect(seen('two', 'y:1', 'x:1')).toBe('x1 y1');
+    const heard = jest.fn();
+    hold.subscribe(heard);
+    hold.adopt('one');
+    expect(heard).not.toHaveBeenCalled();
+    // A Listing that comes after the answer is held again.
+    send('one', ['a:1', 'b:1']);
+    expect(seen('one', 'a:1', 'b:1')).toBe('b1 a1');
+  });
+
+  it('says when a move starts to wait and when it shows, and how long it waited', () => {
+    const lines: string[] = [];
+    const clock = createTestClock();
+    const hold = rowHold<Row>(clock, refresh, (text) => lines.push(text));
+    hold.order(['h']);
+    hold.report('h', owner, rows('a:1', 'b:1'), 'host');
+    hold.report('h', owner, rows('b:1', 'a:1'), 'host');
+    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)']);
+    clock.advance(SETTLE_MS);
+    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)', 'Touch hold: the move shows after 500 ms (settled)']);
+
+    lines.length = 0;
+    hold.touching(true);
+    hold.report('h', owner, rows('a:1', 'b:1'), 'host');
+    clock.advance(1200);
+    hold.touching(false);
+    expect(lines).toEqual(['Touch hold: a move of rows waits (a finger is down)', 'Touch hold: the move shows after 1200 ms (settled)']);
   });
 
   it('tells its listeners when the order on screen changes, and leaves no timer behind once stopped', () => {
     const { hold, send, clock } = setup();
     const heard = jest.fn();
     hold.subscribe(heard);
+    // A change of content is drawn at once, so it is told; the same rows again are no change.
     send('h', ['a:2', 'b:2']);
-    expect(heard).not.toHaveBeenCalled();
-    send('h', ['b:2', 'a:2']);
-    clock.advance(SETTLE_MS);
     expect(heard).toHaveBeenCalledTimes(1);
+    send('h', ['b:2', 'a:2']);
+    expect(heard).toHaveBeenCalledTimes(2);
+    clock.advance(SETTLE_MS);
+    expect(heard).toHaveBeenCalledTimes(3);
 
     send('h', ['a:2', 'b:2']);
     hold.stop();

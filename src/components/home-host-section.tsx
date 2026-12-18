@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Spacer, Text } from '@expo/ui/swift-ui';
 import { accessibilityLabel, buttonStyle, font, foregroundColor } from '@expo/ui/swift-ui/modifiers';
@@ -39,6 +39,7 @@ import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
+import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { useHeldRows } from '@/hooks/use-touch-hold';
 import { systemClock } from '@/lib/clock';
 import { toggled } from '@/lib/toggled';
@@ -156,21 +157,38 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
 
   const { listing, topics, freshness } = hostListing;
   const words = problem === null ? null : hostProblemWords(problem, host.displayName);
-  const input: Omit<HostScreenInput, 'opened'> = { tab: tabOnShow(view, hostScreenTabs(topics)), listing, topics, problem: words, freshness };
-  // A move opens the Bench: a card cannot go where the list hides it.
-  const benchOpened = new Set([...opened, 'bench' as const]);
-  const movingSections = moving === null ? [] : hostScreen({ ...input, opened: benchOpened });
-  // A Listing pushed during the move can drop the picked card, and the move ends with it.
-  const picked = moving === null ? undefined : findCardRow(movingSections, moving);
-  const targets = picked === undefined ? null : moveTargets(movingSections, cardOf(picked));
-  const sections = targets === null ? hostScreen({ ...input, opened }) : movingSections;
-  const answered = firstReadAnswered(input);
-
+  // The hooks above make a new object of the same fields in each render: one identity for each, so the rows below are built again only when something they read changed.
+  const stableTopics = useShallowStable(topics);
+  const stableFreshness = useShallowStable(freshness);
+  const stableWords = useShallowStable(words);
+  // The Listing is derived from what the Host pushed (`lastReceived`) or is a state of the hook; so its identity, with its phase and message, says when it changed.
+  const listingKey = lastReceived(topics) ?? ('sessions' in listing ? listing.sessions : null);
+  const { newest, picked, targets } = useMemo(() => {
+    const input: Omit<HostScreenInput, 'opened'> = { tab: tabOnShow(view, hostScreenTabs(stableTopics)), listing, topics: stableTopics, problem: stableWords, freshness: stableFreshness };
+    // A move opens the Bench: a card cannot go where the list hides it.
+    const benchOpened = new Set([...opened, 'bench' as const]);
+    const movingSections = moving === null ? [] : hostScreen({ ...input, opened: benchOpened });
+    // A Listing pushed during the move can drop the picked card, and the move ends with it.
+    const picked = moving === null ? undefined : findCardRow(movingSections, moving);
+    const targets = picked === undefined ? null : moveTargets(movingSections, cardOf(picked));
+    const sections = targets === null ? hostScreen({ ...input, opened }) : movingSections;
+    const answered = firstReadAnswered(input);
+    // What the Touch hold sees, in display order (ADR 0081): the header, then each title and row.
+    const newest: SectionRow[] = [
+      { kind: 'header', id: headerId(hostId), height: 'header' },
+      ...(collapsed || !answered ? [] : groupItems(hostId, sections)),
+    ];
+    return { newest, picked, targets };
+    // `listing` is read through `listingKey` and its phase and message: see above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId, view, stableTopics, stableFreshness, stableWords, listingKey, listing.phase, 'message' in listing ? listing.message : null, opened, moving, collapsed]);
   const entered = useCallback((placeTab: PlaceTab | null) => {
     router.push(placeTab ? placeTabRoute(placeTab) : '/terminal');
   }, [router]);
   const hostEntry = useHostEntry(hostId, entered);
-  const cardWrites = useCardWrites(hostId);
+  // Counts the writes of the user to this Host that ended done: the Listing that a write brought shows at once (ADR 0081).
+  const [answeredWrites, setAnsweredWrites] = useState(0);
+  const cardWrites = useCardWrites(hostId, undefined, useCallback(() => setAnsweredWrites((count) => count + 1), []));
   const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]));
   const disconnect = useCallback(() => void holder.disconnect(), [holder]);
 
@@ -243,11 +261,7 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
   };
 
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content. The header is live.
-  const newest: SectionRow[] = [
-    { kind: 'header', id: headerId(hostId), height: 'header' },
-    ...(collapsed || !answered ? [] : groupItems(hostId, sections)),
-  ];
-  const items = useHeldRows(hostId, newest, { holding, inputs: [collapsed, view, opened, moving], listing: lastReceived(topics) })
+  const items = useHeldRows(hostId, newest, { holding, scope: view, inputs: [collapsed, opened, moving], answeredWrites })
     .filter((row): row is Extract<SectionRow, { kind: 'title' | 'row' }> => row.kind !== 'header');
   const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;

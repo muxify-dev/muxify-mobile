@@ -9,7 +9,6 @@ import { MIN_TRY_MS } from '@/domain/paced-steps';
 import { SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
 import { TabSwipe } from '@/components/tab-swipe';
-import { forgetOwnWrites } from '@/lib/own-writes';
 import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
@@ -212,7 +211,6 @@ async function mount() {
 }
 
 beforeEach(() => {
-  forgetOwnWrites();
   jest.clearAllMocks();
   mockFocused = true;
   mockAttached = null;
@@ -246,6 +244,15 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   jest.useRealTimers();
 });
+
+/** A card write whose result the Host pushes before it answers, as the Host Server does: the Listing shows at the answer (ADR 0081). */
+async function writeThenPush(press: () => void, push: () => Promise<unknown>) {
+  let answer!: () => void;
+  mockSend.mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ kind: 'changed' }); }));
+  await act(async () => { press(); });
+  await push();
+  await act(async () => { answer(); });
+}
 
 /** What the user sees: the Go to list while it is open, which hides the tab under it from VoiceOver. */
 const shownRoot = () => renderer.root.findAll((node) => node.props.testID === 'go-to-list')[0] ?? renderer.root;
@@ -496,11 +503,30 @@ describe('a live Host on Home', () => {
     });
 
     describe("after the user's own write", () => {
-      it('shows the first Listing after the write answered at once, and the next one by the hold', async () => {
+      // The Host Server sends the events of a write before its answer (HostServer.swift, `run` reads again, then finishes the request).
+      const writeRuns = () => {
+        let answer!: (end: { kind: string }) => void;
+        mockSend.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+        return (end: { kind: string }) => act(async () => { answer(end); });
+      };
+
+      it('holds the Listing that comes while the write runs, and shows it at the answer of a write that is done', async () => {
         const server = await started(ship, docs);
+        const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
         await server.push(board(docs, ship));
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+
+        await answer({ kind: 'changed' });
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
+      });
+
+      it('holds the Listing that comes after the answer, as any other', async () => {
+        const server = await started(ship, docs);
+        const answer = writeRuns();
+        await act(async () => { button('Bench').props.onPress(); });
+        await server.push(board(docs, ship));
+        await answer({ kind: 'changed' });
 
         await server.push(board(ship, docs));
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
@@ -508,27 +534,26 @@ describe('a live Host on Home', () => {
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
       });
 
-      it('holds a Listing that comes while the write runs, and shows the one after its answer', async () => {
+      it('shows the result at the answer under a finger too, and holds a Listing of another source', async () => {
         const server = await started(ship, docs);
-        let answer!: () => void;
-        mockSend.mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ kind: 'changed' }); }));
+        const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
+        fingers(1);
         await server.push(board(docs, ship));
-        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        await answer({ kind: 'changed' });
+        expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
 
-        await act(async () => { answer(); });
         await server.push(board(ship, docs));
-        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        await server.push(board(docs, ship));
-        await advance(SETTLE_MS);
+        await advance(3000);
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
       });
 
-      it('takes no Listing as its result more than 5 s after the answer', async () => {
+      it('shows nothing at the answer of a write that failed', async () => {
         const server = await started(ship, docs);
+        const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
-        await advance(5000);
         await server.push(board(docs, ship));
+        await answer({ kind: 'failed' });
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
       });
     });
@@ -610,11 +635,8 @@ describe('a live Host on Home', () => {
     await mount();
     await server.push(snapshotItem('Ship', 'Docs'));
 
-    await act(async () => { button('Bench').props.onPress(); });
+    await writeThenPush(() => button('Bench').props.onPress(), () => server.push(snapshotItem('Docs', 'Ship')));
     expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'bench' }, expect.any(Function));
-    expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-
-    await server.push(snapshotItem('Docs', 'Ship'));
     expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
 
     await act(async () => { button('Move…').props.onPress(); });
@@ -629,26 +651,24 @@ describe('a live Host on Home', () => {
     expect(labels()).toEqual(expect.arrayContaining(['Pin', 'Settle…', 'Forget…']));
     expect(labels()).not.toContain('Unpin');
 
-    await act(async () => { button('Pin').props.onPress(); });
-    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'pin' }, expect.any(Function));
     const pinned = snapshotItem('Ship', 'Docs');
     const [ship, ...rest] = pinned.unpinned.above;
-    await server.push({ ...pinned, pinned: [ship], unpinned: { ...pinned.unpinned, above: rest } });
+    await writeThenPush(() => button('Pin').props.onPress(), () => server.push({ ...pinned, pinned: [ship], unpinned: { ...pinned.unpinned, above: rest } }));
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'pin' }, expect.any(Function));
     expect(labels()).toEqual(expect.arrayContaining(['Unpin', 'Pin']));
 
     await act(async () => { button('Unpin').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'unpin' }, expect.any(Function));
+    await act(async () => {});
 
     await act(async () => { button('Forget…').props.onPress(); });
     const [title, message, buttons] = alert.mock.calls[0]!;
     expect(title).toBe('Forget Ship?');
     expect(message).toContain('Its Worktrees stay in both cases.');
     expect((buttons as AlertButton[]).map((choice) => choice.text)).toEqual(['Forget', 'Forget and Stop Sessions', 'Cancel']);
-    await act(async () => { (buttons as AlertButton[])[1]!.onPress!(); });
+    await writeThenPush(() => (buttons as AlertButton[])[1]!.onPress!(), () => server.push(snapshotItem('Docs')));
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), 't0', 'forget-stopping-sessions', expect.any(Function));
-
-    await server.push(snapshotItem('Docs'));
     expect(topics()).toEqual(['Topic Docs']);
   });
 
@@ -789,6 +809,8 @@ describe('a live Host on Home', () => {
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockSettings = { homeTab: 'sessions' };
+    // A tmux write is not Home's own write: the Listings that follow wait as any other.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     const withScratch = (ship: string) => {
@@ -800,6 +822,7 @@ describe('a live Host on Home', () => {
       };
     };
     await server.push(withScratch('ship'));
+    await rowsSettle();
     // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
     expect(rowLabels()).toEqual([
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session ship',
@@ -812,11 +835,13 @@ describe('a live Host on Home', () => {
     const card = { kind: 'session', mark: null, sessions: ['$9'] };
     const unbenched = withScratch('ship');
     await server.push({ ...unbenched, no_topic: [], unpinned: { ...unbenched.unpinned, above: [...unbenched.unpinned.above, card] } });
+    await rowsSettle();
     expect(labels().slice(-5)).toEqual(['Rename Session…', 'Move to Topic…', 'Bench', 'Kill Session…', 'Session scratch']);
     await act(async () => { button('Bench').props.onPress(); });
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'bench', session: '$9' }, expect.any(Function));
     // A Pinned Board Session has no Bench: the user Unpins it first.
     await server.push({ ...unbenched, no_topic: [], pinned: [card] });
+    await rowsSettle();
     expect(labels().slice(-4)).toEqual(['Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session scratch']);
     await server.push(withScratch('ship'));
 
@@ -826,6 +851,7 @@ describe('a live Host on Home', () => {
     await act(async () => { labelled('Rename Session…')[0]!.props.onPress(); });
     expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/rename', params: { hostId: 'host', kind: 'session', id: '$0', name: 'ship' } });
     await server.push(withScratch('web'));
+    await rowsSettle();
     expect(labels()).toContain('Session web');
 
     mockTmuxSend.mockClear();
@@ -838,6 +864,7 @@ describe('a live Host on Home', () => {
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'kill-session', session: '$9' }, expect.any(Function));
     const stopped = withScratch('web');
     await server.push({ ...stopped, no_topic: [], sessions: [stopped.sessions[0]] });
+    await rowsSettle();
     expect(labels()).not.toContain('Session scratch');
 
     // Mark All as Read is in the Host's ⋯ on its header.
@@ -943,10 +970,15 @@ describe('a Host on Home after a return from the background', () => {
     expect(updating()).toBe(true);
     expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
 
-    await server.push(snapshotItem('Docs'));
-    // The Banner slides out in 200 ms: the header's state is live, and only the rows that move wait SETTLE_MS.
+    // The same rows again: the hold delays no row, so the Banner's 200 ms slide is all there is to wait for.
+    await server.push(snapshotItem('Ship', 'Old'));
     await wait(250);
     expect(updating()).toBe(false);
+    expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
+
+    // A push that moves rows shows them SETTLE_MS after it arrives.
+    await server.push(snapshotItem('Docs'));
+    expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
     await wait(SETTLE_MS);
     expect(topics()).toEqual(['Topic Docs']);
   });

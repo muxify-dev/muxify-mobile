@@ -4,9 +4,10 @@ import { AppState, type GestureResponderEvent } from 'react-native';
 
 import { onScrollPhaseChange } from '@expo/ui/swift-ui/modifiers';
 
-import { rowHold, type Arrival, type HeldRow, type RowHold } from '@/domain/touch-hold';
+import { rowHold, type HeldRow, type RowHold } from '@/domain/touch-hold';
 import { systemClock, type Timer } from '@/lib/clock';
-import { takeOwnListing } from '@/lib/own-writes';
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
 
 /** How long a slide (a scroll that has let go of the finger) may run with no scroll phase event before it counts as over. */
 export const SLIDE_MS = 3000;
@@ -71,6 +72,9 @@ function oneTimer() {
   };
 }
 
+/** The hold's lines in the App Log: when a move of rows waits and when it shows, so a held list shows in the log. */
+const say = speakingAs(deviceLog(), 'touch-hold');
+
 /**
  * Home's one Touch hold over every Host's rows (ADR 0081): made once, told the
  * order of the Hosts and whether the list is touched. The sections reach it
@@ -78,7 +82,7 @@ function oneTimer() {
  */
 export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, hostIds: readonly string[], touching: boolean): RowHold<T> {
   const [hold] = useState(() => {
-    const made = rowHold<T>(systemClock, refresh);
+    const made = rowHold<T>(systemClock, refresh, say);
     made.order(hostIds);
     return made;
   });
@@ -96,48 +100,51 @@ export const RowHoldProvider = RowHoldContext.Provider;
 export interface HeldRowsSource {
   /** False for a view that is not on show (the one on its way in): its rows are drawn as they come. */
   holding: boolean;
-  /** The user's own choices that change the rows: collapse, view, opened rows, a move. A change in one shows at once. */
+  /** The view of Home that the rows belong to: two sections that draw one view share the order that the hold keeps for it. */
+  scope: string;
+  /** The user's own choices that change the rows: collapse, opened rows, a move. A change in one shows at once. */
   inputs: readonly unknown[];
-  /** Stands for the Host's Listing: it changes when a new one arrives, and not between renders. */
-  listing: unknown;
+  /** Goes up each time a write of the user to this Host was answered as done: the Listing that is its result has come before the answer, and shows at once. */
+  answeredWrites: number;
 }
 
 interface Seen {
   inputs: readonly unknown[];
-  listing: unknown;
 }
 
 /**
  * `rows` as Home draws them: the newest rows, in the order that the Touch hold
  * keeps on screen. A row's content is always the newest; only its place waits.
  * Each section reads its rows through this, so no Host's change moves a row
- * under a finger.
+ * under a finger. `rows` must keep its identity while nothing in it changes
+ * (a `useMemo` of the section), since a new array is a new report.
  */
-export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[], { holding, inputs, listing }: HeldRowsSource): readonly T[] {
+export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[], { holding, scope, inputs, answeredWrites }: HeldRowsSource): readonly T[] {
   const hold = useContext(RowHoldContext) as RowHold<T> | null;
   if (hold === null) throw new Error('useHeldRows needs a RowHoldProvider above it');
-  const [owner] = useState(() => ({}));
   const last = useRef<Seen | null>(null);
   useSyncExternalStore(hold.subscribe, hold.version);
 
-  // A layout effect, so a report that shows something at once is drawn before the frame.
+  // A layout effect, so a report that shows something at once is drawn before the frame. It runs when the rows or the user's choices change, not on every render.
   useLayoutEffect(() => {
     if (!holding) {
-      hold.leave(hostId, owner);
       last.current = null;
       return;
     }
-    const now = { inputs, listing };
-    hold.report(hostId, owner, rows, arrivalOf(hostId, last.current, now));
-    last.current = now;
-  });
-  useLayoutEffect(() => () => hold.leave(hostId, owner), [hold, hostId, owner]);
+    hold.report(hostId, scope, rows, ownChoice(last.current, inputs) ? 'own' : 'host');
+    last.current = { inputs };
+    // The inputs are spread: a list that is as long as the caller's, always.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold, hostId, holding, scope, rows, ...inputs]);
+  // After the report of the same commit: the Listing that a write brought came before its answer.
+  useLayoutEffect(() => {
+    if (answeredWrites > 0) hold.adopt(hostId);
+  }, [hold, hostId, answeredWrites]);
 
-  return holding ? hold.view(hostId, owner, rows) : rows;
+  return holding ? hold.view(hostId, scope, rows) : rows;
 }
 
-function arrivalOf(hostId: string, before: Seen | null, now: Seen): Arrival {
-  if (before === null || before.inputs.length !== now.inputs.length || before.inputs.some((input, at) => !Object.is(input, now.inputs[at]))) return 'own';
-  if (!Object.is(before.listing, now.listing) && takeOwnListing(hostId)) return 'own';
-  return 'host';
+/** Whether the user's own choices differ from the ones of the last report. A section with no last report has made no choice: the hold knows a new view by its scope. */
+function ownChoice(before: Seen | null, inputs: readonly unknown[]): boolean {
+  return before !== null && before.inputs.some((input, at) => !Object.is(input, inputs[at]));
 }

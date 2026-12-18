@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { check, ended, IDLE, reached, send, type HostWrite, type HostWriteEnd, type HostWriteStep } from '@/domain/host-write';
-import { noteWriteAnswered } from '@/lib/own-writes';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -73,12 +72,17 @@ export function endOfThrow(error: unknown): HostWriteEnd {
 /**
  * The runner of every Host Write on one screen, for one Host. It owns the
  * state of each target, ignores a second tap, stops at an unmount, and turns
- * a break into failed or unsure from the step it happened in.
+ * a break into failed or unsure from the step it happened in. `onDone` runs
+ * when a write ends done, once its answer is in: Home uses it to show the
+ * Listing that the write brought (the Host Server sends that before the answer).
  */
-export function useHostWrites(hostId: string, now: () => number = Date.now): HostWrites {
+export function useHostWrites(hostId: string, now: () => number = Date.now, onDone?: () => void): HostWrites {
   const [states, setStates] = useState<ReadonlyMap<string, HostWrite>>(new Map());
   const current = useRef(states);
   const present = useRef(true);
+  // The caller's latest `onDone`, so a new one does not make a new runner.
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
   const [hostName, setHostName] = useState<string | null>(null);
   useEffect(() => {
     present.current = true;
@@ -122,8 +126,8 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
         end = endOfThrow(error);
       }
       const last = ended(at(), end, now());
-      noteWriteAnswered(hostId);
       move(target, last);
+      if (end.kind === 'done') done.current?.();
       return present.current ? { end: last, value } : undefined;
     };
 
