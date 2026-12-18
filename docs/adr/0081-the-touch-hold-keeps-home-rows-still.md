@@ -44,20 +44,29 @@ so a mark or a status never waits, except on a row that also changes height (bel
 - **The guarantee.** A touch that starts while a move waits, or less than 0.5 s after the move arrived, never sees it: the
   move shows when the touch ends. A burst of changes shows as one move. A row can still move in the 0.5 s before a touch
   when the touch lands after the move was due; the hold does not guard a tap.
-- **The user's own actions** show at once, under a finger too: a collapse, a change of view, an opened row, a move of a
-  card, and the result of a write. The Host Server sends the events of a write before it answers the write
-  (`HostServer.swift` in the desktop app: `run` reads again at line 849, then finishes the request; `markRead` and `view`
-  do the same), so the Listing that is a write's result has arrived when its answer does. When a Host Write from Home's
-  card or Board actions ends done, that Host's newest rows show at the answer (`useCardWrites`' `onDone`). No time window
-  and no match of a Listing to a write is needed, and a Listing after the answer is held as any other. While the write
-  runs, the hold works as usual. A chat answer, a tmux write and a write that fails show nothing at their end.
-- **Two slots of a view switch** draw one view, and the hold keeps one entry for each Host and view, so the slot that
-  takes over keeps the order that a finger holds. A view that has just begun shows at once.
+- **The user's own actions** show at once when no finger is down: a collapse, a change of view, an opened row, a move of
+  a card, and the result of a write. With a finger down they wait for the lift like any other move, since a finger that
+  is down is not the one that made the change, and what the change brings (a Listing with an unrelated insert above the
+  finger, or a reorder that was already held) must not move under it. A view that has just begun shows at once, a finger
+  or not. The Host Server sends the events of a write before it answers the write (`HostServer.swift` in the desktop
+  app: `run` reads again at line 849, then finishes the request; `markRead` and `view` do the same), so the Listing
+  that is a write's result has arrived when its answer does. When a Host Write from Home's card or Board actions ends
+  done and no finger is down, that Host's newest rows show at the answer (`useCardWrites`' `onDone`). No time window and
+  no match of a Listing to a write is needed, and a Listing after the answer is held as any other. While the write runs,
+  the hold works as usual. A chat answer, a tmux write and a write that fails show nothing at their end. An own change
+  that shows at once takes the whole of its Host's newest rows with it, a move that was held for that Host included.
+- **Two slots of a view switch** draw one view. The hold keeps one entry for each Host, with the view it was drawn for,
+  so the slot that takes over keeps the order that a finger holds. A view that has just begun replaces the entry and
+  shows at once.
 - **The App Log** says "Touch hold: a move of rows waits" and "the move shows after N ms", so a held list shows in the log.
 - **Not held:** a section's header (its state line has one height), and the Go to list, which is its own screen.
 
 ## Consequences
 
+- **Known limit: an opened row across a swipe.** A section keeps which rows the user opened (the Bench, No Topic) in its
+  own state, and the two slots of a swipe each have one. A row opened in the slot that leaves is closed again in the
+  slot that takes over, and shows that as a move of the hold, after the lift. Master jumps there at once; the hold only
+  delays it.
 - A change that moves a row shows 0.5 s late. A Host that keeps pushing moves shows its order by 2 s.
 - A touch that opens a card's menu ends with the menu opening, so the list is not held behind the menu. The menu keeps
   the card that it was opened on.

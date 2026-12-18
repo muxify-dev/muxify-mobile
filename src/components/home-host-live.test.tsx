@@ -534,17 +534,17 @@ describe('a live Host on Home', () => {
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
       });
 
-      it('shows the result at the answer under a finger too, and holds a Listing of another source', async () => {
+      it('holds the result at the answer while a finger is down, and shows it at the lift', async () => {
         const server = await started(ship, docs);
         const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
         fingers(1);
         await server.push(board(docs, ship));
         await answer({ kind: 'changed' });
-        expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
 
-        await server.push(board(ship, docs));
-        await advance(3000);
+        fingers(0);
+        await advance(SETTLE_MS);
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
       });
 

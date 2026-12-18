@@ -188,13 +188,25 @@ describe('rowHold', () => {
     expect(seen('three', 'q:1', 'r:1')).toBe('q1 r1');
   });
 
-  it("shows the user's own change at once, under a finger too, and only for its Host", () => {
+  it("shows the user's own change at once when no finger is down, and only for its Host", () => {
     const { send, seen, hold } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
-    hold.touching(true);
     send('two', ['y:1', 'x:1']);
     send('one', ['b:1', 'a:1'], 'own');
     expect(seen('one', 'b:1', 'a:1')).toBe('b1 a1');
     expect(seen('two', 'y:1', 'x:1')).toBe('x1 y1');
+    hold.touching(false);
+  });
+
+  it("holds the user's own change under a finger like a Host's move, and shows it at the lift (probe C)", () => {
+    const { send, seen, hold, clock } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
+    hold.touching(true);
+    // Another finger's tap opens a row of Host one, while an unrelated insert above has also arrived.
+    send('one', ['n:1', 'a:1', 'b:1']);
+    send('one', ['n:1', 'a:2', 'b:1'], 'own');
+    expect(seen('one', 'n:1', 'a:2', 'b:1')).toBe('a2 b1');
+    hold.touching(false);
+    clock.advance(SETTLE_MS);
+    expect(seen('one', 'n:1', 'a:2', 'b:1')).toBe('n1 a2 b1');
   });
 
   it('shows the first report of a new scope at once, and keeps the order for two sections of one scope', () => {
@@ -233,9 +245,8 @@ describe('rowHold', () => {
     expect(show(hold.view('two', owner, rows('x:1', 'y:1')))).toBe('x1 y1');
   });
 
-  it('adopts the newest rows of one Host at once for the answer of a write of the user, under a finger too, and only when something waits', () => {
+  it('adopts the newest rows of one Host at once for the answer of a write of the user when no finger is down, and only when something waits', () => {
     const { hold, send, seen } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
-    hold.touching(true);
     send('one', ['b:1', 'a:1']);
     send('two', ['y:1', 'x:1']);
     hold.adopt('one');
@@ -248,6 +259,29 @@ describe('rowHold', () => {
     // A Listing that comes after the answer is held again.
     send('one', ['a:1', 'b:1']);
     expect(seen('one', 'a:1', 'b:1')).toBe('b1 a1');
+  });
+
+  it("does not show an unrelated insert above the finger at a write's answer (probe B1)", () => {
+    const { hold, send, seen, clock } = setup(undefined, { one: ['a:1', 'b:1'] });
+    hold.touching(true);
+    // The write's result changes b, and a row also came in above, from another source.
+    send('one', ['n:1', 'a:1', 'b:2']);
+    hold.adopt('one');
+    expect(seen('one', 'n:1', 'a:1', 'b:2')).toBe('a1 b2');
+    hold.touching(false);
+    clock.advance(SETTLE_MS);
+    expect(seen('one', 'n:1', 'a:1', 'b:2')).toBe('n1 a1 b2');
+  });
+
+  it("does not show an unrelated held reorder at the answer of a write that pushed nothing (probe B2)", () => {
+    const { hold, send, seen, clock } = setup(undefined, { one: ['a:1', 'b:1'] });
+    hold.touching(true);
+    send('one', ['b:1', 'a:1']);
+    hold.adopt('one');
+    expect(seen('one', 'b:1', 'a:1')).toBe('a1 b1');
+    hold.touching(false);
+    clock.advance(SETTLE_MS);
+    expect(seen('one', 'b:1', 'a:1')).toBe('b1 a1');
   });
 
   it('says when a move starts to wait and when it shows, and how long it waited', () => {

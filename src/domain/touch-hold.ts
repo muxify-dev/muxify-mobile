@@ -50,7 +50,7 @@ export function holdOrder<T extends HeldRow>(shown: readonly T[] | undefined, ne
 export type Arrival =
   /** The Host's newest value: its order is held. */
   | 'host'
-  /** The user's own action (a collapse, a change of view, an opened row, a move): it shows at once, a finger or not. */
+  /** The user's own action (a collapse, an opened row, a move): it shows at once when no finger is down, and waits for the lift like a Host's move when one is. */
   | 'own';
 
 export interface RowHold<T extends HeldRow> {
@@ -64,7 +64,7 @@ export interface RowHold<T extends HeldRow> {
    * that the finger holds.
    */
   report(hostId: string, scope: string, rows: readonly T[], arrival: Arrival): void;
-  /** The user's own write to this Host was answered as done: its newest rows show at once. */
+  /** The user's own write to this Host was answered as done: its newest rows show at once when no finger is down, and at the lift when one is. */
   adopt(hostId: string): void;
   /** A finger is on the list, or a scroll that it started still runs. */
   touching(down: boolean): void;
@@ -176,7 +176,7 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
       if (entry.newest === rows) return;
       const before = newestKeys();
       entry.newest = rows;
-      if (arrival === 'own') adoptEntry(entry);
+      if (arrival === 'own' && !down) adoptEntry(entry);
       else entry.drawn = holdOrder(entry.shown, rows, refresh);
       if (arrival === 'host' && movesRows(before, newestKeys())) moveAt = clock.now();
       changed();
@@ -184,7 +184,7 @@ export function rowHold<T extends HeldRow>(clock: Clock, refresh: (shown: T, new
     },
     adopt(hostId) {
       const entry = entries.get(hostId);
-      if (entry === undefined || entry.shown === entry.newest) return;
+      if (down || entry === undefined || entry.shown === entry.newest) return;
       if (movesRows(keysOf(entry.shown), keysOf(entry.newest))) say(`Touch hold: a write of the user to ${hostId} was answered, its rows show at once`);
       adoptEntry(entry);
       changed();
