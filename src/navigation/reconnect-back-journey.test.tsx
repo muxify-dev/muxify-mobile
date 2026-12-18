@@ -10,7 +10,7 @@ import { snapshotPush } from '@/test-support/fake-host-server';
 it('goes Back from a cold start\'s Terminal Screen to Home', async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }],
-    settings: { reconnectOnStart: true },
+    settings: { reconnectOnStart: true, homeTab: 'sessions' },
     lastPlace: { host: 'Dev Host', session: 'e2e-reconnect-gone' },
   });
   // Home is under the Terminal Screen, and its section of the Host holds a subscription.

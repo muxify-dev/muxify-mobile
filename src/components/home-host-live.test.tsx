@@ -13,6 +13,7 @@ import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
+import { toolbarMenuActions } from '@/test-support/toolbar';
 import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import type { HostCliState } from '@/topics/host-cli-install';
@@ -28,6 +29,9 @@ const mockTmuxSend = jest.fn();
 let mockSettings: Record<string, unknown> = {};
 const mockRelease = jest.fn();
 let mockFocused = true;
+const mockFocusListeners = new Set<(focused: boolean) => void>();
+/** Home gains or loses focus, as the navigation tells every hook that asks. */
+const focus = (focused: boolean) => act(async () => { mockFocused = focused; for (const listener of mockFocusListeners) listener(focused); });
 let mockConnections: Record<string, unknown>;
 const mockPalette = AppPalettes.dark;
 /** The Session that the app's Attach holds on this Host, or null for no Attach. */
@@ -37,14 +41,24 @@ let mockAttached: string | null = null;
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => {
   const React = require('react');
+  const useFocused = () => {
+    const [focused, setFocused] = React.useState(mockFocused);
+    React.useEffect(() => {
+      mockFocusListeners.add(setFocused);
+      setFocused(mockFocused);
+      return () => { mockFocusListeners.delete(setFocused); };
+    }, []);
+    return focused;
+  };
   return {
     ...require('@/test-support/toolbar').mockStack,
     useRouter: () => mockRouter,
     useLocalSearchParams: () => ({ id: 'host' }),
-    useIsFocused: () => mockFocused,
+    // Reactive as navigation's: a Host's feed hears of the focus on its own, with no render of Home.
+    useIsFocused: useFocused,
     useNavigation: () => ({ addListener: () => () => undefined, isFocused: () => mockFocused }),
     useFocusEffect: (effect: () => void) => {
-      const focused = mockFocused;
+      const focused = useFocused();
       React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
     },
   };
@@ -271,9 +285,11 @@ const labelled = (label: string) => shownRoot().findAllByType(Button)
   .filter((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label));
 const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) => node.props.children), ...noticeTexts(renderer)];
 const topics = () => labels().filter((label) => label.startsWith('Topic '));
-/** The buttons of the Host's header on Home, before its rows: with a Host Server, and in Sessions only. */
-const HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
-const SESSIONS_ONLY_HEADER = ['Collapse Dev Host', 'New Session'];
+/** The buttons before the rows of Home's one list: none, since the Host's options are in the bar's ⋯ menu and not drawn here. */
+const HEADER: string[] = [];
+const SESSIONS_ONLY_HEADER: string[] = [];
+/** The Sessions view keeps the header of each Host: collapse, then the Host's own buttons. */
+const SESSIONS_VIEW_HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
 /** What VoiceOver calls each button of the rows, in order, after the header's. */
 const rowLabels = (header: readonly string[] = HEADER) => {
   const all = labels();
@@ -293,12 +309,15 @@ describe('a live Host on Home', () => {
       setProblem(unreachable);
       throw new HostProblem(unreachable);
     });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     await mount();
 
     expect(texts()).toContain('Could not reach Dev Host');
     expect(labels().filter((label) => label === TRY_AGAIN || label === 'Try again' || label === 'Retry')).toEqual([TRY_AGAIN]);
 
     await act(async () => { setProblem(null); });
+    // The strip leaves with the rows' own settle: it moves every row under it (ADR 0082).
+    await rowsSettle();
 
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
     expect(texts()).not.toContain('Could not reach Dev Host');
@@ -320,7 +339,7 @@ describe('a live Host on Home', () => {
 
     act(() => { button(TRY_AGAIN).props.onPress(); });
     // The header's one line says the step of the dial, and has no Try again to tap a second time.
-    expect(texts().some((text) => text.startsWith('Connecting to'))).toBe(true);
+    expect(texts().some((text) => text.includes('Connecting to'))).toBe(true);
     expect(labels()).not.toContain(TRY_AGAIN);
     await act(async () => {});
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
@@ -586,10 +605,8 @@ describe('a live Host on Home', () => {
         await server.push(board(docs, ship));
         await advance(3000);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        mockFocused = false;
-        await act(async () => { renderer.update(<Home />); });
-        mockFocused = true;
-        await act(async () => { renderer.update(<Home />); });
+        await focus(false);
+        await focus(true);
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
       });
 
@@ -609,7 +626,8 @@ describe('a live Host on Home', () => {
 
     expect(mockConnections.hold).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), expect.anything());
     expect(server.subscriptions).toEqual([{ snapshot: {} }]);
-    expect(texts()).toContain('Reading…');
+    // The first read is no strip: a Host that is not yet answered is not a Host that is not live.
+    expect(texts().some((text) => text.includes('Dev Host'))).toBe(false);
 
     await server.push(snapshotItem('Ship'));
     expect(topics()).toEqual(['Topic Ship']);
@@ -620,11 +638,9 @@ describe('a live Host on Home', () => {
     await waitShows();
     expect(texts()).not.toContain('Reading…');
 
-    mockFocused = false;
-    await act(async () => { renderer.update(<Home />); });
+    await focus(false);
     expect(mockRelease).toHaveBeenCalledTimes(1);
-    mockFocused = true;
-    await act(async () => { renderer.update(<Home />); });
+    await focus(true);
 
     expect(read).not.toHaveBeenCalled();
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
@@ -636,7 +652,7 @@ describe('a live Host on Home', () => {
     await server.push(snapshotItem('Ship', 'Docs'));
 
     await writeThenPush(() => button('Bench').props.onPress(), () => server.push(snapshotItem('Docs', 'Ship')));
-    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'bench' }, expect.any(Function));
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'bench' }, expect.any(Function), false);
     expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
 
     await act(async () => { button('Move…').props.onPress(); });
@@ -654,11 +670,11 @@ describe('a live Host on Home', () => {
     const pinned = snapshotItem('Ship', 'Docs');
     const [ship, ...rest] = pinned.unpinned.above;
     await writeThenPush(() => button('Pin').props.onPress(), () => server.push({ ...pinned, pinned: [ship], unpinned: { ...pinned.unpinned, above: rest } }));
-    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'pin' }, expect.any(Function));
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'pin' }, expect.any(Function), false);
     expect(labels()).toEqual(expect.arrayContaining(['Unpin', 'Pin']));
 
     await act(async () => { button('Unpin').props.onPress(); });
-    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'unpin' }, expect.any(Function));
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'unpin' }, expect.any(Function), false);
     await act(async () => {});
 
     await act(async () => { button('Forget…').props.onPress(); });
@@ -708,7 +724,7 @@ describe('a live Host on Home', () => {
     });
 
     await act(async () => { button('Mark as Unread').props.onPress(); });
-    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'mark-unread' }, expect.any(Function));
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), T0, { kind: 'action', action: 'mark-unread' }, expect.any(Function), false);
   });
 
   it('draws the Board Sessions of the board fixture at their places, with the menu of each, and writes to the card', async () => {
@@ -726,19 +742,19 @@ describe('a live Host on Home', () => {
 
     await act(async () => { labelled('Bench')[1]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function), false);
     await act(async () => { labelled('Unpin')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function), false);
     await act(async () => { labelled('Move Bench Line Here')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's2' }, { kind: 'bench-line' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's2' }, { kind: 'bench-line' }, expect.any(Function), false);
     await act(async () => { button('Mark as Unread').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function), false);
     await act(async () => { labelled('Reopen')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's4' }, { kind: 'wake', wake: 'reopen' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's4' }, { kind: 'wake', wake: 'reopen' }, expect.any(Function), false);
 
     await act(async () => { button('Rename Session…').props.onPress(); });
     expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/rename', params: { hostId: 'host', kind: 'session', id: '$6', name: 'docs' } });
@@ -788,7 +804,7 @@ describe('a live Host on Home', () => {
       expect.objectContaining({ id: 'host' }),
       { kind: 'dormant-session', id: 's1' },
       { kind: 'drop', drop: { side: 'before', anchor: { kind: 'dormant-session', id: 's2' } } },
-      expect.any(Function),
+      expect.any(Function), false,
     );
 
     await act(async () => { labelled('Move…')[3]!.props.onPress(); });
@@ -797,13 +813,13 @@ describe('a live Host on Home', () => {
       expect.objectContaining({ id: 'host' }),
       { kind: 'dormant-session', id: 's1' },
       { kind: 'drop', drop: { side: 'after', anchor: { kind: 'topic', id: 'tFix' } } },
-      expect.any(Function),
+      expect.any(Function), false,
     );
 
     await act(async () => { labelled('Move…')[3]!.props.onPress(); });
     await act(async () => { button('Bench notes').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function));
+      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function), false);
   });
 
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
@@ -824,7 +840,7 @@ describe('a live Host on Home', () => {
     await server.push(withScratch('ship'));
     await rowsSettle();
     // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
-    expect(rowLabels()).toEqual([
+    expect(rowLabels(SESSIONS_VIEW_HEADER)).toEqual([
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session ship',
       'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session scratch',
     ]);
@@ -902,7 +918,7 @@ describe('a Host on Home after a return from the background', () => {
   });
   /** The Host Server answered the return's ping: the Connections read the Listing again. */
   const answered = () => act(async () => { feed.refresh(); });
-  const updating = () => texts().includes('Updating…');
+  const updating = () => texts().some((text) => text.endsWith('Updating…'));
 
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
@@ -959,6 +975,8 @@ describe('a Host on Home after a return from the background', () => {
     await wait(999);
     expect(updating()).toBe(false);
     await wait(1);
+    // The strip is a row: it shows with the rows' own settle.
+    await rowsSettle();
     expect(updating()).toBe(true);
     expect(noticeLabels(renderer)).toEqual([]);
 
@@ -973,6 +991,7 @@ describe('a Host on Home after a return from the background', () => {
     // The same rows again: the hold delays no row, so the Banner's 200 ms slide is all there is to wait for.
     await server.push(snapshotItem('Ship', 'Old'));
     await wait(250);
+    await rowsSettle();
     expect(updating()).toBe(false);
     expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
 
@@ -993,8 +1012,9 @@ describe('a Host on Home after a return from the background', () => {
     // The Host Server did not answer the ping: the Connections drop the link, and the next dial fails.
     (mockConnections.hold as jest.Mock).mockImplementationOnce(async () => { throw new Error('Network is unreachable'); });
     await act(async () => { server.become({ kind: 'closed' }); });
+    await rowsSettle();
 
-    expect(texts()).toContain('Not updated · 2 hr ago');
+    expect(texts()).toContain('Dev Host · Not updated · 2 hr ago');
     expect(topics()).toEqual(['Topic Ship']);
     // The header's line, not a Blocker: the old list still works.
     expect(renderer.root.findAllByProps({ testID: 'notice-dimmed' })).toEqual([]);
@@ -1016,7 +1036,9 @@ describe('Sessions only', () => {
     expect(labels().filter((label) => ['Pin', 'Unpin', 'Forget…'].includes(label))).toEqual([]);
     expect(labels().filter((label) => label.endsWith('Session…') || label === 'Remove from Topic')).toEqual([]);
 
-    button('New Session').props.onPress();
+    // Home's ⋯ menu has the Host's New Session only: no New Topic and no Mark All as Read.
+    expect([...toolbarMenuActions(renderer).keys()]).toEqual(['New Topic', 'New Session at a folder', 'New Session', 'Hide']);
+    toolbarMenuActions(renderer).get('New Session')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });
   });
 
@@ -1043,9 +1065,9 @@ describe('the Host CLI install', () => {
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Installing Muxify…');
+    expect(texts()).toContain('Dev Host · Installing Muxify…');
     // An install is no Sessions only: the header's ⋯ has New Topic, and no Mark All as Read before the first snapshot.
-    expect(rowLabels(['Collapse Dev Host', 'New Session', 'New Topic'])).toEqual(['Session api']);
+    expect(rowLabels()).toEqual(['Session api']);
   });
 
   it('says Muxify is being installed on a Host whose muxify is too old for a Host Server, as for a new install', async () => {
@@ -1055,7 +1077,7 @@ describe('the Host CLI install', () => {
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Installing Muxify…');
+    expect(texts()).toContain('Dev Host · Installing Muxify…');
   });
 
   it('keeps saying the app is too old, and nothing of an update, on a Host whose muxify is too new for the phone', async () => {

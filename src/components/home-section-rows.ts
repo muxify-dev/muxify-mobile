@@ -5,7 +5,6 @@ import { CARD_GAP, groupPlace, HOST_GAP, type GroupPlace } from '@/components/ho
 import { rowKey } from '@/components/host-screen-row-view';
 import type { Listing } from '@/domain/host-listing';
 import {
-  cardOf,
   firstReadAnswered,
   hostScreen,
   hostScreenTabs,
@@ -15,10 +14,9 @@ import {
   type HostScreenTab,
   type OpenableRow,
 } from '@/domain/host-screen';
-import { findCardRow, moveTargets } from '@/domain/host-screen-move';
+import type { HostStrip } from '@/domain/host-strip';
 import type { HeldRow } from '@/domain/touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
-import type { BoardCard } from '@/topics/board-card';
 import { lastReceived, type Freshness, type HostTopics } from '@/topics/host-topics';
 
 /** The id of a Host's header among Home's scroll targets. */
@@ -30,13 +28,26 @@ export const headerId = (hostId: string) => `${hostId}:header`;
  */
 export type GroupItem =
   | { kind: 'title'; id: string; height: string; text: string }
-  | { kind: 'row'; id: string; height: string; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+  /** `hostId`: the Host of a row of Home's one list, or null for a row of none (the Bench row). */
+  | { kind: 'row'; id: string; height: string; hostId?: string | null; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+
+/**
+ * The one line at the top of Home's one list: the Hosts that are not live, or
+ * what a move says. It is the first row, so it scrolls with the list.
+ */
+export interface StripItem {
+  kind: 'strip';
+  id: string;
+  height: string;
+  strip: HostStrip | null;
+  moving: string | null;
+}
 
 /**
  * What a section tells the Touch hold, in display order: its header, then each
  * title and row. The hold keeps their order, and `height` says when one grows.
  */
-export type SectionRow = HeldRow & ({ kind: 'header' } | GroupItem);
+export type SectionRow = HeldRow & ({ kind: 'header' } | GroupItem | StripItem);
 
 /**
  * A row of the order that the hold keeps, with the content of the newest one:
@@ -46,6 +57,7 @@ export type SectionRow = HeldRow & ({ kind: 'header' } | GroupItem);
 export function refreshSectionRow(shown: SectionRow, newest: SectionRow): SectionRow {
   if (shown.kind === 'row' && newest.kind === 'row') return { ...shown, row: newest.row };
   if (shown.kind === 'title' && newest.kind === 'title') return { ...shown, text: newest.text };
+  if (shown.kind === 'strip' && newest.kind === 'strip') return newest;
   return shown;
 }
 
@@ -88,30 +100,21 @@ export interface SectionSource {
   problem: HostScreenInput['problem'];
   freshness: Freshness;
   opened: ReadonlySet<OpenableRow>;
-  /** The card the user moves, or null. */
-  moving: BoardCard | null;
 }
 
 /**
  * What the Touch hold sees of a section, in display order (ADR 0081): the
- * header, then each title and row; and the card that a move picked, with the
- * targets it offers.
+ * header, then each title and row.
  */
-export function sectionRows({ hostId, view, collapsed, listing, topics, problem, freshness, opened, moving }: SectionSource) {
+export function sectionRows({ hostId, view, collapsed, listing, topics, problem, freshness, opened }: SectionSource) {
   const input: Omit<HostScreenInput, 'opened'> = { tab: tabOnShow(view, hostScreenTabs(topics)), listing, topics, problem, freshness };
-  // A move opens the Bench: a card cannot go where the list hides it.
-  const benchOpened = new Set([...opened, 'bench' as const]);
-  const movingSections = moving === null ? [] : hostScreen({ ...input, opened: benchOpened });
-  // A Listing pushed during the move can drop the picked card, and the move ends with it.
-  const picked = moving === null ? undefined : findCardRow(movingSections, moving);
-  const targets = picked === undefined ? null : moveTargets(movingSections, cardOf(picked));
-  const sections = targets === null ? hostScreen({ ...input, opened }) : movingSections;
+  const sections = hostScreen({ ...input, opened });
   const answered = firstReadAnswered(input);
   const newest: SectionRow[] = [
     { kind: 'header', id: headerId(hostId), height: 'header' },
     ...(collapsed || !answered ? [] : groupItems(hostId, sections)),
   ];
-  return { newest, picked, targets };
+  return { newest };
 }
 
 /**
@@ -125,10 +128,10 @@ export function useSectionRows(source: SectionSource) {
   const topics = useShallowStable(source.topics);
   const freshness = useShallowStable(source.freshness);
   const problem = useShallowStable(source.problem);
-  const { hostId, view, collapsed, listing, opened, moving } = source;
+  const { hostId, view, collapsed, listing, opened } = source;
   const listingKey = lastReceived(topics) ?? ('sessions' in listing ? listing.sessions : null);
   const message = 'message' in listing ? listing.message : null;
   // `listing` is read through `listingKey`, its phase and its message.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => sectionRows({ hostId, view, collapsed, listing, topics, problem, freshness, opened, moving }), [hostId, view, topics, freshness, problem, listingKey, listing.phase, message, opened, moving, collapsed]);
+  return useMemo(() => sectionRows({ hostId, view, collapsed, listing, topics, problem, freshness, opened }), [hostId, view, topics, freshness, problem, listingKey, listing.phase, message, opened, collapsed]);
 }

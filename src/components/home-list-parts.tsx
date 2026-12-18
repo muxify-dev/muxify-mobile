@@ -133,7 +133,7 @@ const SPINNER = 16;
  * whatever it says, with a spinner before the words while a try runs. The
  * header is 52 pt high: 6 above, the row, the line, 6 below.
  */
-export function HostHeader({ headerId, name, collapsed, state, onToggle, onTryAgain, palette, options, accessory }: {
+export function HostHeader({ headerId, name, collapsed, state, onToggle, onTryAgain, palette, options }: {
   headerId: string;
   name: string;
   collapsed: boolean;
@@ -143,8 +143,6 @@ export function HostHeader({ headerId, name, collapsed, state, onToggle, onTryAg
   palette: Appearance;
   /** The items of the ⋯ menu. */
   options: ReactNode;
-  /** In place of the state line, while a card moves: what the move says, and its Cancel. */
-  accessory?: ReactNode;
 }) {
   return (
     <VStack alignment="leading" spacing={0} modifiers={[id(headerId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
@@ -172,27 +170,23 @@ export function HostHeader({ headerId, name, collapsed, state, onToggle, onTryAg
         </Menu>
       </HStack>
       <HStack spacing={4} modifiers={[frame({ maxWidth: 3000, height: STATE_LINE_HEIGHT, alignment: 'leading' })]}>
-        {accessory ?? (
+        {state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: SPINNER, height: SPINNER })]} /> : null}
+        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{state.text}</Text>
+        {state.tryAgain ? (
           <>
-            {state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: SPINNER, height: SPINNER })]} /> : null}
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{state.text}</Text>
-            {state.tryAgain ? (
-              <>
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>·</Text>
-                <Button
-                  label="Try again"
-                  onPress={onTryAgain}
-                  modifiers={[
-                    buttonStyle('plain'),
-                    font({ size: 13, weight: 'semibold' }),
-                    foregroundColor(palette.controlAccent),
-                    accessibilityLabel(`Try ${name} again`),
-                  ]}
-                />
-              </>
-            ) : null}
+            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>·</Text>
+            <Button
+              label="Try again"
+              onPress={onTryAgain}
+              modifiers={[
+                buttonStyle('plain'),
+                font({ size: 13, weight: 'semibold' }),
+                foregroundColor(palette.controlAccent),
+                accessibilityLabel(`Try ${name} again`),
+              ]}
+            />
           </>
-        )}
+        ) : null}
       </HStack>
     </VStack>
   );

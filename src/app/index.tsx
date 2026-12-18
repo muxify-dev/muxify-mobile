@@ -36,6 +36,7 @@ import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HeaderBand } from '@/components/header-band';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
+import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeHostSection } from '@/components/home-host-section';
 import { headerId, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
@@ -52,7 +53,7 @@ import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hol
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
-import { enabledHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
+import { enabledHosts, shownHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
 /**
  * Whether this run of the app has looked for a Last Place yet. Module state
@@ -66,6 +67,8 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const { settings, update, appearance, palette, saveNotice } = useSettings();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
+  /** Enabled Hosts that are hidden on Home: they hold no Connection, and Home's ⋯ menu shows each again. */
+  const [hiddenHosts, setHiddenHosts] = useState<HostRecord[]>([]);
   /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
   const [savedCount, setSavedCount] = useState(0);
   /** What each Host's section says of its own actions, for the one NoticeLayer. */
@@ -89,7 +92,8 @@ export default function HomeScreen() {
 
   const reload = useCallback(async () => {
     const records = await deviceHostStore().load();
-    setHosts(enabledHosts(records));
+    setHosts(shownHosts(records));
+    setHiddenHosts(enabledHosts(records).filter((host) => host.hidden === true));
     setSavedCount(records.hosts.length);
   }, []);
 
@@ -153,12 +157,21 @@ export default function HomeScreen() {
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
-  const rowHold = useRowHold(refreshSectionRow, (hosts ?? []).map((host) => host.id), listTouch.touching);
+  const rowHold = useRowHold(refreshSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
+  const view = settings.homeTab ?? 'board';
+  // The Board is one list with no headers: it scrolls to the first card of the Host itself (`HomeBoard`). The Sessions view scrolls to the Host's header.
   useEffect(() => {
-    if (!toHost) return;
+    if (!toHost || view !== 'sessions') return;
     scrolledTo.set(headerId(toHost));
     router.setParams({ toHost: undefined });
-  }, [toHost, router, scrolledTo]);
+  }, [toHost, view, router, scrolledTo]);
+  const scrolledToCard = useCallback((rowId: string | null) => {
+    if (rowId !== null) scrolledTo.set(rowId);
+    router.setParams({ toHost: undefined });
+  }, [router, scrolledTo]);
+  const hide = useCallback((hostId: string, hidden: boolean) => {
+    void deviceHostStore().setHostHidden(hostId, hidden).then(reload);
+  }, [reload]);
   // The open comes in the render that has the Host, and the field takes the keys after it.
   const [folderAsked, setFolderAsked] = useState<string | undefined>();
   if (folderHost !== folderAsked) {
@@ -185,7 +198,6 @@ export default function HomeScreen() {
 
   const setGoToNotices = useCallback((hostId: string, notices: readonly ScreenNotice[]) => setNotices(goToKey(hostId), notices), [setNotices]);
 
-  const view = settings.homeTab ?? 'board';
   const collapsedHosts = settings.collapsedHosts ?? [];
   const toggleCollapsed = (hostId: string) =>
     update({ collapsedHosts: collapsedHosts.includes(hostId) ? collapsedHosts.filter((id) => id !== hostId) : [...collapsedHosts, hostId] });
@@ -262,6 +274,8 @@ export default function HomeScreen() {
 
       {hosts === null ? null : hosts.length === 0 && savedCount > 0 ? (
         <AllOffState appearance={appearance} palette={palette} onOpenSettings={() => router.push('/settings')} />
+      ) : hosts.length === 0 && hiddenHosts.length > 0 ? (
+        <AllOffState appearance={appearance} palette={palette} onOpenSettings={() => hiddenHosts.forEach((host) => hide(host.id, false))} hidden />
       ) : hosts.length === 0 ? (
         <EmptyState
           appearance={appearance}
@@ -296,7 +310,19 @@ export default function HomeScreen() {
                         <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase] : undefined}>
                           {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
                           <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
-                            {hosts.map((host) => (
+                            {each === 'board' ? (
+                              <HomeBoard
+                                hosts={hosts}
+                                hiddenHosts={hiddenHosts}
+                                palette={palette}
+                                holding={each === view}
+                                toHost={view === 'board' ? toHost : undefined}
+                                onScrolled={scrolledToCard}
+                                // The view on its way in says nothing of its own: the one on show says it.
+                                onNotices={each === view ? setNotices : ignoreNotices}
+                                onHide={hide}
+                              />
+                            ) : hosts.map((host) => (
                               <HomeHostSection
                                 key={host.id}
                                 host={host}
@@ -360,10 +386,14 @@ function AllOffState({
   appearance,
   palette,
   onOpenSettings,
+  hidden = false,
 }: {
   appearance: 'light' | 'dark';
   palette: Appearance;
+  /** Opens Settings, or, for hidden Hosts, shows them again. */
   onOpenSettings: () => void;
+  /** Every Host is on but hidden on Home. */
+  hidden?: boolean;
 }) {
   return (
     <Host style={styles.fill} matchContents={false}>
@@ -374,9 +404,9 @@ function AllOffState({
           frame({ maxWidth: 3000, maxHeight: 3000 }),
         ]}>
         <Spacer />
-        <Image systemName="power" size={64} color={palette.secondaryLabel} />
+        <Image systemName={hidden ? 'eye.slash' : 'power'} size={64} color={palette.secondaryLabel} />
         <Text modifiers={[font({ size: 22, weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
-          All Hosts are off
+          {hidden ? 'All Hosts are hidden' : 'All Hosts are off'}
         </Text>
         <Text
           modifiers={[
@@ -385,18 +415,18 @@ function AllOffState({
             multilineTextAlignment('center'),
             padding({ horizontal: 40, bottom: 24 }),
           ]}>
-          Turn one on in Settings.
+          {hidden ? 'Show them again to see their Topics here.' : 'Turn one on in Settings.'}
         </Text>
         <Button
-          label="Settings"
-          systemImage="gearshape"
+          label={hidden ? 'Show Hosts' : 'Settings'}
+          systemImage={hidden ? 'eye' : 'gearshape'}
           onPress={onOpenSettings}
           modifiers={[
             buttonStyle('glass'),
             controlSize('large'),
             font({ size: 17, weight: 'semibold' }),
             tint(palette.controlAccent),
-            accessibilityLabel('Open Settings'),
+            accessibilityLabel(hidden ? 'Show Hosts' : 'Open Settings'),
           ]}
         />
         <Spacer />

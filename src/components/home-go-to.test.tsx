@@ -257,7 +257,8 @@ describe('a Host that cannot be reached', () => {
       topics: { kind: 'host-problem', last: got(snapshot()) },
       problem: { kind: 'host-unreachable', detail: 'The Host did not answer in time.' },
     };
-    await act(async () => renderer.update(<Home />));
+    // The Host's feed reads its hooks once for each change they announce, and the fake announces none: mount again.
+    await act(async () => { renderer.unmount(); renderer = create(<Home />); });
 
     expect(labels().filter((label) => label.startsWith('Try') || label === 'Retry')).toEqual(['Try Dev Host again']);
     // The last rows stay under the Blocker, which locks them.
@@ -281,7 +282,8 @@ describe('the bar at the bottom', () => {
     await mount();
 
     expect(searchBar(renderer)!.props.placeholder).toBe('Go to');
-    expect(menu()).toEqual(['New Topic', 'New Session at a folder']);
+    // The Host's own items follow, in its submenu of the ⋯ menu.
+    expect(menu()).toEqual(['New Topic', 'New Session at a folder', 'New Session', 'Mark All as Read', 'Hide']);
 
     toolbarMenuActions(renderer).get('New Topic')!.props.onPress();
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/new-topic', params: { hostId: 'host' } });

@@ -13,14 +13,14 @@ it('opens with a collapsed Host still collapsed and not dialled', async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }],
     servers: ['Second Host'],
-    settings: ([dev]) => ({ collapsedHosts: [dev!.id] }),
+    settings: ([dev]) => ({ collapsedHosts: [dev!.id], homeTab: 'sessions' }),
     listings: [{ host: 'Dev Host', snapshot: snapshotPush({ topics: [topic('a', 'Alpha')] }), at: Date.now() - 3 * 3600_000 }],
   });
-  await app.pushSnapshot(snapshotPush({ topics: [topic('b', 'Beta')] }), 'Second Host');
+  await app.pushSnapshot(snapshotPush({ topics: [topic('b', 'Beta')], sessions: [{ id: '$1', name: 'beta-session' }] }), 'Second Host');
 
-  await app.waitFor('Topic Beta');
+  await app.waitFor('Session beta-session');
   await app.waitFor('Expand Dev Host');
-  expect(app.shows('Topic Alpha')).toBe(false);
+  expect(app.shows('Session alpha-session')).toBe(false);
   await app.waitFor('Not updated · 3 hr ago');
   expect(app.shows('Try Dev Host again')).toBe(false);
   expect(app.ssh.dialed.map((host) => host.displayName)).toEqual(['Second Host']);

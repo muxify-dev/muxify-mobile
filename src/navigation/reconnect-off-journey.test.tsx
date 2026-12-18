@@ -9,7 +9,7 @@ import { mountApp } from '@/test-support/whole-app';
 it('opens Home on a cold start with Reconnect on start off, though a Last Place is saved', async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }],
-    settings: { reconnectOnStart: false },
+    settings: { reconnectOnStart: false, homeTab: 'sessions' },
     lastPlace: { host: 'Dev Host', session: 'e2e-reconnect' },
   });
 

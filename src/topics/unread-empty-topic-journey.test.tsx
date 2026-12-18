@@ -25,6 +25,6 @@ it('makes an Empty Topic read when its card opens Add a Session, and the card lo
 
   await app.pushSnapshot(snapshotPush({ topics: [bay()] }));
   await app.press('Cancel');
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Topic Bay');
   expect(await app.symbolsIn('Topic Bay')).not.toContain('circle.fill');
 });

@@ -1,10 +1,10 @@
 import { mountApp } from '@/test-support/whole-app';
 import { snapshotPush } from '@/test-support/fake-host-server';
 
-/** The ⋯ menu of a Host's header carries the Host Options of the old Host Screen. */
+/** The ⋯ menu of a Host's header in the Sessions view carries the Host Options of the old Host Screen. */
 
 it("offers the Host's Options in its header, with New Session opening the form", async () => {
-  const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
+  const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }], settings: { homeTab: 'sessions' } });
   const [host] = app.hosts;
   await app.pushSnapshot(snapshotPush({ topics: [{ id: 'a', label: 'Alpha', benched: false }] }));
 

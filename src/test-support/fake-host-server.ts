@@ -190,15 +190,18 @@ export function inDoubt(message: string): HostServerError {
 /**
  * A `snapshot` push, as the Host Server sends it: these Topics, on the Bench
  * unless `benched` is false, with the card's `mark` (none by default), and
- * these Sessions, each in the Topic it names.
+ * these Sessions, each in the Topic it names. A Topic with a `sortKey` sends it
+ * as `sort_key`, and `lineKey` is the Bench line's own key (ADR 0082).
  */
 export function snapshotPush(options: {
-  topics?: { id: string; label: string; state?: string; benched?: boolean; mark?: string }[];
+  topics?: { id: string; label: string; state?: string; benched?: boolean; mark?: string; sortKey?: string }[];
   sessions?: { id: string; name: string; topic?: string }[];
+  lineKey?: string;
 } = {}): object {
   const sessions = options.sessions ?? [];
-  const card = (topic: { id: string; label: string; state?: string; mark?: string }) => ({
+  const card = (topic: { id: string; label: string; state?: string; mark?: string; sortKey?: string }) => ({
     kind: 'topic', mark: topic.mark ?? null,
+    ...(topic.sortKey === undefined ? {} : { sort_key: topic.sortKey }),
     sessions: sessions.filter((session) => session.topic === topic.id).map((session) => session.id),
     topic: { id: topic.id, label: topic.label, note: null, state: topic.state ?? 'empty', tags: [] },
   });
@@ -215,6 +218,7 @@ export function snapshotPush(options: {
       kind: 'bench_line',
       above: (options.topics ?? []).filter((topic) => topic.benched === false).map(card),
       below: (options.topics ?? []).filter((topic) => topic.benched !== false).map(card),
+      ...(options.lineKey === undefined ? {} : { sort_key: options.lineKey }),
     },
   };
 }

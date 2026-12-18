@@ -63,7 +63,8 @@ it('lists each open Host\'s Go to in its own group, and ＋ asks for the Host fi
   await app.back();
   expect(app.pathname()).toBe('/');
 
-  // A collapsed Host has no group.
+  // A collapsed Host has no group. Collapse is a Sessions view choice.
+  await app.select('Home view', 'sessions');
   await app.press('Collapse Second Host');
   await app.searchBar.focus();
   await app.waitFor('Go to on Dev Host');

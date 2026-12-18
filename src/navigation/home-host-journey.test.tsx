@@ -3,7 +3,7 @@ import { snapshotPush } from '@/test-support/fake-host-server';
 
 /**
  * Home with one Host, as `e2e/home.ad` walked it on the simulator: Home shows
- * the Host's Board and Sessions in its section, with no visit to a Host Screen.
+ * the Host's Board and Sessions in the one list, with no visit to a Host Screen.
  */
 
 it("shows the Host's Board on Home, and its Sessions under the Sessions view", async () => {
@@ -13,7 +13,6 @@ it("shows the Host's Board on Home, and its Sessions under the Sessions view", a
     sessions: [{ id: '$0', name: 'dev-session' }],
   }));
 
-  await app.waitFor('Collapse Dev Host');
   await app.waitFor('Topic Alpha');
   expect(app.pathname()).toBe('/');
   expect(app.shows('Session dev-session')).toBe(false);
