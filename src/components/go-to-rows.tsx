@@ -1,12 +1,16 @@
 import { Section } from '@expo/ui/swift-ui';
+import * as Clipboard from 'expo-clipboard';
+import { useCallback } from 'react';
 
 import type { Appearance } from '@/constants/app-theme';
 import { GoToList, goToListDraws, type GoToGroup } from '@/components/go-to-list';
 import { SectionHeader } from '@/components/section-header';
-import { HostGoToList } from '@/components/host-go-to-list';
+import { HostGoToList, type PathActions } from '@/components/host-go-to-list';
 import { MoreRows } from '@/components/more-rows';
 import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
+import { describeError } from '@/lib/describe-error';
 import { limitRows } from '@/hooks/use-row-budget';
 import { cardKey } from '@/topics/board-card';
 
@@ -39,11 +43,27 @@ export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShow
 }
 
 /**
+ * Copy Path of a Go to row: the path on the clipboard, then a Note. A failure
+ * is an Event. `key` names the source of the notices, one for each Go to on a
+ * screen.
+ */
+export function useCopyPath(key: string): { copy: (path: string) => void; notices: ScreenNotice[] } {
+  const { raise, notices } = useRaisedNotices(key);
+  const copy = useCallback((path: string) => {
+    void Clipboard.setStringAsync(path).then(
+      () => raise.tell('Path copied'),
+      (error: unknown) => raise.fail({ title: 'Could not copy the path', reason: describeError(error) }),
+    );
+  }, [raise]);
+  return { copy, notices };
+}
+
+/**
  * The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`.
  * With `highlightShown` false no row is highlighted: on Home, only the group that has the List Keys shows one.
  */
-export function GoToRows({ go, palette, highlightShown = true, group }: {
-  go: GoTo; palette: Appearance; highlightShown?: boolean;
+export function GoToRows({ go, palette, paths, highlightShown = true, group }: {
+  go: GoTo; palette: Appearance; paths: PathActions; highlightShown?: boolean;
   /** On Home, the Host's header. It goes on the first Section the rows draw, so no Section stands empty under it. */
   group?: GoToGroup;
 }) {
@@ -62,7 +82,7 @@ export function GoToRows({ go, palette, highlightShown = true, group }: {
           {null}
         </Section>
       ) : null}
-      <HostGoToList sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} highlighted={rows.onShow}
+      <HostGoToList sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} paths={paths} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;

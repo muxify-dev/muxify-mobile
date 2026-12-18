@@ -4,6 +4,8 @@ import { Text } from 'react-native';
 
 import { AppPalettes } from '@/constants/app-theme';
 import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
+import { createComposer } from '@/composer/composer';
+import type { ComposerDestination } from '@/composer/types';
 import { createTestClock } from '@/lib/test-clock';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
@@ -23,11 +25,13 @@ const mockPalette = AppPalettes.dark;
 
 /** An Attach on Session `work`, with the Panes %1 and %2 of one Window. Each test sets what its verbs do. */
 function fakeAttach() {
-  const live = { sessionName: 'work', active: '%1', panes: ['%1', '%2'] };
+  const live = { sessionName: 'work', active: '%1', panes: ['%1', '%2'], typing: 'open' };
   const attach = {
     live,
+    composer: createComposer(() => ({}) as ComposerDestination),
     state: () => ({
       sessionName: live.sessionName,
+      typing: { kind: live.typing },
       topology: {
         panes: live.panes.map((id) => ({ id })),
         activePane: live.panes.includes(live.active) ? { id: live.active } : undefined,
@@ -188,5 +192,48 @@ describe('a paste that fails', () => {
     expect(screen.getByText('Could not paste')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Paste Path from the Go to sheet', () => {
+  it('types the path at the prompt of the active Pane in the Terminal View, quoted for the shell, and sends nothing', async () => {
+    act(() => actions.pastePath('/work/my notes', 'terminal'));
+    await settle();
+    expect(attach.paste).toHaveBeenCalledTimes(1);
+    expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: "'/work/my notes'" });
+    expect(attach.composer.draft('%1').text).toBe('');
+  });
+
+  it('types a plain path as it is', async () => {
+    act(() => actions.pastePath('/work/game_server.git', 'terminal'));
+    await settle();
+    expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: '/work/game_server.git' });
+  });
+
+  it('says why when the Pane does not take keys, and pastes on Try again once it does', async () => {
+    attach.live.typing = 'waiting';
+    act(() => actions.pastePath('/work/api', 'terminal'));
+    await settle();
+    expect(screen.getByText('The Pane does not take keys now.')).toBeTruthy();
+
+    attach.live.typing = 'open';
+    pressOnBanner('Try again');
+    await settle();
+    expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: '/work/api' });
+  });
+
+  it('puts the raw path in the Composer Draft of the active Pane in the Chat View, after its text, and sends nothing', async () => {
+    act(() => actions.pastePath('/work/my notes', 'chat'));
+    expect(attach.composer.draft('%1').text).toBe('/work/my notes');
+
+    act(() => attach.composer.edit('%1', 'look at'));
+    act(() => actions.pastePath('/work/api', 'chat'));
+    expect(attach.composer.draft('%1').text).toBe('look at /work/api');
+
+    act(() => attach.composer.edit('%1', 'look at\n'));
+    act(() => actions.pastePath('/work/api', 'chat'));
+    expect(attach.composer.draft('%1').text).toBe('look at\n/work/api');
+    expect(attach.composer.draft('%2').text).toBe('');
+    expect(attach.paste).not.toHaveBeenCalled();
   });
 });

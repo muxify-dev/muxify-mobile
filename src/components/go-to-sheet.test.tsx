@@ -11,6 +11,9 @@ let mockUnder = 'terminal';
 let mockKeys: KeyboardHandlers = {};
 let mockEntered: (tab: PlaceTab | null) => void = () => {};
 const mockOpen = jest.fn();
+const mockCopy = jest.fn();
+/** What the sheet's rows do with the folder of a row. */
+let mockPaths: { copy: (path: string) => void; paste: ((path: string) => void) | null } | undefined;
 const mockRouter = { back: jest.fn(), dismiss: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() };
 
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -29,7 +32,11 @@ jest.mock('@expo/ui/swift-ui', () => ({
   useNativeState: (value: string) => ({ value }),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
-jest.mock('@/components/go-to-rows', () => ({ GoToRows: () => null, useGoToNotices: () => ({ write: null, read: null, entry: [] }) }));
+jest.mock('@/components/go-to-rows', () => ({
+  useCopyPath: () => ({ copy: mockCopy, notices: [] }),
+  GoToRows: ({ paths }: { paths: typeof mockPaths }) => { mockPaths = paths; return null; },
+  useGoToNotices: () => ({ write: null, read: null, entry: [] }),
+}));
 jest.mock('@/hooks/use-host-listing', () => ({ useHostListing: () => ({}) }));
 jest.mock('@/hooks/use-host-records', () => ({ useHostRecords: () => ({ host: undefined, recent: [] }) }));
 jest.mock('@/hooks/use-go-to', () => ({
@@ -102,5 +109,20 @@ describe('the Go to sheet', () => {
 
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1);
     expect(mockRouter.replace).toHaveBeenCalledWith(placeTabRoute(TAB));
+  });
+
+  it('closes with the path for the Terminal Screen under it on Paste Path', async () => {
+    await mount();
+    await act(async () => { mockPaths!.paste!('/work/my notes'); });
+
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: '/terminal', params: { pastePath: '/work/my notes' } });
+  });
+
+  it('offers no Paste Path over the Web View, which has no Pane', async () => {
+    mockUnder = 'web-view';
+    await mount();
+
+    expect(mockPaths!.paste).toBeNull();
+    expect(mockPaths!.copy).toBe(mockCopy);
   });
 });

@@ -204,7 +204,12 @@ and Sessions Sources of the Mac's Go to… palette. The phone sends the query,
 the current Session on that Host. It shows the sections,
 rows and matches in the Host's order. A Topic opens its card. A Settled Topic
 or Dormant Board Session reopens, and a long press on a Dormant Board Session
-offers Reopen and Start Fresh. A folder typed with a leading `~` or `/` appears after the Host's rows.
+offers Reopen and Start Fresh. A long press on a row with a folder (a running
+Session, a Session Path or a Worktree) offers Copy Path, and in the Go to sheet
+over the Terminal Screen also Paste Path, first: the sheet closes and the path
+goes into the active Pane, at the prompt in the Terminal View (quoted only when
+the shell would split it) or after the Composer Draft's text in the Chat View.
+Nothing is sent. A folder typed with a leading `~` or `/` appears after the Host's rows.
 
 On a Host Server without `go-to`, the phone lists its running Sessions first
 and then the Host's ranked Session Paths and Worktrees. The phone matches the

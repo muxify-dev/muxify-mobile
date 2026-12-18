@@ -17,6 +17,8 @@ export interface HostGoToRow {
   trailing: string;
   mark: Mark | null;
   target: GoToTarget;
+  /** The row's folder on the Host, as an absolute path: Copy Path and Paste Path use it. Null for a Topic, a Settled Topic and a Dormant Board Session, and on a Host older than the key. */
+  path: string | null;
 }
 export interface GoToSection { id: string; title: string | null; rows: HostGoToRow[] }
 
@@ -57,6 +59,7 @@ export function parseGoToSections(value: unknown): GoToSection[] {
       return [{
         id: string(row.id, 'row.id'), kind: string(row.kind, 'row.kind'), title: marked(row.title), detail: marked(row.detail),
         trailing: string(row.trailing, 'row.trailing'), mark: parseMark(row.mark), target: picked,
+        path: row.path === undefined || row.path === null ? null : string(row.path, 'row.path'),
       }];
     });
     // A section of only Tag rows has nothing to show, and its header would stand alone.

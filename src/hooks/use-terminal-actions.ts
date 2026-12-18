@@ -1,7 +1,9 @@
 import { useCallback } from 'react';
 
+import { busy } from '@/composer/composer';
 import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { describeError } from '@/lib/describe-error';
+import { shellWord } from '@/lib/shell-word';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 
@@ -48,7 +50,36 @@ export function useTerminalActions({ attach, holder, goHome, showVerb, raise }: 
     );
   }, [attach, holder, showVerb, raise]);
 
-  return { disconnect, runVerb };
+  /**
+   * Paste Path from the Go to sheet: the path goes into the active Pane, and
+   * nothing is sent. The Terminal View types it at the prompt through the
+   * Outbox, as one shell word. The Chat View puts it in the Pane's Composer
+   * Draft, after the text the Draft has.
+   */
+  const pastePath = useCallback((path: string, view: 'terminal' | 'chat') => {
+    if (!attach) return;
+    const paneId = attach.state().topology.activePane?.id;
+    if (view === 'chat') {
+      const draft = paneId === undefined ? null : attach.composer.draft(paneId);
+      if (paneId === undefined || draft === null) return;
+      // A Draft that sends or uploads takes no edit.
+      if (busy(draft)) {
+        raise.fail({ title: 'Could not paste the path', reason: 'The Composer is sending its message.' });
+        return;
+      }
+      attach.composer.edit(paneId, draft.text === '' || /\s$/.test(draft.text) ? draft.text + path : `${draft.text} ${path}`);
+      return;
+    }
+    const destination = () => {
+      const live = attach.state();
+      return holder.current() === attach && live.typing.kind === 'open' && paneId !== undefined &&
+        live.topology.activePane?.id === paneId ? attach : null;
+    };
+    const paste = () => void pasteInto(destination, raise, async () => ({ kind: 'text', text: shellWord(path) }), paste);
+    paste();
+  }, [attach, holder, raise]);
+
+  return { disconnect, runVerb, pastePath };
 }
 
 /**

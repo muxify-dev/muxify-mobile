@@ -13,6 +13,13 @@ import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
 
 const WAKES: readonly Wake[] = ['reopen', 'start-fresh'];
 
+/** What the long-press menu of a row with a folder does with the folder's path. */
+export interface PathActions {
+  copy: (path: string) => void;
+  /** Null where the screen has no Pane to paste into. */
+  paste: ((path: string) => void) | null;
+}
+
 function markedText(value: GoToText) {
   if (!value.marks.length) return value.text;
   const marks = new Set(value.marks);
@@ -36,13 +43,15 @@ function rowLabel({ target, title }: HostGoToRow): string {
   return `Reopen ${title.text}`;
 }
 
-export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, opening, group }: {
+export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, paths, opening, group }: {
   sections: GoToSection[]; highlighted: number; palette: Appearance;
   /** The header of the group that these rows start, on the first Section. */
   group?: GoToGroup;
   locked: boolean; onPick: (row: HostGoToRow, another?: boolean) => void;
   /** Wakes the Dormant Board Session of a row, from its long-press menu. A tap on the row Reopens it. */
   onWake: (row: HostGoToRow, wake: Wake) => void;
+  /** Copy Path and Paste Path in the long-press menu of a row with a folder. Paste Path only where the screen gives it. */
+  paths: PathActions;
   /** Whether what the row opens is opening now, from a tap on it: the row shows a spinner. */
   opening?: (row: HostGoToRow) => boolean;
 }) {
@@ -68,17 +77,18 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
             </HStack>
           </Button>
         );
-        if ('board_session' in row.target) {
-          return <ContextMenu key={row.id}>
-            <ContextMenu.Items>
-              {WAKES.map((wake) => <Button key={wake} label={WAKE_LABEL[wake]} systemImage={WAKE_ICON[wake]} onPress={() => onWake(row, wake)} />)}
-            </ContextMenu.Items>
-            <ContextMenu.Trigger>{line}</ContextMenu.Trigger>
-          </ContextMenu>;
-        }
-        if (!('session_path' in row.target)) return line;
+        const { path } = row;
+        const items = [
+          ...(path !== null && paths.paste ? [<Button key="paste" label="Paste Path" systemImage="doc.on.clipboard" onPress={() => paths.paste?.(path)} />] : []),
+          ...(path !== null ? [<Button key="copy" label="Copy Path" systemImage="doc.on.doc" onPress={() => paths.copy(path)} />] : []),
+          ...('board_session' in row.target
+            ? WAKES.map((wake) => <Button key={wake} label={WAKE_LABEL[wake]} systemImage={WAKE_ICON[wake]} onPress={() => onWake(row, wake)} />)
+            : []),
+          ...('session_path' in row.target ? [<Button key="here" label="New Session here" systemImage="plus" onPress={() => onPick(row, true)} />] : []),
+        ];
+        if (items.length === 0) return line;
         return <ContextMenu key={row.id}>
-          <ContextMenu.Items><Button label="New Session here" systemImage="plus" onPress={() => onPick(row, true)} /></ContextMenu.Items>
+          <ContextMenu.Items>{items}</ContextMenu.Items>
           <ContextMenu.Trigger>{line}</ContextMenu.Trigger>
         </ContextMenu>;
       })}
