@@ -1,5 +1,5 @@
 import { Button, ContextMenu, HStack, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { accessibilityLabel, buttonStyle, disabled, font, foregroundColor, frame, lineLimit, listRowBackground } from '@expo/ui/swift-ui/modifiers';
+import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor, frame, lineLimit, listRowBackground } from '@expo/ui/swift-ui/modifiers';
 
 import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
@@ -24,7 +24,7 @@ function markedText(value: GoToText) {
     else runs.push({ marked, text: letter });
   }
   return runs.map((run, i) => (
-    <Text key={i} modifiers={run.marked ? [font({ weight: 'bold' })] : []}>{run.text}</Text>
+    <Text key={i} modifiers={run.marked ? [bold()] : []}>{run.text}</Text>
   ));
 }
 

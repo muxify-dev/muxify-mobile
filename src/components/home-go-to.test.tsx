@@ -381,9 +381,9 @@ describe('Go to on a Host that ranks the list', () => {
   it('highlights Swift Character offsets across an emoji family and a combining accent', async () => {
     const title = { text: 'A👨‍👩‍👧‍👦e\u0301Z', marks: [1, 2] };
     await ranked({ sections: [{ id: 'topics', title: null, rows: [{ ...rankedAnswer.sections[0].rows[0], title }] }] });
-    // The bold parts of the rows: the group's header is bold too.
+    // The bold parts of the rows, inside the row Buttons: the group's header is bold too.
     const bold = shownRoot().findAllByType(Button).flatMap((button) => button.findAll((node) => String(node.type) === 'Text' &&
-      node.props.modifiers?.some((m: { name: string; value?: { weight?: string } }) => m.name === 'font' && m.value?.weight === 'bold')));
+      node.props.modifiers?.some((m: { name: string }) => m.name === 'bold')));
     expect(bold.map((part) => part.props.children)).toEqual(['👨‍👩‍👧‍👦e\u0301']);
   });
 

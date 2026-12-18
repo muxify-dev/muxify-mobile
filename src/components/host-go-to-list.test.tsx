@@ -60,3 +60,18 @@ it('draws only the runs of a title that gets its marks while on show, not the ol
   expect(withRuns.length).toBeGreaterThan(0);
   for (const node of withRuns) expect(node.props.text).toBe('');
 });
+
+it('draws a match in bold at the size of its line, in the detail line as in the title', async () => {
+  const marked = { ...row('main', { session: { id: '$3' as SessionId, name: 'main' } } as HostGoToRow['target']),
+    title: { text: 'main', marks: [0] }, detail: { text: '1 window · ~/.local/share/chezmoi', marks: [26, 27, 28, 29] } };
+  await act(async () => {
+    renderer = create(<HostGoToList sections={[{ id: 's', title: null, rows: [marked] }]} highlighted={-1}
+      palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} />);
+  });
+  type Modifier = { $type: string; size?: number };
+  const runs = renderer.root.findAllByType(Text).filter((node) => typeof node.props.children === 'string'
+    && (node.props.modifiers as Modifier[] | undefined)?.some((modifier) => modifier.$type === 'bold'));
+  expect(runs.map((node) => node.props.children)).toEqual(['m', 'chez']);
+  // A run with a font of its own would not take the line's size: 17 for the title, 13 for the detail.
+  for (const run of runs) expect((run.props.modifiers as Modifier[]).map((modifier) => modifier.$type)).toEqual(['bold']);
+});
