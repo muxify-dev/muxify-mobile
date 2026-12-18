@@ -247,16 +247,16 @@ Topic there, with the next free name.
 _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 
 **Home**:
-The first screen, and the only screen that shows a Host: one section for each
-Host that is on, in the order set in Settings. Each section has a header and
-that Host's Board, or its Sessions in the Sessions view. The header has the
-Host name, one line of state, and a ⋯ with the Host Options: New Session, New
-Topic and Mark All as Read. A tap on a header collapses the section. See ADR
-0078.
+The first screen, and the only screen that shows a Host. Its Board view is one
+list of the cards of every Host that is on and not hidden, sorted by sort key
+(ADR 0082). Its Sessions view has one section for each Host, in the order set
+in Settings, with a header, the Host's Sessions, and a tap on the header that
+collapses the section (ADR 0078). Home's ⋯ menu has one submenu for each Host
+with the Host Options: New Session, New Topic, Mark All as Read and Hide.
 
-One view control, Board | Sessions, sets the view of every section, and the
-phone remembers it (`homeTab`). The Board view shows Pinned, the cards above
-the Bench line, the Bench row and the No Topic row. The Sessions view shows
+One view control, Board | Sessions, sets the view, and the phone remembers it
+(`homeTab`). The Board view shows Pinned, the cards above the Bench line, one
+Bench row and one No Topic row, each with the cards of all Hosts. The Sessions view shows
 every running Session in the order tmux lists them, with its Topic under the
 name, and no Bench. The Host's Config decides which views a Host shows, with
 `sidebar.topics` and `sidebar.sessions`, so the Mac and the phone show the
@@ -274,14 +274,15 @@ that the Attach is on looks like any other, and a swipe on it or its menu
 offers Disconnect. It is found by tmux's id of the Session, so a rename on the
 Mac keeps it.
 
-The header's line of state says what happens now to the Host: "Reading…",
-"Updating…", "Not updated · <age>", "Installing Muxify…", "Topics
-unavailable", or the Host Problem. It has Try again for the Host Problem, for
-a first read that failed, and for a list that was not updated. A collapsed
-section holds no Connection: its line says only how old the last known
-Listing is, with no Try again. A Host Problem on Home is not a Blocker: the
-section keeps its rows, dimmed, and the header gives the problem and Try
-again. A tap on a dimmed row tries the Host again, and opens the row when the
+The **strip line** is the first row of the Board view and scrolls with it. It
+says what happens to the Hosts that are not live, and has no row when every
+Host is live. One Host: "Studio Mac · Not updated · 3 min · Try again", with the
+words "Updating…", "Installing Muxify…", or the Host Problem in place of
+"Not updated". Two or more: "A, B · Not updated · Details", and Details lists
+each Host with its Try again. A Host Problem on Home is not a Blocker: the
+cards of that Host stay, dimmed, and the strip gives the problem and Try
+again. In the Sessions view, the header of the section of a Host says the same
+in its own line, and a collapsed section holds no Connection (ADR 0078). A tap on a dimmed row tries the Host again, and opens the row when the
 Host answers. Each view starts with the status section, which has no title,
 for a line that does not go away. No other section shows a status row: Pinned
 shows only the Pinned cards, and the status section comes before it. A row
@@ -297,7 +298,7 @@ top left. Edit Host and the Title Sheet's lists are in Settings. See ADR 0024.
 The fixed navigation order is Home, then the Terminal Screen. Home is the
 root: no drag right goes back from it. Back from the Terminal Screen, the Web
 View or a thread goes to Home. Disconnect, Go Home and the Grip action Home go
-back to Home and scroll to the header of that Host's section (ADR 0078).
+back to Home and scroll to the first card of that Host in the Board view, or to the header of its section in the Sessions view (ADR 0078, ADR 0082).
 Native Back has a chevron only and moves up one level without ending the Attach.
 Cold reconnect and direct Terminal entry construct the same parent screens.
 Adding, editing, deleting, and ordering Hosts is in Settings.
@@ -474,8 +475,17 @@ with "No live Sessions", the same as a Dormant Topic. A tap opens Add a Session.
 Cancel leaves the Empty Topic on the Host.
 _Avoid_: Dormant (when it remembers no Session), blank, cleared
 
+**Sort key**:
+The string that a Host gives each card of its Board and its Bench line, so that
+two cards, also of two Hosts, have an order (ADR 0082). It is `0-9A-Za-z`, never
+ends in `0`, is at most 64 characters, and sorts in byte order. A move on
+Home puts a new key between the keys of the two cards that the card lands
+between, and sends it with `put_card` to the Host of the card. A Host that
+sends no keys is one block at the end of each group.
+_Avoid_: rank, index, position
+
 **Bench line**:
-The one line in the Board's list of the cards that are not Pinned. The cards
+The one line in a Host's list of the cards that are not Pinned. The cards
 above it show, and the cards below it are the Bench. The Host keeps it, so the
 Mac and the phone show the same split. The Mac moves it any way it likes: the
 phone moves it only with the card action Move Bench Line Here, which puts it
@@ -490,8 +500,9 @@ is the new name of Make a Guest, and the card menu of a Benched Topic offers it.
 _Avoid_: Make a Guest, Fill
 
 **Bench**:
-The open Topics below the Bench line. Home shows them as one Bench
-row, with no count and no marks, that opens to show their cards. A Board
+The open Topics below the Bench line of their Host. Home shows those of all
+Hosts as one Bench row, with no count and no marks, that opens to show their
+cards, sorted by sort key. A Board
 Session is never on the Bench.
 _Avoid_: backlog, hidden Topics, overflow
 
@@ -607,7 +618,7 @@ _Avoid_: retry (for the second send), idempotency key, transaction
 **Board**:
 The cards of a Host's open Topics and Board Sessions in one order, as the Mac
 shows them: Pinned, the cards above the Bench line and the Bench. Home shows
-it in its Board view, one Board for each Host.
+it in its Board view, with the Boards of all Hosts as one list (ADR 0082).
 _Avoid_: Topics list, Topics view, Topics tab
 
 **Card menu**:
