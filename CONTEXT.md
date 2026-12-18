@@ -305,10 +305,21 @@ _Avoid_: Host Screen (the old screen of one Host, ADR 0078), Sessions screen,
 Host page, Board tab and Sessions tab (they are views), Configure panels (the
 old choice of lists), panels
 
+**Touch hold**:
+What keeps the rows of Home still under the user's finger (ADR 0081). While a
+finger is on the list, or a scroll that it started still slides, a new Listing
+waits, and the newest one shows when the list stands still. A Listing that
+moves a row (one is dropped, or one has another place) shows only after 0.5 s
+from its arrival, so a touch that begins in that time finds the rows as they
+were; one that moves none (a mark, a name, a status) shows at once, when no
+finger is down. The user's own write to a Host shows its Listing at once. The
+header of a section is not held.
+_Avoid_: freeze, lock, debounce
+
 **Listing**:
 What a Host last said its Topics and Sessions were. The Host Server pushes a new
-Listing whenever it changes on the Host, and Home draws it at once:
-the answer it holds stays on screen, its rows still tappable, until the next
+Listing whenever it changes on the Host, and Home draws it at once,
+except under a Touch hold: the answer it holds stays on screen, its rows still tappable, until the next
 one arrives. Only the first Listing of a Connection has nothing to show and a
 spinner to stand in for it. The phone knows the Listing on screen is the
 Host's now while a subscription made after the last doubt has delivered it and

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { check, ended, IDLE, reached, send, type HostWrite, type HostWriteEnd, type HostWriteStep } from '@/domain/host-write';
+import { noteOwnWrite } from '@/lib/own-writes';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -103,6 +104,7 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
       attempt: (run: HostWriteRun) => Promise<T>,
     ): Promise<{ end: HostWrite; value?: T } | undefined> => {
       if (begin === null) return undefined;
+      noteOwnWrite(hostId);
       move(target, begin);
       const at = () => current.current.get(target) ?? IDLE;
       let end: HostWriteEnd;
@@ -121,6 +123,7 @@ export function useHostWrites(hostId: string, now: () => number = Date.now): Hos
         end = endOfThrow(error);
       }
       const last = ended(at(), end, now());
+      noteOwnWrite(hostId);
       move(target, last);
       return present.current ? { end: last, value } : undefined;
     };

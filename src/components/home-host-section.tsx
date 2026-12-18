@@ -17,6 +17,7 @@ import {
 import type { Appearance } from '@/constants/app-theme';
 import { hostProblemWords } from '@/domain/cover';
 import { hostHeaderState } from '@/domain/host-header';
+import { movesRows } from '@/domain/touch-hold';
 import {
   cardOf,
   cardTitle,
@@ -37,7 +38,9 @@ import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
+import { useTouchHold } from '@/hooks/use-touch-hold';
 import { systemClock } from '@/lib/clock';
+import { sameValue } from '@/lib/same-value';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
@@ -63,6 +66,9 @@ export interface HomeHostSectionProps {
    */
   onNotices: (hostId: string, notices: readonly ScreenNotice[]) => void;
 }
+
+/** What of a Host's reading draws its rows, and what the touch hold keeps still. */
+type Reading = Pick<HostScreenInput, 'listing' | 'topics' | 'freshness'>;
 
 /** The id of a Host's header among Home's scroll targets. */
 export const headerId = (hostId: string) => `${hostId}:header`;
@@ -117,7 +123,7 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, !collapsed);
-  const { listing, topics, freshness, sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry } = hostListing;
+  const { sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry } = hostListing;
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -128,11 +134,28 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
   const [moving, setMoving] = useState<BoardCard | null>(null);
 
-  const tab = tabOnShow(view, hostScreenTabs(topics));
-  const words = problem === null ? null : hostProblemWords(problem, host.displayName);
-  const input: Omit<HostScreenInput, 'opened'> = { tab, listing, topics, problem: words, freshness };
+  // What the rows draw comes through the touch hold: no row moves under a finger. The header keeps the live state.
+  const live: Reading = { listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness };
+  const { listing, topics, freshness } = useTouchHold<Reading>(hostId, live, {
+    same: sameValue,
+    moves: (shown, latest) => movesRows(rowIds(shown), rowIds(latest)),
+  });
+  const rowInput = (reading: Reading): Omit<HostScreenInput, 'opened'> => ({
+    tab: tabOnShow(view, hostScreenTabs(reading.topics)),
+    problem: null,
+    ...reading,
+  });
   // A move opens the Bench: a card cannot go where the list hides it.
-  const movingSections = moving === null ? [] : hostScreen({ ...input, opened: new Set([...opened, 'bench']) });
+  const benchOpened = new Set([...opened, 'bench' as const]);
+  /** The ids of the rows that a reading draws, in order: what the hold compares to see a row move. */
+  const rowIds = (reading: Reading): string[] =>
+    collapsed || !firstReadAnswered(reading)
+      ? []
+      : groupItems(hostId, hostScreen({ ...rowInput(reading), opened: moving === null ? opened : benchOpened })).map((item) => item.id);
+
+  const words = problem === null ? null : hostProblemWords(problem, host.displayName);
+  const input: Omit<HostScreenInput, 'opened'> = { ...rowInput({ listing, topics, freshness }), problem: words };
+  const movingSections = moving === null ? [] : hostScreen({ ...input, opened: benchOpened });
   // A Listing pushed during the move can drop the picked card, and the move ends with it.
   const picked = moving === null ? undefined : findCardRow(movingSections, moving);
   const targets = picked === undefined ? null : moveTargets(movingSections, cardOf(picked));
@@ -216,7 +239,7 @@ export function HomeHostSection({ host, view, collapsed, onToggleCollapsed, pale
   };
 
   const items = collapsed || !answered ? [] : groupItems(hostId, sections);
-  const state = hostHeaderState({ listing, topics, freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
+  const state = hostHeaderState({ listing: hostListing.listing, topics: hostListing.topics, freshness: hostListing.freshness, problem: words, held: !collapsed, now: systemClock.now(), trying, address: host.address, lastTry });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 
   return (

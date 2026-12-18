@@ -6,6 +6,8 @@ import { Button } from '@expo/ui/swift-ui';
 import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
+import { SETTLE_MS } from '@/domain/touch-hold';
+import { forgetOwnWrites } from '@/lib/own-writes';
 import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
@@ -208,6 +210,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+  forgetOwnWrites();
   jest.clearAllMocks();
   mockFocused = true;
   mockAttached = null;
@@ -253,6 +256,8 @@ const button = (label: string) => shownRoot().findAllByType(Button)
   .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label)) ?? noticeButton(renderer, label)!;
 /** The Wait shows 0.5 s after it starts (ADR 0060). */
 const waitShows = () => act(async () => { jest.advanceTimersByTime(500); });
+/** A change that moves a row shows SETTLE_MS after it arrives (ADR 0078). Needs fake timers. */
+const rowsSettle = () => act(async () => { jest.advanceTimersByTime(SETTLE_MS); });
 const labelled = (label: string) => shownRoot().findAllByType(Button)
   .filter((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label));
 const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) => node.props.children), ...noticeTexts(renderer)];
@@ -318,6 +323,75 @@ describe('a live Host on Home', () => {
     expect(labels()).toContain(TRY_AGAIN);
     expect(isDisabled(button(TRY_AGAIN))).toBe(false);
     expect(texts().some((text) => text.startsWith('Could not reach Dev Host · just now'))).toBe(true);
+  });
+
+  describe('while a finger is on the list', () => {
+    /** A finger lands on or lifts from the list: React Native's touch events on the view around it. */
+    const fingers = (count: number) => {
+      const list = renderer.root.findAll((node) => typeof node.props.onTouchStart === 'function')[0]!;
+      act(() => { list.props.onTouchStart({ nativeEvent: { touches: Array.from({ length: count }) } }); });
+    };
+    const lift = () => {
+      const list = renderer.root.findAll((node) => typeof node.props.onTouchEnd === 'function')[0]!;
+      act(() => { list.props.onTouchEnd({ nativeEvent: { touches: [] } }); });
+    };
+    const scrollPhase = (phase: string) => {
+      const scroll = renderer.root.findAll((node) => (node.props.modifiers ?? []).some((modifier: { name: string }) => modifier.name === 'onScrollPhaseChange'))[0]!;
+      const modifier = scroll.props.modifiers.find((each: { name: string }) => each.name === 'onScrollPhaseChange');
+      act(() => { modifier.value(phase); });
+    };
+
+    it('keeps the rows as they were, and draws the newest push when the finger lifts', async () => {
+      const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      await mount();
+      await server.push(snapshotItem('Ship', 'Docs'));
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+
+      fingers(1);
+      await server.push(snapshotItem('Docs', 'Ship'));
+      await server.push(snapshotItem('Docs', 'Ship', 'Fix'));
+      await rowsSettle();
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+
+      lift();
+      expect(topics()).toEqual(['Topic Docs', 'Topic Ship', 'Topic Fix']);
+    });
+
+    it('keeps the rows while the list still slides after the finger lifts', async () => {
+      const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      await mount();
+      await server.push(snapshotItem('Ship', 'Docs'));
+
+      scrollPhase('interacting');
+      await server.push(snapshotItem('Docs', 'Ship'));
+      lift();
+      scrollPhase('decelerating');
+      await rowsSettle();
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+
+      scrollPhase('idle');
+      expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
+    });
+
+    it('draws a push that drops a row 0.5 s after it arrives, and a push that moves none at once', async () => {
+      const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      await mount();
+      await server.push(snapshotItem('Ship', 'Docs'));
+
+      await server.push(snapshotItem('Ship'));
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      await act(async () => { jest.advanceTimersByTime(SETTLE_MS - 1); });
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(topics()).toEqual(['Topic Ship']);
+
+      // A new label for the row that is there: no row moves.
+      await server.push(snapshotItem('Renamed'));
+      expect(topics()).toEqual(['Topic Renamed']);
+    });
   });
 
   it('holds its Connection while focused, draws each pushed snapshot, and reads nothing on focus', async () => {
@@ -477,6 +551,7 @@ describe('a live Host on Home', () => {
   });
 
   it('moves the attached Board Session into the closed No Topic row once a Bench write takes its card off the Board', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     mockAttached = 'docs';
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
@@ -494,6 +569,7 @@ describe('a live Host on Home', () => {
       sessions: item.sessions.map((session: { id: string }) => (session.id === docs.id ? { ...session, topic: null } : session)),
       unpinned: { ...item.unpinned, above: without(item.unpinned.above) },
     });
+    await rowsSettle();
     // No row stands for the Attach: the Session is in the No Topic row, which is closed.
     expect(labels()).not.toContain('Session docs');
     expect(labels().at(-1)).toBe('No Topic');
@@ -686,8 +762,8 @@ describe('a Host on Home after a return from the background', () => {
     expect(topics()).toEqual(['Topic Ship', 'Topic Old']);
 
     await server.push(snapshotItem('Docs'));
-    // The Banner slides out in 200 ms.
-    await wait(250);
+    // The Banner slides out in 200 ms, and the rows that move wait SETTLE_MS.
+    await wait(SETTLE_MS);
     expect(updating()).toBe(false);
     expect(topics()).toEqual(['Topic Docs']);
   });
@@ -730,11 +806,13 @@ describe('Sessions only', () => {
   });
 
   it('falls to Sessions only from a live Host Server that keeps stopping', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     await server.push(snapshotItem('Ship'));
 
     await act(async () => { server.become({ kind: 'sessions-only', reason: 'the Host Server stopped 3 times in a minute (boom)' }); });
+    await rowsSettle();
 
     expect(topics()).toEqual([]);
     expect(rowLabels(SESSIONS_ONLY_HEADER)).toEqual(['Session api']);

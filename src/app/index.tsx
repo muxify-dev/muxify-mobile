@@ -47,6 +47,7 @@ import { placeOfLastPlace, placeToReconnect } from '@/domain/reconnect';
 import type { GoToMode } from '@/domain/go-to';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
+import { TouchingProvider, useListTouch } from '@/hooks/use-touch-hold';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
@@ -150,6 +151,8 @@ export default function HomeScreen() {
    */
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
+  // A finger on the list, or a scroll still sliding, holds every Host's changes (ADR 0078).
+  const listTouch = useListTouch();
   useEffect(() => {
     if (!toHost) return;
     scrolledTo.set(headerId(toHost));
@@ -269,47 +272,51 @@ export default function HomeScreen() {
         <HeaderBand>
           <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
-            <View style={styles.fill} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
-              {/* A sideways drag on the control or the bar at the bottom changes the view. The other view is drawn only while one is on its way in. */}
-              <TabSwipe
-                tabs={HOME_VIEWS}
-                tab={view}
-                enabled={goTo.mode === null}
-                onSwitch={(next) => update({ homeTab: next })}
-                header={(shown) => (
-                  <TabPicker
-                    label="Home view"
-                    tabs={HOME_VIEWS}
-                    shown={shown}
-                    onSelect={(next) => update({ homeTab: next })}
-                    modifiers={[...swiftUIColors, noTopInset]}
-                  />
-                )}
-                renderTab={(each) => (
-                  <Host style={styles.fill} matchContents={false}>
-                    <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                      <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' })] : undefined}>
-                        {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
-                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
-                          {hosts.map((host) => (
-                            <HomeHostSection
-                              key={host.id}
-                              host={host}
-                              view={each}
-                              collapsed={collapsedHosts.includes(host.id)}
-                              onToggleCollapsed={() => toggleCollapsed(host.id)}
-                              palette={palette}
-                              // The view on its way in says nothing of its own: the one on show says it.
-                              onNotices={each === view ? setNotices : ignoreNotices}
-                            />
-                          ))}
-                        </LazyVStack>
-                      </ScrollView>
-                    </VStack>
-                  </Host>
-                )}
-              />
-            </View>
+            <TouchingProvider value={listTouch.touching}>
+              <View style={styles.fill} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
+                {/* A sideways drag on the control or the bar at the bottom changes the view. The other view is drawn only while one is on its way in. */}
+                <TabSwipe
+                  tabs={HOME_VIEWS}
+                  tab={view}
+                  enabled={goTo.mode === null}
+                  onSwitch={(next) => update({ homeTab: next })}
+                  header={(shown) => (
+                    <TabPicker
+                      label="Home view"
+                      tabs={HOME_VIEWS}
+                      shown={shown}
+                      onSelect={(next) => update({ homeTab: next })}
+                      modifiers={[...swiftUIColors, noTopInset]}
+                    />
+                  )}
+                  renderTab={(each) => (
+                    <View style={styles.fill} {...(each === view ? listTouch.handlers : undefined)}>
+                      <Host style={styles.fill} matchContents={false}>
+                        <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                          <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase] : undefined}>
+                            {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
+                            <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                              {hosts.map((host) => (
+                                <HomeHostSection
+                                  key={host.id}
+                                  host={host}
+                                  view={each}
+                                  collapsed={collapsedHosts.includes(host.id)}
+                                  onToggleCollapsed={() => toggleCollapsed(host.id)}
+                                  palette={palette}
+                                  // The view on its way in says nothing of its own: the one on show says it.
+                                  onNotices={each === view ? setNotices : ignoreNotices}
+                                />
+                              ))}
+                            </LazyVStack>
+                          </ScrollView>
+                        </VStack>
+                      </Host>
+                    </View>
+                  )}
+                />
+              </View>
+            </TouchingProvider>
             {goTo.mode === null ? null : (
               // A new List at each open, so Go to starts at the top.
               <View style={StyleSheet.absoluteFill} testID="go-to-list">
