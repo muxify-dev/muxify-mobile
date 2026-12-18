@@ -496,7 +496,6 @@ describe('a live Host on Home', () => {
         const server = await started(ship, docs, fix);
         await listAppears();
         await server.push(board(ship, fix, docs));
-        // Only the first card is on screen.
         await rowsAnswer(/ship/);
         await rowsSettle();
         expect(topics()).toEqual(['Topic Ship', 'Topic Fix', 'Topic Docs']);

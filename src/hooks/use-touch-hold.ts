@@ -137,7 +137,6 @@ export function useHeldRows<T extends HeldRow>(hostId: string, rows: readonly T[
   const hold = useContext(RowHoldContext) as RowHold<T> | null;
   if (hold === null) throw new Error('useHeldRows needs a RowHoldProvider above it');
   const last = useRef<Seen | null>(null);
-  // The snapshot is the rows themselves, so a render never draws rows that the hold has since changed.
   const drawn = useSyncExternalStore(hold.subscribe, () => hold.view(hostId, scope, rows));
 
   useLayoutEffect(() => {
@@ -166,7 +165,6 @@ function ownChoice(before: Seen | null, inputs: readonly unknown[]): boolean {
 export function useWaiting(): { waiting: Waiting | null; show: () => void } {
   const hold = useContext(RowHoldContext);
   if (hold === null) throw new Error('useWaiting needs a RowHoldProvider above it');
-  // The snapshot is the answer itself, so no cache of the hook's result outlives a change.
   const waiting = useSyncExternalStore(hold.subscribe, hold.waiting);
   return { waiting, show: hold.show };
 }

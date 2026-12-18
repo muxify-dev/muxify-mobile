@@ -382,7 +382,6 @@ describe('rowHold order wait', () => {
     send(['b:1', 'a:1', 'c:1', 'd:1']);
     expect(hold.waiting()).not.toBeNull();
     expect(viewport.asked).toBe(1);
-    // The user scrolls to c and d.
     hold.touching(true);
     viewport.onScreen = new Set(['c', 'd']);
     hold.touching(false);
