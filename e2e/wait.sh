@@ -50,16 +50,20 @@ decimal_ms() {
 
 # Taps the pill "Show N changes from <Host>" over Home's list when one is on screen, so a suite whose Host changes the Board while the app shows it
 # (ADR 0083) sees the change. It does nothing and returns 1 when there is no pill.
+# It looks in the whole tree and presses the Button. When agent-device reads the
+# tree through XCTest, the group around the pill and the list has the pill's
+# label too, and the middle of that group is a row; the interactive tree (-i)
+# then often has the group only.
 press_pill() {
   local at
-  at=$(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+  at=$(agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, re, sys
 try:
     nodes = json.load(sys.stdin)["data"]["nodes"]
 except Exception:
     sys.exit(1)
 for n in nodes:
-    if re.fullmatch(r"Show \d+ changes? from .+", n.get("label") or ""):
+    if n.get("type") == "Button" and re.fullmatch(r"Show \d+ changes? from .+", n.get("label") or ""):
         r = n["rect"]
         print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2))
         sys.exit(0)
