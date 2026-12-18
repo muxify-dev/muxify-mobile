@@ -18,34 +18,39 @@ nothing that they read, and it needs no care.
 - **On screen** means the rows in the viewport. A change to a row above them counts too, when it would move them: a row
   that goes in or out above the viewport, or a row above whose height changes, shifts the visible rows.
 - **A pure function decides** (`orderWait` in `src/domain/order-wait.ts`): from the rows that show (`shown`), the newest
-  rows and the ids that are on screen, it answers `apply` or `wait`, and for `wait` the Hosts and N. It applies when:
-  - no card changed (a mark or a name moves nothing), or the strip line is the only row that changed;
+  rows and the ids that are on screen, it answers `apply` or `wait`, and for `wait` the Hosts and N. A card whose
+  height changes, at or above the last row on screen, is a change of that card, and counts in N. It applies when:
+  - no card changed (a mark or a name moves nothing). The strip line's slot is no part of an order: it is left out of
+    both sides;
   - no row on screen is in the change, or the visible rows stay a contiguous run in the newest order with the same heights
     above them. A card that moves counts as one change (the longest rising run of the sequence is what stays).
-- **A change that waits shows "{Host} · N changes · Show"** in the strip line slot (the first row, at most one line).
-  With two or more Hosts: "{Host}, {Host} · N changes · Show". "1 change" is singular. Show applies all the waiting
-  changes. The rows on screen do not move until then, however long it takes.
-- **A change that moves no row on screen applies by itself**, after the rules of ADR 0081: never under a finger, and 0.5 s
-  after the last move (2 s at most).
-- **When the strip line has a Host's state, the Host's state wins.** The line is one line. A Host problem is what the user
-  must act on, so it keeps the words of the line, and Show is in Details (the menu of the line) as
-  "{Host} · N changes · Show". With one Host that is not live and a wait, the line says "{Host} · Not updated · Details"
-  and Details holds Try again and Show. While a card moves ("Moving …") the wait is not shown, and the move holds the
-  line.
-- **A change of the strip line slot ends the wait**: when a Host's state line comes or goes, the rows below it shift by a
-  line, so all waiting changes apply with it (the hold's rule for the strip, ADR 0082).
+- **A change that waits shows a pill over the top of the list**: "{Host} · N changes · Show", or with two or more Hosts
+  "{Host}, {Host} · N changes · Show" ("1 change" is singular). Its accessibility label is "Show N changes from {Host}".
+  The pill is an `Overlay` of the scroll view (`OrderWaitPill`), not a row in the list: it moves no row when it comes
+  or goes, and it shows wherever the list is scrolled to. A tap on it applies all the waiting changes. The rows on
+  screen do not move until then, however long it takes.
+- **The strip line is for the Host's state only** (ADR 0082): its real words (the problem, Try again, the spinner) in the
+  first row, and "Moving …" while a card moves. It never says "N changes". The pill and the line are independent, so a
+  Host that is not live and a wait show both.
+- **A change of the strip line slot does not end a wait.** When a Host's state line comes or goes, the rows below it shift
+  by one line, and that shift goes through as ADR 0082 has it (the hold applies the line's slot at once while the changes
+  wait). The waiting changes keep waiting.
+- **A tap on a card that the Host removed** while changes wait applies them instead of opening the card, which is gone,
+  and the App Log says so.
 - **Leaving Home applies the waiting changes.** Another screen over Home, the app in the background, or a change of the view
   (Board to Sessions) applies them, because nothing on screen is left to protect. The view that is left forgets its rows, so
   a return draws the newest.
 - **The user's own move applies at once** (ADR 0081), and a finger down or a slide still holds every change, whatever the
   verdict.
 - **Marks, names and notes** are as ADR 0081 says: a mark applies at once. A height change counts as a move.
-- **A refresh is not a wait.** The first Listing of a Connection after a cached one (the app shows the Listing it saved
-  until the Host answers) replaces the cached rows at once, like the user's own arrival. A list that the user has not
-  read yet has nothing to protect.
+- **A refresh is a refresh the user saw.** The first push of a Listing after rows that the user saw as old replaces
+  them at once, like the user's own arrival: the cached Listing of an app start, and a Host that the strip showed as not
+  live (`nextRefresh`, kept by each Host's feed). A new subscription where the Host stays live and no line shows is no
+  refresh: what it changes goes through the wait. A Host that was never seen has nothing to refresh, so its cards wait
+  like any change.
 - **The viewport is asked, not watched.** Each row of the lazy list could send an event on every scroll, which costs a
   bridge event for each row for each frame. Instead `viewportProbe` (`src/domain/viewport-probe.ts`) asks once, when a
-  change could wait and when a touch ends: the rows add `onGeometryChange` only while it asks, send their frame, and the
+  change could wait, when a touch ends, and when the app scrolls the list (Go Home, Go to): the rows add `onGeometryChange` only while it asks, send their frame, and the
   probe ends when no frame has come for 80 ms, or at 1.5 s. The scroll view tells its frame (`onGeometryChange`) all the
   time, which changes with the layout and not with a scroll. When no row answers, nothing is known and the change applies.
   The `onAppear` and `onDisappear` modifiers say nothing of the screen: the lazy stack realizes every row it holds.
@@ -55,9 +60,8 @@ nothing that they read, and it needs no care.
 ## Not in this step
 
 - The Sessions view stays under the Touch hold alone: only the Board's one list has a line slot that can say it.
-- The line is the first row. A user who has scrolled away from the top does not see it, and the rows do not move until they
-  go to it or leave Home. A line that comes at the top shifts the rows by one line. This is a known limit of a line in the
-  list, taken for the one slot of ADR 0082.
+- A Host's state line is still the first row and scrolls with the list. It shifts the rows by one line when it comes or
+  goes, as ADR 0082 has it.
 
 ## Consequences
 

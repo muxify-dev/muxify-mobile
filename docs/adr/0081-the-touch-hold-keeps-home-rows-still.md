@@ -67,7 +67,7 @@ so a mark or a status never waits, except on a row that also changes height (bel
   own state, and the two slots of a swipe each have one. A row opened in the slot that leaves is closed again in the
   slot that takes over, and shows that as a move of the hold, after the lift. Master jumps there at once; the hold only
   delays it.
-- A change that moves a row shows 0.5 s late. A Host that keeps pushing moves shows its order by 2 s.
+- A change that moves a row shows 0.5 s late. A Host that keeps pushing moves shows its order by 2 s. On the Board's one list this is not so for a move that would move a visible row: it waits for Show instead, with no time limit ([ADR 0083](0083-order-changes-wait-behind-show-when-they-move-a-row-on-screen.md)).
 - A touch that opens a card's menu ends with the menu opening, so the list is not held behind the menu. The menu keeps
   the card that it was opened on.
 - A pointer is a touch for the hold only where React Native reports it as one.
