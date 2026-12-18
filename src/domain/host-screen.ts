@@ -41,6 +41,8 @@ export interface SessionRow {
   windowCount: number | undefined;
   /** The Topic it is in, or "No Topic". Null where the row says nothing about Topics. */
   topicLabel: string | null;
+  /** The Host's name, where more than one Host is shown and the row would not say whose Session it is. */
+  hostName?: string;
   /** What the Host Server says of it, for its Actions. Undefined where the row offers none, as in Sessions only. */
   onHost?: SessionOnHost;
 }

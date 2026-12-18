@@ -128,6 +128,20 @@ describe('No Topic', () => {
   });
 });
 
+describe('No Topic Sessions of more than one Host', () => {
+  const sessionRows = (list: OneListSection[]) => list.find((each) => each.id === 'no-topic')!.rows.flatMap(({ row }) => (row.kind === 'session' ? [row] : []));
+
+  it('name their Host, so two Sessions of one name differ', () => {
+    const hosts = [board('a', { noTopic: 1 }), board('b', { noTopic: 1 })];
+
+    expect(sessionRows(oneList(hosts, new Set(['no-topic']))).map((row) => row.hostName)).toEqual(['A', 'B']);
+  });
+
+  it('do not name the one Host that is shown', () => {
+    expect(sessionRows(oneList([board('a', { noTopic: 1 })], new Set(['no-topic'])))[0]!.hostName).toBeUndefined();
+  });
+});
+
 describe('what a Host that has no Board says', () => {
   const sessions: HostBoard = {
     hostId: 'old',

@@ -72,7 +72,12 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
   const benched = group(['bench']);
   const noTopic = boardsWithTopics.flatMap((board) => listed(board, 'no-topic'));
   const noTopicCount = noTopic.reduce((sum, { row }) => sum + (row.kind === 'no-topic' ? row.count : 0), 0);
-  const noTopicSessions = noTopic.filter(({ row }) => row.kind === 'session');
+  // Two Hosts may each have a Session named `main`: the Host's name tells them apart.
+  const noTopicSessions = noTopic.flatMap((listed): ListedRow[] => {
+    if (listed.row.kind !== 'session') return [];
+    const host = boards.find((board) => board.hostId === listed.hostId);
+    return [boards.length > 1 && host !== undefined ? { ...listed, row: { ...listed.row, hostName: host.name } } : listed];
+  });
   const notes = boards.flatMap((board) => listed(board, 'status', (row) => row.kind === 'note'));
   const sessionHosts = boards.filter((board) => board.tab === 'sessions');
 
