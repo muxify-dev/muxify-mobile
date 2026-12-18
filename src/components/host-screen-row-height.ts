@@ -24,11 +24,11 @@ export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kin
   note: { kind: 'identity', text: 'height' },
   topic: {
     kind: 'identity', id: 'identity', label: 'height', note: 'height', mark: 'content', pinned: 'content',
-    section: 'content', dimmed: 'height', seed: 'content',
+    section: 'content', dimmed: 'height', seed: 'content', sortKey: 'identity',
   },
-  'board-session': { kind: 'identity', card: 'height', name: 'height', mark: 'content', pinned: 'content', section: 'content' },
+  'board-session': { kind: 'identity', card: 'height', name: 'height', mark: 'content', pinned: 'content', section: 'content', sortKey: 'identity' },
   bench: { kind: 'identity', opened: 'content' },
-  'unknown-card': { kind: 'identity', text: 'height' },
+  'unknown-card': { kind: 'identity', text: 'height', sortKey: 'identity' },
   'no-topic': { kind: 'identity', count: 'content', opened: 'content' },
 };
 

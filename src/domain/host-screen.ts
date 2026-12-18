@@ -3,6 +3,7 @@ import { hostProblemNotice, tryAgainAction, type ScreenNotice } from '@/domain/s
 import { timeAgo } from '@/lib/relative-time';
 import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
+import type { SortKey } from '@/topics/sort-key';
 import { lastSnapshot, listedSessions, topicsUnavailable, type Freshness, type HostTopics } from '@/topics/host-topics';
 import type { CardSection, MenuCard } from '@/topics/topic-action';
 import { sessionOnHost, type SessionOnHost } from '@/topics/session-action';
@@ -81,12 +82,14 @@ export type HostScreenRow =
       dimmed: boolean;
       /** What the Attach can show before its first Topic read. */
       seed: TopicDetail;
+      /** The card's place on the scale that every Host shares, from a Host that sends keys. */
+      sortKey?: SortKey;
     }
   | BoardSessionRow
   /** The Bench line, as one row that opens to show the cards below it. */
   | { kind: 'bench'; opened: boolean }
   /** A card this phone does not know, drawn as one plain line. */
-  | { kind: 'unknown-card'; text: string }
+  | { kind: 'unknown-card'; text: string; sortKey?: SortKey }
   /** The Sessions that are in no Topic, as one row that opens to list them. */
   | { kind: 'no-topic'; count: number; opened: boolean };
 
@@ -103,6 +106,8 @@ export interface BoardSessionRow {
   pinned: boolean;
   /** Where the card sits, which says what its menu offers. */
   section: CardSection;
+  /** The card's place on the scale that every Host shares, from a Host that sends keys. */
+  sortKey?: SortKey;
 }
 
 /** A row that is a card a write can name: a Topic or a Board Session. */
@@ -384,7 +389,11 @@ interface CardRowContext {
   names: ReadonlyMap<SessionId, string>;
 }
 
-function cardRow(card: Card, { section, names, sessions }: CardRowContext): HostScreenRow {
+function cardRow(card: Card, context: CardRowContext): HostScreenRow {
+  return { ...cardRowOf(card, context), ...(card.sortKey === undefined ? {} : { sortKey: card.sortKey }) } as HostScreenRow;
+}
+
+function cardRowOf(card: Card, { section, names, sessions }: CardRowContext): HostScreenRow {
   const pinned = section === 'pinned';
   switch (card.kind) {
     case 'topic':
