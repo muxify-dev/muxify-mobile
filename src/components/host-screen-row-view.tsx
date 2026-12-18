@@ -1,4 +1,4 @@
-import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -16,6 +16,7 @@ import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import { cardKey } from '@/topics/board-card';
+import type { Mark } from '@/topics/environment';
 import { BENCH_LINE_ICON, BENCH_LINE_LABEL } from '@/topics/bench-line';
 import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
@@ -28,6 +29,15 @@ import { WAKE_ICON, WAKE_LABEL, type Wake } from '@/topics/wake-topic';
  * Topic's tray 20.
  */
 const ROW_ICON = [frame({ width: 24, height: 24 })];
+
+/**
+ * The room of a row's mark, kept whether or not the row has one: a mark that
+ * comes or goes then never changes the width of the label beside it, so the
+ * label does not wrap differently and no row changes its height (ADR 0081).
+ */
+function MarkSlot({ mark, palette }: { mark: Mark | null; palette: Appearance }) {
+  return <ZStack modifiers={ROW_ICON}>{mark === null ? null : <MarkImage mark={mark} palette={palette} />}</ZStack>;
+}
 
 export type TopicRow = Extract<HostScreenRow, { kind: 'topic' }>;
 
@@ -182,7 +192,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
-            {row.mark === null ? null : <MarkImage mark={row.mark} palette={palette} />}
+            <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
         </Button>
@@ -208,7 +218,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
-            {row.mark === null ? null : <MarkImage mark={row.mark} palette={palette} />}
+            <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
         </Button>

@@ -8,7 +8,8 @@ import type { HostScreenRow } from '@/domain/host-screen';
  * `host-screen-row-height.test.tsx` fails when the view draws a line that the
  * table calls `content`.
  *
- * - `height`: the field can add, remove or wrap a line.
+ * - `height`: the field can add, remove or wrap a line. A text that the row draws as a line (a Topic's label, a note) is
+ *   `height` whatever its length: a long one wraps, so a rename can change the height.
  * - `content`: the field changes what a line says, not how many lines there are.
  * - `identity`: the field says which row it is, and so is never a change of one row.
  *
@@ -22,10 +23,10 @@ export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kin
   session: { kind: 'identity', name: 'identity', windowCount: 'height', topicLabel: 'height', onHost: 'content' },
   note: { kind: 'identity', text: 'height' },
   topic: {
-    kind: 'identity', id: 'identity', label: 'content', note: 'height', mark: 'content', pinned: 'content',
+    kind: 'identity', id: 'identity', label: 'height', note: 'height', mark: 'content', pinned: 'content',
     section: 'content', dimmed: 'height', seed: 'content',
   },
-  'board-session': { kind: 'identity', card: 'height', name: 'content', mark: 'content', pinned: 'content', section: 'content' },
+  'board-session': { kind: 'identity', card: 'height', name: 'height', mark: 'content', pinned: 'content', section: 'content' },
   bench: { kind: 'identity', opened: 'content' },
   'unknown-card': { kind: 'identity', text: 'height' },
   'no-topic': { kind: 'identity', count: 'content', opened: 'content' },
@@ -33,19 +34,21 @@ export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kin
 
 /**
  * A key for the height of a row: two rows of one id with the same key take the
- * same room. It reads the `height` fields of the table above.
+ * same room. It reads the `height` fields of the table above. A mark never
+ * changes it: the row view keeps the mark's room whether or not a mark shows,
+ * so a mark cannot change the width that a label wraps in.
  */
 export function rowHeight(row: HostScreenRow): string {
   switch (row.kind) {
     case 'session':
-      return `session:${row.topicLabel !== null || row.windowCount !== undefined}`;
+      return `session:${row.topicLabel ?? ''}:${row.windowCount !== undefined}`;
     case 'note':
     case 'unknown-card':
       return `${row.kind}:${row.text}`;
     case 'topic':
-      return `topic:${row.note !== null}:${row.dimmed}`;
+      return `topic:${row.label}:${row.note ?? ''}:${row.dimmed}`;
     case 'board-session':
-      return `board-session:${row.card.kind === 'dormant-session'}`;
+      return `board-session:${row.name}:${row.card.kind === 'dormant-session'}`;
     default:
       return row.kind;
   }

@@ -68,7 +68,7 @@ jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
     : (value: unknown) => ({ name, value }),
 }));
 jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
-jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
+jest.mock('@/components/topic-marks', () => ({ MarkImage: ({ mark }: { mark: string }) => require('react').createElement('Mark', { mark }) }));
 // The budget has its own test. Here every row mounts in the first render.
 jest.mock('@/hooks/use-row-budget', () => ({
   ...jest.requireActual('@/hooks/use-row-budget'),
@@ -331,8 +331,8 @@ describe('a live Host on Home', () => {
     const live = { kind: 'live', build: 'muxify 1', protocol: 1 } as const;
     const fakeTimers = () => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     /** A card of a Topic In Play, by its own id, so a push can reorder or rename it. */
-    const card = (id: string, label: string, note: string | null = null) => ({
-      kind: 'topic', mark: null, sessions: [`$${id}`], topic: { id, label, note, state: 'live', tags: [] },
+    const card = (id: string, label: string, note: string | null = null, mark: string | null = null) => ({
+      kind: 'topic', mark, sessions: [`$${id}`], topic: { id, label, note, state: 'live', tags: [] },
     });
     /** A snapshot of these cards, in this order. */
     const board = (...cards: ReturnType<typeof card>[]) => ({
@@ -346,6 +346,8 @@ describe('a live Host on Home', () => {
       tags: [],
       unpinned: { below: [], kind: 'bench_line', above: cards },
     });
+    /** The marks that the rows draw, in order. */
+    const marks = () => shownRoot().findAllByType('Mark' as never).map((node) => node.props.mark);
     const ship = card('ship', 'Ship');
     const docs = card('docs', 'Docs');
     const fix = card('fix', 'Fix');
@@ -386,25 +388,27 @@ describe('a live Host on Home', () => {
       expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
 
       fingers(1);
-      await server.push(board(docs, card('ship', 'Ship it')));
-      expect(topics()).toEqual(['Topic Ship it', 'Topic Docs']);
-      await server.push(board(docs, card('ship', 'Ship it'), fix));
+      await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      expect(marks()).toEqual(['unread']);
+      await server.push(board(docs, card('ship', 'Ship', null, 'unread'), fix));
       await advance(3000);
-      expect(topics()).toEqual(['Topic Ship it', 'Topic Docs']);
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
 
       lift();
-      expect(topics()).toEqual(['Topic Docs', 'Topic Ship it', 'Topic Fix']);
+      expect(topics()).toEqual(['Topic Docs', 'Topic Ship', 'Topic Fix']);
     });
 
     it('keeps a row that the newest Listing dropped, with its last content, and a new row out, until the finger lifts', async () => {
       const server = await started(ship, docs);
       fingers(1);
-      await server.push(board(card('ship', 'Ship 2'), fix));
+      await server.push(board(card('ship', 'Ship', null, 'done'), fix));
       await advance(3000);
-      expect(topics()).toEqual(['Topic Ship 2', 'Topic Docs']);
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      expect(marks()).toEqual(['done']);
 
       lift();
-      expect(topics()).toEqual(['Topic Ship 2', 'Topic Fix']);
+      expect(topics()).toEqual(['Topic Ship', 'Topic Fix']);
     });
 
     it('does not move a row for a touch that began while the move waited, nor less than 0.5 s after the move arrived', async () => {
@@ -432,7 +436,7 @@ describe('a live Host on Home', () => {
       expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
     });
 
-    it('draws a push that drops a row 0.5 s after it arrives, and a rename at once', async () => {
+    it('draws a push that drops a row 0.5 s after it arrives, and a mark at once', async () => {
       const server = await started(ship, docs);
       await server.push(board(ship));
       expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
@@ -441,8 +445,20 @@ describe('a live Host on Home', () => {
       await advance(1);
       expect(topics()).toEqual(['Topic Ship']);
 
-      await server.push(board(card('ship', 'Renamed')));
-      expect(topics()).toEqual(['Topic Renamed']);
+      await server.push(board(card('ship', 'Ship', null, 'blocked')));
+      expect(marks()).toEqual(['blocked']);
+      expect(topics()).toEqual(['Topic Ship']);
+    });
+
+    it('takes a rename as a move, because a longer name can wrap: it shows 0.5 s after it arrives', async () => {
+      const server = await started(ship, docs);
+      await server.push(board(card('ship', 'Ship the long name that wraps', null, 'unread'), docs));
+      expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      // A mark on a row whose height also changes waits with that row.
+      expect(marks()).toEqual([]);
+      await advance(SETTLE_MS);
+      expect(marks()).toEqual(['unread']);
+      expect(topics()).toEqual(['Topic Ship the long name that wraps', 'Topic Docs']);
     });
 
     it('takes a note that comes as a move: the row grows, so it shows with the order', async () => {
@@ -453,16 +469,17 @@ describe('a live Host on Home', () => {
       expect(texts()).toContain('Ready for QA');
     });
 
-    it('draws a rename every 300 ms at once, and the reorder 0.5 s after it, not after the renames', async () => {
+    it('draws a mark every 200 ms at once, and the reorder 0.5 s after it, not after the marks', async () => {
       const server = await started(ship, docs);
       await server.push(board(docs, ship));
-      for (const label of ['Ship 1', 'Ship 2']) {
+      for (const mark of ['unread', 'done']) {
         await advance(200);
-        await server.push(board(docs, card('ship', label)));
-        expect(topics()).toEqual([`Topic ${label}`, 'Topic Docs']);
+        await server.push(board(docs, card('ship', 'Ship', null, mark)));
+        expect(marks()).toEqual([mark]);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
       }
       await advance(100);
-      expect(topics()).toEqual(['Topic Docs', 'Topic Ship 2']);
+      expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
     });
 
     it('shows the order of a Host that keeps moving rows by 2 s after the first of them', async () => {

@@ -48,7 +48,7 @@ const OTHER: { [K in Kind]: { [F in keyof Extract<HostScreenRow, { kind: K }>]?:
 };
 
 /** Fields that can wrap one line into two: the table says they change the height, a mock cannot draw the wrap. */
-const WRAPS = new Set(['note.text', 'unknown-card.text']);
+const WRAPS = new Set(['note.text', 'unknown-card.text', 'topic.label', 'board-session.name']);
 
 const noActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: () => {} };
 const lines = (row: HostScreenRow) => {
@@ -79,5 +79,23 @@ describe('the height of a row', () => {
     const changed = { ...BASE[kind], [field]: (OTHER[kind] as Record<string, unknown>)[field] } as HostScreenRow;
     expect(rowHeight(changed)).not.toBe(rowHeight(BASE[kind]));
     if (!WRAPS.has(`${kind}.${field}`)) expect(lines(changed)).toBeGreaterThan(lines(BASE[kind]));
+  });
+});
+
+describe('the room of a mark', () => {
+  const withMark = (kind: 'topic' | 'board-session', mark: 'blocked' | null) => ({ ...BASE[kind], mark }) as HostScreenRow;
+  const slots = (row: HostScreenRow) => {
+    let view!: ReactTestRenderer;
+    act(() => { view = create(<HostScreenRowView row={row} palette={AppPalettes.dark} actions={noActions} />); });
+    const found = view.root.findAllByType('ZStack' as never).map((node) => node.props.modifiers);
+    act(() => view.unmount());
+    return found;
+  };
+
+  it.each(['topic', 'board-session'] as const)('is kept by a %s row with no mark, so a mark cannot change the width of its label', (kind) => {
+    const bare = slots(withMark(kind, null));
+    expect(bare).toHaveLength(1);
+    expect(bare[0]).toEqual([{ name: 'frame', value: { width: 24, height: 24 } }]);
+    expect(slots(withMark(kind, 'blocked'))).toEqual(bare);
   });
 });
