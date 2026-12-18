@@ -307,13 +307,13 @@ old choice of lists), panels
 
 **Touch hold**:
 What keeps the rows of Home from moving under the user's finger (ADR 0081). It
-holds the order of the rows, not their content: a mark, a name or a status
-shows at once. While a finger is on the list, or a scroll that it started still
+holds the order of the rows, not their content: a mark or a status shows at
+once. A rename counts as a move, because a long name can wrap. While a finger is on the list, or a scroll that it started still
 slides, the order does not change, and the newest order shows when the list
 stands still. A Listing that moves a row (one is dropped, has another place or
 another height) shows only 0.5 s after the last change that moved rows, at most
-2 s after the first. The user's own action, and the Listing that follows a
-write that was answered, show at once. The header of a section is not held.
+2 s after the first. The user's own action, and the Listing that a write of
+the user brought, show at once (the second at the write's answer). The header of a section is not held.
 _Avoid_: freeze, lock, debounce
 
 **Listing**:

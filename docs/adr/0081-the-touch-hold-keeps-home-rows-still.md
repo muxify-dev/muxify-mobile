@@ -13,7 +13,7 @@ anywhere on screen.
 
 The Touch hold (`src/domain/touch-hold.ts`, `useRowHold` and `useHeldRows`) keeps the **order** of Home's rows from the
 user's touch. It holds the order, not the content: the content of each row always comes from the newest Listing at once,
-so a mark, a name or a status never waits.
+so a mark or a status never waits, except on a row that also changes height (below).
 
 - **A touch** is a finger on the list (React Native's touch events on one view around the list and the tab swipe), or a
   scroll that a finger started and that still runs (the scroll phase of the SwiftUI `ScrollView` is not idle). The slide
@@ -26,20 +26,34 @@ so a mark, a name or a status never waits.
 - **What counts as a move.** The sequence is made of keys, a row's id and its height. A change moves rows when a key of the
   sequence on screen is dropped or has another place (`movesRows`). Keys added after the last one move nothing. A Host's
   first answer is no special case: when its rows push the rows of a Host below them down, it moves them, and it waits like
-  any move; when its rows come after every other row, it moves nothing. A row that gains or loses a line (a note, "No live Sessions", a Dormant line) changes its height
-  and so moves: `src/components/host-screen-row-height.ts` lists the fields of each row kind that change its height, and
-  a test fails when the row view draws a line for a field that the list calls content.
+  any move; when its rows come after every other row, it moves nothing. A row that gains or loses a line (a note, "No live
+  Sessions", a Dormant line), or whose text can wrap differently, changes its height and so moves:
+  `src/components/host-screen-row-height.ts` lists the fields of each row kind that change its height, and a test fails
+  when the row view draws a line for a field that the list calls content. A **rename** is such a change: a long name
+  wraps, and a Topic's or Session's name is not cut. A **mark** is not: the row view keeps the room of the mark whether or
+  not the row has one (`MarkSlot`), so a mark that comes or goes cannot change the width that a label wraps in. A row
+  with no mark shows a little more room before its chevron than it did before this ADR. A mark on a row whose height also
+  changes in the same Listing (a rename, a new note) waits with that row, since the row is another key until the order
+  moves.
 - **While touched, the order does not change.** Rows that the newest Listing dropped stay, with their last content, and
   new rows wait. When the touch ends, the newest order shows.
 - **A change that moves rows shows 0.5 s after the last change that moved rows**, and at most 2 s after the first one that
-  still waits, so a Host that keeps moving rows still shows its order. A change that moves no row shows at once. A mark
-  or a name does not restart the 0.5 s.
+  still waits, so a Host that keeps moving rows still shows its order. The cap can show a move sooner than 0.5 s after it
+  arrived: the move that arrives at 1.9 s of a wait shows at 2 s. A change that moves no row shows at once. A mark does
+  not restart the 0.5 s.
 - **The guarantee.** A touch that starts while a move waits, or less than 0.5 s after the move arrived, never sees it: the
   move shows when the touch ends. A burst of changes shows as one move. A row can still move in the 0.5 s before a touch
   when the touch lands after the move was due; the hold does not guard a tap.
 - **The user's own actions** show at once, under a finger too: a collapse, a change of view, an opened row, a move of a
-  card, and the first Listing from a Host after a write to it was answered (5 s at most; no Request id ties a Listing to
-  a write, so the order of arrival does). While the write runs, the hold works as usual.
+  card, and the result of a write. The Host Server sends the events of a write before it answers the write
+  (`HostServer.swift` in the desktop app: `run` reads again at line 849, then finishes the request; `markRead` and `view`
+  do the same), so the Listing that is a write's result has arrived when its answer does. When a Host Write from Home's
+  card or Board actions ends done, that Host's newest rows show at the answer (`useCardWrites`' `onDone`). No time window
+  and no match of a Listing to a write is needed, and a Listing after the answer is held as any other. While the write
+  runs, the hold works as usual. A chat answer, a tmux write and a write that fails show nothing at their end.
+- **Two slots of a view switch** draw one view, and the hold keeps one entry for each Host and view, so the slot that
+  takes over keeps the order that a finger holds. A view that has just begun shows at once.
+- **The App Log** says "Touch hold: a move of rows waits" and "the move shows after N ms", so a held list shows in the log.
 - **Not held:** a section's header (its state line has one height), and the Go to list, which is its own screen.
 
 ## Consequences
