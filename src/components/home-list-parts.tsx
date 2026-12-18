@@ -23,8 +23,7 @@ import {
   foregroundColor,
   frame,
   id,
-  onAppear,
-  onDisappear,
+  onGeometryChange,
   opacity,
   padding,
   shapes,
@@ -32,6 +31,7 @@ import {
 
 import type { Appearance } from '@/constants/app-theme';
 import type { HostHeaderState } from '@/domain/host-header';
+import type { Frame } from '@/domain/viewport-probe';
 
 /*
  * The grouped look that a Form draws for itself, drawn by hand: Home's list is
@@ -60,22 +60,22 @@ export const CARD_GAP = 16;
  * ends, and a separator under it where the card goes on. `gapBelow` is the
  * space under the card, on the row that ends it.
  */
-export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onScreen, children }: {
+export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onFrame, children }: {
   rowId: string;
   place: GroupPlace;
   palette: Appearance;
   gapBelow: number;
   /** A Host Problem dims the rows it keeps. */
   dimmed?: boolean;
-  /** Told when the row comes onto the screen and when it leaves it, for the order wait (ADR 0083). */
-  onScreen?: (onScreen: boolean) => void;
+  /** Told where the row is, only while the order wait asks (ADR 0083). */
+  onFrame?: (frame: Frame) => void;
   children: ReactNode;
 }) {
   const top = place === 'only' || place === 'first' ? GROUP_RADIUS : 0;
   const bottom = place === 'only' || place === 'last' ? GROUP_RADIUS : 0;
   const ends = bottom > 0;
   return (
-    <VStack spacing={0} modifiers={[id(rowId), padding({ horizontal: 16, bottom: ends ? gapBelow : 0 }), ...screenEvents(onScreen)]}>
+    <VStack spacing={0} modifiers={[id(rowId), padding({ horizontal: 16, bottom: ends ? gapBelow : 0 }), ...frameEvents(onFrame)]}>
       <Background>
         <VStack spacing={0}>
           <VStack
@@ -102,18 +102,18 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
   );
 }
 
-/** The modifiers that tell `onScreen` when a row of the LazyVStack comes onto the screen and when it leaves it. */
-const screenEvents = (onScreen: ((onScreen: boolean) => void) | undefined) =>
-  onScreen === undefined ? [] : [onAppear(() => onScreen(true)), onDisappear(() => onScreen(false))];
+/** The modifier that tells `onFrame` where the row is, while the order wait asks (ADR 0083). */
+const frameEvents = (onFrame: ((frame: Frame) => void) | undefined) =>
+  onFrame === undefined ? [] : [onGeometryChange(({ y, height }) => onFrame({ y, height }))];
 
 /**
  * The title of a Board group, as Pinned or Unbenched: small, grey, above its
  * card and not a row in it. It is a direct child of the list, with an id of
  * its own, as a row is.
  */
-export function GroupTitle({ titleId, children, palette, onScreen }: { titleId: string; children: string; palette: Appearance; onScreen?: (onScreen: boolean) => void }) {
+export function GroupTitle({ titleId, children, palette, onFrame }: { titleId: string; children: string; palette: Appearance; onFrame?: (frame: Frame) => void }) {
   return (
-    <VStack alignment="leading" spacing={0} modifiers={[id(titleId), padding({ horizontal: 32, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' }), ...screenEvents(onScreen)]}>
+    <VStack alignment="leading" spacing={0} modifiers={[id(titleId), padding({ horizontal: 32, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' }), ...frameEvents(onFrame)]}>
       <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.sectionHeader)]}>{children}</Text>
     </VStack>
   );

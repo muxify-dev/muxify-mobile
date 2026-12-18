@@ -25,6 +25,7 @@ import {
   foregroundColor,
   frame,
   ignoreSafeArea,
+  onGeometryChange,
   multilineTextAlignment,
   padding,
   scrollContentBackground,
@@ -158,6 +159,8 @@ export default function HomeScreen() {
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
+  // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
+  const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
   // Leaving the Board for the Sessions view applies what waits: the Board is drawn fresh when the user comes back.
   useEffect(() => {
     if (view !== 'board') rowHold.leave('board');
@@ -309,7 +312,7 @@ export default function HomeScreen() {
                   renderTab={(each) => (
                     <Host style={styles.fill} matchContents={false}>
                       <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                        <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase] : undefined}>
+                        <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : undefined}>
                           {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
                           <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
                             {each === 'board' ? (

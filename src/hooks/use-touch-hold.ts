@@ -4,7 +4,8 @@ import { AppState, type GestureResponderEvent } from 'react-native';
 
 import { onScrollPhaseChange } from '@expo/ui/swift-ui/modifiers';
 
-import { rowHold, type DescribeRow, type HeldRow, type RowHold, type Waiting } from '@/domain/touch-hold';
+import { rowHold, type HeldRow, type RowHold, type Waiting } from '@/domain/touch-hold';
+import { viewportProbe, type Frame } from '@/domain/viewport-probe';
 import { systemClock, type Timer } from '@/lib/clock';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -77,9 +78,9 @@ const say = speakingAs(deviceLog(), 'touch-hold');
  * order of the Hosts and whether the list is touched. The sections reach it
  * through `RowHoldProvider` and `useHeldRows`.
  */
-export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, describe: DescribeRow<T>, hostIds: readonly string[], touching: boolean): RowHold<T> {
+export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, describe: (row: T) => { host: string | null; line: boolean }, hostIds: readonly string[], touching: boolean): RowHold<T> {
   const [hold] = useState(() => {
-    const made = rowHold<T>(systemClock, refresh, say, describe);
+    const made = rowHold<T>(systemClock, refresh, say, { describe, viewport: viewportProbe(systemClock) });
     made.order(hostIds);
     return made;
   });
@@ -164,13 +165,24 @@ function ownChoice(before: Seen | null, inputs: readonly unknown[]): boolean {
 export function useWaiting(): { waiting: Waiting | null; show: () => void } {
   const hold = useContext(RowHoldContext);
   if (hold === null) throw new Error('useWaiting needs a RowHoldProvider above it');
-  useSyncExternalStore(hold.subscribe, hold.version);
-  return { waiting: hold.waiting(), show: hold.show };
+  // The snapshot is the answer itself, so no cache of the hook's result outlives a change.
+  const waiting = useSyncExternalStore(hold.subscribe, hold.waiting);
+  return { waiting, show: hold.show };
 }
 
-/** Tells the hold that a row is drawn on screen or is not, for the rows that Home's order wait judges by. */
-export function useSeen(): (id: string, onScreen: boolean) => void {
+/**
+ * What the rows and the scroll view of Home's list tell the hold's probe of the
+ * rows on screen (ADR 0083): `frame` is for a row to call while `probing`, and
+ * `container` for the scroll view's own frame.
+ */
+export function useViewport(): { probing: boolean; frame: (id: string, frame: Frame) => void; container: (frame: Frame) => void } {
   const hold = useContext(RowHoldContext);
-  if (hold === null) throw new Error('useSeen needs a RowHoldProvider above it');
-  return hold.seen;
+  if (hold === null) throw new Error('useViewport needs a RowHoldProvider above it');
+  const probe = hold.viewport;
+  const probing = useSyncExternalStore(probe?.subscribe ?? noSubscription, probe?.probing ?? never);
+  return { probing, frame: probe?.frame ?? ignore, container: probe?.container ?? ignore };
 }
+
+const noSubscription = () => () => {};
+const never = () => false;
+const ignore = () => {};

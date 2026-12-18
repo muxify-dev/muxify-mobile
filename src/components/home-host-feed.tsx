@@ -47,6 +47,10 @@ export interface HostFeedState {
   board: HostBoard;
   /** Whether the Host's first read ended, with Topics or with a refusal: the list shows nothing of a Host before it. */
   answered: boolean;
+  /** Whether the rows are an earlier Listing that the Host has not answered again: its next push refreshes them, which is no order change of the Host. */
+  cached: boolean;
+  /** Whether the Host's Listing is on screen as its newest. */
+  listed: boolean;
   /** Whether the Host has a Host Problem: its rows dim. */
   problem: boolean;
   /** What the Host's state line says: the strip line's words. */
@@ -176,6 +180,9 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
       host,
       board,
       answered,
+      // A Listing in doubt is an earlier one: a new Connection's first push settles it.
+      cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,
+      listed: topics.kind === 'listed' && topics.doubt === null,
       problem: problem !== null,
       state,
       retry,

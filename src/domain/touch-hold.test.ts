@@ -327,13 +327,24 @@ describe('rowHold order wait', () => {
   function setup(first: readonly string[], onScreen: readonly string[]) {
     const clock = createTestClock();
     const lines: string[] = [];
-    const hold: RowHold<Row> = rowHold<Row>(clock, refresh, (text) => lines.push(text), describeRow);
+    const viewport = {
+      onScreen: new Set(onScreen),
+      asked: 0,
+      probe(done: (ids: ReadonlySet<string> | null) => void) {
+        viewport.asked += 1;
+        done(viewport.onScreen);
+      },
+      frame: () => {},
+      container: () => {},
+      probing: () => false,
+      subscribe: () => () => {},
+    };
+    const hold: RowHold<Row> = rowHold<Row>(clock, refresh, (text) => lines.push(text), { describe: describeRow, viewport });
     hold.order(['h']);
     hold.report('h', owner, rows(...first), 'host');
-    for (const id of onScreen) hold.seen(id, true);
     const send = (list: readonly string[], arrival: Arrival = 'host') => hold.report('h', owner, rows(...list), arrival);
     const drawn = (...list: string[]) => show(hold.view('h', owner, rows(...list)));
-    return { clock, hold, lines, send, drawn };
+    return { clock, hold, lines, send, drawn, viewport };
   }
 
   it('keeps a move of a row on screen behind Show, however long it waits', () => {
@@ -342,11 +353,11 @@ describe('rowHold order wait', () => {
     clock.advance(10 * CAP_MS);
     expect(drawn('c:1', 'a:1', 'b:1')).toBe('a1 b1 c1');
     expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
-    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)', 'Touch hold: 1 change of h wait behind Show']);
+    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)', 'Touch hold: 3 rows are on screen (0 ms)', 'Touch hold: 1 change of h wait behind Show']);
     hold.show();
     expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
     expect(hold.waiting()).toBeNull();
-    expect(lines[2]).toBe('Touch hold: the move shows after 20000 ms (Show)');
+    expect(lines[3]).toBe('Touch hold: the move shows after 20000 ms (Show)');
   });
 
   it('shows the content of a waiting row at once: a mark never waits', () => {
@@ -366,17 +377,33 @@ describe('rowHold order wait', () => {
     expect(drawn('a:1', 'b:1', 'd:1', 'c:1')).toBe('a1 b1 d1 c1');
   });
 
-  it('applies a waiting change when the rows that it moves leave the screen', () => {
-    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
+  it('asks for the rows on screen again when a touch ends, and applies a waiting change that no longer moves them', () => {
+    const { send, drawn, hold, clock, viewport } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
     send(['b:1', 'a:1', 'c:1', 'd:1']);
     expect(hold.waiting()).not.toBeNull();
-    hold.seen('a', false);
-    hold.seen('b', false);
-    hold.seen('c', true);
-    hold.seen('d', true);
+    expect(viewport.asked).toBe(1);
+    // The user scrolls to c and d.
+    hold.touching(true);
+    viewport.onScreen = new Set(['c', 'd']);
+    hold.touching(false);
+    expect(viewport.asked).toBe(2);
     expect(hold.waiting()).toBeNull();
     clock.advance(SETTLE_MS);
     expect(drawn('b:1', 'a:1', 'c:1', 'd:1')).toBe('b1 a1 c1 d1');
+  });
+
+  it('asks once for a change that stays, however many marks come after it', () => {
+    const { send, viewport } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['b:2', 'a:1']);
+    send(['b:3', 'a:3']);
+    expect(viewport.asked).toBe(1);
+  });
+
+  it('does not ask for a change that no card makes', () => {
+    const { send, viewport } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['a:2', 'b:2']);
+    expect(viewport.asked).toBe(0);
   });
 
   it('applies the user\'s own change at once, with the waiting ones in its Host', () => {

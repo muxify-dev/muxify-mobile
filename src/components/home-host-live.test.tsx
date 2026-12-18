@@ -6,6 +6,7 @@ import { Button } from '@expo/ui/swift-ui';
 import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
+import { QUIET_MS } from '@/domain/viewport-probe';
 import { CAP_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -420,19 +421,31 @@ describe('a live Host on Home', () => {
       expect(topics()).toEqual(['Topic Docs', 'Topic Ship', 'Topic Fix']);
     });
 
-    /** Every row that the list drew says it is on screen, as the lazy stack does for the rows in view. */
-    const rowsAppear = () => act(() => {
-      for (const node of renderer.root.findAll((each) => (each.props.modifiers ?? []).some((modifier: { name: string }) => modifier.name === 'onAppear'))) {
-        if (typeof node.type === 'string') continue;
-        node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'onAppear').value();
+    const geometryOf = (node: { props: { modifiers?: { name: string; value?: unknown }[] }; type: unknown }) =>
+      typeof node.type === 'string' ? undefined : node.props.modifiers?.find((modifier) => modifier.name === 'onGeometryChange');
+    /** The scroll view tells its frame: 100 pt tall, from the top. */
+    const listAppears = () => act(() => {
+      for (const node of renderer.root.findAll((each) => geometryOf(each) !== undefined && !each.props.modifiers.some((modifier: { name: string }) => modifier.name === 'id'))) {
+        (geometryOf(node)!.value as (frame: unknown) => void)({ x: 0, y: 0, width: 300, height: 100 });
       }
     });
+    /** While the hold asks, each row that the list drew tells where it is: rows whose id matches `onScreen` are in view, the others are far below it. */
+    const rowsAnswer = async (onScreen: RegExp) => {
+      await act(async () => {
+        for (const node of renderer.root.findAll((each) => geometryOf(each) !== undefined && each.props.modifiers.some((modifier: { name: string }) => modifier.name === 'id'))) {
+          const id = node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'id').value as string;
+          (geometryOf(node)!.value as (frame: unknown) => void)({ x: 0, y: onScreen.test(id) ? 10 : 5000, width: 300, height: 20 });
+        }
+        jest.advanceTimersByTime(QUIET_MS);
+      });
+    };
 
     describe('the order wait (ADR 0083)', () => {
       it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
         const server = await started(ship, docs);
-        await rowsAppear();
+        await listAppears();
         await server.push(board(docs, ship));
+        await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
         expect(texts()).toContain('Dev Host · 1 change');
@@ -446,16 +459,10 @@ describe('a live Host on Home', () => {
 
       it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
         const server = await started(ship, docs, fix);
-        await rowsAppear();
-        await act(async () => {
-          // Only the first card is on screen.
-          for (const node of renderer.root.findAll((each) => (each.props.modifiers ?? []).some((modifier: { name: string }) => modifier.name === 'onDisappear'))) {
-            if (typeof node.type === 'string') continue;
-            const id = node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'id')?.value as string | undefined;
-            if (id !== undefined && /docs|fix/.test(id)) node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'onDisappear').value();
-          }
-        });
+        await listAppears();
         await server.push(board(ship, fix, docs));
+        // Only the first card is on screen.
+        await rowsAnswer(/ship/);
         await rowsSettle();
         expect(topics()).toEqual(['Topic Ship', 'Topic Fix', 'Topic Docs']);
         expect(texts().some((text) => typeof text === 'string' && text.includes('change'))).toBe(false);

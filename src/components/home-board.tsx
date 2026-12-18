@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
@@ -10,8 +10,6 @@ import {
   foregroundColor,
   frame,
   id,
-  onAppear,
-  onDisappear,
   padding,
 } from '@expo/ui/swift-ui/modifiers';
 
@@ -25,8 +23,9 @@ import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTar
 import { hostStrip, type HostStrip } from '@/domain/host-strip';
 import { oneList, type OneListSection } from '@/domain/one-list';
 import { waitingText } from '@/domain/order-wait';
+import type { Frame } from '@/domain/viewport-probe';
 import type { ScreenNotice } from '@/domain/screen-notice';
-import { useHeldRows, useSeen, useWaiting } from '@/hooks/use-touch-hold';
+import { useHeldRows, useViewport, useWaiting } from '@/hooks/use-touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord } from '@/storage/records';
@@ -75,6 +74,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
   const boards = useShallowStable(live.map((feed) => feed.board));
   const strip = useStripLine(live);
+  const refreshes = useRefreshes(live);
   const answeredWrites = live.reduce((sum, feed) => sum + feed.answeredWrites, 0);
 
   useEffect(() => {
@@ -109,8 +109,12 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
     ...listItems(sections),
   ], [sections, strip, movingTitle]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
-  const held = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving], answeredWrites });
-  const seen = useSeen();
+  // Hiding or showing a Host is the user's own choice: its rows go or come at once.
+  const shownHosts = useMemo(() => hosts.map((host) => host.id).join(), [hosts]);
+  const held = useHeldRows(ONE_LIST_ID, newest, { holding, scope: 'board', inputs: [opened, moving, refreshes, shownHosts], answeredWrites });
+  const viewport = useViewport();
+  /** A row says where it is only while the order wait asks. */
+  const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
   // The order changes that wait (ADR 0083) share the strip line: the line is theirs when no Host-state line or move is there.
   const { waiting, show } = useWaiting();
   const wait = useMemo<WaitingLine | null>(() => {
@@ -179,20 +183,37 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       {items.map((item) => {
         if (item.kind === 'strip') {
           return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} wait={wait} palette={palette} feeds={feeds} onScreen={(on) => seen(item.id, on)} />
+            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} wait={wait} palette={palette} feeds={feeds} />
           );
         }
-        if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onScreen={(on) => seen(item.id, on)}>{item.text}</GroupTitle>;
+        if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onScreen={(on) => seen(item.id, on)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
             {renderRow(item.hostId, item.row)}
           </GroupedRow>
         );
       })}
     </>
   );
+}
+
+/**
+ * How many times a Host has answered anew the rows that it showed from an earlier
+ * Listing (a cold start, a return to the foreground, a new Connection). That
+ * refresh is the user's own: it shows at once, not behind "N changes · Show"
+ * (ADR 0083). A Host that was never seen is no refresh: its cards are an order
+ * change like any other.
+ */
+function useRefreshes(feeds: readonly HostFeedState[]): number {
+  const seen = useRef({ cached: new Set<string>(), count: 0 });
+  for (const feed of feeds) {
+    const id = feed.host.id;
+    if (feed.cached) seen.current.cached.add(id);
+    else if (seen.current.cached.delete(id) && feed.listed) seen.current.count += 1;
+  }
+  return seen.current.count;
 }
 
 /** The strip line over Home's list: the Hosts that are not live, from their feeds, with a stable identity while the words stay. */
@@ -254,19 +275,18 @@ const STRIP_HEIGHT = 24;
  * wait say "N changes · Show"; with one, Show is in Details, and a Host that is
  * not live always keeps the words of the line (ADR 0083).
  */
-function StripLine({ rowId, strip, moving, wait, palette, feeds, onScreen }: {
+function StripLine({ rowId, strip, moving, wait, palette, feeds }: {
   rowId: string;
   strip: HostStrip | null;
   moving: string | null;
   wait: WaitingLine | null;
   palette: Appearance;
   feeds: Readonly<Record<string, HostFeedState>>;
-  onScreen: (onScreen: boolean) => void;
 }) {
   const words = [font({ size: 13 }), foregroundColor(palette.secondaryLabel)];
   const accent = [buttonStyle('plain'), font({ size: 13, weight: 'semibold' }), foregroundColor(palette.controlAccent)];
   return (
-    <VStack alignment="leading" spacing={0} modifiers={[id(rowId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' }), onAppear(() => onScreen(true)), onDisappear(() => onScreen(false))]}>
+    <VStack alignment="leading" spacing={0} modifiers={[id(rowId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
       <HStack spacing={4} modifiers={[frame({ maxWidth: 3000, height: STRIP_HEIGHT, alignment: 'leading' })]}>
         {moving !== null ? (
           <>
