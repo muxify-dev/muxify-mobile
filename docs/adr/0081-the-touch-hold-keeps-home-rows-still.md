@@ -11,28 +11,39 @@ anywhere on screen.
 
 ## Decision
 
-The Touch hold (`src/domain/touch-hold.ts`, `useTouchHold`) keeps what Home draws of a Listing from the user's touch.
+The Touch hold (`src/domain/touch-hold.ts`, `useRowHold` and `useHeldRows`) keeps the **order** of Home's rows from the
+user's touch. It holds the order, not the content: the content of each row always comes from the newest Listing at once,
+so a mark, a name or a status never waits.
 
-- **A touch** is a finger on the list (React Native's touch events on the view around it), or a scroll that a finger
-  started and that still runs (the scroll phase of the SwiftUI `ScrollView` is not idle). The slide after a lift counts:
-  a row must not move under a list that still slides. The scroll anchor stays as it is.
-- **While touched, nothing shows.** The newest Listing shows when the touch ends; the ones it overtook never show.
-- **A change that moves a row shows 0.5 s after it arrives**, and a newer change restarts the 0.5 s. A touch that begins
-  in that time holds it. A change *moves a row* when a row of the list on screen is dropped, or has another place
-  (`movesRows`, compared by row ids). Rows added after the last one, and rows where there were none (the first Listing),
-  move nothing. A change that moves none (a mark, a name, a status) shows at once when no finger is down.
-- **The user's own write** (`useHostWrites`, every Host Write) shows the Listing that follows it at once, under a finger
-  too: for 5 s after the write starts or ends, a change from that Host is taken as its result.
-- **One place.** `useTouchHold` is the only way a Host's Listing reaches the rows. Each Host's section reads its Listing
-  through it today. The single list of the next step puts the hold above the list, with the same module. Home's
-  `useListTouch` is the one source of the touch.
-- **Not held:** a section's header (its state line has one height, so it moves no row), the user's own actions that
-  change what is shown (open the Bench, change the view, collapse), and the Go to list, which is its own screen.
+- **A touch** is a finger on the list (React Native's touch events on one view around the list and the tab swipe), or a
+  scroll that a finger started and that still runs (the scroll phase of the SwiftUI `ScrollView` is not idle). The slide
+  after a lift counts: a row must not move under a list that still slides. The scroll anchor stays as it is. A touch that
+  never ends does not hold the list for good: a slide with no scroll phase event for 3 s is over, and the fingers clear
+  when the app leaves the foreground or Home loses focus.
+- **One hold over all the rows.** The hold judges the sequence of every Host's rows in display order (headers, titles and
+  rows), because rows that one Host adds push every lower Host down. The sections report their rows to it; the single
+  list of the next step uses the same place.
+- **What counts as a move.** The sequence is made of keys, a row's id and its height. A change moves rows when a key of the
+  sequence on screen is dropped or has another place (`movesRows`). Keys added after the last one, and the first rows of
+  a Host, move nothing. A row that gains or loses a line (a note, "No live Sessions", a Dormant line) changes its height
+  and so moves: `src/components/host-screen-row-height.ts` lists the fields of each row kind that change its height, and
+  a test fails when the row view draws a line for a field that the list calls content.
+- **While touched, the order does not change.** Rows that the newest Listing dropped stay, with their last content, and
+  new rows wait. When the touch ends, the newest order shows.
+- **A change that moves rows shows 0.5 s after the last change that moved rows**, and at most 2 s after the first one that
+  still waits, so a Host that keeps moving rows still shows its order. A change that moves no row shows at once. A mark
+  or a name does not restart the 0.5 s.
+- **The guarantee.** A touch that starts while a move waits, or less than 0.5 s after the move arrived, never sees it: the
+  move shows when the touch ends. A burst of changes shows as one move. A row can still move in the 0.5 s before a touch
+  when the touch lands after the move was due; the hold does not guard a tap.
+- **The user's own actions** show at once, under a finger too: a collapse, a change of view, an opened row, a move of a
+  card, and the first Listing from a Host after a write to it was answered (5 s at most; no Request id ties a Listing to
+  a write, so the order of arrival does). While the write runs, the hold works as usual.
+- **Not held:** a section's header (its state line has one height), and the Go to list, which is its own screen.
 
 ## Consequences
 
-- A change that moves a row shows 0.5 s late. A Host that keeps pushing moving changes less than 0.5 s apart shows none
-  until it is quiet.
+- A change that moves a row shows 0.5 s late. A Host that keeps pushing moves shows its order by 2 s.
 - A touch that opens a card's menu ends with the menu opening, so the list is not held behind the menu. The menu keeps
   the card that it was opened on.
 - A pointer is a touch for the hold only where React Native reports it as one.

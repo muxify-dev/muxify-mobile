@@ -306,20 +306,20 @@ Host page, Board tab and Sessions tab (they are views), Configure panels (the
 old choice of lists), panels
 
 **Touch hold**:
-What keeps the rows of Home still under the user's finger (ADR 0081). While a
-finger is on the list, or a scroll that it started still slides, a new Listing
-waits, and the newest one shows when the list stands still. A Listing that
-moves a row (one is dropped, or one has another place) shows only after 0.5 s
-from its arrival, so a touch that begins in that time finds the rows as they
-were; one that moves none (a mark, a name, a status) shows at once, when no
-finger is down. The user's own write to a Host shows its Listing at once. The
-header of a section is not held.
+What keeps the rows of Home from moving under the user's finger (ADR 0081). It
+holds the order of the rows, not their content: a mark, a name or a status
+shows at once. While a finger is on the list, or a scroll that it started still
+slides, the order does not change, and the newest order shows when the list
+stands still. A Listing that moves a row (one is dropped, has another place or
+another height) shows only 0.5 s after the last change that moved rows, at most
+2 s after the first. The user's own action, and the Listing that follows a
+write that was answered, show at once. The header of a section is not held.
 _Avoid_: freeze, lock, debounce
 
 **Listing**:
 What a Host last said its Topics and Sessions were. The Host Server pushes a new
 Listing whenever it changes on the Host, and Home draws it at once,
-except under a Touch hold: the answer it holds stays on screen, its rows still tappable, until the next
+except the order of its rows under a Touch hold: the answer it holds stays on screen, its rows still tappable, until the next
 one arrives. Only the first Listing of a Connection has nothing to show and a
 spinner to stand in for it. The phone knows the Listing on screen is the
 Host's now while a subscription made after the last doubt has delivered it and
