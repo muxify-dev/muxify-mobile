@@ -59,7 +59,7 @@ nothing that they read, and it needs no care.
 
 ## Not in this step
 
-- The Sessions view stays under the Touch hold alone: only the Board's one list has a line slot that can say it.
+- The Sessions view stays under the Touch hold alone: only the Board's one list has the pill.
 - A Host's state line is still the first row and scrolls with the list. It shifts the rows by one line when it comes or
   goes, as ADR 0082 has it.
 
@@ -67,6 +67,6 @@ nothing that they read, and it needs no care.
 
 - A change that could wait is slower to apply by the time of the probe (about 0.1 to 0.5 s, 0.5 s on the iPad simulator),
   because the verdict needs the frames.
-- `useRowHold` needs the description of a row (`describeSectionRow`: its Host, and whether it is the line slot). A list
+- `useRowHold` needs the description of a row (`describeSectionRow`: its Host, and whether it is the line's slot). A list
   that is not the Board's passes none and keeps ADR 0081 as it was.
 - The end-to-end suites `order-wait` and `order-wait-ipad` need the Host CLI with sort keys, as `one-list`.
