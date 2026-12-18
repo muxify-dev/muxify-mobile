@@ -126,6 +126,8 @@ PY
 agent-device press $xy --settle >/dev/null
 wait_until 10 "the Mac's order TB TC TA" mac_listing_is "TB TC TA" || fail "the Mac has '$(mac_listing)'"
 agent-device scroll top --settle >/dev/null 2>&1
+# The write went to the Mac's record: the other record reads the same Mac, and its reorder is the change of another Host, which waits behind the pill (ADR 0083).
+wait_until 10 "the pill of the other Host's copy" press_pill
 wait_until 30 "the new order on screen" screen_is "TB TB TC TC TA TA" || fail "the screen shows '$(order_on_screen)'"
 echo "ok: put_card with a key between the neighbours; the Mac and Home agree"
 
