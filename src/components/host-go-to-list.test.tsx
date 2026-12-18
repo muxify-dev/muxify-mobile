@@ -1,4 +1,4 @@
-import { Button } from '@expo/ui/swift-ui';
+import { Button, Text } from '@expo/ui/swift-ui';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { AppPalettes } from '@/constants/app-theme';
@@ -45,4 +45,18 @@ it('Reopens on a tap, as before', async () => {
   await mount(onPick, jest.fn());
   await act(async () => labelled('Reopen notes').props.onPress());
   expect(onPick).toHaveBeenCalledWith(DORMANT);
+});
+
+it('draws only the runs of a title that gets its marks while on show, not the old title in front of them', async () => {
+  const plain = row('chezmoi', { session: { id: '$2' as SessionId, name: 'chezmoi' } } as HostGoToRow['target']);
+  const list = (shown: HostGoToRow) => <HostGoToList sections={[{ id: 's', title: null, rows: [shown] }]} highlighted={-1}
+    palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} />;
+  await act(async () => { renderer = create(list(plain)); });
+  await act(async () => renderer.update(list({ ...plain, title: { text: 'chezmoi', marks: [0, 1, 2, 3] } })));
+
+  // The native Text draws its `text` and then its children, and keeps a `text` that stops coming.
+  const withRuns = renderer.root.findAll((node) => node.type !== Text && Array.isArray(node.props.children)
+    && node.props.children.length > 0 && node.props.children.every((child: { type?: unknown }) => child?.type === Text));
+  expect(withRuns.length).toBeGreaterThan(0);
+  for (const node of withRuns) expect(node.props.text).toBe('');
 });
