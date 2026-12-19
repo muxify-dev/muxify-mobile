@@ -278,7 +278,7 @@ function namesLabel(has: string, label: string): boolean {
 function targets(label: string): Target[] {
   const top = topScreen();
   const found: Target[] = top
-    .findAll((node) => typeof node.type === 'string' && node.type !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
+    .findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
     .map((node) => ({ kind: 'node', node }));
   for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
     const visit = (items: HeaderItem[] | undefined) => {
@@ -453,7 +453,7 @@ export async function mountApp(options: MountOptions = {}) {
         await settle();
         return;
       }
-      const found = outer.node.findAll((node) => typeof node.type === 'string' && node.type !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
+      const found = outer.node.findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
       await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
