@@ -70,6 +70,7 @@ const host = (over: Partial<Host> = {}): Host => ({
   address: '127.0.0.1',
   port: 22,
   identityId: 'e2e-identity',
+  colour: 'blue',
   ...over,
 });
 

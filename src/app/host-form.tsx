@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
+  Capsule,
   Form,
   Host,
+  HStack,
   Picker,
   SecureField,
   Section,
@@ -32,6 +34,8 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 
+import { hostColourHex, hostColourName } from '@/constants/host-colours';
+import { colourForNewHost, HOST_COLOURS, type HostColour } from '@/domain/host-colour';
 import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
@@ -57,22 +61,19 @@ import { deviceHostStore } from '@/storage/device-store';
  */
 export default function HostFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string; colour: HostColour } | null>(null);
 
   useEffect(() => {
     void (async () => {
-      if (!id) {
-        setLoaded({ draft: emptyHostDraft() });
-        return;
-      }
       const records = await deviceHostStore().load();
       const host = records.hosts.find((candidate) => candidate.id === id);
-      if (!host) {
-        setLoaded({ draft: emptyHostDraft() });
+      if (!id || !host) {
+        setLoaded({ draft: emptyHostDraft(), colour: colourForNewHost(records.hosts.map((each) => each.colour)) });
         return;
       }
       const identity = records.identities.find((candidate) => candidate.id === host.identityId);
       setLoaded({
+        colour: host.colour,
         identityId: host.identityId,
         draft: {
           ...emptyHostDraft(),
@@ -92,23 +93,26 @@ export default function HostFormScreen() {
   // starting text when they are created and there is nothing to set it with
   // afterwards that would not fight the user's typing.
   if (!loaded) return <View style={styles.fill} />;
-  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} />;
+  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} initialColour={loaded.colour} />;
 }
 
 function HostForm({
   hostId,
   identityId,
   initial,
+  initialColour,
 }: {
   hostId?: string;
   identityId?: string;
   initial: HostDraft;
+  initialColour: HostColour;
 }) {
   const router = useRouter();
   const { appearance, palette } = useSettings();
   const [errors, setErrors] = useState<Partial<Record<HostDraftField, string>>>({});
   const [identityKind, setIdentityKind] = useState<IdentityKind>(initial.identityKind);
   const [overTailscale, setOverTailscale] = useState(initial.overTailscale);
+  const [colour, setColour] = useState(initialColour);
 
   const displayName = useNativeState(initial.displayName);
   const address = useNativeState(initial.address);
@@ -143,6 +147,7 @@ function HostForm({
           port: Number(draft.port),
           tmuxExecutablePath: draft.tmuxExecutablePath.trim() || undefined,
           overTailscale: draft.overTailscale || undefined,
+          colour,
         },
         identity: { id: identityId, username: draft.username.trim(), kind: identityKind },
         // Empty on an edit means "keep what the keychain already holds", so a
@@ -160,6 +165,7 @@ function HostForm({
     privateKeyPem,
     tmuxExecutablePath,
     overTailscale,
+    colour,
     identityKind,
     hostId,
     identityId,
@@ -240,6 +246,28 @@ function HostForm({
                 ]}
               />
             </Field>
+          </Section>
+
+          <Section
+            header={<SectionHeader palette={palette}>Colour</SectionHeader>}
+            footer={
+              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                Home marks each card of this Host with it while more than one Host is on.
+              </Text>
+            }
+            modifiers={[listRowBackground(palette.rowSurface)]}>
+            <HStack spacing={12}>
+              <Capsule modifiers={[frame({ width: 4, height: 20 }), foregroundColor(hostColourHex(colour, appearance))]} />
+              <Picker
+                label="Colour"
+                selection={colour}
+                onSelectionChange={(next) => setColour(next as HostColour)}
+                modifiers={[pickerStyle('menu'), accessibilityLabel('Colour')]}>
+                {HOST_COLOURS.map((each) => (
+                  <Text key={each} modifiers={[tag(each)]}>{hostColourName(each)}</Text>
+                ))}
+              </Picker>
+            </HStack>
           </Section>
 
           <Section

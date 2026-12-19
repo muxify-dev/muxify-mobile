@@ -32,6 +32,7 @@ const HOST: Host = {
   address: '10.0.0.2',
   port: 22,
   identityId: 'identity-1',
+  colour: 'blue',
 };
 
 const GRID: Grid = { cols: 49, rows: 41 };

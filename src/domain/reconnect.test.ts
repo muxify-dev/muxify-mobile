@@ -11,6 +11,7 @@ const HOST: Host = {
   address: '10.0.0.2',
   port: 22,
   identityId: 'identity1',
+  colour: 'blue',
 };
 const PLACE = { hostId: 'host1', session: 'main', topicId: null };
 

@@ -49,7 +49,7 @@ import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 rows = sorted({(n["rect"]["y"], n["label"]) for n in nodes
                if (n.get("label") or "").startswith("Topic ") and "Reorder" not in n.get("type", "")})
-print("\n".join(f"{round(y)} {label.removeprefix('Topic ')}" for y, label in rows))
+print("\n".join(f"{round(y)} {label.removeprefix('Topic ').split(', on ')[0]}" for y, label in rows))
 PY
 }
 # The labels of the cards, top to bottom, on one line.

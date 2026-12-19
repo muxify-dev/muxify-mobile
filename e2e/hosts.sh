@@ -105,7 +105,7 @@ agent-device wait 'label="Collapse Dev Host"' 15000 >/dev/null 2>&1 || fail "Hom
 echo "ok: a Host turned on again has its section back"
 open_settings
 
-agent-device longpress 'role=button label="Second Host"' >/dev/null 2>&1
+agent-device longpress 'role=button label="Second Host, orange"' >/dev/null 2>&1
 agent-device wait 'label="Copy log"' 5000 >/dev/null 2>&1 || fail "no Copy log on a long press"
 echo "ok: a long press offers Copy log"
 agent-device close >/dev/null 2>&1

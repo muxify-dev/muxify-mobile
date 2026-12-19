@@ -10,6 +10,7 @@ import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
 import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
+import { isLabelOnHost } from '@/domain/host-colour';
 import type { Host } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
 
@@ -269,17 +270,22 @@ function inClosedSheet(node: ReactTestInstance): boolean {
   return false;
 }
 
+/** Whether a node's label is `label`, or `label` followed by ", on {Host}", which a card's label ends with while more than one Host is on. */
+function namesLabel(has: string, label: string): boolean {
+  return /^(Topic|Session) /.test(label) ? isLabelOnHost(has, label) : has === label;
+}
+
 /** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
 function targets(label: string): Target[] {
   const top = topScreen();
   const found: Target[] = top
-    .findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label) && !inClosedSheet(node))
+    .findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
     .map((node) => ({ kind: 'node', node }));
   for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
     const visit = (items: HeaderItem[] | undefined) => {
       for (const item of items ?? []) {
         if (item.hidden) continue;
-        if (labelsOf(item as Record<string, unknown>).includes(label)) found.push({ kind: 'header', config, item });
+        if (labelsOf(item as Record<string, unknown>).some((each) => namesLabel(each, label))) found.push({ kind: 'header', config, item });
         visit(item.menu?.items);
       }
     };
@@ -395,7 +401,10 @@ export async function mountApp(options: MountOptions = {}) {
   /** The one thing with the label on the top screen, once it is there. */
   const only = async (label: string) => {
     await waitForLabel(label);
-    const found = targets(label);
+    // A Button and the Text of its own label are one thing: the Button.
+    const matched = targets(label);
+    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && String(other.node.type) === 'Button' && other.node.findAll((node) => node === target.node).length > 0);
+    const found = matched.filter((target) => !labelOfButton(target));
     if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
     return found[0]!;
   };
@@ -448,7 +457,7 @@ export async function mountApp(options: MountOptions = {}) {
         await settle();
         return;
       }
-      const found = outer.node.findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label));
+      const found = outer.node.findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
       await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
@@ -486,10 +495,23 @@ export async function mountApp(options: MountOptions = {}) {
       return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
+    /** The colour of each Host mark (a bar) that the top screen draws, in the order it draws them. */
+    hostMarks: (): string[] => topScreen()
+      .findAll((node) => String(node.type) === 'Capsule' && Array.isArray(node.props.modifiers))
+      .flatMap((node) => (node.props.modifiers as { name?: string; value?: unknown }[]).filter((each) => each?.name === 'foregroundColor').map((each) => String(each.value))),
+    /** The titles of the sections of the context menu of the one row with the label, in order: a section with no title is left out. */
+    menuTitles: async (row: string) => {
+      const target = await only(row);
+      if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no context menu.`);
+      let menu: ReactTestInstance | null = target.node.parent;
+      while (menu && String(menu.type) !== 'ContextMenu') menu = menu.parent;
+      if (!menu) throw new Error(`"${row}" has no context menu on ${rendered.getPathname()}.`);
+      return menu.findAll((node) => String(node.type) === 'Section' && typeof node.props.title === 'string').map((node) => node.props.title as string);
+    },
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
       const nodes = topScreen().findAll((node) => typeof node.type === 'string');
-      const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).includes(label));
+      const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).some((each) => namesLabel(each, label)));
       return labels.filter((label) => at(label) >= 0).sort((a, b) => at(a) - at(b));
     },
     /** Drags the row with the label onto the row with `onto`, in a list that takes a drag. */

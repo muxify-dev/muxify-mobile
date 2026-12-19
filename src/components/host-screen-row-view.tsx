@@ -12,6 +12,7 @@ import type { SFSymbol } from 'expo-symbols';
 import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { onHostLabel } from '@/domain/host-colour';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
@@ -129,6 +130,7 @@ export function HostScreenRowView({
   attached,
   actions,
   move,
+  hostName,
 }: {
   row: HostScreenRow;
   palette: Appearance;
@@ -137,9 +139,11 @@ export function HostScreenRowView({
   actions: RowActions;
   /** Set while the user moves a card. */
   move?: MoveRole;
+  /** The name of the card's Host, set only while more than one Host is on: the card's accessibility label and its menu name it (ADR 0084). */
+  hostName?: string;
 }) {
   if (move !== undefined) {
-    const face = moveFace(row, palette);
+    const face = moveFace(row, palette, hostName);
     if (face !== null) return <MovingRow face={face} move={move} palette={palette} />;
   }
   switch (row.kind) {
@@ -152,6 +156,7 @@ export function HostScreenRowView({
           busy={(row.onHost !== undefined && (actions.isBusy?.(row.onHost.id) ?? false)) || (actions.isOpening?.(row.name) ?? false)}
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
+          hostName={hostName}
         />
       );
     case 'note':
@@ -164,7 +169,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(`Topic ${row.label}`)]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName))]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
@@ -192,14 +197,14 @@ export function HostScreenRowView({
           </HStack>
         </Button>
       );
-      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} />;
+      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} hostName={hostName} />;
     }
     case 'board-session': {
       const dormant = row.card.kind === 'dormant-session';
       const card = (
         <Button
           onPress={() => actions.onOpenBoardSession?.(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName))]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             {actions.isBusy?.(cardKey(row.card)) ? <ProgressView modifiers={ROW_ICON} /> : <Image
               systemName={row.pinned ? 'pin.fill' : 'terminal'}
@@ -219,7 +224,7 @@ export function HostScreenRowView({
         </Button>
       );
       const session = row.card.kind === 'live-session' ? { id: row.card.session, name: row.name } : null;
-      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} />;
+      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} hostName={hostName} />;
     }
     case 'bench':
       return (
@@ -277,6 +282,7 @@ function CardMenu({
   actions,
   card,
   session = null,
+  hostName,
 }: {
   row: CardRow;
   dormant: boolean;
@@ -284,6 +290,7 @@ function CardMenu({
   card: ReactElement;
   /** The live Session of a Board Session's card, which its Session Actions name. */
   session?: NamedSession | null;
+  hostName?: string;
 }) {
   const topic = row.kind === 'topic' ? row : null;
   const sessionItems = session === null || actions.onSessionAction === undefined ? [] : [...CARD_SESSION_ACTIONS];
@@ -343,7 +350,7 @@ function CardMenu({
     <ContextMenu>
       <ContextMenu.Items>
         {sections.map((section, index) => (
-          <Section key={index}>{section.map(item)}</Section>
+          <Section key={index} title={index === 0 ? hostName : undefined}>{section.map(item)}</Section>
         ))}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{card}</ContextMenu.Trigger>
@@ -390,21 +397,21 @@ interface MoveFace {
 }
 
 /** The face of each row a move can involve, or null for a row a move leaves as it is. */
-function moveFace(row: HostScreenRow, palette: Appearance): MoveFace | null {
+function moveFace(row: HostScreenRow, palette: Appearance, hostName: string | undefined): MoveFace | null {
   switch (row.kind) {
     case 'topic':
       return {
         icon: row.pinned ? 'pin.fill' : 'rectangle.stack',
         iconColor: row.pinned ? palette.controlAccent : palette.rowIcon,
         title: row.label,
-        name: `Topic ${row.label}`,
+        name: onHostLabel(`Topic ${row.label}`, hostName),
       };
     case 'board-session':
       return {
         icon: row.pinned ? 'pin.fill' : 'terminal',
         iconColor: row.pinned ? palette.controlAccent : palette.rowIcon,
         title: row.name,
-        name: `Session ${row.name}`,
+        name: onHostLabel(`Session ${row.name}`, hostName),
       };
     case 'bench':
       return { icon: 'tray.2', iconColor: palette.rowIcon, title: 'Bench', name: 'Bench' };
@@ -474,6 +481,7 @@ function SessionRowView({
   busy,
   onPress,
   onAction,
+  hostName,
 }: {
   row: SessionRow;
   palette: Appearance;
@@ -483,13 +491,14 @@ function SessionRowView({
   busy: boolean;
   onPress: () => void;
   onAction?: (session: NamedSession, action: SessionAction) => void;
+  hostName?: string;
 }) {
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
   const about = [row.hostName, row.topicLabel, windows].filter((part) => part !== null).join(' · ');
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
+      modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName))]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         {busy ? <ProgressView modifiers={ROW_ICON} /> : <Image
           systemName="terminal"
@@ -514,20 +523,22 @@ function SessionRowView({
     <ContextMenu>
       <ContextMenu.Items>
         {onAction === undefined || onHost === undefined ? null : groups.map((group, index) => (
-          <Section key={index}>
+          <Section key={index} title={index === 0 ? hostName : undefined}>
             {group.map((action) => (
               <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
             ))}
           </Section>
         ))}
         {attached === undefined ? null : (
-          <Button
-            label="Disconnect"
-            systemImage="bolt.slash"
-            role="destructive"
-            onPress={attached.onDisconnect}
-            modifiers={[accessibilityLabel(`Disconnect ${row.name}`)]}
-          />
+          <Section title={groups.length === 0 ? hostName : undefined}>
+            <Button
+              label="Disconnect"
+              systemImage="bolt.slash"
+              role="destructive"
+              onPress={attached.onDisconnect}
+              modifiers={[accessibilityLabel(`Disconnect ${row.name}`)]}
+            />
+          </Section>
         )}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{line}</ContextMenu.Trigger>

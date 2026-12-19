@@ -56,6 +56,8 @@ import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hol
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
+import { marksShown } from '@/domain/host-colour';
+import { hostColourHex } from '@/constants/host-colours';
 import { enabledHosts, shownHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
 /**
@@ -161,6 +163,10 @@ export default function HomeScreen() {
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
+  const colours = useMemo(() => {
+    if (hosts === null || !marksShown(hosts.length)) return null;
+    return new Map(hosts.map((host) => [host.id, hostColourHex(host.colour, appearance)]));
+  }, [hosts, appearance]);
   // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
   const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
   // Leaving the Board for the Sessions view applies what waits: the Board is drawn fresh when the user comes back.
@@ -324,6 +330,7 @@ export default function HomeScreen() {
                             <HomeBoard
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
+                              colours={colours}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'board' ? toHost : undefined}
@@ -338,6 +345,7 @@ export default function HomeScreen() {
                               view={each}
                               collapsed={collapsedHosts.includes(host.id)}
                               holding={each === view}
+                              colour={colours?.get(host.id)}
                               onToggleCollapsed={() => toggleCollapsed(host.id)}
                               palette={palette}
                               // The view on its way in says nothing of its own: the one on show says it.

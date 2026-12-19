@@ -1,5 +1,6 @@
 import type { MatchKey } from '@/browser/match-key';
 import { systemClock } from '@/lib/clock';
+import { colourForNewHost, type HostColour } from '@/domain/host-colour';
 import { encodeEnvironment } from '@/topics/environment';
 
 import {
@@ -10,6 +11,7 @@ import {
   type Host,
   type Identity,
   type LastPlace,
+  lacksColour,
   parseHosts,
   parseLastPlace,
   parseListings,
@@ -48,7 +50,8 @@ export interface Secrets {
 }
 
 export interface SaveHostInput {
-  host: Omit<Host, 'id' | 'identityId'> & { id?: string };
+  /** A Host with no `colour` keeps the one it has, or, when new, takes the next one of the palette (ADR 0084). */
+  host: Omit<Host, 'id' | 'identityId' | 'colour'> & { id?: string; colour?: HostColour };
   identity: Omit<Identity, 'id'> & { id?: string };
   /** The password or private key. Goes to the keychain, keyed by Identity. */
   credential: string;
@@ -181,11 +184,16 @@ export function createHostStore(
     return records;
   }
 
+  /** Whether the last read found a Host that was given its colour by the migration and is not saved with it yet (ADR 0084). */
+  let colourMigrationPending = false;
+
   async function read(): Promise<Records> {
+    colourMigrationPending = false;
     const contents = await file.read();
     if (contents === null || contents.trim() === '') return emptyRecords();
     try {
       const parsed = JSON.parse(contents) as Partial<Records>;
+      colourMigrationPending = lacksColour(parsed.hosts);
       return {
         hosts: parseHosts(parsed.hosts),
         identities: parsed.identities ?? [],
@@ -208,6 +216,7 @@ export function createHostStore(
   const save = async (records: Records) => {
     const onDisk = { ...records, listings: records.listings.map((entry) => ({ ...entry, snapshot: encodeEnvironment(entry.snapshot) })) };
     await file.write(JSON.stringify(onDisk, null, 2));
+    colourMigrationPending = false;
     keepPages(records);
   };
 
@@ -222,7 +231,16 @@ export function createHostStore(
   }
 
   return {
-    load,
+    // The read that gave Hosts their colours saves them, once: a colour that is only read would change when Hosts are removed or moved.
+    async load() {
+      const records = await load();
+      if (!colourMigrationPending) return records;
+      return exclusive(async () => {
+        const migrated = await load();
+        if (colourMigrationPending) await save(migrated).catch(() => {});
+        return migrated;
+      });
+    },
 
     saveHost({ host, identity, credential }: SaveHostInput): Promise<Host> {
       return exclusive(async () => {
@@ -241,6 +259,7 @@ export function createHostStore(
           ...host,
           id: hostId,
           identityId,
+          colour: host.colour ?? before?.colour ?? colourForNewHost(records.hosts.map((each) => each.colour)),
           ...(before?.disabled === true ? { disabled: true as const } : {}),
           ...(before?.hidden === true ? { hidden: true as const } : {}),
         };
