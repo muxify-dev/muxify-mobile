@@ -145,8 +145,7 @@ export const sessionEntries = (boards: readonly HostBoard[]): SessionEntry[] =>
 /**
  * Home's Sessions view as one list (ADR 0085): the notes that say why a Host has
  * no Board, then the Sessions of every Host that shows them, in the order
- * `order` keeps. A Host whose Sessions view is off shows none. When every
- * answered Host runs no Session, one note says so.
+ * `order` keeps. When every answered Host runs no Session, one note says so.
  */
 export function sessionsList(boards: readonly HostBoard[], order: FrozenOrder | null): OneListSection[] {
   const hosts = sessionBoards(boards);

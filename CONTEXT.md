@@ -265,10 +265,10 @@ One view control, Board | Sessions, sets the view, and the phone remembers it
 Bench row and one No Topic row, each with the cards of all Hosts. The Sessions view shows
 every running Session of every Host, the most active first, with its Topic under
 the name, and no Bench. Its order is computed when the view comes on screen, and
-holds until a pull to refresh: new Sessions go at the end (ADR 0085). The Host's Config decides which views a Host shows, with
-`sidebar.topics` and `sidebar.sessions`, so the Mac and the phone show the
-same views. A Host CLI that does not say shows both. A Host that does not show
-the chosen view shows its first view in its section. A Host with no Host CLI,
+holds until a pull to refresh: new Sessions go at the end (ADR 0085). The Sessions view lists the Sessions of every Host, also of a Host whose Config
+shows only the Board on the Mac (`sidebar.sessions` off). In the Board view, a
+Host whose Config shows only Sessions (`sidebar.topics` off) lists its Sessions
+under its name. A Host with no Host CLI,
 or an old one, shows only Sessions, with a line above them that says why. A
 tap on the view control changes the view, and so does ⌥⌘T. Home has no
 sideways swipe that changes the view. A card has no swipe action: its

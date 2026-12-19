@@ -11,7 +11,7 @@ import {
   hostScreen,
   hostScreenTabs,
   isAttachedRow,
-  tabOnShow,
+  tabInView,
   type CardRow,
   type HostScreenInput,
   type HostScreenRow,
@@ -72,7 +72,7 @@ export interface HostFeedState {
 
 export interface HostFeedProps {
   host: HostRecord;
-  /** The view of Home that the feed reads for: a Host that does not show that view has no rows in it. */
+  /** The view of Home that the feed reads for (`tabInView`). */
   view: HostScreenTab;
   /** Whether the feed holds the Host's Connection. */
   held: boolean;
@@ -110,7 +110,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const listingKey = lastReceived(topics) ?? ('sessions' in listing ? listing.sessions : null);
   const { board, answered } = useMemo(() => {
     const input: HostScreenInput = {
-      tab: tabOnShow(view, hostScreenTabs(stableTopics)),
+      tab: tabInView(view, hostScreenTabs(stableTopics)),
       listing,
       topics: stableTopics,
       problem: stableWords,

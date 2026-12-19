@@ -29,9 +29,13 @@ export function hostScreenTabs(topics: HostTopics): readonly [HostScreenTab, ...
   return sidebar.topics ? ['board'] : ['sessions'];
 }
 
-/** The tab to show: the one the user last chose on this Host when it is on show, else the first. */
-export function tabOnShow(last: HostScreenTab | undefined, tabs: readonly [HostScreenTab, ...HostScreenTab[]]): HostScreenTab {
-  return last !== undefined && tabs.includes(last) ? last : tabs[0];
+/**
+ * The tab a Host draws in a view of Home. The Sessions view lists the Sessions
+ * of every Host, also of one whose Mac shows only the Board. The Board view
+ * draws the Host's Sessions when it has no Board.
+ */
+export function tabInView(view: HostScreenTab, tabs: readonly [HostScreenTab, ...HostScreenTab[]]): HostScreenTab {
+  return view === 'sessions' ? 'sessions' : tabs[0];
 }
 
 /** A running Session of the Host. */
