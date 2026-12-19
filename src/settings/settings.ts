@@ -147,6 +147,14 @@ export function moved<T>(items: readonly T[], sources: number[], destination: nu
   return [...before, ...moving, ...after];
 }
 
+/**
+ * The slots after SwiftUI's delete of the rows at `indices`. A slot list has a
+ * fixed length, so a deleted slot stays where it is and becomes empty.
+ */
+export function emptied<T>(slots: readonly (T | null)[], indices: number[]): (T | null)[] {
+  return slots.map((slot, at) => (indices.includes(at) ? null : slot));
+}
+
 export const MIN_FONT_SIZE = 5;
 export const MAX_FONT_SIZE = 24;
 /** Where the stepper starts when the user first turns the default off. */

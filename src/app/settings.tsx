@@ -3,9 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  Button,
   HStack,
-  Image,
   Picker,
   Section,
   Spacer,
@@ -15,10 +13,7 @@ import {
   VStack,
 } from '@expo/ui/swift-ui';
 import {
-  accessibilityLabel,
-  accessibilityValue,
   background,
-  buttonStyle,
   clipShape,
   cornerRadius,
   disabled,
@@ -39,7 +34,7 @@ import { TailscaleSection } from '@/components/tailscale-section';
 import { TitleChooserSection } from '@/components/title-chooser-section';
 import { DARK_THEME_IDS, LIGHT_THEME_IDS, Themes, type Appearance, type ThemeId } from '@/constants/app-theme';
 import { SettingsPage } from '@/components/settings-page';
-import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { PushRow } from '@/components/push-row';
 import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
 import {
@@ -94,7 +89,7 @@ export default function SettingsScreen() {
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
-          <Button label="Logs" systemImage="doc.text" onPress={() => router.push('/logs')} modifiers={[accessibilityLabel('Logs')]} />
+          <PushRow title="Logs" systemImage="doc.text" palette={palette} onPress={() => router.push('/logs')} />
           <Toggle
             label="Scroll logging"
             isOn={value.scrollLogging}
@@ -225,11 +220,11 @@ export default function SettingsScreen() {
             onIsOnChange={(on) => update({ hidePanesPicker: on })}
             modifiers={[tint(palette.controlAccent)]}
           />
-          <Button
-            label="Grip Actions"
+          <PushRow
+            title="Grip Actions"
             systemImage="circle.grid.2x2"
+            palette={palette}
             onPress={() => router.push('/grip-actions')}
-            modifiers={[accessibilityLabel('Grip Actions')]}
           />
         </Section>
 
@@ -256,17 +251,17 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Keyboard</SectionHeader>}
           modifiers={[listRowBackground(palette.rowSurface)]}>
-          <Button
-            label="Quick Actions"
+          <PushRow
+            title="Quick Actions"
             systemImage="square.grid.2x2"
+            palette={palette}
             onPress={() => router.push('/quick-actions')}
-            modifiers={[accessibilityLabel('Quick Actions')]}
           />
-          <Button
-            label="Keyboard Shortcuts"
+          <PushRow
+            title="Keyboard Shortcuts"
             systemImage="keyboard"
+            palette={palette}
             onPress={() => router.push('/keyboard-shortcuts')}
-            modifiers={[accessibilityLabel('Keyboard Shortcuts')]}
           />
         </Section>
 
@@ -303,23 +298,13 @@ function HostsRow({ palette, onPress }: { palette: Appearance; onPress: () => vo
     }, []),
   );
   return (
-    <Button
+    <PushRow
+      title="Hosts"
+      systemImage="server.rack"
+      value={count === null ? undefined : String(count)}
+      palette={palette}
       onPress={onPress}
-      modifiers={[
-        buttonStyle('plain'),
-        accessibilityLabel('Hosts'),
-        ...(count === null ? [] : [accessibilityValue(String(count))]),
-      ]}>
-      <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-        <Image systemName="server.rack" size={17} color={palette.controlAccent} />
-        <Text>Hosts</Text>
-        <Spacer />
-        {count === null ? null : (
-          <Text modifiers={[monospacedDigit(), foregroundColor(palette.secondaryLabel)]}>{String(count)}</Text>
-        )}
-        <Image systemName="chevron.right" size={13} color={palette.chevron} />
-      </HStack>
-    </Button>
+    />
   );
 }
 

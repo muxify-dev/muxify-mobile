@@ -1,20 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { Button, HStack, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import {
-  accessibilityLabel,
-  buttonStyle,
-  font,
-  foregroundColor,
-  frame,
-  lineLimit,
-  listRowBackground,
-  truncationMode,
-} from '@expo/ui/swift-ui/modifiers';
+import { Section, Text } from '@expo/ui/swift-ui';
+import { font, foregroundColor, listRowBackground } from '@expo/ui/swift-ui/modifiers';
 
 import { SectionHeader } from '@/components/section-header';
-import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { PushRow } from '@/components/push-row';
 import type { Appearance } from '@/constants/app-theme';
 import { CHOOSER_LIST_NAMES, chooserListsFor } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -58,21 +49,15 @@ export function TitleChooserSection({ palette }: { palette: Appearance }) {
       {hosts.map((host) => {
         const lists = chooserListsFor(settings, host.id).map((list) => CHOOSER_LIST_NAMES[list]).join(', ');
         return (
-          <Button
+          <PushRow
             key={host.id}
+            title={host.displayName}
+            subtitle={lists}
+            label={`${host.displayName} chooser`}
+            systemImage="list.bullet"
+            palette={palette}
             onPress={() => router.push({ pathname: '/chooser-lists', params: { hostId: host.id } })}
-            modifiers={[buttonStyle('plain'), accessibilityLabel(`${host.displayName} chooser`)]}>
-            <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-              <Image systemName="list.bullet" size={20} color={palette.rowIcon} />
-              <VStack spacing={2} alignment="leading">
-                <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1), truncationMode('tail')]}>{host.displayName}</Text>
-                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), truncationMode('tail')]}>
-                  {lists}
-                </Text>
-              </VStack>
-              <Spacer />
-            </HStack>
-          </Button>
+          />
         );
       })}
     </Section>
