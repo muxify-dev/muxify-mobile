@@ -20,6 +20,7 @@ import type { MessageId } from '@/tmux/input-lane';
 
 import { ChatView, useChatNotices, type ChatViewProps } from './chat-view';
 import { NoticeLayer } from './notice-layer';
+import { ReactSheet } from './react-sheet';
 
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
 const recorded: string[] = [];
@@ -35,7 +36,14 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(
 const copied: string[] = [];
 const mockCopy = (text: string) => { copied.push(text); return Promise.resolve(true); };
 jest.mock('@/settings/settings-context', () => ({
-  useSettings: () => ({ palette: jest.requireActual('@/constants/app-theme').AppPalettes.dark, appearance: 'dark' }),
+  useSettings: () => ({
+    palette: jest.requireActual('@/constants/app-theme').AppPalettes.dark, appearance: 'dark',
+    sheetPalette: jest.requireActual('@/constants/app-theme').SheetPalettes.dark,
+  }),
+}));
+// The system sheet shows its content while it is presented.
+jest.mock('./react-sheet', () => ({
+  ReactSheet: ({ isPresented, children }: { isPresented: boolean; children: unknown }) => (isPresented ? children : null),
 }));
 // The layers of the screen and of the sheet time their Waits with the Clock, so a test moves it by hand.
 jest.mock('@/lib/clock', () => ({
@@ -97,6 +105,8 @@ const mount = (
     />,
   );
 });
+/** The Sub-agents sheet says it is gone from the screen, as the system sheet does at the end of its close. */
+const dismissed = () => renderer.root.findAllByType(ReactSheet).find((sheet) => sheet.props.onDismissed !== undefined)!.props.onDismissed();
 const byTestID = (id: string) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type === 'string');
 function textContent(node: ReactTestRendererNode): string {
   if (typeof node === 'string') return node;
@@ -687,7 +697,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
     await tap('chat-status');
     await tap('sub-agent-row', 1);
     expect(byTestID('sub-agents-sheet')).toHaveLength(0);
-    await act(async () => renderer.root.findByProps({ presentationStyle: 'pageSheet', animationType: 'slide' }).props.onDismiss?.());
+    await act(async () => dismissed());
     expect(opened).toEqual([thread('b')]);
   });
 
@@ -704,7 +714,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
     expect(nested!.props.style).toContainEqual(expect.objectContaining({ marginLeft: 16 }));
     // A nested sub-agent opens as a thread of the Pane's Agent kind.
     await tap('sub-agent-row', 1);
-    await act(async () => renderer.root.findByProps({ presentationStyle: 'pageSheet', animationType: 'slide' }).props.onDismiss?.());
+    await act(async () => dismissed());
     expect(opened).toEqual([{ id: 'n', kind: 'claude', title: 'Read the parser tests' }]);
   });
 

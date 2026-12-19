@@ -368,7 +368,7 @@ export function ChatView({
         </ChatList>
         {pill}
       </View>
-      <WholeEntrySheet whole={whole} palette={palette} />
+      <WholeEntrySheet whole={whole} />
       <SubAgentsSheet
         rows={sheet}
         active={active}
@@ -380,7 +380,6 @@ export function ChatView({
         }}
         onClose={() => setListing(false)}
         onDismissed={openedFromSheet}
-        palette={palette}
       />
     </Animated.View>
   );

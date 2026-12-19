@@ -151,9 +151,7 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
       {known ? <Effects options={approval.options} palette={palette} /> : null}
       {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} palette={palette} /> : null}
       <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} palette={palette} />
-      {writing ? (
-        <AnswerTextSheet ask={askOf(approval, writing)} palette={palette} onSend={written} onCancel={() => setWriting(null)} />
-      ) : null}
+      <AnswerTextSheet ask={writing ? askOf(approval, writing) : null} onSend={written} onCancel={() => setWriting(null)} />
     </View>
   );
 }, (was, now) => was.approval === now.approval && was.answers === now.answers && was.palette === now.palette && was.onToTerminal === now.onToTerminal);

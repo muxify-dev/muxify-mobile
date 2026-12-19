@@ -31,6 +31,11 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: () => Promise.resolve(true) }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', sheetPalette: jest.requireActual('@/constants/app-theme').SheetPalettes.dark }) }));
+// The system sheet shows its content while it is presented.
+jest.mock('./react-sheet', () => ({
+  ReactSheet: ({ isPresented, children }: { isPresented: boolean; children: unknown }) => (isPresented ? children : null),
+}));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
 const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444', blue: '#0af' } as TerminalPalette;
@@ -180,7 +185,7 @@ describe('an Approval card', () => {
     await press('approval-text-send');
     await settle();
     expect(answers()).toEqual([expect.objectContaining({ option: 'deny', text: SENTINEL })]);
-    expect(renderer.root.findAllByType(AnswerTextSheet)).toHaveLength(0);
+    expect(has('approval-text')).toBe(false);
     expect(onSheet.mock.calls).toEqual([[true], [false]]);
   });
 
