@@ -116,7 +116,7 @@ attach_to_grip() {
 # Opens Session 0 from Home, which a Back went to, and reads the Grip again. The app
 # does not launch again, so its Log has no keyboard of this open to wait for (e2e/lib/attach.sh).
 reattach() {
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
   grip_ready "after the Back"
   read -r GX GY <<<"$(grip_centre)"
 }
@@ -216,7 +216,7 @@ pick_in_go_to() {
   agent-device wait absent 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet stayed after a pick"
   agent-device wait 'id="BackButton"' 10000 >/dev/null 2>&1 || fail "$1: no screen with a Back button after a pick"
   agent-device press 'id="BackButton"' >/dev/null 2>&1 || fail "$1: no press on Back after a pick"
-  agent-device wait 'label="Options for Dev Host"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to Home"
+  agent-device wait 'label="Home view"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to Home"
   # Home is in the tree under the Terminal Screen too: the pop is over once the Header's titles are gone.
   agent-device wait absent 'id="header-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Terminal Screen on top"
   agent-device wait absent 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Web View on top"
@@ -451,7 +451,7 @@ expect_go_to_sheet "Go to from the Web View"
 pick_in_go_to "a pick from the Web View"
 echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to Home"
 # The Session's Place has this Tab, so the Session opens on the page again, as step 8 wants it.
-agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"
 
 # escape date: 2026-12-06

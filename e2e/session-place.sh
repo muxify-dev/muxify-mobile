@@ -142,9 +142,9 @@ fresh_page() {
 
 # Opens a Session from a row of the Sessions view and waits for it to attach.
 open_session() {
-  agent-device wait 'label="Options for Dev Host"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
+  agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
   agent-device wait "label=\"Session $1\"" 15000 >/dev/null 2>&1 || fail "the Sessions view does not list $1"
-  agent-device press "label=\"Session $1\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $1\"" >/dev/null 2>&1
 }
 
 terminal_on() {
@@ -200,7 +200,7 @@ tabs "$URL"
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
 echo "1/2  a Tab takes the Terminal Screen's place, and the Session Place saves it"
 open_session "$SESSION"
@@ -221,7 +221,7 @@ mac_sized
 on_host "tmux select-window -t '$SESSION:0'"
 [ "$(clients)" = 0 ] || fail "$SESSION still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 open_session "$SESSION"
 fresh_page "the Session opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 1, and Window 1 still $MAC_SIZE"

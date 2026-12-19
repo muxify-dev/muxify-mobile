@@ -15,6 +15,7 @@ import {
   type CardRow,
   type HostScreenInput,
   type HostScreenRow,
+  type HostScreenTab,
   type OpenableRow,
 } from '@/domain/host-screen';
 import type { HostBoard } from '@/domain/one-list';
@@ -71,6 +72,8 @@ export interface HostFeedState {
 
 export interface HostFeedProps {
   host: HostRecord;
+  /** The view of Home that the feed reads for: a Host that does not show that view has no rows in it. */
+  view: HostScreenTab;
   /** Whether the feed holds the Host's Connection. */
   held: boolean;
   onFeed: (state: HostFeedState) => void;
@@ -78,7 +81,7 @@ export interface HostFeedProps {
   onMove: (hostId: string, card: BoardCard) => void;
 }
 
-/** The rows of the Board with the Bench and No Topic rows opened, which Home's list opens and closes for all Hosts at once. */
+/** The rows of the Board with the Bench and No Topic rows opened, which Home's list opens and closes for all Hosts at once. The Sessions view has no such row. */
 const ALL_OPEN: ReadonlySet<OpenableRow> = new Set(['bench', 'no-topic']);
 
 /**
@@ -88,7 +91,7 @@ const ALL_OPEN: ReadonlySet<OpenableRow> = new Set(['bench', 'no-topic']);
  * changes. A tap on a row of a Host that has a Host Problem tries the Host
  * again, and then opens the row when the Host answers.
  */
-export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: HostFeedProps) {
+export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMove }: HostFeedProps) {
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, held);
@@ -107,7 +110,7 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
   const listingKey = lastReceived(topics) ?? ('sessions' in listing ? listing.sessions : null);
   const { board, answered } = useMemo(() => {
     const input: HostScreenInput = {
-      tab: tabOnShow('board', hostScreenTabs(stableTopics)),
+      tab: tabOnShow(view, hostScreenTabs(stableTopics)),
       listing,
       topics: stableTopics,
       problem: stableWords,
@@ -125,9 +128,9 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
       ...(snapshot?.unpinned.lineKey === undefined ? {} : { lineKey: snapshot.unpinned.lineKey }),
     };
     return { board, answered };
-    // `listing` is read through `listingKey` and its phase and message: see HomeHostSection.
+    // `listing` is read through `listingKey` and its phase and message: the feed builds the rows from those alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostId, host.displayName, stableTopics, stableFreshness, stableWords, listingKey, listing.phase, 'message' in listing ? listing.message : null]);
+  }, [hostId, view, host.displayName, stableTopics, stableFreshness, stableWords, listingKey, listing.phase, 'message' in listing ? listing.message : null]);
 
   const entered = useCallback((placeTab: PlaceTab | null) => {
     router.push(placeTab ? placeTabRoute(placeTab) : '/terminal');

@@ -8,7 +8,7 @@ import { snapshotPush } from '@/test-support/fake-host-server';
  * section with its Sessions.
  */
 
-it("goes Home from Go Home on a cold start's reconnect, at the Host's section", async () => {
+it("goes Home from Go Home on a cold start's reconnect, at the Host's first Session", async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }],
     settings: { reconnectOnStart: true, homeTab: 'sessions' },
@@ -20,7 +20,7 @@ it("goes Home from Go Home on a cold start's reconnect, at the Host's section", 
   await app.waitFor('e2e-reconnect-gone is no longer on Dev Host');
   await app.press('Go Home');
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Dev Host');
   await app.waitFor('Session e2e-reconnect');
-  expect(app.scrolledTo()).toBe(`${host!.id}:header`);
+  expect(app.scrolledTo()).toBe(`${host!.id}:e2e-reconnect`);
 });

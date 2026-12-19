@@ -14,10 +14,10 @@ trap 'ad close >/dev/null 2>&1 || true' EXIT
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true
 OPENED=$(now_ms)
 ad open dev.muxify.app --platform ios --udid "$MUXIFY_E2E_DEVICE" --relaunch
-ad wait 'label="Options for Dev Host"' 15000
+ad wait 'label="Home view"' 15000
 ad press 'label="Sessions"'
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"'
+ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # The tree and the Log below must show the same moment. On the simulator the
 # open raises the full keyboard and drops it again (ADR 0043), so the tree is

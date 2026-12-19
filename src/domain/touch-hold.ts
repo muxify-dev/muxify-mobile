@@ -430,7 +430,8 @@ export function rowHold<T extends HeldRow>(
     viewport: rules?.viewport,
     waiting: () => waiting,
     show() {
-      if (waiting === null) return;
+      // A move that still settles, or whose rows on screen are still asked, is applied too.
+      if (waiting === null && pendingSince === null) return;
       adoptAll('Show');
     },
     away(now) {

@@ -364,6 +364,16 @@ describe('rowHold order wait', () => {
     expect(lines[3]).toBe('Touch hold: the move shows after 20000 ms (Show)');
   });
 
+  it('applies a move whose rows on screen are still asked when Show is asked, as a pull does', () => {
+    const { send, drawn, hold, viewport } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    viewport.probe = () => {};
+    send(['c:1', 'a:1', 'b:1']);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('a1 b1 c1');
+    hold.show();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
+  });
+
   it('shows the content of a waiting row at once: a mark never waits', () => {
     const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
     send(['b:1', 'a:1']);

@@ -251,7 +251,7 @@ mac_sized
 on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 [ "$(clients)" = 0 ] || fail "the Topic's Session still has a Client after the app was stopped"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1
 agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "Home does not list $TOPIC"
 agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1

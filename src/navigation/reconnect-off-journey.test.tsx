@@ -14,7 +14,7 @@ it('opens Home on a cold start with Reconnect on start off, though a Last Place 
   });
 
   await app.waitFor('Settings');
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Dev Host');
   // absence: the cold start must not go on to the Last Place.
   await app.idle(3000);
   expect(app.pathname()).toBe('/');

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:host-drag
-# e2e proves: `src/hooks/use-set-host-disabled.ts` `src/app/index.tsx` `src/app/settings.tsx` `src/components/hosts-section.tsx` `src/components/settings-page.tsx` `src/components/log-menu.tsx` `src/domain/host-order.ts` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx` `src/settings/settings.ts`
+# e2e proves: `src/hooks/use-set-host-disabled.ts` `src/app/index.tsx` `src/app/settings.tsx` `src/components/hosts-section.tsx` `src/components/settings-page.tsx` `src/components/log-menu.tsx` `src/domain/host-order.ts` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx` `src/settings/settings.ts`
 #
 # Home with three Hosts, and the Host order in Settings, against a sandboxed
 # Muxify on this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a
@@ -41,7 +41,7 @@ path = sys.argv[1]
 records = json.load(open(path))
 dev = records["hosts"][0]
 records["hosts"] = [dev] + [
-    {**dev, "id": "e2e-second", "displayName": "Second Host"},
+    {**dev, "id": "e2e-second", "displayName": "Second Host", "colour": "orange"},
     {**dev, "id": "e2e-down", "displayName": "Down Host", "port": 9},
 ]
 json.dump(records, open(path, "w"))
@@ -93,16 +93,22 @@ press_switch "Dev Host on"
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "True" ] && break; agent-device wait 500 >/dev/null 2>&1; done
 [ "$(disabled_flag)" = "True" ] || fail "the switch did not turn Dev Host off in the records"
 agent-device back >/dev/null 2>&1
-agent-device wait 'label="Collapse Second Host"' 8000 >/dev/null 2>&1 || fail "Home did not come back"
-agent-device wait absent 'label="Collapse Dev Host"' 8000 >/dev/null 2>&1 || fail "Home still shows a section for Dev Host that is off"
-echo "ok: a Host turned off has no section on Home"
+agent-device wait 'label="Home view"' 8000 >/dev/null 2>&1 || fail "Home did not come back"
+agent-device press 'role=button label="Hosts"' --settle >/dev/null 2>&1
+agent-device wait 'role=button label="Second Host"' 8000 >/dev/null 2>&1 || fail "the Hosts menu of Home has no Second Host"
+agent-device wait absent 'role=button label="Dev Host"' 8000 >/dev/null 2>&1 || fail "the Hosts menu of Home still has Dev Host, which is off"
+agent-device back >/dev/null 2>&1
+echo "ok: a Host turned off has no submenu in Home's Hosts menu"
 open_settings
 press_switch "Dev Host on"
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "False" ] && break; agent-device wait 500 >/dev/null 2>&1; done
 [ "$(disabled_flag)" = "False" ] || fail "the switch did not turn Dev Host on in the records"
 agent-device back >/dev/null 2>&1
-agent-device wait 'label="Collapse Dev Host"' 15000 >/dev/null 2>&1 || fail "Home does not show Dev Host turned on again"
-echo "ok: a Host turned on again has its section back"
+agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home did not come back"
+agent-device press 'role=button label="Hosts"' --settle >/dev/null 2>&1
+agent-device wait 'role=button label="Dev Host"' 15000 >/dev/null 2>&1 || fail "the Hosts menu of Home does not have Dev Host turned on again"
+agent-device back >/dev/null 2>&1
+echo "ok: a Host turned on again has its submenu back"
 open_settings
 
 agent-device longpress 'role=button label="Second Host, orange"' >/dev/null 2>&1

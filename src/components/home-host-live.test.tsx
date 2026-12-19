@@ -287,7 +287,6 @@ const texts = () => [...shownRoot().findAllByType('Text' as never).map((node) =>
 const topics = () => labels().filter((label) => label.startsWith('Topic '));
 const HEADER: string[] = [];
 const SESSIONS_ONLY_HEADER: string[] = [];
-const SESSIONS_VIEW_HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
 /** What VoiceOver calls each button of the rows, in order, after the header's. */
 const rowLabels = (header: readonly string[] = HEADER) => {
   const all = labels();
@@ -907,22 +906,26 @@ describe('a live Host on Home', () => {
       expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function), false);
   });
 
-  it('shows at once the Listing that follows the answer to a Session Action, as the result of the user\'s own write', async () => {
+  it('keeps the order of the Sessions while the Listing changes their activity, and shows at once what a Session Action changed', async () => {
     mockSettings = { homeTab: 'sessions' };
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
     const item = snapshotItem('Ship');
-    const scratch = { ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null };
-    const listing = (...sessions: unknown[]) => ({ ...item, no_topic: ['$9'], sessions });
-    await server.push(listing(item.sessions[0], scratch));
+    const ship = { ...item.sessions[0]!, activity: 50 };
+    const scratch = (activity: number) => ({ ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null, activity });
+    const listing = (activity: number, ...rest: object[]) => ({ ...item, no_topic: ['$9'], sessions: [ship, scratch(activity)], ...rest[0] });
+    await server.push(listing(10));
     await rowsSettle();
     const sessionRows = () => labels().filter((label) => label.startsWith('Session '));
     expect(sessionRows()).toEqual(['Session ship', 'Session scratch']);
 
+    // scratch is now the busier Session, and the order stays; the Unbench it was given shows at once, as its own write.
     await act(async () => { button('Unbench').props.onPress(); });
-    await server.push(listing(scratch, item.sessions[0]));
-    expect(sessionRows()).toEqual(['Session scratch', 'Session ship']);
+    const card = { kind: 'session', mark: null, sessions: ['$9'] };
+    await server.push(listing(99, { no_topic: [], unpinned: { ...item.unpinned, above: [...item.unpinned.above, card] } }));
+    expect(sessionRows()).toEqual(['Session ship', 'Session scratch']);
+    expect(labels()).toContain('Bench');
   });
 
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
@@ -932,18 +935,19 @@ describe('a live Host on Home', () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
+    // The activity puts ship above scratch, and keeps it there.
     const withScratch = (ship: string) => {
       const item = snapshotItem('Ship');
       return {
         ...item,
         no_topic: ['$9'],
-        sessions: [{ ...item.sessions[0]!, name: ship }, { ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null }],
+        sessions: [{ ...item.sessions[0]!, name: ship, activity: 50 }, { ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null, activity: 10 }],
       };
     };
     await server.push(withScratch('ship'));
     await rowsSettle();
     // Remove from Topic for the Session in a Topic, Unbench for the one in No Topic.
-    expect(rowLabels(SESSIONS_VIEW_HEADER)).toEqual([
+    expect(rowLabels()).toEqual([
       'Rename Session…', 'Move to Topic…', 'Remove from Topic', 'Kill Session…', 'Session ship',
       'Rename Session…', 'Move to Topic…', 'Unbench', 'Kill Session…', 'Session scratch',
     ]);
@@ -986,8 +990,8 @@ describe('a live Host on Home', () => {
     await rowsSettle();
     expect(labels()).not.toContain('Session scratch');
 
-    // Mark All as Read is in the Host's ⋯ on its header.
-    await act(async () => { button('Mark All as Read').props.onPress(); });
+    // Mark All as Read is in the Host's submenu of Home's ⋯.
+    await act(async () => { toolbarMenuActions(renderer).get('Mark All as Read')!.props.onPress(); });
     expect(mockTmuxSend).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'host' }), { kind: 'mark-all-read' }, expect.any(Function));
     expect(read).not.toHaveBeenCalled();
   });

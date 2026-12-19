@@ -64,13 +64,6 @@ it('lists each open Host\'s Go to in its own group, and ＋ asks for the Host fi
   expect(app.pathname()).toBe('/');
 
   await app.select('Home view', 'sessions');
-  await app.press('Collapse Second Host');
-  await app.searchBar.focus();
-  await app.waitFor('Go to on Dev Host');
-  expect(app.shows('Go to on Second Host')).toBe(false);
-  await app.searchBar.cancel();
-
-  await app.select('Home view', 'board');
   await app.searchBar.focus();
   await app.waitFor('Go to on Dev Host');
   await app.waitFor('Go to on Second Host');

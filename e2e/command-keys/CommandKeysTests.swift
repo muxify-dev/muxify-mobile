@@ -96,7 +96,7 @@ final class CommandKeysTests: XCTestCase {
   private func attach() {
     XCTAssertFalse(dir.isEmpty, "MUXIFY_KEYS_DIR is not set")
     app.launch()
-    let hostSection = app.descendants(matching: .any)["Options for Dev Host"]
+    let hostSection = app.descendants(matching: .any)["Home view"]
     let pane = app.descendants(matching: .any)["pane-command"]
     // Reconnect on start can open the last Session by itself.
     if pane.waitForExistence(timeout: 8) { return }

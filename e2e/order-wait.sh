@@ -12,7 +12,8 @@
 #   Host"), until a tap on Show; the pill moves no row when it comes or goes;
 # - the changes that wait show when the user leaves Home;
 # - with the list scrolled to the middle, a card that the Host adds above the
-#   rows on screen waits behind the pill and moves no row, until Show.
+#   rows on screen waits behind the pill and moves no row, until Show;
+# - a pull to refresh applies the changes that wait, and the pill goes.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -163,6 +164,27 @@ wait_until 10 "the pill gone after Show" no_line || fail "the pill stays after S
 # the list keeps the rows that the user reads, so what Show applied is at the top
 wait_until 30 "the new card at the top" at_top "TNEW T05" || fail "the top shows '$(order_on_screen)' after Show"
 echo "ok: a card added above the rows on screen waited behind the pill and moved no row"
+
+echo "== A pull to refresh"
+muxify topic move --topic T03 --before TNEW --json >/dev/null || fail "no move of T03"
+wait_until 10 "the Mac has T03 first" mac_starts "T03 TNEW" || fail "the Mac has '$(mac_listing)'"
+wait_until 20 "the pill of the waiting change" line_shows || fail "no pill for the move of T03"
+# absence: the rows on screen must not move while the change waits, longer than the Touch hold's cap (2 s)
+sleep 4
+screen_starts "TNEW T05" || fail "rows moved before the pull: '$(order_on_screen)'"
+# A synthetic pull does not always reach the refresh threshold, so the suite pulls again until the list shows the new order.
+PULLS="$MUXIFY_E2E_ROOT/pulls"
+: >"$PULLS"
+pulled() {
+  screen_starts "T03 TNEW" && return 0
+  echo x >>"$PULLS"
+  if (( $(wc -l <"$PULLS") % 2 )); then agent-device swipe 200 300 200 700 >/dev/null 2>&1
+  else agent-device scroll up --pixels 500 --duration-ms 800 >/dev/null 2>&1; fi
+  return 1
+}
+wait_until 45 "the new order after a pull" pulled || fail "the pull left '$(order_on_screen)' after $(wc -l <"$PULLS") pulls"
+wait_until 10 "the pill gone after the pull" no_line || fail "the pill stays after the pull"
+echo "ok: a pull to refresh applied the change that waited behind the pill"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

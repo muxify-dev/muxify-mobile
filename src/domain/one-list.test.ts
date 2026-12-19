@@ -3,7 +3,8 @@ import { parseSortKey } from '@/topics/sort-key';
 import type { CardSection } from '@/topics/topic-action';
 
 import type { HostScreenRow, HostScreenSection } from './host-screen';
-import { oneList, type HostBoard, type OneListSection } from './one-list';
+import { noTopicEntries, oneList, sessionEntries, sessionsList, type HostBoard, type OneListSection } from './one-list';
+import { freeze } from './session-order';
 
 const key = (text: string) => parseSortKey(text)!;
 
@@ -181,5 +182,92 @@ describe('a Board Session in the list', () => {
     const list = oneList([board('a', { unbenched: [topic('t', 'unbenched', '3'), live] })], NONE);
 
     expect(list[0]!.rows.map(({ row }) => row.kind)).toEqual(['board-session', 'topic']);
+  });
+});
+
+const live = (name: string, activity?: number): HostScreenRow =>
+  ({ kind: 'session', name, windowCount: undefined, topicLabel: null, ...(activity === undefined ? {} : { activity }) });
+
+const withNoTopic = (hostId: string, rows: HostScreenRow[]): HostBoard => ({
+  hostId,
+  name: hostId.toUpperCase(),
+  tab: 'board',
+  keyed: true,
+  sections: [section('no-topic', [{ kind: 'no-topic', count: rows.length, opened: true }, ...rows])],
+});
+
+describe('the Sessions of the open No Topic row', () => {
+  const hosts = [withNoTopic('a', [live('a-old', 10), live('a-new', 40)]), withNoTopic('b', [live('b-mid', 25)])];
+  const listed = (list: OneListSection[]) => names(list, 'no-topic').slice(1);
+
+  it('are one list of all Hosts by activity, the most recent first', () => {
+    expect(listed(oneList(hosts, new Set(['no-topic'])))).toEqual(['a-new', 'b-mid', 'a-old']);
+  });
+
+  it('keep their order while the activity changes, with a new Session at the end', () => {
+    const order = freeze(null, noTopicEntries(hosts), ['a', 'b']);
+    const later = [withNoTopic('a', [live('a-old', 99), live('a-new', 40), live('a-fresh', 100)]), hosts[1]!];
+
+    expect(listed(oneList(later, new Set(['no-topic']), order))).toEqual(['a-new', 'b-mid', 'a-old', 'a-fresh']);
+  });
+});
+
+describe('the Sessions view as one list', () => {
+  const host = (hostId: string, rows: HostScreenRow[], extra: Partial<HostBoard> = {}): HostBoard =>
+    ({ hostId, name: hostId.toUpperCase(), tab: 'sessions', keyed: false, sections: [section('sessions', rows)], ...extra });
+  const listed = (list: OneListSection[]) => list.flatMap((each) => each.rows.map(({ hostId, row }) => (row.kind === 'session' ? `${hostId}:${row.name}` : row.kind)));
+
+  it('lists the Sessions of every Host by activity, with no header for a Host', () => {
+    const list = sessionsList([host('a', [live('one', 10), live('two', 30)]), host('b', [live('three', 20)])], null);
+
+    expect(listed(list)).toEqual(['a:two', 'b:three', 'a:one']);
+    expect(list.every((each) => each.title === null)).toBe(true);
+  });
+
+  it('names the Host of each Session when more than one Host is on', () => {
+    const rows = (boards: HostBoard[]) => sessionsList(boards, null).flatMap((each) => each.rows.flatMap(({ row }) => (row.kind === 'session' ? [row.hostName] : [])));
+
+    expect(rows([host('a', [live('one', 1)]), host('b', [live('two', 2)])])).toEqual(['B', 'A']);
+    expect(rows([host('a', [live('one', 1)])])).toEqual([undefined]);
+  });
+
+  it('shows no Session of a Host whose Sessions view is off', () => {
+    const topicsOnly = host('b', [live('hidden', 99)], { tab: 'board' });
+
+    expect(listed(sessionsList([host('a', [live('one', 1)]), topicsOnly], null))).toEqual(['a:one']);
+  });
+
+  it('puts what a Host says about its Board first, and the empty note of a Host in none', () => {
+    const old = host('old', [{ kind: 'note', text: 'Topics are unavailable on Old Mac: too old' }, { kind: 'note', text: 'No Sessions on this Host.' }]);
+
+    expect(listed(sessionsList([host('a', [live('one', 1)]), old], null))).toEqual(['note', 'a:one']);
+  });
+
+  it('says once that there are no Sessions when every Host that answered has none', () => {
+    const empty = (id: string) => host(id, [{ kind: 'note', text: 'No Sessions on this Host.' }]);
+
+    expect(sessionsList([empty('a'), empty('b')], null).flatMap((each) => each.rows.map(({ row }) => row))).toEqual([{ kind: 'note', text: 'No Sessions.' }]);
+    expect(sessionsList([host('a', [], { sections: [] })], null)).toEqual([]);
+  });
+
+  it('keeps the order that was settled while a Session is busy, and lets a gone Session leave', () => {
+    const boards = [host('a', [live('one', 10), live('two', 30)]), host('b', [live('three', 20)])];
+    const order = freeze(null, sessionEntries(boards), ['a', 'b']);
+    const later = [host('a', [live('one', 99), live('two', 30)]), host('b', [])];
+
+    expect(listed(sessionsList(later, order))).toEqual(['a:two', 'a:one']);
+  });
+});
+
+describe('a renamed Session', () => {
+  it('keeps its place in the order, as its tmux id names it', () => {
+    const named = (name: string): HostScreenRow => ({ kind: 'session', name, windowCount: undefined, topicLabel: null, activity: 5, onHost: { id: '$1' as SessionId, place: 'no-card' } });
+    const other: HostScreenRow = { kind: 'session', name: 'other', windowCount: undefined, topicLabel: null, activity: 1, onHost: { id: '$2' as SessionId, place: 'no-card' } };
+    const at = (rows: HostScreenRow[]) => ({ hostId: 'a', name: 'A', tab: 'sessions', keyed: false, sections: [section('sessions', rows)] }) as HostBoard;
+    const order = freeze(null, sessionEntries([at([named('ship'), other])]), ['a']);
+
+    const list = sessionsList([at([other, named('web')])], order);
+
+    expect(list[0]!.rows.map(({ row }) => (row.kind === 'session' ? row.name : row.kind))).toEqual(['web', 'other']);
   });
 });

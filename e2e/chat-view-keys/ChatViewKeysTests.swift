@@ -80,7 +80,7 @@ final class ChatViewKeysTests: XCTestCase {
   /// Opens Topic Ship in the Chat View and gives its docked Composer the keys.
   private func openDockedComposer(tapping: Bool = true) -> XCUIElement {
     app.launch()
-    let host = app.descendants(matching: .any)["Options for Dev Host"]
+    let host = app.descendants(matching: .any)["Home view"]
     XCTAssert(host.waitForExistence(timeout: 30), "no Dev Host on Home")
     let ship = app.descendants(matching: .any)["Topic Ship"]
     XCTAssert(ship.waitForExistence(timeout: 20), "no Topic Ship")

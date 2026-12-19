@@ -163,14 +163,8 @@ const newSessionOf = (payload: object) =>
 /** The `new_session` writes the Host Server got. */
 const newSessions = () => mockServer.requests.flatMap((payload) => newSessionOf(payload) ?? []);
 
-/** The buttons of the Host's header on Home, before its rows. */
-const HEADER = ['Collapse Dev Host', 'New Session', 'New Topic', 'Mark All as Read'];
-/** What VoiceOver calls each button of the rows, in order, after the header's. */
-const rowLabels = () => {
-  const all = labels();
-  expect(all.slice(0, HEADER.length)).toEqual(HEADER);
-  return all.slice(HEADER.length);
-};
+/** What VoiceOver calls each button of the rows, in order. */
+const rowLabels = () => labels();
 /** What VoiceOver calls each button on screen, in order. */
 /** What the user sees: the Go to list while it is open, which hides the tab under it from VoiceOver. */
 const shownRoot = () => renderer.root.findAll((node) => node.props.testID === 'go-to-list')[0] ?? renderer.root;

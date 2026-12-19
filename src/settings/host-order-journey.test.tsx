@@ -1,20 +1,25 @@
+import { snapshotPush } from '@/test-support/fake-host-server';
 import { mountApp } from '@/test-support/whole-app';
 
 /**
  * The Host order across Home and Settings, but for the drag itself, which
- * `e2e/hosts.sh` makes on the simulator: Home has a header for each saved Host in the Sessions view in their
+ * `e2e/hosts.sh` makes on the simulator: Home's ⋯ menu has a submenu for each saved Host in their
  * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋
  * Add opens the Host form.
  */
 
 const HOSTS = ['Dev Host', 'Second Host', 'Down Host'];
+const SESSIONS = ['Session dev', 'Session second', 'Session down'];
 
 it('shows the Hosts on Home in the order that Settings sets', async () => {
-  const app = await mountApp({ hosts: HOSTS.map((displayName) => ({ displayName })), settings: { homeTab: 'sessions' } });
-  const onHome = HOSTS.map((name) => `Collapse ${name}`);
+  const app = await mountApp({ hosts: HOSTS.map((displayName) => ({ displayName })), servers: ['Second Host', 'Down Host'], settings: { homeTab: 'sessions' } });
+  // One Session of each Host, all with the same activity: the Host order breaks the tie.
+  await app.pushSnapshot(snapshotPush({ sessions: [{ id: '$0', name: 'dev' }] }));
+  await app.pushSnapshot(snapshotPush({ sessions: [{ id: '$1', name: 'second' }] }), 'Second Host');
+  await app.pushSnapshot(snapshotPush({ sessions: [{ id: '$2', name: 'down' }] }), 'Down Host');
 
-  await app.waitFor('Collapse Down Host');
-  expect(app.order(onHome)).toEqual(['Collapse Dev Host', 'Collapse Second Host', 'Collapse Down Host']);
+  await app.waitFor('Session down');
+  expect(app.order(SESSIONS)).toEqual(['Session dev', 'Session second', 'Session down']);
 
   await app.press('Settings');
   expect(app.pathname()).toBe('/settings');
@@ -28,8 +33,8 @@ it('shows the Hosts on Home in the order that Settings sets', async () => {
 
   await app.back();
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Collapse Dev Host');
-  expect(app.order(onHome)).toEqual(['Collapse Second Host', 'Collapse Down Host', 'Collapse Dev Host']);
+  await app.waitFor('Session dev');
+  expect(app.order(SESSIONS)).toEqual(['Session second', 'Session down', 'Session dev']);
 
   await app.press('Settings');
   await app.press('Add Host');

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -98,7 +98,10 @@ tmux new-window -d -t '=0:' -n logs || exit 1
 menu() {
   local items
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1"
-  agent-device longpress "label=\"$1\"" 1000 >/dev/null
+  # A Session row that is first in the list gives its label to the list around it.
+  local role=""
+  [[ "$1" == "Session "* ]] && role="role=button "
+  agent-device longpress "${role}label=\"$1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
   items=$(menu_items "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…|Rename Window…|Close Window…|Mark as Read|Mark as Unread")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
@@ -145,7 +148,8 @@ agent-device wait absent 'label="Session renamed"' 10000 >/dev/null || fail "the
 echo "ok: Kill Session"
 
 echo "== Mark All as Read"
-agent-device press 'id="host-options-Dev Host"' --settle >/dev/null
+agent-device press 'role=button label="Hosts"' --settle >/dev/null
+agent-device press 'role=button label="Dev Host"' --settle >/dev/null
 agent-device press 'role="button" label="Mark All as Read"' >/dev/null || fail "no Mark All as Read in Options for Dev Host"
 wait_until 10 "no Unread Topic on the Mac" unread_topics_are 0 || fail "the Mac still has an Unread Topic"
 # Mark as Unread on a Topic card is e2e/topic-actions.sh.
@@ -153,7 +157,7 @@ echo "ok: Mark All as Read"
 
 echo "== Title Sheet Windows"
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
-agent-device press 'label="Session 0"' >/dev/null 2>&1
+agent-device press 'role=button label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "never reached Connected"
 # A press on the Header while the push onto the Terminal Screen still moves is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1

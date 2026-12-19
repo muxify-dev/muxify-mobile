@@ -98,7 +98,6 @@ agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Home"
 echo "== The one list"
 # Two copies of each Topic, side by side, in the Mac's order; no Host header.
 wait_until 60 "each Topic twice in the Mac's order" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)'"
-agent-device is absent 'label="Collapse Dev Host"' >/dev/null 2>&1 || fail "Home still has a header for Dev Host"
 # The Down Host is not live: one line says so, with its Try again.
 agent-device wait 'label="Try Down Host again"' 30000 >/dev/null || fail "no strip line for Down Host"
 echo "ok: one list, copies side by side, one strip line"

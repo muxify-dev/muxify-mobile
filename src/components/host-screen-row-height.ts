@@ -20,7 +20,7 @@ type FieldKinds<Row> = { [Field in keyof Row]-?: 'height' | 'content' | 'identit
 type RowOf<Kind extends HostScreenRow['kind']> = Extract<HostScreenRow, { kind: Kind }>;
 
 export const ROW_FIELDS: { [Kind in HostScreenRow['kind']]: FieldKinds<RowOf<Kind>> } = {
-  session: { kind: 'identity', name: 'identity', windowCount: 'height', topicLabel: 'height', hostName: 'height', onHost: 'content' },
+  session: { kind: 'identity', name: 'identity', windowCount: 'height', topicLabel: 'height', hostName: 'height', onHost: 'content', activity: 'content' },
   note: { kind: 'identity', text: 'height' },
   topic: {
     kind: 'identity', id: 'identity', label: 'height', note: 'height', mark: 'content', pinned: 'content',

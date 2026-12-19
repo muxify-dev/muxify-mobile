@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:shown-lists
-# e2e proves: `src/app/chooser-lists.tsx` `src/components/title-chooser-section.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/components/more-rows.tsx` `src/settings/settings.ts`
+# e2e proves: `src/app/chooser-lists.tsx` `src/components/title-chooser-section.tsx` `src/components/shown-lists-sections.tsx` `src/components/section-header.tsx` `src/components/more-rows.tsx` `src/settings/settings.ts` `src/components/home-hosts-menu.tsx`
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -euo pipefail
 APP=dev.muxify.app
@@ -24,9 +24,10 @@ settings.pop('chooserListPreferences', None)
 (root / 'muxify-settings.json').write_text(json.dumps(settings))
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
-ad wait 'label="Options for Dev Host"' 15000
+ad wait 'label="Home view"' 15000
 # That New Topic opens its sheet is src/topics/new-topic-journey.test.tsx.
-ad press 'id="host-options-Dev Host"'
+ad press 'role=button label="Hosts"'
+ad press 'role=button label="Dev Host"'
 ad wait 'label="New Session"' 8000
 ad snapshot --json > "$MUXIFY_E2E_ROOT/menu.json"
 python3 - "$MUXIFY_E2E_ROOT/menu.json" <<'PY'
@@ -55,7 +56,7 @@ ad wait 'id="chooser-shown-sessions"' 8000
 ad back
 ad back
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"'
+ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # A press while the push still moves can be lost.
 ad wait stable 500 10000
@@ -75,7 +76,7 @@ settings['chooserListPreferences'][host['id']] = ['sessions', 'windows']
 print('Chooser edit persists without changing the view of Home.')
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
-ad wait 'label="Options for Dev Host"' 15000
+ad wait 'label="Home view"' 15000
 ad wait 'role=button label="Settings"' 8000
 ad press 'role=button label="Settings"'
 open_chooser
@@ -83,7 +84,7 @@ ad wait 'id="chooser-shown-sessions"' 8000
 ad back
 ad back
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"'
+ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 ad press 'id="header-title"'
 ad wait 'label="Sessions"' 8000

@@ -17,8 +17,6 @@ it('shows the Topics of both Hosts as one list sorted by their keys, and the Ses
   await app.waitFor('Topic Gamma');
   await app.waitFor('Topic Delta');
   expect(app.order(['Topic Gamma', 'Topic Beta', 'Topic Alpha', 'Topic Delta'])).toEqual(['Topic Delta', 'Topic Alpha', 'Topic Beta', 'Topic Gamma']);
-  expect(app.shows('Collapse Dev Host')).toBe(false);
-  expect(app.shows('Collapse Second Host')).toBe(false);
 
   await app.select('Home view', 'sessions');
   await app.waitFor('Session dev-session');
