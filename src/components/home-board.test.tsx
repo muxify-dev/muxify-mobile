@@ -9,7 +9,7 @@ import { rowHold, SETTLE_MS } from '@/domain/touch-hold';
 import { RowHoldProvider } from '@/hooks/use-touch-hold';
 import { createTestClock } from '@/lib/test-clock';
 import type { Host as HostRecord } from '@/storage/records';
-import { toolbarButton } from '@/test-support/toolbar';
+import { toolbarBadge, toolbarButton, toolbarMenuActions } from '@/test-support/toolbar';
 import type { BoardCard } from '@/topics/board-card';
 import type { TopicId } from '@/topics/environment';
 import { compareKeys, parseSortKey, type SortKey } from '@/topics/sort-key';
@@ -151,6 +151,18 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
       expect(m.names()).toBe('a1 b1 b2 a2 bench');
     });
 
+    it('keeps its state and Try again in the bar next to Cancel while a card moves', () => {
+      const lost = stateOf('b', B(), 0, LOST);
+      m.feed('b', lost);
+      startMove('a', cardOf(A(), 'a2'));
+      m.settle();
+      expect(toolbarButton(m.view, 'Cancel Move')).toBeDefined();
+      const items = toolbarMenuActions(m.view);
+      expect(items.has('New Session')).toBe(false);
+      act(() => items.get('Could not reach B · Try again')!.props.onPress());
+      expect(lost.retry).toHaveBeenCalledTimes(1);
+    });
+
     it('says the moved card in the bar, and nothing once the move ends', () => {
       startMove('a', cardOf(A(), 'a2'));
       m.settle();
@@ -183,6 +195,17 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
       m.settle();
       expect(m.names()).toBe('a1 b1 b2 a2 bench');
       expect(m.hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    });
+
+    it('keeps the status button and its Show item next to Cancel while a card moves, and Show shows the change', () => {
+      startMove('a', cardOf(A(), 'a2'));
+      m.settle();
+      expect(toolbarButton(m.view, 'Cancel Move')).toBeDefined();
+      expect(toolbarBadge(m.view, 'Host status')).toBe('1');
+      const show = [...toolbarMenuActions(m.view).entries()].find(([text]) => text.startsWith('Show'));
+      expect(show).toBeDefined();
+      act(() => show![1].props.onPress());
+      expect(m.hold.waiting()).toBeNull();
     });
 
     it.each([

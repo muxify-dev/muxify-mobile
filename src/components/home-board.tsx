@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { GroupedRow, GroupTitle } from '@/components/home-list-parts';
@@ -184,12 +183,8 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
   return (
     <>
       {holding ? (
-        // The bar stays on screen while the list scrolls to a target: Cancel is in it, and the Hosts' menu waits.
-        movingTitle !== null ? (
-          <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button accessibilityLabel="Cancel Move" onPress={() => setMoving(null)}>Cancel</Stack.Toolbar.Button>
-          </Stack.Toolbar>
-        ) : <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} />
+        // The bar stays on screen while the list scrolls to a target: Cancel is in it, next to the status button.
+        <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} onCancelMove={movingTitle !== null ? () => setMoving(null) : null} />
       ) : null}
       {hosts.map((host) => (
         // A held Connection for each shown Host: Board has no collapse.
