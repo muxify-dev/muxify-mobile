@@ -166,6 +166,11 @@ export default function HomeScreen() {
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, SESSIONS_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
+  /** The user's pull: the order that waits behind Show applies, for every Host (ADR 0083), and the Sessions settle by activity anew. */
+  const refresh = useCallback(async () => {
+    rowHold.show();
+    await pull();
+  }, [rowHold, pull]);
   const view = settings.homeTab ?? 'board';
   const colours = useMemo(() => {
     if (hosts === null || !marksShown(hosts.length)) return null;
@@ -317,7 +322,7 @@ export default function HomeScreen() {
                   )}
                   renderTab={(each) => {
                     const scroll = (
-                      <ScrollView modifiers={[...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : []), refreshable(pull)]}>
+                      <ScrollView modifiers={[...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : []), refreshable(refresh)]}>
                         {/* Each row is a direct child with an id: the anchor and "scroll to a Host" land on them. */}
                         <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
                           {/* The view on its way in says nothing of its own: the one on show says it. */}

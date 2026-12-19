@@ -27,7 +27,7 @@ nothing that they read, and it needs no care.
 - **A change that waits shows a pill over the top of the list**: "{Host} · N changes · Show", or with two or more Hosts
   "{Host}, {Host} · N changes · Show" ("1 change" is singular). Its accessibility label is "Show N changes from {Host}".
   The pill is an `Overlay` of the scroll view (`OrderWaitPill`), not a row in the list: it moves no row when it comes
-  or goes, and it shows wherever the list is scrolled to. A tap on it applies all the waiting changes. The rows on
+  or goes, and it shows wherever the list is scrolled to. A tap on it applies all the waiting changes, and so does a pull to refresh (ADR 0085), for every Host that waits, by the same `show`. The rows on
   screen do not move until then, however long it takes.
 - **The strip line is for the Host's state only** (ADR 0082): its real words (the problem, Try again, the spinner) in the
   first row, and "Moving …" while a card moves. It never says "N changes". The pill and the line are independent, so a

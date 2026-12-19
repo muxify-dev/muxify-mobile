@@ -53,7 +53,7 @@
  },
  "journey:order-wait": {
   "limit": 2,
-  "proves": "A Host's reorder of cards below the rows on screen shows by itself, a reorder of a card on screen waits behind the pill \"N changes · Show\", which moves no row, until Show or until the user leaves Home; a card added above the rows on screen waits too, mid-list"
+  "proves": "A Host's reorder of cards below the rows on screen shows by itself, a reorder of a card on screen waits behind the pill \"N changes · Show\", which moves no row, until Show or until the user leaves Home; a card added above the rows on screen waits too, mid-list; a pull to refresh applies the changes that wait"
  },
  "journey:open-session": {
   "limit": 1,

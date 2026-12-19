@@ -11,6 +11,7 @@ import { createHostConnections, type Dial, type HostConnections } from '@/ssh/ho
 import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
 import { isLabelOnHost } from '@/domain/host-colour';
+import { QUIET_MS } from '@/domain/viewport-probe';
 import type { Host } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
 
@@ -416,8 +417,33 @@ export async function mountApp(options: MountOptions = {}) {
     await settle();
   };
 
+  /**
+   * Answers the Touch hold's question of the rows on screen (ADR 0083): each row whose id matches `onScreen` says it
+   * is in the list's 100 pt window, the others say they are far below it. A row asks only while the hold probes.
+   */
+  const modifiersOf = (node: ReactTestInstance) => (node.props.modifiers as { name: string; value?: unknown }[] | undefined) ?? [];
+  const frameOf = (node: ReactTestInstance) => modifiersOf(node).find((modifier) => modifier.name === 'onGeometryChange');
+  const answerRows = async (onScreen: RegExp) => {
+    await act(async () => {
+      for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined)) {
+        const id = modifiersOf(node).find((modifier) => modifier.name === 'id')?.value as string | undefined;
+        const frame = id === undefined ? { x: 0, y: 0, width: 300, height: 100 } : { x: 0, y: onScreen.test(id) ? 10 : 5000, width: 300, height: 20 };
+        (frameOf(node)!.value as (frame: unknown) => void)(frame);
+      }
+      await jest.advanceTimersByTimeAsync(QUIET_MS);
+    });
+  };
+
   const app = {
     ssh,
+    /** The top screen's scroll view tells its frame, 100 pt tall from the top, as it does when its list appears: the hold's probe needs it. */
+    listAppears: async () => {
+      await act(async () => {
+        for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined && !modifiersOf(each).some((modifier) => modifier.name === 'id'))) {
+          (frameOf(node)!.value as (frame: unknown) => void)({ x: 0, y: 0, width: 300, height: 100 });
+        }
+      });
+    },
     hostServer,
     /** The Host Servers of the Hosts named in `servers`, by display name. */
     hostServers,
@@ -535,6 +561,15 @@ export async function mountApp(options: MountOptions = {}) {
         .find((modifier) => modifier.name === 'scrollPosition');
       return position?.value.value ?? null;
     },
+    /** A pull to refresh on the top screen's list, as the user's pull runs the scroll view's `refreshable` handler. */
+    pull: async () => {
+      const handlers = topScreen().findAll((node) => String(node.type) === 'ScrollView')
+        .flatMap((node) => (node.props.modifiers as { name: string; value: () => Promise<void> }[] | undefined) ?? [])
+        .filter((modifier) => modifier.name === 'refreshable');
+      if (handlers.length !== 1) throw new Error(`${handlers.length} pull to refresh handlers on ${rendered.getPathname()}.`);
+      await act(async () => { await handlers[0]!.value(); });
+      await settle();
+    },
     /** The Go to field in the bar of the top screen: a tap on it, its text, its Return and its Cancel, as iOS sends them. */
     searchBar: {
       focus: () => searchBarAct((bar) => bar.props.onSearchFocus?.({ nativeEvent: {} })),
@@ -562,14 +597,16 @@ export async function mountApp(options: MountOptions = {}) {
     },
     /**
      * The Host's state changes: the Host Server pushes the whole of it to each
-     * open `snapshot` subscription, and a later one starts from it.
+     * open `snapshot` subscription, and a later one starts from it. With `onScreen`, the rows whose id matches
+     * answer the Touch hold's probe of the rows on screen before the app idles, as rows in view do.
      */
-    pushSnapshot: async (snapshot: object, host?: string) => {
+    pushSnapshot: async (snapshot: object, host?: string, onScreen?: RegExp) => {
       const server = host === undefined ? hostServer : hostServers[host];
       if (!server) throw new Error(`"${host}" has no Host Server of its own: name it in mountApp's \`servers\`.`);
       server.streams.snapshot = [snapshot];
       const open = server.subscriptions.filter((each) => !each.cancelled && each.kind === 'snapshot');
       await act(async () => { for (const each of open) each.push(snapshot); });
+      if (onScreen !== undefined) await answerRows(onScreen);
       await settle();
     },
   };
