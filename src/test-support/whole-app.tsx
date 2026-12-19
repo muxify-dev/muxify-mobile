@@ -269,17 +269,22 @@ function inClosedSheet(node: ReactTestInstance): boolean {
   return false;
 }
 
+/** Whether a node's label is `label`, or `label` followed by ", on {Host}", which a card's label ends with while more than one Host is on. */
+function namesLabel(has: string, label: string): boolean {
+  return has === label || (has.startsWith(`${label}, on `) && /^(Topic|Session) /.test(label));
+}
+
 /** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
 function targets(label: string): Target[] {
   const top = topScreen();
   const found: Target[] = top
-    .findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label) && !inClosedSheet(node))
+    .findAll((node) => typeof node.type === 'string' && node.type !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
     .map((node) => ({ kind: 'node', node }));
   for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
     const visit = (items: HeaderItem[] | undefined) => {
       for (const item of items ?? []) {
         if (item.hidden) continue;
-        if (labelsOf(item as Record<string, unknown>).includes(label)) found.push({ kind: 'header', config, item });
+        if (labelsOf(item as Record<string, unknown>).some((each) => namesLabel(each, label))) found.push({ kind: 'header', config, item });
         visit(item.menu?.items);
       }
     };
@@ -448,7 +453,7 @@ export async function mountApp(options: MountOptions = {}) {
         await settle();
         return;
       }
-      const found = outer.node.findAll((node) => typeof node.type === 'string' && node.props.hidden !== true && labelsOf(node.props).includes(label));
+      const found = outer.node.findAll((node) => typeof node.type === 'string' && node.type !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
       await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
@@ -489,7 +494,7 @@ export async function mountApp(options: MountOptions = {}) {
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
       const nodes = topScreen().findAll((node) => typeof node.type === 'string');
-      const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).includes(label));
+      const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).some((each) => namesLabel(each, label)));
       return labels.filter((label) => at(label) >= 0).sort((a, b) => at(a) - at(b));
     },
     /** Drags the row with the label onto the row with `onto`, in a list that takes a drag. */
