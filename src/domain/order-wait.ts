@@ -1,15 +1,12 @@
 /**
  * One row of Home's list, as the order wait sees it (ADR 0083): the key of the
- * Touch hold (`id` and `height`), the Host that orders it, and whether it is the
- * line's slot.
+ * Touch hold (`id` and `height`) and the Host that orders it.
  */
 export interface WaitRow {
   readonly id: string;
   readonly height: string;
   /** The Host whose order the row is in; null for a row that no Host orders (a title, the Bench row). */
   readonly host: string | null;
-  /** The first row, which says what a Host is doing: it is no part of an order. */
-  readonly line: boolean;
 }
 
 /** What to do with a change of the Hosts' order: show it, or keep it behind "N changes · Show". */
@@ -22,18 +19,15 @@ const APPLY: OrderVerdict = { kind: 'apply' };
 const keyOf = (row: WaitRow) => `${row.id}\u0000${row.height}`;
 
 /**
- * Whether the order change from `shown` to `newest` may show now. It waits when
+ * Whether the order change from `before` to `after` may show now. It waits when
  * a row on screen would change its place: the rows from the first to the last
  * of `onScreen` must stay one run, under rows of the same heights (rows above
  * them may be reordered, but not added, dropped or resized). Rows that change
  * only below the window apply. A row at or above the last one on screen whose
  * height changes is a change of a card too. A change that no Host's card makes
- * (a title) is not an order change: the Touch hold's own rules hold it. The
- * line's slot is no part of an order: it is left out of both sides.
+ * (a title) is not an order change: the Touch hold's own rules hold it.
  */
-export function orderWait(shown: readonly WaitRow[], newest: readonly WaitRow[], onScreen: ReadonlySet<string>): OrderVerdict {
-  const before = shown.filter((row) => !row.line);
-  const after = newest.filter((row) => !row.line);
+export function orderWait(before: readonly WaitRow[], after: readonly WaitRow[], onScreen: ReadonlySet<string>): OrderVerdict {
   const seen = before.flatMap((row, at) => (onScreen.has(row.id) ? [at] : []));
   if (seen.length === 0) return APPLY;
   const first = seen[0]!;

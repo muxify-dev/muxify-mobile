@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import type { AttachedSession, RowActions, TopicRow } from '@/components/host-screen-row-view';
 import { hostProblemWords } from '@/domain/cover';
-import { hostHeaderState, type HostHeaderState } from '@/domain/host-header';
+import { hostHeaderState } from '@/domain/host-header';
 import {
   cardOf,
   firstReadAnswered,
@@ -19,10 +19,11 @@ import {
   type OpenableRow,
 } from '@/domain/host-screen';
 import type { HostBoard } from '@/domain/one-list';
-import { isNotLive } from '@/domain/host-strip';
+import { hostStatus, onCards, type HostStatus } from '@/domain/host-status';
 import { nextRefresh, NO_REFRESH, type RefreshInput } from '@/domain/host-refresh';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { useAfterAnswer } from '@/hooks/use-after-answer';
+import { useWaitRule } from '@/hooks/use-wait-rule';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { useHostListing } from '@/hooks/use-host-listing';
@@ -53,8 +54,8 @@ export interface HostFeedState {
   refreshes: number;
   /** Whether the Host has a Host Problem: its rows dim. */
   problem: boolean;
-  /** What the Host's state line says: the strip line's words. */
-  state: HostHeaderState;
+  /** What the Host shows on its cards and in the status button, or null while it is live. Work shows only after the Wait rule. */
+  status: HostStatus | null;
   retry: () => void;
   sessionsOnly: boolean;
   hasTopics: boolean;
@@ -166,15 +167,18 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
     onSettle: (row) => cardWrites.askClose('settle', row),
     onForget: (row) => cardWrites.askClose('forget', row),
     onToggle: () => {},
+    onRetry: retry,
   };
 
   const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
+  const status = useStatus(useShallowStable(hostStatus({ hostId, name: host.displayName, state, problem: problem !== null, topics })));
   // A Listing in doubt is an earlier one: a new Connection's first push settles it.
   const refreshes = useRefreshes({
     cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,
     listed: topics.kind === 'listed' && topics.doubt === null,
-    lineShown: isNotLive(state),
+    // Only what the cards showed counts as seen: work shows in the bar alone, and the rows do not call it old.
+    seenNotLive: onCards(status) !== undefined,
   });
   const hasTopics = !sessionsOnly && lastSnapshot(topics) !== null;
 
@@ -186,7 +190,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
       answered,
       refreshes: refreshes.count,
       problem: problem !== null,
-      state,
+      status,
       retry,
       sessionsOnly,
       hasTopics,
@@ -202,6 +206,19 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   });
   return null;
 });
+
+/**
+ * What the Host shows (ADR 0087). Work shows after the Wait rule of ADR 0060,
+ * and until then the Host shows what it showed before, so a try on a lost Host
+ * keeps its state, and a quick read shows nothing.
+ */
+function useStatus(raw: HostStatus | null): HostStatus | null {
+  const [shown, setShown] = useState<HostStatus | null>(null);
+  const workShows = useWaitRule(raw?.kind === 'working');
+  const next = raw?.kind === 'working' && !workShows ? (shown?.kind === 'working' ? null : shown) : raw;
+  if (next !== shown) setShown(next);
+  return next;
+}
 
 /** The refresh rule of ADR 0083, kept as state that is set in the render that sees the change, so no ref is read in render. */
 function useRefreshes(input: RefreshInput) {

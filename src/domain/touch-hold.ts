@@ -11,8 +11,8 @@ export const OWN_PUSH_MS = 3000;
 
 /**
  * One thing in Home's list, as the hold sees it: an `id` for its place, and a
- * `height` that changes when the thing grows or shrinks (a line that comes or
- * goes), so a change of height counts as a move.
+ * `height` that changes when the thing grows or shrinks (a card that opens or
+ * closes), so a change of height counts as a move.
  */
 export interface HeldRow {
   readonly id: string;
@@ -74,7 +74,7 @@ export interface RowHold<T extends HeldRow> {
    * screen, and draws the rows that `build` makes of those, so the order of a
    * Host shows or waits for that Host alone (ADR 0083). A Host that the hold
    * has not seen shows at once, one that is gone is dropped at once, and
-   * `build` (the user's own choices, the strip line) is the newest at once when
+   * `build` (the user's own choices) is the newest at once when
    * no finger is down, and at the lift when one is. An `own` arrival is a
    * choice that needs every Host's newest unit: they all show with it.
    */
@@ -111,11 +111,11 @@ export interface Waiting {
 }
 
 /**
- * What the order wait needs (ADR 0083): of each row, the Host that orders it
- * and whether it is the line's slot; and how to find the rows on screen.
+ * What the order wait needs (ADR 0083): of each row, the Host that orders it;
+ * and how to find the rows on screen.
  */
 export interface OrderRules<T> {
-  describe: (row: T) => { host: string | null; line: boolean };
+  describe: (row: T) => { host: string | null };
   viewport: ViewportProbe;
 }
 
@@ -156,8 +156,7 @@ const sameUnits = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unkno
  * - With `rules`, a change that moves a row on screen and changes the order
  *   of a Host's cards does not apply by itself (`orderWait`): it waits until
  *   `show`, until Home is left, or until the rows that it moved are no longer
- *   on screen. The line's slot is not part of that change: it comes with the
- *   newest `build` at once.
+ *   on screen.
  * - A Host's own write, a refresh and the window after a write act on that
  *   Host's unit only; another Host's waiting change stays as shown.
  *

@@ -2,6 +2,7 @@ import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text
 import {
   accessibilityHidden,
   accessibilityLabel,
+  accessibilityValue,
   buttonStyle,
   disabled,
   font,
@@ -15,6 +16,7 @@ import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { onHostLabel, type HostNaming } from '@/domain/host-mark';
+import { statusSpoken, statusWords, type HostStatus } from '@/domain/host-status';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
@@ -46,6 +48,24 @@ function HostName({ host, palette }: { host: HostNaming | undefined; palette: Ap
   if (host === undefined || !host.drawn) return null;
   return <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
 }
+
+/**
+ * The icon slot of a card or Session row: a spinner while the row waits on
+ * something, then the glyph of its Host's state (ADR 0087), then the row's own
+ * icon. All three fill the same 24 pt frame, so a Host that is lost or comes
+ * back moves nothing.
+ */
+function IconSlot({ busy, status, palette, symbol, color }: { busy: boolean; status: HostStatus | undefined; palette: Appearance; symbol: SFSymbol; color: string }) {
+  if (busy) return <ProgressView modifiers={ROW_ICON} />;
+  if (status !== undefined) {
+    const problem = status.kind === 'problem';
+    return <Image systemName={problem ? 'exclamationmark.triangle.fill' : 'clock.badge.exclamationmark'} size={20} modifiers={ROW_ICON} color={problem ? palette.destructive : palette.secondaryLabel} />;
+  }
+  return <Image systemName={symbol} size={20} modifiers={ROW_ICON} color={color} />;
+}
+
+/** The state of the row's Host as VoiceOver's value of the row: its label stays as it is. */
+const spokenState = (status: HostStatus | undefined) => (status === undefined ? [] : [accessibilityValue(statusSpoken(status))]);
 
 function MarkSlot({ mark, palette }: { mark: Mark | null; palette: Appearance }) {
   return <ZStack modifiers={ROW_ICON}>{mark === null ? null : <MarkImage mark={mark} palette={palette} />}</ZStack>;
@@ -95,6 +115,8 @@ export interface RowActions {
    */
   onSessionAction?: (session: NamedSession, action: SessionAction) => void;
   onToggle: (row: OpenableRow) => void;
+  /** Tries the row's Host again, from the state section of its long-press menu (ADR 0087). A screen that does not pass it gives a Host's state no Try again. */
+  onRetry?: () => void;
 }
 
 /**
@@ -143,6 +165,7 @@ export function HostScreenRowView({
   actions,
   move,
   host,
+  status,
 }: {
   row: HostScreenRow;
   palette: Appearance;
@@ -153,6 +176,8 @@ export function HostScreenRowView({
   move?: MoveRole;
   /** The card's Host, set only while more than one Host is on: the row's accessibility label and its menu name it, and the row draws the name unless the Host is the first (ADR 0086). */
   host?: HostNaming;
+  /** What the row's Host shows while it is not live, for the glyph in the icon slot and the state section of the menu (ADR 0087). */
+  status?: HostStatus;
 }) {
   const hostName = host?.name;
   if (move !== undefined) {
@@ -170,6 +195,8 @@ export function HostScreenRowView({
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
           host={host}
+          status={status}
+          onRetry={actions.onRetry}
         />
       );
     case 'note':
@@ -182,15 +209,17 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName))]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...spokenState(status)]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
-            {actions.isBusy?.(row.id) ? <ProgressView modifiers={ROW_ICON} /> : <Image
-              systemName={row.pinned ? 'pin.fill' : 'rectangle.stack'}
-              size={20} modifiers={ROW_ICON}
+            <IconSlot
+              busy={actions.isBusy?.(row.id) === true}
+              status={status}
+              palette={palette}
+              symbol={row.pinned ? 'pin.fill' : 'rectangle.stack'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
-            />}
+            />
             <VStack spacing={2} alignment="leading">
               <Text modifiers={[font({ size: 17 })]}>{row.label}</Text>
               {row.note === null ? null : (
@@ -211,20 +240,22 @@ export function HostScreenRowView({
           </HStack>
         </Button>
       );
-      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} hostName={hostName} />;
+      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} hostName={hostName} status={status} />;
     }
     case 'board-session': {
       const dormant = row.card.kind === 'dormant-session';
       const card = (
         <Button
           onPress={() => actions.onOpenBoardSession?.(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName))]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
-            {actions.isBusy?.(cardKey(row.card)) ? <ProgressView modifiers={ROW_ICON} /> : <Image
-              systemName={row.pinned ? 'pin.fill' : 'terminal'}
-              size={20} modifiers={ROW_ICON}
+            <IconSlot
+              busy={actions.isBusy?.(cardKey(row.card)) === true}
+              status={status}
+              palette={palette}
+              symbol={row.pinned ? 'pin.fill' : 'terminal'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
-            />}
+            />
             <VStack spacing={2} alignment="leading">
               <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
               {dormant ? (
@@ -239,7 +270,7 @@ export function HostScreenRowView({
         </Button>
       );
       const session = row.card.kind === 'live-session' ? { id: row.card.session, name: row.name } : null;
-      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} hostName={hostName} />;
+      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} hostName={hostName} status={status} />;
     }
     case 'bench':
       return (
@@ -298,6 +329,7 @@ function CardMenu({
   card,
   session = null,
   hostName,
+  status,
 }: {
   row: CardRow;
   dormant: boolean;
@@ -306,6 +338,7 @@ function CardMenu({
   /** The live Session of a Board Session's card, which its Session Actions name. */
   session?: NamedSession | null;
   hostName?: string;
+  status?: HostStatus;
 }) {
   const topic = row.kind === 'topic' ? row : null;
   const sessionItems = session === null || actions.onSessionAction === undefined ? [] : [...CARD_SESSION_ACTIONS];
@@ -325,7 +358,8 @@ function CardMenu({
       forget: actions.onForget !== undefined,
     },
   });
-  if (sections.length === 0) return card;
+  const retry = status?.tryAgain === true ? actions.onRetry : undefined;
+  if (sections.length === 0 && retry === undefined) return card;
   const item = (entry: CardMenuItem) => {
     const key = entryKey(entry);
     switch (entry.kind) {
@@ -364,8 +398,13 @@ function CardMenu({
   return (
     <ContextMenu>
       <ContextMenu.Items>
+        {retry === undefined || status === undefined ? null : (
+          <Section title={statusWords(status)}>
+            <Button label="Try again" systemImage="arrow.clockwise" onPress={retry} modifiers={[accessibilityLabel(`Try ${status.name} again`)]} />
+          </Section>
+        )}
         {sections.map((section, index) => (
-          <Section key={index} title={index === 0 ? hostName : undefined}>{section.map(item)}</Section>
+          <Section key={index} title={index === 0 && retry === undefined ? hostName : undefined}>{section.map(item)}</Section>
         ))}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{card}</ContextMenu.Trigger>
@@ -497,6 +536,8 @@ function SessionRowView({
   onPress,
   onAction,
   host,
+  status,
+  onRetry,
 }: {
   row: SessionRow;
   palette: Appearance;
@@ -507,6 +548,8 @@ function SessionRowView({
   onPress: () => void;
   onAction?: (session: NamedSession, action: SessionAction) => void;
   host?: HostNaming;
+  status?: HostStatus;
+  onRetry?: () => void;
 }) {
   const hostName = host?.name;
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
@@ -514,13 +557,9 @@ function SessionRowView({
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName))]}>
+      modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-        {busy ? <ProgressView modifiers={ROW_ICON} /> : <Image
-          systemName="terminal"
-          size={20} modifiers={ROW_ICON}
-          color={palette.rowIcon}
-        />}
+        <IconSlot busy={busy} status={status} palette={palette} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">
           <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
           {about === '' ? null : (
@@ -535,19 +574,25 @@ function SessionRowView({
   );
   const { onHost } = row;
   const groups = onAction === undefined || onHost === undefined ? [] : sessionActionGroups(onHost);
-  if (attached === undefined && groups.length === 0) return line;
+  const retry = status?.tryAgain === true ? onRetry : undefined;
+  if (attached === undefined && groups.length === 0 && retry === undefined) return line;
   return (
     <ContextMenu>
       <ContextMenu.Items>
+        {retry === undefined || status === undefined ? null : (
+          <Section title={statusWords(status)}>
+            <Button label="Try again" systemImage="arrow.clockwise" onPress={retry} modifiers={[accessibilityLabel(`Try ${status.name} again`)]} />
+          </Section>
+        )}
         {onAction === undefined || onHost === undefined ? null : groups.map((group, index) => (
-          <Section key={index} title={index === 0 ? hostName : undefined}>
+          <Section key={index} title={index === 0 && retry === undefined ? hostName : undefined}>
             {group.map((action) => (
               <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
             ))}
           </Section>
         ))}
         {attached === undefined ? null : (
-          <Section title={groups.length === 0 ? hostName : undefined}>
+          <Section title={groups.length === 0 && retry === undefined ? hostName : undefined}>
             <Button
               label="Disconnect"
               systemImage="bolt.slash"

@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GroupedRow } from '@/components/home-list-parts';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { HostsMenu } from '@/components/home-hosts-menu';
-import { listItems, stripItems } from '@/components/home-list-items';
+import { listItems } from '@/components/home-list-items';
 import type { SectionRow } from '@/components/home-section-rows';
-import { StripLine, useStripLine } from '@/components/home-strip-line';
 import { HostScreenRowView, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
 import type { HostNaming } from '@/domain/host-mark';
+import { onCards } from '@/domain/host-status';
 import { type HostBoard, sessionEntries, sessionsList } from '@/domain/one-list';
 import type { Frame } from '@/domain/viewport-probe';
 import type { FrozenOrder } from '@/domain/session-order';
@@ -53,7 +53,6 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
   const hostIds = useShallowStable(hosts.map((host) => host.id));
   const boards = useShallowStable(live.map((feed) => feed.board));
-  const strip = useStripLine(live);
   const counts = live.map((feed) => ({ hostId: feed.host.id, writes: feed.answeredWrites, refreshes: feed.refreshes }));
 
   useEffect(() => {
@@ -70,7 +69,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
     settles,
   );
   const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
-  const build = useMemo(() => rowsOf(hostIds, order, strip), [hostIds, order, strip]);
+  const build = useMemo(() => rowsOf(hostIds, order), [hostIds, order]);
   const newest = useMemo(() => build(units), [build, units]);
   const held = useHeldList(SESSIONS_LIST_ID, units, build, { holding, scope: 'sessions', newest, inputs: [], counts });
   const viewport = useViewport();
@@ -93,9 +92,6 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
         <HostFeed key={host.id} host={host} view="sessions" held onFeed={onFeed} onMove={noMove} />
       ))}
       {held.map((item) => {
-        if (item.kind === 'strip') {
-          return <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={null} palette={palette} feeds={feeds} />;
-        }
         if (item.kind !== 'row') return null;
         const hostId = item.hostId;
         const feed = hostId == null ? undefined : feeds[hostId];
@@ -107,6 +103,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
               attached={feed?.attachedFor(item.row)}
               actions={feed === undefined ? NO_ACTIONS : rowActions(feed.host.id)}
               host={hostId == null ? undefined : namings?.get(hostId)}
+              status={onCards(feed?.status ?? null)}
             />
           </GroupedRow>
         );
@@ -118,9 +115,6 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
 const noMove = () => {};
 const NO_ACTIONS: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: () => {} };
 
-function rowsOf(hostIds: readonly string[], order: FrozenOrder | null, strip: ReturnType<typeof useStripLine>): (listed: ReadonlyMap<string, HostBoard>) => SectionRow[] {
-  return (listed) => [
-    ...stripItems(strip, null),
-    ...listItems(sessionsList(hostIds.flatMap((id) => listed.get(id) ?? []), order)),
-  ];
+function rowsOf(hostIds: readonly string[], order: FrozenOrder | null): (listed: ReadonlyMap<string, HostBoard>) => SectionRow[] {
+  return (listed) => listItems(sessionsList(hostIds.flatMap((id) => listed.get(id) ?? []), order));
 }

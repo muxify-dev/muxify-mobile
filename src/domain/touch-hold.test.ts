@@ -326,7 +326,7 @@ describe('rowHold', () => {
 
 describe('rowHold order wait', () => {
   const owner = 'board';
-  const describeRow = (each: Row) => ({ host: each.id === 'line' ? null : 'h', line: each.id === 'line' });
+  const describeRow = (each: Row) => ({ host: each.id === 'title' ? null : 'h' });
   function setup(first: readonly string[], onScreen: readonly string[]) {
     const clock = createTestClock();
     const lines: string[] = [];
@@ -489,10 +489,10 @@ describe('rowHold order wait', () => {
 describe('rowHold of one list over Hosts', () => {
   const owner = 'board';
   type Units = ReadonlyMap<string, readonly string[]>;
-  /** A card "a1" belongs to Host "a"; the line is the first row. */
-  const describeRow = (each: Row) => ({ host: each.id === 'line' ? null : each.id[0]!, line: each.id === 'line' });
+  /** A card "a1" belongs to Host "a"; a title is no Host's. */
+  const describeRow = (each: Row) => ({ host: each.id === 'title' ? null : each.id[0]! });
   const plain = (units: Units) => [...units.values()].flat().map((id) => row(`${id}:`));
-  const withLine = (units: Units) => [row('line:'), ...plain(units)];
+  const withTitle = (units: Units) => [row('title:'), ...plain(units)];
   const units = (a: readonly string[], b: readonly string[]): Units => new Map([['a', a], ['b', b]]);
 
   function setup(a: readonly string[], b: readonly string[]) {
@@ -515,19 +515,6 @@ describe('rowHold of one list over Hosts', () => {
     const drawn = () => hold.view(owner, owner, []).map((each) => each.id).join(' ');
     return { clock, hold, lines, send, drawn };
   }
-
-  it('shows a line that comes or goes while changes wait, and keeps the changes waiting', () => {
-    const { send, drawn, hold } = setup(['a1', 'a2'], ['b1', 'b2']);
-    send(['a1', 'a2'], ['b2', 'b1']);
-    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
-    send(['a1', 'a2'], ['b2', 'b1'], withLine);
-    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
-    expect(drawn()).toBe('line a1 a2 b1 b2');
-    send(['a1', 'a2'], ['b2', 'b1']);
-    expect(drawn()).toBe('a1 a2 b1 b2');
-    hold.show();
-    expect(drawn()).toBe('a1 a2 b2 b1');
-  });
 
   it('shows the Listing after a write to Host a at once, and the reorder of Host b in the same 3 s waits', () => {
     const { send, drawn, hold } = setup(['a1', 'a2'], ['b1', 'b2']);
@@ -573,11 +560,11 @@ describe('rowHold of one list over Hosts', () => {
   it('shows at the lift an own change that came under the finger, with no pill', () => {
     const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
     hold.touching(true);
-    send(['a1', 'a2'], ['b1', 'b2'], withLine, 'own');
+    send(['a1', 'a2'], ['b1', 'b2'], withTitle, 'own');
     expect(drawn()).toBe('a1 a2 b1 b2');
     hold.touching(false);
     clock.advance(SETTLE_MS + 100);
-    expect(drawn()).toBe('line a1 a2 b1 b2');
+    expect(drawn()).toBe('title a1 a2 b1 b2');
     expect(hold.waiting()).toBeNull();
   });
 

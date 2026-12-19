@@ -1,5 +1,8 @@
 # Order changes wait behind "N changes · Show" when they move a row on screen
 
+> Changed by [ADR 0087](0087-a-hosts-state-shows-on-its-cards-and-in-the-bar-not-in-a-row.md): there is no strip line, so
+> the strip-line slot, its words and its "does not end a wait" rule below no longer apply.
+
 Decided on 2026-12-18, as step 5 of the Task "One list of Topics across Hosts". It extends the Touch hold
 ([ADR 0081](0081-the-touch-hold-keeps-home-rows-still.md)) for the one list of
 [ADR 0082](0082-home-shows-one-list-of-the-topics-of-every-host.md). It is a new ADR and changes neither of them in

@@ -1,25 +1,26 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
+# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
 # this Mac (see e2e/sandbox.sh).
 #
-#   1  Home: with the sandbox sshd stopped, Dev Host's header says
-#      "Could not reach Dev Host" with a Try again, and no Blocker covers Home.
-#      With the sshd back on the same port, Try again shows Session 0. One Try
-#      again and no Retry on the row, and "Trying again…" with the reason while
-#      it runs: Jest proves them, in src/components/home-host-live.test.tsx.
-#      The header's own steps while a Try again runs, and "just now" after a
-#      failed one, are proved in src/domain/host-header.test.ts and
-#      src/domain/paced-steps.test.ts.
+#   1  Home: with the sandbox sshd stopped, the status button in the bar
+#      lists "Could not reach Dev Host" with a Try again, and no Blocker covers
+#      Home (ADR 0087). With the sshd back on the same port, its Try again
+#      shows Session 0, and the button goes. One Try again and no Retry on the
+#      row, and the steps of the try after 0.5 s: Jest proves them, in
+#      src/components/home-host-live.test.tsx. The state line's own steps while
+#      a Try again runs, and "just now" after a failed one, are proved in
+#      src/domain/host-header.test.ts and src/domain/paced-steps.test.ts.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
 #      shows the Cover Blocker. The Title Sheet then has its own Blocker with
 #      exactly one Try again, and no screen shows Retry.
 #
 #   3  Home under the Host Problem: with the sshd stopped and Session 0 held,
-#      the header says the problem, and the rows stay. A tap on a row opens
+#      the status button says the problem, the row's menu has Try again, and
+#      the rows stay. A tap on a row opens
 #      nothing while the Host does not answer. With the sshd back, a tap on the
 #      row tries again, and opens the Session when the Host answers.
 #   4  Cold start before the Host answers: the app saved Dev Host's Listing,
@@ -75,17 +76,18 @@ stop_sshd
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
 ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open: no Home view control"
-ad wait 'label="Try Dev Host again"' 20000 >/dev/null 2>&1 || fail "Home never offered Try again"
+ad wait 'label="Host status"' 20000 >/dev/null 2>&1 || fail "Home never showed the status button"
+ad press 'label="Host status"' --settle >/dev/null 2>&1
+ad wait 'label="Could not reach Dev Host · Try again"' 10000 >/dev/null 2>&1 || fail "the status button does not list 'Could not reach Dev Host' with Try again"
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Could not reach|\[button\]' | sed 's/^/     /'
-grep -q 'Could not reach Dev Host' <<<"$snap" || fail "no 'Could not reach Dev Host' on Home"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers Home under a Host Problem"
-echo "ok: Home says it could not reach Dev Host, with Try again, and no Blocker"
+echo "ok: the status button says it could not reach Dev Host, with Try again, and no Blocker"
 
 start_sshd
-ad press 'label="Try Dev Host again"' >/dev/null 2>&1
+ad press 'label="Could not reach Dev Host · Try again"' >/dev/null 2>&1
 ad wait 'label="Session 0"' 20000 >/dev/null 2>&1 || fail "Try again did not bring back Session 0"
-ad wait absent 'label="Try Dev Host again"' 10000 >/dev/null 2>&1 || fail "Try again stayed after the Host answered"
+ad wait absent 'label="Host status"' 10000 >/dev/null 2>&1 || fail "the status button stayed after the Host answered"
 echo "ok: Try again reads the Host again and shows Session 0"
 
 echo "2/4  Terminal Screen and Title Sheet after the link drops"
@@ -116,12 +118,16 @@ echo "3/4  Home under the Host Problem: the rows stay, and a tap tries again"
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
-ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
+ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
+# The row's own menu begins with the state and has Try again (ADR 0087).
+ad longpress 'label="Session 0"' 1000 --settle >/dev/null 2>&1
+ad wait 'label="Try again"' 8000 >/dev/null 2>&1 || fail "the menu of a row under a Host Problem has no Try again"
+ad press 'label="Try again"' --settle >/dev/null 2>&1
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap tries the Host again, and the try ends in a problem: the Session does not open.
 ad wait 'label="Trying again…"' 8000 >/dev/null 2>&1
-ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "the try after a tap on a row ended with no Host Problem"
+ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "the try after a tap on a row ended with no Host Problem"
 ad is absent 'id="pane-command"' >/dev/null 2>&1 || fail "a tap on a row of a Host with a Host Problem opened the Session"
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
 echo "ok: a tap on a row under a Host Problem opens nothing, and the row stays"
@@ -161,7 +167,7 @@ ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
 ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open after the relaunch: no Home view control"
 ad wait 'label="Board"' 10000 >/dev/null 2>&1 || fail "no Board tab after the relaunch: the saved Listing did not load"
 ad wait 'label="No Topic"' 10000 >/dev/null 2>&1 || fail "the Board did not show the saved No Topic row of Session 0 after a cold start"
-ad is absent 'label="Try Dev Host again"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"
+ad is absent 'label="Host status"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"
 kill -CONT "$paused"
 echo "ok: after a cold start the Board shows the saved No Topic row before the Host answers"
 

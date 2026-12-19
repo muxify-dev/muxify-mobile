@@ -46,6 +46,9 @@ export interface HostHeaderInput {
   lastTry: number | null;
 }
 
+/** What the line says while a Host's first read runs. */
+export const READING = 'Reading…';
+
 const NONE: HostHeaderState = { text: '', tryAgain: false };
 
 const notUpdated = (at: number, now: number): string => `Not updated · ${timeAgo(new Date(at), new Date(now))}`;
@@ -68,7 +71,7 @@ export function hostHeaderState({ listing, topics, freshness, problem, held, now
   if (freshness.kind === 'not-updated') return { text: notUpdated(freshness.at, now), tryAgain: true };
   if (topics.kind === 'installing' || topics.kind === 'updating') return { text: 'Installing Muxify…', tryAgain: false, busy: true };
   if (topics.kind === 'unavailable') return { text: 'Topics unavailable', tryAgain: false };
-  if (!firstReadAnswered({ listing, topics })) return { text: 'Reading…', tryAgain: false };
+  if (!firstReadAnswered({ listing, topics })) return { text: READING, tryAgain: false };
   if (freshness.kind === 'updating') return { text: 'Updating…', tryAgain: false, busy: true };
   return NONE;
 }

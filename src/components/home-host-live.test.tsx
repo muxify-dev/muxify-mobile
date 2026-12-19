@@ -293,8 +293,10 @@ const rowLabels = (header: readonly string[] = HEADER) => {
   expect(all.slice(0, header.length)).toEqual(header);
   return all.slice(header.length);
 };
-/** The header's Try again, which names its Host. */
-const TRY_AGAIN = 'Try Dev Host again';
+/** The status button's items (ADR 0087): what each Host that is not live says, with its Try again. */
+const statusTexts = () => [...toolbarMenuActions(renderer).keys()].filter((text) => text.startsWith('Dev Host ·') || text.startsWith('Could not reach'));
+const statusItem = (text: string) => toolbarMenuActions(renderer).get(text);
+const PROBLEM_ITEM = 'Could not reach Dev Host · Try again';
 const isDisabled = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
   node.props.modifiers?.some((modifier) => modifier.name === 'disabled' && modifier.value === true) ?? false;
 
@@ -309,14 +311,16 @@ describe('a live Host on Home', () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     await mount();
 
-    expect(texts()).toContain('Could not reach Dev Host');
-    expect(labels().filter((label) => label === TRY_AGAIN || label === 'Try again' || label === 'Retry')).toEqual([TRY_AGAIN]);
+    expect(statusTexts()).toEqual([PROBLEM_ITEM]);
+    expect(labels().filter((label) => label === 'Try again' || label === 'Retry')).toEqual([]);
+    // No line of the list says it, and no row moves for it.
+    expect(texts()).not.toContain('Could not reach Dev Host');
 
     await act(async () => { setProblem(null); });
     await rowsSettle();
 
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
-    expect(texts()).not.toContain('Could not reach Dev Host');
+    expect(statusTexts().some((text) => text.includes('Could not reach'))).toBe(false);
   });
 
   it('keeps the problem in the header while it tries again, and takes no second tap until the hold ends', async () => {
@@ -333,20 +337,22 @@ describe('a live Host on Home', () => {
       fail = () => reject(new HostProblem(unreachable));
     }));
 
-    act(() => { button(TRY_AGAIN).props.onPress(); });
-    // The header's one line says the step of the dial, and has no Try again to tap a second time.
-    expect(texts().some((text) => text.includes('Connecting to'))).toBe(true);
-    expect(labels()).not.toContain(TRY_AGAIN);
+    act(() => { statusItem(PROBLEM_ITEM)!.props.onPress(); });
+    // Work shows after the Wait rule (ADR 0060): until then the Host keeps saying its problem.
+    expect(statusTexts()).toEqual([PROBLEM_ITEM]);
+    await waitShows();
+    // The status says the step of the dial, and has no Try again to tap a second time.
+    expect(statusTexts().some((text) => text.includes('Connecting to'))).toBe(true);
+    expect(statusTexts().some((text) => text.endsWith('Try again'))).toBe(false);
     await act(async () => {});
     expect(mockConnections.hold).toHaveBeenCalledTimes(2);
 
     await act(async () => { fail(); });
     // A try that fails at once still shows for a moment, so it reads as a try.
-    expect(labels()).not.toContain(TRY_AGAIN);
+    expect(statusTexts().some((text) => text.endsWith('Try again'))).toBe(false);
     await act(async () => { jest.advanceTimersByTime(MIN_TRY_MS); });
-    expect(labels()).toContain(TRY_AGAIN);
-    expect(isDisabled(button(TRY_AGAIN))).toBe(false);
-    expect(texts().some((text) => text.startsWith('Could not reach Dev Host · just now'))).toBe(true);
+    expect(statusItem('Could not reach Dev Host · just now · Try again')).toBeDefined();
+    expect(statusItem('Could not reach Dev Host · just now · Try again')!.props.disabled).toBe(false);
   });
 
   describe('the Touch hold', () => {
@@ -465,6 +471,21 @@ describe('a live Host on Home', () => {
         await act(async () => { server.become({ kind: 'starting' }); });
         await act(async () => { server.become(live); });
         await server.push(board(ship, docs));
+        await server.push(board(docs, ship));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(labels()).toContain(SHOW_ONE);
+      });
+
+      it('keeps a reorder behind Show after a return that said only "Updating…", which no card showed', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        await act(async () => { feed.pause(); jest.advanceTimersByTime(120_000); feed.resume(); });
+        await act(async () => { jest.advanceTimersByTime(1_000); });
+        await rowsSettle();
+        expect(statusTexts().some((text) => text.endsWith('Updating…'))).toBe(true);
+        await act(async () => { feed.refresh(); });
         await server.push(board(docs, ship));
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
@@ -1025,7 +1046,7 @@ describe('a Host on Home after a return from the background', () => {
   });
   /** The Host Server answered the return's ping: the Connections read the Listing again. */
   const answered = () => act(async () => { feed.refresh(); });
-  const updating = () => texts().some((text) => text.endsWith('Updating…'));
+  const updating = () => statusTexts().some((text) => text.endsWith('Updating…'));
 
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
@@ -1120,11 +1141,11 @@ describe('a Host on Home after a return from the background', () => {
     await act(async () => { server.become({ kind: 'closed' }); });
     await rowsSettle();
 
-    expect(texts()).toContain('Dev Host · Not updated · 2 hr ago');
+    expect(statusTexts()).toEqual(['Dev Host · Not updated · 2 hr ago · Try again']);
     expect(topics()).toEqual(['Topic Ship']);
-    // The header's line, not a Blocker: the old list still works.
+    // The status button and the card's glyph, not a Blocker: the old list still works.
     expect(renderer.root.findAllByProps({ testID: 'notice-dimmed' })).toEqual([]);
-    expect(button(TRY_AGAIN)).toBeDefined();
+    expect(labels()).toContain('Try Dev Host again');
   });
 });
 
@@ -1170,7 +1191,7 @@ describe('the Host CLI install', () => {
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Dev Host · Installing Muxify…');
+    expect(statusTexts()).toEqual(['Dev Host · Installing Muxify…']);
     // An install is no Sessions only: the header's ⋯ has New Topic, and no Mark All as Read before the first snapshot.
     expect(rowLabels()).toEqual(['Session api']);
   });
@@ -1182,7 +1203,7 @@ describe('the Host CLI install', () => {
     await mount();
     await waitShows();
 
-    expect(texts()).toContain('Dev Host · Installing Muxify…');
+    expect(statusTexts()).toEqual(['Dev Host · Installing Muxify…']);
   });
 
   it('keeps saying the app is too old, and nothing of an update, on a Host whose muxify is too new for the phone', async () => {

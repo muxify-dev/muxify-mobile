@@ -7,6 +7,9 @@ Decided on 2026-12-18, as step 4 of the Task "One list of Topics across Hosts". 
 > - [ADR 0078](0078-home-replaces-the-host-screen.md), D1: "one section for each Host". The Board view is one list. The
 >   Sessions view keeps one section for each Host.
 >
+> Superseded in part by [ADR 0087](0087-a-hosts-state-shows-on-its-cards-and-in-the-bar-not-in-a-row.md): the strip line (D6) is
+> gone; a Host's state shows on its cards and in the bar's status button, and "Moving …" is the bar's title.
+>
 > Changes:
 > - [ADR 0044](0044-the-phone-draws-the-bench-line.md): the Bench line has a key, and the phone draws one Bench row for
 >   the benched cards of every Host.

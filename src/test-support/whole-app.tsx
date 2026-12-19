@@ -523,6 +523,13 @@ export async function mountApp(options: MountOptions = {}) {
       return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
+    /** What VoiceOver reads after the label of the one thing with the label on the top screen, or null. */
+    spokenValueOf: async (label: string) => {
+      const target = await only(label);
+      if (target.kind !== 'node') throw new Error(`"${label}" is a header item, which has no accessibility value here.`);
+      const modifier = (target.node.props.modifiers as { name: string; value?: string }[] | undefined)?.find((each) => each.name === 'accessibilityValue');
+      return modifier?.value ?? null;
+    },
     /** The text of every Text drawn in the one row with the label, in order: what the row shows. */
     textsIn: async (row: string) => {
       const target = await only(row);

@@ -48,7 +48,7 @@ describe('useHeldRows', () => {
     show(<Slot key="one" name="one" list={reordered} holding />);
     expect(drawn('one')).toBe('a b');
 
-    // The strip's second slot draws the same view, with rows of its own that are equal: both hold, then the first goes.
+    // The view switch's second slot draws the same view, with rows of its own that are equal: both hold, then the first goes.
     show(<Slot key="one" name="one" list={reordered} holding />, <Slot key="two" name="two" list={rows('b', 'a')} holding />);
     expect(drawn('one')).toBe('a b');
     expect(drawn('two')).toBe('a b');
@@ -98,7 +98,7 @@ describe('useHeldList over two Hosts', () => {
     viewport.subscribe(() => {
       if (viewport.probing()) for (const id of ['a1', 'a2', 'b1', 'b2']) viewport.frame(id, { y: 0, height: 10 });
     });
-    const hold = rowHold<Row>(clock, refresh, () => {}, { describe: (row) => ({ host: row.id[0]!, line: false }), viewport });
+    const hold = rowHold<Row>(clock, refresh, () => {}, { describe: (row) => ({ host: row.id[0]! }), viewport });
     hold.order(['board']);
     const counts = (writes: number): HostCounts[] => [{ hostId: 'a', writes, refreshes: 0 }, { hostId: 'b', writes: 0, refreshes: 0 }];
     const drawn = () => hold.view('board', 'board', []).map((row) => row.id).join(' ');
