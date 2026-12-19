@@ -216,7 +216,7 @@ pick_in_go_to() {
   agent-device wait absent 'label="Go to field"' 10000 >/dev/null 2>&1 || fail "$1: the Go to sheet stayed after a pick"
   agent-device wait 'id="BackButton"' 10000 >/dev/null 2>&1 || fail "$1: no screen with a Back button after a pick"
   agent-device press 'id="BackButton"' >/dev/null 2>&1 || fail "$1: no press on Back after a pick"
-  agent-device wait 'label="Options for Dev Host"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to Home"
+  agent-device wait 'label="Home view"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick did not go to Home"
   # Home is in the tree under the Terminal Screen too: the pop is over once the Header's titles are gone.
   agent-device wait absent 'id="header-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Terminal Screen on top"
   agent-device wait absent 'id="web-view-title"' 10000 >/dev/null 2>&1 || fail "$1: Back after a pick left a Web View on top"

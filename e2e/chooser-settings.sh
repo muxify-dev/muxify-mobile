@@ -24,7 +24,7 @@ settings.pop('chooserListPreferences', None)
 (root / 'muxify-settings.json').write_text(json.dumps(settings))
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
-ad wait 'label="Options for Dev Host"' 15000
+ad wait 'label="Home view"' 15000
 # That New Topic opens its sheet is src/topics/new-topic-journey.test.tsx.
 ad press 'role=button label="Hosts"'
 ad press 'role=button label="Dev Host"'
@@ -76,7 +76,7 @@ settings['chooserListPreferences'][host['id']] = ['sessions', 'windows']
 print('Chooser edit persists without changing the view of Home.')
 PY
 ad open "$APP" --platform ios --relaunch "${device[@]}"
-ad wait 'label="Options for Dev Host"' 15000
+ad wait 'label="Home view"' 15000
 ad wait 'role=button label="Settings"' 8000
 ad press 'role=button label="Settings"'
 open_chooser

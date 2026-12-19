@@ -123,7 +123,7 @@ clients() { on_host "tmux list-clients -t '$SESSION' -F '#{client_flags}'" | gre
 # goes to the Terminal Screen.
 back() {
   agent-device press 'id="BackButton"' >/dev/null 2>&1
-  agent-device wait 'label="Options for Dev Host"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to Home"
+  agent-device wait 'label="Home view"' 8000 >/dev/null 2>&1 || fail "Back from the Web View did not go to Home"
   [ "$(clients)" = 1 ] || fail "the Session is not attached under Home after Back from the Web View"
   # Home's section shows while the pop still moves, and a press then is lost.
   if agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1; then

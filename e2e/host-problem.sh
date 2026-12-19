@@ -74,7 +74,7 @@ echo "1/4  Home with Dev Host unreachable"
 stop_sshd
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Options for Dev Host"' 25000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
+ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
 ad wait 'label="Try Dev Host again"' 20000 >/dev/null 2>&1 || fail "Home never offered Try again"
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Could not reach|\[button\]' | sed 's/^/     /'

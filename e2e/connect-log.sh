@@ -28,7 +28,7 @@ bash "$(dirname "$0")/topics-tab.sh"
 muxify topic new "e2e Connect Log" --json >/dev/null
 
 agent-device open "$APP" --platform ios --relaunch "${device[@]}"
-agent-device wait 'label="Options for Dev Host"' 15000
+agent-device wait 'label="Home view"' 15000
 # The card shows once the first Listing came: the summary line is written then.
 agent-device wait 'label="Topic e2e Connect Log"' 30000
 agent-device close
