@@ -41,7 +41,7 @@ path = sys.argv[1]
 records = json.load(open(path))
 dev = records["hosts"][0]
 records["hosts"] = [dev] + [
-    {**dev, "id": "e2e-second", "displayName": "Second Host"},
+    {**dev, "id": "e2e-second", "displayName": "Second Host", "colour": "orange"},
     {**dev, "id": "e2e-down", "displayName": "Down Host", "port": 9},
 ]
 json.dump(records, open(path, "w"))
