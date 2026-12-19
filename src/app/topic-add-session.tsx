@@ -2,8 +2,9 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, ContextMenu, Form, Host, Section, Text, TextField, useNativeState, VStack } from '@expo/ui/swift-ui';
+import { Button, ContextMenu, Form, Host, HStack, Image, Section, Spacer, Text, TextField, useNativeState, VStack } from '@expo/ui/swift-ui';
 import {
+  accessibilityAddTraits,
   accessibilityLabel,
   autocorrectionDisabled,
   background,
@@ -265,18 +266,27 @@ export default function TopicAddSessionScreen() {
               modifiers={[listRowBackground(palette.rowSurface)]}>
               {section.choices.map((choice, index) => {
                 const count = 'windows' in choice ? windowCount(choice) : null;
+                const selected = selectedFolder === choice.directory;
                 const row = <Button
                 key={`${choice.directory}:${index}`}
                 onPress={() => choose(choice.directory)}
-                modifiers={[disabled(!choosing), accessibilityLabel(`Select folder ${choice.directory}`)]}>
+                modifiers={[
+                  disabled(!choosing),
+                  accessibilityLabel(`Select folder ${choice.directory}`),
+                  ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
+                ]}>
+                <HStack spacing={8}>
                 <VStack alignment="leading" spacing={3}>
-                  <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{selectedFolder === choice.directory ? `✓ ${choice.label}` : choice.label}</Text>
+                  <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{choice.label}</Text>
                   <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
                   {choice.worktree?.branch != null && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
                   {choice.alsoIn.length > 0 && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
                     {`Also in ${choice.alsoIn.map((topic) => topic.label).join(', ')}`}
                   </Text>}
                 </VStack>
+                <Spacer />
+                {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
+                </HStack>
               </Button>;
                 // A long press on a checkout offers a new Worktree from it, as Add a Session's New Worktree does.
                 return windowMode && choice.worktree !== null ? <ContextMenu key={`${choice.directory}:${index}`}>

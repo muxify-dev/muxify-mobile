@@ -29,7 +29,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
   return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', ProgressView: 'ProgressView', Section: 'Section', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
+    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', ProgressView: 'ProgressView', Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
 });
@@ -98,8 +98,12 @@ it('selects without a write, then creates once and reuses the Session after Atta
   mockAdd.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
   await mount();
   const pick = row().props.onPress;
+  expect(row().props.modifiers).not.toContainEqual({ name: 'accessibilityAddTraits', value: ['isSelected'] });
   await act(async () => { pick(); pick(); });
   expect(mockAdd).not.toHaveBeenCalled();
+  // The picked folder has a trailing checkmark and the selected trait, as an iOS list marks its choice.
+  expect(row().props.modifiers).toContainEqual({ name: 'accessibilityAddTraits', value: ['isSelected'] });
+  expect(row().findAllByType('Image' as never).map((image) => image.props.systemName)).toEqual(['checkmark']);
   const createSession = right().props.onPress;
   await act(async () => { createSession(); createSession(); });
   expect(mockAdd).toHaveBeenCalledTimes(1);

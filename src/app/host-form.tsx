@@ -168,7 +168,9 @@ function HostForm({
     <View style={styles.fill}>
       <Stack.Screen options={{ title: hostId ? 'Edit Host' : 'New Host' }} />
       <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
+        <Stack.Toolbar.Button tintColor={palette.controlAccent} onPress={() => router.back()}>
+          Cancel
+        </Stack.Toolbar.Button>
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} onPress={save}>

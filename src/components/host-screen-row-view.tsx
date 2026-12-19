@@ -64,6 +64,8 @@ function IconSlot({ busy, status, palette, symbol, color }: { busy: boolean; sta
   return <Image systemName={symbol} size={20} modifiers={ROW_ICON} color={color} />;
 }
 
+/** VoiceOver says whether a row that opens and closes is open, as it does for a disclosure row. */
+const openState = (opened: boolean) => accessibilityValue(opened ? 'Expanded' : 'Collapsed');
 /** The state of the row's Host as VoiceOver's value of the row: its label stays as it is. */
 const spokenState = (status: HostStatus | undefined) => (status === undefined ? [] : [accessibilityValue(statusSpoken(status))]);
 
@@ -276,7 +278,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('bench')}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('Bench')]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel('Bench'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray.2" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ size: 17 })]}>Bench</Text>
@@ -299,7 +301,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('no-topic')}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('No Topic')]}>
+          modifiers={[buttonStyle('plain'), accessibilityLabel('No Topic'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ size: 17 })]}>No Topic</Text>
