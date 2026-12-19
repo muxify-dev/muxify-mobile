@@ -166,7 +166,6 @@ export default function HomeScreen() {
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
-  // Colour marks show only while more than one Host is on Home.
   const colours = useMemo(() => {
     if (hosts === null || !marksShown(hosts.length)) return null;
     const chosen = hostColours(savedHosts);

@@ -16,7 +16,6 @@ export function hostColourHex(colour: HostColour, appearance: 'light' | 'dark'):
   return SYSTEM[colour][appearance];
 }
 
-/** What a picker and VoiceOver call a colour. */
 export function hostColourName(colour: HostColour): string {
   return colour.charAt(0).toUpperCase() + colour.slice(1);
 }

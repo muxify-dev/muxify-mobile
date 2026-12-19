@@ -3,13 +3,11 @@ export const HOST_COLOURS = ['blue', 'orange', 'green', 'purple', 'pink', 'teal'
 
 export type HostColour = (typeof HOST_COLOURS)[number];
 
-/** A Host as the colours see it: its id and the colour the user picked, if any. */
 export interface ColouredHost {
   id: string;
   colour?: HostColour;
 }
 
-/** Reads a saved colour. Anything that is not one of the palette's names reads as no pick. */
 export function parseHostColour(raw: unknown): HostColour | undefined {
   return HOST_COLOURS.find((colour) => colour === raw);
 }
@@ -36,7 +34,6 @@ export function hostColours(hosts: readonly ColouredHost[]): ReadonlyMap<string,
   return colours;
 }
 
-/** Whether Home draws colour marks: only when more than one Host is shown on it. */
 export function marksShown(shownHostCount: number): boolean {
   return shownHostCount > 1;
 }

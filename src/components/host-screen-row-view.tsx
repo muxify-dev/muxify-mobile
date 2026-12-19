@@ -288,7 +288,6 @@ function CardMenu({
   card: ReactElement;
   /** The live Session of a Board Session's card, which its Session Actions name. */
   session?: NamedSession | null;
-  /** Titles the menu with the card's Host. */
   hostName?: string;
 }) {
   const topic = row.kind === 'topic' ? row : null;
@@ -395,7 +394,6 @@ interface MoveFace {
   name: string;
 }
 
-/** A card's accessibility label, ending with its Host's name when the app shows more than one Host. */
 function onHostLabel(label: string, hostName: string | undefined): string {
   return hostName === undefined ? label : `${label}, on ${hostName}`;
 }

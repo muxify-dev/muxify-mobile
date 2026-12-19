@@ -56,14 +56,12 @@ const GROUP_RADIUS = 12;
 /** The gutter at the left of a row, which holds the Host colour's mark: as wide as the row's own padding, so a mark moves no text. */
 const MARK_GUTTER = 16;
 
-/** How a Host colour's mark is drawn at the row's left edge. */
 export type MarkStyle = 'bar' | 'dot';
 export const MARK_STYLE: MarkStyle = 'dot';
 
 /** The kinds of row that carry their Host's colour: the cards and the Session rows. The Bench and No Topic rows have none. */
 export const MARKED_ROWS: ReadonlySet<string> = new Set(['topic', 'board-session', 'session']);
 
-/** A Host colour's mark, drawn inside the gutter of a row. */
 function HostMark({ colour }: { colour: string }) {
   return (
     <ZStack modifiers={[frame({ width: MARK_GUTTER, alignment: 'center' })]}>
@@ -110,7 +108,7 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, ma
             <VStack
               alignment="leading"
               spacing={0}
-              modifiers={[padding({ leading: mark === undefined ? 16 : 0, trailing: 16, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
+              modifiers={[padding({ leading: mark === undefined ? MARK_GUTTER : 0, trailing: MARK_GUTTER, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
               {children}
             </VStack>
           </HStack>

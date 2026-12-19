@@ -68,7 +68,6 @@ export default function HostFormScreen() {
       const records = await deviceHostStore().load();
       const host = records.hosts.find((candidate) => candidate.id === id);
       if (!id || !host) {
-        // A new Host takes the colour that the next Host of the list would get.
         const next = hostColours([...records.hosts, { id: '' }]).get('')!;
         setLoaded({ draft: emptyHostDraft(), colour: next });
         return;
@@ -119,7 +118,6 @@ function HostForm({
   const [errors, setErrors] = useState<Partial<Record<HostDraftField, string>>>({});
   const [identityKind, setIdentityKind] = useState<IdentityKind>(initial.identityKind);
   const [overTailscale, setOverTailscale] = useState(initial.overTailscale);
-  // A colour is saved only once the user picks one; until then the default stays computed (ADR 0084).
   const [colour, setColour] = useState<HostColour>(initialColour);
   const [chosen, setChosen] = useState<HostColour | undefined>(picked);
 
