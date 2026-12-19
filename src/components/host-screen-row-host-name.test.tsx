@@ -9,6 +9,7 @@ import type { TopicDetail } from '@/topics/topic-detail';
 import { HostScreenRowView } from './host-screen-row-view';
 
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a jest.mock factory runs before any import.
 jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements());
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
   get: (_, name) => name === 'shapes'
