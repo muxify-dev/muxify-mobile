@@ -7,11 +7,6 @@ export function parseHostColour(raw: unknown): HostColour | undefined {
   return HOST_COLOURS.find((colour) => colour === raw);
 }
 
-/**
- * The colour a Host that is added now takes: the first palette colour that none
- * of `taken` has; when all eight are taken, the least used one, the first of
- * them, so the palette cycles.
- */
 export function colourForNewHost(taken: readonly HostColour[]): HostColour {
   const uses = (colour: HostColour) => taken.filter((each) => each === colour).length;
   const least = Math.min(...HOST_COLOURS.map(uses));

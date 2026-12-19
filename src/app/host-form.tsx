@@ -105,7 +105,6 @@ function HostForm({
   hostId?: string;
   identityId?: string;
   initial: HostDraft;
-  /** The Host's colour, or the one a new Host takes. */
   initialColour: HostColour;
 }) {
   const router = useRouter();

@@ -45,10 +45,7 @@ export function findEnabledHost(records: Pick<Records, 'hosts'>, hostId: string)
   return enabledHosts(records).find((host) => host.id === hostId);
 }
 
-/**
- * Reads saved Hosts. A record from before Hosts could be turned off has no `disabled`, so it reads as on.
- * A record with no colour, or one outside the palette, gets one by `withColours`, in the order saved.
- */
+/** Reads saved Hosts. A record from before Hosts could be turned off has no `disabled`, so it reads as on. */
 export function parseHosts(raw: unknown): Host[] {
   if (!Array.isArray(raw)) return [];
   const colours = withColours(raw.map((entry: { colour?: unknown }) => parseHostColour(entry.colour)));
@@ -58,7 +55,6 @@ export function parseHosts(raw: unknown): Host[] {
   });
 }
 
-/** Whether a saved Host list has a Host that `parseHosts` would give a colour. */
 export function lacksColour(raw: unknown): boolean {
   return Array.isArray(raw) && raw.some((entry: { colour?: unknown }) => parseHostColour(entry.colour) === undefined);
 }
