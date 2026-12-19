@@ -1770,7 +1770,7 @@ export function openAttach(options: AttachOptions): Attach {
         raiseTrouble(describeError(error));
         // The move was made on a guess the Host has just refused, so the
         // guess is thrown away rather than left showing.
-        await model.refresh();
+        background(mine, () => model.refresh());
       }
     })();
     reportWindowColours();

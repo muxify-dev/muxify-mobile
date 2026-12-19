@@ -1318,6 +1318,28 @@ describe('the verbs', () => {
     expect(kit.attach.state().phase.kind).toBe('connected');
   });
 
+  it('lets the Connection go quietly when it ends while a refused Pane pick reads the Topology again', async () => {
+    const split = fakeHost();
+    const LAYOUT = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
+    split.answering('list-panes', [
+      `0\t%0\tzsh\t1\t/home/user\t${LAYOUT}`,
+      `1\t%2\tzsh\t0\t/home/user\t${LAYOUT}`,
+    ]);
+    const kit = attachOn({ hosts: [split, fakeHost()] });
+    await connected(kit);
+
+    split.refuseCommand('select-pane');
+    split.hold('list-windows');
+    expect(kit.attach.selectPane('%2')).toBe(true);
+    await settle();
+    split.drop();
+    await settle();
+    // An unhandled rejection is reported after the microtasks run out.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(kit.attach.state().phase.kind).toBe('reconnecting');
+  });
+
   it('picks a Pane in one command, and asks tmux to carry the Zoom across', async () => {
     const split = fakeHost();
     const LAYOUT = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';

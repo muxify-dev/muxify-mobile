@@ -159,6 +159,43 @@ describe('opening a Control Connection', () => {
     await expect(opening).rejects.toThrow(TmuxError);
   });
 
+  it('does not open when the channel closes while it opens, and the open then fails', async () => {
+    const transport: TmuxTransport = {
+      exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+      openControl: (_command, events) => {
+        events.onClosed(undefined);
+        return Promise.reject(new Error('the shell did not open'));
+      },
+    };
+    const opening = openControlConnection(
+      transport,
+      { sessionName: 'work' },
+      { onOutput: () => {}, onNotification: () => {}, onClosed: () => {} },
+    );
+    await expect(opening).rejects.toThrow('the shell did not open');
+    // An unhandled rejection is reported after the microtasks run out.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it('says why it did not open when the channel closes while it opens, and the open ends later', async () => {
+    let opened!: (channel: ControlChannel) => void;
+    const transport: TmuxTransport = {
+      exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+      openControl: (_command, events) => {
+        events.onClosed(undefined);
+        return new Promise((resolve) => { opened = resolve; });
+      },
+    };
+    const opening = openControlConnection(
+      transport,
+      { sessionName: 'work' },
+      { onOutput: () => {}, onNotification: () => {}, onClosed: () => {} },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    opened({ write: () => {}, isOpen: () => false, close: async () => {} });
+    await expect(opening).rejects.toThrow(new TmuxError('The Connection to the Host was closed'));
+  });
+
   it('holds a command asked for before the attach answered', async () => {
     const host = fakeHost();
     const opening = openControlConnection(
