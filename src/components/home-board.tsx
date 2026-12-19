@@ -20,6 +20,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { ScreenNotice } from '@/domain/screen-notice';
 import { useHeldList, useViewport, useWaiting } from '@/hooks/use-touch-hold';
+import { useAnsweredBoards } from '@/hooks/use-answered-boards';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord } from '@/storage/records';
@@ -94,7 +95,7 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
   );
   // A move opens the Bench: a card cannot go where the list hides it.
   const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench']), noTopicOrder), [hostIds, opened, moving, noTopicOrder]);
-  const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
+  const units = useAnsweredBoards(live);
   const places = useMemo(() => new Map<string, HostPlace>(boards.map((board) => [board.hostId, { keyed: board.keyed, lineKey: board.lineKey }])), [boards]);
   const sections = useMemo(() => layout(units).sections, [layout, units]);
   // A Listing pushed during the move can drop the picked card, and the move ends with it.
