@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against

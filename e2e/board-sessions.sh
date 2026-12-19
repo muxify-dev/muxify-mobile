@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-list-parts.tsx` `src/components/home-sessions.tsx` `src/components/home-strip-line.tsx` `src/components/home-list-items.ts` `src/domain/session-order.ts` `src/hooks/use-frozen-order.ts`
 #
 # Runs the Board Session cards on Home against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): one move of a card by a drawn

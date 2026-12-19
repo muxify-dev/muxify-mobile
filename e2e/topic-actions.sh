@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx`
+# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx`
 #
 # Runs the long-press menu, Mark as Read and Unread, the Move (across the
 # Bench line too), the Unbench, the Bench, the Settle, the Pin and Unpin and the Forget of the

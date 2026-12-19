@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/rename.tsx` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -98,7 +98,10 @@ tmux new-window -d -t '=0:' -n logs || exit 1
 menu() {
   local items
   agent-device wait "label=\"$1\"" 15000 >/dev/null || fail "no $1"
-  agent-device longpress "label=\"$1\"" 1000 >/dev/null
+  # A Session row that is first in the list gives its label to the list around it.
+  local role=""
+  [[ "$1" == "Session "* ]] && role="role=button "
+  agent-device longpress "${role}label=\"$1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
   items=$(menu_items "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…|Rename Window…|Close Window…|Mark as Read|Mark as Unread")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
