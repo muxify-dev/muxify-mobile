@@ -271,9 +271,9 @@ export default function TopicAddSessionScreen() {
                 modifiers={[disabled(!choosing), accessibilityLabel(`Select folder ${choice.directory}`)]}>
                 <VStack alignment="leading" spacing={3}>
                   <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{selectedFolder === choice.directory ? `✓ ${choice.label}` : choice.label}</Text>
-                  <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
-                  {choice.worktree?.branch != null && <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
-                  {choice.alsoIn.length > 0 && <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>
+                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
+                  {choice.worktree?.branch != null && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
+                  {choice.alsoIn.length > 0 && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
                     {`Also in ${choice.alsoIn.map((topic) => topic.label).join(', ')}`}
                   </Text>}
                 </VStack>

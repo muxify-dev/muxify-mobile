@@ -9,7 +9,7 @@ export function FieldError({ error, palette }: { error: string | undefined; pale
   return (
     <Text
       modifiers={[
-        font({ size: 13 }),
+        font({ textStyle: 'footnote' }),
         foregroundColor(palette.destructive),
         frame({ maxWidth: 3000, alignment: 'leading' }),
       ]}>

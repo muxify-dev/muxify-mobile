@@ -77,7 +77,7 @@ export default function KeyboardShortcutsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Hardware keyboard</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               {footer}
             </Text>
           }
@@ -115,7 +115,7 @@ export default function KeyboardShortcutsScreen() {
         <Section
           header={<SectionHeader palette={palette}>In Go to and Add a Session</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               These keys work while the list has the keys. You cannot change them.
             </Text>
           }

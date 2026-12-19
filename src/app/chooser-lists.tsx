@@ -32,7 +32,7 @@ export default function ChooserListsScreen() {
       <SettingsPage editMode>
         <Section
           header={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               {`These settings are for ${hostName ?? 'this Host'} only. Each Host keeps its own.`}
             </Text>
           }>

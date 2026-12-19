@@ -121,7 +121,7 @@ export default function RenameScreen() {
             <Section
               header={<SectionHeader palette={palette}>Name</SectionHeader>}
               footer={
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
                   {kind === 'window'
                     ? 'Every tmux client on the Host sees the new name.'
                     : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
@@ -131,7 +131,7 @@ export default function RenameScreen() {
               <TextField
                 text={name}
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   textInputAutocapitalization('never'),
                   autocorrectionDisabled(),
                   accessibilityLabel(`${what} name`),

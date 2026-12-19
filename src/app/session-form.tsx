@@ -141,7 +141,7 @@ export default function SessionFormScreen() {
             <Section
               header={<Header palette={palette}>Name</Header>}
               footer={
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
                   The Session keeps this name on the Host, and every other tmux client
                   sees it.
                 </Text>
@@ -151,7 +151,7 @@ export default function SessionFormScreen() {
                 text={name}
                 placeholder="notes"
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   textInputAutocapitalization('never'),
                   autocorrectionDisabled(),
                   accessibilityLabel('Session name'),
@@ -185,7 +185,7 @@ function isDuplicateSession(error: TmuxError): boolean {
 function Header({ children, palette }: { children: string; palette: Appearance }) {
   return (
     <Text
-      modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.sectionHeader)]}>
+      modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.sectionHeader)]}>
       {children}
     </Text>
   );
