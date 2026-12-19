@@ -244,6 +244,7 @@ beforeEach(() => {
     },
     hostCli: () => hostCli,
     subscribeHostCli: () => () => {},
+    subscribeLifecycle: () => () => {},
     problem: () => problem,
     subscribeProblem: (listener: (hostId: string) => void) => {
       problemListeners.add(listener);

@@ -355,7 +355,8 @@ _Avoid_: sessions (which are the Sessions themselves), fetch, cache
 Why the phone could not use a Host the last time it tried: the Host did not
 answer, refused the Identity, or presented a key that was refused. One per
 Host. The Connections keep it, because every use of a Host goes through them.
-Any use that reaches the Host clears it, even one the Host refuses. A screen shows it in one place with one Try again: on Home, the
+Any use that reaches the Host clears it, even one the Host refuses. While Home is in focus, a Host that did not answer
+is tried again by itself, after a wait that grows to a minute and on each return to the foreground (ADR 0090). A screen shows it in one place with one Try again: on Home, the
 header of the Host's section, over its dimmed rows (ADR 0078); on the Title
 Sheet, a Blocker. Try again reads the Host again, and the
 reads that met the Host Problem do not show it a second time. On the Terminal
