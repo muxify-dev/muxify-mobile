@@ -1,5 +1,7 @@
 # Each Host has a colour that marks its cards on Home
 
+> **Status: superseded by [ADR 0086](0086-a-hosts-name-marks-its-cards-on-home-not-a-colour.md).** The colour is gone; the name replaces it.
+
 Decided on 2026-12-19, as step 6b of the Task "One list of Topics across Hosts" (decision D8). It builds on
 [ADR 0082](0082-home-shows-one-list-of-the-topics-of-every-host.md), which took the Host headers off the Board view.
 

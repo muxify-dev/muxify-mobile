@@ -4,7 +4,6 @@ import { Alert } from 'react-native';
 
 import {
   Button,
-  Capsule,
   HStack,
   Image,
   List,
@@ -28,8 +27,6 @@ import {
   truncationMode,
 } from '@expo/ui/swift-ui/modifiers';
 
-import { useSettings } from '@/settings/settings-context';
-import { hostColourHex } from '@/constants/host-colours';
 import { useLivePages } from '@/browser/live-pages-context';
 import { LogMenu } from '@/components/log-menu';
 import { SectionHeader } from '@/components/section-header';
@@ -53,7 +50,6 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
   const [hosts, setHosts] = useState<Host[]>([]);
   const { pages: livePages } = useLivePages();
   const setHostDisabled = useSetHostDisabled();
-  const { appearance } = useSettings();
 
   const reload = useCallback(async () => {
     setHosts((await deviceHostStore().load()).hosts);
@@ -132,10 +128,9 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
           <LogMenu onCopyLog={onCopyLog}>
             <Button
               onPress={() => router.push({ pathname: '/host-form', params: { id: host.id } })}
-              modifiers={[buttonStyle('plain'), accessibilityLabel(`${host.displayName}, ${host.colour}`)]}>
+              modifiers={[buttonStyle('plain'), accessibilityLabel(host.displayName)]}>
               <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(host.disabled ? 0.5 : 1)]}>
                 <Image systemName="server.rack" size={20} color={palette.rowIcon} />
-                <Capsule modifiers={[frame({ width: 4, height: 20 }), foregroundColor(hostColourHex(host.colour, appearance))]} />
                 <VStack spacing={2} alignment="leading">
                   {/* One line each, however long: a row that wraps is taller
                       than its neighbours and the list stops reading as one. */}

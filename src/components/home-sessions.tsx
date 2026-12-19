@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { GroupedRow, MARKED_ROWS } from '@/components/home-list-parts';
+import { GroupedRow } from '@/components/home-list-parts';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { HostsMenu } from '@/components/home-hosts-menu';
 import { listItems, stripItems } from '@/components/home-list-items';
@@ -8,6 +8,7 @@ import type { SectionRow } from '@/components/home-section-rows';
 import { StripLine, useStripLine } from '@/components/home-strip-line';
 import { HostScreenRowView, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
+import type { HostNaming } from '@/domain/host-mark';
 import { type HostBoard, sessionEntries, sessionsList } from '@/domain/one-list';
 import type { Frame } from '@/domain/viewport-probe';
 import type { FrozenOrder } from '@/domain/session-order';
@@ -23,8 +24,8 @@ export interface HomeSessionsProps {
   hosts: readonly HostRecord[];
   /** Hosts that are hidden on Home: the ⋯ menu shows each again. */
   hiddenHosts: readonly HostRecord[];
-  /** The colour of each shown Host as a hex string, or null when only one Host is on (ADR 0084). */
-  colours: ReadonlyMap<string, string> | null;
+  /** How each shown Host is named on its rows, or null when only one Host is on (ADR 0086). */
+  namings: ReadonlyMap<string, HostNaming> | null;
   palette: Appearance;
   /** Whether this list is the view on show. False for the one on its way in: its rows are drawn as they come, and it has no ⋯ menu. */
   holding: boolean;
@@ -46,7 +47,7 @@ export interface HomeSessionsProps {
  * Host's rows come from its feed; the list draws them through the Touch hold,
  * so a Session that is gone leaves only when no row under a finger moves.
  */
-export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeSessionsProps) {
+export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeSessionsProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const onFeed = useCallback((state: HostFeedState) => setFeeds((had) => (had[state.host.id] === state ? had : { ...had, [state.host.id]: state })), []);
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
@@ -93,20 +94,19 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
       ))}
       {held.map((item) => {
         if (item.kind === 'strip') {
-          return <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={null} palette={palette} feeds={feeds} colours={colours} />;
+          return <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={null} palette={palette} feeds={feeds} />;
         }
         if (item.kind !== 'row') return null;
         const hostId = item.hostId;
         const feed = hostId == null ? undefined : feeds[hostId];
-        const mark = hostId == null || !MARKED_ROWS.has(item.row.kind) ? undefined : colours?.get(hostId);
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={feed?.problem === true} mark={mark} onFrame={frameOf(item.id)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={feed?.problem === true} onFrame={frameOf(item.id)}>
             <HostScreenRowView
               row={item.row}
               palette={palette}
               attached={feed?.attachedFor(item.row)}
               actions={feed === undefined ? NO_ACTIONS : rowActions(feed.host.id)}
-              hostName={mark === undefined ? undefined : feed?.host.displayName}
+              host={hostId == null ? undefined : namings?.get(hostId)}
             />
           </GroupedRow>
         );

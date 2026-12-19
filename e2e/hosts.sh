@@ -41,7 +41,7 @@ path = sys.argv[1]
 records = json.load(open(path))
 dev = records["hosts"][0]
 records["hosts"] = [dev] + [
-    {**dev, "id": "e2e-second", "displayName": "Second Host", "colour": "orange"},
+    {**dev, "id": "e2e-second", "displayName": "Second Host"},
     {**dev, "id": "e2e-down", "displayName": "Down Host", "port": 9},
 ]
 json.dump(records, open(path, "w"))
@@ -111,7 +111,7 @@ agent-device back >/dev/null 2>&1
 echo "ok: a Host turned on again has its submenu back"
 open_settings
 
-agent-device longpress 'role=button label="Second Host, orange"' >/dev/null 2>&1
+agent-device longpress 'role=button label="Second Host"' >/dev/null 2>&1
 agent-device wait 'label="Copy log"' 5000 >/dev/null 2>&1 || fail "no Copy log on a long press"
 echo "ok: a long press offers Copy log"
 agent-device close >/dev/null 2>&1

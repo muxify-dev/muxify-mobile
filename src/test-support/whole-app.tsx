@@ -10,7 +10,7 @@ import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
 import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
-import { isLabelOnHost } from '@/domain/host-colour';
+import { isLabelOnHost } from '@/domain/host-mark';
 import { QUIET_MS } from '@/domain/viewport-probe';
 import type { Host } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
@@ -222,6 +222,8 @@ export interface MountOptions {
 /** The labels of a node: its words, its title, its accessibility label, or the one in its SwiftUI modifiers. */
 function labelsOf(props: Record<string, unknown>): string[] {
   const labels: string[] = [];
+  // VoiceOver skips a node that is hidden from it, so it has no label to find.
+  if (Array.isArray(props.modifiers) && (props.modifiers as ({ name?: string; value?: unknown } | null)[]).some((each) => each?.name === 'accessibilityHidden' && each.value === true)) return labels;
   for (const key of ['accessibilityLabel', 'label', 'title', 'children']) {
     if (typeof props[key] === 'string') labels.push(props[key]);
   }
@@ -521,10 +523,12 @@ export async function mountApp(options: MountOptions = {}) {
       return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
-    /** The colour of each Host mark (a bar) that the top screen draws, in the order it draws them. */
-    hostMarks: (): string[] => topScreen()
-      .findAll((node) => String(node.type) === 'Capsule' && Array.isArray(node.props.modifiers))
-      .flatMap((node) => (node.props.modifiers as { name?: string; value?: unknown }[]).filter((each) => each?.name === 'foregroundColor').map((each) => String(each.value))),
+    /** The text of every Text drawn in the one row with the label, in order: what the row shows. */
+    textsIn: async (row: string) => {
+      const target = await only(row);
+      if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no text.`);
+      return target.node.findAll((node) => String(node.type) === 'Text' && typeof node.props.children === 'string').map((node) => node.props.children as string);
+    },
     /** The titles of the sections of the context menu of the one row with the label, in order: a section with no title is left out. */
     menuTitles: async (row: string) => {
       const target = await only(row);

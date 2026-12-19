@@ -19,7 +19,7 @@ The Sessions view was the one place on Home that still had a section and a heade
 - **A Host that answers late** puts its Sessions in by activity, as its first answer, and not at the end.
 - **No Host headers, no collapse.** The state of a Host shows in the strip line (ADR 0082). New Session and the Host Options, with Hide, are in Home's ⋯ menu, in the Host's submenu. The saved `collapsedHosts` setting goes, and a file that has it reads as before.
 - **The order wait** (ADR 0083) now covers the Sessions view too: the pill shows when a change of order waits behind a touch.
-- **Each row has its Host's colour** (ADR 0084) while more than one Host is shown, and its accessibility label names the Host.
+- **Each row names its Host** (ADR 0086): in grey at the end of its line on every shown Host but the first, while more than one Host is shown; its accessibility label names the Host.
 - **Go Home** (ADR 0078) scrolls the Sessions view to the first Session row of that Host, and to nothing when the Host has none.
 - **Go to stays grouped by Host** (ADR 0032, ADR 0077).
 

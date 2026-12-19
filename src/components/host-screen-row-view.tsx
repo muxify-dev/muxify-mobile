@@ -1,18 +1,20 @@
 import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
+  accessibilityHidden,
   accessibilityLabel,
   buttonStyle,
   disabled,
   font,
   foregroundColor,
   frame,
+  lineLimit,
   opacity,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
-import { onHostLabel } from '@/domain/host-colour';
+import { onHostLabel, type HostNaming } from '@/domain/host-mark';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
@@ -35,6 +37,16 @@ const ROW_ICON = [frame({ width: 24, height: 24 })];
  * comes or goes then never changes the width of the label beside it, so the
  * label does not wrap differently and no row changes its height (ADR 0081).
  */
+/**
+ * The Host's name at the end of a card's line, in caption size and the secondary
+ * label colour, before the Agent mark slot (ADR 0086). Nothing for the first
+ * shown Host, or while one Host is shown. VoiceOver skips it: the row's label already says ", on {Host}".
+ */
+function HostName({ host, palette }: { host: HostNaming | undefined; palette: Appearance }) {
+  if (host === undefined || !host.drawn) return null;
+  return <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
+}
+
 function MarkSlot({ mark, palette }: { mark: Mark | null; palette: Appearance }) {
   return <ZStack modifiers={ROW_ICON}>{mark === null ? null : <MarkImage mark={mark} palette={palette} />}</ZStack>;
 }
@@ -130,7 +142,7 @@ export function HostScreenRowView({
   attached,
   actions,
   move,
-  hostName,
+  host,
 }: {
   row: HostScreenRow;
   palette: Appearance;
@@ -139,9 +151,10 @@ export function HostScreenRowView({
   actions: RowActions;
   /** Set while the user moves a card. */
   move?: MoveRole;
-  /** The name of the card's Host, set only while more than one Host is on: the card's accessibility label and its menu name it (ADR 0084). */
-  hostName?: string;
+  /** The card's Host, set only while more than one Host is on: the row's accessibility label and its menu name it, and the row draws the name unless the Host is the first (ADR 0086). */
+  host?: HostNaming;
 }) {
+  const hostName = host?.name;
   if (move !== undefined) {
     const face = moveFace(row, palette, hostName);
     if (face !== null) return <MovingRow face={face} move={move} palette={palette} />;
@@ -156,7 +169,7 @@ export function HostScreenRowView({
           busy={(row.onHost !== undefined && (actions.isBusy?.(row.onHost.id) ?? false)) || (actions.isOpening?.(row.name) ?? false)}
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
-          hostName={hostName}
+          host={host}
         />
       );
     case 'note':
@@ -192,6 +205,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
+            <HostName host={host} palette={palette} />
             <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
@@ -218,6 +232,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
+            <HostName host={host} palette={palette} />
             <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
@@ -481,7 +496,7 @@ function SessionRowView({
   busy,
   onPress,
   onAction,
-  hostName,
+  host,
 }: {
   row: SessionRow;
   palette: Appearance;
@@ -491,8 +506,9 @@ function SessionRowView({
   busy: boolean;
   onPress: () => void;
   onAction?: (session: NamedSession, action: SessionAction) => void;
-  hostName?: string;
+  host?: HostNaming;
 }) {
+  const hostName = host?.name;
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
   const about = [row.hostName, row.topicLabel, windows].filter((part) => part !== null).join(' · ');
   const line = (
@@ -512,6 +528,7 @@ function SessionRowView({
           )}
         </VStack>
         <Spacer />
+        <HostName host={host} palette={palette} />
         <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
       </HStack>
     </Button>

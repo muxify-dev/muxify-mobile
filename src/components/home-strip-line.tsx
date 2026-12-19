@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { Button, Capsule, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -34,13 +34,12 @@ const STRIP_HEIGHT = 24;
  * with Details, which lists each with its Try again. While a card moves, it
  * says which (Cancel is in the bar).
  */
-export function StripLine({ rowId, strip, moving, palette, feeds, colours }: {
+export function StripLine({ rowId, strip, moving, palette, feeds }: {
   rowId: string;
   strip: HostStrip | null;
   moving: string | null;
   palette: Appearance;
   feeds: Readonly<Record<string, HostFeedState>>;
-  colours: ReadonlyMap<string, string> | null;
 }) {
   const words = [font({ size: 13 }), foregroundColor(palette.secondaryLabel)];
   const accent = [buttonStyle('plain'), font({ size: 13, weight: 'semibold' }), foregroundColor(palette.controlAccent)];
@@ -51,9 +50,6 @@ export function StripLine({ rowId, strip, moving, palette, feeds, colours }: {
           <Text modifiers={words}>{`Moving ${moving}`}</Text>
         ) : strip === null ? null : strip.kind === 'one' ? (
           <>
-            {colours?.get(strip.host.hostId) === undefined ? null : (
-              <Capsule modifiers={[frame({ width: 4, height: 14 }), foregroundColor(colours.get(strip.host.hostId)!)]} />
-            )}
             {strip.host.state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: 16, height: 16 })]} /> : null}
             <Text modifiers={words}>{strip.text}</Text>
             {strip.host.state.tryAgain ? (
