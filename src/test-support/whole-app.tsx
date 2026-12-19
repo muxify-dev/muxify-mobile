@@ -491,6 +491,10 @@ export async function mountApp(options: MountOptions = {}) {
       return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
+    /** The colour of each Host mark (a dot or a bar) that the top screen draws, in the order it draws them. */
+    hostMarks: (): string[] => topScreen()
+      .findAll((node) => ['Ellipse', 'Capsule'].includes(String(node.type)) && Array.isArray(node.props.modifiers))
+      .flatMap((node) => (node.props.modifiers as { name?: string; value?: unknown }[]).filter((each) => each?.name === 'foregroundColor').map((each) => String(each.value))),
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
       const nodes = topScreen().findAll((node) => typeof node.type === 'string');
