@@ -1,9 +1,9 @@
 import {
   appearanceFor,
-  AppPalettes,
+  CHROME,
   DARK_THEME_IDS,
   LIGHT_THEME_IDS,
-  paletteFor,
+  SHEET_COLOURS,
   Themes,
   THEME_IDS,
 } from './app-theme';
@@ -16,10 +16,15 @@ describe('appearanceFor', () => {
     expect(appearanceFor('dracula')).toBe('dark');
     expect(appearanceFor('gruvbox-dark-hard')).toBe('dark');
   });
+});
 
-  it('hands back the chrome for that appearance', () => {
-    expect(paletteFor('solarized-light')).toBe(AppPalettes.light);
-    expect(paletteFor('dracula')).toBe(AppPalettes.dark);
+describe('the chrome', () => {
+  it('takes only iOS system colours, so no Theme paints it', () => {
+    // A hex value here would be the same in light and dark, and would not
+    // follow Increase Contrast or the elevated colours of a sheet.
+    for (const [field, value] of Object.entries({ ...CHROME, ...SHEET_COLOURS })) {
+      expect([field, value]).toEqual([field, { semantic: [expect.any(String)] }]);
+    }
   });
 });
 

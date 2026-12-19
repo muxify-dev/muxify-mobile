@@ -4,6 +4,7 @@ import { act, screen } from 'expo-router/testing-library';
 import { StyleSheet } from 'react-native';
 
 import { placeOwner } from '@/storage/records';
+import { CHROME } from '@/constants/app-theme';
 
 import type { LivePages } from './live-pages';
 
@@ -48,5 +49,5 @@ it('shows the app background through a page until its first load ends, then draw
   expect(background()).toBe('transparent');
 
   act(() => webView().props.onLoadEnd({ nativeEvent: { url: URL } }));
-  expect(background()).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(background()).toEqual(CHROME.background);
 });

@@ -23,7 +23,7 @@ jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) =>
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => {
     const theme = require('@/constants/app-theme');
-    return { appearance: 'dark', palette: theme.AppPalettes.dark, sheetPalette: theme.sheetPaletteFor('ghostty') };
+    return { appearance: 'dark', palette: theme.CHROME, sheetPalette: theme.SHEET_COLOURS };
   },
 }));
 

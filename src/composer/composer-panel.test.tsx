@@ -2,7 +2,7 @@ import React, { createRef } from 'react';
 import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { MessageId } from '@/tmux/input-lane';
 
 import { createComposer } from './composer';
@@ -53,7 +53,7 @@ beforeEach(() => {
 const panel = (over: Partial<React.ComponentProps<typeof ComposerPanel>> = {}) => (
   <ComposerPanel
     composer={composer} paneId="%1" connected held={null} onHeld={() => {}}
-    palette={AppPalettes.dark} appearance="dark" inputRef={createRef<ComposerInputRef>()}
+    palette={CHROME} appearance="dark" inputRef={createRef<ComposerInputRef>()}
     {...over}
   />
 );

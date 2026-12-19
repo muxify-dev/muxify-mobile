@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ColorValue } from 'react-native';
 
 /**
  * The band under the navigation bar, painted by the screen, and the screen's
@@ -14,7 +14,7 @@ import { StyleSheet, View } from 'react-native';
  * background shows. The padding follows the bar's height, also when the bar
  * hides.
  */
-export function HeaderBand({ color, children }: { color?: string; children: ReactNode }) {
+export function HeaderBand({ color, children }: { color?: ColorValue; children: ReactNode }) {
   const headerHeight = useHeaderHeight();
   return (
     <View style={[styles.fill, { paddingTop: headerHeight, backgroundColor: color }]}>

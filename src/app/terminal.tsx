@@ -1032,8 +1032,6 @@ export default function TerminalScreen() {
     [attach, showPickerError, showVerb],
   );
 
-  /** The Theme's chrome colours: the Key Row's labels and the Banners. */
-
   /**
    * Typed keys that did not reach their Pane after a break, for the user to
    * decide about or to read. The Composer covers the place of the card, so

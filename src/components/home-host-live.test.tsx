@@ -3,7 +3,7 @@ import { Alert, AppState, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button } from '@expo/ui/swift-ui';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
 import { QUIET_MS } from '@/domain/viewport-probe';
@@ -33,7 +33,7 @@ let mockFocused = true;
 const mockFocusListeners = new Set<(focused: boolean) => void>();
 const focus = (focused: boolean) => act(async () => { mockFocused = focused; for (const listener of mockFocusListeners) listener(focused); });
 let mockConnections: Record<string, unknown>;
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 /** The Session that the app's Attach holds on this Host, or null for no Attach. */
 let mockAttached: string | null = null;
 

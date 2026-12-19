@@ -22,7 +22,6 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { QuickActionKey, type QuickActionTile } from './quick-action-key';
 import type { QuickAction, QuickActionKey as QuickActionModifier } from '@/lib/quick-actions';
-import type { Appearance } from '@/constants/app-theme';
 import {
   ARROW_KEYS,
   COMMAND_KEY,
@@ -68,9 +67,9 @@ export interface KeyRowProps {
   below: number;
 }
 
-type KeyRowColors = Pick<
-  Appearance,
-  'background' | 'rowSurface' | 'separator' | 'toolbarTint' | 'controlAccent' | 'secondaryLabel'
+type KeyRowColors = Record<
+  'background' | 'rowSurface' | 'separator' | 'toolbarTint' | 'controlAccent' | 'secondaryLabel',
+  string
 >;
 
 /**

@@ -42,7 +42,7 @@ jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
 jest.mock('@/settings/settings-context', () => ({
-  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }),
+  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }),
   useChooserLists: () => ['windows'],
 }));
 jest.mock('@/hooks/use-host-reading', () => ({

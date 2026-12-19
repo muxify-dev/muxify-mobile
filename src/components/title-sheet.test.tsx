@@ -2,7 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { BottomSheet, Button, Picker, Text } from '@expo/ui/swift-ui';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
 import { NoticeLayer } from './notice-layer';
@@ -28,8 +28,8 @@ jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
   get: (_, name) => name === 'shapes' ? { rectangle: () => 'rectangle' } : (value: unknown) => ({ name, value }),
 }));
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
-  appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark,
-  sheetPalette: require('@/constants/app-theme').sheetPaletteFor('ghostty'),
+  appearance: 'dark', palette: require('@/constants/app-theme').CHROME,
+  sheetPalette: require('@/constants/app-theme').SHEET_COLOURS,
 }) }));
 
 let renderer: ReactTestRenderer;
@@ -145,7 +145,7 @@ it('shows Topics even when there are no Sessions', async () => {
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [{ kind: 'note', text: 'A Topic read is pending.' }] }],
-    palette: AppPalettes.dark,
+    palette: CHROME,
     notices: [], onOpenTopic: jest.fn(),
   };
   await mount();
@@ -172,7 +172,7 @@ it('passes an Empty Topic pick to the existing Host entry action', async () => {
   props.lists = ['sessions', 'windows', 'topics'];
   props.topics = {
     sections: [{ id: 'topics', title: 'Topics', rows: [topic] }],
-    palette: AppPalettes.dark,
+    palette: CHROME,
     notices: [], onOpenTopic: jest.fn(),
   };
   await mount();
@@ -226,7 +226,7 @@ it('says a failure in the sheet\'s own layer, with one Try again, and not No Ses
 
 describe('the Topics tab', () => {
   const topics = (notices: ScreenNotice[]): TitleSheetProps['topics'] => ({
-    sections: [], notices, palette: AppPalettes.dark, onOpenTopic: jest.fn(),
+    sections: [], notices, palette: CHROME, onOpenTopic: jest.fn(),
   });
   const texts = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
 

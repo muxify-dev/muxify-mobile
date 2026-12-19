@@ -11,8 +11,8 @@ import { useSettings } from '@/settings/settings-context';
 /**
  * A system sheet with a grabber and detents, around React Native content:
  * the Chat View's sheets, whose text inputs, lists and Banners are React
- * Native. It paints like the app's other sheets: the Theme's appearance and
- * the sheet colour of `SheetPalette`.
+ * Native. It paints like the app's other sheets: the app's Appearance and
+ * the system sheet colour of `SheetPalette`.
  *
  * The content mounts when the sheet opens and stays until the sheet is fully
  * gone, so the content must draw what it showed while the sheet slides away.

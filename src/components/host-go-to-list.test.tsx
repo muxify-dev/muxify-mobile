@@ -1,7 +1,7 @@
 import { Button, Text } from '@expo/ui/swift-ui';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { BoardSessionId, SessionId, TopicId } from '@/topics/environment';
 import type { HostGoToRow } from '@/topics/go-to-answer';
 
@@ -20,7 +20,7 @@ afterEach(async () => { await act(async () => renderer?.unmount()); });
 const mount = async (onPick: jest.Mock, onWake: jest.Mock) => {
   await act(async () => {
     renderer = create(<HostGoToList sections={[{ id: 's', title: null, rows: [DORMANT, LIVE] }]} highlighted={-1}
-      palette={AppPalettes.light} locked={false} onPick={onPick} onWake={onWake} paths={NO_PATHS} />);
+      palette={CHROME} locked={false} onPick={onPick} onWake={onWake} paths={NO_PATHS} />);
   });
 };
 const buttons = () => renderer.root.findAllByType(Button);
@@ -51,7 +51,7 @@ it('Reopens on a tap, as before', async () => {
 it('draws only the runs of a title that gets its marks while on show, not the old title in front of them', async () => {
   const plain = row('chezmoi', { session: { id: '$2' as SessionId, name: 'chezmoi' } } as HostGoToRow['target']);
   const list = (shown: HostGoToRow) => <HostGoToList sections={[{ id: 's', title: null, rows: [shown] }]} highlighted={-1}
-    palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={{ copy: jest.fn(), paste: null }} />;
+    palette={CHROME} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={{ copy: jest.fn(), paste: null }} />;
   await act(async () => { renderer = create(list(plain)); });
   await act(async () => renderer.update(list({ ...plain, title: { text: 'chezmoi', marks: [0, 1, 2, 3] } })));
 
@@ -67,7 +67,7 @@ it('draws a match in bold at the size of its line, in the detail line as in the 
     title: { text: 'main', marks: [0] }, detail: { text: '1 window · ~/.local/share/chezmoi', marks: [26, 27, 28, 29] } };
   await act(async () => {
     renderer = create(<HostGoToList sections={[{ id: 's', title: null, rows: [marked] }]} highlighted={-1}
-      palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={{ copy: jest.fn(), paste: null }} />);
+      palette={CHROME} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={{ copy: jest.fn(), paste: null }} />);
   });
   type Modifier = { $type: string; size?: number };
   const runs = renderer.root.findAllByType(Text).filter((node) => typeof node.props.children === 'string'
@@ -90,7 +90,7 @@ describe('the menu of a row with a folder', () => {
       await act(async () => {
         renderer?.unmount();
         renderer = create(<HostGoToList sections={[{ id: 's', title: null, rows: [each] }]} highlighted={-1}
-          palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={paths} />);
+          palette={CHROME} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={paths} />);
       });
       const line = buttons().find((node) => typeof node.props.label !== 'string')!;
       const label = line.props.modifiers.find((modifier: { $type: string }) => modifier.$type === 'accessibilityLabel').label as string;
@@ -123,7 +123,7 @@ describe('the menu of a row with a folder', () => {
     const paths = { copy: jest.fn(), paste: jest.fn() };
     await act(async () => {
       renderer = create(<HostGoToList sections={[{ id: 's', title: null, rows: [SESSION] }]} highlighted={-1}
-        palette={AppPalettes.light} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={paths} />);
+        palette={CHROME} locked={false} onPick={jest.fn()} onWake={jest.fn()} paths={paths} />);
     });
     const [paste, copy] = buttons().filter((node) => node.props.label === 'Paste Path' || node.props.label === 'Copy Path');
     await act(async () => { paste!.props.onPress(); copy!.props.onPress(); });

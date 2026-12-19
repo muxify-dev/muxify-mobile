@@ -31,7 +31,7 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: () => Promise.resolve(true) }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
-jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', sheetPalette: jest.requireActual('@/constants/app-theme').SheetPalettes.dark }) }));
+jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', sheetPalette: jest.requireActual('@/constants/app-theme').SHEET_COLOURS }) }));
 // The system sheet shows its content while it is presented.
 jest.mock('./react-sheet', () => ({
   ReactSheet: ({ isPresented, children }: { isPresented: boolean; children: unknown }) => (isPresented ? children : null),

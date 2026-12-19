@@ -47,7 +47,7 @@ jest.mock('@/hooks/use-go-to', () => ({
 }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handlers: KeyboardHandlers) => { mockKeys = handlers; } }));
 jest.mock('@/settings/settings-context', () => ({
-  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }),
+  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }),
 }));
 jest.mock('@/tmux/attach-context', () => ({
   useCurrentAttach: () => ({ hostId: 'host' }),

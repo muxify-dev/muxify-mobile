@@ -5,6 +5,11 @@
 > colours no longer applies: the screen whose user acted last writes them.
 > The rest of this decision still applies.
 
+> **Status: changed in part by [ADR 0091](0091-the-terminal-theme-paints-only-the-terminal-view.md).**
+> The app chrome no longer takes its colours from the Theme in use: it uses
+> the iOS system colours, in the light or dark that the Appearance gives. The
+> Theme paints only the Terminal View. The rest of this decision still applies.
+
 The user chooses an Appearance (System, Light or Dark), a Light theme and a
 Dark theme. One pure function, `resolveTheme`, gives the Theme in use from
 these settings and the phone's own light or dark setting. The app chrome, the

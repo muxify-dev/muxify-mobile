@@ -87,8 +87,9 @@ export type AppearanceSetting = (typeof APPEARANCE_SETTINGS)[number];
 
 /**
  * The Theme in use: the user's light or dark Theme, chosen by the appearance
- * setting, or by the phone's when the setting is System. The app chrome, the
- * Surface and the colours reported to tmux all come from this one answer.
+ * setting, or by the phone's when the setting is System. The Surface and the
+ * colours reported to tmux come from this one answer, and its kind is the
+ * light or dark that the chrome's system colours resolve in (ADR 0091).
  */
 export function resolveTheme(
   settings: Pick<Settings, 'appearance' | 'lightTheme' | 'darkTheme'>,

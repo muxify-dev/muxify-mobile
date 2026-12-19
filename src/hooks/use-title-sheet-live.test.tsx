@@ -65,8 +65,8 @@ jest.mock('@/components/topic-marks', () => ({ MarkImage: 'MarkImage' }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({
-    appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark,
-    sheetPalette: require('@/constants/app-theme').sheetPaletteFor('ghostty'),
+    appearance: 'dark', palette: require('@/constants/app-theme').CHROME,
+    sheetPalette: require('@/constants/app-theme').SHEET_COLOURS,
   }),
   useChooserLists: () => mockLists,
 }));
