@@ -56,6 +56,8 @@ import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hol
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
+import { hostColours, marksShown } from '@/domain/host-colour';
+import { hostColourHex } from '@/constants/host-colours';
 import { enabledHosts, shownHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
 /**
@@ -73,6 +75,8 @@ export default function HomeScreen() {
   const [hiddenHosts, setHiddenHosts] = useState<HostRecord[]>([]);
   /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
   const [savedCount, setSavedCount] = useState(0);
+  /** Every saved Host's picked colour, which the default of the others reads (ADR 0084). */
+  const [savedHosts, setSavedHosts] = useState<HostRecord[]>([]);
   /** What each Host's section says of its own actions, for the one NoticeLayer. */
   const [hostNotices, setHostNotices] = useState<Readonly<Record<string, readonly ScreenNotice[]>>>({});
 
@@ -97,6 +101,7 @@ export default function HomeScreen() {
     setHosts(shownHosts(records));
     setHiddenHosts(enabledHosts(records).filter((host) => host.hidden === true));
     setSavedCount(records.hosts.length);
+    setSavedHosts(records.hosts);
   }, []);
 
   useFocusEffect(
@@ -161,6 +166,12 @@ export default function HomeScreen() {
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
+  // Colour marks show only while more than one Host is on Home.
+  const colours = useMemo(() => {
+    if (hosts === null || !marksShown(hosts.length)) return null;
+    const chosen = hostColours(savedHosts);
+    return new Map(hosts.map((host) => [host.id, hostColourHex(chosen.get(host.id)!, appearance)]));
+  }, [hosts, savedHosts, appearance]);
   // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
   const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
   // Leaving the Board for the Sessions view applies what waits: the Board is drawn fresh when the user comes back.
@@ -324,6 +335,7 @@ export default function HomeScreen() {
                             <HomeBoard
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
+                              colours={colours}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'board' ? toHost : undefined}
@@ -338,6 +350,7 @@ export default function HomeScreen() {
                               view={each}
                               collapsed={collapsedHosts.includes(host.id)}
                               holding={each === view}
+                              colour={colours?.get(host.id)}
                               onToggleCollapsed={() => toggleCollapsed(host.id)}
                               palette={palette}
                               // The view on its way in says nothing of its own: the one on show says it.

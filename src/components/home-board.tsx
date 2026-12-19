@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Button, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, Ellipse, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -13,7 +13,7 @@ import {
   padding,
 } from '@expo/ui/swift-ui/modifiers';
 
-import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP } from '@/components/home-list-parts';
+import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP, MARKED_ROWS } from '@/components/home-list-parts';
 import { drawnSections } from '@/components/home-drawn-sections';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { rowHeight } from '@/components/host-screen-row-height';
@@ -46,6 +46,8 @@ export interface HomeBoardProps {
   hosts: readonly HostRecord[];
   /** Hosts that are hidden on Home: the ⋯ menu shows each again. */
   hiddenHosts: readonly HostRecord[];
+  /** The colour of each shown Host as a hex string, or null when only one Host is on and Home draws no colour (ADR 0084). */
+  colours: ReadonlyMap<string, string> | null;
   palette: Appearance;
   /** Whether this list is the view on show. False for the one on its way in: its rows are drawn as they come, and it has no ⋯ menu. */
   holding: boolean;
@@ -67,7 +69,7 @@ export interface HomeBoardProps {
  * Above the rows, at most one line: a Host that is not live (`hostStrip`), or
  * what a move says with its Cancel.
  */
-export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScrolled, onNotices, onHide }: HomeBoardProps) {
+export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHost, onScrolled, onNotices, onHide }: HomeBoardProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
@@ -165,9 +167,10 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
   const listActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
 
   const renderRow = (id: string, hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
-    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} />;
+    const hostName = colours === null || hostId === null || hostId === undefined ? undefined : hosts.find((host) => host.id === hostId)?.displayName;
+    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} hostName={hostName} />;
     const feed = hostId === null || hostId === undefined ? undefined : feeds[hostId];
-    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} />;
+    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} hostName={hostName} />;
     const actions: RowActions = { ...feed.actions, onToggle: toggleOpened };
     if (gone) {
       const applied = () => {
@@ -178,7 +181,7 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       actions.onOpenTopic = applied;
       actions.onOpenBoardSession = applied;
     }
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} />;
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} hostName={hostName} />;
   };
 
   return (
@@ -198,14 +201,15 @@ export function HomeBoard({ hosts, hiddenHosts, palette, holding, toHost, onScro
       {held.map((item) => {
         if (item.kind === 'strip') {
           return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} />
+            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} colours={colours} />
           );
         }
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
+        const mark = item.hostId == null || !MARKED_ROWS.has(item.row.kind) ? undefined : colours?.get(item.hostId);
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} mark={mark} onFrame={frameOf(item.id)}>
             {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}
           </GroupedRow>
         );
@@ -288,12 +292,13 @@ const STRIP_HEIGHT = 24;
  * with Details, which lists each with its Try again. While a card moves, it
  * says which (Cancel is in the bar).
  */
-function StripLine({ rowId, strip, moving, palette, feeds }: {
+function StripLine({ rowId, strip, moving, palette, feeds, colours }: {
   rowId: string;
   strip: HostStrip | null;
   moving: string | null;
   palette: Appearance;
   feeds: Readonly<Record<string, HostFeedState>>;
+  colours: ReadonlyMap<string, string> | null;
 }) {
   const words = [font({ size: 13 }), foregroundColor(palette.secondaryLabel)];
   const accent = [buttonStyle('plain'), font({ size: 13, weight: 'semibold' }), foregroundColor(palette.controlAccent)];
@@ -304,6 +309,9 @@ function StripLine({ rowId, strip, moving, palette, feeds }: {
           <Text modifiers={words}>{`Moving ${moving}`}</Text>
         ) : strip === null ? null : strip.kind === 'one' ? (
           <>
+            {colours?.get(strip.host.hostId) === undefined ? null : (
+              <Ellipse modifiers={[frame({ width: 8, height: 8 }), foregroundColor(colours.get(strip.host.hostId)!)]} />
+            )}
             {strip.host.state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: 16, height: 16 })]} /> : null}
             <Text modifiers={words}>{strip.text}</Text>
             {strip.host.state.tryAgain ? (

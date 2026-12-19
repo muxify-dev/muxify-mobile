@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { GroupedRow, GroupTitle, HostHeader } from '@/components/home-list-parts';
+import { GroupedRow, GroupTitle, HostHeader, MARKED_ROWS } from '@/components/home-list-parts';
 import { headerId, useSectionRows, type SectionRow } from '@/components/home-section-rows';
 import {
   HostScreenRowView,
@@ -47,6 +47,8 @@ export interface HomeHostSectionProps {
    * on show, false for the one on its way in, whose rows are drawn as they come.
    */
   holding: boolean;
+  /** The Host's colour as a hex string, or undefined when only one Host is on (ADR 0084). */
+  colour?: string;
   onToggleCollapsed: () => void;
   palette: Appearance;
   /**
@@ -68,7 +70,7 @@ export interface HomeHostSectionProps {
  * A Host Problem keeps the last rows, dimmed, and a tap on one tries the Host
  * again and then opens the row when the Host answers.
  */
-export function HomeHostSection({ host, view, collapsed, holding, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
+export function HomeHostSection({ host, view, collapsed, holding, colour, onToggleCollapsed, palette, onNotices }: HomeHostSectionProps) {
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, !collapsed);
@@ -130,7 +132,7 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
 
   const renderRow = (row: HostScreenRow) => {
     const attached = attachedHere !== null && isAttachedRow(row, attachedHere) ? { onDisconnect: disconnect } : undefined;
-    return <HostScreenRowView row={row} palette={palette} attached={attached} actions={actions} />;
+    return <HostScreenRowView row={row} palette={palette} attached={attached} actions={actions} hostName={colour === undefined ? undefined : host.displayName} />;
   };
 
   const items = useHeldRows(hostId, newest, { holding, scope: view, inputs: [collapsed, opened], answeredWrites })
@@ -159,7 +161,7 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
       {items.map((item) => item.kind === 'title' ? (
         <GroupTitle key={item.id} titleId={item.id} palette={palette}>{item.text}</GroupTitle>
       ) : (
-        <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={problem !== null}>
+        <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={problem !== null} mark={MARKED_ROWS.has(item.row.kind) ? colour : undefined}>
           {renderRow(item.row)}
         </GroupedRow>
       ))}

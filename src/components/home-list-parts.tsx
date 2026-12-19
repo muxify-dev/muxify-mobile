@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import {
   Background,
   Button,
+  Capsule,
+  Ellipse,
   HStack,
   Image,
   Menu,
@@ -12,6 +14,7 @@ import {
   Text,
   UnevenRoundedRectangle,
   VStack,
+  ZStack,
 } from '@expo/ui/swift-ui';
 import {
   accessibilityIdentifier,
@@ -50,6 +53,28 @@ export function groupPlace(index: number, count: number): GroupPlace {
 }
 
 const GROUP_RADIUS = 12;
+/** The gutter at the left of a row, which holds the Host colour's mark: as wide as the row's own padding, so a mark moves no text. */
+const MARK_GUTTER = 16;
+
+/** How a Host colour's mark is drawn at the row's left edge. */
+export type MarkStyle = 'bar' | 'dot';
+export const MARK_STYLE: MarkStyle = 'dot';
+
+/** The kinds of row that carry their Host's colour: the cards and the Session rows. The Bench and No Topic rows have none. */
+export const MARKED_ROWS: ReadonlySet<string> = new Set(['topic', 'board-session', 'session']);
+
+/** A Host colour's mark, drawn inside the gutter of a row. */
+function HostMark({ colour }: { colour: string }) {
+  return (
+    <ZStack modifiers={[frame({ width: MARK_GUTTER, alignment: 'center' })]}>
+      {MARK_STYLE === 'dot' ? (
+        <Ellipse modifiers={[frame({ width: 8, height: 8 }), foregroundColor(colour)]} />
+      ) : (
+        <Capsule modifiers={[frame({ width: 4 }), padding({ vertical: 9 }), foregroundColor(colour)]} />
+      )}
+    </ZStack>
+  );
+}
 /** Under a Host's last card, which is the space between one Host and the next. */
 export const HOST_GAP = 24;
 /** Under a card that has another card of the same Host below it. */
@@ -60,13 +85,15 @@ export const CARD_GAP = 16;
  * ends, and a separator under it where the card goes on. `gapBelow` is the
  * space under the card, on the row that ends it.
  */
-export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onFrame, children }: {
+export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, mark, onFrame, children }: {
   rowId: string;
   place: GroupPlace;
   palette: Appearance;
   gapBelow: number;
   /** A Host Problem dims the rows it keeps. */
   dimmed?: boolean;
+  /** The colour of the row's Host, as a hex string, when Home shows Host colours and the row belongs to a Host (ADR 0084). */
+  mark?: string;
   /** Told where the row is, only while the order wait asks (ADR 0083). */
   onFrame?: (frame: Frame) => void;
   children: ReactNode;
@@ -78,12 +105,15 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
     <VStack spacing={0} modifiers={[id(rowId), padding({ horizontal: 16, bottom: ends ? gapBelow : 0 }), ...frameEvents(onFrame)]}>
       <Background>
         <VStack spacing={0}>
-          <VStack
-            alignment="leading"
-            spacing={0}
-            modifiers={[padding({ horizontal: 16, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' }), opacity(dimmed ? 0.5 : 1)]}>
-            {children}
-          </VStack>
+          <HStack spacing={0} modifiers={[opacity(dimmed ? 0.5 : 1)]}>
+            {mark === undefined ? null : <HostMark colour={mark} />}
+            <VStack
+              alignment="leading"
+              spacing={0}
+              modifiers={[padding({ leading: mark === undefined ? 16 : 0, trailing: 16, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
+              {children}
+            </VStack>
+          </HStack>
           {ends ? null : (
             <Rectangle modifiers={[frame({ height: 0.5 }), padding({ leading: 16 }), foregroundColor(palette.separator)]} />
           )}
