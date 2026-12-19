@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:one-list
-# e2e proves: `src/domain/one-list.ts` `src/hooks/use-after-answer.ts` `src/domain/host-screen-move.ts` `src/domain/host-status.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
+# e2e proves: `src/domain/one-list.ts` `src/domain/host-screen-move.ts` `src/domain/host-status.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
 #
 # Home's one list of the Topics of every Host, against a sandboxed Muxify on
 # this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a Second Host

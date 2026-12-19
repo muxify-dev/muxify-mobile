@@ -20,9 +20,9 @@
 #
 #   3  Home under the Host Problem: with the sshd stopped and Session 0 held,
 #      the status button says the problem, the row's menu has Try again, and
-#      the rows stay. A tap on a row opens
-#      nothing while the Host does not answer. With the sshd back, a tap on the
-#      row tries again, and opens the Session when the Host answers.
+#      the rows stay. A tap on a row opens the Attach at once: with the sshd
+#      stopped the Attach fails and its Cover says why.
+#      With the sshd back, a tap on the row opens the Session.
 #   4  Cold start before the Host answers: the app saved Dev Host's Listing,
 #      so after a relaunch, with the sshd paused mid-handshake, the Board
 #      shows Session 0's No Topic row again, and the header says no problem.
@@ -114,7 +114,7 @@ on_screen=$(grep '\[button\]' <<<"$snap")
 [ "$(count Retry "$on_screen")" = 0 ] || fail "the Title Sheet has a Retry button"
 echo "ok: the Title Sheet has exactly one Try again, no Retry"
 
-echo "3/4  Home under the Host Problem: the rows stay, and a tap tries again"
+echo "3/4  Home under the Host Problem: the rows stay, and a tap opens the Attach"
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
@@ -125,16 +125,15 @@ ad longpress 'label="Session 0"' 1000 --settle >/dev/null 2>&1
 ad wait 'label="Try again"' 8000 >/dev/null 2>&1 || fail "the menu of a row under a Host Problem has no Try again"
 ad press 'label="Try again"' --settle >/dev/null 2>&1
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
-# The tap tries the Host again, and the try ends in a problem: the Session does not open.
-ad wait 'label="Trying again…"' 8000 >/dev/null 2>&1
-ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "the try after a tap on a row ended with no Host Problem"
-ad is absent 'id="pane-command"' >/dev/null 2>&1 || fail "a tap on a row of a Host with a Host Problem opened the Session"
+# The tap opens the Terminal Screen at once. With the sshd stopped the Attach fails there and its Cover Blocker says why.
+ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no failure of its Attach"
+back_to_home
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
-echo "ok: a tap on a row under a Host Problem opens nothing, and the row stays"
+echo "ok: a tap on a row under a Host Problem opens the Attach, which fails with its own failure, and the row stays"
 start_sshd
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row after the sshd came back did not open the Session"
-echo "ok: a tap on the row tries again and opens the Session when the Host answers"
+echo "ok: a tap on the row opens the Session once the Host answers"
 stop_sshd
 
 echo "4/4  Cold start: the saved Listing shows before the Host answers"

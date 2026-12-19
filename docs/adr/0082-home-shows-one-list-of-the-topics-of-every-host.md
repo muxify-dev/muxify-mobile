@@ -65,7 +65,7 @@ cards of all Hosts in one order.
   - The strip is a row of the Touch hold: it shows and goes with the same wait as a row that moves the rows under it.
     It stays the first row, so the touch hold is what keeps it from moving the rows under a finger. A strip line that comes
     or goes moves the rows below it by one line, and the hold waits until the finger is up.
-  - A Host with a Host Problem keeps its cards, dimmed. A tap on a dimmed card tries the Host again, as in ADR 0078.
+  - A Host with a Host Problem keeps its cards, dimmed. A tap on a dimmed card opens it at once, as on a live Host: the Attach makes its own connection, and a Host the phone thought was lost may be up.
   - While a card moves, the strip says "Moving <title>". Cancel Move is a button in the toolbar, in place of the ⋯ menu,
     until the move ends.
 - **Each Host has a submenu in Home's ⋯ menu** with New Session, New Topic, Mark All as Read and Hide. The header of a Host

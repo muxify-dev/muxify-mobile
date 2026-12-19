@@ -497,6 +497,18 @@ describe('a live Host on Home', () => {
         expect(statusItem(SHOW_ONE)).toBeDefined();
       });
 
+      it('opens a card at once while the Host has a Host Problem: the Attach is the test of the connection', async () => {
+        await started(ship, docs);
+        await listAppears();
+        await act(async () => { setProblem({ kind: 'host-unreachable', detail: 'Connection refused' }); });
+        expect(statusTexts()).toEqual([PROBLEM_ITEM]);
+
+        await act(async () => { button('Topic Docs').props.onPress(); });
+
+        expect(mockOpenTopic).toHaveBeenCalledTimes(1);
+        expect(mockConnections.hold).toHaveBeenCalledTimes(1);
+      });
+
       it('applies the waiting changes, and opens nothing, on a tap on a card that the Host removed', async () => {
         const server = await started(ship, docs);
         await listAppears();
