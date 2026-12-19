@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -21,6 +21,9 @@ import { findEnabledHost } from '@/storage/records';
 /** The screens' own voice in the Log: what the Host answered when asked. */
 const say = speakingAs(deviceLog(), 'host');
 
+/** The waits before each try again of a Host that did not answer, in order; the last one repeats (ADR 0090). */
+const REHOLD_WAITS_MS = [5_000, 10_000, 20_000, 40_000, 60_000] as const;
+
 /**
  * The Host Screen's account of one Host: the Listing that its Host Server
  * pushes, drawn as it arrives. Nothing is read on focus or after a write: the
@@ -37,7 +40,9 @@ const say = speakingAs(deviceLog(), 'host');
  *
  * A Host that cannot be used leaves its Host Problem in the Connections,
  * which `problem` is. The screen holds the Connection again when any use
- * reaches the Host and clears it.
+ * reaches the Host and clears it. A Host that did not answer is also held
+ * again when the app comes back to the foreground, and after each wait of
+ * REHOLD_WAITS_MS, with nothing on screen until it answers (ADR 0090).
  *
  * With `held` false the screen is as if unfocused: it holds no Connection and
  * reads nothing, and the Listing saved from the last run is what it shows.
@@ -54,6 +59,8 @@ export function useHostListing(hostId: string, held = true) {
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [hostName, setHostName] = useState('this Host');
   const [attempt, setAttempt] = useState(0);
+  /** The tries in a row that the Host did not answer: the index of the next wait in REHOLD_WAITS_MS. */
+  const unanswered = useRef(0);
   // From the tap on Try again until the hold it starts ends, so the row says at once that it tries again.
   const [retrying, setRetrying] = useState(false);
   const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName });
@@ -87,7 +94,7 @@ export function useHostListing(hostId: string, held = true) {
   useEffect(() => {
     if (!focused) return;
     let release: (() => void) | null = null;
-    let stopHearing: (() => void) | null = null;
+    const stops: (() => void)[] = [];
     let left = false;
     void (async () => {
       const host = findEnabledHost(await deviceHostStore().load(), hostId);
@@ -104,6 +111,7 @@ export function useHostListing(hostId: string, held = true) {
         if (left) held();
         else {
           release = held;
+          unanswered.current = 0;
           setFailure(null);
           setReading(true);
           pacer.step('reading');
@@ -119,15 +127,27 @@ export function useHostListing(hostId: string, held = true) {
         }
         setFailure(null);
         const connections = appConnections();
-        stopHearing = connections.subscribeProblem((which) => {
-          if (which === hostId && connections.problem(hostId) === null) setAttempt((count) => count + 1);
-        });
+        const again = () => setAttempt((count) => count + 1);
+        stops.push(connections.subscribeProblem((which) => {
+          if (which === hostId && connections.problem(hostId) === null) again();
+        }));
+        // A Host that did not answer can come back by itself; one that refused the sign-in or the key cannot.
+        if (error.reason.kind !== 'host-unreachable') return;
+        const wait = REHOLD_WAITS_MS[Math.min(unanswered.current, REHOLD_WAITS_MS.length - 1)];
+        unanswered.current += 1;
+        const timer = systemClock.after(wait, again);
+        stops.push(() => systemClock.cancel(timer));
+        stops.push(connections.subscribeLifecycle((phase) => {
+          if (phase !== 'active') return;
+          unanswered.current = 0;
+          again();
+        }));
       }
     })();
     return () => {
       left = true;
       release?.();
-      stopHearing?.();
+      for (const stop of stops) stop();
     };
   }, [focused, hostId, closed, attempt]);
 
@@ -164,6 +184,7 @@ export function useHostListing(hostId: string, held = true) {
     if (retrying || trying !== null) return;
     setRetrying(true);
     setReading(false);
+    unanswered.current = 0;
     pacer.start('connecting');
     setAttempt((count) => count + 1);
   }, [retrying, trying]);
