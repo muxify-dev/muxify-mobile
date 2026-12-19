@@ -237,7 +237,7 @@ export function createHostStore(
       if (!colourMigrationPending) return records;
       return exclusive(async () => {
         const migrated = await load();
-        if (colourMigrationPending) await save(migrated);
+        if (colourMigrationPending) await save(migrated).catch(() => {});
         return migrated;
       });
     },

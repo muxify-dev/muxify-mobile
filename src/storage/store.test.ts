@@ -983,4 +983,23 @@ describe("a Host's colour", () => {
     await store.removeHost('a');
     expect((await store.load()).hosts.map((host) => host.colour)).toEqual(['blue', 'green', 'purple']);
   });
+
+  it('still loads when the save of the given colours fails, and gives the same colours at the next load', async () => {
+    const old = (id: string) => ({ id, displayName: id, address: 'h', port: 22, identityId: 'i' });
+    const before = JSON.stringify({ hosts: [old('a'), old('b')] });
+    const { file, secrets, written } = fakeStorage(before);
+    const failing: JsonFile = { read: file.read, write: async () => { throw new Error('disk full'); } };
+
+    expect((await createHostStore(failing, secrets, ids()).load()).hosts.map((host) => host.colour)).toEqual(['blue', 'orange']);
+    expect(written()).toBe(before);
+    expect((await createHostStore(file, secrets, ids()).load()).hosts.map((host) => host.colour)).toEqual(['blue', 'orange']);
+  });
+
+  it('does not write over a colour this version does not know, which a newer version saved', async () => {
+    const saved = JSON.stringify({ hosts: [{ id: 'a', displayName: 'a', address: 'h', port: 22, identityId: 'i', colour: 'cyan' }] });
+    const { file, secrets, written } = fakeStorage(saved);
+
+    expect((await createHostStore(file, secrets, ids()).load()).hosts.map((host) => host.colour)).toEqual(['blue']);
+    expect(written()).toBe(saved);
+  });
 });

@@ -56,7 +56,7 @@ export function parseHosts(raw: unknown): Host[] {
 }
 
 export function lacksColour(raw: unknown): boolean {
-  return Array.isArray(raw) && raw.some((entry: { colour?: unknown }) => parseHostColour(entry.colour) === undefined);
+  return Array.isArray(raw) && raw.some((entry: { colour?: unknown }) => typeof entry.colour !== 'string');
 }
 
 /**

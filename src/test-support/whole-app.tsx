@@ -403,7 +403,8 @@ export async function mountApp(options: MountOptions = {}) {
     await waitForLabel(label);
     // A Button and the Text of its own label are one thing: the Button.
     const matched = targets(label);
-    const found = matched.filter((target) => target.kind !== 'node' || !matched.some((other) => other.kind === 'node' && other.node !== target.node && other.node.findAll((node) => node === target.node).length > 0));
+    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && String(other.node.type) === 'Button' && other.node.findAll((node) => node === target.node).length > 0);
+    const found = matched.filter((target) => !labelOfButton(target));
     if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
     return found[0]!;
   };
