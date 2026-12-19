@@ -193,6 +193,12 @@ export async function openControlConnection(
     opened = resolve;
     refused = reject;
   });
+  // tmux can refuse the attach, or the link can drop, while the channel is
+  // still opening. Nothing waits on this promise until the channel is open,
+  // and an SSH open on a link that dies can take seconds or never end, so
+  // without this an early refusal is an unhandled rejection. The caller still
+  // gets it: this function returns it once the channel is open.
+  connected.catch(() => {});
 
   /**
    * Writes everything that is allowed to go now.
