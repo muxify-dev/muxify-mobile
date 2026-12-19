@@ -116,7 +116,7 @@ function longestRun(values: readonly number[]): number[] {
   return run;
 }
 
-/** The words of the pill before its Show: "Studio Mac, Dev Host · 3 changes". */
-export function waitingText(names: readonly string[], count: number): string {
-  return `${names.join(', ')} · ${count} ${count === 1 ? 'change' : 'changes'}`;
+/** The words of Show in the status button's menu: "Show 3 changes from Studio Mac, Dev Host". */
+export function showWaitingText(names: readonly string[], count: number): string {
+  return `Show ${count} ${count === 1 ? 'change' : 'changes'} from ${names.join(', ')}`;
 }

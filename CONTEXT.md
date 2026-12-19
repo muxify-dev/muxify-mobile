@@ -318,12 +318,12 @@ another height) shows only 0.5 s after the last change that moved rows, at most
 2 s after the first. The user's own action, and the Listing that a write of
 the user brought, show at once (the second at the write's answer). The header of a section is not held.
 On the Board's one list, a change of order that would move a row on screen (or a row above that shifts one, or whose
-height changes) waits whatever the time, behind a pill over the top of the list, "{Host} · N changes · Show" (ADR 0083);
-the pill moves no row. A change that moves no row on
+height changes) waits whatever the time, behind Show in the menu of the status button, whose badge counts the waiting changes (ADR 0083, ADR 0088);
+nothing is drawn over the list. A change that moves no row on
 screen shows by itself. Show, a pull to refresh, and leaving Home, apply them, and so does a tap on a card that the Host removed. A Listing
 that the user saw as old (a cached start, a Host that showed as not live) shows at once on its first push; a new
 subscription that showed no state does not. The hold keeps each Host's Listing: the user's own write to a Host (a card's order or a Session Action such as Bench and Unbench), its refresh and
-the 3 s after a write's answer act on that Host's Listing alone, and another Host's waiting change stays behind the pill. An
+the 3 s after a write's answer act on that Host's Listing alone, and another Host's waiting change stays behind Show. An
 own change or a refresh under a finger shows at the lift.
 _Avoid_: freeze, lock, debounce
 

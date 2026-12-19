@@ -20,6 +20,10 @@ function Nothing() {
   return null;
 }
 Toolbar.Label = Nothing;
+function ToolbarBadge() {
+  return null;
+}
+Toolbar.Badge = ToolbarBadge;
 Toolbar.Spacer = Nothing;
 Toolbar.SearchBarSlot = Nothing;
 
@@ -51,4 +55,10 @@ export function toolbarMenuActions(renderer: ReactTestRenderer): Map<string, Rea
 /** The search field of the screen, or undefined when the screen shows none. */
 export function searchBar(renderer: ReactTestRenderer): ReactTestInstance | undefined {
   return renderer.root.findAllByType(SearchBar)[0];
+}
+
+/** The text of the badge on the top bar button with this accessibility label, or undefined when it has none. */
+export function toolbarBadge(renderer: ReactTestRenderer, label: string): string | undefined {
+  const button = renderer.root.findAll((node) => node.type === ToolbarMenu && node.props.accessibilityLabel === label)[0];
+  return button?.findAllByType(ToolbarBadge)[0]?.props.children as string | undefined;
 }

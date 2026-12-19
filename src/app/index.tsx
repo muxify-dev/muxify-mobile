@@ -9,7 +9,6 @@ import {
   Host,
   Image,
   LazyVStack,
-  Overlay,
   ScrollView,
   Spacer,
   useNativeState,
@@ -43,7 +42,6 @@ import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeSessions, SESSIONS_LIST_ID } from '@/components/home-sessions';
 import { describeSectionRow, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
-import { OrderWaitPill } from '@/components/order-wait-pill';
 import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
 import type { Appearance } from '@/constants/app-theme';
@@ -358,12 +356,7 @@ export default function HomeScreen() {
                     return (
                       <Host style={styles.fill} matchContents={false}>
                         <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                          <Overlay alignment="top">
-                            {scroll}
-                            <Overlay.Content>
-                              {each === view ? <OrderWaitPill hosts={hosts} palette={palette} /> : null}
-                            </Overlay.Content>
-                          </Overlay>
+                          {scroll}
                         </VStack>
                       </Host>
                     );

@@ -236,8 +236,8 @@ mkdir -p "$PROJECTS"/folder-{1..60}
 muxify session-paths refresh >/dev/null || fail "could not refresh the Session Paths"
 for i in $(seq 30); do muxify topic new "Fill $i" --json >/dev/null || fail "could not make Topic Fill $i"; done
 agent-device wait stable 500 8000 >/dev/null 2>&1
-# The new Topics move the rows on screen, so they wait behind the pill (ADR 0083).
-wait_until 8 "the pill of the new Topics" press_pill
+# The new Topics move the rows on screen, so they wait behind Show (ADR 0083, 0088).
+wait_until 8 "Show for the new Topics" press_show
 agent-device wait 'label="Topic Fill 1"' 15000 >/dev/null || fail "no Fill Topics on the Board"
 # A scroll on a Board that still fills or moves stops short of its end.
 agent-device wait stable 500 8000 >/dev/null 2>&1

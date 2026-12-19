@@ -2,6 +2,9 @@
 
 > Changed by [ADR 0087](0087-a-hosts-state-shows-on-its-cards-and-in-the-bar-not-in-a-row.md): there is no strip line, so
 > the strip-line slot, its words and its "does not end a wait" rule below no longer apply.
+>
+> Changed by [ADR 0088](0088-waiting-order-changes-show-in-the-status-button-not-in-a-pill.md): there is no pill. The count is a
+> badge on the status button, and Show is in its menu.
 
 Decided on 2026-12-18, as step 5 of the Task "One list of Topics across Hosts". It extends the Touch hold
 ([ADR 0081](0081-the-touch-hold-keeps-home-rows-still.md)) for the one list of

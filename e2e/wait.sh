@@ -48,14 +48,13 @@ decimal_ms() {
   echo $(( 10#${whole:-0} * 1000 + 10#${fraction:0:3} ))
 }
 
-# Taps the pill "Show N changes from <Host>" over Home's list when one is on screen, so a suite whose Host changes the Board while the app shows it
-# (ADR 0083) sees the change. It does nothing and returns 1 when there is no pill.
-# It looks in the whole tree and presses the Button. When agent-device reads the
-# tree through XCTest, the group around the pill and the list has the pill's
-# label too, and the middle of that group is a row; the interactive tree (-i)
-# then often has the group only.
-press_pill() {
+# Applies the order changes that wait, with Show in the status button's menu (ADR 0088): a suite whose Host changes the Board while the app shows it
+# (ADR 0083) sees the change. It does nothing and returns 1 when the bar has no status button or its menu has no Show.
+# It opens the menu and presses the item "Show N changes from <Host>" at the middle of its frame.
+press_show() {
   local at
+  agent-device is exists 'label="Host status"' >/dev/null 2>&1 || return 1
+  agent-device press 'label="Host status"' --settle >/dev/null 2>&1 || return 1
   at=$(agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, re, sys
 try:
@@ -63,11 +62,11 @@ try:
 except Exception:
     sys.exit(1)
 for n in nodes:
-    if n.get("type") == "Button" and re.fullmatch(r"Show \d+ changes? from .+", n.get("label") or ""):
+    if re.fullmatch(r"Show \d+ changes? from .+", n.get("label") or ""):
         r = n["rect"]
         print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2))
         sys.exit(0)
-sys.exit(1)') || return 1
+sys.exit(1)') || { agent-device press 'label="Host status"' --settle >/dev/null 2>&1; return 1; }
   # shellcheck disable=SC2086
   agent-device press $at --settle >/dev/null 2>&1
 }

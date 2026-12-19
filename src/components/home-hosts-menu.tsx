@@ -2,13 +2,16 @@ import { Stack } from 'expo-router';
 
 import type { HostFeedState } from '@/components/home-host-feed';
 import { statusButtonHint, statusButtonSymbol, statusItemText } from '@/domain/host-status';
+import { showWaitingText } from '@/domain/order-wait';
+import { useWaiting } from '@/hooks/use-touch-hold';
 import type { Host as HostRecord } from '@/storage/records';
 
 /**
- * Home's bar: a status button, only while a Host is not live or works, and
- * the ⋯ menu. The button's menu lists each such Host's state with its Try again
- * (ADR 0087), also a Host that has no card on screen; it is in the bar, so it
- * moves no row.
+ * Home's bar: a status button, only while a Host is not live or works or an
+ * order change waits, and the ⋯ menu. The button's menu lists each such Host's
+ * state with its Try again (ADR 0087), also a Host that has no card on screen,
+ * and Show for the order changes that wait, which the button's badge counts
+ * (ADR 0088). It is in the bar, so it moves no row.
  *
  * The ⋯ menu: one submenu for each Host with its own items, and Show for
  * each Host that is hidden. A hidden Host shows no cards and holds no
@@ -22,10 +25,15 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, onHide }: {
 }) {
   const feedOf = (hostId: string) => feeds.find((feed) => feed.host.id === hostId);
   const statuses = feeds.flatMap((feed) => (feed.status === null ? [] : [feed.status]));
+  const { waiting, show } = useWaiting();
+  const waitingNames = waiting === null ? [] : hosts.filter((host) => waiting.hosts.includes(host.id)).map((host) => host.displayName);
+  const shown = waiting !== null && waitingNames.length > 0;
   return (
     <Stack.Toolbar placement="right">
-      {statuses.length === 0 ? null : (
-        <Stack.Toolbar.Menu icon={statusButtonSymbol(statuses)} accessibilityLabel="Host status" accessibilityHint={statusButtonHint(statuses)}>
+      {statuses.length === 0 && !shown ? null : (
+        <Stack.Toolbar.Menu icon={statusButtonSymbol(statuses)} accessibilityLabel="Host status" accessibilityHint={statusButtonHint(statuses, shown ? waiting.count : 0)}>
+          {shown ? <Stack.Toolbar.Badge>{String(waiting.count)}</Stack.Toolbar.Badge> : null}
+          {shown ? <Stack.Toolbar.MenuAction icon="arrow.up.arrow.down" onPress={show}>{showWaitingText(waitingNames, waiting.count)}</Stack.Toolbar.MenuAction> : null}
           {statuses.map((status) => (
             <Stack.Toolbar.MenuAction
               key={status.hostId}

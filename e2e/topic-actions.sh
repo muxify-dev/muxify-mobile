@@ -182,11 +182,11 @@ open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
   agent-device wait 'label="Home view"' 15000 >/dev/null || fail "no Dev Host on Home"
   agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on Home"
-  press_pill
+  press_show
   agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards move in under it.
   agent-device wait stable 500 8000 >/dev/null 2>&1
-  press_pill
+  press_show
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
 }
 
