@@ -53,7 +53,7 @@ describe('saveHost', () => {
 
     const saved = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'hunter2' });
 
-    expect(saved).toEqual({ ...HOST, id: 'id2', identityId: 'id1' });
+    expect(saved).toEqual({ ...HOST, id: 'id2', identityId: 'id1', colour: 'blue' });
     const records = await store.load();
     expect(records.hosts).toHaveLength(1);
     expect(records.identities).toEqual([{ id: 'id1', username: 'evgeny', kind: 'password' }]);
@@ -930,18 +930,57 @@ describe('hiding a Host on Home', () => {
     const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
     expect((await reread.load()).hosts.map((host) => host.hidden)).toEqual([undefined, undefined]);
   });
+});
 
-  it('keeps the colour that the user picked, through an edit, and reads no name outside the palette', async () => {
-    const { store, dev } = await twoHosts();
-    expect((await store.load()).hosts.map((host) => host.colour)).toEqual([undefined, undefined]);
+describe("a Host's colour", () => {
+  const colours = async (store: ReturnType<typeof createHostStore>) => Object.fromEntries((await store.load()).hosts.map((host) => [host.displayName, host.colour]));
+  async function threeHosts() {
+    const { file, secrets, written } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const add = (displayName: string) => store.saveHost({ host: { ...HOST, displayName }, identity: IDENTITY, credential: 'x' });
+    return { store, written, add, first: await add('A'), second: await add('B'), third: await add('C') };
+  }
 
-    await store.saveHost({ host: { ...HOST, id: dev.id, colour: 'teal' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
-    await store.saveHost({ host: { ...HOST, id: dev.id, displayName: 'Dev renamed' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
-    expect((await store.load()).hosts.map((host) => host.colour)).toEqual(['teal', undefined]);
+  it('is stored when the Host is added: the first palette colour that no other Host has', async () => {
+    const { store, first, third, add } = await threeHosts();
+    expect(await colours(store)).toEqual({ A: 'blue', B: 'orange', C: 'green' });
 
-    const onDisk = JSON.parse(JSON.stringify(await store.load())) as { hosts: Record<string, unknown>[] };
-    onDisk.hosts[0]!.colour = 'mauve';
-    const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
-    expect((await reread.load()).hosts.map((host) => host.colour)).toEqual([undefined, undefined]);
+    await store.removeHost(first.id);
+    expect((await add('D')).colour).toBe('blue');
+    expect(third.colour).toBe('green');
+  });
+
+  it('changes only by a pick, and an edit of the other fields keeps it', async () => {
+    const { store, second } = await threeHosts();
+    await store.saveHost({ host: { ...second, colour: 'red' }, identity: IDENTITY, credential: '' });
+    expect(await colours(store)).toEqual({ A: 'blue', B: 'red', C: 'green' });
+
+    const { colour: _, ...unpicked } = second;
+    await store.saveHost({ host: { ...unpicked, displayName: 'B renamed' }, identity: IDENTITY, credential: '' });
+    expect(await colours(store)).toEqual({ A: 'blue', 'B renamed': 'red', C: 'green' });
+  });
+
+  it('does not change on another Host when a Host is removed, moved, or picks a colour', async () => {
+    const { store, first, second, third } = await threeHosts();
+    await store.removeHost(first.id);
+    expect(await colours(store)).toEqual({ B: 'orange', C: 'green' });
+
+    await store.reorderHosts([third.id, second.id]);
+    expect(await colours(store)).toEqual({ B: 'orange', C: 'green' });
+
+    await store.saveHost({ host: { ...third, colour: 'orange' }, identity: IDENTITY, credential: '' });
+    expect(await colours(store)).toEqual({ B: 'orange', C: 'orange' });
+  });
+
+  it('is given once to a Host saved before colours were stored, in the saved order, and then stays', async () => {
+    const old = (id: string, over: object = {}) => ({ id, displayName: id, address: 'h', port: 22, identityId: 'i', ...over });
+    const { file, secrets, written } = fakeStorage(JSON.stringify({ hosts: [old('a'), old('b', { colour: 'blue' }), old('c', { colour: 'mauve' }), old('d')] }));
+    const store = createHostStore(file, secrets, ids());
+
+    expect((await store.load()).hosts.map((host) => host.colour)).toEqual(['orange', 'blue', 'green', 'purple']);
+    expect((JSON.parse(written()) as { hosts: { colour: string }[] }).hosts.map((host) => host.colour)).toEqual(['orange', 'blue', 'green', 'purple']);
+
+    await store.removeHost('a');
+    expect((await store.load()).hosts.map((host) => host.colour)).toEqual(['blue', 'green', 'purple']);
   });
 });

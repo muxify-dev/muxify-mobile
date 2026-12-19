@@ -15,6 +15,7 @@ const host = (id: string): Host => ({
   address: '10.0.0.2',
   port: 22,
   identityId: 'identity-1',
+  colour: 'blue',
 });
 
 /** An Attach that records what was done to it and nothing else. */

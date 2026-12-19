@@ -401,7 +401,9 @@ export async function mountApp(options: MountOptions = {}) {
   /** The one thing with the label on the top screen, once it is there. */
   const only = async (label: string) => {
     await waitForLabel(label);
-    const found = targets(label);
+    // A Button and the Text of its own label are one thing: the Button.
+    const matched = targets(label);
+    const found = matched.filter((target) => target.kind !== 'node' || !matched.some((other) => other.kind === 'node' && other.node !== target.node && other.node.findAll((node) => node === target.node).length > 0));
     if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
     return found[0]!;
   };
@@ -496,6 +498,15 @@ export async function mountApp(options: MountOptions = {}) {
     hostMarks: (): string[] => topScreen()
       .findAll((node) => String(node.type) === 'Capsule' && Array.isArray(node.props.modifiers))
       .flatMap((node) => (node.props.modifiers as { name?: string; value?: unknown }[]).filter((each) => each?.name === 'foregroundColor').map((each) => String(each.value))),
+    /** The titles of the sections of the context menu of the one row with the label, in order: a section with no title is left out. */
+    menuTitles: async (row: string) => {
+      const target = await only(row);
+      if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no context menu.`);
+      let menu: ReactTestInstance | null = target.node.parent;
+      while (menu && String(menu.type) !== 'ContextMenu') menu = menu.parent;
+      if (!menu) throw new Error(`"${row}" has no context menu on ${rendered.getPathname()}.`);
+      return menu.findAll((node) => String(node.type) === 'Section' && typeof node.props.title === 'string').map((node) => node.props.title as string);
+    },
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
       const nodes = topScreen().findAll((node) => typeof node.type === 'string');

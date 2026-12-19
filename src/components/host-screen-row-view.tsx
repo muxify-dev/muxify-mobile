@@ -156,6 +156,7 @@ export function HostScreenRowView({
           busy={(row.onHost !== undefined && (actions.isBusy?.(row.onHost.id) ?? false)) || (actions.isOpening?.(row.name) ?? false)}
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
+          hostName={hostName}
         />
       );
     case 'note':
@@ -480,6 +481,7 @@ function SessionRowView({
   busy,
   onPress,
   onAction,
+  hostName,
 }: {
   row: SessionRow;
   palette: Appearance;
@@ -489,13 +491,14 @@ function SessionRowView({
   busy: boolean;
   onPress: () => void;
   onAction?: (session: NamedSession, action: SessionAction) => void;
+  hostName?: string;
 }) {
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
   const about = [row.hostName, row.topicLabel, windows].filter((part) => part !== null).join(' · ');
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
+      modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName))]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         {busy ? <ProgressView modifiers={ROW_ICON} /> : <Image
           systemName="terminal"
@@ -520,20 +523,22 @@ function SessionRowView({
     <ContextMenu>
       <ContextMenu.Items>
         {onAction === undefined || onHost === undefined ? null : groups.map((group, index) => (
-          <Section key={index}>
+          <Section key={index} title={index === 0 ? hostName : undefined}>
             {group.map((action) => (
               <SessionActionButton key={action} action={action} onPress={() => onAction({ id: onHost.id, name: row.name }, action)} />
             ))}
           </Section>
         ))}
         {attached === undefined ? null : (
-          <Button
-            label="Disconnect"
-            systemImage="bolt.slash"
-            role="destructive"
-            onPress={attached.onDisconnect}
-            modifiers={[accessibilityLabel(`Disconnect ${row.name}`)]}
-          />
+          <Section title={groups.length === 0 ? hostName : undefined}>
+            <Button
+              label="Disconnect"
+              systemImage="bolt.slash"
+              role="destructive"
+              onPress={attached.onDisconnect}
+              modifiers={[accessibilityLabel(`Disconnect ${row.name}`)]}
+            />
+          </Section>
         )}
       </ContextMenu.Items>
       <ContextMenu.Trigger>{line}</ContextMenu.Trigger>

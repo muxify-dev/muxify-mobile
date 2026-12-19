@@ -3,41 +3,35 @@ export const HOST_COLOURS = ['blue', 'orange', 'green', 'purple', 'pink', 'teal'
 
 export type HostColour = (typeof HOST_COLOURS)[number];
 
-export interface ColouredHost {
-  id: string;
-  colour?: HostColour;
-}
-
 export function parseHostColour(raw: unknown): HostColour | undefined {
   return HOST_COLOURS.find((colour) => colour === raw);
 }
 
 /**
- * The colour each Host shows. A pick stays as it is. A Host with no pick takes
- * the first palette colour that no other Host has, in the order of `hosts`; when
- * all eight are taken it takes the least used one, the first of them, so the
- * palette cycles. Computed on each read, so a removed Host frees its colour.
+ * The colour a Host that is added now takes: the first palette colour that none
+ * of `taken` has; when all eight are taken, the least used one, the first of
+ * them, so the palette cycles.
  */
-export function hostColours(hosts: readonly ColouredHost[]): ReadonlyMap<string, HostColour> {
-  const colours = new Map<string, HostColour>();
-  const uses = new Map<HostColour, number>(HOST_COLOURS.map((colour) => [colour, 0]));
-  const take = (host: ColouredHost, colour: HostColour) => {
-    colours.set(host.id, colour);
-    uses.set(colour, uses.get(colour)! + 1);
-  };
-  for (const host of hosts) if (host.colour !== undefined) take(host, host.colour);
-  for (const host of hosts) {
-    if (host.colour !== undefined) continue;
-    const least = Math.min(...uses.values());
-    take(host, HOST_COLOURS.find((colour) => uses.get(colour) === least)!);
-  }
-  return colours;
+export function colourForNewHost(taken: readonly HostColour[]): HostColour {
+  const uses = (colour: HostColour) => taken.filter((each) => each === colour).length;
+  const least = Math.min(...HOST_COLOURS.map(uses));
+  return HOST_COLOURS.find((colour) => uses(colour) === least)!;
 }
 
-/** The colour a Host that is about to be added would get: the first one that no saved Host has. */
-export function colourForNewHost(hosts: readonly ColouredHost[]): HostColour {
-  const id = '\0new';
-  return hostColours([...hosts, { id }]).get(id)!;
+/**
+ * The colour of each Host in Settings order, given the colour each has stored
+ * (undefined for none). A stored colour stays. A Host with none takes the
+ * colour a new Host would take next to the colours stored and given so far:
+ * the one-time migration of records from before a Host's colour was stored.
+ */
+export function withColours(stored: readonly (HostColour | undefined)[]): HostColour[] {
+  const taken = stored.filter((colour): colour is HostColour => colour !== undefined);
+  return stored.map((colour) => {
+    if (colour !== undefined) return colour;
+    const given = colourForNewHost(taken);
+    taken.push(given);
+    return given;
+  });
 }
 
 const ON_HOST = ', on ';

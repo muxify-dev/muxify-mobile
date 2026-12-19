@@ -1,32 +1,29 @@
-import { hostColours, HOST_COLOURS, marksShown, parseHostColour, type ColouredHost } from '@/domain/host-colour';
+import { colourForNewHost, HOST_COLOURS, marksShown, parseHostColour, withColours, type HostColour } from '@/domain/host-colour';
 
-const hosts = (count: number): ColouredHost[] => Array.from({ length: count }, (_, at) => ({ id: `h${at}` }));
-const read = (list: ColouredHost[]) => list.map((host) => hostColours(list).get(host.id));
-
-describe('hostColours', () => {
-  it('gives the Hosts the palette in order', () => {
-    expect(read(hosts(3))).toEqual(['blue', 'orange', 'green']);
+describe('colourForNewHost', () => {
+  it('takes the first palette colour that no Host has', () => {
+    expect(colourForNewHost([])).toBe('blue');
+    expect(colourForNewHost(['blue', 'green'])).toBe('orange');
   });
 
-  it('gives a new Host the first colour that no other Host has', () => {
-    const list: ColouredHost[] = [{ id: 'a' }, { id: 'b', colour: 'blue' }, { id: 'c' }];
-    expect(read(list)).toEqual(['orange', 'blue', 'green']);
+  it('does not take a colour back that a removed Host had: only the colours that stay count', () => {
+    expect(colourForNewHost(['orange', 'green'])).toBe('blue');
   });
 
-  it('frees the colour of a removed Host', () => {
-    const list = hosts(3);
-    expect(read(list.slice(1))).toEqual(['blue', 'orange']);
+  it('cycles when all eight colours are taken, to the first of the least used', () => {
+    expect(colourForNewHost([...HOST_COLOURS])).toBe('blue');
+    expect(colourForNewHost([...HOST_COLOURS, 'blue'])).toBe('orange');
+  });
+});
+
+describe('withColours', () => {
+  it('gives each Host with no colour the first colour that none of the others has, in order, and keeps a stored one', () => {
+    const stored: (HostColour | undefined)[] = [undefined, 'blue', undefined, 'green'];
+    expect(withColours(stored)).toEqual(['orange', 'blue', 'purple', 'green']);
   });
 
-  it('keeps a stored pick, even one that another Host also has', () => {
-    const list: ColouredHost[] = [{ id: 'a', colour: 'red' }, { id: 'b', colour: 'red' }, { id: 'c' }];
-    expect(read(list)).toEqual(['red', 'red', 'blue']);
-  });
-
-  it('cycles when all eight colours are taken', () => {
-    const colours = read(hosts(11));
-    expect(colours.slice(0, 8)).toEqual([...HOST_COLOURS]);
-    expect(colours.slice(8)).toEqual(['blue', 'orange', 'green']);
+  it('gives the palette in order to Hosts with none', () => {
+    expect(withColours([undefined, undefined, undefined])).toEqual(['blue', 'orange', 'green']);
   });
 });
 

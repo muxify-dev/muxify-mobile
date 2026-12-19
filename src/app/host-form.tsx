@@ -35,7 +35,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { hostColourHex, hostColourName } from '@/constants/host-colours';
-import { colourForNewHost, HOST_COLOURS, hostColours, type HostColour } from '@/domain/host-colour';
+import { colourForNewHost, HOST_COLOURS, type HostColour } from '@/domain/host-colour';
 import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
@@ -61,20 +61,19 @@ import { deviceHostStore } from '@/storage/device-store';
  */
 export default function HostFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string; fallback: HostColour; picked?: HostColour } | null>(null);
+  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string; colour: HostColour } | null>(null);
 
   useEffect(() => {
     void (async () => {
       const records = await deviceHostStore().load();
       const host = records.hosts.find((candidate) => candidate.id === id);
       if (!id || !host) {
-        setLoaded({ draft: emptyHostDraft(), fallback: colourForNewHost(records.hosts) });
+        setLoaded({ draft: emptyHostDraft(), colour: colourForNewHost(records.hosts.map((each) => each.colour)) });
         return;
       }
       const identity = records.identities.find((candidate) => candidate.id === host.identityId);
       setLoaded({
-        fallback: hostColours(records.hosts).get(host.id)!,
-        picked: host.colour,
+        colour: host.colour,
         identityId: host.identityId,
         draft: {
           ...emptyHostDraft(),
@@ -94,31 +93,27 @@ export default function HostFormScreen() {
   // starting text when they are created and there is nothing to set it with
   // afterwards that would not fight the user's typing.
   if (!loaded) return <View style={styles.fill} />;
-  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} fallback={loaded.fallback} picked={loaded.picked} />;
+  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} initialColour={loaded.colour} />;
 }
 
 function HostForm({
   hostId,
   identityId,
   initial,
-  fallback,
-  picked,
+  initialColour,
 }: {
   hostId?: string;
   identityId?: string;
   initial: HostDraft;
-  /** The colour the Host shows now: its pick, or the default that the other Hosts leave it. */
-  fallback: HostColour;
-  /** The colour the user picked and saved before, if any. */
-  picked?: HostColour;
+  /** The Host's colour, or the one a new Host takes. */
+  initialColour: HostColour;
 }) {
   const router = useRouter();
   const { appearance, palette } = useSettings();
   const [errors, setErrors] = useState<Partial<Record<HostDraftField, string>>>({});
   const [identityKind, setIdentityKind] = useState<IdentityKind>(initial.identityKind);
   const [overTailscale, setOverTailscale] = useState(initial.overTailscale);
-  const [pick, setPick] = useState<HostColour | undefined>(picked);
-  const colour = pick ?? fallback;
+  const [colour, setColour] = useState(initialColour);
 
   const displayName = useNativeState(initial.displayName);
   const address = useNativeState(initial.address);
@@ -153,7 +148,7 @@ function HostForm({
           port: Number(draft.port),
           tmuxExecutablePath: draft.tmuxExecutablePath.trim() || undefined,
           overTailscale: draft.overTailscale || undefined,
-          colour: pick,
+          colour,
         },
         identity: { id: identityId, username: draft.username.trim(), kind: identityKind },
         // Empty on an edit means "keep what the keychain already holds", so a
@@ -171,7 +166,7 @@ function HostForm({
     privateKeyPem,
     tmuxExecutablePath,
     overTailscale,
-    pick,
+    colour,
     identityKind,
     hostId,
     identityId,
@@ -267,7 +262,7 @@ function HostForm({
               <Picker
                 label="Colour"
                 selection={colour}
-                onSelectionChange={(next) => setPick(next as HostColour)}
+                onSelectionChange={(next) => setColour(next as HostColour)}
                 modifiers={[pickerStyle('menu'), accessibilityLabel('Colour')]}>
                 {HOST_COLOURS.map((each) => (
                   <Text key={each} modifiers={[tag(each)]}>{hostColourName(each)}</Text>

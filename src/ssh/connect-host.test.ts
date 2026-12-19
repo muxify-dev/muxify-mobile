@@ -15,7 +15,7 @@ const store = {
   fingerprintFor: async () => undefined,
 } as unknown as HostStore;
 
-const host: Host = { id: 'h', displayName: 'Mac', address: 'mac.tail1234.ts.net', port: 22, identityId: 'i' };
+const host: Host = { id: 'h', displayName: 'Mac', address: 'mac.tail1234.ts.net', port: 22, identityId: 'i', colour: 'blue' };
 
 beforeEach(() => jest.clearAllMocks());
 

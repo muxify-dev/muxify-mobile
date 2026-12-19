@@ -6,7 +6,7 @@ import { AppPalettes } from '@/constants/app-theme';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { sendCardOrder } from '@/topics/act-on-card';
-import type { Records } from '@/storage/records';
+import type { Host, Records } from '@/storage/records';
 import { AttachProvider, useAttachHolder } from '@/tmux/attach-context';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import type { BoardSessionRow } from '@/domain/host-screen';
@@ -63,7 +63,7 @@ jest.mock('@/topics/unread-on-visit', () => ({
 }));
 jest.mock('@/topics/host-writes', () => ({ wakeBoardSession: (...args: unknown[]) => mockWakeBoardSession(...args) }));
 
-const host = { id: 'host', displayName: 'Host', address: 'host', port: 22, identityId: 'key' };
+const host: Host = { id: 'host', displayName: 'Host', address: 'host', port: 22, identityId: 'key', colour: 'blue' };
 const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
 const topic: TopicDetail = {
   id: 'topic' as TopicId, label: 'Topic', state: 'live', note: null,

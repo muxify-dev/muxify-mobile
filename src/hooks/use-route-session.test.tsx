@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import type { Place, Records } from '@/storage/records';
+import type { Host, Place, Records } from '@/storage/records';
 
 import { useRouteSession, type RouteSession, type RouteSessionState, type RouteShows } from './use-route-session';
 
@@ -24,7 +24,7 @@ const mockHolder = {
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ read: mockRead }) }));
 
-const host = { id: 'host', displayName: 'Mac', address: 'mac', port: 22, identityId: 'key' };
+const host: Host = { id: 'host', displayName: 'Mac', address: 'mac', port: 22, identityId: 'key', colour: 'blue' };
 const TAB = { url: 'http://localhost:3000/', page: 'http://localhost:3000/docs', scrollY: 40, window: '@2' };
 const place: Place = {
   hostId: 'host', owner: { kind: 'session', session: 'work' }, session: 'work',
