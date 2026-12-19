@@ -1,6 +1,8 @@
 import { createTestClock } from '@/lib/test-clock';
 
-import { CAP_MS, holdOrder, movesRows, rowHold, SETTLE_MS, type Arrival, type RowHold } from './touch-hold';
+import { viewportProbe } from './viewport-probe';
+
+import { CAP_MS, holdOrder, OWN_PUSH_MS, movesRows, rowHold, SETTLE_MS, type Arrival, type RowHold } from './touch-hold';
 
 /** A row is "id:content"; its height is its id's first letter, so "a" rows are tall and the rest short. */
 interface Row { id: string; height: string; content: string }
@@ -246,7 +248,7 @@ describe('rowHold', () => {
   });
 
   it('adopts the newest rows of one Host at once for the answer of a write of the user when no finger is down, and only when something waits', () => {
-    const { hold, send, seen } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
+    const { hold, send, seen, clock } = setup(undefined, { one: ['a:1', 'b:1'], two: ['x:1', 'y:1'] });
     send('one', ['b:1', 'a:1']);
     send('two', ['y:1', 'x:1']);
     hold.adopt('one');
@@ -256,7 +258,8 @@ describe('rowHold', () => {
     hold.subscribe(heard);
     hold.adopt('one');
     expect(heard).not.toHaveBeenCalled();
-    // A Listing that comes after the answer is held again.
+    // A Listing that comes long after the answer is held again.
+    clock.advance(OWN_PUSH_MS);
     send('one', ['a:1', 'b:1']);
     expect(seen('one', 'a:1', 'b:1')).toBe('b1 a1');
   });
@@ -318,5 +321,274 @@ describe('rowHold', () => {
     send('h', ['a:2', 'b:2']);
     hold.stop();
     expect(clock.pending()).toBe(0);
+  });
+});
+
+describe('rowHold order wait', () => {
+  const owner = 'board';
+  const describeRow = (each: Row) => ({ host: each.id === 'line' ? null : 'h', line: each.id === 'line' });
+  function setup(first: readonly string[], onScreen: readonly string[]) {
+    const clock = createTestClock();
+    const lines: string[] = [];
+    const viewport = {
+      onScreen: new Set(onScreen),
+      asked: 0,
+      probe(done: (ids: ReadonlySet<string> | null) => void) {
+        viewport.asked += 1;
+        done(viewport.onScreen);
+      },
+      frame: () => {},
+      container: () => {},
+      cancel: () => {},
+      probing: () => false,
+      subscribe: () => () => {},
+    };
+    const hold: RowHold<Row> = rowHold<Row>(clock, refresh, (text) => lines.push(text), { describe: describeRow, viewport });
+    hold.order(['h']);
+    hold.report('h', owner, rows(...first), 'host');
+    const send = (list: readonly string[], arrival: Arrival = 'host') => hold.report('h', owner, rows(...list), arrival);
+    const drawn = (...list: string[]) => show(hold.view('h', owner, rows(...list)));
+    return { clock, hold, lines, send, drawn, viewport };
+  }
+
+  it('keeps a move of a row on screen behind Show, however long it waits', () => {
+    const { send, drawn, hold, clock, lines } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    send(['c:1', 'a:1', 'b:1']);
+    clock.advance(10 * CAP_MS);
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('a1 b1 c1');
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(lines).toEqual(['Touch hold: a move of rows waits (500 ms settle)', 'Touch hold: 3 rows are on screen (0 ms)', 'Touch hold: 1 change of h wait behind Show']);
+    hold.show();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
+    expect(hold.waiting()).toBeNull();
+    expect(lines[3]).toBe('Touch hold: the move shows after 20000 ms (Show)');
+  });
+
+  it('shows the content of a waiting row at once: a mark never waits', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['b:2', 'a:2']);
+    expect(drawn('b:2', 'a:2')).toBe('a2 b2');
+    expect(hold.waiting()).not.toBeNull();
+  });
+
+  it('applies a reorder of rows off screen after the settle time, with no wait', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
+    send(['a:1', 'b:1', 'd:1', 'c:1']);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('a:1', 'b:1', 'd:1', 'c:1')).toBe('a1 b1 c1 d1');
+    clock.advance(SETTLE_MS);
+    expect(drawn('a:1', 'b:1', 'd:1', 'c:1')).toBe('a1 b1 d1 c1');
+  });
+
+  it('asks for the rows on screen again when a touch ends, and applies a waiting change that no longer moves them', () => {
+    const { send, drawn, hold, clock, viewport } = setup(['a:1', 'b:1', 'c:1', 'd:1'], ['a', 'b']);
+    send(['b:1', 'a:1', 'c:1', 'd:1']);
+    expect(hold.waiting()).not.toBeNull();
+    expect(viewport.asked).toBe(1);
+    hold.touching(true);
+    viewport.onScreen = new Set(['c', 'd']);
+    hold.touching(false);
+    expect(viewport.asked).toBe(2);
+    expect(hold.waiting()).toBeNull();
+    clock.advance(SETTLE_MS);
+    expect(drawn('b:1', 'a:1', 'c:1', 'd:1')).toBe('b1 a1 c1 d1');
+  });
+
+  it('asks once for a change that stays, however many marks come after it', () => {
+    const { send, viewport } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['b:2', 'a:1']);
+    send(['b:3', 'a:3']);
+    expect(viewport.asked).toBe(1);
+  });
+
+  it('does not ask for a change that no card makes', () => {
+    const { send, viewport } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['a:2', 'b:2']);
+    expect(viewport.asked).toBe(0);
+  });
+
+  it('applies the user\'s own change at once, with the waiting ones in its Host', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    send(['a:1', 'b:1', 'c:1'], 'own');
+    expect(drawn('a:1', 'b:1', 'c:1')).toBe('a1 b1 c1');
+    expect(hold.waiting()).toBeNull();
+  });
+
+  it('does not wait for a finger that is down, and decides at the lift', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    hold.touching(true);
+    send(['b:1', 'a:1']);
+    expect(hold.waiting()).toBeNull();
+    hold.touching(false);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    expect(drawn('b:1', 'a:1')).toBe('a1 b1');
+  });
+
+  it('applies changes at once while Home is away, and the waiting ones when it goes away', () => {
+    const { send, drawn, hold } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    hold.away(true);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('b:1', 'a:1')).toBe('b1 a1');
+    send(['a:1', 'b:1']);
+    expect(drawn('a:1', 'b:1')).toBe('a1 b1');
+    hold.away(false);
+    send(['b:1', 'a:1']);
+    expect(hold.waiting()).not.toBeNull();
+  });
+
+  it('forgets the rows of a view that is left, so a return draws the newest', () => {
+    const { send, drawn, hold, lines } = setup(['a:1', 'b:1'], ['a', 'b']);
+    send(['b:1', 'a:1']);
+    hold.leave(owner);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('b:1', 'a:1')).toBe('b1 a1');
+    expect(lines).toContain('Touch hold: the view was left, the waiting changes are gone');
+  });
+
+  it('shows at once the Listing that follows the answer to a write of the user, within OWN_PUSH_MS', () => {
+    const { send, drawn, hold, clock } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    hold.adopt('h');
+    send(['c:1', 'a:1', 'b:1']);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('c:1', 'a:1', 'b:1')).toBe('c1 a1 b1');
+    clock.advance(OWN_PUSH_MS);
+    send(['a:1', 'b:1', 'c:1']);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+  });
+
+  it('asks the rows on screen again after a scroll that the app made, and shows what is then off screen', () => {
+    const { send, drawn, hold, clock, viewport } = setup(['a:1', 'b:1', 'c:1'], ['b', 'c']);
+    send(['a:1', 'c:1', 'b:1']);
+    clock.advance(SETTLE_MS);
+    expect(viewport.asked).toBe(1);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 1 });
+    viewport.onScreen = new Set(['a']);
+    hold.scrolled();
+    expect(viewport.asked).toBe(2);
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toBeNull();
+    expect(drawn('a:1', 'c:1', 'b:1')).toBe('a1 c1 b1');
+  });
+});
+
+describe('rowHold of one list over Hosts', () => {
+  const owner = 'board';
+  type Units = ReadonlyMap<string, readonly string[]>;
+  /** A card "a1" belongs to Host "a"; the line is the first row. */
+  const describeRow = (each: Row) => ({ host: each.id === 'line' ? null : each.id[0]!, line: each.id === 'line' });
+  const plain = (units: Units) => [...units.values()].flat().map((id) => row(`${id}:`));
+  const withLine = (units: Units) => [row('line:'), ...plain(units)];
+  const units = (a: readonly string[], b: readonly string[]): Units => new Map([['a', a], ['b', b]]);
+
+  function setup(a: readonly string[], b: readonly string[]) {
+    const clock = createTestClock();
+    const lines: string[] = [];
+    const viewport = viewportProbe(clock);
+    viewport.container({ y: 0, height: 1000 });
+    const hold = rowHold<Row>(clock, refresh, (text) => lines.push(text), { describe: describeRow, viewport });
+    // Every row asks for its frame while a probe runs: all of them are on screen.
+    const everyRowIsOnScreen = () => {
+      if (viewport.probing()) for (const id of [...a, ...b, 'a1', 'a2', 'b1', 'b2', 'a3', 'b3']) viewport.frame(id, { y: 0, height: 10 });
+    };
+    viewport.subscribe(everyRowIsOnScreen);
+    hold.order([owner]);
+    hold.reportList(owner, owner, units(a, b), plain, 'host');
+    const send = (nextA: readonly string[], nextB: readonly string[], build: (listed: Units) => readonly Row[] = plain, arrival: Arrival = 'host') => {
+      hold.reportList(owner, owner, units(nextA, nextB), build, arrival);
+      clock.advance(SETTLE_MS + 100);
+    };
+    const drawn = () => hold.view(owner, owner, []).map((each) => each.id).join(' ');
+    return { clock, hold, lines, send, drawn };
+  }
+
+  it('shows a line that comes or goes while changes wait, and keeps the changes waiting', () => {
+    const { send, drawn, hold } = setup(['a1', 'a2'], ['b1', 'b2']);
+    send(['a1', 'a2'], ['b2', 'b1']);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    send(['a1', 'a2'], ['b2', 'b1'], withLine);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    expect(drawn()).toBe('line a1 a2 b1 b2');
+    send(['a1', 'a2'], ['b2', 'b1']);
+    expect(drawn()).toBe('a1 a2 b1 b2');
+    hold.show();
+    expect(drawn()).toBe('a1 a2 b2 b1');
+  });
+
+  it('shows the Listing after a write to Host a at once, and the reorder of Host b in the same 3 s waits', () => {
+    const { send, drawn, hold } = setup(['a1', 'a2'], ['b1', 'b2']);
+    hold.adopt('a');
+    send(['a2', 'a1'], ['b2', 'b1']);
+    expect(drawn()).toBe('a2 a1 b1 b2');
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+  });
+
+  it('adopts the own change of Host a without the changes that Host b has waiting', () => {
+    const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
+    send(['a1', 'a2'], ['b2', 'b1']);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    send(['a2', 'a1'], ['b2', 'b1']);
+    expect(hold.waiting()).toEqual({ hosts: ['a', 'b'], count: 2 });
+    hold.adopt('a');
+    expect(drawn()).toBe('a2 a1 b1 b2');
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+  });
+
+  it('adopts a refresh of Host a only', () => {
+    const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
+    send(['a2', 'a1'], ['b2', 'b1']);
+    hold.refreshed('a');
+    expect(drawn()).toBe('a2 a1 b1 b2');
+    clock.advance(SETTLE_MS);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+  });
+
+  it('holds a refresh under a finger and shows it at the lift, behind no pill', () => {
+    const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
+    hold.touching(true);
+    send(['a2', 'a1'], ['b1', 'b2']);
+    hold.refreshed('a');
+    expect(drawn()).toBe('a1 a2 b1 b2');
+    hold.touching(false);
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a2 a1 b1 b2');
+    expect(hold.waiting()).toBeNull();
+  });
+
+  it('shows at the lift an own change that came under the finger, with no pill', () => {
+    const { send, drawn, hold, clock } = setup(['a1', 'a2'], ['b1', 'b2']);
+    hold.touching(true);
+    send(['a1', 'a2'], ['b1', 'b2'], withLine, 'own');
+    expect(drawn()).toBe('a1 a2 b1 b2');
+    hold.touching(false);
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('line a1 a2 b1 b2');
+    expect(hold.waiting()).toBeNull();
+  });
+
+  it('shows a Host that the hold has not seen at once, and drops a Host that is gone at once', () => {
+    const { clock, hold, drawn } = setup(['a1'], ['b1']);
+    hold.reportList(owner, owner, new Map([['a', ['a1']], ['b', ['b1']], ['c', ['c1']]]), plain, 'host');
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a1 b1 c1');
+    hold.reportList(owner, owner, new Map([['a', ['a1']]]), plain, 'host');
+    expect(drawn()).toBe('a1');
+  });
+
+  it('leaves no timer and no answer after stop, while a probe runs', () => {
+    const { clock, hold, lines } = setup(['a1', 'a2'], ['b1', 'b2']);
+    hold.reportList(owner, owner, units(['a1', 'a2'], ['b2', 'b1']), plain, 'host');
+    clock.advance(40);
+    expect(clock.pending()).toBeGreaterThan(0);
+    hold.stop();
+    expect(clock.pending()).toBe(0);
+    clock.advance(10_000);
+    expect(hold.waiting()).toBeNull();
+    expect(lines.filter((line) => line.includes('on screen'))).toEqual([]);
   });
 });

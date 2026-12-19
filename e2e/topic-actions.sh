@@ -182,9 +182,11 @@ open_host_screen() {
   agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
   agent-device wait 'label="Home view"' 15000 >/dev/null || fail "no Dev Host on Home"
   agent-device wait "label=\"Topic ${1:-P1}\"" 15000 >/dev/null || fail "no Topics on Home"
+  press_pill
   agent-device press 'label="Bench"' >/dev/null
   # The Bench's cards move in under it.
   agent-device wait stable 500 8000 >/dev/null 2>&1
+  press_pill
   reveal "Topic ${2:-B1}" || fail "the Bench did not open"
 }
 
@@ -248,7 +250,7 @@ move() {
   agent-device press 'role=button label="Move…"' --settle >/dev/null || fail "no Move… in the menu of $1"
   agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of $1 did not start"
   reveal "$2" || fail "no target $2 for $1"
-  agent-device press "label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
+  agent-device press "role=button label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
 }
 move P3 "Move above B1"
 expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"

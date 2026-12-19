@@ -21,8 +21,8 @@ import { useRaisedNotices } from './use-raised-notices';
  * Nothing is read after the write: the Host Server pushes the Listing and the
  * Topic that show the result, which is also the check of an unsure write.
  */
-export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendTmuxOrder) {
-  const writes = useHostWrites(hostId);
+export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendTmuxOrder, onDone?: () => void) {
+  const writes = useHostWrites(hostId, undefined, onDone);
   const { raise, notices } = useRaisedNotices('tmux-write');
   return useMemo(() => {
     const order = (sent: TmuxOrder) =>

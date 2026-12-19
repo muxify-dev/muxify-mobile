@@ -6,7 +6,8 @@ import { Button } from '@expo/ui/swift-ui';
 import { AppPalettes } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
-import { SETTLE_MS } from '@/domain/touch-hold';
+import { QUIET_MS } from '@/domain/viewport-probe';
+import { CAP_MS, OWN_PUSH_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
 import { TabSwipe } from '@/components/tab-swipe';
 import { HostProblem } from '@/ssh/failures';
@@ -86,7 +87,8 @@ jest.mock('@/hooks/use-row-budget', () => ({
   useRowBudget: (total: number) => ({ budget: total, more: () => {} }),
 }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
-jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), openBoardSession: jest.fn(), busyCard: null, notices: [] }) }));
+const mockOpenTopic = jest.fn();
+jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: mockOpenTopic, openBoardSession: jest.fn(), busyCard: null, notices: [] }) }));
 jest.mock('@/hooks/use-go-to-paths', () => {
   // A Go to list that was never asked: these tests are about the Listing.
   const unasked = { isPending: false, data: undefined, dataKey: undefined, error: null, ask: () => {}, retry: () => {}, cancel: () => {}, forget: () => {}, whenAnswered: () => {} };
@@ -420,6 +422,86 @@ describe('a live Host on Home', () => {
       expect(topics()).toEqual(['Topic Docs', 'Topic Ship', 'Topic Fix']);
     });
 
+    const geometryOf = (node: { props: { modifiers?: { name: string; value?: unknown }[] }; type: unknown }) =>
+      typeof node.type === 'string' ? undefined : node.props.modifiers?.find((modifier) => modifier.name === 'onGeometryChange');
+    /** The scroll view tells its frame: 100 pt tall, from the top. */
+    const listAppears = () => act(() => {
+      for (const node of renderer.root.findAll((each) => geometryOf(each) !== undefined && !each.props.modifiers.some((modifier: { name: string }) => modifier.name === 'id'))) {
+        (geometryOf(node)!.value as (frame: unknown) => void)({ x: 0, y: 0, width: 300, height: 100 });
+      }
+    });
+    /** While the hold asks, each row that the list drew tells where it is: rows whose id matches `onScreen` are in view, the others are far below it. */
+    const rowsAnswer = async (onScreen: RegExp) => {
+      await act(async () => {
+        for (const node of renderer.root.findAll((each) => geometryOf(each) !== undefined && each.props.modifiers.some((modifier: { name: string }) => modifier.name === 'id'))) {
+          const id = node.props.modifiers.find((modifier: { name: string }) => modifier.name === 'id').value as string;
+          (geometryOf(node)!.value as (frame: unknown) => void)({ x: 0, y: onScreen.test(id) ? 10 : 5000, width: 300, height: 20 });
+        }
+        jest.advanceTimersByTime(QUIET_MS);
+      });
+    };
+
+    describe('the order wait (ADR 0083)', () => {
+      const SHOW_ONE = 'Show 1 change from Dev Host';
+      it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        await server.push(board(docs, ship));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(labels()).toContain(SHOW_ONE);
+        await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
+        expect(marks()).toEqual(['unread']);
+
+        await act(async () => { button(SHOW_ONE).props.onPress(); });
+        expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
+        expect(labels()).not.toContain(SHOW_ONE);
+      });
+
+      it('keeps a reorder behind Show after a new subscription that no line on the strip showed', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        // The Connection restarts and is live again before a line says so: the next push is no refresh the user saw.
+        await act(async () => { server.become({ kind: 'starting' }); });
+        await act(async () => { server.become(live); });
+        await server.push(board(ship, docs));
+        await server.push(board(docs, ship));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(labels()).toContain(SHOW_ONE);
+      });
+
+      it('applies the waiting changes, and opens nothing, on a tap on a card that the Host removed', async () => {
+        const server = await started(ship, docs);
+        await listAppears();
+        await server.push(board(docs));
+        await rowsAnswer(/ship|docs/);
+        await advance(10 * CAP_MS);
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+        expect(labels()).toContain(SHOW_ONE);
+
+        await act(async () => { button('Topic Ship').props.onPress(); });
+        expect(mockOpenTopic).not.toHaveBeenCalled();
+        expect(topics()).toEqual(['Topic Docs']);
+        expect(labels()).not.toContain(SHOW_ONE);
+
+        await act(async () => { button('Topic Docs').props.onPress(); });
+        expect(mockOpenTopic).toHaveBeenCalledTimes(1);
+      });
+
+      it('applies a reorder that moves no row on screen, after the settle time, and a card added after the last row', async () => {
+        const server = await started(ship, docs, fix);
+        await listAppears();
+        await server.push(board(ship, fix, docs));
+        await rowsAnswer(/ship/);
+        await rowsSettle();
+        expect(topics()).toEqual(['Topic Ship', 'Topic Fix', 'Topic Docs']);
+        expect(texts().some((text) => typeof text === 'string' && text.includes('change'))).toBe(false);
+      });
+    });
+
     it('keeps a row that the newest Listing dropped, with its last content, and a new row out, until the finger lifts', async () => {
       const server = await started(ship, docs);
       fingers(1);
@@ -535,12 +617,24 @@ describe('a live Host on Home', () => {
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
       });
 
-      it('holds the Listing that comes after the answer, as any other', async () => {
+      it('shows at once the Listing that comes right after the answer, the write\'s own result', async () => {
         const server = await started(ship, docs);
         const answer = writeRuns();
         await act(async () => { button('Bench').props.onPress(); });
         await server.push(board(docs, ship));
         await answer({ kind: 'changed' });
+
+        await server.push(board(ship, docs));
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
+      });
+
+      it('holds the Listing that comes long after the answer, as any other', async () => {
+        const server = await started(ship, docs);
+        const answer = writeRuns();
+        await act(async () => { button('Bench').props.onPress(); });
+        await server.push(board(docs, ship));
+        await answer({ kind: 'changed' });
+        await advance(OWN_PUSH_MS);
 
         await server.push(board(ship, docs));
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
@@ -816,10 +910,28 @@ describe('a live Host on Home', () => {
       expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's1' }, { kind: 'action', action: 'bench' }, expect.any(Function), false);
   });
 
+  it('shows at once the Listing that follows the answer to a Session Action, as the result of the user\'s own write', async () => {
+    mockSettings = { homeTab: 'sessions' };
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    await mount();
+    const item = snapshotItem('Ship');
+    const scratch = { ...item.sessions[0]!, id: '$9', name: 'scratch', topic: null };
+    const listing = (...sessions: unknown[]) => ({ ...item, no_topic: ['$9'], sessions });
+    await server.push(listing(item.sessions[0], scratch));
+    await rowsSettle();
+    const sessionRows = () => labels().filter((label) => label.startsWith('Session '));
+    expect(sessionRows()).toEqual(['Session ship', 'Session scratch']);
+
+    await act(async () => { button('Unbench').props.onPress(); });
+    await server.push(listing(scratch, item.sessions[0]));
+    expect(sessionRows()).toEqual(['Session scratch', 'Session ship']);
+  });
+
   it('offers the Session Actions on the Sessions tab and Mark All as Read in Options, sends each as a Host Write, and shows the pushed result', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockSettings = { homeTab: 'sessions' };
-    // A tmux write is not Home's own write: the Listings that follow wait as any other.
+    // A Session Action is the user's own write: the Listing that follows its answer shows at once (ADR 0083).
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();

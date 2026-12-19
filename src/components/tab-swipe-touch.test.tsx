@@ -53,7 +53,7 @@ const BOARD = rows('a', 'b');
 
 function Harness() {
   const touch = useListTouch();
-  const hold = useRowHold(refresh, ['h'], touch.touching);
+  const hold = useRowHold(refresh, () => ({ host: null, line: false }), ['h'], touch.touching);
   const [tab, setTab] = useState('board');
   const [sessions, setSessions] = useState(sessionsRows);
   useEffect(() => { control.setSessions = setSessions; }, []);

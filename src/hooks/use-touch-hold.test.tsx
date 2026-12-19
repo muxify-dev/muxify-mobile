@@ -2,9 +2,10 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { rowHold, SETTLE_MS, type HeldRow, type RowHold } from '@/domain/touch-hold';
+import { viewportProbe } from '@/domain/viewport-probe';
 import { createTestClock } from '@/lib/test-clock';
 
-import { RowHoldProvider, useHeldRows } from './use-touch-hold';
+import { RowHoldProvider, useHeldList, useHeldRows, type HostCounts } from './use-touch-hold';
 
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
@@ -76,5 +77,43 @@ describe('useHeldRows', () => {
     show(<Slot key="one" name="one" list={list} holding inputs={[true]} />);
     expect(report).toHaveBeenCalledTimes(2);
     expect(report).toHaveBeenLastCalledWith('h', 'board', list, 'own');
+  });
+});
+
+describe('useHeldList over two Hosts', () => {
+  type Units = ReadonlyMap<string, readonly string[]>;
+  const build = (units: Units): Row[] => rows(...[...units.values()].flat());
+  const units = (a: readonly string[], b: readonly string[]): Units => new Map([['a', a], ['b', b]]);
+
+  function List({ listed, counts }: { listed: Units; counts: readonly HostCounts[] }) {
+    const drawn = useHeldList('board', listed, build, { holding: true, scope: 'board', newest: build(listed), inputs: [], counts });
+    return React.createElement('Slot', { name: 'list' }, drawn.map((row) => row.id).join(' '));
+  }
+
+  it('shows at once the Listing that follows a Session Action answered on Host a, while the reorder of Host b waits', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const clock = createTestClock();
+    const viewport = viewportProbe(clock);
+    viewport.container({ y: 0, height: 1000 });
+    viewport.subscribe(() => {
+      if (viewport.probing()) for (const id of ['a1', 'a2', 'b1', 'b2']) viewport.frame(id, { y: 0, height: 10 });
+    });
+    const hold = rowHold<Row>(clock, refresh, () => {}, { describe: (row) => ({ host: row.id[0]!, line: false }), viewport });
+    hold.order(['board']);
+    const counts = (writes: number): HostCounts[] => [{ hostId: 'a', writes, refreshes: 0 }, { hostId: 'b', writes: 0, refreshes: 0 }];
+    const drawn = () => hold.view('board', 'board', []).map((row) => row.id).join(' ');
+    let renderer!: ReactTestRenderer;
+    act(() => { renderer = create(<RowHoldProvider value={hold}><List listed={units(['a1', 'a2'], ['b1', 'b2'])} counts={counts(0)} /></RowHoldProvider>); });
+    const update = (listed: Units, writes: number) => {
+      act(() => renderer.update(<RowHoldProvider value={hold}><List listed={listed} counts={counts(writes)} /></RowHoldProvider>));
+      act(() => clock.advance(SETTLE_MS + 100));
+    };
+
+    update(units(['a1', 'a2'], ['b2', 'b1']), 0);
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    update(units(['a2', 'a1'], ['b2', 'b1']), 1);
+    expect(drawn()).toBe('a2 a1 b1 b2');
+    expect(hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
+    act(() => renderer.unmount());
   });
 });

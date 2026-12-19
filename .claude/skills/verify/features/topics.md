@@ -2,7 +2,7 @@
 
 A Topic groups Sessions under a title and a Note. The user makes one with New Topic, changes it with Edit Topic, adds a Session at a folder, wakes a Dormant Topic with Reopen or Start Fresh, and acts on Topic cards from the Card menu. Unread on visit clears the Unread marks of a Topic the user opens.
 
-Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit` `request-resend` `one-list` `one-list-ipad`
+Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit` `request-resend` `one-list` `one-list-ipad` `order-wait` `order-wait-ipad`
 
 ## Sub-features
 
@@ -12,6 +12,7 @@ Suites: `edit-topic` `add-session` `wake-topic` `topic-actions` `unread-on-visit
 - `wake-topic` wakes a Dormant Topic with Reopen (`wake-topic`).
 - `card-menu` runs the long-press menu, Mark as Read and Unread, Move Bench Line Here, Move, Unbench, Settle, Pin, Unpin and Forget (`topic-actions`).
 - `one-list` shows the cards of two Hosts as one list, moves a card next to a card of the other Host with a sort key, and hides a Host (`one-list`, and on the iPad `one-list-ipad`). It needs a Host CLI with sort keys: `MUXIFY_HOST_CLI_DIR`.
+- `order-wait` keeps a Host's reorder of a card on screen behind the pill "N changes · Show" until Show or until the user leaves Home (the pill moves no row, also mid-list), and shows a reorder of cards below the screen by itself (`order-wait`, and on the iPad `order-wait-ipad`). It needs a Host CLI with sort keys: `MUXIFY_HOST_CLI_DIR`.
 - `unread-on-visit` clears Unread when the user opens a Topic (`unread-on-visit`).
 
 ## How to get to it (user POV)

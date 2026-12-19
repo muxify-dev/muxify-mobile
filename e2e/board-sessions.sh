@@ -157,6 +157,7 @@ reveal() {
   local end
   for end in "" top bottom; do
     [ -n "$end" ] && scroll_to "$end"
+    press_pill
     snap && python3 - "$SNAPSHOT" "$1" <<'PY' && return 0
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
@@ -188,7 +189,8 @@ as_screen() {
 }
 
 mac_is() { [ "$(mac_listing)" = "$1" ]; }
-screen_is() { [ "$(screen_order)" = "$1" ]; }
+# The Mac changes the Board while the app shows it: its changes wait behind the pill (ADR 0083), and the suite asks for them.
+screen_is() { press_pill; [ "$(screen_order)" = "$1" ]; }
 
 # Waits until the Mac's listing is $1.
 expect_mac() {
@@ -495,7 +497,7 @@ open_title_sheet() {
   agent-device scroll down 0.5 --until 'label="bsloose" hittable=true' --max-passes 5 --settle >/dev/null 2>&1 \
     || fail "the Title Sheet has no card bsloose"
 }
-# Whether each node labelled $1 is $3 (above or below) the first node labelled $2.
+# Whether each node labelled $1 is $3 (above or below) the first node labelled $2. The user's own Unbench and Bench show at once: no pill press.
 placed() {
   snap whole || return 1
   python3 - "$SNAPSHOT" "$1" "$2" "$3" <<'PY'
@@ -534,6 +536,7 @@ agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions t
 long_pick "Session bsloose" "$BENCH" Bench
 expect_place bsloose no-topic
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
+agent-device wait stable 500 8000 >/dev/null 2>&1
 scroll_to bottom
 if ! reveal "Session bsloose"; then
   agent-device press 'label="No Topic"' >/dev/null

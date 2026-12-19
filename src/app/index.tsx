@@ -9,6 +9,7 @@ import {
   Host,
   Image,
   LazyVStack,
+  Overlay,
   ScrollView,
   Spacer,
   useNativeState,
@@ -25,6 +26,7 @@ import {
   foregroundColor,
   frame,
   ignoreSafeArea,
+  onGeometryChange,
   multilineTextAlignment,
   padding,
   scrollContentBackground,
@@ -38,8 +40,9 @@ import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
 import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeHostSection } from '@/components/home-host-section';
-import { headerId, refreshSectionRow } from '@/components/home-section-rows';
+import { describeSectionRow, headerId, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
+import { OrderWaitPill } from '@/components/order-wait-pill';
 import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
 import type { Appearance } from '@/constants/app-theme';
@@ -156,17 +159,27 @@ export default function HomeScreen() {
   const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
-  const rowHold = useRowHold(refreshSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
+  const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
   const view = settings.homeTab ?? 'board';
+  // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
+  const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
+  // Leaving the Board for the Sessions view applies what waits: the Board is drawn fresh when the user comes back.
+  useEffect(() => {
+    if (view !== 'board') rowHold.leave('board');
+  }, [view, rowHold]);
   useEffect(() => {
     if (!toHost || view !== 'sessions') return;
     scrolledTo.set(headerId(toHost));
+    rowHold.scrolled();
     router.setParams({ toHost: undefined });
-  }, [toHost, view, router, scrolledTo]);
+  }, [toHost, view, router, scrolledTo, rowHold]);
   const scrolledToCard = useCallback((rowId: string | null) => {
-    if (rowId !== null) scrolledTo.set(rowId);
+    if (rowId !== null) {
+      scrolledTo.set(rowId);
+      rowHold.scrolled();
+    }
     router.setParams({ toHost: undefined });
-  }, [router, scrolledTo]);
+  }, [router, scrolledTo, rowHold]);
   const hide = useCallback((hostId: string, hidden: boolean) => {
     void deviceHostStore().setHostHidden(hostId, hidden).then(reload);
   }, [reload]);
@@ -302,41 +315,53 @@ export default function HomeScreen() {
                       modifiers={[...swiftUIColors, noTopInset]}
                     />
                   )}
-                  renderTab={(each) => (
-                    <Host style={styles.fill} matchContents={false}>
-                      <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                        <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase] : undefined}>
-                          {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
-                          <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
-                            {each === 'board' ? (
-                              <HomeBoard
-                                hosts={hosts}
-                                hiddenHosts={hiddenHosts}
-                                palette={palette}
-                                holding={each === view}
-                                toHost={view === 'board' ? toHost : undefined}
-                                onScrolled={scrolledToCard}
-                                onNotices={each === view ? setNotices : ignoreNotices}
-                                onHide={hide}
-                              />
-                            ) : hosts.map((host) => (
-                              <HomeHostSection
-                                key={host.id}
-                                host={host}
-                                view={each}
-                                collapsed={collapsedHosts.includes(host.id)}
-                                holding={each === view}
-                                onToggleCollapsed={() => toggleCollapsed(host.id)}
-                                palette={palette}
-                                // The view on its way in says nothing of its own: the one on show says it.
-                                onNotices={each === view ? setNotices : ignoreNotices}
-                              />
-                            ))}
-                          </LazyVStack>
-                        </ScrollView>
-                      </VStack>
-                    </Host>
-                  )}
+                  renderTab={(each) => {
+                    const scroll = (
+                      <ScrollView modifiers={each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : undefined}>
+                        {/* Each Host's header and rows are direct children, each with an id: the anchor and "scroll to a Host" land on them. */}
+                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                          {each === 'board' ? (
+                            <HomeBoard
+                              hosts={hosts}
+                              hiddenHosts={hiddenHosts}
+                              palette={palette}
+                              holding={each === view}
+                              toHost={view === 'board' ? toHost : undefined}
+                              onScrolled={scrolledToCard}
+                              onNotices={each === view ? setNotices : ignoreNotices}
+                              onHide={hide}
+                            />
+                          ) : hosts.map((host) => (
+                            <HomeHostSection
+                              key={host.id}
+                              host={host}
+                              view={each}
+                              collapsed={collapsedHosts.includes(host.id)}
+                              holding={each === view}
+                              onToggleCollapsed={() => toggleCollapsed(host.id)}
+                              palette={palette}
+                              // The view on its way in says nothing of its own: the one on show says it.
+                              onNotices={each === view ? setNotices : ignoreNotices}
+                            />
+                          ))}
+                        </LazyVStack>
+                      </ScrollView>
+                    );
+                    return (
+                      <Host style={styles.fill} matchContents={false}>
+                        <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                          {each === 'board' ? (
+                            <Overlay alignment="top">
+                              {scroll}
+                              <Overlay.Content>
+                                {each === view ? <OrderWaitPill hosts={hosts} palette={palette} /> : null}
+                              </Overlay.Content>
+                            </Overlay>
+                          ) : scroll}
+                        </VStack>
+                      </Host>
+                    );
+                  }}
                 />
               </View>
             </RowHoldProvider>

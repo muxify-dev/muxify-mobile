@@ -15,6 +15,8 @@ import {
   type OpenableRow,
 } from '@/domain/host-screen';
 import type { HostStrip } from '@/domain/host-strip';
+import type { OneListSection } from '@/domain/one-list';
+import type { SortKey } from '@/topics/sort-key';
 import type { HeldRow } from '@/domain/touch-hold';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { lastReceived, type Freshness, type HostTopics } from '@/topics/host-topics';
@@ -29,7 +31,18 @@ export const headerId = (hostId: string) => `${hostId}:header`;
 export type GroupItem =
   | { kind: 'title'; id: string; height: string; text: string }
   /** `hostId`: the Host of a row of Home's one list, or null for a row of none (the Bench row). */
-  | { kind: 'row'; id: string; height: string; hostId?: string | null; row: HostScreenRow; place: GroupPlace; gapBelow: number };
+  | {
+      kind: 'row';
+      id: string;
+      height: string;
+      hostId?: string | null;
+      row: HostScreenRow;
+      place: GroupPlace;
+      gapBelow: number;
+      /** The section of the one list that the row is in, and the key that put it there: of the order, like `place`, so a row drawn in a held place keeps the key of that place. */
+      section?: OneListSection['id'];
+      sortKey?: SortKey;
+    };
 
 /**
  * The one line at the top of Home's one list: the Hosts that are not live, or
@@ -59,6 +72,16 @@ export function refreshSectionRow(shown: SectionRow, newest: SectionRow): Sectio
   if (shown.kind === 'title' && newest.kind === 'title') return { ...shown, text: newest.text };
   if (shown.kind === 'strip' && newest.kind === 'strip') return newest;
   return shown;
+}
+
+/**
+ * What the order wait needs of a row (ADR 0083): the Host that orders it, for a
+ * row of the one list that has a Host (a card, an opened Session), and whether
+ * it is the strip line's slot. The Sessions view's rows have no Host here: its
+ * sections are held by the Touch hold only.
+ */
+export function describeSectionRow(row: SectionRow): { host: string | null; line: boolean } {
+  return { host: row.kind === 'row' ? row.hostId ?? null : null, line: row.kind === 'strip' };
 }
 
 /**

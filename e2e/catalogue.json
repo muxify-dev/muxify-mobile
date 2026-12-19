@@ -51,6 +51,10 @@
   "limit": 2,
   "proves": "Home's one list shows the cards of every Host in the order of the Mac, a move next to a card of another Host reaches the Mac with a key between its neighbours, and Hide leaves one copy of each card"
  },
+ "journey:order-wait": {
+  "limit": 2,
+  "proves": "A Host's reorder of cards below the rows on screen shows by itself, a reorder of a card on screen waits behind the pill \"N changes · Show\", which moves no row, until Show or until the user leaves Home; a card added above the rows on screen waits too, mid-list"
+ },
  "journey:open-session": {
   "limit": 1,
   "proves": "The user opens a Host and Session 0, types, sees the Title Sheet, goes back and opens it again"
