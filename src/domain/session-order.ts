@@ -70,10 +70,15 @@ export function arrange(frozen: FrozenOrder | null, entries: readonly SessionEnt
  * itself while nothing in it changed (so a state can hold it), else the
  * arrangement now. With no previous order it is the Sessions by activity, which
  * is how a list settles when it comes on screen.
+ *
+ * A Host counts as seen only while it is in `answered` and has a Session in
+ * `entries`: a Host that answered with a problem or with no Session, or that
+ * left and came back, lists its Sessions by activity, not at the end.
  */
 export function freeze(previous: FrozenOrder | null, entries: readonly SessionEntry[], answered: readonly string[]): FrozenOrder {
   const keys = arrange(previous, entries).map((entry) => entry.key);
-  const hosts = [...new Set([...(previous?.hosts ?? []), ...answered])];
+  const listing = new Set(entries.map((entry) => entry.hostId));
+  const hosts = [...new Set([...(previous?.hosts ?? []), ...answered])].filter((id) => answered.includes(id) && listing.has(id));
   const same = previous !== null && sameList(previous.keys, keys) && sameList(previous.hosts, hosts);
   return same ? previous : { hosts, keys };
 }

@@ -28,7 +28,7 @@ import type { Frame } from '@/domain/viewport-probe';
  * a LazyVStack, which keeps a scroll anchor and scrolls to an id (the Form
  * does neither), and a LazyVStack has no section, row or separator of its own.
  * Each row stays one direct child of the stack, with its own `id`, so a scroll
- * target is a row or a Host's header.
+ * target is a row.
  */
 
 /** Where a row sits in its Host's group, which says which corners the group rounds. */

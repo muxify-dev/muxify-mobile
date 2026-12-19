@@ -16,8 +16,8 @@ open "dev.muxify.app" --relaunch
 snapshot
 wait "label=\"Home view\"" 15000
 wait stable 500 10000
-wait "label=\"Session e2e-reconnect\"" 15000
-press "label=\"Session e2e-reconnect\""
+wait "label=\"Session e2e-reconnect\" role=button" 15000
+press "label=\"Session e2e-reconnect\" role=button"
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 

@@ -65,6 +65,22 @@ describe('the order that stays while the list is on screen', () => {
     expect(freeze(frozen, start, ['a', 'b'])).toBe(frozen);
   });
 
+  it('draws the Sessions of a Host that answered with no Session and lists them later by activity', () => {
+    const first = freeze(null, [entry('a', 'one', 10)], ['a', 'b']);
+    const later = [entry('a', 'one', 10), entry('b', 'new', 99), entry('b', 'old', 5)];
+
+    expect(keys(arrange(freeze(first, later, ['a', 'b']), later))).toEqual(['b:new', 'a:one', 'b:old']);
+  });
+
+  it('draws the Sessions of a Host that was hidden and is shown again by activity', () => {
+    const both = [entry('a', 'one', 10), entry('b', 'two', 20)];
+    const first = freeze(null, both, ['a', 'b']);
+    const hidden = freeze(first, [both[0]!], ['a']);
+    const back = [entry('a', 'one', 10), entry('b', 'two', 20), entry('b', 'three', 99)];
+
+    expect(freeze(hidden, back, ['a', 'b']).keys).toEqual(['b:three', 'b:two', 'a:one']);
+  });
+
   it('settles again from nothing, as when the list comes on screen anew', () => {
     const later = [entry('a', 'one', 30), entry('b', 'two', 20), entry('a', 'three', 99)];
 

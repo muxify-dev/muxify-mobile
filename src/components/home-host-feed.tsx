@@ -128,7 +128,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
       ...(snapshot?.unpinned.lineKey === undefined ? {} : { lineKey: snapshot.unpinned.lineKey }),
     };
     return { board, answered };
-    // `listing` is read through `listingKey` and its phase and message: see HomeHostSection.
+    // `listing` is read through `listingKey` and its phase and message: the feed builds the rows from those alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostId, view, host.displayName, stableTopics, stableFreshness, stableWords, listingKey, listing.phase, 'message' in listing ? listing.message : null]);
 

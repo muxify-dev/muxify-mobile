@@ -74,7 +74,7 @@ echo "1/4  Home with Dev Host unreachable"
 stop_sshd
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
+ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open: no Home view control"
 ad wait 'label="Try Dev Host again"' 20000 >/dev/null 2>&1 || fail "Home never offered Try again"
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Could not reach|\[button\]' | sed 's/^/     /'
@@ -158,7 +158,7 @@ for host in records["hosts"]:
 json.dump(settings, open(settings_path, "w"), indent=2)
 PY
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home never showed Dev Host after the relaunch"
+ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open after the relaunch: no Home view control"
 ad wait 'label="Board"' 10000 >/dev/null 2>&1 || fail "no Board tab after the relaunch: the saved Listing did not load"
 ad wait 'label="No Topic"' 10000 >/dev/null 2>&1 || fail "the Board did not show the saved No Topic row of Session 0 after a cold start"
 ad is absent 'label="Try Dev Host again"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"

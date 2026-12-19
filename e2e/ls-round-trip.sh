@@ -63,8 +63,8 @@ wait_until 10 "the shell in $DIR on a clear screen" seeded || fail "the Session 
 echo "2/6  opening the Host and Session 0, with nothing over the Pane"
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "could not open the app"
-agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1
-agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open: no Home view control"
+agent-device wait 'label="Sessions"' 15000 >/dev/null 2>&1 || fail "Home has no Sessions view to press"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Sessions"' >/dev/null 2>&1  # Home opens on the Board, with no Session row
 agent-device wait 'label="Session 0"' 15000 >/dev/null 2>&1

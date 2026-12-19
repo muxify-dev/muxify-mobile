@@ -195,7 +195,7 @@ export function inDoubt(message: string): HostServerError {
  */
 export function snapshotPush(options: {
   topics?: { id: string; label: string; state?: string; benched?: boolean; mark?: string; sortKey?: string }[];
-  sessions?: { id: string; name: string; topic?: string }[];
+  sessions?: { id: string; name: string; topic?: string; activity?: number }[];
   lineKey?: string;
 } = {}): object {
   const sessions = options.sessions ?? [];
@@ -209,7 +209,7 @@ export function snapshotPush(options: {
     no_topic: sessions.filter((session) => !session.topic).map((session) => session.id),
     pinned: [],
     sessions: sessions.map((session) => ({
-      activity: 1763100000, id: session.id, mark: null, name: session.name, topic: session.topic ?? null,
+      activity: session.activity ?? 1763100000, id: session.id, mark: null, name: session.name, topic: session.topic ?? null,
       windows: [{ active: true, browser_tabs: [], id: '@1', index: 0, mark: null, name: 'shell' }],
     })),
     sidebar: { sessions: true, topics: true },
