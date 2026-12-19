@@ -401,6 +401,7 @@ function fakeStore() {
     reorderHosts: () => Promise.resolve(),
     setHostDisabled: () => Promise.resolve(),
     setHostHidden: () => Promise.resolve(),
+    setHostColour: () => Promise.resolve(),
     credentialFor: () => Promise.resolve('secret'),
     rememberFingerprint: (hostId, value) => {
       wrote.push(`fingerprint ${hostId} ${value}`);

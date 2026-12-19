@@ -1,3 +1,4 @@
+import { parseHostColour, type HostColour } from '@/domain/host-colour';
 import type { MatchKey } from '@/browser/match-key';
 import type { IdentityKind } from '@/domain/validate-host-draft';
 import { parseEnvironment, type EnvironmentSnapshot } from '@/topics/environment';
@@ -25,6 +26,8 @@ export interface Host {
    * still find it. Home's ⋯ menu or Settings shows it again. Absent means shown.
    */
   hidden?: true;
+  /** The colour the user picked in Settings. Absent until then: `hostColours` computes the Host's colour (ADR 0084). */
+  colour?: HostColour;
 }
 
 /** The Hosts the app uses: every saved Host that is not turned off. The one list a screen or a start-up step reads in place of `Records.hosts`. */
@@ -45,9 +48,10 @@ export function findEnabledHost(records: Pick<Records, 'hosts'>, hostId: string)
 /** Reads saved Hosts. A record from before Hosts could be turned off has no `disabled`, so it reads as on. */
 export function parseHosts(raw: unknown): Host[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((entry: Host & { disabled?: unknown; hidden?: unknown }) => {
-    const { disabled, hidden, ...host } = entry;
-    return { ...host, ...(disabled === true ? { disabled } : {}), ...(hidden === true ? { hidden } : {}) };
+  return raw.map((entry: Host & { disabled?: unknown; hidden?: unknown; colour?: unknown }) => {
+    const { disabled, hidden, colour: rawColour, ...host } = entry;
+    const colour = parseHostColour(rawColour);
+    return { ...host, ...(disabled === true ? { disabled } : {}), ...(hidden === true ? { hidden } : {}), ...(colour === undefined ? {} : { colour }) };
   });
 }
 
