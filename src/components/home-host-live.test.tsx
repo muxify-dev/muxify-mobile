@@ -14,7 +14,7 @@ import { HostProblem } from '@/ssh/failures';
 import { followListing, type ListingFeed } from '@/ssh/host-listing-feed';
 import type { HostServer, HostServerState } from '@/ssh/host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
-import { toolbarMenuActions } from '@/test-support/toolbar';
+import { toolbarBadge, toolbarMenuActions } from '@/test-support/toolbar';
 import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import type { HostCliState } from '@/topics/host-cli-install';
@@ -448,20 +448,24 @@ describe('a live Host on Home', () => {
 
     describe('the order wait (ADR 0083)', () => {
       const SHOW_ONE = 'Show 1 change from Dev Host';
-      it('keeps a reorder of the rows on screen behind "N changes · Show" until Show, and draws the marks at once', async () => {
+      it('keeps a reorder of the rows on screen behind Show in the status button until Show, and draws the marks at once', async () => {
         const server = await started(ship, docs);
         await listAppears();
         await server.push(board(docs, ship));
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(labels()).toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeDefined();
+        // The count is the button's badge, and no row says it (ADR 0088).
+        expect(toolbarBadge(renderer, 'Host status')).toBe('1');
+        expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
         await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
         expect(marks()).toEqual(['unread']);
 
-        await act(async () => { button(SHOW_ONE).props.onPress(); });
+        await act(async () => { statusItem(SHOW_ONE)!.props.onPress(); });
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
-        expect(labels()).not.toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeUndefined();
+        expect(toolbarBadge(renderer, 'Host status')).toBeUndefined();
       });
 
       it('keeps a reorder behind Show after a new subscription that no line on the strip showed', async () => {
@@ -475,7 +479,7 @@ describe('a live Host on Home', () => {
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(labels()).toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeDefined();
       });
 
       it('keeps a reorder behind Show after a return that said only "Updating…", which no card showed', async () => {
@@ -490,7 +494,7 @@ describe('a live Host on Home', () => {
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(labels()).toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeDefined();
       });
 
       it('applies the waiting changes, and opens nothing, on a tap on a card that the Host removed', async () => {
@@ -500,12 +504,12 @@ describe('a live Host on Home', () => {
         await rowsAnswer(/ship|docs/);
         await advance(10 * CAP_MS);
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
-        expect(labels()).toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeDefined();
 
         await act(async () => { button('Topic Ship').props.onPress(); });
         expect(mockOpenTopic).not.toHaveBeenCalled();
         expect(topics()).toEqual(['Topic Docs']);
-        expect(labels()).not.toContain(SHOW_ONE);
+        expect(statusItem(SHOW_ONE)).toBeUndefined();
 
         await act(async () => { button('Topic Docs').props.onPress(); });
         expect(mockOpenTopic).toHaveBeenCalledTimes(1);

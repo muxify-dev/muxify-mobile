@@ -55,15 +55,18 @@ export function statusSpoken(status: HostStatus): string {
   return statusWords(status).replaceAll(' · ', ', ');
 }
 
-/** What the status button's accessibility hint says after its label "Host status": the worst state of any Host. */
-export function statusButtonHint(statuses: readonly HostStatus[]): string {
-  if (statuses.some((status) => status.kind === 'problem')) return 'A Host has a problem';
-  if (statuses.some((status) => status.kind === 'not-updated')) return 'A Host is not updated';
-  return 'A Host is working';
+/** What the status button's accessibility hint says after its label "Host status": the worst state of any Host, and how many order changes wait for Show. */
+export function statusButtonHint(statuses: readonly HostStatus[], waiting: number): string {
+  const state = statuses.some((status) => status.kind === 'problem') ? 'A Host has a problem'
+    : statuses.some((status) => status.kind === 'not-updated') ? 'A Host is not updated'
+      : statuses.length > 0 ? 'A Host is working' : null;
+  const changes = waiting === 0 ? null : `${waiting} ${waiting === 1 ? 'change waits' : 'changes wait'} for Show`;
+  return [state, changes].filter((part) => part !== null).join('. ');
 }
 
-/** The SF Symbol of the status button: the worst state of any Host. */
-export function statusButtonSymbol(statuses: readonly HostStatus[]): 'exclamationmark.triangle' | 'clock.badge.exclamationmark' | 'arrow.triangle.2.circlepath' {
+/** The SF Symbol of the status button: the worst state of any Host. Order changes that wait have their own symbol, when no Host has a state. */
+export function statusButtonSymbol(statuses: readonly HostStatus[]): 'exclamationmark.triangle' | 'clock.badge.exclamationmark' | 'arrow.triangle.2.circlepath' | 'arrow.up.arrow.down' {
+  if (statuses.length === 0) return 'arrow.up.arrow.down';
   if (statuses.some((status) => status.kind === 'problem')) return 'exclamationmark.triangle';
   if (statuses.some((status) => status.kind === 'not-updated')) return 'clock.badge.exclamationmark';
   return 'arrow.triangle.2.circlepath';

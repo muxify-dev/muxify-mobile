@@ -51,10 +51,11 @@ describe('statusSpoken', () => {
 });
 
 describe('statusButtonHint', () => {
-  it('says the worst state', () => {
-    expect(statusButtonHint([status('working', 'x', false), status('not-updated', 'y')])).toBe('A Host is not updated');
-    expect(statusButtonHint([status('not-updated', 'y'), status('problem', 'z')])).toBe('A Host has a problem');
-    expect(statusButtonHint([status('working', 'x', false)])).toBe('A Host is working');
+  it('says the worst state, then the order changes that wait', () => {
+    expect(statusButtonHint([status('working', 'x', false), status('not-updated', 'y')], 0)).toBe('A Host is not updated');
+    expect(statusButtonHint([status('not-updated', 'y'), status('problem', 'z')], 0)).toBe('A Host has a problem');
+    expect(statusButtonHint([status('working', 'x', false)], 1)).toBe('A Host is working. 1 change waits for Show');
+    expect(statusButtonHint([], 3)).toBe('3 changes wait for Show');
   });
 });
 

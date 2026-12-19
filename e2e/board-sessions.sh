@@ -158,7 +158,7 @@ reveal() {
   local end
   for end in "" top bottom; do
     [ -n "$end" ] && scroll_to "$end"
-    press_pill
+    press_show
     snap && python3 - "$SNAPSHOT" "$1" <<'PY' && return 0
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
@@ -190,8 +190,8 @@ as_screen() {
 }
 
 mac_is() { [ "$(mac_listing)" = "$1" ]; }
-# The Mac changes the Board while the app shows it: its changes wait behind the pill (ADR 0083), and the suite asks for them.
-screen_is() { press_pill; [ "$(screen_order)" = "$1" ]; }
+# The Mac changes the Board while the app shows it: its changes wait behind Show (ADR 0083, 0088), and the suite asks for them.
+screen_is() { press_show; [ "$(screen_order)" = "$1" ]; }
 
 # Waits until the Mac's listing is $1.
 expect_mac() {
