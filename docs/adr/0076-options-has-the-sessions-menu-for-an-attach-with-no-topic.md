@@ -9,7 +9,7 @@ For an Attach with a Topic, ⋯ starts with the Topic's menu. For an Attach with
 ## Decision
 
 - **The Session's menu takes the Topic's place in ⋯** for an Attach with no Topic, under the Session's name, with the three tests of ADR 0070. `sessionOptionsMenu()` in `src/topics/card-menu.ts` builds it.
-- **A Board Session has its card's menu**, as `cardMenu()` builds it with `place: 'options'`: Mark, Rename Session… and Move to Topic…, Bench (none on a Pinned card) and Pin or Unpin. It has no Move… and no Move Bench Line Here, which need the Board.
+- **A Board Session has its card's menu**, as `cardMenu()` builds it with `place: 'options'`: Mark, Rename Session… and Move to Topic…, Bench (none on a Pinned card) and Pin or Unpin. It has no Move…, which needs the Board.
 - **A Session in No Topic with no card has its Session Actions**: Rename Session…, Move to Topic… and Unbench. It has no Pin and no Mark: it has no card, as on the Host Screen.
 - **Kill Session… is where Settle… is**: after Zoom Pane and New Window, and it asks first. After the kill the Terminal Screen shows that the Session ended, as after a kill from the Title Sheet.
 - **The Window submenu does not change.** New Window opens a Window in the Session. New Window in… stays a Topic's item: it chooses a folder of the Topic.

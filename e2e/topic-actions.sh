@@ -1,8 +1,8 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/topics/bench-line.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx`
+# e2e proves: `src/components/host-screen-row-view.tsx` `src/topics/card-menu.ts` `src/topics/topic-action.ts` `src/topics/act-on-card.ts` `src/topics/topic-drop.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/app/index.tsx` `src/components/home-host-section.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx`
 #
-# Runs the long-press menu, Mark as Read and Unread, Move Bench Line Here, the Move (across the
+# Runs the long-press menu, Mark as Read and Unread, the Move (across the
 # Bench line too), the Unbench, the Bench, the Settle, the Pin and Unpin and the Forget of the
 # Topic cards on Home
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it waits until the Mac, asked
@@ -210,7 +210,7 @@ menu() {
   reveal "Topic $1" || fail "no card $1"
   agent-device longpress "label=\"Topic $1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
-  items=$(menu_buttons "Bench|Unbench|Move|Move…|Move Up|Move Down|Move Bench Line Here|Move Bench Line Above|Move Bench Line Below|Pin|Unpin|Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|New Window in…|Settle…|Forget…")
+  items=$(menu_buttons "Bench|Unbench|Move|Move…|Move Up|Move Down|Move Bench Line Above|Move Bench Line Below|Pin|Unpin|Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|New Window in…|Settle…|Forget…")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
   agent-device press "role=button label=\"$3\"" --settle >/dev/null
 }
@@ -219,28 +219,12 @@ open_host_screen
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 
 echo "== Menu"
-# The place section first: Unbench, Move…, Move Bench Line Here, Pin. Then Mark, edit, and the end.
-menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Read"
+# The place section first: Unbench, Move…, Pin. Then Mark, edit, and the end.
+menu B1 "Unbench|Move…|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Read"
 expect "PinA PinB | P1 B2 G1 | B1 P3 AG(blocked)"
-menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Unread"
+menu B1 "Unbench|Move…|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Mark as Unread"
 expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
 echo "ok: Mark as Read and Mark as Unread from the menu"
-
-echo "== Move Bench Line Here"
-# The line goes directly below the card: B1 shows.
-menu B1 "Unbench|Move…|Move Bench Line Here|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Move Bench Line Here"
-expect "PinA PinB | P1 B2 G1 B1(unread) | P3 AG(blocked)"
-# The last card above the line has no such item: the line is already below it.
-menu B1 "Bench|Move…|Pin|Mark as Read|Edit Topic…|New Window in…|Settle…|Forget…" "Move…"
-agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of B1 did not start"
-# Cancel Move shows while the bar still slides out.
-agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press 'label="Cancel Move"' --settle >/dev/null
-agent-device wait absent 'label="Cancel Move"' 5000 >/dev/null || fail "the move of B1 did not end"
-# On the card above, it puts B1 back on the Bench.
-menu G1 "Bench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Move Bench Line Here"
-expect "PinA PinB | P1 B2 G1 | B1(unread) P3 AG(blocked)"
-echo "ok: Move Bench Line Here moves the line to below the card"
 
 echo "== Move"
 # Picks card $1 with Move… in its menu, then taps the target labelled $2.
@@ -282,7 +266,7 @@ expect "PinB PinA | P1 B2 B1(unread) | G1 AG(blocked)"
 echo "ok: Settle keeps the Sessions"
 
 echo "== Pin and Unpin"
-menu B2 "Bench|Move…|Move Bench Line Here|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Pin"
+menu B2 "Bench|Move…|Pin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Pin"
 expect "PinB PinA B2 | P1 B1(unread) | G1 AG(blocked)"
 # An Unpinned Topic goes last above the Bench line.
 menu B2 "Move…|Unpin|Mark as Unread|Edit Topic…|New Window in…|Settle…|Forget…" "Unpin"

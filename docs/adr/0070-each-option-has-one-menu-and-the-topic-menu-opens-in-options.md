@@ -4,6 +4,8 @@ Decided on 2026-12-13, in Gleb's answers D1 to D10 on the menus proposal.
 
 > Changes in part [ADR 0044](0044-the-phone-draws-the-bench-line.md): Move Up, Move Down and Move Bench Line Above go, and Move Bench Line Below is now Move Bench Line Here. Changes in part [ADR 0042](0042-the-grip-is-a-round-button-whose-hold-opens-a-fan-of-grip-actions.md): the Grip runs the Pane catalog, not the ⋯ menu.
 
+> Changed in part by [ADR 0082](0082-home-shows-one-list-of-the-topics-of-every-host.md): Move Bench Line Here goes, so the place section is Bench or Unbench, Move… and Pin or Unpin.
+
 > Changed in part by [ADR 0076](0076-options-has-the-sessions-menu-for-an-attach-with-no-topic.md): an Attach with no Topic has the Session's menu in ⋯.
 
 The Header's ⋯ had 16 items, and the card menu had a Move submenu with four moves of one card. The same option was in two or three menus, and the Topic's options were one submenu down in ⋯. Gleb found the menus long, and he could not tell why an option was in one menu and not in another.
@@ -36,5 +38,5 @@ The Header's ⋯ had 16 items, and the card menu had a Move submenu with four mo
 - With a physical keyboard the Key Row hides, so the Keyboard and Panes keys are not on the screen. The Grip and the Keyboard Shortcuts reach them.
 - The Chat View has no Key Row. Its keyboard goes down by the Grip's Keyboard or the switch to the Terminal View.
 - Copy Pane text has no touch home with the default slots: ⌘C and the Grip catalogs only. Gleb accepted that.
-- `bench-line.ts` sends one move, `after` this card. The phone sends no `top` move of the line now.
+- `bench-line.ts` sent one move, `after` this card. The phone sent no `top` move of the line. The file is gone with Move Bench Line Here (ADR 0082).
 - e2e suites that went through an item that left ⋯ go through its other home: `e2e/split-focus.sh` and `e2e/chat-composer-focus.sh` run the Grip (`e2e/lib/grip.sh`), `e2e/board-sessions.sh` the Title Sheet's Session card, and `e2e/regressions.sh` reads the row in sight from the Log.

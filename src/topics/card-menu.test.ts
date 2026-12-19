@@ -5,7 +5,7 @@ import type { BoardCard } from './board-card';
 import type { CardSection } from './topic-action';
 
 const ALL: MenuHandlers = {
-  wake: true, actions: true, editTopic: true, addSession: true, newWindowIn: false, benchLine: true, move: true, settle: true, forget: true,
+  wake: true, actions: true, editTopic: true, addSession: true, newWindowIn: false, move: true, settle: true, forget: true,
 };
 
 /** The menu as the user reads it: sections of item names. */
@@ -23,8 +23,6 @@ function read(item: CardMenuItem): string {
       return 'New Window in…';
     case 'session':
       return item.action;
-    case 'bench-line':
-      return 'Move Bench Line Here';
     case 'move':
       return 'Move…';
     case 'close':
@@ -34,17 +32,16 @@ function read(item: CardMenuItem): string {
 
 const topic = (
   section: CardSection,
-  { mark = null, dormant = false, handlers = ALL, line = true, place = 'card' }:
-    { mark?: Mark | null; dormant?: boolean; handlers?: MenuHandlers; line?: boolean; place?: MenuPlace } = {},
+  { mark = null, dormant = false, handlers = ALL, place = 'card' }:
+    { mark?: Mark | null; dormant?: boolean; handlers?: MenuHandlers; place?: MenuPlace } = {},
 ) =>
-  cardMenu({ card: { kind: 'topic', section, mark }, place, dormant, movesBenchLine: line, sessionActions: [], handlers }).map((s) => s.map(read));
+  cardMenu({ card: { kind: 'topic', section, mark }, place, dormant, sessionActions: [], handlers }).map((s) => s.map(read));
 
 const board = (kind: BoardCard['kind'], section: CardSection, mark: Mark | null = null, dormant = false) =>
   cardMenu({
     card: { kind, section, mark },
     place: 'card',
     dormant,
-    movesBenchLine: true,
     sessionActions: kind === 'live-session' ? [...CARD_SESSION_ACTIONS] : [],
     handlers: ALL,
   }).map((s) => s.map(read));
@@ -52,7 +49,7 @@ const board = (kind: BoardCard['kind'], section: CardSection, mark: Mark | null 
 describe('the menu of a live Topic card', () => {
   it('starts with the place section, then Mark, edit, and Settle… and Forget… last', () => {
     expect(topic('unbenched')).toEqual([
-      ['bench', 'Move…', 'Move Bench Line Here', 'pin'],
+      ['bench', 'Move…', 'pin'],
       ['mark-unread'],
       ['Edit Topic…', 'Add a Session…'],
       ['Settle…', 'Forget…'],
@@ -60,12 +57,8 @@ describe('the menu of a live Topic card', () => {
   });
 
   it('has Unpin and no Bench on a Pinned card, and Unbench on a Benched one', () => {
-    expect(topic('pinned', { line: false })[0]).toEqual(['Move…', 'unpin']);
-    expect(topic('bench')[0]).toEqual(['unbench', 'Move…', 'Move Bench Line Here', 'pin']);
-  });
-
-  it('leaves out Move Bench Line Here where it changes nothing', () => {
-    expect(topic('unbenched', { line: false })[0]).toEqual(['bench', 'Move…', 'pin']);
+    expect(topic('pinned')[0]).toEqual(['Move…', 'unpin']);
+    expect(topic('bench')[0]).toEqual(['unbench', 'Move…', 'pin']);
   });
 
   it('offers New Window in… in place of Add a Session… on a Host that declares topic-windows', () => {
@@ -129,7 +122,7 @@ describe('the Session menu at the top of ⋯ Options, for an Attach with no Topi
     const sections = sessionOptionsMenu({ id: '$1' as SessionId, place: 'no-card' }, null);
     expect(sections.map(endsSomething)).toEqual([false, false, true]);
     expect(cardMenu({
-      card: { kind: 'topic', section: 'unbenched', mark: null }, place: 'options', dormant: false, movesBenchLine: false,
+      card: { kind: 'topic', section: 'unbenched', mark: null }, place: 'options', dormant: false,
       sessionActions: [], handlers: ALL,
     }).map(endsSomething)).toEqual([false, false, false, true]);
   });
@@ -149,7 +142,7 @@ describe('the menu of a Dormant Topic card', () => {
   it('starts with the wake items, before the place section', () => {
     expect(topic('unbenched', { dormant: true })).toEqual([
       ['Reopen', 'Start Fresh'],
-      ['bench', 'Move…', 'Move Bench Line Here', 'pin'],
+      ['bench', 'Move…', 'pin'],
       ['mark-unread'],
       ['Edit Topic…', 'Add a Session…'],
       ['Settle…', 'Forget…'],
@@ -160,7 +153,7 @@ describe('the menu of a Dormant Topic card', () => {
 describe('the menu of a Board Session card', () => {
   it('has the Session Actions of a live one, with Kill Session… last, and no Topic items', () => {
     expect(board('live-session', 'unbenched', 'working')).toEqual([
-      ['bench', 'Move…', 'Move Bench Line Here', 'pin'],
+      ['bench', 'Move…', 'pin'],
       ['mark-unread'],
       ['rename-session', 'move-to-topic'],
       ['kill-session'],
@@ -170,7 +163,7 @@ describe('the menu of a Board Session card', () => {
   it('has the wake items and the place section on a Dormant one, and nothing to read, edit or close', () => {
     expect(board('dormant-session', 'unbenched', null, true)).toEqual([
       ['Reopen', 'Start Fresh'],
-      ['bench', 'Move…', 'Move Bench Line Here', 'pin'],
+      ['bench', 'Move…', 'pin'],
     ]);
   });
 });
@@ -178,7 +171,7 @@ describe('the menu of a Board Session card', () => {
 describe('a screen that passes no handler', () => {
   it('leaves each item out, and a card with none has no menu', () => {
     const none: MenuHandlers = {
-      wake: false, actions: false, editTopic: false, addSession: false, newWindowIn: false, benchLine: false, move: false, settle: false, forget: false,
+      wake: false, actions: false, editTopic: false, addSession: false, newWindowIn: false, move: false, settle: false, forget: false,
     };
     expect(topic('unbenched', { dormant: true, handlers: none })).toEqual([]);
     expect(topic('unbenched', { handlers: { ...none, editTopic: true } })).toEqual([['Edit Topic…']]);

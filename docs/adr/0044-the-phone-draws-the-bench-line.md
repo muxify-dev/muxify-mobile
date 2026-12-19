@@ -1,5 +1,7 @@
 # The phone draws the Bench line
 
+> Changed in part by [ADR 0082](0082-home-shows-one-list-of-the-topics-of-every-host.md): the phone no longer moves the line. Move Bench Line Here goes, and only the Mac moves it, besides a Bench or an Unbench of a card.
+
 > Superseded in part by [ADR-0074 The Host Screen does not show where the Attach is](0074-the-host-screen-does-not-show-where-the-attach-is.md): the Bench peek goes.
 
 > Superseded in part by [ADR-0067 A move across the Bench line goes next to the card](0067-a-move-across-the-bench-line-goes-next-to-the-card.md): Move mode has no Trade.

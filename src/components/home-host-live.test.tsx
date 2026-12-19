@@ -823,7 +823,7 @@ describe('a live Host on Home', () => {
     expect(rowLabels()).toEqual([
       'Move…', 'Unpin', 'Mark as Unread', 'Rename Session…', 'Move to Topic…', 'Kill Session…', 'Session docs',
       'Reopen', 'Start Fresh', 'Move…', 'Unpin', 'Session logs',
-      'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Move Bench Line Here', 'Pin', 'Session scratch',
+      'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Pin', 'Session scratch',
       'Reopen', 'Start Fresh', 'Bench', 'Move…', 'Pin', 'Session notes',
     ]);
     expect(texts().filter((text) => text === 'Dormant')).toHaveLength(3);
@@ -834,9 +834,6 @@ describe('a live Host on Home', () => {
     await act(async () => { labelled('Unpin')[0]!.props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'unpin' }, expect.any(Function), false);
-    await act(async () => { labelled('Move Bench Line Here')[0]!.props.onPress(); });
-    expect(mockSend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'host' }), { kind: 'dormant-session', id: 's2' }, { kind: 'bench-line' }, expect.any(Function), false);
     await act(async () => { button('Mark as Unread').props.onPress(); });
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'host' }), { kind: 'live-session', session: '$6' }, { kind: 'action', action: 'mark-unread' }, expect.any(Function), false);

@@ -17,7 +17,6 @@ import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import { cardKey } from '@/topics/board-card';
 import type { Mark } from '@/topics/environment';
-import { BENCH_LINE_ICON, BENCH_LINE_LABEL } from '@/topics/bench-line';
 import { cardMenu, type CardMenuItem } from '@/topics/card-menu';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { CARD_SESSION_ACTIONS, MENU_ITEM, sessionActionGroups, type NamedSession, type SessionAction } from '@/topics/session-action';
@@ -64,10 +63,6 @@ export interface RowActions {
   onWake?: (row: CardRow, wake: Wake) => void;
   /** Sends one order of the long-press menu. A screen that does not pass it gives the card no order items. */
   onCardAction?: (row: CardRow, action: CardAction) => void;
-  /** Whether Move Bench Line Here changes something for the card. A screen that does not pass it gives the card no such item. */
-  movesBenchLine?: (row: CardRow) => boolean;
-  /** Sends Move Bench Line Here from a card's long-press menu. */
-  onBenchLine?: (row: CardRow) => void;
   /** Starts a move of the card from its long-press menu. A screen that does not pass it gives the card no Move… item. */
   onMove?: (row: CardRow) => void;
   /** Opens Edit Topic from the Topic card's long-press menu. A screen that does not pass it gives the card no Edit Topic… item. */
@@ -296,7 +291,6 @@ function CardMenu({
     card: menuCard(row),
     place: 'card',
     dormant,
-    movesBenchLine: actions.onBenchLine !== undefined && (actions.movesBenchLine?.(row) ?? false),
     sessionActions: sessionItems,
     handlers: {
       wake: actions.onWake !== undefined,
@@ -304,7 +298,6 @@ function CardMenu({
       editTopic: actions.onEditTopic !== undefined,
       addSession: actions.onAddSession !== undefined,
       newWindowIn: actions.onNewWindowIn !== undefined,
-      benchLine: actions.onBenchLine !== undefined,
       move: actions.onMove !== undefined,
       settle: actions.onSettle !== undefined,
       forget: actions.onForget !== undefined,
@@ -330,8 +323,6 @@ function CardMenu({
         return <MenuButton key={key} label="New Window in…" icon="plus.rectangle.on.folder" onPress={() => topic && actions.onNewWindowIn?.(topic)} />;
       case 'session':
         return session === null ? null : <SessionActionButton key={key} action={entry.action} onPress={() => actions.onSessionAction?.(session, entry.action)} />;
-      case 'bench-line':
-        return <MenuButton key={key} label={BENCH_LINE_LABEL} icon={BENCH_LINE_ICON} onPress={() => actions.onBenchLine?.(row)} />;
       case 'move':
         return <MenuButton key={key} label="Move…" icon="arrow.up.arrow.down" onPress={() => actions.onMove?.(row)} />;
       case 'close': {

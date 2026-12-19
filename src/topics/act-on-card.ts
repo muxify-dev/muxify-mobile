@@ -2,11 +2,10 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { Host } from '@/storage/records';
 
-import { BENCH_LINE_LABEL } from './bench-line';
 import type { BoardCard } from './board-card';
 import type { TopicId } from './environment';
 import type { EnvironmentCommand } from './host-write-request';
-import { actionCommand, benchLineWrite, closingCommand, dropCommand, putCommand, wakeCommand, writeCard, type ClosingAction } from './host-writes';
+import { actionCommand, closingCommand, dropCommand, putCommand, wakeCommand, writeCard, type ClosingAction } from './host-writes';
 import { newRequestId } from './request';
 import type { SortKey } from './sort-key';
 import { TOPIC_ACTION_LABEL, type CardAction } from './topic-action';
@@ -29,9 +28,7 @@ export type CardOrder =
    * past the Bench line of the Host, so the card goes to the Bench.
    */
   | { kind: 'put'; key: SortKey; pastLine: boolean }
-  | { kind: 'wake'; wake: Wake }
-  /** Move Bench Line Here: the line goes directly below the card. It takes no target on the Host. */
-  | { kind: 'bench-line' };
+  | { kind: 'wake'; wake: Wake };
 
 /** The order in the Mac's words, as a menu and an alert name it. */
 export function orderLabel(order: CardOrder): string {
@@ -44,8 +41,6 @@ export function orderLabel(order: CardOrder): string {
       return DROP_LABEL;
     case 'wake':
       return WAKE_LABEL[order.wake];
-    case 'bench-line':
-      return BENCH_LINE_LABEL;
   }
 }
 
@@ -65,9 +60,7 @@ export function orderLabel(order: CardOrder): string {
  */
 export async function sendCardOrder(host: Host, card: BoardCard, order: CardOrder, sending: () => void, retry = false): Promise<TopicWrite> {
   const end = await logged(host, orderLabel(order), () =>
-    order.kind === 'bench-line'
-      ? benchLineWrite(host, card, newRequestId(), sending)
-      : writeCard(host, card, orderCommand(card, order), newRequestId(), sending));
+    writeCard(host, card, orderCommand(card, order), newRequestId(), sending));
   return retry && order.kind === 'put' && order.pastLine && end.kind === 'failed' && end.failureKind === OFF_THE_BOARD[card.kind]
     ? { kind: 'changed' }
     : end;
@@ -89,7 +82,7 @@ export function closeTopic(host: Host, topic: TopicId, action: ClosingAction, se
     writeCard(host, { kind: 'topic', id: topic }, await closingCommand(host, topic, action), newRequestId(), sending));
 }
 
-function orderCommand(card: BoardCard, order: Exclude<CardOrder, { kind: 'bench-line' }>): EnvironmentCommand {
+function orderCommand(card: BoardCard, order: CardOrder): EnvironmentCommand {
   switch (order.kind) {
     case 'action':
       return actionCommand(order.action, card.kind);

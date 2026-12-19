@@ -31,7 +31,6 @@ import { systemClock } from '@/lib/clock';
 import { toggled } from '@/lib/toggled';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import { movesBenchLine } from '@/topics/bench-line';
 import type { BoardCard } from '@/topics/board-card';
 import { lastSnapshot } from '@/topics/host-topics';
 import type { CardAction } from '@/topics/topic-action';
@@ -113,11 +112,6 @@ export function HomeHostSection({ host, view, collapsed, holding, onToggleCollap
     onSessionAction: sessionActions.act,
     onWake: (row, wake) => void cardWrites.order(cardOf(row), { kind: 'wake', wake }),
     onCardAction: (row, action) => void actFromMenu(cardOf(row), action),
-    movesBenchLine: (row) => {
-      const snapshot = lastSnapshot(topics);
-      return snapshot !== null && movesBenchLine(snapshot, cardOf(row));
-    },
-    onBenchLine: (row) => void cardWrites.order(cardOf(row), { kind: 'bench-line' }),
     onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId, topicId: row.id,
       topic: fieldsParam({ title: row.label, note: row.note }) } }),
     // One add item for each kind of Host: New Window in… where the Host declares `topic-windows`, Add a Session… elsewhere (ADR 0070).

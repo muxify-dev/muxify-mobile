@@ -78,7 +78,8 @@ cards of all Hosts in one order.
   of every Host at once.
 - **A No Topic Session names its Host** when more than one Host is shown, so two Hosts' `main` Sessions differ.
 - **Go to on the Board view searches every shown Host.** Collapse is a Sessions view choice, so the Board view ignores it.
-- **Not in this step:** the changes of Move Bench Line Here, a colour for each Host, and the Sessions view as one list.
+- **Move Bench Line Here goes** (D5). Each Host keeps its own Bench line, so a line move from a card of the one list has no clear meaning. The Bench line of a Host still moves when a card is benched or unbenched, and the Mac still moves it.
+- **Not in this step:** a colour for each Host, and the Sessions view as one list.
 
 ## Consequences
 

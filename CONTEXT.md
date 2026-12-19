@@ -496,8 +496,7 @@ _Avoid_: rank, index, position
 The one line in a Host's list of the cards that are not Pinned. The cards
 above it show, and the cards below it are the Bench. The Host keeps it, so the
 Mac and the phone show the same split. The Mac moves it any way it likes: the
-phone moves it only with the card action Move Bench Line Here, which puts it
-directly below the card, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
+phone does not move it, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
 places and Guests, or the flat Topics list of a Mac from before that, is too
 old: the phone offers the update.
 _Avoid_: In Play, Guests, Open Place, fold
@@ -646,7 +645,7 @@ Mark item is Mark as Read on a card that shows unread, done or failed, and Mark
 as Unread on every other card with something to read, a card with a working or
 blocked Agent too: it sets the Topic's own Unread, which shows when the Agent
 stops. The place section has Bench or Unbench (neither on a Pinned card),
-Move…, Move Bench Line Here when it changes something, and Pin or Unpin. A Topic
+Move…, and Pin or Unpin. A Topic
 card ends with Settle… and Forget…, and Forget… has the destructive role. A screen that does not pass a handler leaves
 its item out.
 _Avoid_: context menu, action sheet, Topic menu
@@ -660,7 +659,7 @@ card at its place as a Dormant card. Its long-press menu has the sections of the
 card menu, with no Edit Topic…, Add a Session…, Settle… or Forget…: a Board
 Session cannot be Settled, Forgotten, Noted or Tagged. A Dormant one has Reopen
 and Start Fresh, Bench when it is not Pinned, which takes the card off the
-Board, Move…, Move Bench Line Here, and Pin or Unpin. A live one also has Rename
+Board, Move…, and Pin or Unpin. A live one also has Rename
 Session…, Move to Topic… and, last, Kill Session…, which asks first, as the
 Mac's card does. Its Mark item follows the card menu's rule, as on a Topic card. It has no mark of its own, so both act on the Agents of its
 Session: Read clears their Unread, and Unread makes each Agent that is not
@@ -1180,7 +1179,7 @@ _Avoid_: tab (that is the Host's), cached page, kept page
 The Header's ⋯ menu, on the Terminal and the Chat View. For an Attach with a
 Topic, it starts with the Topic's Card menu, under the Topic's title: Mark, Edit
 Topic… (and Add a Session… on a Host without `topic-windows`), Bench or Unbench,
-and Pin or Unpin. It has no Move…, Move Bench Line Here or Forget…: they need
+and Pin or Unpin. It has no Move… or Forget…: they need
 the Board, or are rare. Then come Zoom Pane, and New Window. Zoom Pane is an
 action with no tick: it says Unzoom Pane while the Window is zoomed, because a
 tick moves every item of the menu in. Where New Window in… shows too, for a
