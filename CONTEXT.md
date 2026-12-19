@@ -201,7 +201,7 @@ _Avoid_: last session, resume point, saved state
 The field in the bar of Home, and the one list it shows in place of the
 sections while it has the keys. On Home the list has
 one group for each open Host, in the Settings order, and each Host ranks its
-own group. A collapsed Host has no group. The List Keys go from the end of one
+own group. The List Keys go from the end of one
 group into the next. See ADR 0077. The field is there from the screen's first
 frame, before the Host is ready, so the page does not move when the Topics
 come. It stays while another screen covers Home, so a Back or a
@@ -256,16 +256,16 @@ _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 **Home**:
 The first screen, and the only screen that shows a Host. Its Board view is one
 list of the cards of every Host that is on and not hidden, sorted by sort key
-(ADR 0082). Its Sessions view has one section for each Host, in the order set
-in Settings, with a header, the Host's Sessions, and a tap on the header that
-collapses the section (ADR 0078). Home's ⋯ menu has one submenu for each Host
+(ADR 0082). Its Sessions view is one list of the Sessions of every such Host,
+by activity and frozen while on screen (ADR 0085). Home's ⋯ menu has one submenu for each Host
 with the Host Options: New Session, New Topic, Mark All as Read and Hide.
 
 One view control, Board | Sessions, sets the view, and the phone remembers it
 (`homeTab`). The Board view shows Pinned, the cards above the Bench line, one
 Bench row and one No Topic row, each with the cards of all Hosts. The Sessions view shows
-every running Session in the order tmux lists them, with its Topic under the
-name, and no Bench. The Host's Config decides which views a Host shows, with
+every running Session of every Host, the most active first, with its Topic under
+the name, and no Bench. Its order is computed when the view comes on screen, and
+holds until a pull to refresh: new Sessions go at the end (ADR 0085). The Host's Config decides which views a Host shows, with
 `sidebar.topics` and `sidebar.sessions`, so the Mac and the phone show the
 same views. A Host CLI that does not say shows both. A Host that does not show
 the chosen view shows its first view in its section. A Host with no Host CLI,
@@ -288,8 +288,7 @@ words "Updating…", "Installing Muxify…", or the Host Problem in place of
 "Not updated". Two or more: "A, B · Not updated · Details", and Details lists
 each Host with its Try again. A Host Problem on Home is not a Blocker: the
 cards of that Host stay, dimmed, and the strip gives the problem and Try
-again. In the Sessions view, the header of the section of a Host says the same
-in its own line, and a collapsed section holds no Connection (ADR 0078). A tap on a dimmed row tries the Host again, and opens the row when the
+again. The Sessions view has the strip line too. A tap on a dimmed row tries the Host again, and opens the row when the
 Host answers. Each view starts with the status section, which has no title,
 for a line that does not go away. No other section shows a status row: Pinned
 shows only the Pinned cards, and the status section comes before it. A row
@@ -305,7 +304,7 @@ top left. Edit Host and the Title Sheet's lists are in Settings. See ADR 0024.
 The fixed navigation order is Home, then the Terminal Screen. Home is the
 root: no drag right goes back from it. Back from the Terminal Screen, the Web
 View or a thread goes to Home. Disconnect, Go Home and the Grip action Home go
-back to Home and scroll to the first card of that Host in the Board view, or to the header of its section in the Sessions view (ADR 0078, ADR 0082).
+back to Home and scroll to the first card of that Host in the Board view, or to the first Session of that Host in the Sessions view (ADR 0082, ADR 0085).
 Native Back has a chevron only and moves up one level without ending the Attach.
 Cold reconnect and direct Terminal entry construct the same parent screens.
 Adding, editing, deleting, and ordering Hosts is in Settings.
@@ -548,7 +547,9 @@ _Avoid_: auto-read, mark seen
 **No Topic**:
 The Sessions on a Host that belong to no Topic. The Board view of Home
 shows them in a separate group after the Topics and the Bench. Its No
-Topic row shows the count and opens to list the Sessions. An empty group is
+Topic row is one row for all Hosts: it shows the count and opens to list the
+Sessions of every Host as one list by activity, frozen while the row is open
+(ADR 0085). An empty group is
 not shown.
 _Avoid_: ungrouped Sessions, other Topics, Bench
 
