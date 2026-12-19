@@ -22,7 +22,6 @@ import type { HostBoard } from '@/domain/one-list';
 import { hostStatus, onCards, type HostStatus } from '@/domain/host-status';
 import { nextRefresh, NO_REFRESH, type RefreshInput } from '@/domain/host-refresh';
 import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
-import { useAfterAnswer } from '@/hooks/use-after-answer';
 import { useWaitRule } from '@/hooks/use-wait-rule';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
@@ -96,7 +95,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, held);
-  const { sessionsOnly, topicWindows, problem, retry, retrying, trying, lastTry, listing, topics, freshness } = hostListing;
+  const { sessionsOnly, topicWindows, problem, retry, trying, lastTry, listing, topics, freshness } = hostListing;
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -143,15 +142,10 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]), writeAnswered);
   const disconnect = useCallback(() => void holder.disconnect(), [holder]);
 
-  const afterAnswer = useAfterAnswer({ problem: problem !== null, retrying, answered: topics.kind === 'listed' || topics.kind === 'unavailable' || topics.kind === 'absent', failed: topics.kind === 'failed', retry });
-  /** A tap on a row that opens something: at once, or once the Host answers, when it has a Host Problem. */
-  const opening = <Args extends unknown[]>(open: (...args: Args) => void) =>
-    (...args: Args) => afterAnswer.run(() => open(...args));
-
   const actions: RowActions = {
-    onOpenSession: opening(hostEntry.openSession),
-    onOpenTopic: opening((row: TopicRow) => hostEntry.openTopic(row.seed)),
-    onOpenBoardSession: opening(hostEntry.openBoardSession),
+    onOpenSession: hostEntry.openSession,
+    onOpenTopic: (row: TopicRow) => hostEntry.openTopic(row.seed),
+    onOpenBoardSession: hostEntry.openBoardSession,
     isBusy: (busy) => hostEntry.busyCard === busy || cardWrites.writing(busy) || sessionActions.writing(busy),
     isOpening: (name) => hostEntry.busySession === name,
     onSessionAction: sessionActions.act,

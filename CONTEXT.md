@@ -286,8 +286,8 @@ updated · 3 min · Try again", "Hetzner · Installing Muxify…" (ADR 0087). Wo
 shows in it after 0.5 s only. Home has no row for a Host's state, so a Host that is lost, comes back or installs moves
 no row. A Host Problem on Home is not a Blocker: the cards of that Host stay, dimmed, with a state glyph in place of
 their kind icon in the same 24 pt frame (`clock.badge.exclamationmark`, not dimmed, for a Listing that is not updated),
-and their long-press menu begins with the state and Try again. A tap on a dimmed card tries the Host again, and opens
-the card when the Host answers. A Host with no card on screen shows in the status button only. While a card moves, the
+and their long-press menu begins with the state and Try again. A tap on a dimmed card opens it at once, as on a live Host:
+the Attach is the test of the connection, and its own failure says why it failed. A Host with no card on screen shows in the status button only. While a card moves, the
 bar's title says "Moving {title}", and Cancel is in the bar in place of ⋯. A row that stands in for a list that has
 nothing to show yet, as "Checking Topics…", stays where the list will be. The line that says why a Host shows only
 Sessions stays above the Sessions, because it does not go away.
