@@ -930,4 +930,18 @@ describe('hiding a Host on Home', () => {
     const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
     expect((await reread.load()).hosts.map((host) => host.hidden)).toEqual([undefined, undefined]);
   });
+
+  it('keeps the colour that the user picked, through an edit, and reads no name outside the palette', async () => {
+    const { store, dev } = await twoHosts();
+    expect((await store.load()).hosts.map((host) => host.colour)).toEqual([undefined, undefined]);
+
+    await store.saveHost({ host: { ...HOST, id: dev.id, colour: 'teal' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
+    await store.saveHost({ host: { ...HOST, id: dev.id, displayName: 'Dev renamed' }, identity: { ...IDENTITY, id: dev.identityId }, credential: '' });
+    expect((await store.load()).hosts.map((host) => host.colour)).toEqual(['teal', undefined]);
+
+    const onDisk = JSON.parse(JSON.stringify(await store.load())) as { hosts: Record<string, unknown>[] };
+    onDisk.hosts[0]!.colour = 'mauve';
+    const reread = createHostStore(fakeStorage(JSON.stringify(onDisk)).file, fakeStorage().secrets);
+    expect((await reread.load()).hosts.map((host) => host.colour)).toEqual([undefined, undefined]);
+  });
 });

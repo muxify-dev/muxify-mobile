@@ -1,4 +1,3 @@
-import type { HostColour } from '@/domain/host-colour';
 import type { MatchKey } from '@/browser/match-key';
 import { systemClock } from '@/lib/clock';
 import { encodeEnvironment } from '@/topics/environment';
@@ -63,8 +62,6 @@ export interface HostStore {
   setHostDisabled(hostId: string, disabled: boolean): Promise<void>;
   /** Hides a saved Host on Home or shows it again. The Host stays on. */
   setHostHidden(hostId: string, hidden: boolean): Promise<void>;
-  /** Saves the colour the user picked for a Host. */
-  setHostColour(hostId: string, colour: HostColour): Promise<void>;
   /**
    * Puts the Hosts in the order of these ids, which is the order Home and
    * Settings show them in. A Host the ids leave out keeps its place after the
@@ -246,7 +243,7 @@ export function createHostStore(
           identityId,
           ...(before?.disabled === true ? { disabled: true as const } : {}),
           ...(before?.hidden === true ? { hidden: true as const } : {}),
-          ...(before?.colour === undefined ? {} : { colour: before.colour }),
+          ...(host.colour === undefined && before?.colour !== undefined ? { colour: before.colour } : {}),
         };
 
         await save({
@@ -317,13 +314,6 @@ export function createHostStore(
           return hidden ? { ...rest, hidden: true as const } : rest;
         });
         await save({ ...records, hosts });
-      });
-    },
-
-    setHostColour(hostId: string, colour: HostColour): Promise<void> {
-      return exclusive(async () => {
-        const records = await load();
-        await save({ ...records, hosts: records.hosts.map((host) => (host.id === hostId ? { ...host, colour } : host)) });
       });
     },
 
