@@ -250,7 +250,7 @@ move() {
   agent-device press 'role=button label="Move…"' --settle >/dev/null || fail "no Move… in the menu of $1"
   agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of $1 did not start"
   reveal "$2" || fail "no target $2 for $1"
-  agent-device press "label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
+  agent-device press "role=button label=\"$2\"" --settle >/dev/null || fail "no target $2 for $1"
 }
 move P3 "Move above B1"
 expect "PinA PinB | P1 B2 G1 | P3 B1(unread) AG(blocked)"
