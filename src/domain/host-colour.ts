@@ -34,6 +34,24 @@ export function hostColours(hosts: readonly ColouredHost[]): ReadonlyMap<string,
   return colours;
 }
 
+/** The colour a Host that is about to be added would get: the first one that no saved Host has. */
+export function colourForNewHost(hosts: readonly ColouredHost[]): HostColour {
+  const id = '\0new';
+  return hostColours([...hosts, { id }]).get(id)!;
+}
+
+const ON_HOST = ', on ';
+
+/** What a card's label ends with while more than one Host is on: ", on {Host name}". */
+export function onHostLabel(label: string, hostName: string | undefined): string {
+  return hostName === undefined ? label : `${label}${ON_HOST}${hostName}`;
+}
+
+/** Whether `has` is `label`, or `label` with the Host suffix of `onHostLabel`. */
+export function isLabelOnHost(has: string, label: string): boolean {
+  return has === label || has.startsWith(`${label}${ON_HOST}`);
+}
+
 export function marksShown(shownHostCount: number): boolean {
   return shownHostCount > 1;
 }

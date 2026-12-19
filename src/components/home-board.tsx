@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Button, Ellipse, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, Capsule, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -310,7 +310,7 @@ function StripLine({ rowId, strip, moving, palette, feeds, colours }: {
         ) : strip === null ? null : strip.kind === 'one' ? (
           <>
             {colours?.get(strip.host.hostId) === undefined ? null : (
-              <Ellipse modifiers={[frame({ width: 8, height: 8 }), foregroundColor(colours.get(strip.host.hostId)!)]} />
+              <Capsule modifiers={[frame({ width: 4, height: 14 }), foregroundColor(colours.get(strip.host.hostId)!)]} />
             )}
             {strip.host.state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: 16, height: 16 })]} /> : null}
             <Text modifiers={words}>{strip.text}</Text>

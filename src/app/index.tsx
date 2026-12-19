@@ -56,7 +56,7 @@ import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hol
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
-import { hostColours, marksShown } from '@/domain/host-colour';
+import { hostColours, marksShown, type ColouredHost } from '@/domain/host-colour';
 import { hostColourHex } from '@/constants/host-colours';
 import { enabledHosts, shownHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
@@ -76,7 +76,7 @@ export default function HomeScreen() {
   /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
   const [savedCount, setSavedCount] = useState(0);
   /** Every saved Host's picked colour, which the default of the others reads (ADR 0084). */
-  const [savedHosts, setSavedHosts] = useState<HostRecord[]>([]);
+  const [savedHosts, setSavedHosts] = useState<ColouredHost[]>([]);
   /** What each Host's section says of its own actions, for the one NoticeLayer. */
   const [hostNotices, setHostNotices] = useState<Readonly<Record<string, readonly ScreenNotice[]>>>({});
 

@@ -18,7 +18,7 @@ _Avoid_: Server, box, machine, target
 **Host colour**:
 One of eight colours (blue, orange, green, purple, pink, teal, yellow, red) that marks a Host on Home. The user picks
 it in the Host's settings; until then the app computes it, so no two Hosts share a colour while there are fewer than
-nine. Home draws it as a dot on each card and Session row, and on the Host's strip line, only while more than one Host is
+nine. Home draws it as a bar on each card and Session row, and on the Host's strip line, only while more than one Host is
 shown (ADR 0084).
 _Avoid_: Host theme, Host tint, Host label
 

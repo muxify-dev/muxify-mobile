@@ -4,7 +4,6 @@ import {
   Background,
   Button,
   Capsule,
-  Ellipse,
   HStack,
   Image,
   Menu,
@@ -56,20 +55,13 @@ const GROUP_RADIUS = 12;
 /** The gutter at the left of a row, which holds the Host colour's mark: as wide as the row's own padding, so a mark moves no text. */
 const MARK_GUTTER = 16;
 
-export type MarkStyle = 'bar' | 'dot';
-export const MARK_STYLE: MarkStyle = 'dot';
-
 /** The kinds of row that carry their Host's colour: the cards and the Session rows. The Bench and No Topic rows have none. */
 export const MARKED_ROWS: ReadonlySet<string> = new Set(['topic', 'board-session', 'session']);
 
 function HostMark({ colour }: { colour: string }) {
   return (
     <ZStack modifiers={[frame({ width: MARK_GUTTER, alignment: 'center' })]}>
-      {MARK_STYLE === 'dot' ? (
-        <Ellipse modifiers={[frame({ width: 8, height: 8 }), foregroundColor(colour)]} />
-      ) : (
-        <Capsule modifiers={[frame({ width: 4 }), padding({ vertical: 9 }), foregroundColor(colour)]} />
-      )}
+      <Capsule modifiers={[frame({ width: 4 }), padding({ vertical: 9 }), foregroundColor(colour)]} />
     </ZStack>
   );
 }

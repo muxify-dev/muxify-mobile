@@ -17,9 +17,9 @@ Home's Board view has no Host headers, so the user cannot tell at a glance which
   so the palette cycles. A removed Host frees its colour. A default can change when the Hosts change, until the user picks.
 - **A pick is stored in the Host record** (`Host.colour`, `src/storage/records.ts`). The Host form saves it only when the
   user picks one, and an edit of the other fields keeps it. A record with a name outside the palette reads as no pick.
-- **Where it shows.** A dot in the left gutter of each card row (Topic and Board Session) and each Session row, of the Board
-  view, of No Topic and of the Sessions view; a dot before the text of a Host's strip line; and a dot next to the Host's
-  name in Settings. The gutter is as wide as the row's own padding, so a mark moves no text and no row changes height. The
+- **Where it shows.** A bar in the left gutter of each card row (Topic and Board Session) and each Session row, of the Board
+  view, of No Topic and of the Sessions view; a short bar before the text of a Host's strip line; and a bar next to the Host's
+  name in Settings. The gutter is as wide as the row's own padding, so a mark moves no text and no row changes height. The bar was chosen over a dot, on the iPhone, as the calmer mark. The
   Bench row and the No Topic row have none.
 - **One Host on: no marks on Home.** Marks show only when more than one Host is shown (enabled and not hidden). The Colour
   row of the Host form always shows.

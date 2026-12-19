@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 
 import {
   Button,
-  Ellipse,
+  Capsule,
   HStack,
   Image,
   List,
@@ -137,7 +137,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
               modifiers={[buttonStyle('plain'), accessibilityLabel(host.displayName)]}>
               <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(host.disabled ? 0.5 : 1)]}>
                 <Image systemName="server.rack" size={20} color={palette.rowIcon} />
-                <Ellipse modifiers={[frame({ width: 10, height: 10 }), foregroundColor(hostColourHex(colours.get(host.id)!, appearance)), accessibilityLabel(`${host.displayName} colour ${colours.get(host.id)}`)]} />
+                <Capsule modifiers={[frame({ width: 4, height: 20 }), foregroundColor(hostColourHex(colours.get(host.id)!, appearance)), accessibilityLabel(`${host.displayName} colour ${colours.get(host.id)}`)]} />
                 <VStack spacing={2} alignment="leading">
                   {/* One line each, however long: a row that wraps is taller
                       than its neighbours and the list stops reading as one. */}

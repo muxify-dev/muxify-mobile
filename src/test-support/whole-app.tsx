@@ -10,6 +10,7 @@ import type { Settings } from '@/settings/settings';
 import { createHostConnections, type Dial, type HostConnections } from '@/ssh/host-connections';
 import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
+import { isLabelOnHost } from '@/domain/host-colour';
 import type { Host } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
 
@@ -271,7 +272,7 @@ function inClosedSheet(node: ReactTestInstance): boolean {
 
 /** Whether a node's label is `label`, or `label` followed by ", on {Host}", which a card's label ends with while more than one Host is on. */
 function namesLabel(has: string, label: string): boolean {
-  return has === label || (has.startsWith(`${label}, on `) && /^(Topic|Session) /.test(label));
+  return /^(Topic|Session) /.test(label) ? isLabelOnHost(has, label) : has === label;
 }
 
 /** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
@@ -491,9 +492,9 @@ export async function mountApp(options: MountOptions = {}) {
       return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
-    /** The colour of each Host mark (a dot or a bar) that the top screen draws, in the order it draws them. */
+    /** The colour of each Host mark (a bar) that the top screen draws, in the order it draws them. */
     hostMarks: (): string[] => topScreen()
-      .findAll((node) => ['Ellipse', 'Capsule'].includes(String(node.type)) && Array.isArray(node.props.modifiers))
+      .findAll((node) => String(node.type) === 'Capsule' && Array.isArray(node.props.modifiers))
       .flatMap((node) => (node.props.modifiers as { name?: string; value?: unknown }[]).filter((each) => each?.name === 'foregroundColor').map((each) => String(each.value))),
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {

@@ -12,6 +12,7 @@ import type { SFSymbol } from 'expo-symbols';
 import type { ReactElement } from 'react';
 
 import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { onHostLabel } from '@/domain/host-colour';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
@@ -392,10 +393,6 @@ interface MoveFace {
   titleColor?: string;
   /** What VoiceOver calls the row when it is not a target, as it does outside a move. */
   name: string;
-}
-
-function onHostLabel(label: string, hostName: string | undefined): string {
-  return hostName === undefined ? label : `${label}, on ${hostName}`;
 }
 
 /** The face of each row a move can involve, or null for a row a move leaves as it is. */
