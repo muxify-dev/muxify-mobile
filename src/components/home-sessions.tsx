@@ -50,6 +50,7 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const onFeed = useCallback((state: HostFeedState) => setFeeds((had) => (had[state.host.id] === state ? had : { ...had, [state.host.id]: state })), []);
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
+  const hostIds = useShallowStable(hosts.map((host) => host.id));
   const boards = useShallowStable(live.map((feed) => feed.board));
   const strip = useStripLine(live);
   const counts = live.map((feed) => ({ hostId: feed.host.id, writes: feed.answeredWrites, refreshes: feed.refreshes }));
@@ -58,11 +59,9 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
     for (const feed of live) onNotices(feed.host.id, feed.notices);
   });
   useEffect(() => () => {
-    for (const host of hosts) onNotices(host.id, []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hosts.map((host) => host.id).join()]);
+    for (const hostId of hostIds) onNotices(hostId, []);
+  }, [hostIds, onNotices]);
 
-  const hostIds = useShallowStable(hosts.map((host) => host.id));
   const order = useFrozenOrder(
     useMemo(() => sessionEntries(boards), [boards]),
     live.filter((feed) => feed.answered && feed.board.tab === 'sessions').map((feed) => feed.host.id),
