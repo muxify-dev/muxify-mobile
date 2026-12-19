@@ -32,6 +32,8 @@ export interface Appearance {
   destructive: ColorValue;
   /** The plus that adds a row, iOS's own insert green. */
   insert: ColorValue;
+  /** The chevron at the end of a row that opens a page or a form. */
+  chevron: ColorValue;
 }
 
 /** The chrome's colours, the same object in both appearances: each one resolves where it is drawn. */
@@ -46,6 +48,7 @@ export const CHROME: Appearance = {
   secondaryLabel: PlatformColor('secondaryLabel'),
   destructive: PlatformColor('systemRed'),
   insert: PlatformColor('systemGreen'),
+  chevron: PlatformColor('tertiaryLabel'),
 };
 
 /**

@@ -172,7 +172,7 @@ items = [label for label in labels if label in ('Copy Link', 'Share…', 'Open i
 assert items == ['Copy Link', 'Share…', 'Open in Safari', 'Settings'], labels
 PY
   agent-device press 'role=button label="Settings"' >/dev/null 2>&1
-  agent-device wait 'label="Add Host"' 8000 >/dev/null 2>&1 || fail "Settings in Page Options did not open Settings"
+  agent-device wait 'role=button label="Logs"' 8000 >/dev/null 2>&1 || fail "Settings in Page Options did not open Settings"
   agent-device press 'id="BackButton"' >/dev/null 2>&1
   agent-device wait "text=\"$MARKER\"" 10000 >/dev/null 2>&1 || fail "Back from Settings did not return to the page"
   echo "     Page Options ends with Settings, and Back from Settings shows the page again"

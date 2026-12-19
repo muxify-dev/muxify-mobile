@@ -14,5 +14,6 @@ it('tells that all Hosts are off, and not that there are none', async () => {
 
   await app.press('Open Settings');
   expect(app.pathname()).toBe('/settings');
-  await app.waitFor('Off · dev-host.local:22');
+  await app.press('Hosts');
+  expect(await app.spokenValueOf('Dev Host')).toBe('Off, dev-host.local');
 });
