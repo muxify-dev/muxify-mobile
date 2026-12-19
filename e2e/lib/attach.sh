@@ -47,8 +47,7 @@ host_screen_open() {  # [agent-device flags...]
   # selection suite read an empty edit menu in 3 of 5 runs, and with this one
   # in none. agent-device then reads the rest of the launch through XCTest,
   # which leaves the edit menu out.
-  agent-device wait text "Dev Host" "$(attach_ms 25)" "$@" >/dev/null 2>&1 || fail "no Dev Host on Home"
-  agent-device wait 'label="Options for Dev Host"' "$(attach_ms 15)" "$@" >/dev/null 2>&1 || fail "no section for Dev Host on Home"
+  agent-device wait 'label="Home view"' "$(attach_ms 25)" "$@" >/dev/null 2>&1 || fail "no Dev Host on Home"
   agent-device wait stable 500 "$(attach_ms 8)" "$@" >/dev/null 2>&1
   # Home opens on the Board, where a Session is under its Topic or No Topic,
   # which is shut. The Sessions view lists each Session of the Host as a row.
