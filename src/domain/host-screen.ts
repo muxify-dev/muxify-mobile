@@ -45,6 +45,8 @@ export interface SessionRow {
   hostName?: string;
   /** What the Host Server says of it, for its Actions. Undefined where the row offers none, as in Sessions only. */
   onHost?: SessionOnHost;
+  /** tmux's last activity time of the Session, which orders the Sessions of all Hosts. Undefined when the Host's snapshot has none. */
+  activity?: number;
 }
 
 /**
@@ -382,7 +384,7 @@ export function isAttachedRow(row: HostScreenRow, attach: { sessionName: string;
 
 /** A Session in No Topic on the Board tab, with its Actions: Unbench makes it a Board Session. */
 function noTopicRow(snapshot: EnvironmentSnapshot, session: SnapshotSession): SessionRow {
-  return { kind: 'session', name: session.name, windowCount: session.windows?.length, topicLabel: null, onHost: sessionOnHost(snapshot, session) };
+  return { kind: 'session', name: session.name, windowCount: session.windows?.length, topicLabel: null, onHost: sessionOnHost(snapshot, session), activity: session.activity };
 }
 
 interface CardRowContext {
@@ -425,6 +427,9 @@ function cardRowOf(card: Card, { section, names, sessions }: CardRowContext): Ho
   }
 }
 
+/** What a Host's Sessions tab says when the Host runs no Session. */
+export const NO_SESSIONS_NOTE = 'No Sessions on this Host.';
+
 /**
  * The Sessions tab: every running Session in the order the Host lists them,
  * which is the order the Mac's Sessions view shows. A Host with Topics says
@@ -438,13 +443,14 @@ function sessionsList(listing: Listing, topics: HostTopics, freshness: Freshness
   const rows: HostScreenRow[] = shown === undefined
     ? []
     : shown.length === 0
-      ? [{ kind: 'note', text: 'No Sessions on this Host.' }]
+      ? [{ kind: 'note', text: NO_SESSIONS_NOTE }]
       : shown.map((session) => ({
         kind: 'session',
         name: session.name,
         windowCount: session.windowCount,
         topicLabel: session.topicLabel === undefined ? null : session.topicLabel ?? 'No Topic',
         ...(session.onHost === undefined ? {} : { onHost: session.onHost }),
+        ...(session.activity === undefined ? {} : { activity: session.activity }),
       }));
   // A refusal or a Host Problem keeps the old Sessions and says so itself, so only an update on its way adds a notice.
   const updating = freshness.kind === 'updating' && running !== undefined ? freshnessNotices(freshness) : [];
@@ -470,6 +476,8 @@ export interface RunningSession {
   topicLabel: string | null | undefined;
   /** Its id and where it is, from the Host Server's snapshot. Undefined when the Host has not said. */
   onHost?: SessionOnHost;
+  /** tmux's last activity time, from the Host Server's snapshot. Undefined when the Host has not said. */
+  activity?: number;
 }
 
 /**
@@ -494,7 +502,7 @@ export function runningSessions(listing: Listing, topics: HostTopics): RunningSe
       name: live.name,
       windowCount: live.windowCount ?? known?.windows?.length,
       topicLabel: known === undefined ? undefined : known.topic === null ? null : labels.get(known.topic),
-      ...(known === undefined || snapshot === null ? {} : { onHost: sessionOnHost(snapshot, known) }),
+      ...(known === undefined || snapshot === null ? {} : { onHost: sessionOnHost(snapshot, known), activity: known.activity }),
     };
   });
 }

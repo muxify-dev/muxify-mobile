@@ -1,4 +1,5 @@
-import { rowCard, type HostScreenRow, type HostScreenSection, type OpenableRow } from '@/domain/host-screen';
+import { NO_SESSIONS_NOTE, rowCard, type HostScreenRow, type HostScreenSection, type OpenableRow } from '@/domain/host-screen';
+import { arrange, type FrozenOrder, type SessionEntry } from '@/domain/session-order';
 import { cardKey } from '@/topics/board-card';
 import { compareKeys, type SortKey } from '@/topics/sort-key';
 
@@ -55,9 +56,11 @@ const keyOf = (listed: CardListed): SortKey | undefined => listed.row.sortKey;
  * the order of `boards`, which is the order of Settings.
  *
  * A Host that has no Board lists its Sessions under its name. A Host that
- * cannot say why it has no Topics gives its note first.
+ * cannot say why it has no Topics gives its note first. The Sessions of the open
+ * No Topic row are one list of all Hosts, in the order `noTopicOrder` keeps
+ * (ADR 0085).
  */
-export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<OpenableRow>): OneListSection[] {
+export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<OpenableRow>, noTopicOrder: FrozenOrder | null = null): OneListSection[] {
   const listed = (board: HostBoard, section: HostScreenSection['id'], keep: (row: HostScreenRow) => boolean = () => true): ListedRow[] =>
     board.sections
       .filter((each) => each.id === section)
@@ -70,11 +73,7 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
   const benched = group(['bench']);
   const noTopic = boardsWithTopics.flatMap((board) => listed(board, 'no-topic'));
   const noTopicCount = noTopic.reduce((sum, { row }) => sum + (row.kind === 'no-topic' ? row.count : 0), 0);
-  const noTopicSessions = noTopic.flatMap((listed): ListedRow[] => {
-    if (listed.row.kind !== 'session') return [];
-    const host = boards.find((board) => board.hostId === listed.hostId);
-    return [boards.length > 1 && host !== undefined ? { ...listed, row: { ...listed.row, hostName: host.name } } : listed];
-  });
+  const noTopicSessions = arranged(sessionItems(boards, boardsWithTopics, 'no-topic'), noTopicOrder);
   const notes = boards.flatMap((board) => listed(board, 'status', (row) => row.kind === 'note'));
   const sessionHosts = boards.filter((board) => board.tab === 'sessions');
 
@@ -104,6 +103,69 @@ export function oneList(boards: readonly HostBoard[], opened: ReadonlySet<Openab
   return sections.length > 0 || !answered
     ? sections
     : [{ id: 'unbenched', title: GROUP_TITLES.unbenched, rows: [{ hostId: null, row: { kind: 'note', text: 'No Topics yet.' }, index: 0 }] }];
+}
+
+interface SessionItem {
+  listed: ListedRow;
+  entry: SessionEntry;
+}
+
+/**
+ * The Sessions of `section` of each Host in `shown`, as rows with the entry
+ * that orders them. A Session names its Host when more than one Host (of `all`)
+ * is on, so two Hosts' `main` Sessions differ.
+ */
+function sessionItems(all: readonly HostBoard[], shown: readonly HostBoard[], section: 'sessions' | 'no-topic'): SessionItem[] {
+  return shown.flatMap((board, hostRank) => {
+    let position = 0;
+    return board.sections
+      .filter((each) => each.id === section)
+      .flatMap((each) => each.rows.flatMap((row, index): SessionItem[] => {
+        if (row.kind !== 'session') return [];
+        const named = all.length > 1 ? { ...row, hostName: board.name } : row;
+        const entry: SessionEntry = { key: `${board.hostId}\u0000${row.name}`, hostId: board.hostId, hostRank, position: position++, name: row.name, activity: row.activity };
+        return [{ listed: { hostId: board.hostId, row: named, index }, entry }];
+      }));
+  });
+}
+
+const arranged = (items: readonly SessionItem[], order: FrozenOrder | null): ListedRow[] => {
+  const byKey = new Map(items.map((item) => [item.entry.key, item.listed]));
+  return arrange(order, items.map((item) => item.entry)).map((entry) => byKey.get(entry.key)!);
+};
+
+/** The Sessions of the open No Topic row, which `noTopicOrder` of `oneList` orders. */
+export const noTopicEntries = (boards: readonly HostBoard[]): SessionEntry[] =>
+  sessionItems(boards, boards.filter((board) => board.tab === 'board'), 'no-topic').map((item) => item.entry);
+
+/** The Hosts that have answered with Sessions to show: a Host whose Sessions view is off is not among them. */
+const sessionBoards = (boards: readonly HostBoard[]) => boards.filter((board) => board.tab === 'sessions');
+
+/** The Sessions of every Host that shows them in the Sessions view, which `sessionsList` orders. */
+export const sessionEntries = (boards: readonly HostBoard[]): SessionEntry[] =>
+  sessionItems(boards, sessionBoards(boards), 'sessions').map((item) => item.entry);
+
+/**
+ * Home's Sessions view as one list (ADR 0085): the notes that say why a Host has
+ * no Board, then the Sessions of every Host that shows them, in the order
+ * `order` keeps. A Host whose Sessions view is off shows none. When every
+ * answered Host runs no Session, one note says so.
+ */
+export function sessionsList(boards: readonly HostBoard[], order: FrozenOrder | null): OneListSection[] {
+  const hosts = sessionBoards(boards);
+  const notes = hosts.flatMap((board) => board.sections
+    .filter((each) => each.id === 'sessions')
+    .flatMap((each) => each.rows.flatMap((row, index) => (row.kind === 'note' && row.text !== NO_SESSIONS_NOTE ? [{ hostId: board.hostId, row, index }] : []))));
+  const sessions = arranged(sessionItems(boards, hosts, 'sessions'), order);
+  const answered = hosts.some((board) => board.sections.length > 0);
+  const none: ListedRow[] = sessions.length === 0 && answered && notes.length === 0
+    ? [{ hostId: null, row: { kind: 'note', text: 'No Sessions.' }, index: 0 }]
+    : [];
+  const all: OneListSection[] = [
+    { id: 'status', title: null, rows: notes },
+    { id: 'sessions', title: null, rows: [...sessions, ...none] },
+  ];
+  return all.filter((section) => section.rows.length > 0);
 }
 
 const isCardRow = (row: HostScreenRow) => row.kind === 'topic' || row.kind === 'board-session' || row.kind === 'unknown-card';
