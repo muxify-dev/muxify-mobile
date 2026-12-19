@@ -10,7 +10,6 @@ export type CardMenuItem =
   | { kind: 'add-session' }
   | { kind: 'new-window-in' }
   | { kind: 'session'; action: SessionAction }
-  | { kind: 'bench-line' }
   | { kind: 'move' }
   | { kind: 'close'; close: 'settle' | 'forget' };
 
@@ -29,7 +28,6 @@ export interface MenuHandlers {
   addSession: boolean;
   /** New Window in…, which a Host that declares `topic-windows` offers in place of Add a Session…. */
   newWindowIn: boolean;
-  benchLine: boolean;
   move: boolean;
   settle: boolean;
   forget: boolean;
@@ -39,8 +37,6 @@ export interface CardMenuInput {
   card: MenuCard;
   place: MenuPlace;
   dormant: boolean;
-  /** Whether Move Bench Line Here changes something, from the newest snapshot. */
-  movesBenchLine: boolean;
   /** The Session Actions of a live Board Session's card, none for any other. */
   sessionActions: SessionAction[];
   handlers: MenuHandlers;
@@ -50,15 +46,15 @@ export interface CardMenuInput {
  * The sections of a Topic's or a Board Session's menu (ADR 0070). A section
  * with no item is left out, and the items that end something come last.
  *
- * On the card: wake, place (Bench, Move…, Move Bench Line Here, Pin), Mark,
+ * On the card: wake, place (Bench, Move…, Pin), Mark,
  * edit, close. In ⋯: Mark, edit, place, close, with only the items that work
- * without the Board in view, so no Move… and no Move Bench Line Here, and no
+ * without the Board in view, so no Move… and no
  * Forget…, which stays on the card. New Window in… is the Topic's add item on
  * the card; in ⋯ it is in the Window submenu, so ⋯ has no add item on such a
  * Host. Edit Topic… and the add item are on every Topic and on no Board
  * Session, and Settle… and Forget… are on a Topic alone, as the Mac says.
  */
-export function cardMenu({ card, place, dormant, movesBenchLine, sessionActions, handlers }: CardMenuInput): CardMenuItem[][] {
+export function cardMenu({ card, place, dormant, sessionActions, handlers }: CardMenuInput): CardMenuItem[][] {
   const topic = card.kind === 'topic';
   const onCard = place === 'card';
   const wake: CardMenuItem[] = dormant && handlers.wake
@@ -68,7 +64,6 @@ export function cardMenu({ card, place, dormant, movesBenchLine, sessionActions,
   const bench = benchAction(card);
   if (handlers.actions && bench !== null) placing.push({ kind: 'action', action: bench });
   if (onCard && handlers.move) placing.push({ kind: 'move' });
-  if (onCard && handlers.benchLine && movesBenchLine) placing.push({ kind: 'bench-line' });
   if (handlers.actions) placing.push({ kind: 'action', action: pinAction(card) });
   const read: CardMenuItem[] = [];
   const mark = menuReadAction(card);
@@ -103,11 +98,10 @@ export function sessionOptionsMenu(session: SessionOnHost, card: MenuCard | null
     card,
     place: 'options',
     dormant: false,
-    movesBenchLine: false,
     sessionActions: [...CARD_SESSION_ACTIONS],
     handlers: {
       wake: false, actions: true, editTopic: false, addSession: false, newWindowIn: false,
-      benchLine: false, move: false, settle: false, forget: false,
+      move: false, settle: false, forget: false,
     },
   });
 }

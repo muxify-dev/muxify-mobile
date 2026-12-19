@@ -1315,11 +1315,10 @@ export default function TerminalScreen() {
       card: chooser.topicCard ?? { kind: 'topic', section: 'unbenched', mark: null },
       place: 'options',
       dormant: false,
-      movesBenchLine: false,
       sessionActions: [],
       handlers: {
         wake: false, actions: chooser.topicCard !== null, editTopic: true, addSession: true, newWindowIn: chooser.topicWindows,
-        benchLine: false, move: false, settle: true, forget: false,
+        move: false, settle: true, forget: false,
       },
     });
     return around(topic?.label, sections, item);

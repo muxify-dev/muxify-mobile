@@ -30,7 +30,6 @@ import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { systemClock } from '@/lib/clock';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import { movesBenchLine } from '@/topics/bench-line';
 import type { BoardCard } from '@/topics/board-card';
 import type { CardOrder } from '@/topics/act-on-card';
 import { sortKeyed } from '@/topics/environment';
@@ -154,11 +153,6 @@ export const HostFeed = memo(function HostFeed({ host, held, onFeed, onMove }: H
     onSessionAction: sessionActions.act,
     onWake: (row, wake) => void cardWrites.order(cardOf(row), { kind: 'wake', wake }),
     onCardAction: (row, action) => void cardWrites.order(cardOf(row), { kind: 'action', action }),
-    movesBenchLine: (row) => {
-      const snapshot = lastSnapshot(topics);
-      return snapshot !== null && movesBenchLine(snapshot, cardOf(row));
-    },
-    onBenchLine: (row) => void cardWrites.order(cardOf(row), { kind: 'bench-line' }),
     onMove: (row: CardRow) => onMove(hostId, cardOf(row)),
     onEditTopic: (row) => router.push({ pathname: '/topic-edit', params: { hostId, topicId: row.id,
       topic: fieldsParam({ title: row.label, note: row.note }) } }),
