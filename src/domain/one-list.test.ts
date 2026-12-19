@@ -231,7 +231,7 @@ describe('the Sessions view as one list', () => {
     expect(rows([host('a', [live('one', 1)])])).toEqual([undefined]);
   });
 
-  it('shows no Session of a Host whose Sessions view is off', () => {
+  it('takes no Session from a Host drawn for the Board view', () => {
     const topicsOnly = host('b', [live('hidden', 99)], { tab: 'board' });
 
     expect(listed(sessionsList([host('a', [live('one', 1)]), topicsOnly], null))).toEqual(['a:one']);

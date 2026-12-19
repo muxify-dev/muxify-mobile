@@ -7,7 +7,7 @@ import {
   isAttachedRow,
   hostScreenTabs,
   runningSessions,
-  tabOnShow,
+  tabInView,
   topicSections,
   type HostScreenNotice,
   type HostScreenRow,
@@ -548,10 +548,11 @@ describe('the tabs of the Host Screen', () => {
     expect(hostScreenTabs(topics)).toEqual(tabs);
   });
 
-  it('opens on the tab the user last chose on this Host, when it is on show', () => {
-    expect(tabOnShow('sessions', ['board', 'sessions'])).toBe('sessions');
-    expect(tabOnShow(undefined, ['board', 'sessions'])).toBe('board');
-    expect(tabOnShow('board', ['sessions'])).toBe('sessions');
+  it('draws the Sessions of every Host in the Sessions view, and the Board of a Host that has one in the Board view', () => {
+    expect(tabInView('sessions', ['board'])).toBe('sessions');
+    expect(tabInView('sessions', ['board', 'sessions'])).toBe('sessions');
+    expect(tabInView('board', ['board', 'sessions'])).toBe('board');
+    expect(tabInView('board', ['sessions'])).toBe('sessions');
   });
 });
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:board
-# e2e proves: `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-list-parts.tsx` `src/components/home-sessions.tsx` `src/components/home-strip-line.tsx` `src/components/home-list-items.ts` `src/domain/session-order.ts` `src/hooks/use-frozen-order.ts`
+# e2e proves: `src/app/move-to-topic.tsx` `src/topics/move-to-topic.ts` `src/topics/session-action.ts` `src/topics/board-card.ts` `src/domain/host-screen-move.ts` `src/hooks/use-card-writes.ts` `src/hooks/use-session-actions.ts` `src/topics/tmux-order.ts` `src/components/host-go-to-list.tsx` `src/app/index.tsx` `src/components/home-list-parts.tsx` `src/components/home-sessions.tsx` `src/components/home-strip-line.tsx` `src/components/home-list-items.ts` `src/domain/session-order.ts` `src/hooks/use-frozen-order.ts` `src/components/home-host-feed.tsx`
 #
 # Runs the Board Session cards on Home against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh): one move of a card by a drawn
@@ -9,7 +9,8 @@
 # a Dormant Board Session in Go to, Move to Topic from a Session card in the
 # Title Sheet, and Unbench and Bench from every Session menu: a No Topic row
 # and the attached Session's row in it, a Sessions tab row and a Session
-# card in the Title Sheet. The ⋯ Options' Session menu is e2e/header.sh (ADR 0076). A Pinned Board Session has no Bench in any
+# card in the Title Sheet. The Mac's Config shows only the Board, and the
+# Sessions tab still lists the Host's Sessions. The ⋯ Options' Session menu is e2e/header.sh (ADR 0076). A Pinned Board Session has no Bench in any
 # of them. It keeps one write of the Board Sessions as the
 # smoke check of the whole path to the Mac, and checks that the Home
 # shows the Mac's order after it.
@@ -298,7 +299,9 @@ host = next(h for h in records['hosts'] if h['displayName'] == 'Dev Host')
 settings.setdefault('chooserListPreferences', {})[host['id']] = ['sessions']
 (root / 'muxify-settings.json').write_text(json.dumps(settings))
 PY
-: >"$MUXIFY_CONFIG"
+# The Mac shows only the Board, as many Configs do: the Sessions tab on the
+# phone still lists every Session of the Host.
+printf 'sidebar:\n  sessions: false\n' >"$MUXIFY_CONFIG"
 # Pinned: TopA, bspin. Above the Bench line: bsplace, bsguest, bsextra. Bench: TopB.
 new_topic TopA
 muxify topic pin --topic TopA --json >/dev/null || exit 1
