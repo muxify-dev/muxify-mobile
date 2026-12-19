@@ -48,7 +48,7 @@ const CURRENT: Freshness = { kind: 'current' };
 const running = (name: string, windowCount = 1): Session => ({ name, windowCount });
 
 const sessionRow = (name: string, topicLabel: string | null = null, windowCount?: number, onHost?: SessionOnHost): HostScreenRow =>
-  ({ kind: 'session', name, windowCount, topicLabel, ...(onHost === undefined ? {} : { onHost }) });
+  ({ kind: 'session', name, windowCount, topicLabel, ...(onHost === undefined ? {} : { onHost, activity: 0 }) });
 /** A row of a Session in No Topic with no card, on the Board tab: its menu offers Unbench. */
 const noTopicRow = (name: string, id: string) => sessionRow(name, null, undefined, { id: sid(id), place: 'no-card' });
 const note = (text: string) => ({ kind: 'note', text }) as const;
@@ -591,7 +591,7 @@ describe('the Sessions tab of the Host Screen', () => {
       { id: '@2', index: 1, name: 'vim', active: false, mark: null, browserTabs: { kind: 'unknown' }, agents: null },
     ] }] });
     expect(runningSessions(answered([{ name: 'main', windowCount: undefined }]), topics)).toEqual([
-      { name: 'main', windowCount: 2, topicLabel: null, onHost: { id: sid('$1'), place: 'no-card' } },
+      { name: 'main', windowCount: 2, topicLabel: null, onHost: { id: sid('$1'), place: 'no-card' }, activity: 0 },
     ]);
   });
 
