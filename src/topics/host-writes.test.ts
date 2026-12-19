@@ -34,7 +34,7 @@ jest.mock('@/tmux/ssh-connection', () => ({
   }),
 }));
 
-const HOST: Host = { id: 'h1', displayName: 'Mac', address: '10.0.0.1', port: 22, identityId: 'i1', colour: 'blue' };
+const HOST: Host = { id: 'h1', displayName: 'Mac', address: '10.0.0.1', port: 22, identityId: 'i1' };
 const TOPIC = 't1' as TopicId;
 
 beforeEach(() => {

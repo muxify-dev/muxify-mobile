@@ -2,7 +2,7 @@ import { movedHostIds } from './host-order';
 import type { Host } from '@/storage/records';
 
 const hosts = ['a', 'b', 'c', 'd'].map(
-  (id): Host => ({ id, displayName: id, address: id, port: 22, identityId: id, colour: 'blue' }),
+  (id): Host => ({ id, displayName: id, address: id, port: 22, identityId: id }),
 );
 
 describe('movedHostIds', () => {

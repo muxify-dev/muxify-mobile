@@ -25,11 +25,8 @@ it('shows the Hosts on Home in the order that Settings sets', async () => {
   expect(app.pathname()).toBe('/settings');
   await app.waitFor('Down Host');
   expect(app.order(HOSTS)).toEqual(['Dev Host', 'Second Host', 'Down Host']);
-  // A row names its colour for VoiceOver, and a drag does not change it.
-  expect(app.order(['Dev Host, blue', 'Second Host, orange', 'Down Host, green'])).toEqual(['Dev Host, blue', 'Second Host, orange', 'Down Host, green']);
   await app.drag('Dev Host', 'Down Host');
   expect(app.order(HOSTS)).toEqual(['Second Host', 'Down Host', 'Dev Host']);
-  expect(app.order(['Dev Host, blue', 'Second Host, orange', 'Down Host, green'])).toEqual(['Second Host, orange', 'Down Host, green', 'Dev Host, blue']);
 
   await app.back();
   expect(app.pathname()).toBe('/');

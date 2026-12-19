@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { GroupedRow, GroupTitle, MARKED_ROWS } from '@/components/home-list-parts';
+import { GroupedRow, GroupTitle } from '@/components/home-list-parts';
 import { HostsMenu } from '@/components/home-hosts-menu';
 import { listItems, stripItems } from '@/components/home-list-items';
 import { StripLine, useStripLine } from '@/components/home-strip-line';
@@ -9,6 +9,7 @@ import { drawnSections } from '@/components/home-drawn-sections';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { HostScreenRowView, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
+import type { HostNaming } from '@/domain/host-mark';
 import { cardTitle, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
 import { noTopicEntries, oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
@@ -34,8 +35,8 @@ export interface HomeBoardProps {
   hosts: readonly HostRecord[];
   /** Hosts that are hidden on Home: the ⋯ menu shows each again. */
   hiddenHosts: readonly HostRecord[];
-  /** The colour of each shown Host as a hex string, or null when only one Host is on and Home draws no colour (ADR 0084). */
-  colours: ReadonlyMap<string, string> | null;
+  /** How each shown Host is named on its rows, or null when only one Host is on and Home names none (ADR 0086). */
+  namings: ReadonlyMap<string, HostNaming> | null;
   palette: Appearance;
   /** Whether this list is the view on show. False for the one on its way in: its rows are drawn as they come, and it has no ⋯ menu. */
   holding: boolean;
@@ -59,7 +60,7 @@ export interface HomeBoardProps {
  * Above the rows, at most one line: a Host that is not live (`hostStrip`), or
  * what a move says with its Cancel.
  */
-export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeBoardProps) {
+export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeBoardProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
@@ -158,10 +159,10 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
   const listActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
 
   const renderRow = (id: string, hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
-    const hostName = colours === null || hostId === null || hostId === undefined ? undefined : hosts.find((host) => host.id === hostId)?.displayName;
-    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} hostName={hostName} />;
+    const host = namings === null || hostId === null || hostId === undefined ? undefined : namings.get(hostId);
+    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} host={host} />;
     const feed = hostId === null || hostId === undefined ? undefined : feeds[hostId];
-    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} hostName={hostName} />;
+    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} host={host} />;
     const actions: RowActions = { ...feed.actions, onToggle: toggleOpened };
     if (gone) {
       const applied = () => {
@@ -172,7 +173,7 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
       actions.onOpenTopic = applied;
       actions.onOpenBoardSession = applied;
     }
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} hostName={hostName} />;
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} />;
   };
 
   return (
@@ -192,15 +193,14 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
       {held.map((item) => {
         if (item.kind === 'strip') {
           return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} colours={colours} />
+            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} />
           );
         }
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
-        const mark = item.hostId == null || !MARKED_ROWS.has(item.row.kind) ? undefined : colours?.get(item.hostId);
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} mark={mark} onFrame={frameOf(item.id)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
             {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}
           </GroupedRow>
         );

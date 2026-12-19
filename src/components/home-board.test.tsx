@@ -103,7 +103,7 @@ function mount() {
   act(() => {
     view = create(
       <RowHoldProvider value={hold}>
-        <HomeBoard hosts={hosts} hiddenHosts={[]} colours={null} palette={AppPalettes.dark} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} />
+        <HomeBoard hosts={hosts} hiddenHosts={[]} namings={null} palette={AppPalettes.dark} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} />
       </RowHoldProvider>,
     );
   });

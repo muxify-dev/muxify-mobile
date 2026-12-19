@@ -15,12 +15,11 @@ Identity authenticates to it. Persists whether or not anything is connected. The
 which the user sets in Settings, and Home shows them in it.
 _Avoid_: Server, box, machine, target
 
-**Host colour**:
-One of eight colours (blue, orange, green, purple, pink, teal, yellow, red) that marks a Host on Home. The app gives a
-Host one when the Host is added, the first that no other Host has, and it changes only when the user picks another in the
-Host's settings. Home draws it as a bar on each card and Session row, and on the Host's strip line, only while more than one Host is
-shown (ADR 0084).
-_Avoid_: Host theme, Host tint, Host label
+**Host name mark**:
+The Host's name, drawn in grey at the end of a card's line or a Session row's line on Home, smaller than the title. It
+shows on every shown Host but the first in the Settings order, and only while more than one Host is shown. VoiceOver and
+the card's menu name the Host on every row then (ADR 0086).
+_Avoid_: Host colour, Host tint, Host label
 
 **Disabled Host**:
 A saved Host that the user turned off with the switch on its row in Settings → Hosts.

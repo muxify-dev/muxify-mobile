@@ -2,13 +2,11 @@ import type { ReactNode } from 'react';
 
 import {
   Background,
-  Capsule,
   HStack,
   Rectangle,
   Text,
   UnevenRoundedRectangle,
   VStack,
-  ZStack,
 } from '@expo/ui/swift-ui';
 import {
   font,
@@ -40,19 +38,6 @@ export function groupPlace(index: number, count: number): GroupPlace {
 }
 
 const GROUP_RADIUS = 12;
-/** The gutter at the left of a row, which holds the Host colour's mark: as wide as the row's own padding, so a mark moves no text. */
-const MARK_GUTTER = 16;
-
-/** The kinds of row that carry their Host's colour: the cards and the Session rows. The Bench and No Topic rows have none. */
-export const MARKED_ROWS: ReadonlySet<string> = new Set(['topic', 'board-session', 'session']);
-
-function HostMark({ colour }: { colour: string }) {
-  return (
-    <ZStack modifiers={[frame({ width: MARK_GUTTER, alignment: 'center' })]}>
-      <Capsule modifiers={[frame({ width: 4 }), padding({ vertical: 9 }), foregroundColor(colour)]} />
-    </ZStack>
-  );
-}
 /** Under a Host's last card, which is the space between one Host and the next. */
 export const HOST_GAP = 24;
 /** Under a card that has another card of the same Host below it. */
@@ -63,15 +48,13 @@ export const CARD_GAP = 16;
  * ends, and a separator under it where the card goes on. `gapBelow` is the
  * space under the card, on the row that ends it.
  */
-export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, mark, onFrame, children }: {
+export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onFrame, children }: {
   rowId: string;
   place: GroupPlace;
   palette: Appearance;
   gapBelow: number;
   /** A Host Problem dims the rows it keeps. */
   dimmed?: boolean;
-  /** The colour of the row's Host, as a hex string, when Home shows Host colours and the row belongs to a Host (ADR 0084). */
-  mark?: string;
   /** Told where the row is, only while the order wait asks (ADR 0083). */
   onFrame?: (frame: Frame) => void;
   children: ReactNode;
@@ -84,11 +67,10 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, ma
       <Background>
         <VStack spacing={0}>
           <HStack spacing={0} modifiers={[opacity(dimmed ? 0.5 : 1)]}>
-            {mark === undefined ? null : <HostMark colour={mark} />}
             <VStack
               alignment="leading"
               spacing={0}
-              modifiers={[padding({ leading: mark === undefined ? MARK_GUTTER : 0, trailing: MARK_GUTTER, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
+              modifiers={[padding({ horizontal: 16, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
               {children}
             </VStack>
           </HStack>

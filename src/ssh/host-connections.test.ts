@@ -28,7 +28,6 @@ const HOST: Host = {
   address: '10.0.0.1',
   port: 22,
   identityId: 'i1',
-  colour: 'blue',
 };
 
 const OK: TmuxExecResult = { stdout: '', stderr: '', exitCode: 0 };

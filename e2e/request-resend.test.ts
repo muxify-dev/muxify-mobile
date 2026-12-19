@@ -34,7 +34,7 @@ if (!root) throw new Error('run this through e2e/request-resend.sh');
 const port = process.env.MUXIFY_E2E_SSH_PORT;
 const key = join(root, 'client_key');
 const TITLE = 'e2e Request Topic over SSH';
-const HOST: Host = { id: 'sandbox', displayName: 'Sandbox', address: '127.0.0.1', port: Number(port), identityId: 'none', colour: 'blue' };
+const HOST: Host = { id: 'sandbox', displayName: 'Sandbox', address: '127.0.0.1', port: Number(port), identityId: 'none' };
 
 const ssh = (command: string) => spawn('ssh', [
   '-p', String(port), '-i', key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no',

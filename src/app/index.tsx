@@ -57,8 +57,7 @@ import { RowHoldProvider, useListTouch, useRowHold } from '@/hooks/use-touch-hol
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { deviceSettingsStore } from '@/settings/device-settings';
 import { deviceHostStore } from '@/storage/device-store';
-import { marksShown } from '@/domain/host-colour';
-import { hostColourHex } from '@/constants/host-colours';
+import { hostNamings } from '@/domain/host-mark';
 import { enabledHosts, shownHosts, type Host as HostRecord, type PlaceTab } from '@/storage/records';
 
 /**
@@ -172,10 +171,7 @@ export default function HomeScreen() {
     await pull();
   }, [rowHold, pull]);
   const view = settings.homeTab ?? 'board';
-  const colours = useMemo(() => {
-    if (hosts === null || !marksShown(hosts.length)) return null;
-    return new Map(hosts.map((host) => [host.id, hostColourHex(host.colour, appearance)]));
-  }, [hosts, appearance]);
+  const namings = useMemo(() => (hosts === null ? null : hostNamings(hosts)), [hosts]);
   // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
   const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
   // Leaving a view applies what waits: it is drawn fresh when the user comes back.
@@ -330,7 +326,7 @@ export default function HomeScreen() {
                             <HomeBoard
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
-                              colours={colours}
+                              namings={namings}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'board' ? toHost : undefined}
@@ -343,7 +339,7 @@ export default function HomeScreen() {
                             <HomeSessions
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
-                              colours={colours}
+                              namings={namings}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'sessions' ? toHost : undefined}
