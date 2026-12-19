@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { GroupedRow, GroupTitle } from '@/components/home-list-parts';
 import { HostsMenu } from '@/components/home-hosts-menu';
-import { listItems, stripItems } from '@/components/home-list-items';
-import { StripLine, useStripLine } from '@/components/home-strip-line';
+import { listItems } from '@/components/home-list-items';
 import { drawnSections } from '@/components/home-drawn-sections';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { HostScreenRowView, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
 import type { HostNaming } from '@/domain/host-mark';
+import { onCards } from '@/domain/host-status';
 import { cardTitle, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
 import { noTopicEntries, oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
@@ -48,6 +48,8 @@ export interface HomeBoardProps {
   onScrolled: (rowId: string | null) => void;
   onNotices: (hostId: string, notices: readonly ScreenNotice[]) => void;
   onHide: (hostId: string, hidden: boolean) => void;
+  /** Tells which card the user moves, for the bar's title, or null when none: the bar says it, as no row of the list does (ADR 0087). */
+  onMoving: (title: string | null) => void;
 }
 
 /**
@@ -57,10 +59,11 @@ export interface HomeBoardProps {
  * their keys (`oneList`), draws them through the Touch hold, and moves a card
  * next to any card in its group, through the card's own Host.
  *
- * Above the rows, at most one line: a Host that is not live (`hostStrip`), or
- * what a move says with its Cancel.
+ * The list has no row of its own for a Host's state or for a move: a Host that
+ * is not live shows it on its cards and in the bar's status button, and a move
+ * says its card in the bar's title, with its Cancel (ADR 0087).
  */
-export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeBoardProps) {
+export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide, onMoving }: HomeBoardProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
@@ -70,7 +73,6 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
 
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
   const boards = useShallowStable(live.map((feed) => feed.board));
-  const strip = useStripLine(live);
   const counts = live.map((feed) => ({ hostId: feed.host.id, writes: feed.answeredWrites, refreshes: feed.refreshes }));
 
   useEffect(() => {
@@ -98,10 +100,7 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
   // A Listing pushed during the move can drop the picked card, and the move ends with it.
   const newestPicked = moving === null ? undefined : findCardRow(sections, moving.hostId, moving.card);
   const movingTitle = newestPicked === undefined ? null : cardTitle(newestPicked.row);
-  const build = useMemo(() => (listed: ReadonlyMap<string, HostBoard>): SectionRow[] => [
-    ...stripItems(strip, movingTitle),
-    ...layout(listed).items,
-  ], [layout, strip, movingTitle]);
+  const build = useMemo(() => (listed: ReadonlyMap<string, HostBoard>): SectionRow[] => layout(listed).items, [layout]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
   // Hiding or showing a Host, a collapse and the Bench that a move opens are the user's own choices: they show at once, and no Host's waiting change comes with them.
   const newest = useMemo(() => build(units), [build, units]);
@@ -135,6 +134,11 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
     // The held rows come a render after the Host's own: no card to wait for means the Host has none.
     else if (feeds[toHost]?.answered === true && !sections.some((section) => section.rows.some((listed) => listed.hostId === toHost))) onScrolled(null);
   }, [toHost, held, sections, feeds, onScrolled]);
+
+  useEffect(() => {
+    onMoving(holding ? movingTitle : null);
+    return () => onMoving(null);
+  }, [holding, movingTitle, onMoving]);
 
   const toggleOpened = (row: OpenableRow) => setOpened((shown) => toggled(shown, row));
   const sendMove = (target: MoveTarget) => {
@@ -173,7 +177,7 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
       actions.onOpenTopic = applied;
       actions.onOpenBoardSession = applied;
     }
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} />;
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} status={onCards(feed.status)} />;
   };
 
   return (
@@ -191,11 +195,6 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
         <HostFeed key={host.id} host={host} view="board" held onFeed={onFeed} onMove={onMove} />
       ))}
       {held.map((item) => {
-        if (item.kind === 'strip') {
-          return (
-            <StripLine key={item.id} rowId={item.id} strip={item.strip} moving={item.moving} palette={palette} feeds={feeds} />
-          );
-        }
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;

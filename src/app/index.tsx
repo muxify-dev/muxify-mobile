@@ -77,6 +77,8 @@ export default function HomeScreen() {
   const [savedCount, setSavedCount] = useState(0);
   /** What each Host's section says of its own actions, for the one NoticeLayer. */
   const [hostNotices, setHostNotices] = useState<Readonly<Record<string, readonly ScreenNotice[]>>>({});
+  /** The card that the Board's user moves: the bar's title says it, as no row of the list does (ADR 0087). */
+  const [movingTitle, setMovingTitle] = useState<string | null>(null);
 
   useEffect(() => {
     if (coldStartChecked) return;
@@ -249,7 +251,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'Hosts' }} />
+      <Stack.Screen options={{ title: movingTitle === null ? 'Hosts' : `Moving ${movingTitle}` }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button icon="gearshape" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
       </Stack.Toolbar>
@@ -334,6 +336,7 @@ export default function HomeScreen() {
                               onScrolled={scrolledToCard}
                               onNotices={each === view ? setNotices : ignoreNotices}
                               onHide={hide}
+                              onMoving={setMovingTitle}
                             />
                           ) : (
                             <HomeSessions

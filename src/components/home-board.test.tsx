@@ -71,14 +71,14 @@ const B = (b1 = '4', line = 'H') => line === 'K'
 const hosts = ['a', 'b'].map((id) => ({ id, displayName: id.toUpperCase() }) as HostRecord);
 const order = { a: jest.fn(), b: jest.fn() };
 
-function stateOf(hostId: 'a' | 'b', listed: HostBoard, writes = 0): HostFeedState {
+function stateOf(hostId: 'a' | 'b', listed: HostBoard, writes = 0, status: HostFeedState['status'] = null): HostFeedState {
   return {
     host: hosts.find((host) => host.id === hostId)!,
     board: listed,
     answered: true,
     refreshes: 0,
     problem: false,
-    state: { text: '', tryAgain: false },
+    status,
     retry: jest.fn(),
     sessionsOnly: false,
     hasTopics: true,
@@ -93,6 +93,8 @@ function stateOf(hostId: 'a' | 'b', listed: HostBoard, writes = 0): HostFeedStat
   };
 }
 
+const onMoving = jest.fn();
+
 function mount() {
   const clock = createTestClock();
   const viewport = viewportProbe(clock);
@@ -103,7 +105,7 @@ function mount() {
   act(() => {
     view = create(
       <RowHoldProvider value={hold}>
-        <HomeBoard hosts={hosts} hiddenHosts={[]} namings={null} palette={AppPalettes.dark} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} />
+        <HomeBoard hosts={hosts} hiddenHosts={[]} namings={null} palette={AppPalettes.dark} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} onMoving={onMoving} />
       </RowHoldProvider>,
     );
   });
@@ -136,6 +138,28 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
   afterEach(() => {
     m.stop();
     act(() => m.view.unmount());
+  });
+
+  describe('a Host that is not live (ADR 0087)', () => {
+    const LOST = { hostId: 'b', name: 'B', kind: 'problem', text: 'Could not reach B', tryAgain: true } as const;
+
+    it('adds and removes no row when it is lost and comes back, and gives its cards the state', () => {
+      m.feed('b', stateOf('b', B(), 0, LOST));
+      expect(m.names()).toBe('a1 b1 b2 a2 bench');
+      expect(m.hold.waiting()).toBeNull();
+      m.feed('b', stateOf('b', B(), 0, null));
+      expect(m.names()).toBe('a1 b1 b2 a2 bench');
+    });
+
+    it('says the moved card in the bar, and nothing once the move ends', () => {
+      startMove('a', cardOf(A(), 'a2'));
+      m.settle();
+      expect(onMoving).toHaveBeenLastCalledWith('a2');
+      expect(m.names()).toBe('a1 b1 b2 a2 bench bX aX');
+      cancel(m.view);
+      m.settle();
+      expect(onMoving).toHaveBeenLastCalledWith(null);
+    });
   });
 
   it('draws the rows of both Hosts by key', () => {

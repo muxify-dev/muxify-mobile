@@ -3,21 +3,9 @@ import type { SectionRow } from '@/components/home-section-rows';
 import { rowHeight } from '@/components/host-screen-row-height';
 import { rowKey } from '@/components/host-screen-row-view';
 import type { OneListSection } from '@/domain/one-list';
-import type { HostStrip } from '@/domain/host-strip';
 
-/** The ids of the strip line and of the rows with no Host in Home's scroll targets. */
+/** The id prefix of the rows with no Host in Home's scroll targets. */
 export const LIST = 'list';
-
-/** The strip line as the Touch hold's first row, or none when no Host is not live and no card moves. */
-export function stripItems(strip: HostStrip | null, moving: string | null): Extract<SectionRow, { kind: 'strip' }>[] {
-  return strip === null && moving === null ? [] : [{
-    kind: 'strip',
-    id: `${LIST}:strip`,
-    height: moving !== null ? 'moving' : `strip:${strip?.kind}`,
-    strip,
-    moving,
-  }];
-}
 
 /**
  * The Board's groups as cards: one for each section, except that the No Topic

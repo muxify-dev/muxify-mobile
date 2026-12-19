@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:one-list
-# e2e proves: `src/domain/one-list.ts` `src/hooks/use-after-answer.ts` `src/domain/host-screen-move.ts` `src/domain/host-strip.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
+# e2e proves: `src/domain/one-list.ts` `src/hooks/use-after-answer.ts` `src/domain/host-screen-move.ts` `src/domain/host-status.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
 #
 # Home's one list of the Topics of every Host, against a sandboxed Muxify on
 # this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a Second Host
@@ -10,12 +10,13 @@
 #
 # It proves, with the Host CLI that has sort keys (desktop ADR 0138):
 # - the Board is one list with no Host header, the copies of a Topic next to
-#   each other, in the order of the Mac, with the Down Host's strip line above;
+#   each other, in the order of the Mac, with the Down Host in the bar's status button and
+#   no row for it;
 # - a Move to a target of the other Host's copy sends put_card with a key
 #   between the two neighbours, and the Mac has the new order;
 # - Hide in the ⋯ menu of Second Host leaves one copy of each Topic, and the
 #   record says hidden.
-# Jest proves the order of the list, the keys and the strip words
+# Jest proves the order of the list, the keys and the status words
 # (src/domain/one-list.test.ts, src/domain/host-screen-move.test.ts,
 # src/navigation/home-one-list-move-journey.test.tsx).
 #
@@ -98,9 +99,14 @@ agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Home"
 echo "== The one list"
 # Two copies of each Topic, side by side, in the Mac's order; no Host header.
 wait_until 60 "each Topic twice in the Mac's order" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)'"
-# The Down Host is not live: one line says so, with its Try again.
-agent-device wait 'label="Try Down Host again"' 30000 >/dev/null || fail "no strip line for Down Host"
-echo "ok: one list, copies side by side, one strip line"
+# The Down Host is not live: the status button in the bar says so, with its Try again, and no row of the list changes (ADR 0087).
+agent-device wait 'label="Host status"' 30000 >/dev/null || fail "no status button for Down Host"
+agent-device press 'label="Host status"' --settle >/dev/null
+agent-device wait 'label="Could not reach Down Host · Try again"' 5000 >/dev/null || fail "the status button does not list Down Host with Try again"
+# Its Try again closes the menu: the Down Host stays down, and its state comes back.
+agent-device press 'label="Could not reach Down Host · Try again"' --settle >/dev/null
+wait_until 10 "the same order after the Down Host showed" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)' after the Down Host showed"
+echo "ok: one list, copies side by side, the Down Host in the status button and no row moved"
 
 echo "== A move to a copy of the other Host"
 # Picks the first TA, then the last target "Move below TC": TA goes below both copies of TC.
@@ -110,6 +116,7 @@ agent-device longpress 200 "$xy" 1000 --settle >/dev/null 2>&1
 agent-device wait 'role=button label="Move…"' 5000 >/dev/null || fail "no Move… in the menu of TA"
 agent-device press 'role=button label="Move…"' --settle >/dev/null
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of TA did not start"
+agent-device wait 'label="Moving TA"' 5000 >/dev/null || fail "the bar's title does not say 'Moving TA'"
 agent-device scroll bottom --settle >/dev/null 2>&1
 snap || fail "no snapshot"
 xy=$(python3 - "$SNAPSHOT" <<'PY'

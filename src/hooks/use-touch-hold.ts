@@ -78,7 +78,7 @@ const say = speakingAs(deviceLog(), 'touch-hold');
  * order of the Hosts and whether the list is touched. The sections reach it
  * through `RowHoldProvider` and `useHeldRows`.
  */
-export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, describe: (row: T) => { host: string | null; line: boolean }, hostIds: readonly string[], touching: boolean): RowHold<T> {
+export function useRowHold<T extends HeldRow>(refresh: (shown: T, newest: T) => T, describe: (row: T) => { host: string | null }, hostIds: readonly string[], touching: boolean): RowHold<T> {
   const [hold] = useState(() => {
     const made = rowHold<T>(systemClock, refresh, say, { describe, viewport: viewportProbe(systemClock) });
     made.order(hostIds);

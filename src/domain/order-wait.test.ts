@@ -1,11 +1,10 @@
 import { orderWait, type WaitRow } from './order-wait';
 
-/** "a@h" is a card `a` of Host `h`; "T" is a title, "line" the line's slot; a "/t" suffix makes a row tall. */
+/** "a@h" is a card `a` of Host `h`; "T" is a title; a "/t" suffix makes a row tall. */
 const row = (text: string): WaitRow => {
   const [body = '', height = 's'] = text.split('/');
-  if (body === 'line') return { id: 'line', height, host: null, line: true };
   const [id = '', host = null] = body.split('@');
-  return { id, height, host: host || null, line: false };
+  return { id, height, host: host || null };
 };
 const rows = (text: string) => text.split(' ').filter(Boolean).map(row);
 const verdict = (shown: string, newest: string, onScreen: string) => orderWait(rows(shown), rows(newest), new Set(onScreen.split(' ').filter(Boolean)));
@@ -70,15 +69,6 @@ describe('orderWait', () => {
     expect(verdict('a@h b@h c@h', 'a@h b@h c@h/t', 'a b')).toEqual({ kind: 'apply' });
   });
 
-  it('leaves the line slot out: it comes or goes with no verdict of its own', () => {
-    expect(verdict('a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
-    expect(verdict('line a@h b@h', 'a@h b@h', 'a b')).toEqual({ kind: 'apply' });
-    expect(verdict('a@h b@h', 'line a@h b@h', 'a b')).toEqual({ kind: 'apply' });
-  });
-
-  it('judges the rows after the line the same with it there', () => {
-    expect(verdict('line a@h b@h', 'line b@h a@h', 'a b')).toEqual({ kind: 'wait', hosts: ['h'], count: 1 });
-  });
 
   describe('a card that passes a row no Host orders (the Bench row)', () => {
     it('waits when a Host moves its Bench line past a benched card: the card is the change', () => {
@@ -88,11 +78,6 @@ describe('orderWait', () => {
 
     it('waits the same when the card passes the Bench row the other way', () => {
       expect(verdict('a1@a b1@b b2@b a2@a bX@b bench aX@a', 'a1@a b1@b b2@b a2@a bench bX@b aX@a', 'a1 b1 b2 a2 bX bench aX'))
-        .toEqual({ kind: 'wait', hosts: ['b'], count: 1 });
-    });
-
-    it('waits the same with the line of the strip over the rows', () => {
-      expect(verdict('line a1@a b1@b bench bX@b aX@a', 'line a1@a b1@b bX@b bench aX@a', 'a1 b1 bench bX aX'))
         .toEqual({ kind: 'wait', hosts: ['b'], count: 1 });
     });
 

@@ -280,20 +280,17 @@ that the Attach is on looks like any other, and a swipe on it or its menu
 offers Disconnect. It is found by tmux's id of the Session, so a rename on the
 Mac keeps it.
 
-The **strip line** is the first row of the Board view and scrolls with it. It
-says what happens to the Hosts that are not live, and has no row when every
-Host is live. One Host: "Studio Mac · Not updated · 3 min · Try again", with the
-words "Updating…", "Installing Muxify…", or the Host Problem in place of
-"Not updated". Two or more: "A, B · Not updated · Details", and Details lists
-each Host with its Try again. A Host Problem on Home is not a Blocker: the
-cards of that Host stay, dimmed, and the strip gives the problem and Try
-again. The Sessions view has the strip line too. A tap on a dimmed row tries the Host again, and opens the row when the
-Host answers. Each view starts with the status section, which has no title,
-for a line that does not go away. No other section shows a status row: Pinned
-shows only the Pinned cards, and the status section comes before it. A row
-that stands in for a list that has nothing to show yet, as "Checking
-Topics…", stays where the list will be. The line that says why a Host shows
-only Sessions stays above the Sessions, because it does not go away.
+The **status button** is one item in Home's bar, left of ⋯, shown only while some Host is not live or works. Its menu
+has one item for each such Host with its words and Try again: "Could not reach Hetzner · Try again", "Studio Mac · Not
+updated · 3 min · Try again", "Hetzner · Installing Muxify…" (ADR 0087). Work (a read, an update, an install, a try)
+shows in it after 0.5 s only. Home has no row for a Host's state, so a Host that is lost, comes back or installs moves
+no row. A Host Problem on Home is not a Blocker: the cards of that Host stay, dimmed, with a state glyph in place of
+their kind icon in the same 24 pt frame (`clock.badge.exclamationmark`, not dimmed, for a Listing that is not updated),
+and their long-press menu begins with the state and Try again. A tap on a dimmed card tries the Host again, and opens
+the card when the Host answers. A Host with no card on screen shows in the status button only. While a card moves, the
+bar's title says "Moving {title}", and Cancel is in the bar in place of ⋯. A row that stands in for a list that has
+nothing to show yet, as "Checking Topics…", stays where the list will be. The line that says why a Host shows only
+Sessions stays above the Sessions, because it does not go away.
 
 Its bar at the bottom has the Go to field and the **＋** menu, with New Topic
 and New Session at a folder. **＋** asks for the Host first when more than one
@@ -322,10 +319,10 @@ another height) shows only 0.5 s after the last change that moved rows, at most
 the user brought, show at once (the second at the write's answer). The header of a section is not held.
 On the Board's one list, a change of order that would move a row on screen (or a row above that shifts one, or whose
 height changes) waits whatever the time, behind a pill over the top of the list, "{Host} · N changes · Show" (ADR 0083);
-the pill moves no row, and a Host that is not live keeps the strip line for its own words. A change that moves no row on
+the pill moves no row. A change that moves no row on
 screen shows by itself. Show, a pull to refresh, and leaving Home, apply them, and so does a tap on a card that the Host removed. A Listing
-that the user saw as old (a cached start, a Host that the strip showed as not live) shows at once on its first push; a new
-subscription with no line shown does not. The hold keeps each Host's Listing: the user's own write to a Host (a card's order or a Session Action such as Bench and Unbench), its refresh and
+that the user saw as old (a cached start, a Host that showed as not live) shows at once on its first push; a new
+subscription that showed no state does not. The hold keeps each Host's Listing: the user's own write to a Host (a card's order or a Session Action such as Bench and Unbench), its refresh and
 the 3 s after a write's answer act on that Host's Listing alone, and another Host's waiting change stays behind the pill. An
 own change or a refresh under a finger shows at the lift.
 _Avoid_: freeze, lock, debounce

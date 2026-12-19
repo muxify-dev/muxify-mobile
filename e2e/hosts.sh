@@ -49,7 +49,7 @@ PY
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait text "Down Host" 25000 >/dev/null 2>&1 || fail "Home does not show the saved Hosts"
+agent-device wait 'label="Host status"' 25000 >/dev/null 2>&1 || fail "Home does not show the saved Hosts: no status button for the Down Host"
 
 open_settings
 
