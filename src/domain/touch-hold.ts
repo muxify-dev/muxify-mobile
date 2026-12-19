@@ -73,7 +73,8 @@ export interface RowHold<T extends HeldRow> {
    * Listings of the Hosts). The hold keeps the Listing of each Host that is on
    * screen, and draws the rows that `build` makes of those, so the order of a
    * Host shows or waits for that Host alone (ADR 0083). A Host that the hold
-   * has not seen shows at once, one that is gone is dropped at once, and
+   * has not seen shows at once (at the lift when a finger is down; a Host that
+   * has not answered yet is no unit, so it is not seen, ADR 0089), one that is gone is dropped at once, and
    * `build` (the user's own choices) is the newest at once when
    * no finger is down, and at the lift when one is. An `own` arrival is a
    * choice that needs every Host's newest unit: they all show with it.
@@ -364,7 +365,11 @@ export function rowHold<T extends HeldRow>(
       entry.owed.delete(hostId);
     }
     for (const [hostId, unit] of units) {
-      if (!entry.shownUnits.has(hostId)) entry.shownUnits.set(hostId, unit);
+      if (!entry.shownUnits.has(hostId)) {
+        // A Host that the hold has not seen joins at once, or at the lift when a finger is down: its cards must not come in under the finger.
+        if (down) entry.owed.add(hostId);
+        else entry.shownUnits.set(hostId, unit);
+      }
       else if (Object.is(entry.shownUnits.get(hostId), unit)) continue;
       else if (own || (!Object.is(had.get(hostId), unit) && inWindow(hostId))) {
         if (down) entry.owed.add(hostId);

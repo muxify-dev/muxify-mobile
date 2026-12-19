@@ -14,6 +14,7 @@ import type { Frame } from '@/domain/viewport-probe';
 import type { FrozenOrder } from '@/domain/session-order';
 import type { ScreenNotice } from '@/domain/screen-notice';
 import { useFrozenOrder } from '@/hooks/use-frozen-order';
+import { useAnsweredBoards } from '@/hooks/use-answered-boards';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { useHeldList, useViewport } from '@/hooks/use-touch-hold';
 import type { Host as HostRecord } from '@/storage/records';
@@ -68,7 +69,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
     true,
     settles,
   );
-  const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
+  const units = useAnsweredBoards(live);
   const build = useMemo(() => rowsOf(hostIds, order), [hostIds, order]);
   const newest = useMemo(() => build(units), [build, units]);
   const held = useHeldList(SESSIONS_LIST_ID, units, build, { holding, scope: 'sessions', newest, inputs: [], counts });

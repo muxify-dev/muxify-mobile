@@ -224,3 +224,43 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
     expect(m.names()).toBe('a1 b1 b2 a2 bX bench aX');
   });
 });
+
+describe('Home board: a Host that has not answered yet (ADR 0089)', () => {
+  /** What a feed reports before its Host's first answer: no row, and `answered` false. */
+  const silent = (hostId: 'a' | 'b'): HostFeedState => ({ ...stateOf(hostId, { ...(hostId === 'a' ? A() : B()), sections: [] }), answered: false });
+  let m: Mounted;
+  beforeEach(() => {
+    mockProps.clear();
+    m = mount();
+    m.feed('a', stateOf('a', A()));
+    m.feed('b', silent('b'));
+  });
+  afterEach(() => {
+    m.stop();
+    act(() => m.view.unmount());
+  });
+
+  it('shows the cards of the Host at once when it answers for the first time, whatever their keys, with no finger down', () => {
+    expect(m.names()).toBe('a1 a2 bench');
+    m.feed('b', stateOf('b', B('A')));
+    expect(m.names()).toBe('a1 b2 a2 b1 bench');
+    expect(m.hold.waiting()).toBeNull();
+  });
+
+  it('keeps the rows of a Host that answered when its feed reports no answer again, as when a try starts', () => {
+    m.feed('b', stateOf('b', B()));
+    expect(m.names()).toBe('a1 b1 b2 a2 bench');
+    m.feed('b', silent('b'));
+    expect(m.names()).toBe('a1 b1 b2 a2 bench');
+  });
+
+  it('shows them at the lift when a finger is down at the answer', () => {
+    act(() => m.hold.touching(true));
+    m.feed('b', stateOf('b', B('A')));
+    expect(m.names()).toBe('a1 a2 bench');
+    act(() => m.hold.touching(false));
+    m.settle();
+    expect(m.names()).toBe('a1 b2 a2 b1 bench');
+    expect(m.hold.waiting()).toBeNull();
+  });
+});

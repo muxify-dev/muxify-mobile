@@ -577,6 +577,28 @@ describe('rowHold of one list over Hosts', () => {
     expect(drawn()).toBe('a1');
   });
 
+  it('shows a Host that the hold has not seen at the lift when a finger is down, not under it', () => {
+    const { clock, hold, drawn } = setup(['a1'], ['b1']);
+    hold.touching(true);
+    hold.reportList(owner, owner, new Map([['a', ['a1']], ['b', ['b1']], ['c', ['c1']]]), plain, 'host');
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a1 b1');
+    hold.touching(false);
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a1 b1 c1');
+  });
+
+  it('shows a Host that the hold has not seen at the lift when a finger is down, not under it, also when its arrival is an own one', () => {
+    const { clock, hold, drawn } = setup(['a1'], ['b1']);
+    hold.touching(true);
+    hold.reportList(owner, owner, new Map([['a', ['a1']], ['b', ['b1']], ['c', ['c1']]]), plain, 'own');
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a1 b1');
+    hold.touching(false);
+    clock.advance(SETTLE_MS + 100);
+    expect(drawn()).toBe('a1 b1 c1');
+  });
+
   it('leaves no timer and no answer after stop, while a probe runs', () => {
     const { clock, hold, lines } = setup(['a1', 'a2'], ['b1', 'b2']);
     hold.reportList(owner, owner, units(['a1', 'a2'], ['b2', 'b1']), plain, 'host');
