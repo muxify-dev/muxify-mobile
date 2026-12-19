@@ -427,7 +427,6 @@ function cardRowOf(card: Card, { section, names, sessions }: CardRowContext): Ho
   }
 }
 
-/** What a Host's Sessions tab says when the Host runs no Session. */
 export const NO_SESSIONS_NOTE = 'No Sessions on this Host.';
 
 /**

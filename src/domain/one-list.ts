@@ -134,14 +134,11 @@ const arranged = (items: readonly SessionItem[], order: FrozenOrder | null): Lis
   return arrange(order, items.map((item) => item.entry)).map((entry) => byKey.get(entry.key)!);
 };
 
-/** The Sessions of the open No Topic row, which `noTopicOrder` of `oneList` orders. */
 export const noTopicEntries = (boards: readonly HostBoard[]): SessionEntry[] =>
   sessionItems(boards, boards.filter((board) => board.tab === 'board'), 'no-topic').map((item) => item.entry);
 
-/** The Hosts that have answered with Sessions to show: a Host whose Sessions view is off is not among them. */
 const sessionBoards = (boards: readonly HostBoard[]) => boards.filter((board) => board.tab === 'sessions');
 
-/** The Sessions of every Host that shows them in the Sessions view, which `sessionsList` orders. */
 export const sessionEntries = (boards: readonly HostBoard[]): SessionEntry[] =>
   sessionItems(boards, sessionBoards(boards), 'sessions').map((item) => item.entry);
 

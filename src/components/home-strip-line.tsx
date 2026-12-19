@@ -20,7 +20,6 @@ import { hostStrip, type HostStrip } from '@/domain/host-strip';
 export function useStripLine(feeds: readonly HostFeedState[]): HostStrip | null {
   const strip = hostStrip(feeds.map((feed) => ({ hostId: feed.host.id, name: feed.host.displayName, state: feed.state })));
   const key = JSON.stringify(strip === null ? null : [strip.kind, strip.text, strip.kind === 'one' ? [strip.host.hostId, strip.host.state] : strip.hosts.map((host) => [host.hostId, host.state.text])]);
-  // The key says when the line changed; the object is the one of the render that made the key.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => strip, [key]);
 }

@@ -17,7 +17,6 @@ import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { useHeldList, useViewport } from '@/hooks/use-touch-hold';
 import type { Host as HostRecord } from '@/storage/records';
 
-/** The id of the Sessions view's list among the Touch hold's. */
 export const SESSIONS_LIST_ID = 'sessions-list';
 
 export interface HomeSessionsProps {
@@ -60,7 +59,6 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
   });
   useEffect(() => () => {
     for (const host of hosts) onNotices(host.id, []);
-    // Only a Host that leaves Home or the list that unmounts: `hosts` as it was in the last render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hosts.map((host) => host.id).join()]);
 
@@ -78,7 +76,6 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
   const viewport = useViewport();
   const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
 
-  // Go Home: scroll to the first Session of the Host. A Host that has answered with no Session has none to scroll to.
   useEffect(() => {
     if (!toHost) return;
     const first = held.find((item): item is Extract<SectionRow, { kind: 'row' }> => item.kind === 'row' && item.hostId === toHost);
@@ -122,7 +119,6 @@ export function HomeSessions({ hosts, hiddenHosts, colours, palette, holding, to
 const noMove = () => {};
 const NO_ACTIONS: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: () => {} };
 
-/** The strip line, then the one list, as the rows that the Touch hold keeps. */
 function rowsOf(hostIds: readonly string[], order: FrozenOrder | null, strip: ReturnType<typeof useStripLine>): (listed: ReadonlyMap<string, HostBoard>) => SectionRow[] {
   return (listed) => [
     ...stripItems(strip, null),
