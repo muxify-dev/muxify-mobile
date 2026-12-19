@@ -1,6 +1,7 @@
 /**
  * A running Session of any Host, as the list of Sessions across Hosts orders it
- * (ADR 0085). `key` names the Session for as long as its row is on screen.
+ * (ADR 0085). `key` names the Session through a rename: its tmux id with its
+ * Host, or its name where the Host gave no id.
  */
 export interface SessionEntry {
   key: string;

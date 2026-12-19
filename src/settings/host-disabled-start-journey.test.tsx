@@ -14,10 +14,10 @@ it('starts with a Host off: no section, no dial, no reconnect to its Last Place'
     lastPlace: { host: 'Dev Host', session: 'e2e-reconnect' },
   });
 
-  await app.waitFor('Collapse Second Host');
+  await app.waitFor('Second Host');
   await app.idle(3000);
   expect(app.pathname()).toBe('/');
-  expect(app.shows('Collapse Dev Host')).toBe(false);
+  expect(app.shows('Dev Host')).toBe(false);
   expect(app.shows('Trying to reconnect')).toBe(false);
   expect(app.ssh.dialed.map((host) => host.displayName)).toEqual(['Second Host']);
 });

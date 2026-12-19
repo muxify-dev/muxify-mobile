@@ -9,8 +9,8 @@ import { mountApp } from '@/test-support/whole-app';
 
 it('hides a Host that is turned off, closes its Connection, and brings it back when turned on', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }], servers: ['Second Host'], settings: { homeTab: 'sessions' } });
-  await app.waitFor('Collapse Dev Host');
-  await app.waitFor('Collapse Second Host');
+  await app.waitFor('Dev Host');
+  await app.waitFor('Second Host');
   expect(app.ssh.dialed.map((host) => host.displayName).sort()).toEqual(['Dev Host', 'Second Host']);
 
   await app.press('Settings');
@@ -23,8 +23,8 @@ it('hides a Host that is turned off, closes its Connection, and brings it back w
   expect(app.ssh.disconnected.map((host) => host.displayName)).toContain('Dev Host');
 
   await app.back();
-  await app.waitFor('Collapse Second Host');
-  expect(app.shows('Collapse Dev Host')).toBe(false);
+  await app.waitFor('Second Host');
+  expect(app.shows('Dev Host')).toBe(false);
   await app.idle(3000);
   const devDials = () => app.ssh.dialed.filter((host) => host.displayName === 'Dev Host').length;
   expect(devDials()).toBe(1);
@@ -32,6 +32,6 @@ it('hides a Host that is turned off, closes its Connection, and brings it back w
   await app.press('Settings');
   await app.toggle('Dev Host on', true);
   await app.back();
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Dev Host');
   expect(devDials()).toBe(2);
 });

@@ -1,28 +1,19 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Button, Capsule, HStack, Menu, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
-import {
-  accessibilityLabel,
-  buttonStyle,
-  controlSize,
-  font,
-  foregroundColor,
-  frame,
-  id,
-  padding,
-} from '@expo/ui/swift-ui/modifiers';
-
-import { CARD_GAP, GroupedRow, GroupTitle, groupPlace, HOST_GAP, MARKED_ROWS } from '@/components/home-list-parts';
+import { GroupedRow, GroupTitle, MARKED_ROWS } from '@/components/home-list-parts';
+import { HostsMenu } from '@/components/home-hosts-menu';
+import { listItems, stripItems } from '@/components/home-list-items';
+import { StripLine, useStripLine } from '@/components/home-strip-line';
 import { drawnSections } from '@/components/home-drawn-sections';
 import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
-import { rowHeight } from '@/components/host-screen-row-height';
-import { HostScreenRowView, rowKey, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
+import { HostScreenRowView, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
 import { cardTitle, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
-import { hostStrip, type HostStrip } from '@/domain/host-strip';
-import { oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
+import { noTopicEntries, oneList, type HostBoard, type OneListSection } from '@/domain/one-list';
+import type { FrozenOrder } from '@/domain/session-order';
+import { useFrozenOrder } from '@/hooks/use-frozen-order';
 import type { Frame } from '@/domain/viewport-probe';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -39,9 +30,6 @@ const say = speakingAs(deviceLog(), 'touch-hold');
 /** The id of the one list among the Touch hold's: its rows are all the Hosts' rows together. */
 export const ONE_LIST_ID = 'one-list';
 
-/** The ids of the strip line and of the rows with no Host in Home's scroll targets. */
-const LIST = 'list';
-
 export interface HomeBoardProps {
   hosts: readonly HostRecord[];
   /** Hosts that are hidden on Home: the ⋯ menu shows each again. */
@@ -53,6 +41,8 @@ export interface HomeBoardProps {
   holding: boolean;
   /** The Host to scroll to the first card of, from Go Home. */
   toHost: string | undefined;
+  /** Goes up when the order settles anew: a pull to refresh, or Home back from another screen. The Sessions of the open No Topic row settle by activity again. */
+  settles: number;
   /** Says a scroll to `toHost` was made, or that there is none to make. */
   onScrolled: (rowId: string | null) => void;
   onNotices: (hostId: string, notices: readonly ScreenNotice[]) => void;
@@ -69,7 +59,7 @@ export interface HomeBoardProps {
  * Above the rows, at most one line: a Host that is not live (`hostStrip`), or
  * what a move says with its Cancel.
  */
-export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHost, onScrolled, onNotices, onHide }: HomeBoardProps) {
+export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeBoardProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
@@ -92,8 +82,15 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
   }, [hosts.map((host) => host.id).join()]);
 
   const hostIds = useShallowStable(hosts.map((host) => host.id));
+  // The Sessions of an open No Topic row settle by activity when it opens, and stay in that order (ADR 0085).
+  const noTopicOrder = useFrozenOrder(
+    useMemo(() => noTopicEntries(boards), [boards]),
+    live.filter((feed) => feed.answered).map((feed) => feed.host.id),
+    opened.has('no-topic'),
+    settles,
+  );
   // A move opens the Bench: a card cannot go where the list hides it.
-  const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench'])), [hostIds, opened, moving]);
+  const layout = useMemo(() => layoutOf(hostIds, moving === null ? opened : new Set<OpenableRow>([...opened, 'bench']), noTopicOrder), [hostIds, opened, moving, noTopicOrder]);
   const units = useMemo(() => new Map(boards.map((board) => [board.hostId, board])), [boards]);
   const places = useMemo(() => new Map<string, HostPlace>(boards.map((board) => [board.hostId, { keyed: board.keyed, lineKey: board.lineKey }])), [boards]);
   const sections = useMemo(() => layout(units).sections, [layout, units]);
@@ -101,13 +98,7 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
   const newestPicked = moving === null ? undefined : findCardRow(sections, moving.hostId, moving.card);
   const movingTitle = newestPicked === undefined ? null : cardTitle(newestPicked.row);
   const build = useMemo(() => (listed: ReadonlyMap<string, HostBoard>): SectionRow[] => [
-    ...(strip === null && movingTitle === null ? [] : [{
-      kind: 'strip' as const,
-      id: `${LIST}:strip`,
-      height: movingTitle !== null ? 'moving' : `strip:${strip?.kind}`,
-      strip,
-      moving: movingTitle,
-    }]),
+    ...stripItems(strip, movingTitle),
     ...layout(listed).items,
   ], [layout, strip, movingTitle]);
   // The rows come in the order that the Touch hold keeps on screen (ADR 0081), each with the newest content.
@@ -196,7 +187,7 @@ export function HomeBoard({ hosts, hiddenHosts, colours, palette, holding, toHos
       ) : null}
       {hosts.map((host) => (
         // A held Connection for each shown Host: Board has no collapse.
-        <HostFeed key={host.id} host={host} held onFeed={onFeed} onMove={onMove} />
+        <HostFeed key={host.id} host={host} view="board" held onFeed={onFeed} onMove={onMove} />
       ))}
       {held.map((item) => {
         if (item.kind === 'strip') {
@@ -229,153 +220,14 @@ interface Laid {
  * Listings on screen and of the newest ones (ADR 0083). The move's targets come
  * from the rows on screen.
  */
-function layoutOf(hostIds: readonly string[], shown: ReadonlySet<OpenableRow>): (listed: ReadonlyMap<string, HostBoard>) => Laid {
+function layoutOf(hostIds: readonly string[], shown: ReadonlySet<OpenableRow>, noTopicOrder: FrozenOrder | null): (listed: ReadonlyMap<string, HostBoard>) => Laid {
   const made = new WeakMap<ReadonlyMap<string, HostBoard>, Laid>();
   return (listed) => {
     const had = made.get(listed);
     if (had !== undefined) return had;
-    const sections = oneList(hostIds.flatMap((id) => listed.get(id) ?? []), shown);
+    const sections = oneList(hostIds.flatMap((id) => listed.get(id) ?? []), shown, noTopicOrder);
     const laid = { sections, items: listItems(sections) };
     made.set(listed, laid);
     return laid;
   };
-}
-
-/** The strip line over Home's list: the Hosts that are not live, from their feeds, with a stable identity while the words stay. */
-function useStripLine(feeds: readonly HostFeedState[]): HostStrip | null {
-  const strip = hostStrip(feeds.map((feed) => ({ hostId: feed.host.id, name: feed.host.displayName, state: feed.state })));
-  const key = JSON.stringify(strip === null ? null : [strip.kind, strip.text, strip.kind === 'one' ? [strip.host.hostId, strip.host.state] : strip.hosts.map((host) => [host.hostId, host.state.text])]);
-  // The key says when the line changed; the object is the one of the render that made the key.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => strip, [key]);
-}
-
-/**
- * The Board's groups as cards: one for each section, except that the No Topic
- * row joins the Bench row's card, which is then the last. A group's title goes
- * above its card, not in it.
- */
-function listItems(sections: readonly OneListSection[]): Extract<SectionRow, { kind: 'title' | 'row' }>[] {
-  const cards: OneListSection[][] = [];
-  sections.forEach((section, at) => {
-    if (section.id === 'no-topic' && sections[at - 1]?.id === 'bench') cards[cards.length - 1]!.push(section);
-    else cards.push([section]);
-  });
-  return cards.flatMap((card, cardAt) => {
-    const title = card[0]!.title;
-    const rows = card.flatMap((section) => section.rows.map((listed) => ({ ...listed, section: section.id })));
-    const gapBelow = cardAt === cards.length - 1 ? HOST_GAP : CARD_GAP;
-    return [
-      ...(title === null ? [] : [{ kind: 'title', id: `${LIST}:title:${card[0]!.id}:${title}`, height: 'title', text: title } as const]),
-      ...rows.map(({ hostId, row, index, section }, at) => ({
-        kind: 'row',
-        id: `${hostId ?? LIST}:${rowKey(row, index)}`,
-        height: rowHeight(row),
-        hostId,
-        row,
-        place: groupPlace(at, rows.length),
-        gapBelow,
-        section,
-        ...('sortKey' in row && row.sortKey !== undefined ? { sortKey: row.sortKey } : {}),
-      }) as const),
-    ];
-  });
-}
-
-/** The height of the strip line: one line of 13 pt text, a line that moves no row under it. */
-const STRIP_HEIGHT = 24;
-
-/**
- * The one line at the top of the list: the Host state, never the order changes
- * that wait (those are the pill over the list, ADR 0083). A Host that is not
- * live names itself and its state, with Try again; two or more share one line
- * with Details, which lists each with its Try again. While a card moves, it
- * says which (Cancel is in the bar).
- */
-function StripLine({ rowId, strip, moving, palette, feeds, colours }: {
-  rowId: string;
-  strip: HostStrip | null;
-  moving: string | null;
-  palette: Appearance;
-  feeds: Readonly<Record<string, HostFeedState>>;
-  colours: ReadonlyMap<string, string> | null;
-}) {
-  const words = [font({ size: 13 }), foregroundColor(palette.secondaryLabel)];
-  const accent = [buttonStyle('plain'), font({ size: 13, weight: 'semibold' }), foregroundColor(palette.controlAccent)];
-  return (
-    <VStack alignment="leading" spacing={0} modifiers={[id(rowId), padding({ horizontal: 32, top: 6, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
-      <HStack spacing={4} modifiers={[frame({ maxWidth: 3000, height: STRIP_HEIGHT, alignment: 'leading' })]}>
-        {moving !== null ? (
-          <Text modifiers={words}>{`Moving ${moving}`}</Text>
-        ) : strip === null ? null : strip.kind === 'one' ? (
-          <>
-            {colours?.get(strip.host.hostId) === undefined ? null : (
-              <Capsule modifiers={[frame({ width: 4, height: 14 }), foregroundColor(colours.get(strip.host.hostId)!)]} />
-            )}
-            {strip.host.state.busy ? <ProgressView modifiers={[controlSize('mini'), frame({ width: 16, height: 16 })]} /> : null}
-            <Text modifiers={words}>{strip.text}</Text>
-            {strip.host.state.tryAgain ? (
-              <>
-                <Text modifiers={words}>·</Text>
-                <Button label="Try again" onPress={() => feeds[strip.host.hostId]?.retry()} modifiers={[...accent, accessibilityLabel(`Try ${strip.host.name} again`)]} />
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Text modifiers={words}>{strip.text}</Text>
-            <Text modifiers={words}>·</Text>
-            <Menu label="Details" modifiers={[...accent, accessibilityLabel('Host details')]}>
-              {strip.hosts.map((host) => (
-                <Button
-                  key={host.hostId}
-                  label={host.state.tryAgain ? `${host.name} · ${host.state.text} · Try again` : `${host.name} · ${host.state.text}`}
-                  systemImage={host.state.tryAgain ? 'arrow.clockwise' : undefined}
-                  onPress={() => feeds[host.hostId]?.retry()}
-                />
-              ))}
-            </Menu>
-          </>
-        )}
-      </HStack>
-    </VStack>
-  );
-}
-
-/**
- * Home's ⋯ menu: one submenu for each Host with its own items, and Show for
- * each Host that is hidden. A hidden Host shows no cards and holds no
- * Connection.
- */
-function HostsMenu({ feeds, hosts, hiddenHosts, onHide }: {
-  feeds: readonly HostFeedState[];
-  hosts: readonly HostRecord[];
-  hiddenHosts: readonly HostRecord[];
-  onHide: (hostId: string, hidden: boolean) => void;
-}) {
-  const feedOf = (hostId: string) => feeds.find((feed) => feed.host.id === hostId);
-  return (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Hosts">
-        {hosts.map((host) => {
-          const feed = feedOf(host.id);
-          return (
-            <Stack.Toolbar.Menu key={host.id} title={host.displayName} accessibilityLabel={`Options for ${host.displayName}`}>
-              <Stack.Toolbar.MenuAction icon="terminal" onPress={() => feed?.newSession()}>New Session</Stack.Toolbar.MenuAction>
-              {feed?.sessionsOnly === true ? null : (
-                <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={() => feed?.newTopic()}>New Topic</Stack.Toolbar.MenuAction>
-              )}
-              {feed?.hasTopics === true ? (
-                <Stack.Toolbar.MenuAction icon="envelope.open" onPress={() => feed.markAllRead()}>Mark All as Read</Stack.Toolbar.MenuAction>
-              ) : null}
-              <Stack.Toolbar.MenuAction icon="eye.slash" onPress={() => onHide(host.id, true)}>Hide</Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
-          );
-        })}
-        {hiddenHosts.map((host) => (
-          <Stack.Toolbar.MenuAction key={host.id} icon="eye" onPress={() => onHide(host.id, false)}>{`Show ${host.displayName}`}</Stack.Toolbar.MenuAction>
-        ))}
-      </Stack.Toolbar.Menu>
-    </Stack.Toolbar>
-  );
 }

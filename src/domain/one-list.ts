@@ -123,7 +123,7 @@ function sessionItems(all: readonly HostBoard[], shown: readonly HostBoard[], se
       .flatMap((each) => each.rows.flatMap((row, index): SessionItem[] => {
         if (row.kind !== 'session') return [];
         const named = all.length > 1 ? { ...row, hostName: board.name } : row;
-        const entry: SessionEntry = { key: `${board.hostId}\u0000${row.name}`, hostId: board.hostId, hostRank, position: position++, name: row.name, activity: row.activity };
+        const entry: SessionEntry = { key: `${board.hostId}\u0000${row.onHost?.id ?? row.name}`, hostId: board.hostId, hostRank, position: position++, name: row.name, activity: row.activity };
         return [{ listed: { hostId: board.hostId, row: named, index }, entry }];
       }));
   });

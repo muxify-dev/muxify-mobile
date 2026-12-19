@@ -258,3 +258,16 @@ describe('the Sessions view as one list', () => {
     expect(listed(sessionsList(later, order))).toEqual(['a:two', 'a:one']);
   });
 });
+
+describe('a renamed Session', () => {
+  it('keeps its place in the order, as its tmux id names it', () => {
+    const named = (name: string): HostScreenRow => ({ kind: 'session', name, windowCount: undefined, topicLabel: null, activity: 5, onHost: { id: '$1' as SessionId, place: 'no-card' } });
+    const other: HostScreenRow = { kind: 'session', name: 'other', windowCount: undefined, topicLabel: null, activity: 1, onHost: { id: '$2' as SessionId, place: 'no-card' } };
+    const at = (rows: HostScreenRow[]) => ({ hostId: 'a', name: 'A', tab: 'sessions', keyed: false, sections: [section('sessions', rows)] }) as HostBoard;
+    const order = freeze(null, sessionEntries([at([named('ship'), other])]), ['a']);
+
+    const list = sessionsList([at([other, named('web')])], order);
+
+    expect(list[0]!.rows.map(({ row }) => (row.kind === 'session' ? row.name : row.kind))).toEqual(['web', 'other']);
+  });
+});

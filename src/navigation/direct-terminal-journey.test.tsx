@@ -17,5 +17,5 @@ it('goes Back from the Terminal Screen of a link to Home', async () => {
 
   await app.back();
   expect(app.pathname()).toBe('/');
-  await app.waitFor('Collapse Dev Host');
+  await app.waitFor('Dev Host');
 });

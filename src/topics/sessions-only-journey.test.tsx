@@ -10,8 +10,8 @@ it('offers New Session in the Host\'s ⋯ when the Host has no Host Server, and 
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }], settings: { homeTab: 'sessions' } });
   app.hostServer.become({ kind: 'sessions-only', reason: 'the Host CLI could not be installed (no muxify)' });
 
-  await app.waitFor('Options for Dev Host');
-  await app.pressIn('Options for Dev Host', 'New Session');
+  await app.waitFor('Dev Host');
+  await app.pressIn('Dev Host', 'New Session');
   expect(app.pathname()).toBe('/session-form');
   await app.waitFor('Create');
 });
