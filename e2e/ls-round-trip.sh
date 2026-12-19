@@ -63,12 +63,12 @@ wait_until 10 "the shell in $DIR on a clear screen" seeded || fail "the Session 
 echo "2/6  opening the Host and Session 0, with nothing over the Pane"
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "could not open the app"
-agent-device wait text "Dev Host" 25000 >/dev/null 2>&1
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1
 agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Sessions"' >/dev/null 2>&1  # Home opens on the Board, with no Session row
 agent-device wait 'label="Session 0"' 15000 >/dev/null 2>&1
-agent-device press 'label="Session 0"' >/dev/null 2>&1
+agent-device press 'role=button label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 \
   || fail "never reached Connected"
 agent-device is text 'id="attached-session"' "0" >/dev/null 2>&1 \
@@ -130,7 +130,7 @@ agent-device back >/dev/null 2>&1
 agent-device wait 'label="Home view"' 8000 >/dev/null 2>&1 || fail "Back did not come to Home"
 # Home is in the tree under the Terminal Screen too: wait until the pop has ended.
 agent-device wait stable 500 10000 >/dev/null 2>&1
-agent-device press 'label="Session 0"' >/dev/null 2>&1
+agent-device press 'role=button label="Session 0"' >/dev/null 2>&1
 # Three seconds: the Attach is held, so the Session opens with no new Connection.
 agent-device wait 'id="pane-command"' 3000 >/dev/null 2>&1 \
   || fail "Session 0 did not open again on the Attach that Back kept"

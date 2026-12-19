@@ -141,7 +141,7 @@ start
 ad wait 'label="Home view"' 20000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 ad press 'label="Sessions"' >/dev/null 2>&1
 ad wait 'label="Session 0"' 15000 >/dev/null 2>&1 || fail "no Session 0"
-ad press 'label="Session 0"' >/dev/null 2>&1
+ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Attach never connected"
 set_setting reconnectOnStart true
 

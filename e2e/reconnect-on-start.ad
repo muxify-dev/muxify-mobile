@@ -14,8 +14,7 @@ context platform=ios kind=simulator
 
 open "dev.muxify.app" --relaunch
 snapshot
-wait "text" "Dev Host" 15000
-wait "label=\"Options for Dev Host\"" 15000
+wait "label=\"Home view\"" 15000
 wait stable 500 10000
 wait "label=\"Session e2e-reconnect\"" 15000
 press "label=\"Session e2e-reconnect\""

@@ -255,7 +255,7 @@ attaches() {
 # The other buttons of the sheet are proven by Jest (src/hooks/use-host-entry.test.tsx).
 wake_by_tap() {
   reveal "Session $1" || fail "no card $1"
-  agent-device press "label=\"Session $1\"" >/dev/null
+  agent-device press "role=button label=\"Session $1\"" >/dev/null
   agent-device wait 'role=button label="Reopen" hittable=true' 8000 >/dev/null || fail "a tap on Dormant $1 gave no Reopen"
   echo "ok: a tap on Dormant $1 asks Reopen"
   agent-device press "role=button label=\"$2\" hittable=true" --settle >/dev/null || fail "no $2 in the sheet of $1"
@@ -331,7 +331,7 @@ echo "ok: bsextra is above bsplace on the screen"
 
 echo "== A tap on a live Board Session above the Bench line opens it"
 reveal "Session bsplace" || fail "no card bsplace"
-agent-device press 'label="Session bsplace"' --settle >/dev/null
+agent-device press 'role=button label="Session bsplace"' --settle >/dev/null
 attaches "bsplace" "bsplace"
 # A second Window in bsguest tells its Start Fresh from a Reopen, which makes both again.
 tmux new-window -d -t '=bsguest:' -c "$MUXIFY_E2E_ROOT/bsguest" || exit 1
@@ -388,7 +388,7 @@ echo "ok: Start Fresh made bsguest again with one Window"
 echo "== Move to Topic… from a Session card in the Title Sheet: the Attach holds the new Topic"
 new_board_session bsmove
 reveal "Session bsmove" || fail "no card bsmove"
-agent-device press 'label="Session bsmove"' >/dev/null
+agent-device press 'role=button label="Session bsmove"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsmove did not attach"
 # A press on the title while the Terminal slides in is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -483,7 +483,7 @@ long_pick() {
   agent-device wait "label=\"$1\" hittable=true" 15000 >/dev/null || fail "no $1 on the screen"
   # A long-press while the list still moves opens no menu.
   agent-device wait stable 500 8000 >/dev/null 2>&1
-  agent-device longpress "label=\"$1\" hittable=true" 1000 >/dev/null
+  agent-device longpress "role=button label=\"$1\" hittable=true" 1000 >/dev/null
   pick "$2" "$3" "$1"
 }
 open_title_sheet() {
@@ -549,7 +549,7 @@ echo "ok: bsloose is in the No Topic row again"
 echo "-- The row of the attached Session, in the No Topic row"
 # An Attach and Back show the Board. Home shows no Bench peek, so the
 # attached Session is only in the No Topic row, and its menu has the Session Actions.
-agent-device press 'label="Session bsloose" hittable=true' >/dev/null
+agent-device press 'role=button label="Session bsloose" hittable=true' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsloose did not attach"
 back_to_home
 scroll_to bottom
@@ -561,7 +561,7 @@ expect_place bsloose last-above
 
 echo "-- A Session card in the Title Sheet"
 reveal "Session bsguest" || fail "no card bsguest"
-agent-device press 'label="Session bsguest"' >/dev/null
+agent-device press 'role=button label="Session bsguest"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsguest did not attach"
 open_title_sheet
 long_pick bsloose "$BENCH" Bench

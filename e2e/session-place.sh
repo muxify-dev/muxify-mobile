@@ -144,7 +144,7 @@ fresh_page() {
 open_session() {
   agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
   agent-device wait "label=\"Session $1\"" 15000 >/dev/null 2>&1 || fail "the Sessions view does not list $1"
-  agent-device press "label=\"Session $1\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $1\"" >/dev/null 2>&1
 }
 
 terminal_on() {

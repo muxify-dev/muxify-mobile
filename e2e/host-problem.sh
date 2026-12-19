@@ -89,7 +89,7 @@ ad wait absent 'label="Try Dev Host again"' 10000 >/dev/null 2>&1 || fail "Try a
 echo "ok: Try again reads the Host again and shows Session 0"
 
 echo "2/4  Terminal Screen and Title Sheet after the link drops"
-ad press 'label="Session 0"' >/dev/null 2>&1
+ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
 ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "no Cover Blocker after the link dropped"
@@ -118,7 +118,7 @@ ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never 
 back_to_home
 ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
-ad press 'label="Session 0"' >/dev/null 2>&1
+ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap tries the Host again, and the try ends in a problem: the Session does not open.
 ad wait 'label="Trying again…"' 8000 >/dev/null 2>&1
 ad wait 'label="Try Dev Host again"' 30000 >/dev/null 2>&1 || fail "the try after a tap on a row ended with no Host Problem"
@@ -126,7 +126,7 @@ ad is absent 'id="pane-command"' >/dev/null 2>&1 || fail "a tap on a row of a Ho
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
 echo "ok: a tap on a row under a Host Problem opens nothing, and the row stays"
 start_sshd
-ad press 'label="Session 0"' >/dev/null 2>&1
+ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row after the sshd came back did not open the Session"
 echo "ok: a tap on the row tries again and opens the Session when the Host answers"
 stop_sshd

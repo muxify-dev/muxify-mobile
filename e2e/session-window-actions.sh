@@ -154,7 +154,7 @@ echo "ok: Mark All as Read"
 
 echo "== Title Sheet Windows"
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
-agent-device press 'label="Session 0"' >/dev/null 2>&1
+agent-device press 'role=button label="Session 0"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "never reached Connected"
 # A press on the Header while the push onto the Terminal Screen still moves is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1

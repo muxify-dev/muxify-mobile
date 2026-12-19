@@ -128,7 +128,7 @@ back() {
   # Home's section shows while the pop still moves, and a press then is lost.
   if agent-device wait "label=\"Session $SESSION\"" 8000 >/dev/null 2>&1; then
     agent-device wait stable 500 8000 >/dev/null 2>&1
-    agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
+    agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1 || fail "the row of Session $SESSION took no press"
   else
     [ -n "$ROW" ] || fail "Home has no row of Session $SESSION, and the attach saw none either"
     echo "the snapshot has no row of Session $SESSION; pressing it at $ROW, where the attach saw it"

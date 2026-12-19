@@ -116,7 +116,7 @@ attach_to_grip() {
 # Opens Session 0 from Home, which a Back went to, and reads the Grip again. The app
 # does not launch again, so its Log has no keyboard of this open to wait for (e2e/lib/attach.sh).
 reattach() {
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
   grip_ready "after the Back"
   read -r GX GY <<<"$(grip_centre)"
 }
@@ -451,7 +451,7 @@ expect_go_to_sheet "Go to from the Web View"
 pick_in_go_to "a pick from the Web View"
 echo "      Go to from the Web View opened the sheet over the page, a pick went to its Session, and one Back went to Home"
 # The Session's Place has this Tab, so the Session opens on the page again, as step 8 wants it.
-agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="web-view-title"' 15000 >/dev/null 2>&1 || fail "the Session did not open on its page after the pick check"
 
 # escape date: 2026-12-06

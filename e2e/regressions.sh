@@ -502,7 +502,7 @@ ensure_keyboard away
 # Back, twice, returns to Home with the new Session.
 back_to_home
 agent-device wait "label=\"Session $SECOND\"" 15000 >/dev/null 2>&1
-agent-device press "label=\"Session $SECOND\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Session $SECOND\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
   || fail "the second Session never reached Connected"
 agent-device is text 'id="attached-session"' "$SECOND" >/dev/null 2>&1 \
@@ -521,7 +521,7 @@ echo "     second Session connected at $(surface), keyboard rose and fell"
 # Back to the first, the same way round, so the Session is left as found.
 back_to_home
 agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 25000 >/dev/null 2>&1 \
   || fail "the first Session did not come back"
 on_host "tmux kill-session -t '$SECOND'" >/dev/null 2>&1

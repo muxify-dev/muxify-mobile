@@ -17,7 +17,7 @@ ad open dev.muxify.app --platform ios --udid "$MUXIFY_E2E_DEVICE" --relaunch
 ad wait 'label="Home view"' 15000
 ad press 'label="Sessions"'
 ad wait 'label="Session 0"' 15000
-ad press 'label="Session 0"'
+ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # The tree and the Log below must show the same moment. On the simulator the
 # open raises the full keyboard and drops it again (ADR 0043), so the tree is

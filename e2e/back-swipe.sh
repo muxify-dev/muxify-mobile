@@ -200,7 +200,7 @@ open_page() {
   stored-tabs "$WINDOW_ID" "$2" "$NARROW" "$WIDE" || fail "could not store the Tabs of $WINDOW_ID"
   host_screen_open "${DEVICE_ARGS[@]}"
   agent-device wait "label=\"Session $SESSION\"" 15000 >/dev/null 2>&1
-  agent-device press "label=\"Session $SESSION\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $SESSION\"" >/dev/null 2>&1
   agent-device wait 'label="Open Terminal chooser" enabled=true' 20000 >/dev/null 2>&1 || fail "never reached Connected"
   # The Session opens straight on its Tab or on the Terminal Screen. Either
   # way the push is over once the screen stands still.
