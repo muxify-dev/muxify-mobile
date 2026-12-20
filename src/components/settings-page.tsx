@@ -1,5 +1,5 @@
 import { Form, Host } from '@expo/ui/swift-ui';
-import { background, environment, scrollContentBackground, tint } from '@expo/ui/swift-ui/modifiers';
+import { background, environment, refreshable, scrollContentBackground, tint } from '@expo/ui/swift-ui/modifiers';
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -10,11 +10,13 @@ import { useSettings } from '@/settings/settings-context';
 /**
  * The Form of a settings screen, in the app's palette, under the Event of a
  * failed save and the screen's own `notices`. `editMode` shows the order
- * handles of the rows that the user can move.
+ * handles of the rows that the user can move. `onRefresh` lets a pull down
+ * read the page again; the spinner stays until it resolves.
  */
-export function SettingsPage({ notices = [], editMode = false, children }: {
+export function SettingsPage({ notices = [], editMode = false, onRefresh, children }: {
   notices?: readonly ScreenNotice[];
   editMode?: boolean;
+  onRefresh?: () => Promise<void>;
   children: ReactNode;
 }) {
   const { appearance, palette, saveNotice } = useSettings();
@@ -33,6 +35,7 @@ export function SettingsPage({ notices = [], editMode = false, children }: {
             scrollContentBackground('hidden'),
             background(palette.background),
             tint(palette.controlAccent),
+            ...(onRefresh ? [refreshable(onRefresh)] : []),
           ]}>
           {children}
         </Form>

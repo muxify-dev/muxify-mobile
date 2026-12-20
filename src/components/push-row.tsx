@@ -34,7 +34,8 @@ export function PushRow({
   onPress,
 }: {
   title: string;
-  systemImage: SFSymbol;
+  /** The glyph at the start. A row of a list of like things, such as the Logs, has none. */
+  systemImage?: SFSymbol;
   subtitle?: string;
   value?: string;
   /** What VoiceOver and the e2e suites call the row. The title by default. */
@@ -51,7 +52,9 @@ export function PushRow({
         ...(value === undefined ? [] : [accessibilityValue(value)]),
       ]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-        <Image systemName={systemImage} size={17} color={palette.controlAccent} />
+        {systemImage === undefined ? null : (
+          <Image systemName={systemImage} size={17} color={palette.controlAccent} />
+        )}
         {subtitle === undefined ? (
           <Text>{title}</Text>
         ) : (

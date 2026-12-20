@@ -1,14 +1,14 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
 # a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
-#   1  Logs page: a tap on Copy log shows the Note "Log copied". Copy log and
-#      the rows around it keep their frames while the Note shows and after it
-#      goes.
+#   1  A Log's page: a tap on Copy log in the bar shows the Note "Log
+#      copied". The bar and the top of the page keep their frames while the
+#      Note shows and after it goes.
 #   2  Home: with the sandbox sshd stopped, the status button in the bar says
 #      the problem with a Try again, and no Blocker shows. The view control
 #      and the rows keep their frames: no line comes into the list (ADR 0087).
@@ -87,7 +87,10 @@ ad wait 'label="Current launch"' 8000 >/dev/null 2>&1 || fail "the Logs page has
 ad press 'label="Current launch"' >/dev/null 2>&1
 ad wait 'label="Copy log"' 8000 >/dev/null 2>&1 || fail "the launch has no Copy log"
 ad wait stable 500 8000 >/dev/null 2>&1
-ROWS=("All logs" "Current launch" "Copy log")
+# Back and the title are in the bar; the note under it is the top of the
+# page, where the Note floats. Copy log is not measured: it is a glass button
+# of the bar, which grows and shrinks for a moment after the press.
+ROWS=("Back" "Current launch" "Newest entries first. A copy keeps the order in which they happened.")
 before=$(frames "${ROWS[@]}")
 [ "$(tr '|' '\n' <<<"$before" | wc -l)" -eq 3 ] || fail "not every row of the launch is on screen: $before"
 ad press 'label="Copy log"' >/dev/null 2>&1
