@@ -1,11 +1,23 @@
 import UIKit
 
-/// The colours of the terminal Theme that the rows draw in.
+/// The system colours that the rows draw in (ADR 0094).
 struct RowPalette: Equatable {
   var foreground: UIColor = .label
   var dim: UIColor = .secondaryLabel
   var grey: UIColor = .systemGray
   var blue: UIColor = .systemBlue
+  /// The fill of the user's bubble.
+  var accent: UIColor = .systemBlue
+
+  /// The colours of the text in the user's bubble: white on the accent, as in Messages. Its links are white,
+  /// and its inline code sits on a white tint, not on grey.
+  var onAccent: RowPalette {
+    var palette = self
+    palette.foreground = .white
+    palette.blue = .white
+    palette.grey = .white
+    return palette
+  }
 }
 
 /// The fonts of the rows for one text size of the phone (Dynamic Type). At the default size (Large) they are the
@@ -188,14 +200,14 @@ enum RowLook {
     var d = RowDrawing()
     switch content {
     case .user(let user):
-      bubble(&d, attributed(user.text, type.bubble, palette: palette), showAll: user.showAll, width: width, palette: palette, type: type)
+      bubble(&d, attributed(user.text, type.bubble, palette: palette.onAccent), showAll: user.showAll, width: width, palette: palette, type: type)
     case .command(let command):
       d.id = "chat-command"
-      bubble(&d, attributed(command.text, type.command, palette: palette), showAll: command.showAll, width: width,
+      bubble(&d, attributed(command.text, type.command, palette: palette.onAccent), showAll: command.showAll, width: width,
              palette: palette, type: type)
     case .pending(let pending):
       d.id = "chat-pending"
-      bubble(&d, attributed([Span(text: pending.text)], type.bubble, palette: palette), showAll: nil, width: width,
+      bubble(&d, attributed([Span(text: pending.text)], type.bubble, palette: palette.onAccent), showAll: nil, width: width,
              palette: palette, type: type,
              line: pending.line, alpha: pendingAlpha)
     case .assistant(let assistant):
@@ -308,10 +320,10 @@ enum RowLook {
     let innerHeight = size.height + (showAllSize.map { bubbleGap + $0.height + 2 * showAllPadding } ?? 0)
     let bubble = CGRect(x: width - lanePadding.right - inner - bubblePadding.left - bubblePadding.right, y: lanePadding.top,
                         width: inner + bubblePadding.left + bubblePadding.right, height: innerHeight + bubblePadding.top + bubblePadding.bottom)
-    d.pieces.append(Placed(rect: bubble, piece: .fill(palette.grey.withAlphaComponent(0.25), radius: bubbleRadius), alpha: alpha, speaks: false))
+    d.pieces.append(Placed(rect: bubble, piece: .fill(palette.accent, radius: bubbleRadius), alpha: alpha, speaks: false))
     let body = CGRect(x: bubble.minX + bubblePadding.left, y: bubble.minY + bubblePadding.top, width: size.width, height: size.height)
     d.pieces.append(Placed(rect: body, piece: .text(text), alpha: alpha))
-    if let showAll { _ = place(showAll, x: body.minX, y: body.maxY + bubbleGap, width: inner, in: &d, palette: palette, type: type) }
+    if let showAll { _ = place(showAll, x: body.minX, y: body.maxY + bubbleGap, width: inner, in: &d, palette: palette.onAccent, type: type) }
     var bottom = bubble.maxY
     if let line {
       let lineSize = TextMeasure.label(line, font: type.line, maxWidth: lane)

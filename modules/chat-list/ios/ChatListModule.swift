@@ -16,6 +16,7 @@ public class ChatListModule: Module {
       Prop("dim") { (view: ChatListView, color: UIColor) in view.palette.dim = color }
       Prop("grey") { (view: ChatListView, color: UIColor) in view.palette.grey = color }
       Prop("blue") { (view: ChatListView, color: UIColor) in view.palette.blue = color }
+      Prop("accent") { (view: ChatListView, color: UIColor) in view.palette.accent = color }
       OnViewDidUpdateProps { (view: ChatListView) in view.propsUpdated() }
       AsyncFunction("scrollToBottom") { (view: ChatListView, animated: Bool) in view.scrollToBottom(animated: animated) }
     }
