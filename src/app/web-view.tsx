@@ -1,6 +1,6 @@
 import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
 
@@ -10,6 +10,7 @@ import { closePhoneTab } from '@/browser/close-phone-tab';
 import { matchKey } from '@/browser/match-key';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { ConnectionScreen } from '@/components/connection-screen';
+import { UnavailableView } from '@/components/unavailable-view';
 import { NoticeLayer } from '@/components/notice-layer';
 import { pageOptionsMenu } from '@/components/page-options-menu';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
@@ -297,13 +298,16 @@ export default function WebViewScreen() {
       <NoticeLayer notices={[...chooser.notices, ...raised]}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
         {failure === null ? null : (
-          <View style={[styles.failure, { backgroundColor: palette.background }]}>
-            <Text style={[styles.reason, { color: palette.destructive }]}>{failure}</Text>
-            <Text style={[styles.address, { color: palette.secondaryLabel }]}>{shown.page}</Text>
-            <Pressable accessibilityRole="button" onPress={reload}>
-              <Text style={[styles.retry, { color: palette.controlAccent }]}>Try again</Text>
-            </Pressable>
-          </View>
+          <UnavailableView
+            lead={{ kind: 'failure', symbol: 'exclamationmark.triangle' }}
+            title="Could not open the page"
+            subtitle={shown.page}
+            description={failure}
+            actions={[{ label: 'Try again', onPress: reload }]}
+            background={palette.background}
+            accent={palette.controlAccent}
+            appearance={appearance}
+          />
         )}
       </NoticeLayer>
       <EdgeGrip
@@ -328,14 +332,4 @@ export default function WebViewScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  failure: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    padding: 32,
-  },
-  reason: { fontSize: 17, textAlign: 'center' },
-  address: { fontSize: 13, textAlign: 'center' },
-  retry: { fontSize: 17, fontWeight: '600' },
 });

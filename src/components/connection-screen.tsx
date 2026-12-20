@@ -1,10 +1,10 @@
-import { Button, GlassEffectContainer, Host, VStack } from '@expo/ui/swift-ui';
-import { accessibilityLabel, buttonStyle, controlSize, environment } from '@expo/ui/swift-ui/modifiers';
-import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { HStack, Image, Text, VStack } from '@expo/ui/swift-ui';
+import { accessibilityElement, accessibilityLabel, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { UnavailableView } from '@/components/unavailable-view';
 import type { Appearance } from '@/constants/app-theme';
-import { actionLabel, type Cover, type CoverAction, type Failure, type Place, type StepMark } from '@/domain/cover';
+import { actionLabel, type Cover, type CoverAction, type Place, type StepMark, type Stop } from '@/domain/cover';
 import { reconnectStepLabel } from '@/domain/reconnect';
 
 interface ConnectionScreenProps {
@@ -20,114 +20,89 @@ interface ConnectionScreenProps {
  * The Cover while nothing has been painted: a first connect, a cold-start
  * reconnect, a failure before the first paint, and a Host that is not saved.
  *
- * Every step, the ones done ticked and the current one turning. Drawn over the
- * Terminal Screen rather than pushed as its own, and over the Web View that a
- * cold start opens for a Place with a Tab, so the screen under it is already
- * the one the user lands on. Go Home is there at every step. A failure
- * stays, with its reason and the actions for it: nothing here tries again by
- * itself.
+ * Apple's loading and error layout (ADR 0093). A wait is a spinner, the title
+ * and every step, the ones done ticked and the current one marked. A failure
+ * is a symbol for its kind of Stop, its title and reason, and the steps up to
+ * the one that failed. Drawn over the Terminal Screen rather than pushed as its
+ * own, and over the Web View that a cold start opens for a Place with a Tab,
+ * so the screen under it is already the one the user lands on. Go Home is
+ * there at every step. A failure stays, with its reason and the actions for
+ * it: nothing here tries again by itself.
  */
 export function ConnectionScreen({ cover, place, palette, appearance, onAction }: ConnectionScreenProps) {
   const { failure } = cover;
+  const steps = failure ? cover.steps?.filter((mark) => mark.state !== 'waiting') : cover.steps;
   return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        styles.screen,
-        { backgroundColor: palette.background, paddingTop: 48 },
-      ]}
-      testID="connection-screen">
-      <Text style={[styles.title, { color: palette.toolbarTint }]}>{cover.title}</Text>
-      {place ? (
-        <Text style={[styles.subtitle, { color: palette.secondaryLabel }]}>
-          {place.session} on {place.hostName}
-        </Text>
-      ) : null}
-
-      {cover.steps ? (
-        <View style={styles.steps}>
-          {cover.steps.map((mark) => (
-            <StepRow key={mark.step} mark={mark} palette={palette} />
-          ))}
-        </View>
-      ) : null}
-
-      {failure ? <FailureText failure={failure} palette={palette} /> : null}
-      <Host matchContents={{ vertical: true }} colorScheme={appearance} seedColor={palette.controlAccent} style={styles.buttons}>
-        <GlassEffectContainer spacing={16} modifiers={[environment('colorScheme', appearance)]}>
-          <VStack spacing={16}>
-            {cover.actions.map((action, index) => (
-              <Button
-                key={action}
-                label={actionLabel(action)}
-                onPress={() => onAction(action)}
-                modifiers={[
-                  buttonStyle(failure && index === 0 ? 'glassProminent' : 'glass'),
-                  controlSize('large'),
-                  accessibilityLabel(actionLabel(action)),
-                ]}
-              />
-            ))}
-          </VStack>
-        </GlassEffectContainer>
-      </Host>
-    </View>
+    <UnavailableView
+      lead={failure ? { kind: 'failure', symbol: STOP_SYMBOLS[failure.stop] } : { kind: 'wait' }}
+      title={failure ? failure.title : cover.title}
+      subtitle={place ? `${place.session} on ${place.hostName}` : null}
+      description={failure?.reason}
+      detail={steps && steps.length > 0 ? <Steps steps={steps} palette={palette} /> : null}
+      actions={cover.actions.map((action) => ({ label: actionLabel(action), onPress: () => onAction(action) }))}
+      background={palette.background}
+      accent={palette.controlAccent}
+      appearance={appearance}
+      testID="connection-screen"
+    />
   );
 }
 
-function FailureText({ failure, palette }: { failure: Failure; palette: Appearance }) {
+/** The symbol of each kind of Stop, as iOS's own error screens show one. */
+const STOP_SYMBOLS: Record<Stop, SFSymbol> = {
+  'transport-lost': 'wifi.exclamationmark',
+  'host-unreachable': 'wifi.exclamationmark',
+  authentication: 'person.crop.circle.badge.exclamationmark',
+  'host-key': 'exclamationmark.shield',
+  'key-changed': 'exclamationmark.shield',
+  'tmux-unavailable': 'terminal',
+  'session-ended': 'exclamationmark.triangle',
+  'host-missing': 'exclamationmark.triangle',
+  'user-closed': 'exclamationmark.triangle',
+  unknown: 'exclamationmark.triangle',
+};
+
+function Steps({ steps, palette }: { steps: readonly StepMark[]; palette: Appearance }) {
   return (
-    <View style={styles.failure} testID="connection-failure">
-      <Text style={[styles.failureTitle, { color: palette.destructive }]}>{failure.title}</Text>
-      {failure.reason ? (
-        <Text style={[styles.failureReason, { color: palette.secondaryLabel }]}>{failure.reason}</Text>
-      ) : null}
-    </View>
+    <VStack alignment="leading" spacing={10}>
+      {steps.map((mark) => (
+        <StepRow key={mark.step} mark={mark} palette={palette} />
+      ))}
+    </VStack>
   );
 }
 
+/** One step, as one accessibility element that says the step and its state. */
 function StepRow({ mark, palette }: { mark: StepMark; palette: Appearance }) {
   const label = reconnectStepLabel(mark.step);
   const { state } = mark;
+  const symbolStyle: SymbolStyle =
+    state === 'done'
+      ? { type: 'color', color: palette.controlAccent }
+      : state === 'failed'
+        ? { type: 'color', color: palette.destructive }
+        : { type: 'hierarchical', style: state === 'at' ? 'primary' : 'tertiary' };
   return (
-    <View
-      style={styles.step}
-      accessible
-      accessibilityLabel={`${label}, ${STATE_WORDS[state]}`}>
-      <View style={styles.stepMark}>
-        {state === 'at' ? (
-          <ActivityIndicator color={palette.secondaryLabel} />
-        ) : state === 'waiting' ? null : (
-          <SymbolView
-            name={state === 'done' ? 'checkmark' : 'xmark'}
-            size={16}
-            tintColor={state === 'done' ? palette.controlAccent : palette.destructive}
-          />
-        )}
-      </View>
+    <HStack spacing={8} modifiers={[accessibilityElement('ignore'), accessibilityLabel(`${label}, ${STATE_WORDS[state]}`)]}>
+      <Image systemName={STATE_SYMBOLS[state]} modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundStyle(symbolStyle)]} />
       <Text
-        style={[
-          styles.stepText,
-          { color: state === 'waiting' ? palette.secondaryLabel : palette.toolbarTint },
+        modifiers={[
+          font({ textStyle: 'footnote', weight: state === 'at' ? 'semibold' : 'regular' }),
+          foregroundStyle({ type: 'hierarchical', style: state === 'waiting' ? 'tertiary' : 'primary' }),
         ]}>
         {label}
       </Text>
-    </View>
+    </HStack>
   );
 }
 
-const STATE_WORDS = { done: 'done', at: 'in progress', failed: 'failed', waiting: 'waiting' };
+type SymbolStyle = Parameters<typeof foregroundStyle>[0];
 
-const styles = StyleSheet.create({
-  screen: { paddingHorizontal: 32 },
-  title: { fontSize: 28, fontWeight: '700' },
-  subtitle: { fontSize: 15, marginTop: 6 },
-  steps: { marginTop: 32, marginBottom: 8, gap: 14 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepMark: { width: 24, alignItems: 'center' },
-  stepText: { fontSize: 17 },
-  failure: { gap: 6, marginTop: 24 },
-  failureTitle: { fontSize: 17, fontWeight: '600' },
-  failureReason: { fontSize: 15 },
-  buttons: { marginTop: 16, alignSelf: 'stretch' },
-});
+const STATE_SYMBOLS: Record<StepMark['state'], SFSymbol> = {
+  done: 'checkmark.circle.fill',
+  at: 'ellipsis.circle.fill',
+  failed: 'xmark.circle.fill',
+  waiting: 'circle',
+};
+
+const STATE_WORDS = { done: 'done', at: 'in progress', failed: 'failed', waiting: 'waiting' };

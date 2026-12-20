@@ -16,7 +16,8 @@ it('goes Back from a cold start\'s Terminal Screen to Home', async () => {
   // Home is under the Terminal Screen, and its section of the Host holds a subscription.
   await app.pushSnapshot(snapshotPush({ sessions: [{ id: '$1', name: 'e2e-reconnect' }] }));
 
-  await app.waitFor('Trying to reconnect');
+  // The Connection Screen names the failure in its title.
+  await app.waitFor('e2e-reconnect-gone is no longer on Dev Host');
   expect(app.pathname()).toBe('/terminal');
 
   await app.back();
