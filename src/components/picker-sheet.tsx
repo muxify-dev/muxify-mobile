@@ -152,7 +152,7 @@ export function PickerSheet({
               // and the sheet does not open.
               { selection: { height } },
             ),
-            presentationDragIndicator('hidden'),
+            presentationDragIndicator('visible'),
             // The app's Appearance, not the phone's: the system colours
             // below resolve in it.
             environment('colorScheme', appearance),

@@ -22,8 +22,10 @@ import { SHEET_PADDING } from './sheet-layout';
  * the Grip shows the same table here: the same groups and submenus, from the
  * same `items`, so the two cannot drift.
  *
- * A pick closes the sheet, and the entry runs once the sheet is fully gone,
- * so an Alert or the keyboard that it raises does not fight the dismissal.
+ * An action closes the sheet, and it runs once the sheet is fully gone, so
+ * an Alert or the keyboard that it raises does not fight the dismissal. A
+ * toggle flips at once and the sheet stays open, as a switch in a system
+ * sheet does: the user sees the new state and can flip it back.
  */
 export function OptionsSheet({ isPresented, items, onClose }: {
   isPresented: boolean;
@@ -53,7 +55,7 @@ export function OptionsSheet({ isPresented, items, onClose }: {
         <Group
           modifiers={[
             presentationDetents(['medium', 'large']),
-            presentationDragIndicator('hidden'),
+            presentationDragIndicator('visible'),
             environment('colorScheme', appearance),
             presentationBackground(palette.sheet),
           ]}>
@@ -91,7 +93,7 @@ function OptionRow({ item, pick }: { item: OptionsEntry; pick: (run: () => void)
           label={item.label}
           systemImage={item.systemImage}
           isOn={item.isOn}
-          onIsOnChange={(on) => pick(() => item.set(on))}
+          onIsOnChange={item.set}
         />
       );
     case 'menu':
