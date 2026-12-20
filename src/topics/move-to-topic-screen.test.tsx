@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 
 import MoveToTopicScreen, { type MoveToTopicParams } from '@/app/move-to-topic';
@@ -24,8 +24,8 @@ jest.mock('expo-router', () => ({
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
   return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', ProgressView: 'ProgressView',
-    Section: 'Section', Text: 'Text', TextField: 'TextField',
+    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', ProgressView: 'ProgressView',
+    Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
 });
@@ -50,8 +50,14 @@ jest.mock('@/tmux/attach-context', () => ({
 
 let renderer: ReactTestRenderer;
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
-const labels = () => renderer.root.findAllByType(Button).map((node) => node.props.label);
+/** What a row reads: its label, or the title of a Topic row, which draws its own text. */
+const rowLabel = (node: ReactTestInstance): string => node.props.label ?? node.findByType('Text' as never).props.children;
+const button = (label: string) => renderer.root.findAllByType(Button).find((node) => rowLabel(node) === label) ?? noticeButton(renderer, label)!;
+const labels = () => renderer.root.findAllByType(Button).map(rowLabel);
+const checked = () => renderer.root.findAllByType(Button)
+  .filter((node) => node.props.modifiers.some((each: { name: string; value: unknown }) =>
+    each.name === 'accessibilityAddTraits' && (each.value as string[]).includes('isSelected')))
+  .map(rowLabel);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -76,10 +82,20 @@ it('offers New Topic… and then the open Topics in Board order', async () => {
   expect(labels()).toEqual(['New Topic…', 'Ship', 'Dock']);
 });
 
-it('leaves out the Topic the Session is in', async () => {
+it('marks the Topic the Session is in, and a pick of it closes the sheet with no Host Write', async () => {
   mockListing = snapshotPush({ topics: TOPICS, sessions: [{ id: '$3', name: 'scratch/ship', topic: 'ship' }] });
   await mount();
-  expect(labels()).toEqual(['New Topic…', 'Dock']);
+  expect(labels()).toEqual(['New Topic…', 'Ship', 'Dock']);
+  expect(checked()).toEqual(['Ship']);
+  expect(renderer.root.findAllByType('Image' as never).map((node) => node.props.systemName)).toEqual(['checkmark']);
+  await act(async () => { button('Ship').props.onPress(); });
+  expect(mockServer.writes()).toEqual([]);
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+it('marks no Topic for a Session that is in none', async () => {
+  await mount();
+  expect(checked()).toEqual([]);
 });
 
 it('moves the Session into a picked Topic as one Host Write on the Session, then closes', async () => {
