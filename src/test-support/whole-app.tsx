@@ -51,7 +51,7 @@ function mockChatList(): unknown {
 
 /** SwiftUI modifiers as plain records, so a test reads `accessibilityLabel` from them. */
 function mockModifiers(): object {
-  const modifier = (name: string): unknown => new Proxy((value: unknown) => ({ name, value }), {
+  const modifier = (name: string): unknown => new Proxy((value: unknown, ...rest: unknown[]) => ({ name, value, rest }), {
     get: (target, key) => (typeof key === 'string' && key !== 'prototype' ? modifier(key) : Reflect.get(target, key)),
   });
   return new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : modifier(String(key))) });
@@ -315,6 +315,26 @@ function drop(label: string, onto: string): void {
   list.props.onMove([source], target > source ? target + 1 : target);
 }
 
+/**
+ * Runs what iOS runs for a swipe on the row with the label and a tap on its
+ * Delete: the `onDelete` of its list. A row with `deleteDisabled` has no
+ * Delete, so the swipe fails.
+ */
+function swipeDelete(label: string): void {
+  const [from] = targets(label);
+  if (from?.kind !== 'node') throw new Error(`No row with the label "${label}".`);
+  let list: ReactTestInstance | null = from.node;
+  while (list && typeof list.props.onDelete !== 'function') list = list.parent;
+  if (!list) throw new Error(`"${label}" is in no list that deletes a row.`);
+  const rows = list.children.filter((child): child is ReactTestInstance => typeof child !== 'string');
+  const index = rows.findIndex((row) => row.findAll((node) => labelsOf(node.props).includes(label)).length > 0);
+  const modifiers = (rows[index]?.props.modifiers as { name: string; value: unknown }[] | undefined) ?? [];
+  if (modifiers.some((each) => each.name === 'deleteDisabled' && each.value !== false)) {
+    throw new Error(`"${label}" has no Delete: its row is deleteDisabled.`);
+  }
+  list.props.onDelete([index]);
+}
+
 /** Runs what a tap on the target runs. A menu's button only opens the menu, which the harness shows always. */
 function tap(target: Target): void {
   if (target.kind === 'header') {
@@ -557,6 +577,18 @@ export async function mountApp(options: MountOptions = {}) {
       await act(async () => drop(label, onto));
       await settle();
     },
+    /** A swipe on the row with the label and a tap on its Delete, in a list that deletes rows. */
+    swipeDelete: async (label: string) => {
+      await waitForLabel(label);
+      await act(async () => swipeDelete(label));
+      await settle();
+    },
+    /** Whether the Form of the top screen is in edit mode, so its lists show their drag handles. */
+    editing: () =>
+      topScreen()
+        .findAll((node) => String(node.type) === 'Form')
+        .some((form) => ((form.props.modifiers as { name: string; value: unknown; rest: unknown[] }[] | undefined) ?? [])
+          .some((each) => each.name === 'environment' && each.value === 'editMode' && each.rest[0] === 'active')),
     /** The rows that the Chat List on the top screen draws, in their order, with what each draws. */
     chatRows: () => chatList().props.rows as WireRow[],
     /** Sends what the Chat List on the top screen sends when the user acts on a row, as a tap on a thread row. */

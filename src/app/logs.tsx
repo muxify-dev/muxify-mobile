@@ -48,7 +48,7 @@ export default function LogsScreen() {
     <View style={[styles.fill, { backgroundColor: palette.background }]}>
       <Stack.Screen options={{ title: 'Logs' }} />
       <NoticeLayer notices={notices}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
           {selected ? <>
             <Pressable accessibilityRole="button" accessibilityLabel="All logs" onPress={() => select(null)} style={rowStyle}>
               <Text style={textStyle}>All logs</Text>

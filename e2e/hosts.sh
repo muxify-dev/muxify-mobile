@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:host-drag
-# e2e proves: `src/hooks/use-set-host-disabled.ts` `src/hooks/use-delete-host.ts` `src/app/index.tsx` `src/app/settings.tsx` `src/app/hosts.tsx` `src/app/host-form.tsx` `src/components/settings-page.tsx` `src/domain/host-order.ts` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx` `src/settings/settings.ts`
+# e2e proves: `src/hooks/use-set-host-disabled.ts` `src/hooks/use-delete-host.ts` `src/app/index.tsx` `src/app/settings.tsx` `src/components/push-row.tsx` `src/app/hosts.tsx` `src/app/host-form.tsx` `src/components/settings-page.tsx` `src/domain/host-order.ts` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/tab-picker.tsx` `src/settings/settings.ts`
 #
 # Home with three Hosts, and the Hosts page (Settings › Hosts), against a
 # sandboxed Muxify on this Mac (see e2e/sandbox.sh). Besides the dev Host, it

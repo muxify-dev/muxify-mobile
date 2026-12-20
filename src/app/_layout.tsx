@@ -76,6 +76,15 @@ function AppStack() {
     };
   }, [appearance, palette]);
 
+  // iOS 26 moves the large title into the page's scroll view, under the bar.
+  // An opaque bar (the palette background of screenOptions) covers it, so
+  // these pages keep the bar clear and the page's own background shows.
+  const largeTitle = {
+    headerLargeTitleEnabled: true,
+    headerLargeTitleShadowVisible: false,
+    headerStyle: { backgroundColor: 'transparent' },
+  };
+
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
@@ -97,12 +106,18 @@ function AppStack() {
           ...backSwipeOptions('edge'),
         }}>
         <Stack.Screen name="index" options={{ title: 'Hosts' }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="hosts" options={{ title: 'Hosts' }} />
-        <Stack.Screen name="quick-actions" options={{ title: 'Quick Actions' }} />
-        <Stack.Screen name="grip-actions" options={{ title: 'Grip Actions' }} />
-        <Stack.Screen name="keyboard-shortcuts" options={{ title: 'Keyboard Shortcuts' }} />
-        <Stack.Screen name="chooser-lists" options={{ title: 'Chooser' }} />
+        {/* Settings and the pages it pushes have the large title of iOS
+            Settings, which shrinks into the bar when the list scrolls. Home
+            and the Terminal Screen keep the small title: there the title is a
+            word the user already knows, and a large one only pushes the
+            content down. */}
+        <Stack.Screen name="settings" options={{ ...largeTitle, title: 'Settings' }} />
+        <Stack.Screen name="hosts" options={{ ...largeTitle, title: 'Hosts' }} />
+        <Stack.Screen name="quick-actions" options={{ ...largeTitle, title: 'Quick Actions' }} />
+        <Stack.Screen name="grip-actions" options={{ ...largeTitle, title: 'Grip Actions' }} />
+        <Stack.Screen name="keyboard-shortcuts" options={{ ...largeTitle, title: 'Keyboard Shortcuts' }} />
+        <Stack.Screen name="chooser-lists" options={{ ...largeTitle, title: 'Chooser' }} />
+        <Stack.Screen name="logs" options={{ ...largeTitle, title: 'Logs' }} />
         <Stack.Screen
           name="host-form"
           options={{
