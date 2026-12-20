@@ -16,6 +16,9 @@ import UIKit.UIGestureRecognizerSubclass
 /// The view's React Native children are the Bottom Slot (D3): the list puts them in its content after
 /// the last row, in `SlotHost`, and their height goes into the layout pass that places the rows.
 /// Near the top it asks JS for the older page (`topReached`, rule 3).
+///
+/// The rows follow the phone's text size (`RowType`): when it changes, every row is measured again in the new
+/// fonts, and the place rules hold what the user reads, as for any other change of heights.
 final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
   let onChatListEvent = EventDispatcher()
 
@@ -28,6 +31,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   var palette = RowPalette() {
     didSet { if palette != oldValue { paletteChanged = true } }
   }
+  /// The fonts of the text size that the rows were measured in.
+  private var type = RowType(.unspecified)
   /// The newest `batch` prop, applied with the other props in `propsUpdated`.
   var batchJSON = ""
 
@@ -111,6 +116,33 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     keyboardTap.delaysTouchesEnded = false
     keyboardTap.delegate = self
     addGestureRecognizer(keyboardTap)
+    if #available(iOS 17.0, *) {
+      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: Self, _: UITraitCollection) in view.textSizeChanged() }
+    }
+  }
+
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    if #unavailable(iOS 17.0), traitCollection.preferredContentSizeCategory != previous?.preferredContentSizeCategory { textSizeChanged() }
+  }
+
+  /// The view joins a window with the phone's text size, and the user can change it while the list shows.
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    textSizeChanged()
+  }
+
+  /// A drawing holds its fonts: the rows are measured and drawn again, and `change()` keeps the place for the new
+  /// heights. No cell keeps a height or a drawing of the old size.
+  private func textSizeChanged() {
+    let next = RowType(traitCollection.preferredContentSizeCategory)
+    guard next != type else { return }
+    type = next
+    let offset = Double(list.contentOffset.y)
+    measured = [:]
+    layout.rowsChanged(rows.map(\.key))
+    list.reloadData()
+    change(from: offset)
   }
 
   deinit {
@@ -213,7 +245,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private func height(at index: Int, width: CGFloat) -> CGFloat {
     let row = rows[index]
     if let known = measured[row.key], known.rev == row.rev, known.width == width { return known.drawing.height }
-    let drawing = RowLook.drawing(for: row.content, width: width, palette: palette)
+    let drawing = RowLook.drawing(for: row.content, width: width, palette: palette, type: type)
     measured[row.key] = Measured(rev: row.rev, width: width, drawing: drawing)
     newHeights.append((row.key, Double(drawing.height)))
     return drawing.height
