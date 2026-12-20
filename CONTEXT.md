@@ -12,7 +12,7 @@ proves natively — built to find out whether Expo's Liquid Glass UI and
 **Host**:
 A saved, named description of a remote machine — address, port, user, and which
 Identity authenticates to it. Persists whether or not anything is connected. The saved Hosts have an order,
-which the user sets in Settings, and Home shows them in it.
+which the user sets on the Hosts page (Settings › Hosts, Edit), and Home shows them in it.
 _Avoid_: Server, box, machine, target
 
 **Host name mark**:
@@ -22,13 +22,21 @@ the card's menu name the Host on every row then (ADR 0086).
 _Avoid_: Host colour, Host tint, Host label
 
 **Disabled Host**:
-A saved Host that the user turned off with the switch on its row in Settings → Hosts.
-It stays in that list, dimmed and marked Off, and keeps its credential and records. The app
+A saved Host that the user turned off: Turn Off in its row's menu on the Hosts page
+(Settings › Hosts), or the On switch in its Host form. It stays in that list, marked Off,
+and keeps its credential and records. The app
 shows it nowhere else and opens no Connection to it: a Connection in use ends when it is turned
 off, an attached Session on it is disconnected, and Reconnect on start skips a Last Place on it.
 Turning it on again undoes all of it. The Hosts the app uses are the saved Hosts that are not
 disabled.
 _Avoid_: Hidden Host, paused Host, inactive Host
+
+**Hosts page**:
+Settings › Hosts, which one row at the top of Settings opens: every saved Host in the order
+Home shows them in, with Edit (drag to order, delete) and ＋ (add) in the bar. A tap on a row
+opens the Host form, which also has the On and Show on Home switches and Delete Host. A long press
+on a row has Show or Hide on Home, Turn On or Off, Copy log and Delete Host.
+_Avoid_: Host list, Hosts section
 
 **Identity**:
 A stored SSH credential — a password or a private key — owned separately from

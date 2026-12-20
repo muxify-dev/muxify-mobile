@@ -6,7 +6,7 @@ Suites: `hosts` `host-problem` `reconnect-on-start` `connect-log` `jest:host-ser
 
 ## Sub-features
 
-- `hosts` changes the Host order with a real drag in Settings, and offers Copy log (`hosts`).
+- `hosts` opens the Hosts page from Settings, changes the Host order with a real drag after Edit, turns a Host off with Turn Off in its row's menu and on with the On switch of its Host form and Save, offers Copy log, and deletes a Host after the Alert (`hosts`).
 - `host-problem` shows one Host Problem per fault, once per screen, with one Try again (`host-problem`).
 - `reconnect` opens the Last Place at launch, or Home, by the setting (`reconnect-on-start`).
 - `logs` connects to the dev Host, relaunches, copies the previous launch's Log, and finds the connect summary and the connection id on the Connection's lines in it (`connect-log`).
@@ -31,6 +31,7 @@ Preconditions:
 - **Run the Hosts suite.** Run `scripts/ios-sim run iphone -- bash e2e/run.sh hosts`. It takes about 35 s (measured, 2 runs). The line reads `PASS hosts`.
 - **Wait for the Host's section.** `wait 'label="Options for Dev Host"'`. A Host Problem shows in the section's header, with `Try Dev Host again`, and the rows stay, dimmed.
 - **Open Settings.** `agent-device press 'role=button label="Settings"' --settle`. Then `wait 'label="Logs"'`.
+- **Open the Hosts page.** On Settings, press `role=button label="Hosts"`, then `wait 'label="Add Host"'` (＋ in the bar). Press `Hosts` only after `Logs` shows: Home's bar has a `Hosts` button too. Edit in the bar shows the `Reorder` handles; a long press on a row opens its menu.
 - **Copy a log.** Press `Logs`, then `Copy log`. The Note `Log copied` shows for 4 s: `wait 'label="Log copied"'`. There is no OK to press.
 - **Prove the Host Server link.** Run `bash e2e/run.sh jest:host-server`. It needs no simulator. Jest prints every test as passed.
 - **Prove the fake Host Server's contract.** Run `bash e2e/run.sh jest:host-server-contract`. It needs no simulator. A failure names the step and the key where the real server and the contract differ: change the contract in `src/test-support/host-server-contract.ts`, then the fake, until `pnpm test` passes again.

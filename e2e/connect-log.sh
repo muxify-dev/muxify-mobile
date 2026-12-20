@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:logs
-# e2e proves: `src/app/logs.tsx` `src/hooks/use-copy-log.ts` `src/components/log-menu.tsx` `src/diagnostics/*` `src/ssh/connect-summary.ts` `src/ssh/connect-host.ts` `modules/diagnostics/*`
+# e2e proves: `src/app/logs.tsx` `src/hooks/use-copy-log.ts` `src/diagnostics/*` `src/ssh/connect-summary.ts` `src/ssh/connect-host.ts` `modules/diagnostics/*`
 #
 # Opens Home, where the dev Host's section is, so the app connects and its Host Server
 # pushes the first Listing, then relaunches the app and copies the previous

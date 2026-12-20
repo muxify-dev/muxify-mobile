@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
+  Button,
   Form,
   Host,
   Picker,
@@ -18,6 +19,7 @@ import {
   accessibilityLabel,
   autocorrectionDisabled,
   background,
+  disabled,
   environment,
   font,
   foregroundColor,
@@ -34,6 +36,8 @@ import {
 
 import { SectionHeader } from '@/components/section-header';
 import type { Appearance } from '@/constants/app-theme';
+import { useDeleteHost } from '@/hooks/use-delete-host';
+import { useSetHostDisabled } from '@/hooks/use-set-host-disabled';
 import { useSettings } from '@/settings/settings-context';
 import { tailnetAvailable } from '@/tailnet/tailnet';
 import {
@@ -57,7 +61,7 @@ import { deviceHostStore } from '@/storage/device-store';
  */
 export default function HostFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ draft: HostDraft; identityId?: string; state?: HostState } | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -70,6 +74,7 @@ export default function HostFormScreen() {
       const identity = records.identities.find((candidate) => candidate.id === host.identityId);
       setLoaded({
         identityId: host.identityId,
+        state: { on: host.disabled !== true, shownOnHome: host.hidden !== true },
         draft: {
           ...emptyHostDraft(),
           displayName: host.displayName,
@@ -88,19 +93,30 @@ export default function HostFormScreen() {
   // starting text when they are created and there is nothing to set it with
   // afterwards that would not fight the user's typing.
   if (!loaded) return <View style={styles.fill} />;
-  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} />;
+  return <HostForm hostId={id} identityId={loaded.identityId} initial={loaded.draft} initialState={loaded.state} />;
+}
+
+/** A saved Host's on or off and its Show on Home, which the form shows only for a Host that exists. */
+interface HostState {
+  on: boolean;
+  shownOnHome: boolean;
 }
 
 function HostForm({
   hostId,
   identityId,
   initial,
+  initialState,
 }: {
   hostId?: string;
   identityId?: string;
   initial: HostDraft;
+  initialState?: HostState;
 }) {
   const router = useRouter();
+  const setHostDisabled = useSetHostDisabled();
+  const deleteHost = useDeleteHost();
+  const [state, setState] = useState(initialState);
   const { appearance, palette } = useSettings();
   const [errors, setErrors] = useState<Partial<Record<HostDraftField, string>>>({});
   const [identityKind, setIdentityKind] = useState<IdentityKind>(initial.identityKind);
@@ -145,6 +161,12 @@ function HostForm({
         // changed address does not mean retyping a private key.
         credential: identityKind === 'password' ? draft.password : draft.privateKeyPem,
       });
+      // After the record, so that the Connections that turning off closes are
+      // closed for the Host as it is now saved.
+      if (hostId && state && initialState) {
+        if (state.on !== initialState.on) await setHostDisabled(hostId, !state.on);
+        if (state.shownOnHome !== initialState.shownOnHome) await deviceHostStore().setHostHidden(hostId, !state.shownOnHome);
+      }
       router.back();
     })();
   }, [
@@ -159,6 +181,9 @@ function HostForm({
     identityKind,
     hostId,
     identityId,
+    state,
+    initialState,
+    setHostDisabled,
     router,
   ]);
 
@@ -186,6 +211,36 @@ function HostForm({
             background(palette.background),
             tint(palette.controlAccent),
           ]}>
+          {hostId && state ? (
+            <Section
+              footer={
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+                  A Host that is off stays in Settings › Hosts, and the app shows it nowhere else and
+                  never connects to it. A Host that is not shown on Home stays on, so Go to and New
+                  Session still find it.
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <Toggle
+                label="On"
+                isOn={state.on}
+                onIsOnChange={(on) => setState({ ...state, on })}
+                modifiers={[tint(palette.controlAccent), accessibilityLabel(`${initial.displayName} on`)]}
+              />
+              <Toggle
+                label="Show on Home"
+                isOn={state.shownOnHome}
+                onIsOnChange={(shownOnHome) => setState({ ...state, shownOnHome })}
+                modifiers={[
+                  tint(palette.controlAccent),
+                  // An off Host is on no screen, so whether Home would show it does not matter until it is on.
+                  disabled(!state.on),
+                  accessibilityLabel(`Show ${initial.displayName} on Home`),
+                ]}
+              />
+            </Section>
+          ) : null}
+
           <Section
             header={<SectionHeader palette={palette}>Host</SectionHeader>}
             modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -320,6 +375,17 @@ function HostForm({
               />
             </Field>
           </Section>
+
+          {hostId ? (
+            <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+              <Button
+                label="Delete Host"
+                role="destructive"
+                onPress={() => deleteHost({ id: hostId, displayName: initial.displayName }, { deleted: () => router.back() })}
+                modifiers={[frame({ maxWidth: 3000 }), foregroundColor(palette.destructive)]}
+              />
+            </Section>
+          ) : null}
         </Form>
       </Host>
     </View>

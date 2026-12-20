@@ -2,10 +2,9 @@ import { snapshotPush } from '@/test-support/fake-host-server';
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * The Host order across Home and Settings, but for the drag itself, which
- * `e2e/hosts.sh` makes on the simulator: Home's ⋯ menu has a submenu for each saved Host in their
- * order, a Host dropped in Settings → Hosts puts that order on Home, and ＋
- * Add opens the Host form.
+ * The Host order across Home and the Hosts page, but for the drag itself, which
+ * `e2e/hosts.sh` makes on the simulator: a Host dropped in Settings › Hosts puts
+ * that order on Home, and ＋ in the Hosts page's bar opens the Host form.
  */
 
 const HOSTS = ['Dev Host', 'Second Host', 'Down Host'];
@@ -23,17 +22,22 @@ it('shows the Hosts on Home in the order that Settings sets', async () => {
 
   await app.press('Settings');
   expect(app.pathname()).toBe('/settings');
+  expect(await app.spokenValueOf('Hosts')).toBe('3');
+  await app.press('Hosts');
+  expect(app.pathname()).toBe('/hosts');
   await app.waitFor('Down Host');
   expect(app.order(HOSTS)).toEqual(['Dev Host', 'Second Host', 'Down Host']);
   await app.drag('Dev Host', 'Down Host');
   expect(app.order(HOSTS)).toEqual(['Second Host', 'Down Host', 'Dev Host']);
 
   await app.back();
+  await app.back();
   expect(app.pathname()).toBe('/');
   await app.waitFor('Session dev');
   expect(app.order(SESSIONS)).toEqual(['Session second', 'Session down', 'Session dev']);
 
   await app.press('Settings');
+  await app.press('Hosts');
   await app.press('Add Host');
   expect(app.pathname()).toBe('/host-form');
   await app.waitFor('New Host');

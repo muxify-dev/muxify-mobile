@@ -1,10 +1,11 @@
-import { Stack, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
   Button,
   HStack,
+  Image,
   Picker,
   Section,
   Spacer,
@@ -15,7 +16,9 @@ import {
 } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
+  accessibilityValue,
   background,
+  buttonStyle,
   clipShape,
   cornerRadius,
   disabled,
@@ -31,14 +34,13 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 
-import { HostsSection } from '@/components/hosts-section';
 import { SectionHeader } from '@/components/section-header';
 import { TailscaleSection } from '@/components/tailscale-section';
 import { TitleChooserSection } from '@/components/title-chooser-section';
 import { DARK_THEME_IDS, LIGHT_THEME_IDS, Themes, type Appearance, type ThemeId } from '@/constants/app-theme';
-import { useCopyLog } from '@/hooks/use-copy-log';
-import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { SettingsPage } from '@/components/settings-page';
+import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
 import {
   APPEARANCE_SETTINGS,
@@ -72,17 +74,16 @@ const PREVIEW_LINES: { number: string; text: string }[] = [
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings: value, update, palette } = useSettings();
-  // How the copy of the Log ended is a Note of this screen.
-  const { raise, notices } = useRaisedNotices('settings');
-  const copyLog = useCopyLog('Settings', raise);
   const usesDefaultSize = value.fontSize === null;
   const shownSize = value.fontSize ?? DEFAULT_EXPLICIT_FONT_SIZE;
 
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <SettingsPage notices={notices} editMode>
-        <HostsSection palette={palette} onCopyLog={copyLog} />
+      <SettingsPage>
+        <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+          <HostsRow palette={palette} onPress={() => router.push('/hosts')} />
+        </Section>
         <TailscaleSection palette={palette} />
         <Section
           header={<SectionHeader palette={palette}>Diagnostics</SectionHeader>}
@@ -286,6 +287,39 @@ export default function SettingsScreen() {
         </Section>
       </SettingsPage>
     </View>
+  );
+}
+
+/**
+ * The row that opens Settings › Hosts, with the number of saved Hosts, the
+ * ones that are off too. Re-read on focus, because the Hosts page adds and
+ * deletes them.
+ */
+function HostsRow({ palette, onPress }: { palette: Appearance; onPress: () => void }) {
+  const [count, setCount] = useState<number | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      void deviceHostStore().load().then((records) => setCount(records.hosts.length));
+    }, []),
+  );
+  return (
+    <Button
+      onPress={onPress}
+      modifiers={[
+        buttonStyle('plain'),
+        accessibilityLabel('Hosts'),
+        ...(count === null ? [] : [accessibilityValue(String(count))]),
+      ]}>
+      <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
+        <Image systemName="server.rack" size={17} color={palette.controlAccent} />
+        <Text>Hosts</Text>
+        <Spacer />
+        {count === null ? null : (
+          <Text modifiers={[monospacedDigit(), foregroundColor(palette.secondaryLabel)]}>{String(count)}</Text>
+        )}
+        <Image systemName="chevron.right" size={13} color={palette.chevron} />
+      </HStack>
+    </Button>
   );
 }
 
