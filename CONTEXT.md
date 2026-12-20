@@ -1325,9 +1325,11 @@ Terminal View it is opened from Compose at the top of the Options menu, which
 reads Close composer while it is up. In the Chat View it is docked at the
 bottom, always there, and takes the keyboard by the same rule as the Pane's
 Surface: when the user wants it up, or a physical keyboard is in use (ADR 0046).
-Docked, it is a message bar as iOS draws one: a ＋ menu with Photos, Files and
-Paste, a field that grows to five lines, and a round Send that shows when there
-is something to send. The Composer never focuses its field itself: after a
+In both views it is a message bar as iOS draws one: a ＋ menu with Photos, Files
+and Paste, a field that grows with its text, and a round Send that shows when
+there is something to send. The field grows to ten lines in the Chat View, and to
+three in the Terminal View, where the empty field names its Pane: "Message to
+Pane %3" (ADR 0095). The Composer never focuses its field itself: after a
 Send, a picker or a preview it asks the Terminal Screen's keyboard rule again
 (ADR 0057). The first key of a physical keyboard, which comes before any field
 has the keys, is held for a second and typed into the field that takes the keys.
