@@ -67,8 +67,8 @@ jest.mock('@/components/tab-swipe', () => ({
   TabSwipe: ({ tab, header, renderTab }: {
     tab: string;
     header: (shown: string) => React.ReactNode;
-    renderTab: (each: string) => React.ReactNode;
-  }) => [header(tab), renderTab(tab)],
+    renderTab: (each: string, under: object) => React.ReactNode;
+  }) => [header(tab), renderTab(tab, { headerHeight: 0, scrolls: null })],
 }));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({

@@ -34,14 +34,15 @@ import {
   scrollTargetLayout,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { HeaderBand } from '@/components/header-band';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
 import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeSessions, SESSIONS_LIST_ID } from '@/components/home-sessions';
 import { describeSectionRow, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
+import { safeAreaPadding } from '@/components/safe-area-padding';
 import { TabPicker } from '@/components/tab-picker';
 import { TabSwipe } from '@/components/tab-swipe';
 import type { Appearance } from '@/constants/app-theme';
@@ -172,8 +173,13 @@ export default function HomeScreen() {
   }, [rowHold, pull]);
   const view = settings.homeTab ?? 'board';
   const namings = useMemo(() => (hosts === null ? null : hostNamings(hosts)), [hosts]);
-  // The scroll view's own frame, which the order wait compares the rows' frames to (ADR 0083).
-  const scrollFrame = useMemo(() => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y, height })), [rowHold]);
+  // The list runs under the bar, and the stack's scroll edge effect keeps the bar's items readable over it.
+  const barHeight = useHeaderHeight();
+  // The part of the scroll view's frame below the bar, which the order wait compares the rows' frames to (ADR 0083).
+  const scrollFrame = useMemo(
+    () => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y: y + barHeight, height: height - barHeight })),
+    [rowHold, barHeight],
+  );
   // Leaving a view applies what waits: it is drawn fresh when the user comes back.
   useEffect(() => {
     rowHold.leave(view === 'board' ? 'sessions' : 'board');
@@ -237,15 +243,18 @@ export default function HomeScreen() {
     }),
   });
 
+
   const swiftUIColors = [
     // See settings.tsx: SwiftUI follows the phone, not the app.
     environment('colorScheme', appearance),
     background(palette.background),
     tint(palette.controlAccent),
   ];
-  // A SwiftUI Host keeps an old top inset when it moves, so React Native puts
-  // the content below the bar and each SwiftUI Host ignores its top inset.
+  // A SwiftUI Host keeps an old top inset when it moves, or when Go to has
+  // changed the bar: each Host ignores its top inset, and a list that runs
+  // under the bar takes the bar's height from React Native.
   const noTopInset = ignoreSafeArea({ regions: 'container', edges: 'top' });
+  const underBar = safeAreaPadding({ top: barHeight });
 
   return (
     <View style={styles.fill}>
@@ -296,8 +305,9 @@ export default function HomeScreen() {
           onAddDevHost={() => void addDevHost(reload)}
         />
       ) : (
-        <HeaderBand>
-          <NoticeLayer notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
+        <View style={styles.fill}>
+          <Stack.Screen options={{ headerTransparent: true, headerStyle: { backgroundColor: 'transparent' } }} />
+          <NoticeLayer bannerTop={barHeight} notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
             <RowHoldProvider value={rowHold}>
               <View style={styles.fill} {...listTouch.handlers} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>
@@ -316,11 +326,12 @@ export default function HomeScreen() {
                       modifiers={[...swiftUIColors, noTopInset]}
                     />
                   )}
-                  renderTab={(each) => {
+                  headerTop={barHeight}
+                  renderTab={(each, { headerHeight: pickerHeight, scrolls }) => {
                     const scroll = (
-                      <ScrollView modifiers={[...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : []), refreshable(refresh)]}>
+                      <ScrollView modifiers={[underBar, ...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame, ...(scrolls ? [scrolls] : [])] : []), refreshable(refresh)]}>
                         {/* Each row is a direct child with an id: the anchor and "scroll to a Host" land on them. */}
-                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
+                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout(), padding({ top: pickerHeight })]}>
                           {/* The view on its way in says nothing of its own: the one on show says it. */}
                           {each === 'board' ? (
                             <HomeBoard
@@ -369,7 +380,7 @@ export default function HomeScreen() {
               <View style={StyleSheet.absoluteFill} testID="go-to-list">
                 <Host style={styles.fill} matchContents={false}>
                   <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
-                    <Form modifiers={[scrollContentBackground('hidden')]}>
+                    <Form modifiers={[underBar, scrollContentBackground('hidden')]}>
                       {goToHosts.map((host) => (
                         <HomeGoToGroup
                           key={host.id}
@@ -389,7 +400,7 @@ export default function HomeScreen() {
               </View>
             )}
           </NoticeLayer>
-        </HeaderBand>
+        </View>
       )}
     </View>
   );

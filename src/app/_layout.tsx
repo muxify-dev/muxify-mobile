@@ -76,13 +76,17 @@ function AppStack() {
     };
   }, [appearance, palette]);
 
-  // iOS 26 moves the large title into the page's scroll view, under the bar.
-  // An opaque bar (the palette background of screenOptions) covers it, so
-  // these pages keep the bar clear and the page's own background shows.
+  // The system glass bar of iOS 26 over a list: the rows scroll under it, and
+  // the scroll edge effect blurs them there. The opaque bar of screenOptions
+  // stays only where a band of the Theme's colour goes over the terminal: the
+  // Terminal Screen and the Web View paint that band themselves (HeaderBand).
+  const glassBar = { headerStyle: { backgroundColor: 'transparent' } };
+  // iOS 26 moves the large title into the page's scroll view, under the bar,
+  // so an opaque bar would cover it.
   const largeTitle = {
+    ...glassBar,
     headerLargeTitleEnabled: true,
     headerLargeTitleShadowVisible: false,
-    headerStyle: { backgroundColor: 'transparent' },
   };
 
   return (
@@ -124,6 +128,7 @@ function AppStack() {
             // A sheet, not a push: adding a Host is a detour from the list, and
             // the list staying visible behind it says so. Full height because
             // the form is longer than any part-height detent would show.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
             sheetGrabberVisible: true,
@@ -136,6 +141,7 @@ function AppStack() {
             // A sheet over the Terminal Screen or the Web View that asked for
             // it, so Cancel shows that screen as it was. Full height: the list
             // stands above the keyboard. See ADR 0059.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
             sheetGrabberVisible: true,
@@ -147,6 +153,7 @@ function AppStack() {
           options={{
             // A short sheet: one field, and Home stays visible behind it
             // because that is where the new Session will appear.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.4],
             sheetGrabberVisible: true,
@@ -158,6 +165,7 @@ function AppStack() {
           options={{
             // A title field: half height leaves Home in view, where the new
             // Topic will be.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.5],
             sheetGrabberVisible: true,
@@ -168,6 +176,7 @@ function AppStack() {
           name="choose-host"
           options={{
             // A short sheet over Home: the first step of ＋ and ⌘N with more than one Host.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.4],
             sheetGrabberVisible: true,
@@ -178,6 +187,7 @@ function AppStack() {
           name="new-topic"
           options={{
             // Full height: the second step is a list above the keyboard.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
             sheetGrabberVisible: true,
@@ -187,6 +197,7 @@ function AppStack() {
         <Stack.Screen
           name="topic-edit"
           options={{
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.6],
             sheetGrabberVisible: true,
@@ -196,6 +207,7 @@ function AppStack() {
         <Stack.Screen
           name="topic-add-session"
           options={{
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.65, 1],
             sheetGrabberVisible: true,
@@ -205,6 +217,7 @@ function AppStack() {
         <Stack.Screen
           name="move-to-topic"
           options={{
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.65, 1],
             sheetGrabberVisible: true,
@@ -215,6 +228,7 @@ function AppStack() {
           name="rename"
           options={{
             // One field, with what it renames in view behind it.
+            ...glassBar,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.4],
             sheetGrabberVisible: true,

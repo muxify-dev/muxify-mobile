@@ -33,6 +33,8 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
   locked?: boolean;
   /** Outside the lock, so it takes touches under a Blocker: the way out, such as the Edge Grip. */
   live?: ReactNode;
+  /** How far down the Banner floats: the bar's height when the content runs under the bar. */
+  bannerTop?: number;
   clock?: Clock;
   children: ReactNode;
 }
@@ -47,7 +49,7 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
  * timed from the first render that has its key.
  */
 export function NoticeLayer({
-  notices, dimColor, locked: lockedByScreen = false, live, clock = systemClock, children, style, ...view
+  notices, dimColor, locked: lockedByScreen = false, live, bannerTop = 0, clock = systemClock, children, style, ...view
 }: NoticeLayerProps) {
   const { palette, appearance } = useSettings();
   const [, setTick] = useState(0);
@@ -108,7 +110,7 @@ export function NoticeLayer({
       ) : null}
       {live}
       <View
-        style={styles.top}
+        style={[styles.top, { top: bannerTop }]}
         testID="notice-top"
         pointerEvents={passesThrough ? 'none' : 'box-none'}>
         <Presence shown={picked !== null}>
