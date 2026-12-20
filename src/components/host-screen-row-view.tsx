@@ -4,7 +4,6 @@ import {
   accessibilityHidden,
   accessibilityLabel,
   accessibilityValue,
-  buttonStyle,
   disabled,
   font,
   foregroundColor,
@@ -15,6 +14,7 @@ import {
 import type { SFSymbol } from 'expo-symbols';
 import type { ReactElement } from 'react';
 
+import { useRowButtonStyle } from '@/components/row-press';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { onHostLabel, type HostNaming } from '@/domain/host-mark';
 import { statusSpoken, statusWords, type HostStatus } from '@/domain/host-status';
@@ -183,6 +183,7 @@ export function HostScreenRowView({
   status?: HostStatus;
 }) {
   const hostName = host?.name;
+  const pressStyle = useRowButtonStyle();
   if (move !== undefined) {
     const face = moveFace(row, palette, hostName);
     if (face !== null) return <MovingRow face={face} move={move} palette={palette} />;
@@ -212,7 +213,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...spokenState(status)]}>
+          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...spokenState(status)]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
@@ -250,7 +251,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenBoardSession?.(row)}
-          modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
+          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             <IconSlot
               busy={actions.isBusy?.(cardKey(row.card)) === true}
@@ -279,7 +280,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('bench')}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('Bench'), openState(row.opened)]}>
+          modifiers={[pressStyle, accessibilityLabel('Bench'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray.2" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ textStyle: 'body' })]}>Bench</Text>
@@ -302,7 +303,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('no-topic')}
-          modifiers={[buttonStyle('plain'), accessibilityLabel('No Topic'), openState(row.opened)]}>
+          modifiers={[pressStyle, accessibilityLabel('No Topic'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ textStyle: 'body' })]}>No Topic</Text>
@@ -486,6 +487,7 @@ function moveFace(row: HostScreenRow, palette: Appearance, hostName: string | un
 }
 
 function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; palette: Appearance }) {
+  const pressStyle = useRowButtonStyle();
   const picked = move.kind === 'picked';
   const line = (
     <HStack
@@ -515,7 +517,7 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
     <Button
       onPress={move.onPress}
       modifiers={[
-        buttonStyle('plain'),
+        pressStyle,
         accessibilityLabel(`${move.label} ${move.card ?? face.title}`),
       ]}>
       {line}
@@ -555,12 +557,13 @@ function SessionRowView({
   onRetry?: () => void;
 }) {
   const hostName = host?.name;
+  const pressStyle = useRowButtonStyle();
   const windows = row.windowCount === undefined ? null : `${row.windowCount} ${row.windowCount === 1 ? 'Window' : 'Windows'}`;
   const about = [row.hostName, row.topicLabel, windows].filter((part) => part !== null).join(' · ');
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
+      modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         <IconSlot busy={busy} status={status} palette={palette} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">

@@ -20,6 +20,7 @@ import {
   padding,
 } from '@expo/ui/swift-ui/modifiers';
 
+import { RowPressSurface, rowPressSurface } from '@/components/row-press';
 import type { Appearance } from '@/constants/app-theme';
 import type { Frame } from '@/domain/viewport-probe';
 
@@ -51,11 +52,17 @@ export const CARD_GAP = 16;
  * move by a pixel with nothing changed above it (ADR 0081).
  */
 const SEPARATOR = StyleSheet.hairlineWidth;
+/**
+ * Where the separator starts, as in a system List: at the text, past the
+ * row's padding (16), its 24 pt icon and the 12 pt between them.
+ */
+const SEPARATOR_INSET = 16 + 24 + 12;
 
 /**
  * One row of a Board group's card: its surface, its corners where the card
  * ends, and a separator under it where the card goes on. `gapBelow` is the
- * space under the card, on the row that ends it.
+ * space under the card, on the row that ends it. The surface goes grey while
+ * the row's Button is pressed, as a List row does.
  */
 export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onFrame, children }: {
   rowId: string;
@@ -74,17 +81,17 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
   return (
     <VStack spacing={0} modifiers={[id(rowId), padding({ horizontal: 16, bottom: ends ? gapBelow : 0 }), ...frameEvents(onFrame)]}>
       <Background>
-        <VStack spacing={0}>
+        <VStack spacing={0} modifiers={[rowPressSurface({ top, bottom })]}>
           <HStack spacing={0} modifiers={[opacity(dimmed ? 0.5 : 1)]}>
             <VStack
               alignment="leading"
               spacing={0}
               modifiers={[padding({ horizontal: 16, vertical: 11 }), frame({ maxWidth: 3000, alignment: 'leading' })]}>
-              {children}
+              <RowPressSurface.Provider value>{children}</RowPressSurface.Provider>
             </VStack>
           </HStack>
           {ends ? null : (
-            <Rectangle modifiers={[frame({ height: SEPARATOR }), padding({ leading: 16 }), foregroundColor(palette.separator)]} />
+            <Rectangle modifiers={[frame({ height: SEPARATOR }), padding({ leading: SEPARATOR_INSET }), foregroundColor(palette.separator)]} />
           )}
         </VStack>
         <Background.Content>
