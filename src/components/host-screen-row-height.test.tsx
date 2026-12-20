@@ -16,7 +16,7 @@ jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
     ? new Proxy({}, { get: (__, shape) => () => ({ shape }) })
     : (value: unknown) => ({ name, value }),
 }));
-jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {} }));
+jest.mock('@/components/tappable-row', () => ({ TAPPABLE_ROW: {}, DENSE_ROW_TEXT: {} }));
 jest.mock('@/components/topic-marks', () => ({ MarkImage: () => null }));
 
 type Kind = HostScreenRow['kind'];

@@ -5,7 +5,7 @@ import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
 import type { GoToGroup } from '@/components/go-to-list';
 import { SectionHeader } from '@/components/section-header';
-import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { DENSE_ROW_TEXT, TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToSection, GoToText, HostGoToRow } from '@/topics/go-to-answer';
@@ -61,18 +61,18 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
     return (
     <Section key={section.id}
       header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
-      modifiers={[listRowBackground(palette.rowSurface)]}>
+      modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
       {section.rows.map((row) => {
         const line = (
           <Button key={row.id} onPress={() => onPick(row)} modifiers={[buttonStyle('plain'), disabled(locked), accessibilityLabel(rowLabel(row))]}>
             <HStack spacing={8} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
               {row.mark ? <MarkImage mark={row.mark} palette={palette} /> : null}
               <VStack spacing={2} alignment="leading">
-                <Text modifiers={[font({ size: 17 }), lineLimit(1)]}>{markedText(row.title)}</Text>
-                {row.detail.text ? <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{markedText(row.detail)}</Text> : null}
+                <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1)]}>{markedText(row.title)}</Text>
+                {row.detail.text ? <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{markedText(row.detail)}</Text> : null}
               </VStack>
               <Spacer />
-              {opening?.(row) ? <ProgressView /> : <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{row.trailing}</Text>}
+              {opening?.(row) ? <ProgressView /> : <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{row.trailing}</Text>}
               {index++ === highlighted ? <Text>↩</Text> : null}
             </HStack>
           </Button>

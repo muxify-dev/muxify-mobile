@@ -22,6 +22,7 @@ import {
   clipShape,
   controlSize,
   cornerRadius,
+  dynamicTypeSize,
   environment,
   fixedSize,
   font,
@@ -171,6 +172,11 @@ export function PickerSheet({
               onGeometryChange(({ width }) => {
                 if (width > 0 && width !== measuredWidth) setMeasuredWidth(width);
               }),
+              // The sheet's height, its tiles and its bar are sized in points
+              // (sheetMetrics), not from their text: a tile's title and
+              // detail must fit a box that does not grow, so the text stops
+              // at the largest size that is not an accessibility size.
+              dynamicTypeSize({ max: 'xxxLarge' }),
             ]}>
             <SheetHeader title={title} onDismiss={onDismiss} />
 
@@ -321,12 +327,12 @@ function PaneTile({
       ]}>
       <Text
         modifiers={[
-          font({ size: 13, weight: 'semibold' }),
+          font({ textStyle: 'footnote', weight: 'semibold' }),
           foregroundColor(card.current ? palette.accent : palette.primary),
         ]}>
         {card.title}
       </Text>
-      <Text modifiers={[font({ size: 11, weight: 'medium' }), foregroundColor(palette.secondary)]}>
+      <Text modifiers={[font({ textStyle: 'caption2', weight: 'medium' }), foregroundColor(palette.secondary)]}>
         {card.detail}
       </Text>
     </VStack>
@@ -390,7 +396,7 @@ function PreviewButton({
           <HStack>
             <Text
               modifiers={[
-                font({ size: 11 }),
+                font({ textStyle: 'caption2' }),
                 padding({ horizontal: 8, vertical: 5 }),
                 background(palette.scrim),
                 cornerRadius(7),
@@ -482,7 +488,7 @@ function Footer({
             onPress={() => onAction?.(action.id)}
             modifiers={[
               buttonStyle('plain'),
-              font({ size: 14, weight: 'semibold' }),
+              font({ textStyle: 'subheadline', weight: 'semibold' }),
               foregroundColor(palette.primary),
             ]}
           />

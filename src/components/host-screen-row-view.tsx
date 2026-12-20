@@ -41,13 +41,13 @@ const ROW_ICON = [frame({ width: 24, height: 24 })];
  * label does not wrap differently and no row changes its height (ADR 0081).
  */
 /**
- * The Host's name at the end of a card's line, in caption size and the secondary
+ * The Host's name at the end of a card's line, in the footnote text style and the secondary
  * label colour, before the Agent mark slot (ADR 0086). Nothing for the first
  * shown Host, or while one Host is shown. VoiceOver skips it: the row's label already says ", on {Host}".
  */
 function HostName({ host, palette }: { host: HostNaming | undefined; palette: Appearance }) {
   if (host === undefined || !host.drawn) return null;
-  return <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
+  return <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
 }
 
 /**
@@ -204,7 +204,7 @@ export function HostScreenRowView({
       );
     case 'note':
       return (
-        <Text modifiers={[font({ size: 15 }), foregroundColor(palette.secondaryLabel)]}>
+        <Text modifiers={[font({ textStyle: 'subheadline' }), foregroundColor(palette.secondaryLabel)]}>
           {row.text}
         </Text>
       );
@@ -224,14 +224,14 @@ export function HostScreenRowView({
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
             <VStack spacing={2} alignment="leading">
-              <Text modifiers={[font({ size: 17 })]}>{row.label}</Text>
+              <Text modifiers={[font({ textStyle: 'body' })]}>{row.label}</Text>
               {row.note === null ? null : (
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
                   {row.note}
                 </Text>
               )}
               {row.dimmed ? (
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
                   No live Sessions
                 </Text>
               ) : null}
@@ -260,9 +260,9 @@ export function HostScreenRowView({
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
             <VStack spacing={2} alignment="leading">
-              <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
+              <Text modifiers={[font({ textStyle: 'body' })]}>{row.name}</Text>
               {dormant ? (
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>Dormant</Text>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>Dormant</Text>
               ) : null}
             </VStack>
             <Spacer />
@@ -282,7 +282,7 @@ export function HostScreenRowView({
           modifiers={[buttonStyle('plain'), accessibilityLabel('Bench'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray.2" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
-            <Text modifiers={[font({ size: 17 })]}>Bench</Text>
+            <Text modifiers={[font({ textStyle: 'body' })]}>Bench</Text>
             <Spacer />
             <Image
               systemName={row.opened ? 'chevron.up' : 'chevron.down'}
@@ -294,7 +294,7 @@ export function HostScreenRowView({
       );
     case 'unknown-card':
       return (
-        <Text modifiers={[font({ size: 17 }), foregroundColor(palette.secondaryLabel)]}>
+        <Text modifiers={[font({ textStyle: 'body' }), foregroundColor(palette.secondaryLabel)]}>
           {row.text}
         </Text>
       );
@@ -305,9 +305,9 @@ export function HostScreenRowView({
           modifiers={[buttonStyle('plain'), accessibilityLabel('No Topic'), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
-            <Text modifiers={[font({ size: 17 })]}>No Topic</Text>
+            <Text modifiers={[font({ textStyle: 'body' })]}>No Topic</Text>
             <Spacer />
-            <Text modifiers={[font({ size: 17 }), foregroundColor(palette.secondaryLabel)]}>
+            <Text modifiers={[font({ textStyle: 'body' }), foregroundColor(palette.secondaryLabel)]}>
               {String(row.count)}
             </Text>
             <Image
@@ -494,17 +494,17 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
       <Image systemName={face.icon} size={20} modifiers={ROW_ICON} color={picked ? palette.controlAccent : face.iconColor} />
       <Text
         modifiers={[
-          font({ size: 17, weight: picked ? 'semibold' : 'regular' }),
+          font({ textStyle: 'body', weight: picked ? 'semibold' : 'regular' }),
           ...(picked ? [foregroundColor(palette.controlAccent)] : face.titleColor ? [foregroundColor(face.titleColor)] : []),
         ]}>
         {face.title}
       </Text>
       <Spacer />
       {picked ? (
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.controlAccent)]}>Moving</Text>
+        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.controlAccent)]}>Moving</Text>
       ) : null}
       {move.kind === 'target' ? (
-        <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundColor(palette.controlAccent)]}>
+        <Text modifiers={[font({ textStyle: 'subheadline', weight: 'semibold' }), foregroundColor(palette.controlAccent)]}>
           {move.label}
         </Text>
       ) : null}
@@ -564,9 +564,9 @@ function SessionRowView({
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         <IconSlot busy={busy} status={status} palette={palette} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">
-          <Text modifiers={[font({ size: 17 })]}>{row.name}</Text>
+          <Text modifiers={[font({ textStyle: 'body' })]}>{row.name}</Text>
           {about === '' ? null : (
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel)]}>{about}</Text>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{about}</Text>
           )}
         </VStack>
         <Spacer />
