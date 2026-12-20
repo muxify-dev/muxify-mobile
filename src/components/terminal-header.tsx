@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensio
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
-import type { Appearance, TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS, type Appearance, type TerminalPalette } from '@/constants/app-theme';
 import type { PaneView } from '@/chat/chat-view-choice';
 import { optionGroups } from '@/lib/options-table';
 
@@ -56,6 +56,11 @@ export interface TerminalHeaderProps {
    * Agent there is nothing to switch to, so the Header has no icon.
    */
   view?: PaneView | null;
+  /**
+   * Set while the Chat View shows: the header then sits on the Chat View's
+   * system colours, not on the terminal (ADR 0094).
+   */
+  chatShown?: boolean;
   onSwitchView?: () => void;
   /** The content area: it starts below the Header. */
   children: ReactNode;
@@ -69,13 +74,18 @@ export function TerminalHeader({
   onTitle,
   options,
   view = null,
+  chatShown = false,
   onSwitchView,
   children,
 }: TerminalHeaderProps) {
+  // The band matches what is under it (ADR 0092): the Connection Screen, the Chat View, or the terminal.
+  const band = chrome ? chrome.background : chatShown ? CHAT_COLOURS.background : terminal.background;
+  const tint = chrome ? chrome.toolbarTint : chatShown ? CHAT_COLOURS.label : terminal.foreground;
+  const titleColours = chatShown && !chrome ? CHAT_TITLE : terminal;
   return (
-    <HeaderBand color={chrome ? chrome.background : terminal.background}>
-      <Stack.Screen options={{ headerTintColor: chrome ? chrome.toolbarTint : terminal.foreground }} />
-      <HeaderTitleButton title={title} colors={terminal} onTitle={onTitle} />
+    <HeaderBand color={band}>
+      <Stack.Screen options={{ headerTintColor: tint }} />
+      <HeaderTitleButton title={title} colors={titleColours} onTitle={onTitle} />
       <Stack.Toolbar placement="right">
         {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
         {view === null ? null : (
@@ -100,6 +110,9 @@ export interface TitleColors {
   foreground: ColorValue;
   dim: ColorValue;
 }
+
+/** The title's colours over a Chat View. */
+export const CHAT_TITLE: TitleColors = { foreground: CHAT_COLOURS.label, dim: CHAT_COLOURS.secondaryLabel };
 
 /**
  * The Header's title, which opens the Title Sheet. The Terminal Screen's and

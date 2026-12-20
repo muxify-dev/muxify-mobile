@@ -1,11 +1,11 @@
 import { requireNativeView } from 'expo';
 import { useImperativeHandle, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react';
-import type { NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
+import type { ColorValue, NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
 
 import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
 import { encodeRows, forgetRows, NOTHING_SENT, type SentRows } from '@/chat/chat-list-encoder';
 import type { ChatRow } from '@/chat/chat-rows';
-import type { TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS } from '@/constants/app-theme';
 
 interface NativeProps {
   style?: StyleProp<ViewStyle>;
@@ -14,10 +14,10 @@ interface NativeProps {
   batch: string;
   place: SavedPlace | null;
   swipes: boolean;
-  foreground: string;
-  dim: string;
-  grey: string;
-  blue: string;
+  foreground: ColorValue;
+  dim: ColorValue;
+  grey: ColorValue;
+  blue: ColorValue;
   onChatListEvent: (event: NativeSyntheticEvent<ChatListEvent>) => void;
 }
 
@@ -36,7 +36,7 @@ export interface ChatListHandle {
  * each change as a `RowBatch` with the content only of the rows that native does not have (D4). Its children
  * are the Bottom Slot (D3): one View at the top of the list, which native moves after the last row.
  */
-export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, style, children }: {
+export function ChatList({ ref, rows, open, place, swipes, onEvent, style, children }: {
   ref?: Ref<ChatListHandle>;
   /** The rows to draw, oldest first, with the open Tool groups' members in place. */
   rows: readonly ChatRow[];
@@ -44,7 +44,6 @@ export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, sty
   /** The place to open at; null opens at the bottom. Read when the list mounts. */
   place: SavedPlace | null;
   swipes: boolean;
-  palette: TerminalPalette;
   onEvent: (event: ChatListEvent) => void;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -65,10 +64,10 @@ export function ChatList({ ref, rows, open, place, swipes, palette, onEvent, sty
       batch={wire.json}
       place={initialPlace}
       swipes={swipes}
-      foreground={palette.foreground}
-      dim={palette.dim}
-      grey={palette.grey}
-      blue={palette.blue}
+      foreground={CHAT_COLOURS.label}
+      dim={CHAT_COLOURS.secondaryLabel}
+      grey={CHAT_COLOURS.grey}
+      blue={CHAT_COLOURS.accent}
       onChatListEvent={({ nativeEvent }) => {
         if (nativeEvent.type === 'resync') {
           // Native lost its rows: the next batch carries every row.

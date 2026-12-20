@@ -43,7 +43,7 @@ import {
 } from '@/components/terminal-header';
 import { ThemedText } from '@/components/themed-text';
 import { TitleSheet } from '@/components/title-sheet';
-import { type TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS, type TerminalPalette } from '@/constants/app-theme';
 import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -1450,6 +1450,7 @@ export default function TerminalScreen() {
       onTitle={openTitleSheet}
       options={options}
       view={paneView.view}
+      chatShown={chatShown}
       onSwitchView={switchView}>
       <View
         ref={rootView}
@@ -1458,7 +1459,8 @@ export default function TerminalScreen() {
         })}
         style={[
           styles.container,
-          { backgroundColor: terminal.background },
+          // Under the docked Composer the Chat View's colour goes on to the bottom edge.
+          { backgroundColor: chatShown ? CHAT_COLOURS.background : terminal.background },
         ]}>
         {/* The Theme decides this, not the phone: white glyphs over Solarized's
             near-white terminal are a status bar nobody can read. */}
@@ -1468,8 +1470,8 @@ export default function TerminalScreen() {
           notices={notices}
           // A Session switch has nothing to say here, and the Title Sheet is over it: no key reaches the Pane.
           locked={cover.kind === 'content' && cover.says.kind === 'none'}
-          dimColor={terminal.background}
-          style={[styles.surfaceArea, { backgroundColor: terminal.background }]}
+          dimColor={chatShown ? CHAT_COLOURS.background : terminal.background}
+          style={[styles.surfaceArea, { backgroundColor: chatShown ? CHAT_COLOURS.background : terminal.background }]}
           testID="surface-area"
           // Outside the lock, so the Grip stays a way out while keys cannot reach
           // the Pane. Off during a Selection: a handle can be at the edge.
@@ -1619,7 +1621,6 @@ export default function TerminalScreen() {
                 pending={chatLayer.pending}
                 statusSince={chatLayer.statusSince}
                 start={chatLayer.start}
-                palette={terminal}
                 chat={chat}
                 appearance={appearance}
                 swipe={swipe}
@@ -1649,7 +1650,8 @@ export default function TerminalScreen() {
             </>
           ) : null}
 
-          {clippedRow > 0 ? (
+          {/* It covers a terminal row cut at the top, so the Chat View, which has no rows of the terminal, needs none. */}
+          {clippedRow > 0 && !chatShown ? (
             <View
               pointerEvents="none"
               style={{ position: 'absolute', top: 0, left: 0, right: 0, height: clippedRow, backgroundColor: terminal.background }}

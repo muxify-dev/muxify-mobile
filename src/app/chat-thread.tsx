@@ -8,7 +8,8 @@ import { linkOpen } from '@/browser/link-rule';
 import { entryReader } from '@/chat/older-entries';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
-import { HeaderTitleButton } from '@/components/terminal-header';
+import { CHAT_TITLE, HeaderTitleButton } from '@/components/terminal-header';
+import { CHAT_COLOURS } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useConversation } from '@/hooks/use-conversation';
@@ -30,7 +31,7 @@ export default function ChatThreadScreen() {
   const raw = useLocalSearchParams<Partial<Record<keyof ChatThreadParams, string>>>();
   // The route's params stay one object while the route stays, so the target and title keep their identity.
   const params = useMemo(() => readThreadParams(raw), [raw]);
-  const { terminal, appearance } = useSettings();
+  const { appearance } = useSettings();
   const router = useRouter();
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
@@ -72,20 +73,20 @@ export default function ChatThreadScreen() {
   }, [hostId, router, window]);
 
   return (
-    <HeaderBand color={terminal.background}>
-      <Stack.Screen options={{ headerTintColor: terminal.foreground }} />
-      <HeaderTitleButton title={title} colors={terminal} testID="thread-title" detailTestID="thread-topic" />
+    <HeaderBand color={CHAT_COLOURS.background}>
+      <Stack.Screen options={{ headerTintColor: CHAT_COLOURS.label }} />
+      <HeaderTitleButton title={title} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <NoticeLayer
         notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : chat.notices}
-        dimColor={terminal.background}
-        style={{ backgroundColor: terminal.background }}
+        dimColor={CHAT_COLOURS.background}
+        style={{ backgroundColor: CHAT_COLOURS.background }}
         testID="chat-thread">
         {params === null ? (
-          <Text style={[styles.note, { color: terminal.dim }]}>This sub-agent is not known.</Text>
+          <Text style={[styles.note, { color: CHAT_COLOURS.secondaryLabel }]}>This sub-agent is not known.</Text>
         ) : conversation === null ? (
           feed.kind === 'waiting' ? null : (
-            <Text style={[styles.note, { color: terminal.dim }]} testID="chat-thread-waiting">
+            <Text style={[styles.note, { color: CHAT_COLOURS.secondaryLabel }]} testID="chat-thread-waiting">
               The Host cannot show this sub-agent.
             </Text>
           )
@@ -94,7 +95,6 @@ export default function ChatThreadScreen() {
             scrollKey={`${params.hostId}\u0000thread\u0000${params.target.thread.id}`}
             conversation={conversation}
             statusSince={null}
-            palette={terminal}
             chat={chat}
             appearance={appearance}
             swipe={null}

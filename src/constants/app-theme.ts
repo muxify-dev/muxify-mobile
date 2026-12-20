@@ -87,6 +87,39 @@ export const SHEET_COLOURS: SheetPalette = {
   scrim: PlatformColor('systemBackground'),
 };
 
+/**
+ * The Chat View's colours: the plain system background with the label
+ * colours, as Messages has. Not the Theme's: the Chat View is the app's own
+ * list, not terminal output (ADR 0094).
+ */
+export interface ChatColours {
+  background: ColorValue;
+  label: ColorValue;
+  secondaryLabel: ColorValue;
+  /** The native list puts it at a low opacity behind code, and on rules and card edges. */
+  grey: ColorValue;
+  /** Links, the user's bubble, a picked answer, and the button that does what the card asks. */
+  accent: ColorValue;
+  /** A card in the list, such as an Approval. */
+  card: ColorValue;
+  /** Behind code, and behind a button that is not the main one. */
+  fill: ColorValue;
+  separator: ColorValue;
+  destructive: ColorValue;
+}
+
+export const CHAT_COLOURS: ChatColours = {
+  background: PlatformColor('systemBackground'),
+  label: PlatformColor('label'),
+  secondaryLabel: PlatformColor('secondaryLabel'),
+  grey: PlatformColor('systemGray'),
+  accent: PlatformColor('systemBlue'),
+  card: PlatformColor('secondarySystemBackground'),
+  fill: PlatformColor('tertiarySystemFill'),
+  separator: PlatformColor('separator'),
+  destructive: PlatformColor('systemRed'),
+};
+
 /** What the Surface is painted with. One of these per Theme. */
 export interface TerminalPalette {
   background: string;

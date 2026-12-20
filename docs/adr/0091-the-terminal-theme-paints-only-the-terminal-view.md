@@ -1,5 +1,7 @@
 # The terminal Theme paints only the Terminal View; the chrome uses system colours
 
+> **Changed by [ADR 0094](0094-the-chat-view-uses-system-colours.md):** the Chat View no longer takes the Theme. It uses system colours, as Messages does.
+
 Decided on 2026-12-19, as decisions D4 and D12 of the native-drift planning page. It changes in part
 [ADR 0018](0018-a-theme-for-each-appearance-reported-to-tmux.md) "A Theme for each Appearance, reported to tmux": the
 rule that the app chrome takes its colours from the Theme in use. The rest of ADR 0018 stays.

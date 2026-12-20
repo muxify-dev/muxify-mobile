@@ -8,7 +8,7 @@ import type { Approval, ApprovalKind, ApprovalOption, ApprovalQuestion } from '@
 import {
   answersOf, complete, dropOther, NO_PICKS, tapLabel, typeOther, waitsForSend, type QuestionPicks,
 } from '@/chat/question-picks';
-import type { TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS } from '@/constants/app-theme';
 import { hostWriteLine } from '@/domain/host-write';
 import { systemClock, type Timer } from '@/lib/clock';
 
@@ -41,7 +41,7 @@ const bare = (label: string) => label.replace(/…$/, '');
  * that sent the answer (an option, a label, "Other…" or "Send answers") spins
  * from the tap's render, and the others are off until the answer ends. A card of a kind this phone does not know is read-only.
  */
-export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, onLink, palette }: {
+export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onToTerminal, onSheet, onLink }: {
   approval: Approval;
   answers: ApprovalAnswers;
   /** Shows the Pane's Terminal View. */
@@ -50,7 +50,6 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   onSheet: (open: boolean) => void;
   /** Opens a link that the user tapped in the card's text (ADR 0061). */
   onLink: (url: string) => void;
-  palette: TerminalPalette;
 }) {
   const state = answers.of(approval.id);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -124,37 +123,37 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
   // Every option gives the Approval to the terminal: the card can only show it, so it does not say "also".
   const readOnly = approval.questions.length === 0 && approval.options.every((option) => option.toTerminal);
   return (
-    <View style={[styles.card, { borderColor: palette.blue + 'aa', backgroundColor: palette.grey + '22' }]} testID="approval-card">
+    <View style={[styles.card, { borderColor: CHAT_COLOURS.accent, backgroundColor: CHAT_COLOURS.card }]} testID="approval-card">
       {approval.thread ? (
-        <Text style={[styles.dim, { color: palette.dim }]}>{`Sub-agent · ${approval.thread.title || approval.thread.kind}`}</Text>
+        <Text style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]}>{`Sub-agent · ${approval.thread.title || approval.thread.kind}`}</Text>
       ) : null}
-      <Text style={[styles.kind, { color: palette.dim }]}>{approval.kind === null ? 'Approval' : KIND_WORD[approval.kind]}</Text>
-      <Text selectable style={[styles.title, { color: palette.foreground }]} testID="approval-title">{approval.title}</Text>
-      <ApprovalBody approval={approval} onLink={onLink} palette={palette} />
+      <Text style={[styles.kind, { color: CHAT_COLOURS.secondaryLabel }]}>{approval.kind === null ? 'Approval' : KIND_WORD[approval.kind]}</Text>
+      <Text selectable style={[styles.title, { color: CHAT_COLOURS.label }]} testID="approval-title">{approval.title}</Text>
+      <ApprovalBody approval={approval} onLink={onLink} />
       {known && approval.questions.length > 0 ? (
-        <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other} palette={palette}
+        <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other}
           onSend={() => send('send-answers', { kind: 'answers', ...answersOf(picks) })} />
       ) : null}
       {known ? (
         <View style={styles.options}>
           {approval.options.map((option) => (
             <OptionButton key={option.id} option={option} confirming={confirming === option.id}
-              pending={spins(option.id)} off={off && !(handed && option.toTerminal)} onPress={() => pick(option)} palette={palette} />
+              pending={spins(option.id)} off={off && !(handed && option.toTerminal)} onPress={() => pick(option)} />
           ))}
         </View>
       ) : (
         <View style={styles.options}>
-          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off && !handed} pending={spins('terminal')} palette={palette}
+          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off && !handed} pending={spins('terminal')}
             onPress={() => (toTerminal && !handed ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
         </View>
       )}
-      {known ? <Effects options={approval.options} palette={palette} /> : null}
-      {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} palette={palette} /> : null}
-      <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} palette={palette} />
+      {known ? <Effects options={approval.options} /> : null}
+      {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} /> : null}
+      <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} />
       <AnswerTextSheet ask={writing ? askOf(approval, writing) : null} onSend={written} onCancel={() => setWriting(null)} />
     </View>
   );
-}, (was, now) => was.approval === now.approval && was.answers === now.answers && was.palette === now.palette && was.onToTerminal === now.onToTerminal);
+}, (was, now) => was.approval === now.approval && was.answers === now.answers && was.onToTerminal === now.onToTerminal);
 
 /** What the sheet of an option or of an "Other…" asks for. "Change the plan…" needs words; "Deny…" sends its default reason without. */
 function askOf(approval: Approval, writing: Writing): TextAsk {
@@ -174,14 +173,14 @@ function askOf(approval: Approval, writing: Writing): TextAsk {
  * a Chat View holds the Approval, so the Agent stops until the card or "…
  * in Terminal" answers.
  */
-function TerminalLine({ terminal, readOnly, palette }: { terminal: Approval['terminal']; readOnly: boolean; palette: TerminalPalette }) {
+function TerminalLine({ terminal, readOnly }: { terminal: Approval['terminal']; readOnly: boolean }) {
   if (terminal === 'blocked') {
-    return <Text style={[styles.dim, { color: palette.dim }]} testID="approval-terminal-waits">The terminal waits for this answer</Text>;
+    return <Text style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]} testID="approval-terminal-waits">The terminal waits for this answer</Text>;
   }
-  return readOnly ? null : <Text style={[styles.dim, { color: palette.dim }]}>You can also answer in the terminal</Text>;
+  return readOnly ? null : <Text style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]}>You can also answer in the terminal</Text>;
 }
 
-function ApprovalBody({ approval, onLink, palette }: { approval: Approval; onLink: (url: string) => void; palette: TerminalPalette }) {
+function ApprovalBody({ approval, onLink }: { approval: Approval; onLink: (url: string) => void }) {
   const { height } = useWindowDimensions();
   const box = Math.round(height * PLAN_SHARE);
   const pieces = useMemo(() => (approval.kind === 'plan' && approval.body.length > LONG_PLAN ? textPieces(approval.body) : null), [approval]);
@@ -190,14 +189,14 @@ function ApprovalBody({ approval, onLink, palette }: { approval: Approval; onLin
     // A tool's command or path is code; a read-only question is words.
     return (
       <ScrollView style={styles.toolBody} nestedScrollEnabled testID="approval-body">
-        <Text selectable style={[approval.kind === 'tool' ? styles.mono : styles.words, { color: palette.foreground }]}>{approval.body}</Text>
+        <Text selectable style={[approval.kind === 'tool' ? styles.mono : styles.words, { color: CHAT_COLOURS.label }]}>{approval.body}</Text>
       </ScrollView>
     );
   }
   if (pieces === null) {
     return (
       <ScrollView style={{ maxHeight: box }} nestedScrollEnabled testID="approval-plan-box">
-        <ChatMarkdown text={approval.body} palette={palette} onLink={onLink} />
+        <ChatMarkdown text={approval.body} onLink={onLink} />
       </ScrollView>
     );
   }
@@ -209,7 +208,7 @@ function ApprovalBody({ approval, onLink, palette }: { approval: Approval; onLin
         style={{ height: box }}
         data={pieces}
         keyExtractor={(_, i) => String(i)}
-        renderItem={({ item }) => <ChatMarkdown text={item} palette={palette} onLink={onLink} />}
+        renderItem={({ item }) => <ChatMarkdown text={item} onLink={onLink} />}
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         windowSize={3}
@@ -219,7 +218,7 @@ function ApprovalBody({ approval, onLink, palette }: { approval: Approval; onLin
   );
 }
 
-function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palette }: {
+function Questions({ approval, picks, off, spins, onTap, onOther, onSend }: {
   approval: Approval;
   picks: QuestionPicks;
   off: boolean;
@@ -228,7 +227,6 @@ function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palett
   onTap: (question: ApprovalQuestion, option: string) => void;
   onOther: (question: ApprovalQuestion) => void;
   onSend: () => void;
-  palette: TerminalPalette;
 }) {
   const sends = complete(approval.questions, picks);
   return (
@@ -237,7 +235,7 @@ function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palett
         const typed = picks.typed[question.id];
         return (
           <View key={question.id} style={styles.question}>
-            <Text selectable style={[styles.questionText, { color: palette.foreground }]} testID={`approval-question-${question.id}`}>
+            <Text selectable style={[styles.questionText, { color: CHAT_COLOURS.label }]} testID={`approval-question-${question.id}`}>
               {question.text + (question.multi ? ' (pick any)' : '')}
             </Text>
             {question.options.map((option) => {
@@ -247,24 +245,24 @@ function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palett
                 <Pressable key={option.id} onPress={() => onTap(question, option.id)} disabled={off}
                   accessibilityRole="button" accessibilityLabel={option.description ? `${option.label}, ${option.description}` : option.label}
                   accessibilityState={{ selected: picked, disabled: off, busy: pending }}
-                  style={[styles.pick, { borderColor: picked ? palette.blue : palette.grey, opacity: off && !pending ? 0.5 : 1 }]}
+                  style={[styles.pick, { borderColor: picked ? CHAT_COLOURS.accent : CHAT_COLOURS.separator, opacity: off && !pending ? 0.5 : 1 }]}
                   testID={`approval-pick-${question.id}-${option.id}`}>
                   <View style={styles.pickRow}>
-                    {pending ? <ActivityIndicator size="small" color={palette.blue} testID="approval-pending" /> : null}
-                    <Text style={[styles.pickLabel, { color: picked ? palette.blue : palette.foreground }]}>{picked ? `✓ ${option.label}` : option.label}</Text>
+                    {pending ? <ActivityIndicator size="small" color={CHAT_COLOURS.accent} testID="approval-pending" /> : null}
+                    <Text style={[styles.pickLabel, { color: picked ? CHAT_COLOURS.accent : CHAT_COLOURS.label }]}>{picked ? `✓ ${option.label}` : option.label}</Text>
                   </View>
-                  {option.description ? <Text style={[styles.dim, { color: palette.dim }]}>{option.description}</Text> : null}
+                  {option.description ? <Text style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]}>{option.description}</Text> : null}
                 </Pressable>
               );
             })}
             {question.other ? (
               <Pressable onPress={() => onOther(question)} disabled={off}
                 accessibilityRole="button" accessibilityLabel="Other…" accessibilityState={{ selected: typed !== undefined, disabled: off }}
-                style={[styles.pick, { borderColor: typed !== undefined ? palette.blue : palette.grey, opacity: off ? 0.5 : 1 }]}
+                style={[styles.pick, { borderColor: typed !== undefined ? CHAT_COLOURS.accent : CHAT_COLOURS.separator, opacity: off ? 0.5 : 1 }]}
                 testID={`approval-other-${question.id}`}>
                 <View style={styles.pickRow}>
-                  {spins(`other-${question.id}`) ? <ActivityIndicator size="small" color={palette.blue} testID="approval-pending" /> : null}
-                  <Text style={[styles.pickLabel, { color: typed !== undefined ? palette.blue : palette.foreground }]}>
+                  {spins(`other-${question.id}`) ? <ActivityIndicator size="small" color={CHAT_COLOURS.accent} testID="approval-pending" /> : null}
+                  <Text style={[styles.pickLabel, { color: typed !== undefined ? CHAT_COLOURS.accent : CHAT_COLOURS.label }]}>
                     {typed !== undefined ? `✓ Other: ${typed.trim()}` : 'Other…'}
                   </Text>
                 </View>
@@ -274,31 +272,30 @@ function Questions({ approval, picks, off, spins, onTap, onOther, onSend, palett
         );
       })}
       {waitsForSend(approval.questions, picks) ? (
-        <CardButton label="Send answers" testID="approval-send-answers" off={off || !sends} pending={spins('send-answers')} primary onPress={onSend} palette={palette} />
+        <CardButton label="Send answers" testID="approval-send-answers" off={off || !sends} pending={spins('send-answers')} primary onPress={onSend} />
       ) : null}
     </View>
   );
 }
 
-function OptionButton({ option, confirming, pending, off, onPress, palette }: {
+function OptionButton({ option, confirming, pending, off, onPress }: {
   option: ApprovalOption;
   confirming: boolean;
   pending: boolean;
   off: boolean;
   onPress: () => void;
-  palette: TerminalPalette;
 }) {
   return (
     <CardButton
       label={confirming ? `Tap again: ${bare(option.label)}` : option.label}
       testID={confirming ? `approval-confirm-${option.id}` : `approval-option-${option.id}`}
       off={off} pending={pending} primary={option.style === 'primary'} destructive={option.style === 'destructive'}
-      onPress={onPress} palette={palette}
+      onPress={onPress}
     />
   );
 }
 
-function CardButton({ label, testID, off, pending, primary = false, destructive = false, onPress, palette }: {
+function CardButton({ label, testID, off, pending, primary = false, destructive = false, onPress }: {
   label: string;
   testID: string;
   off: boolean;
@@ -306,13 +303,13 @@ function CardButton({ label, testID, off, pending, primary = false, destructive 
   primary?: boolean;
   destructive?: boolean;
   onPress: () => void;
-  palette: TerminalPalette;
 }) {
-  const tint = destructive ? '#ff453a' : primary ? palette.blue : palette.foreground;
+  // The main button is filled with the accent, as a prominent system button is; the others sit on a faint fill in their tint.
+  const tint = primary ? 'white' : destructive ? CHAT_COLOURS.destructive : CHAT_COLOURS.label;
   return (
     <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled: off, busy: pending }}
-      style={[styles.button, { borderColor: tint + '99', backgroundColor: primary ? palette.blue + '33' : 'transparent', opacity: off && !pending ? 0.5 : 1 }]}
+      style={[styles.button, { backgroundColor: primary ? CHAT_COLOURS.accent : CHAT_COLOURS.fill, opacity: off && !pending ? 0.5 : 1 }]}
       testID={testID}>
       {pending ? <ActivityIndicator size="small" color={tint} testID="approval-pending" /> : null}
       <Text style={[styles.buttonText, { color: tint }]}>{label}</Text>
@@ -321,7 +318,7 @@ function CardButton({ label, testID, off, pending, primary = false, destructive 
 }
 
 /** What each option changes past this answer, such as the rules "Always allow…" adds, under the buttons, so the user reads it before the tap. */
-function Effects({ options, palette }: { options: readonly ApprovalOption[]; palette: TerminalPalette }) {
+function Effects({ options }: { options: readonly ApprovalOption[] }) {
   const changing = options.filter((option) => option.effects.length > 0);
   if (changing.length === 0) return null;
   return (
@@ -331,9 +328,9 @@ function Effects({ options, palette }: { options: readonly ApprovalOption[]; pal
         return (
           <View key={option.id} accessible accessibilityLabel={[heading, ...option.effects.map((line) => line.replaceAll('`', ''))].join('\n')}
             testID={`approval-effects-${option.id}`}>
-            <Text style={[styles.dim, { color: palette.dim }]}>{heading}</Text>
+            <Text style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]}>{heading}</Text>
             {option.effects.map((line, i) => (
-              <Text key={i} style={[styles.dim, { color: palette.dim }]}>
+              <Text key={i} style={[styles.dim, { color: CHAT_COLOURS.secondaryLabel }]}>
                 {'· '}
                 {line.split('`').map((part, at) => (at % 2 === 1 ? <Text key={at} style={styles.code}>{part}</Text> : part))}
               </Text>
@@ -346,13 +343,12 @@ function Effects({ options, palette }: { options: readonly ApprovalOption[]; pal
 }
 
 /** Where the answer stands, under the buttons: its progress, why it failed, Check when the Host did not answer, or who answered first. */
-function AnswerLine({ state, handed, hostName, onCheck, palette }: {
+function AnswerLine({ state, handed, hostName, onCheck }: {
   state: CardAnswer;
   /** A won answer gave the Approval to the terminal, and it is still open there. */
   handed: boolean;
   hostName: string | null;
   onCheck: () => void;
-  palette: TerminalPalette;
 }) {
   const now = useSecondTick(state.kind === 'sending');
   const words = { host: hostName, sending: 'Answering', mayHaveHappened: 'The answer may have reached the Agent.' };
@@ -360,16 +356,16 @@ function AnswerLine({ state, handed, hostName, onCheck, palette }: {
     case 'open':
       return state.failure === null ? null : <Text style={[styles.line, styles.failure]} testID="approval-failure">{state.failure}</Text>;
     case 'sending':
-      return <Text style={[styles.line, { color: palette.dim }]}>{hostWriteLine(state.write, words, now)}</Text>;
+      return <Text style={[styles.line, { color: CHAT_COLOURS.secondaryLabel }]}>{hostWriteLine(state.write, words, now)}</Text>;
     case 'won':
-      return handed ? <Text style={[styles.line, { color: palette.dim }]} testID="approval-handed">The terminal has this Approval now. Answer it there.</Text> : null;
+      return handed ? <Text style={[styles.line, { color: CHAT_COLOURS.secondaryLabel }]} testID="approval-handed">The terminal has this Approval now. Answer it there.</Text> : null;
     case 'closed':
-      return <Text style={[styles.line, { color: palette.dim }]} testID="approval-closed">{state.line}</Text>;
+      return <Text style={[styles.line, { color: CHAT_COLOURS.secondaryLabel }]} testID="approval-closed">{state.line}</Text>;
     case 'unsure':
       return (
         <View style={styles.check}>
-          <Text style={[styles.line, styles.checkText, { color: palette.dim }]}>{hostWriteLine(state.write, words, now)}</Text>
-          <CardButton label="Check" testID="approval-check" off={false} pending={false} onPress={onCheck} palette={palette} />
+          <Text style={[styles.line, styles.checkText, { color: CHAT_COLOURS.secondaryLabel }]}>{hostWriteLine(state.write, words, now)}</Text>
+          <CardButton label="Check" testID="approval-check" off={false} pending={false} onPress={onCheck} />
         </View>
       );
   }
@@ -405,10 +401,10 @@ const styles = StyleSheet.create({
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pickLabel: { fontSize: 15 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, minHeight: 36 },
+  button: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, minHeight: 36 },
   buttonText: { fontSize: 15, fontWeight: '600' },
   line: { fontSize: 13 },
-  failure: { color: '#ff453a' },
+  failure: { color: CHAT_COLOURS.destructive },
   check: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   checkText: { flex: 1 },
 });

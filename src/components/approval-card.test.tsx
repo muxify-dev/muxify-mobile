@@ -5,7 +5,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { useApprovalAnswers } from '@/chat/answer';
 import { parseConversationItem, type Approval } from '@/chat/conversation';
 import { emptyConversation, reduceConversation, type ConversationState } from '@/chat/conversation-store';
-import type { TerminalPalette } from '@/constants/app-theme';
 import { HostServerError } from '@/ssh/host-server-channel';
 import { fakeHostServer, lost } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
@@ -38,7 +37,6 @@ jest.mock('./react-sheet', () => ({
 }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
-const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444', blue: '#0af' } as TerminalPalette;
 
 /** The Approvals of the pinned frames, in their order: a tool, a question, a plan, and two questions. */
 const pinned = protocolFrames('9-approvals')
@@ -67,7 +65,7 @@ function Screen({ approvals, conversation = state(approvals) }: { approvals: App
   const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
     <ChatView
-      scrollKey="k" conversation={conversation} statusSince={SINCE} palette={palette} appearance="dark"
+      scrollKey="k" conversation={conversation} statusSince={SINCE} appearance="dark"
       chat={chat} swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props}
     />
   );
