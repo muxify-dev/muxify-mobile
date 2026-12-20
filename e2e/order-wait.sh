@@ -34,14 +34,16 @@ snap_once() {
 snap() { wait_until 10 "a snapshot of the screen" snap_once; }
 
 # The labels of the Topic cards that are on screen, top to bottom, on one line.
-# The snapshot holds only the rows that the scroll view shows.
+# The snapshot holds only the rows that the scroll view shows. A card is a
+# Button: when agent-device reads the tree through XCTest, the scroll view and
+# its containers also carry the label of a card ("Topic T05").
 order_on_screen() {
   snap || return 1
   python3 - "$SNAPSHOT" <<'PY'
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 cards = sorted({(n["rect"]["y"], n["label"].removeprefix("Topic ")) for n in nodes
-                if (n.get("label") or "").startswith("Topic ") and "Reorder" not in n.get("type", "")})
+                if (n.get("label") or "").startswith("Topic ") and n.get("type") == "Button"})
 print(" ".join(label for _, label in cards))
 PY
 }
@@ -65,7 +67,7 @@ card_edges() {
 import json, sys
 nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
 print(" ".join(str(y) for y in sorted({n["rect"]["y"] for n in nodes
-      if (n.get("label") or "").startswith("Topic ") and "Reorder" not in n.get("type", "")})))
+      if (n.get("label") or "").startswith("Topic ") and n.get("type") == "Button"})))
 PY
 }
 # `scroll top` stops on a long list after a pass or two, so a fling does it.

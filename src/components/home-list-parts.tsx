@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 
 import {
   Background,
@@ -43,6 +44,13 @@ const GROUP_RADIUS = 12;
 export const HOST_GAP = 24;
 /** Under a card that has another card of the same Host below it. */
 export const CARD_GAP = 16;
+/**
+ * One pixel, the separator of a system List. A half point is a pixel and a
+ * half on a 3x screen, so every other row would start on a half pixel and
+ * snap up or down by chance each time the stack lays out again: a row would
+ * move by a pixel with nothing changed above it (ADR 0081).
+ */
+const SEPARATOR = StyleSheet.hairlineWidth;
 
 /**
  * One row of a Board group's card: its surface, its corners where the card
@@ -76,7 +84,7 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
             </VStack>
           </HStack>
           {ends ? null : (
-            <Rectangle modifiers={[frame({ height: 0.5 }), padding({ leading: 16 }), foregroundColor(palette.separator)]} />
+            <Rectangle modifiers={[frame({ height: SEPARATOR }), padding({ leading: 16 }), foregroundColor(palette.separator)]} />
           )}
         </VStack>
         <Background.Content>
