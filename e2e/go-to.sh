@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:go-to
-# e2e proves: `src/app/go-to.tsx` `src/app/index.tsx` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts` `src/components/home-sessions.tsx` `src/components/home-go-to.tsx` `src/domain/home-go-to.ts` `src/app/choose-host.tsx` `src/lib/shell-word.ts` `e2e/host-screen.sh` `e2e/topics-tab.sh`
+# e2e proves: `src/app/go-to.tsx` `src/app/index.tsx` `src/components/go-to-list.tsx` `src/components/go-to-rows.tsx` `src/components/host-go-to-list.tsx` `src/domain/go-to.ts` `src/hooks/use-go-to*.ts` `src/hooks/use-row-budget.ts` `src/topics/go-to-answer.ts` `src/topics/session-paths.ts` `src/topics/host-session-paths.ts` `src/components/home-sessions.tsx` `src/components/home-go-to.tsx` `src/domain/home-go-to.ts` `src/app/choose-host.tsx` `src/lib/shell-word.ts` `e2e/host-screen.sh` `e2e/topics-tab.sh` `src/components/safe-area-padding.ts` `modules/safe-area-padding/*` `modules/safe-area-padding/ios/*`
 #
 # Runs Go to and the bar at the bottom of Home against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). Home has the Cancel of a move,

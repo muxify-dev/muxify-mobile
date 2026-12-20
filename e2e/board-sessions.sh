@@ -535,9 +535,12 @@ wait_until 15 "the card of bsloose above the Bench row" placed "Session bsloose"
 echo "ok: bsloose left the No Topic row for a card above the Bench line"
 
 echo "-- A Sessions tab row"
+# The view control scrolls up under the bar with the list (ADR 0092): it is on screen at the top of the list.
+scroll_to top
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
 long_pick "Session bsloose" "$BENCH" Bench
 expect_place bsloose no-topic
+scroll_to top
 agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 scroll_to bottom
@@ -582,6 +585,8 @@ agent-device press 'label="bsloose" hittable=true' >/dev/null || fail "no card b
 attached_to() { agent-device is text 'id="attached-session"' "$1" >/dev/null 2>&1; }
 wait_until 20 "the Terminal on bsloose" attached_to bsloose 2>/dev/null || fail "the pick of bsloose did not attach it"
 back_to_home
+# The view control scrolls up under the bar with the list (ADR 0092): it is on screen at the top of the list.
+scroll_to top
 agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
 long_pick "Session bsloose" "$PINNED" "Kill Session…"
 tmux has-session -t '=bsloose' || fail "a Cancel of Kill Session… stopped bsloose"
