@@ -173,6 +173,20 @@ it('keeps ↩ a new line in the Terminal View\'s Composer', async () => {
   expect(field().props.enterSends).toBeFalsy();
 });
 
+it('draws the Terminal View\'s Composer as the same message bar, which names its Pane and grows to three lines', async () => {
+  await mount(panel());
+
+  expect(field().props.placeholder).toBe('Message to Pane %1');
+  expect(field().props.maxLines).toBe(3);
+  expect(['Photos', 'Files', 'Paste'].map((label) => addItem(label))).toHaveLength(3);
+  expect(sends()).toHaveLength(0);
+
+  await type('make test');
+  expect(send().props.disabled).toBe(false);
+  await act(async () => { send().props.onPress(); });
+  expect(deliver.mock.calls[0]?.[0]).toContain('make test');
+});
+
 it('draws the docked Composer as a message bar, with Send only when there is something to send', async () => {
   await mount(panel({ docked: true }));
 

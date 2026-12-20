@@ -20,8 +20,10 @@ import { busy, type ChatConversation, type Composer } from './composer';
 import { ComposerInput, nativePaste, type ComposerInputRef } from './native-input';
 import { stageFile } from './staging';
 
-/** The docked field grows with its text up to this many lines, then scrolls, as Messages does. */
+/** The Chat View's field grows with its text up to this many lines, then scrolls, as Messages does. */
 const DOCKED_MAX_LINES = 10;
+/** The Terminal View's field stops at fewer lines, so that more of the terminal stays in sight. */
+const TERMINAL_MAX_LINES = 3;
 /** One body line and the field's insets, until the field reports what its text needs. */
 const ONE_LINE = 38;
 /** The docked field with one line: the line and the field's hairline edge. ＋ is a circle of this size, level with it. */
@@ -39,10 +41,11 @@ const ROUND_MARGIN = 4;
  * a white card over a dark terminal — and its text in the chrome's system
  * colours. See appearanceFor.
  *
- * The Chat View docks it under the chat, always there, as the chat's input:
- * the same Draft, so text started in one view is there in the other. Docked,
- * it is a message bar as iOS draws one rather than a card: no heading, ＋ for
- * the Attachments, a growing field, and a round Send.
+ * In both views it is a message bar as iOS draws one: ＋ for the
+ * Attachments, a growing field, and a round Send. The Chat View docks it
+ * under the chat, always there, as the chat's input; the Terminal View shows
+ * it while Compose has it open. It is the same Draft, so text started in one
+ * view is there in the other.
  */
 export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser, onWantsFocusAgain }: {
   composer: Composer;
@@ -183,7 +186,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   const input = (
     <ComposerInput
       ref={inputRef}
-      style={docked ? [styles.dockedInput, { height: inputHeight }] : styles.input}
+      style={[styles.input, { height: inputHeight }]}
       onLayout={() => {
         if (fieldShown.current) return;
         fieldShown.current = true;
@@ -194,18 +197,17 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       dark={appearance === 'dark'}
       textColor={palette.toolbarTint}
       tintColor={palette.controlAccent}
-      {...(docked ? {
-        placeholder: 'Message',
-        enterSends: true,
-        maxLines: DOCKED_MAX_LINES,
-        cornerButton: ROUND + 2 * ROUND_MARGIN,
-        onContentHeight: ({ nativeEvent }: { nativeEvent: { height: number } }) => {
-          // The docked Composer's height moves the list above it: a reader of a jump needs to see it change.
-          const scrollLog = deviceScrollLog();
-          if (scrollLog.on() && nativeEvent.height !== inputHeight) scrollLog.say(`composer height ${inputHeight} → ${nativeEvent.height}`);
-          setInputHeight(nativeEvent.height);
-        },
-      } : {})}
+      // The Terminal View can show more than one Pane, so its empty field names the one that gets the message.
+      placeholder={docked ? 'Message' : `Message to Pane ${paneId}`}
+      enterSends={docked}
+      maxLines={docked ? DOCKED_MAX_LINES : TERMINAL_MAX_LINES}
+      cornerButton={ROUND + 2 * ROUND_MARGIN}
+      onContentHeight={({ nativeEvent }) => {
+        // The Composer's height moves what is above it: a reader of a jump needs to see it change.
+        const scrollLog = deviceScrollLog();
+        if (scrollLog.on() && nativeEvent.height !== inputHeight) scrollLog.say(`composer height ${inputHeight} → ${nativeEvent.height}`);
+        setInputHeight(nativeEvent.height);
+      }}
       onTextChange={({ nativeEvent }) => {
         setEventCount(nativeEvent.eventCount);
         composer.edit(paneId, nativeEvent.text);
@@ -258,80 +260,54 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
     </Modal>
   );
 
-  if (docked) {
-    // A message bar as iOS draws one: ＋ for Attachments, and a field that grows
-    // with its text and holds the Attachments and the round button: Send when
-    // there is something to send, Cancel for an upload, and while the field
-    // holds nothing, Stop when the Agent's turn can be stopped.
-    const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
-    return (
-      <View style={styles.dock}>
-        {lines}
-        {heldActions}
-        <View style={styles.bar}>
-          <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
-            <Menu
-              label={
-                <SwiftImage systemName="plus" size={19} color={palette.controlAccent}
-                  modifiers={[frame({ width: ONE_LINE_FIELD, height: ONE_LINE_FIELD }), contentShape(shapes.circle()),
-                    glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' })]} />
-              }
-              modifiers={[buttonStyle('plain'), accessibilityLabel('Add'), offWhen(locked || picking)]}>
-              <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
-              <Button label="Files" systemImage="folder" onPress={add.files} />
-              <Button label="Paste" systemImage="doc.on.clipboard" onPress={add.paste} />
-            </Menu>
-          </Host>
-          {/* The edge keeps the field visible where the glass and the screen come out the same colour. */}
-          <Card style={[styles.field, styles.plain, glass ? { borderColor: palette.separator } : tile]} {...glassProps}>
-            {attachments}
-            {/* The input spans the field, so its scroll indicator is at the field's edge; the round button sits over its corner. */}
-            <View>
-              {input}
-              <View style={styles.corner}>
-                {uploading ? (
-                  <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
-                ) : hasContent && !held ? (
-                  <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
-                ) : stop?.button ? (
-                  <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.controlAccent}
-                    disabled={stop.button === 'stopping'} onPress={stop.onStop} />
-                ) : null}
-              </View>
-            </View>
-          </Card>
-        </View>
-        {previewModal}
-      </View>
-    );
-  }
-
+  // A message bar as iOS draws one: ＋ for Attachments, and a field that grows
+  // with its text and holds the Attachments and the round button: Send when
+  // there is something to send, Cancel for an upload, and while the field
+  // holds nothing, Stop when the Agent's turn can be stopped.
+  const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
   return (
-    <Card style={[styles.panel, glass ? null : [styles.plain, tile]]} {...glassProps}>
-      <View style={styles.heading}>
-        <Text style={[styles.title, { color: palette.secondaryLabel }]}>Message · Pane {paneId}</Text>
-        {picking ? <ActivityIndicator size="small" color={palette.secondaryLabel} /> : null}
-      </View>
-      {attachments}
-      {input}
+    <View style={styles.dock}>
       {lines}
-      {heldActions ?? (
-        <View style={styles.actions}>
-          <Action label="Paste" palette={palette} disabled={locked || picking} onPress={add.paste} />
-          <Action label="Photos" palette={palette} disabled={locked || picking} onPress={add.photos} />
-          <Action label="Files" palette={palette} disabled={locked || picking} onPress={add.files} />
-          <View style={{ flex: 1 }} />
-          {uploading ? (
-            <Action label="Cancel" palette={palette} onPress={() => composer.cancel(paneId)} />
-          ) : <Action label="Send" palette={palette} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />}
-        </View>
-      )}
+      {heldActions}
+      <View style={styles.bar}>
+        <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
+          <Menu
+            label={
+              <SwiftImage systemName="plus" size={19} color={palette.controlAccent}
+                modifiers={[frame({ width: ONE_LINE_FIELD, height: ONE_LINE_FIELD }), contentShape(shapes.circle()),
+                  glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' })]} />
+            }
+            modifiers={[buttonStyle('plain'), accessibilityLabel('Add'), offWhen(locked || picking)]}>
+            <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
+            <Button label="Files" systemImage="folder" onPress={add.files} />
+            <Button label="Paste" systemImage="doc.on.clipboard" onPress={add.paste} />
+          </Menu>
+        </Host>
+        {/* The edge keeps the field visible where the glass and the screen come out the same colour. */}
+        <Card style={[styles.field, styles.plain, glass ? { borderColor: palette.separator } : tile]} {...glassProps}>
+          {attachments}
+          {/* The input spans the field, so its scroll indicator is at the field's edge; the round button sits over its corner. */}
+          <View>
+            {input}
+            <View style={styles.corner}>
+              {uploading ? (
+                <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
+              ) : hasContent && !held ? (
+                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
+              ) : stop?.button ? (
+                <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.controlAccent}
+                  disabled={stop.button === 'stopping'} onPress={stop.onStop} />
+              ) : null}
+            </View>
+          </View>
+        </Card>
+      </View>
       {previewModal}
-    </Card>
+    </View>
   );
 }
 
-/** The docked bar's round button: a white symbol on a filled circle, dimmed while off. */
+/** The bar's round button: a white symbol on a filled circle, dimmed while off. */
 function Round({ label, symbol, color, onPress, disabled = false }: {
   label: string; symbol: SFSymbol; color: ColorValue; onPress(): void; disabled?: boolean;
 }) {
@@ -351,12 +327,8 @@ function Action({ label, palette, onPress, disabled = false }: {
 }
 
 const styles = StyleSheet.create({
-  panel: { marginHorizontal: 10, borderRadius: 22, paddingHorizontal: 10, paddingTop: 8, overflow: 'hidden' },
   plain: { borderWidth: StyleSheet.hairlineWidth },
-  heading: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
-  title: { fontSize: 12 },
-  input: { height: 92 },
-  dockedInput: { minHeight: ONE_LINE },
+  input: { minHeight: ONE_LINE },
   dock: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   field: { flex: 1, borderRadius: 20, overflow: 'hidden', paddingHorizontal: 4 },
