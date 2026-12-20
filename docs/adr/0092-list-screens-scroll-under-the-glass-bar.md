@@ -44,4 +44,8 @@ two list screens, both in the system colours, there is nothing to blend.
 ## Consequences
 
 - The segmented control's Host lays out below the bar and only moves from there, so it never has a top inset to keep.
-- The order wait (ADR 0083) takes the part of the scroll view's frame below the bar: a row under the bar is not in view.
+- The order wait (ADR 0083) takes the part of the scroll view's frame below the bar: a row under the bar is not on
+  screen. ADR 0083 keeps still the rows that the user reads, and the scroll edge effect blurs a row under the bar, so
+  nobody reads it there. A change of such a row that shifts the rows below the bar still waits, as ADR 0083 says of a
+  row above the viewport. The whole-app tests give the scroll view a frame from the top of the screen, and put the rows
+  on screen well below the bar.

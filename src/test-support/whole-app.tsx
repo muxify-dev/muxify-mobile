@@ -439,9 +439,15 @@ export async function mountApp(options: MountOptions = {}) {
     await settle();
   };
 
+  // The list runs under the bar (ADR 0092): its scroll view starts at the top of the screen, and Home leaves out
+  // the part under the bar. A row on screen is well below any bar.
+  const LIST_FRAME = { x: 0, y: 0, width: 300, height: 800 };
+  const ROW_ON_SCREEN_Y = 400;
+
   /**
    * Answers the Touch hold's question of the rows on screen (ADR 0083): each row whose id matches `onScreen` says it
-   * is in the list's 100 pt window, the others say they are far below it. A row asks only while the hold probes.
+   * is in the middle of the list's window, below the bar, the others say they are far below it. A row asks only while
+   * the hold probes.
    */
   const modifiersOf = (node: ReactTestInstance) => (node.props.modifiers as { name: string; value?: unknown }[] | undefined) ?? [];
   const frameOf = (node: ReactTestInstance) => modifiersOf(node).find((modifier) => modifier.name === 'onGeometryChange');
@@ -449,7 +455,7 @@ export async function mountApp(options: MountOptions = {}) {
     await act(async () => {
       for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined)) {
         const id = modifiersOf(node).find((modifier) => modifier.name === 'id')?.value as string | undefined;
-        const frame = id === undefined ? { x: 0, y: 0, width: 300, height: 100 } : { x: 0, y: onScreen.test(id) ? 10 : 5000, width: 300, height: 20 };
+        const frame = id === undefined ? LIST_FRAME : { x: 0, y: onScreen.test(id) ? ROW_ON_SCREEN_Y : 5000, width: 300, height: 20 };
         (frameOf(node)!.value as (frame: unknown) => void)(frame);
       }
       await jest.advanceTimersByTimeAsync(QUIET_MS);
@@ -458,11 +464,11 @@ export async function mountApp(options: MountOptions = {}) {
 
   const app = {
     ssh,
-    /** The top screen's scroll view tells its frame, 100 pt tall from the top, as it does when its list appears: the hold's probe needs it. */
+    /** The top screen's scroll view tells its frame, from the top of the screen, as it does when its list appears: the hold's probe needs it. */
     listAppears: async () => {
       await act(async () => {
         for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined && !modifiersOf(each).some((modifier) => modifier.name === 'id'))) {
-          (frameOf(node)!.value as (frame: unknown) => void)({ x: 0, y: 0, width: 300, height: 100 });
+          (frameOf(node)!.value as (frame: unknown) => void)(LIST_FRAME);
         }
       });
     },
