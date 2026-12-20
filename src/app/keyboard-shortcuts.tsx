@@ -64,15 +64,6 @@ export default function KeyboardShortcutsScreen() {
   return (
     <View style={styles.fill}>
       <Stack.Screen options={{ title: 'Keyboard Shortcuts' }} />
-      <KeyRecorder
-        style={styles.recorder}
-        active={recording !== null}
-        onRecord={({ nativeEvent }) => record(nativeEvent)}
-        onCancel={() => {
-          setRecording(null);
-          setProblem(null);
-        }}
-      />
       <SettingsPage>
         <Section
           header={<SectionHeader palette={palette}>Hardware keyboard</SectionHeader>}
@@ -142,6 +133,19 @@ export default function KeyboardShortcutsScreen() {
           </Section>
         )}
       </SettingsPage>
+      {/* After the Form, not before it: UIKit looks for the scroll view of a
+          large title along the first subview of each level, and the
+          recorder there hid the Form, so the title did not shrink and the
+          rows went under it. */}
+      <KeyRecorder
+        style={styles.recorder}
+        active={recording !== null}
+        onRecord={({ nativeEvent }) => record(nativeEvent)}
+        onCancel={() => {
+          setRecording(null);
+          setProblem(null);
+        }}
+      />
     </View>
   );
 }
