@@ -50,7 +50,7 @@ export function ShownListsSections<L extends string>({
   palette: Appearance;
 }) {
   const footerText = (
-    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>{footer}</Text>
+    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>{footer}</Text>
   );
   return (
     <>

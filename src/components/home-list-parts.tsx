@@ -104,7 +104,7 @@ const frameEvents = (onFrame: ((frame: Frame) => void) | undefined) =>
 export function GroupTitle({ titleId, children, palette, onFrame }: { titleId: string; children: string; palette: Appearance; onFrame?: (frame: Frame) => void }) {
   return (
     <VStack alignment="leading" spacing={0} modifiers={[id(titleId), padding({ horizontal: 32, bottom: 6 }), frame({ maxWidth: 3000, alignment: 'leading' }), ...frameEvents(onFrame)]}>
-      <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.sectionHeader), accessibilityAddTraits(['isHeader'])]}>{children}</Text>
+      <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.sectionHeader), accessibilityAddTraits(['isHeader'])]}>{children}</Text>
     </VStack>
   );
 }

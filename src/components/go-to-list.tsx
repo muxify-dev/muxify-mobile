@@ -12,7 +12,7 @@ import {
 import type { SFSymbol } from 'expo-symbols';
 
 import { SectionHeader } from '@/components/section-header';
-import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { DENSE_ROW_TEXT, TAPPABLE_ROW } from '@/components/tappable-row';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToRow } from '@/domain/go-to';
 import { timeAgoFrom } from '@/lib/relative-time';
@@ -85,13 +85,13 @@ export function GoToList({
   /** Whether the row's Session is opening now, from a tap on it: the row shows a spinner. */
   opening?: (row: GoToRow) => boolean;
 }) {
-  const secondaryText = [font({ size: 15 }), foregroundColor(palette.secondaryLabel)];
+  const secondaryText = [font({ textStyle: 'subheadline' }), foregroundColor(palette.secondaryLabel)];
   const nothing = (listed ?? rows.length) === 0 && !reading.isPending && !reading.failed;
   return (
     <>
       {goToListDraws(rows.length, listed, reading) ? <Section
         header={group ? <SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader> : undefined}
-        modifiers={[listRowBackground(palette.rowSurface)]}>
+        modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
         {rows.map((row, index) => {
           const face = rowFace(row, now);
           const line = (
@@ -102,9 +102,9 @@ export function GoToList({
               <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
                 {opening?.(row) ? <ProgressView /> : <Image systemName={face.icon} size={20} color={palette.rowIcon} />}
                 <VStack spacing={2} alignment="leading">
-                  <Text modifiers={[font({ size: 17 }), lineLimit(1)]}>{face.title}</Text>
+                  <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1)]}>{face.title}</Text>
                   {face.about === '' ? null : (
-                    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>
+                    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>
                       {face.about}
                     </Text>
                   )}

@@ -59,7 +59,7 @@ import { tabAddress } from '@/browser/tabs';
 import { HostScreenRowView, rowKey, type TopicRow } from './host-screen-row-view';
 import type { HostScreenSection } from '@/domain/host-screen';
 import { SessionPreviews, type PreviewCard } from './picker-sheet';
-import { TAPPABLE_ROW } from './tappable-row';
+import { DENSE_ROW_TEXT, TAPPABLE_ROW } from './tappable-row';
 import type { TopicDetail } from '@/topics/topic-detail';
 import { CHOOSER_LIST_NAMES, type ChooserList, type ChooserLists } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -210,7 +210,7 @@ export function TitleSheet({
             <ZStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
               <RNHostView>
                 <NoticeLayer notices={layerNotices} dimColor={palette.sheet} style={styles.fill} testID="title-sheet-layer">
-                  <Host style={styles.fill} matchContents={false}>
+                  <Host style={styles.fill} matchContents={false} modifiers={[DENSE_ROW_TEXT]}>
                   <SheetLists>
                     {lists.length > 1 ? <Picker
                       selection={selectedTab}
@@ -235,7 +235,7 @@ export function TitleSheet({
                       <VStack spacing={0} alignment="leading">
                         {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
                         {topics?.sections.map((section) => <VStack key={section.id} spacing={0} alignment="leading">
-                          {section.title ? <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary), padding({ vertical: 8 })]}>{section.title}</Text> : null}
+                          {section.title ? <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary), padding({ vertical: 8 })]}>{section.title}</Text> : null}
                           {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
                             <HostScreenRowView row={row} palette={topics.palette} actions={{
                               isBusy: topics.isBusy,
@@ -259,7 +259,7 @@ export function TitleSheet({
                         <List modifiers={[listStyle('plain'), scrollContentBackground('hidden'), scrollPosition(scrolledTo, { anchor: 'top' })]}>
                           <Section modifiers={LIST_ROWS(palette)}>
                             {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
-                              <Text modifiers={[font({ size: 20, weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
+                              <Text modifiers={[font({ textStyle: 'title3', weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
                               {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
                             </VStack> : null}
                             {rows.map((row) =>
@@ -278,7 +278,7 @@ export function TitleSheet({
                                   <Button
                                     onPress={() => onPick({ session: row.name, window: null })}
                                     modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
-                                    <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, height: ROW_HEIGHT }), TAPPABLE_ROW]}>
+                                    <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }), TAPPABLE_ROW]}>
                                       {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
                                         systemName="terminal"
                                         size={17}
@@ -286,7 +286,7 @@ export function TitleSheet({
                                       />}
                                       <Text
                                         modifiers={[
-                                          font({ size: 17, weight: 'semibold' }),
+                                          font({ textStyle: 'headline' }),
                                           foregroundColor(row.current ? palette.accent : palette.primary),
                                         ]}>
                                         {row.name}
@@ -375,14 +375,14 @@ function WindowRow({
       <HStack
         spacing={10}
         modifiers={[
-          frame({ maxWidth: Infinity, height: ROW_HEIGHT }),
+          frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }),
           padding({ leading: indented ? 28 : 0 }),
           TAPPABLE_ROW,
         ]}>
         <Text
           modifiers={[
-            font({ size: 12, weight: 'bold' }),
-            frame({ width: 24, height: 24 }),
+            font({ textStyle: 'caption', weight: 'bold' }),
+            frame({ minWidth: 24, minHeight: 24 }),
             foregroundColor(row.current ? '#ffffff' : palette.primary),
             background(row.current ? palette.accent : palette.well),
             cornerRadius(6),
@@ -391,18 +391,18 @@ function WindowRow({
         </Text>
         <Text
           modifiers={[
-            font({ size: 17 }),
+            font({ textStyle: 'body' }),
             foregroundColor(row.current ? palette.accent : palette.primary),
           ]}>
           {row.name}
         </Text>
         {row.folder === undefined ? null : (
-          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>
+          <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary)]}>
             {row.folder}
           </Text>
         )}
         {row.program === null ? null : (
-          <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondary)]}>
+          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>
             {row.program}
           </Text>
         )}
@@ -439,7 +439,7 @@ function GroupHeader({ symbol, palette, children }: { symbol: 'iphone' | 'laptop
   return (
     <HStack spacing={6}>
       <Image systemName={symbol} size={13} color={palette.secondary} />
-      <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.secondary)]}>{children}</Text>
+      <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary)]}>{children}</Text>
     </HStack>
   );
 }
@@ -460,8 +460,8 @@ function PageRow({ title, detail, color, value, palette, onPress }: {
       <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: PAGE_ROW_HEIGHT }), TAPPABLE_ROW]}>
         <Image systemName="globe" size={17} color={color === palette.accent ? color : palette.secondary} />
         <VStack spacing={2} alignment="leading">
-          <Text modifiers={[font({ size: 17 }), lineLimit(1), foregroundColor(color)]}>{title}</Text>
-          <Text modifiers={[font({ size: 13 }), lineLimit(1), foregroundColor(palette.secondary)]}>{detail}</Text>
+          <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1), foregroundColor(color)]}>{title}</Text>
+          <Text modifiers={[font({ textStyle: 'footnote' }), lineLimit(1), foregroundColor(palette.secondary)]}>{detail}</Text>
         </VStack>
         <Spacer />
       </HStack>

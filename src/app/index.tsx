@@ -44,6 +44,7 @@ import { describeSectionRow, refreshSectionRow } from '@/components/home-section
 import { NoticeLayer } from '@/components/notice-layer';
 import { safeAreaPadding } from '@/components/safe-area-padding';
 import { TabPicker } from '@/components/tab-picker';
+import { DENSE_ROW_TEXT } from '@/components/tappable-row';
 import { TabSwipe } from '@/components/tab-swipe';
 import type { Appearance } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
@@ -366,7 +367,7 @@ export default function HomeScreen() {
                     );
                     return (
                       <Host style={styles.fill} matchContents={false}>
-                        <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
+                        <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset, DENSE_ROW_TEXT]}>
                           {scroll}
                         </VStack>
                       </Host>
@@ -435,12 +436,12 @@ function AllOffState({
         ]}>
         <Spacer />
         <Image systemName={hidden ? 'eye.slash' : 'power'} size={64} color={palette.secondaryLabel} />
-        <Text modifiers={[font({ size: 22, weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
+        <Text modifiers={[font({ textStyle: 'title2', weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
           {hidden ? 'All Hosts are hidden' : 'All Hosts are off'}
         </Text>
         <Text
           modifiers={[
-            font({ size: 17 }),
+            font({ textStyle: 'body' }),
             foregroundColor(palette.secondaryLabel),
             multilineTextAlignment('center'),
             padding({ horizontal: 40, bottom: 24 }),
@@ -454,7 +455,7 @@ function AllOffState({
           modifiers={[
             buttonStyle('glass'),
             controlSize('large'),
-            font({ size: 17, weight: 'semibold' }),
+            font({ textStyle: 'headline' }),
             tint(palette.controlAccent),
             accessibilityLabel(hidden ? 'Show Hosts' : 'Open Settings'),
           ]}
@@ -491,13 +492,13 @@ function EmptyState({
         <Image systemName="server.rack" size={64} color={palette.secondaryLabel} />
 
         <Text
-          modifiers={[font({ size: 22, weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
+          modifiers={[font({ textStyle: 'title2', weight: 'bold' }), padding({ top: 16, bottom: 6 })]}>
           No Hosts
         </Text>
 
         <Text
           modifiers={[
-            font({ size: 17 }),
+            font({ textStyle: 'body' }),
             foregroundColor(palette.secondaryLabel),
             multilineTextAlignment('center'),
             padding({ horizontal: 40, bottom: 24 }),
@@ -515,7 +516,7 @@ function EmptyState({
             // hand-padded to look right comes out three quarters the height of
             // one that asks for the size it wants.
             controlSize('large'),
-            font({ size: 17, weight: 'semibold' }),
+            font({ textStyle: 'headline' }),
             tint(palette.controlAccent),
             accessibilityLabel('Add Host'),
           ]}
@@ -527,7 +528,7 @@ function EmptyState({
             onPress={onAddDevHost}
             modifiers={[
               buttonStyle('plain'),
-              font({ size: 15 }),
+              font({ textStyle: 'subheadline' }),
               foregroundColor(palette.secondaryLabel),
               padding({ top: 16 }),
               accessibilityLabel('Add dev Host'),

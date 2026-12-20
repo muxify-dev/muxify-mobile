@@ -29,7 +29,7 @@ import { HEADER_HEIGHT } from './sheet-layout';
 export function SheetHeader({ title, onDismiss }: { title: string; onDismiss: () => void }) {
   return (
     <ZStack>
-      <Text modifiers={[font({ size: 17, weight: 'semibold' })]}>{title}</Text>
+      <Text modifiers={[font({ textStyle: 'headline' })]}>{title}</Text>
       <HStack modifiers={[frame({ height: HEADER_HEIGHT })]}>
         <Button
           role="close"
@@ -52,7 +52,7 @@ export function SheetHeader({ title, onDismiss }: { title: string; onDismiss: ()
 export function SheetNote({ children, palette }: { children: string; palette: SheetPalette }) {
   return (
     <HStack>
-      <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondary)]}>{children}</Text>
+      <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>{children}</Text>
       <Spacer />
     </HStack>
   );
