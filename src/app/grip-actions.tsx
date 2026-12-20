@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, LabeledContent, List, Picker, Section, Text } from '@expo/ui/swift-ui';
-import { deleteDisabled, listRowBackground, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import {
+  deleteDisabled, disabled, font, foregroundColor, frame, listRowBackground, pickerStyle, tag,
+} from '@expo/ui/swift-ui/modifiers';
 
 import { SectionHeader } from '@/components/section-header';
 import {
   DEFAULT_GRIP_ACTIONS, DEFAULT_GRIP_QUICK_TILES, DESTINATIONS_ACTION, GRIP_ACTION_IDS, GRIP_ACTIONS, gripActionSlots, gripQuickTiles,
   QUICK_TILE_CHOICES, type GripActionId, type RunnableGripAction,
 } from '@/lib/grip-actions';
+import { confirmRestore, sameSlots } from '@/lib/confirm-restore';
 import { emptied, moved } from '@/settings/settings';
 import { SettingsPage } from '@/components/settings-page';
 import { useSettings } from '@/settings/settings-context';
@@ -32,6 +35,14 @@ export default function GripActionsScreen() {
   const tiles = settings.gripQuickTiles ?? DEFAULT_GRIP_QUICK_TILES;
   const saveTiles = (items: readonly (RunnableGripAction | null)[]) => update({ gripQuickTiles: gripQuickTiles(items) });
   const row = [listRowBackground(palette.rowSurface)];
+  const footnote = [font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)];
+  const restoreRow = (changed: boolean) => [
+    frame({ maxWidth: 3000, alignment: 'leading' }),
+    foregroundColor(changed ? palette.destructive : palette.secondaryLabel),
+    disabled(!changed),
+  ];
+  const fanChanged = !sameSlots(slots, DEFAULT_GRIP_ACTIONS);
+  const tilesChanged = !sameSlots(tiles, DEFAULT_GRIP_QUICK_TILES);
   const [editing, setEditing] = useState(false);
 
   return (
@@ -48,7 +59,7 @@ export default function GripActionsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Fan slots</SectionHeader>}
           footer={
-            <Text>
+            <Text modifiers={footnote}>
               Hold the button at the right edge, slide to a slot and lift to run its action. Straight up is
               always Destinations. Tap Edit to drag the others into a new order. Swipe a slot to empty it. An
               empty slot stays empty.
@@ -84,13 +95,10 @@ export default function GripActionsScreen() {
             })}
           </List.ForEach>
         </Section>
-        <Section modifiers={row}>
-          <Button label="Restore defaults" onPress={() => save(DEFAULT_GRIP_ACTIONS)} />
-        </Section>
         <Section
           header={<SectionHeader palette={palette}>Quick actions</SectionHeader>}
           footer={
-            <Text>
+            <Text modifiers={footnote}>
               Slide to the Quick actions slot and a grid of these four tiles opens under your finger. Slide to a
               tile and lift to run it. Lift outside the grid to run nothing, or slide back to the button to see the
               Fan again. Tap Edit to drag the tiles into a new order. Swipe a tile to empty it. An empty tile stays
@@ -125,7 +133,18 @@ export default function GripActionsScreen() {
           </List.ForEach>
         </Section>
         <Section modifiers={row}>
-          <Button label="Restore Quick actions" onPress={() => update({ gripQuickTiles: undefined })} />
+          <Button
+            label="Restore Fan slots"
+            role="destructive"
+            onPress={() => confirmRestore('Restore the default Fan slots?', () => save(DEFAULT_GRIP_ACTIONS))}
+            modifiers={restoreRow(fanChanged)}
+          />
+          <Button
+            label="Restore Quick actions"
+            role="destructive"
+            onPress={() => confirmRestore('Restore the default Quick actions?', () => update({ gripQuickTiles: undefined }))}
+            modifiers={restoreRow(tilesChanged)}
+          />
         </Section>
       </SettingsPage>
     </View>

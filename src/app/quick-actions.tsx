@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, List, Picker, Section, Text } from '@expo/ui/swift-ui';
-import { deleteDisabled, listRowBackground, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import {
+  deleteDisabled, disabled, font, foregroundColor, frame, listRowBackground, pickerStyle, tag,
+} from '@expo/ui/swift-ui/modifiers';
 
 import { SectionHeader } from '@/components/section-header';
 import {
   DEFAULT_QUICK_ACTIONS, QUICK_ACTION_CATALOG, quickActionLabel, quickActionSlots,
   type QuickAction, type QuickActionKey,
 } from '@/lib/quick-actions';
+import { confirmRestore, sameSlots } from '@/lib/confirm-restore';
 import { emptied, moved } from '@/settings/settings';
 import { SettingsPage } from '@/components/settings-page';
 import { useSettings } from '@/settings/settings-context';
@@ -30,6 +33,7 @@ export default function QuickActionsScreen() {
   const save = (items: readonly (QuickAction | null)[]) =>
     update({ quickActions: { ...menus, [key]: quickActionSlots(key, items) } });
   const row = [listRowBackground(palette.rowSurface)];
+  const changed = !sameSlots(slots, DEFAULT_QUICK_ACTIONS[key]);
   const [editing, setEditing] = useState(false);
 
   return (
@@ -54,7 +58,7 @@ export default function QuickActionsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Grid positions</SectionHeader>}
           footer={
-            <Text>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Tap Edit to drag the actions into a new order. Swipe a position to empty it. An empty position stays
               empty in the grid.
             </Text>
@@ -88,7 +92,20 @@ export default function QuickActionsScreen() {
           </List.ForEach>
         </Section>
         <Section modifiers={row}>
-          <Button label="Restore defaults" onPress={() => save(DEFAULT_QUICK_ACTIONS[key])} />
+          <Button
+            label="Restore defaults"
+            role="destructive"
+            onPress={() =>
+              confirmRestore(`Restore the default ${key === 'ctrl' ? 'Control' : 'Command'} grid?`, () =>
+                save(DEFAULT_QUICK_ACTIONS[key]),
+              )
+            }
+            modifiers={[
+              frame({ maxWidth: 3000, alignment: 'leading' }),
+              foregroundColor(changed ? palette.destructive : palette.secondaryLabel),
+              disabled(!changed),
+            ]}
+          />
         </Section>
       </SettingsPage>
     </View>
