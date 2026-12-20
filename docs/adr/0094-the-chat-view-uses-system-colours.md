@@ -26,7 +26,8 @@ terminal output, so a Solarized Theme made a beige chat, and the user's bubble w
   screen has the same band in `systemBackground`.
 - **The empty state is a `ContentUnavailableView`** ("Nothing said yet"), and **the start state is a `ProgressView`**
   with the start line as its label. Past the slow start, a system glass button "Show terminal" comes under it.
-- **The user's bubble is the accent colour with white text** (D9 B), as in Messages. A Pending Message keeps its lower
+- **The user's bubble is the accent colour with white text** (D9 B), as in Messages. Its links are white with a
+  line under them, its inline code sits on a white tint, and its Show all is white. A Pending Message keeps its lower
   opacity (ADR 0048).
 
 ## Considered Options

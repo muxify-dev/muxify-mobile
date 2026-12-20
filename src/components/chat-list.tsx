@@ -18,6 +18,8 @@ interface NativeProps {
   dim: ColorValue;
   grey: ColorValue;
   blue: ColorValue;
+  /** The fill of the user's bubble. */
+  accent: ColorValue;
   onChatListEvent: (event: NativeSyntheticEvent<ChatListEvent>) => void;
 }
 
@@ -68,6 +70,7 @@ export function ChatList({ ref, rows, open, place, swipes, onEvent, style, child
       dim={CHAT_COLOURS.secondaryLabel}
       grey={CHAT_COLOURS.grey}
       blue={CHAT_COLOURS.accent}
+      accent={CHAT_COLOURS.accent}
       onChatListEvent={({ nativeEvent }) => {
         if (nativeEvent.type === 'resync') {
           // Native lost its rows: the next batch carries every row.
