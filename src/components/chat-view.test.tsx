@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ComponentProps } from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
+import { StyleSheet } from 'react-native';
 
 import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
 import type { BackgroundTask, ConversationEntries, Entry, Subagent } from '@/chat/conversation';
@@ -101,7 +102,7 @@ const mount = (
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} appearance="dark"
-      swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} {...extra}
+      swipe={swipe} width={400} barHeight={0} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} {...extra}
     />,
   );
 });
@@ -309,6 +310,23 @@ describe('the Chat View', () => {
     expect(view.props.importantForAccessibility).toBe('no-hide-descendants');
   });
 
+  it('runs up under the bar, with its first row and its empty state below the bar (ADR 0097)', async () => {
+    await act(async () => {
+      renderer = create(
+        <Chat
+          scrollKey="k" conversation={conversation([])} statusSince={null} appearance="dark"
+          swipe={null} width={400} barHeight={100} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        />,
+      );
+    });
+    const view = renderer.root.find((node) => node.props.testID === 'chat-view');
+    expect(StyleSheet.flatten(view.props.style)).toMatchObject({ top: -100 });
+    const list = renderer.root.find((node) => String(node.type) === 'NativeChatList');
+    expect(list.props).toMatchObject({ topInset: 100, shown: true });
+    const slot = list.findAll((node) => typeof node.type === 'string' && node.props.collapsable === false)[0]!;
+    expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingTop: 108 });
+  });
+
   it('sends harness Entries: a command bubble, its output closed after three lines, and a notice that opens to its result', async () => {
     await mount(conversation([
       entry(0, { role: 'command', text: '! make test' }),
@@ -362,7 +380,7 @@ describe('the Chat View', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={more} statusSince={systemClock.now()} appearance="dark"
-          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
       expect(said()).toContain('Used 3 tools, now using Edit');
@@ -376,7 +394,7 @@ describe('the Chat View', () => {
     const again = (state: ConversationState) => act(async () => renderer.update(
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />,
     ));
     await mount(two);
@@ -422,7 +440,7 @@ describe('the Chat View reads from the Host', () => {
     return (
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-        swipe={null} width={400} shown read={entryReader(fake.server)}
+        swipe={null} width={400} barHeight={0} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
         onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
       />
@@ -670,7 +688,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}}
         />,
       );
     });
@@ -773,7 +791,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
       expect(byTestID('chat-status')[0]!.props.accessibilityRole).toBeUndefined();
@@ -798,7 +816,7 @@ describe("the Chat View's Pending Messages", () => {
     return (
       <Chat
         scrollKey="pending" conversation={state} pending={pending} statusSince={null} appearance="dark"
-        swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />
     );
   }
@@ -831,7 +849,7 @@ describe('a link in the text of an Entry', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={null} appearance="dark"
-          swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={onLink}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={onLink}
         />,
       );
     });

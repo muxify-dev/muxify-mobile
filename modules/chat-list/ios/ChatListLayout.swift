@@ -1,6 +1,6 @@
 import UIKit
 
-/// The one-column layout of the native Chat View list (ADR 0072). It stacks the rows from the top,
+/// The one-column layout of the native Chat View list (ADR 0072). It stacks the rows from below the bar,
 /// oldest first, and measures each row for the column's width in the layout pass, through `measure`.
 /// The Bottom Slot comes after the last row, as high as `slotHeight`. A cell never sizes itself
 /// later, so the only height changes are the ones that `ChatListView` sees and holds the place for
@@ -11,6 +11,15 @@ final class ChatListLayout: UICollectionViewLayout {
   /// The space above the first row. The Bottom Slot holds the space below the last.
   static let padding: CGFloat = 8
 
+  /// The height of the glass bar over the list (ADR 0097). The list runs under the bar, and the first row starts
+  /// below it.
+  var topInset: CGFloat = 0 {
+    didSet {
+      guard topInset != oldValue else { return }
+      dirty = true
+      invalidateLayout()
+    }
+  }
   /// The height of the row at an index, for a column width.
   var measure: ((Int, CGFloat) -> CGFloat)?
   /// The keys of the rows, oldest first. Set it with `rowsChanged`.
@@ -47,7 +56,7 @@ final class ChatListLayout: UICollectionViewLayout {
     if dirty || bounds.width != measuredWidth {
       let side = max(0, (bounds.width - Self.readingColumn) / 2)
       let column = bounds.width - 2 * side
-      var y = Self.padding
+      var y = topInset + Self.padding
       frames = keys.indices.map { index in
         let height = measure?(index, column) ?? 0
         defer { y += height }

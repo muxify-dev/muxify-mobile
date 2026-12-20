@@ -1,4 +1,5 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
 import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
@@ -35,6 +36,7 @@ export default function ChatThreadScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
+  const barHeight = useHeaderHeight();
   const [focused, setFocused] = useState(navigation.isFocused());
   useFocusEffect(useCallback(() => {
     setFocused(true);
@@ -99,6 +101,7 @@ export default function ChatThreadScreen() {
             appearance={appearance}
             swipe={null}
             width={width}
+            barHeight={barHeight}
             shown
             read={read}
             onOpenThread={openThread}

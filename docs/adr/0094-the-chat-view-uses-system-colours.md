@@ -39,6 +39,7 @@ terminal output, so a Solarized Theme made a beige chat, and the user's bubble w
   colours under the bar, nothing would blend during a Back Swipe. Rejected for now: the Terminal Screen has one bar for
   both views and the Terminal View needs the band, and the native list starts below the band. Rows under the bar
   need the list to take the bar's height as a top inset, a change of `modules/chat-list`.
+  [ADR 0097](0097-the-chat-view-scrolls-under-the-glass-bar.md) takes this option later.
 - **Resolved hex values for each appearance in place of `PlatformColor`.** JavaScript could then add an alpha.
   Rejected: fixed values cannot follow Increase Contrast, as ADR 0091 says.
 

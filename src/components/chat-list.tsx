@@ -20,6 +20,10 @@ interface NativeProps {
   blue: ColorValue;
   /** The fill of the user's bubble. */
   accent: ColorValue;
+  /** The height of the glass bar over the list: the rows scroll under it, and the first row starts below it. */
+  topInset: number;
+  /** False while the Terminal View shows: the list then gives the bar no scroll edge effect. */
+  shown: boolean;
   onChatListEvent: (event: NativeSyntheticEvent<ChatListEvent>) => void;
 }
 
@@ -38,7 +42,7 @@ export interface ChatListHandle {
  * each change as a `RowBatch` with the content only of the rows that native does not have (D4). Its children
  * are the Bottom Slot (D3): one View at the top of the list, which native moves after the last row.
  */
-export function ChatList({ ref, rows, open, place, swipes, onEvent, style, children }: {
+export function ChatList({ ref, rows, open, place, swipes, topInset, shown, onEvent, style, children }: {
   ref?: Ref<ChatListHandle>;
   /** The rows to draw, oldest first, with the open Tool groups' members in place. */
   rows: readonly ChatRow[];
@@ -46,6 +50,9 @@ export function ChatList({ ref, rows, open, place, swipes, onEvent, style, child
   /** The place to open at; null opens at the bottom. Read when the list mounts. */
   place: SavedPlace | null;
   swipes: boolean;
+  /** The height of the glass bar over the list (ADR 0097). */
+  topInset: number;
+  shown: boolean;
   onEvent: (event: ChatListEvent) => void;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -66,6 +73,8 @@ export function ChatList({ ref, rows, open, place, swipes, onEvent, style, child
       batch={wire.json}
       place={initialPlace}
       swipes={swipes}
+      topInset={topInset}
+      shown={shown}
       foreground={CHAT_COLOURS.label}
       dim={CHAT_COLOURS.secondaryLabel}
       grey={CHAT_COLOURS.grey}

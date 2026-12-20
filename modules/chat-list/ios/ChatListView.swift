@@ -35,6 +35,19 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private var type = RowType(.unspecified)
   /// The newest `batch` prop, applied with the other props in `propsUpdated`.
   var batchJSON = ""
+  /// The height of the glass bar over the view (ADR 0097): the rows scroll under it. A change moves the rows,
+  /// and `propsUpdated` holds the place.
+  var topInset: CGFloat {
+    get { layout.topInset }
+    set {
+      layout.topInset = newValue
+      claimBarEdge()
+    }
+  }
+  /// False while the Terminal View shows: the list then gives the bar no scroll edge effect.
+  var shown = false {
+    didSet { if shown != oldValue { claimBarEdge() } }
+  }
 
   private let layout = ChatListLayout()
   private lazy var list = ChatCollectionView(frame: .zero, collectionViewLayout: layout)
@@ -68,6 +81,8 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private var visibleKeys: [String] = []
   /// Whether the top of the view was near the top of the content at the last offset.
   private var nearTop = false
+  /// The screen's controller while it names the list as its top scroll view.
+  private weak var barController: UIViewController?
 
   private struct Measured {
     let rev: Int
@@ -147,6 +162,33 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   deinit {
     slotOrigin.clearContentOrigin()
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    claimBarEdge()
+  }
+
+  /// The bar's scroll edge effect blurs the rows under it, so its title stays readable. UIKit gives the effect to
+  /// the scroll view that the screen's controller names, and by itself finds only one on the first subview of
+  /// each level, which this list is not.
+  private func claimBarEdge() {
+    if window != nil, shown, layout.topInset > 0, let controller = owningController {
+      controller.setContentScrollView(list, for: .top)
+      barController = controller
+    } else if let controller = barController {
+      if controller.contentScrollView(for: .top) === list { controller.setContentScrollView(nil, for: .top) }
+      barController = nil
+    }
+  }
+
+  private var owningController: UIViewController? {
+    var responder = next
+    while let current = responder {
+      if let controller = current as? UIViewController { return controller }
+      responder = current.next
+    }
+    return nil
   }
 
   // MARK: Bottom Slot
@@ -339,8 +381,10 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       atBottom = now
       emit(.atBottom(now))
     }
+    // A row that is all under the glass bar is not in view: the bar blurs it.
+    let top = offset + Double(layout.topInset)
     let bottom = offset + shape.viewport
-    let keys = shape.rows.filter { $0.bottom > offset && $0.top < bottom && $0.key != ListShape.slotKey }.map(\.key)
+    let keys = shape.rows.filter { $0.bottom > top && $0.top < bottom && $0.key != ListShape.slotKey }.map(\.key)
     if keys != visibleKeys {
       visibleKeys = keys
       emit(.visible(keys: keys))

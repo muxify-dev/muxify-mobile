@@ -19,7 +19,8 @@ two list screens, both in the system colours, there is nothing to blend.
   the bar's title and buttons stay readable. In `_layout.tsx` these screens take `glassBar`, a transparent
   `headerStyle`.
 - **The band stays on the Terminal Screen, the Web View and the Chat View's sub-agent screen.** There the band must
-  match the terminal or the page under it, as ADR 0091 says.
+  match the terminal or the page under it, as ADR 0091 says. The Chat View draws over that band and scrolls under
+  the glass bar: [ADR 0097](0097-the-chat-view-scrolls-under-the-glass-bar.md).
 - **On Home, the bar's height comes from React Native, not from UIKit's safe area.** Each SwiftUI Host of Home
   ignores its top safe area, as before: a Host that moves, or that was on show while Go to changed the bar, keeps an
   old top inset (a first build that used the safe area showed a gap of 47 points after Go to closed). The list's scroll
