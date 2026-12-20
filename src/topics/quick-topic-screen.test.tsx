@@ -41,7 +41,7 @@ jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handl
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ load: mockLoad }),
 }));
-jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }) }));
+jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }) }));
 jest.mock('@/tmux/attach-context', () => ({ useOpenSession: () => mockOpen }));
 jest.mock('@/tmux/ssh-connection', () => {
   const exec = async (command: string) => ({ stdout: command.includes('$HOME') ? '/Users/me\n' : '', stderr: '', exitCode: 0 });

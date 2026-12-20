@@ -27,7 +27,7 @@ jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({ settings: { chooserListPreferences: { mac: ['topics', 'windows'] } } }),
 }));
 
-const palette = require('@/constants/app-theme').AppPalettes.dark;
+const palette = require('@/constants/app-theme').CHROME;
 let renderer: ReactTestRenderer;
 const mount = () => act(async () => { renderer = create(<TitleChooserSection palette={palette} />); });
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children);

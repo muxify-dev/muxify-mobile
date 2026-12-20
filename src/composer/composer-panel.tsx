@@ -9,7 +9,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
 
 import type { SendOff } from '@/chat/send-off';
 import type { StopButton } from '@/chat/stop';
@@ -33,10 +33,10 @@ const ROUND_MARGIN = 4;
 /**
  * The Composer: where a message for a Pane is prepared before it is sent.
  *
- * A Liquid Glass card above the Key Row, drawn in the Theme's appearance rather
+ * A Liquid Glass card above the Key Row, drawn in the app's Appearance rather
  * than the phone's — the glass is told which one, the same way the Banner is,
  * since left alone it follows the phone's setting and a light phone would put
- * a white card over a Dracula terminal — and its text in the Theme's chrome
+ * a white card over a dark terminal — and its text in the chrome's system
  * colours. See appearanceFor.
  *
  * The Chat View docks it under the chat, always there, as the chat's input:
@@ -52,7 +52,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   held: InputNoticeCopy | null;
   onHeld(action: 'send' | 'compose' | 'discard'): void;
   palette: Appearance;
-  /** The Theme's appearance, not the phone's: the glass and keyboard match it. */
+  /** The app's Appearance, not the phone's: the glass and keyboard match it. */
   appearance: 'light' | 'dark';
   inputRef: RefObject<ComposerInputRef | null>;
   /**
@@ -333,7 +333,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
 
 /** The docked bar's round button: a white symbol on a filled circle, dimmed while off. */
 function Round({ label, symbol, color, onPress, disabled = false }: {
-  label: string; symbol: SFSymbol; color: string; onPress(): void; disabled?: boolean;
+  label: string; symbol: SFSymbol; color: ColorValue; onPress(): void; disabled?: boolean;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
     onPress={onPress} disabled={disabled} hitSlop={6} style={[styles.round, { backgroundColor: color }, disabled && { opacity: 0.35 }]}>

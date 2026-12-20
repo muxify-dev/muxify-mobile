@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
 import { createComposer } from '@/composer/composer';
 import type { ComposerDestination } from '@/composer/types';
@@ -21,7 +21,7 @@ jest.mock('@/settings/settings-context', () => ({
 }));
 jest.mock('@/lib/confirm-run-lines', () => ({ confirmRunLines: async () => true }));
 
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 
 /** An Attach on Session `work`, with the Panes %1 and %2 of one Window. Each test sets what its verbs do. */
 function fakeAttach() {

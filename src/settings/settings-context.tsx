@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import {
   appearanceFor,
-  paletteFor,
-  sheetPaletteFor,
+  CHROME,
+  SHEET_COLOURS,
   Themes,
   type AnsiPalette,
   type Appearance,
@@ -32,11 +32,11 @@ interface SettingsContextValue {
   saveNotice: ScreenNotice | null;
   /** The Theme in use, from the appearance setting and the phone's. See resolveTheme. */
   theme: ThemeId;
-  /** Whether the app is drawn light or dark, which the Theme in use decides. */
+  /** Whether the app is drawn light or dark: the kind of the Theme in use. */
   appearance: 'light' | 'dark';
-  /** The chrome colours for that appearance. */
+  /** The chrome's system colours. They resolve in the appearance of the view that draws them. */
   palette: Appearance;
-  /** The colours the Terminal Screen's sheets are drawn with. */
+  /** The system colours the Terminal Screen's sheets are drawn with. */
   sheetPalette: SheetPalette;
   /** What the Surface is painted with. */
   terminal: TerminalPalette;
@@ -127,8 +127,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       saveNotice,
       theme,
       appearance: appearanceFor(theme),
-      palette: paletteFor(theme),
-      sheetPalette: sheetPaletteFor(theme),
+      palette: CHROME,
+      sheetPalette: SHEET_COLOURS,
       terminal: Themes[theme].palette,
       ansi: Themes[theme].ansi,
     }),

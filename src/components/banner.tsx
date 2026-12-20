@@ -32,7 +32,7 @@ export interface BannerProps {
   actions?: BannerAction[];
   /** Draws a ✕ that calls this. */
   onClose?: () => void;
-  /** The Theme's appearance, not the phone's: the glass is drawn to match it. */
+  /** The app's Appearance, not the phone's: the glass is drawn to match it. */
   appearance: 'light' | 'dark';
   /**
    * A card is glass, and its title takes two lines. A bar is solid, in the
@@ -51,10 +51,10 @@ export interface BannerProps {
  *
  * A Liquid Glass card under the status bar, the way iOS delivers a notification
  * over whatever is on screen, rather than a dark bar along the bottom that was
- * neither the system's nor the terminal's. It is drawn in the Theme's
- * appearance — the glass is told which one, since on its own it would follow
- * the phone's setting and a light phone would put a white card over a Dracula
- * terminal — and its text in the Theme's chrome colours. See appearanceFor.
+ * neither the system's nor the terminal's. It is drawn in the app's
+ * Appearance — the glass is told which one, since on its own it would follow
+ * the phone's setting and a light phone would put a white card over a dark
+ * terminal — and its text in the chrome's system colours. See appearanceFor.
  *
  * With a single action the action sits at the trailing edge, where iOS puts the
  * one thing a banner asks of you; with more than one they get a row of their

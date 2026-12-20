@@ -37,8 +37,8 @@ const copied: string[] = [];
 const mockCopy = (text: string) => { copied.push(text); return Promise.resolve(true); };
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({
-    palette: jest.requireActual('@/constants/app-theme').AppPalettes.dark, appearance: 'dark',
-    sheetPalette: jest.requireActual('@/constants/app-theme').SheetPalettes.dark,
+    palette: jest.requireActual('@/constants/app-theme').CHROME, appearance: 'dark',
+    sheetPalette: jest.requireActual('@/constants/app-theme').SHEET_COLOURS,
   }),
 }));
 // The system sheet shows its content while it is presented.

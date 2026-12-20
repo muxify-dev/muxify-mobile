@@ -1,12 +1,11 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tabAddress } from '@/browser/tabs';
 import { phoneValue } from '@/domain/window-pages';
-import { withAlpha } from '@/constants/app-theme';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
@@ -471,10 +470,12 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
         styles.row,
         {
           // The lit fill wins over the row on screen's.
-          backgroundColor: lit || pressed ? chrome.controlAccent : here ? withAlpha(chrome.controlAccent, HERE_ALPHA) : row.kind === 'tab' ? PAGE_FILL : undefined,
+          backgroundColor: lit || pressed ? chrome.controlAccent : here ? undefined : row.kind === 'tab' ? PAGE_FILL : undefined,
           paddingLeft: 12 + parts.indent * 18,
         },
       ]}>
+      {/* A system colour has no alpha of its own, so the row on screen gets the accent through a layer's opacity. */}
+      {here && !lit ? <View pointerEvents="none" style={[styles.hereFill, { backgroundColor: chrome.controlAccent }]} /> : null}
       <SymbolView name={parts.icon} size={parts.indent ? 14 : 17} tintColor={parts.indent ? SECONDARY : WHITE} style={styles.icon} />
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={[styles.name, here && styles.nameHere, { color: WHITE }]}>{parts.name}</Text>
@@ -486,7 +487,7 @@ function DestinationRowView({ item, lit, onPress }: { item: Extract<DrawerItem, 
   );
 }
 
-function MarkSymbol({ symbol, color }: { symbol: SFSymbol; color: string }) {
+function MarkSymbol({ symbol, color }: { symbol: SFSymbol; color: ColorValue }) {
   return <SymbolView name={symbol} size={15} tintColor={color} />;
 }
 
@@ -577,6 +578,7 @@ const styles = StyleSheet.create({
   current: { color: WHITE, fontWeight: '800' },
   row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12, paddingVertical: 6, borderRadius: 14 },
   separator: { position: 'absolute', right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
+  hereFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 14, opacity: HERE_ALPHA },
   icon: { width: 22, height: 22 },
   rowText: { flex: 1 },
   name: { fontSize: 16 },

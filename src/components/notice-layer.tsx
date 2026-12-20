@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, View, type ViewProps } from 'react-native';
+import { PanResponder, StyleSheet, View, type ViewProps, type ColorValue } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import {
@@ -28,7 +28,7 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
   /** What the sources of the screen have to say; the layer picks one (D10). */
   notices: readonly ScreenNotice[];
   /** The colour that locked content is dimmed to. The palette's background by default. */
-  dimColor?: string;
+  dimColor?: ColorValue;
   /** Content that takes no input whatever the notice says, as the Terminal's while a Session switch runs. A Blocker locks it too. */
   locked?: boolean;
   /** Outside the lock, so it takes touches under a Blocker: the way out, such as the Edge Grip. */

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { HostScreenRow } from '@/domain/host-screen';
 import type { BoardSessionId, SessionId, TopicId } from '@/topics/environment';
 import type { TopicDetail } from '@/topics/topic-detail';
@@ -53,7 +53,7 @@ const WRAPS = new Set(['note.text', 'unknown-card.text', 'topic.label', 'board-s
 const noActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: () => {} };
 const lines = (row: HostScreenRow) => {
   let view!: ReactTestRenderer;
-  act(() => { view = create(<HostScreenRowView row={row} palette={AppPalettes.dark} actions={noActions} />); });
+  act(() => { view = create(<HostScreenRowView row={row} palette={CHROME} actions={noActions} />); });
   const count = view.root.findAllByType('Text' as never).length;
   act(() => view.unmount());
   return count;
@@ -86,7 +86,7 @@ describe('the room of a mark', () => {
   const withMark = (kind: 'topic' | 'board-session', mark: 'blocked' | null) => ({ ...BASE[kind], mark }) as HostScreenRow;
   const slots = (row: HostScreenRow) => {
     let view!: ReactTestRenderer;
-    act(() => { view = create(<HostScreenRowView row={row} palette={AppPalettes.dark} actions={noActions} />); });
+    act(() => { view = create(<HostScreenRowView row={row} palette={CHROME} actions={noActions} />); });
     const found = view.root.findAllByType('ZStack' as never).map((node) => node.props.modifiers);
     act(() => view.unmount());
     return found;

@@ -133,13 +133,15 @@ drawing the split it is about to throw away.
 
 **Appearance**:
 Whether the app is light or dark: System, Light or Dark, set in Settings.
-System follows the phone's own light or dark setting. The app chrome and the
-Surface are always the same kind, because a light terminal in a dark app reads
-as two apps. See ADR 0018.
+System follows the phone's own light or dark setting. The app chrome takes the
+iOS system colours in it, and the Surface takes the Light theme or the Dark
+theme to match, so the two are always the same kind. See ADR 0018 and ADR 0091.
 _Avoid_: mode, colour scheme (which is the phone's own setting)
 
 **Theme**:
-The colours the Surface paints with. Each Theme is light or dark. The user
+The colours the Surface paints with. A Theme paints only the Terminal View
+(and, for now, the Chat View): the chrome round it uses the iOS system colours
+(ADR 0091). Each Theme is light or dark. The user
 chooses a Light theme (Solarized Light, Gruvbox Light) and a Dark theme
 (Ghostty Default, Dracula, Gruvbox Dark Hard), and the Appearance decides
 which one is in use. A change, in Settings or on the phone, repaints the
@@ -1393,8 +1395,8 @@ over whatever is on screen. It floats over the content and never moves it: no
 row, section header or tab control moves when it comes or goes. For its first
 0.5 s it lets touches through to the content. One at a time: a Blocker first, then an Event, a
 Wait and a Note, and the newest of one kind. It takes only the touches on
-itself. At most three controls. Drawn in the Appearance of the Theme in use,
-so a light card never sits over a Dracula terminal. Only NoticeLayer draws
+itself. At most three controls. Drawn in the app's Appearance, in the system
+colours, so a light card never sits over a dark terminal. Only NoticeLayer draws
 it; the Approval bar is not a Banner. See ADR 0060 and ADR 0071.
 _Avoid_: toast, notification, snackbar, alert (that is the system's modal)
 

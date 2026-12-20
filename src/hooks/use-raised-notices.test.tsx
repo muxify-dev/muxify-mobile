@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
 import { createTestClock } from '@/lib/test-clock';
 
@@ -15,7 +15,7 @@ jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({ palette: mockPalette, appearance: 'dark' }),
 }));
 
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 const clock = createTestClock(1_000);
 let raise: Raise;
 

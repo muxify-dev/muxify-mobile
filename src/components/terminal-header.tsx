@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
@@ -97,8 +97,8 @@ export function TerminalHeader({
 
 /** The colours of the title's two lines. */
 export interface TitleColors {
-  foreground: string;
-  dim: string;
+  foreground: ColorValue;
+  dim: ColorValue;
 }
 
 /**

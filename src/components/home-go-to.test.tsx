@@ -2,7 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, Picker } from '@expo/ui/swift-ui';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
@@ -35,7 +35,7 @@ let mockBusySession: string | null = null;
 let mockAttachedHost: string | null = null;
 let mockSettings: { homeTab?: string } = {};
 let mockReading: { listing: unknown; topics: HostTopics; freshness: Freshness; sessionsOnly: boolean; hostRanksGoTo?: boolean; problem: DisconnectReason | null; retry: jest.Mock; trying: null; lastTry: null };
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 
 // The push of the screen has ended, so its rows mount.
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));

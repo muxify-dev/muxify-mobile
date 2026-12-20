@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import { rowCard, type HostScreenRow } from '@/domain/host-screen';
 import type { HostBoard } from '@/domain/one-list';
 import { QUIET_MS, viewportProbe } from '@/domain/viewport-probe';
@@ -105,7 +105,7 @@ function mount() {
   act(() => {
     view = create(
       <RowHoldProvider value={hold}>
-        <HomeBoard hosts={hosts} hiddenHosts={[]} namings={null} palette={AppPalettes.dark} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} onMoving={onMoving} />
+        <HomeBoard hosts={hosts} hiddenHosts={[]} namings={null} palette={CHROME} holding toHost={undefined} settles={0} onScrolled={jest.fn()} onNotices={jest.fn()} onHide={jest.fn()} onMoving={onMoving} />
       </RowHoldProvider>,
     );
   });

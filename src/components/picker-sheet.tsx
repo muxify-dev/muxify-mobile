@@ -40,7 +40,7 @@ import {
   toggleStyle,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'sf-symbols-typescript';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions, type ColorValue } from 'react-native';
 
 import type { SheetPalette } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
@@ -153,13 +153,12 @@ export function PickerSheet({
               { selection: { height } },
             ),
             presentationDragIndicator('hidden'),
-            // The Theme's appearance, not the phone's: Solarized is a light
-            // terminal and a dark sheet over it reads as two apps stitched
-            // together — which is the same reason the Host Screen follows it.
+            // The app's Appearance, not the phone's: the system colours
+            // below resolve in it.
             environment('colorScheme', appearance),
-            // A colour, not a material: a material follows the *system*
-            // appearance, so a phone in light mode would show a white sheet
-            // over a Dracula terminal no matter what colorScheme says.
+            // A system colour, not a material: a material follows the
+            // *phone's* appearance, so a phone in light mode would show a
+            // white sheet in a dark app no matter what colorScheme says.
             presentationBackground(palette.sheet),
           ]}>
           <VStack
@@ -221,7 +220,7 @@ export function PickerSheet({
  * rather than astride the edge, so a 2pt selected outline is 2pt of tile rather
  * than 1pt of tile and 1pt of whatever is behind it.
  */
-function outline(color: string, lineWidth: number, cornerRadius: number) {
+function outline(color: ColorValue, lineWidth: number, cornerRadius: number) {
   return strokeBorder({
     content: color,
     style: { lineWidth },
@@ -316,7 +315,7 @@ function PaneTile({
       spacing={2}
       modifiers={[
         frame({ width, height }),
-        background(card.current ? palette.tileSelected : palette.tile),
+        background(palette.tile),
         clipShape('roundedRectangle', radius),
         outline(card.current ? palette.accent : palette.stroke, card.current ? 2 : 1, radius),
       ]}>

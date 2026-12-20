@@ -2,7 +2,7 @@ import React from 'react';
 import { ActionSheetIOS, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { sendCardOrder } from '@/topics/act-on-card';
@@ -16,7 +16,7 @@ import type { TopicDetail, TopicRead } from '@/topics/topic-detail';
 import { useHostEntry } from './use-host-entry';
 
 // The keyboard is the native module's, and nothing here moves it.
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 
 jest.mock('@/hooks/use-keyboard', () => ({ subscribeKeyboard: () => () => {} }));
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { HostScreenRow } from '@/domain/host-screen';
 
 import { GroupTitle } from './home-list-parts';
@@ -28,13 +28,13 @@ function render(element: React.ReactElement): ReactTestRenderer {
 }
 
 const valueOf = (row: HostScreenRow) => {
-  const view = render(<HostScreenRowView row={row} palette={AppPalettes.dark} actions={noActions} />);
+  const view = render(<HostScreenRowView row={row} palette={CHROME} actions={noActions} />);
   const button = view.root.findAllByType('Button' as never)[0]!;
   return (button.props.modifiers as { name: string; value: unknown }[]).find((each) => each.name === 'accessibilityValue')?.value;
 };
 
 it('gives a group title the header trait, so VoiceOver reads it as a heading', () => {
-  const view = render(<GroupTitle titleId="pinned" palette={AppPalettes.dark}>Pinned</GroupTitle>);
+  const view = render(<GroupTitle titleId="pinned" palette={CHROME}>Pinned</GroupTitle>);
   const title = view.root.findByType('Text' as never);
   expect(title.props.modifiers).toContainEqual({ name: 'accessibilityAddTraits', value: ['isHeader'] });
 });

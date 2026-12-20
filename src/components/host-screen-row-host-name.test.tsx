@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import type { HostNaming } from '@/domain/host-mark';
 import type { HostScreenRow } from '@/domain/host-screen';
 import type { TopicId } from '@/topics/environment';
@@ -26,7 +26,7 @@ const noActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: ()
 
 function render(host: HostNaming | undefined) {
   let view!: ReturnType<typeof create>;
-  act(() => { view = create(<HostScreenRowView row={topic} palette={AppPalettes.dark} actions={noActions} host={host} />); });
+  act(() => { view = create(<HostScreenRowView row={topic} palette={CHROME} actions={noActions} host={host} />); });
   return view;
 }
 

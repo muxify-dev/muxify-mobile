@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHidden,
@@ -55,7 +56,7 @@ function HostName({ host, palette }: { host: HostNaming | undefined; palette: Ap
  * icon. All three fill the same 24 pt frame, so a Host that is lost or comes
  * back moves nothing.
  */
-function IconSlot({ busy, status, palette, symbol, color }: { busy: boolean; status: HostStatus | undefined; palette: Appearance; symbol: SFSymbol; color: string }) {
+function IconSlot({ busy, status, palette, symbol, color }: { busy: boolean; status: HostStatus | undefined; palette: Appearance; symbol: SFSymbol; color: ColorValue }) {
   if (busy) return <ProgressView modifiers={ROW_ICON} />;
   if (status !== undefined) {
     const problem = status.kind === 'problem';
@@ -445,9 +446,9 @@ export function MenuButton({ label, icon, destructive = false, onPress }: { labe
 /** What a card shows of itself while a card moves. */
 interface MoveFace {
   icon: SFSymbol;
-  iconColor: string;
+  iconColor: ColorValue;
   title: string;
-  titleColor?: string;
+  titleColor?: ColorValue;
   /** What VoiceOver calls the row when it is not a target, as it does outside a move. */
   name: string;
 }

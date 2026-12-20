@@ -37,7 +37,7 @@ jest.mock('@/lib/clock', () => ({
 }));
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/settings/settings-context', () => ({
-  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').AppPalettes.dark }),
+  useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }),
   useChooserLists: () => ['sessions'],
 }));
 jest.mock('@/hooks/use-host-reading', () => ({

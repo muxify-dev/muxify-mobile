@@ -47,7 +47,7 @@ import {
   presentationDetents,
   presentationDragIndicator,
 } from '@expo/ui/swift-ui/modifiers';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions, type ColorValue } from 'react-native';
 
 import { NoticeLayer } from './notice-layer';
 import type { ScreenNotice } from '@/domain/screen-notice';
@@ -448,7 +448,7 @@ function GroupHeader({ symbol, palette, children }: { symbol: 'iphone' | 'laptop
 function PageRow({ title, detail, color, value, palette, onPress }: {
   title: string;
   detail: string;
-  color: string;
+  color: ColorValue;
   value?: string;
   palette: SheetPalette;
   onPress: () => void;

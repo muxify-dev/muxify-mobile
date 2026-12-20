@@ -1,116 +1,87 @@
+import { PlatformColor, type ColorValue } from 'react-native';
+
 /**
  * The app's chrome colours, and the terminal Themes the user can pick between.
  *
- * Taken from remux, whose screens these copy. Both appearances are here because
- * the Theme in use decides which one is used: a dark list wrapped around a
- * light terminal reads as two apps stitched together. Which Theme is in use is
- * resolveTheme's decision, from the user's appearance setting and the phone's.
+ * The Theme paints only the Terminal View. The chrome round it (Home,
+ * Settings, the route sheets, the sheets over the terminal, the Connection
+ * Screen, the notices) is in iOS's own semantic colours, so it is the system
+ * light or dark, with Increase Contrast and the elevated colours of a sheet.
+ * Light or dark is the Appearance's: the window takes it (settings-context),
+ * and each colour below resolves in the appearance of the view that paints it.
+ * See ADR 0091.
  */
 export interface Appearance {
   /** Behind a grouped list. */
-  background: string;
+  background: ColorValue;
   /** A row sitting on it. */
-  rowSurface: string;
+  rowSurface: ColorValue;
   /** Between rows. */
-  separator: string;
+  separator: ColorValue;
   /** A section's title, above its rows. */
-  sectionHeader: string;
+  sectionHeader: ColorValue;
   /** Navigation bar buttons and titles. */
-  toolbarTint: string;
+  toolbarTint: ColorValue;
   /** Switches, steppers, links: anything the user can act on. */
-  controlAccent: string;
+  controlAccent: ColorValue;
   /** A row's leading glyph. */
-  rowIcon: string;
+  rowIcon: ColorValue;
   /** Secondary text inside a row. */
-  secondaryLabel: string;
+  secondaryLabel: ColorValue;
   /** Something destructive. */
-  destructive: string;
+  destructive: ColorValue;
   /** The plus that adds a row, iOS's own insert green. */
-  insert: string;
+  insert: ColorValue;
 }
 
-export const AppPalettes: Record<'light' | 'dark', Appearance> = {
-  dark: {
-    background: '#262b36',
-    rowSurface: '#363b47',
-    separator: '#484d58',
-    sectionHeader: '#b8bdcc',
-    toolbarTint: '#e8edfa',
-    controlAccent: '#63a3ff',
-    rowIcon: '#c9d4e8',
-    secondaryLabel: '#9aa1b2',
-    destructive: '#ff6b6b',
-    insert: '#30d158',
-  },
-  light: {
-    background: '#f2f2f7',
-    rowSurface: '#ffffff',
-    separator: '#c6c6c8',
-    sectionHeader: '#6c6c70',
-    toolbarTint: '#000000',
-    controlAccent: '#007aff',
-    rowIcon: '#6c6c70',
-    secondaryLabel: '#8e8e93',
-    destructive: '#d70015',
-    insert: '#34c759',
-  },
+/** The chrome's colours, the same object in both appearances: each one resolves where it is drawn. */
+export const CHROME: Appearance = {
+  background: PlatformColor('systemGroupedBackground'),
+  rowSurface: PlatformColor('secondarySystemGroupedBackground'),
+  separator: PlatformColor('separator'),
+  sectionHeader: PlatformColor('secondaryLabel'),
+  toolbarTint: PlatformColor('label'),
+  controlAccent: PlatformColor('systemBlue'),
+  rowIcon: PlatformColor('secondaryLabel'),
+  secondaryLabel: PlatformColor('secondaryLabel'),
+  destructive: PlatformColor('systemRed'),
+  insert: PlatformColor('systemGreen'),
 };
 
 /**
  * The Terminal Screen's sheets, which are their own small world of colour.
  *
  * Separate from `Appearance` because a sheet is not a grouped list: it has a
- * well behind the Pane diagram, tiles that are and are not the current one, and
- * a scrim for a label sitting over a preview. None of those have a counterpart
- * in a Form, and borrowing the nearest one gave a sheet that looked like a
- * settings screen that had fallen over.
+ * well behind the Pane diagram, tiles, and a scrim for a label sitting over a
+ * preview. None of those have a counterpart in a Form, and borrowing the
+ * nearest one gave a sheet that looked like a settings screen that had fallen
+ * over. They are system colours too, so in a sheet iOS gives the elevated
+ * dark ones.
  */
 export interface SheetPalette {
   /** The sheet itself. */
-  sheet: string;
+  sheet: ColorValue;
   /** Behind the Pane diagram: a well, a shade off the sheet. */
-  well: string;
-  /** A tile that is not the current one. */
-  tile: string;
-  /** A tile that is. */
-  tileSelected: string;
-  stroke: string;
-  accent: string;
-  primary: string;
-  secondary: string;
+  well: ColorValue;
+  /** A tile. The current one has the accent at its edge and on its title. */
+  tile: ColorValue;
+  stroke: ColorValue;
+  accent: ColorValue;
+  primary: ColorValue;
+  secondary: ColorValue;
   /** Behind a label sitting over a preview, so it stays readable. */
-  scrim: string;
+  scrim: ColorValue;
 }
 
-export const SheetPalettes: Record<'light' | 'dark', SheetPalette> = {
-  dark: {
-    sheet: '#15171d',
-    well: '#11131a',
-    tile: '#33353c',
-    tileSelected: '#232f4c',
-    stroke: '#3f424a',
-    accent: '#5b8def',
-    primary: '#eaeaea',
-    secondary: '#9096a3',
-    scrim: '#0b0d11',
-  },
-  light: {
-    sheet: '#f4f4f8',
-    // A well is *darker* than its sheet in the dark palette and lighter would
-    // read as a raised panel here, so it stays darker: a recess is a recess in
-    // both appearances.
-    well: '#e4e4ec',
-    tile: '#ffffff',
-    tileSelected: '#dce9ff',
-    stroke: '#cfcfd6',
-    accent: '#007aff',
-    primary: '#1c1c1e',
-    secondary: '#6c6c70',
-    // Light rather than dark, and nearly opaque: a scrim exists to keep a
-    // label readable over a preview, and over light terminal output that means
-    // lightening it rather than darkening it.
-    scrim: '#ffffff',
-  },
+export const SHEET_COLOURS: SheetPalette = {
+  sheet: PlatformColor('systemGroupedBackground'),
+  well: PlatformColor('tertiarySystemFill'),
+  tile: PlatformColor('secondarySystemGroupedBackground'),
+  stroke: PlatformColor('separator'),
+  accent: PlatformColor('systemBlue'),
+  primary: PlatformColor('label'),
+  secondary: PlatformColor('secondaryLabel'),
+  scrim: PlatformColor('systemBackground'),
 };
 
 /** What the Surface is painted with. One of these per Theme. */
@@ -313,27 +284,12 @@ export function isDarkThemeId(value: unknown): value is DarkThemeId {
 }
 
 /**
- * Which appearance a Theme wants the app drawn in: its own kind. There is no
- * sensible pairing of a light terminal with dark chrome.
+ * Whether the app is drawn light or dark: the kind of the Theme in use. The
+ * Appearance chose that Theme (resolveTheme), so the system colours of the
+ * chrome and the terminal are always the same kind.
  */
 export function appearanceFor(theme: ThemeId): ThemeKind {
   return Themes[theme].kind;
-}
-
-/** The chrome colours a Theme is drawn with. */
-export function paletteFor(theme: ThemeId): Appearance {
-  return AppPalettes[appearanceFor(theme)];
-}
-
-/** The picker colours a Theme is drawn with. */
-export function sheetPaletteFor(theme: ThemeId): SheetPalette {
-  return SheetPalettes[appearanceFor(theme)];
-}
-
-/** A '#rrggbb' colour at `alpha` (0 to 1), as an rgba string. */
-export function withAlpha(hex: string, alpha: number): string {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /** The navigation Header's colours over the app's chrome, for every screen. */

@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import { requireNativeModule, requireNativeView } from 'expo';
 import type { ComponentType, Ref } from 'react';
 import type { NativeSyntheticEvent, ViewProps } from 'react-native';
@@ -16,8 +17,8 @@ export interface ComposerInputProps extends ViewProps {
   value: { text: string; eventCount: number };
   editable: boolean;
   dark: boolean;
-  textColor: string;
-  tintColor: string;
+  textColor: ColorValue;
+  tintColor: ColorValue;
   /** Shown while the field is empty. */
   placeholder?: string;
   /** Above 0, onContentHeight reports the height the text needs, up to this many lines. */

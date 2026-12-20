@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, Text, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { AppPalettes } from '@/constants/app-theme';
+import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
 import { ExecDeadlineError } from '@/ssh/host-connections';
@@ -15,7 +15,7 @@ import type { TopicWrite } from '@/topics/topic-edit';
 
 import { useCardWrites, type CardSends } from './use-card-writes';
 
-const mockPalette = AppPalettes.dark;
+const mockPalette = CHROME;
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
