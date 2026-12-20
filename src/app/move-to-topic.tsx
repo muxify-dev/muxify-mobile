@@ -2,8 +2,9 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { Button, Form, Host, HStack, Image, Section, Spacer, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import {
+  accessibilityAddTraits,
   accessibilityLabel,
   background,
   disabled,
@@ -100,9 +101,9 @@ export default function MoveToTopicScreen() {
     background(palette.background),
     tint(palette.controlAccent),
   ];
-  // Every open Topic but the one the Session is in.
-  const topics = snapshot === null ? null : openTopics(snapshot)
-    .filter((topic) => topic.id !== snapshot.sessions.find((each) => each.id === session)?.topic);
+  // Every open Topic, the one the Session is in with a checkmark, as a picker shows its current choice.
+  const topics = snapshot === null ? null : openTopics(snapshot);
+  const current = snapshot?.sessions.find((each) => each.id === session)?.topic;
 
   const readingTopics = topics === null && listing.topics.kind !== 'unavailable';
   const topicsNotice = readingTopics ? topicsReadNotice('move-topics', listing) : null;
@@ -169,14 +170,26 @@ export default function MoveToTopicScreen() {
                     ) : null
                   ) : topics.length === 0 ? (
                     <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>No open Topics</Text>
-                  ) : topics.map((topic) => (
-                    <Button
-                      key={topic.id}
-                      label={topic.label}
-                      onPress={() => move({ kind: 'topic', topic: topic.id })}
-                      modifiers={[accessibilityLabel(`Topic ${topic.label}`), disabled(locked)]}
-                    />
-                  ))}
+                  ) : topics.map((topic) => {
+                    const selected = topic.id === current;
+                    return (
+                      <Button
+                        key={topic.id}
+                        // The Session is in this Topic already: a pick of it closes the sheet and sends nothing.
+                        onPress={() => (selected ? router.back() : move({ kind: 'topic', topic: topic.id }))}
+                        modifiers={[
+                          accessibilityLabel(`Topic ${topic.label}`),
+                          ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
+                          disabled(locked),
+                        ]}>
+                        <HStack spacing={8}>
+                          <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{topic.label}</Text>
+                          <Spacer />
+                          {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
+                        </HStack>
+                      </Button>
+                    );
+                  })}
                 </Section>
               </>
             )}
