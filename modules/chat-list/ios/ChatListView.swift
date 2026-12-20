@@ -145,6 +145,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   override func didMoveToWindow() {
     super.didMoveToWindow()
     textSizeChanged()
+    claimBarEdge()
   }
 
   /// A drawing holds its fonts: the rows are measured and drawn again, and `change()` keeps the place for the new
@@ -162,11 +163,6 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   deinit {
     slotOrigin.clearContentOrigin()
-  }
-
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    claimBarEdge()
   }
 
   /// The bar's scroll edge effect blurs the rows under it, so its title stays readable. UIKit gives the effect to
