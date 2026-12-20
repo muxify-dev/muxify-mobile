@@ -147,9 +147,9 @@ theme to match, so the two are always the same kind. See ADR 0018 and ADR 0091.
 _Avoid_: mode, colour scheme (which is the phone's own setting)
 
 **Theme**:
-The colours the Surface paints with. A Theme paints only the Terminal View
-(and, for now, the Chat View): the chrome round it uses the iOS system colours
-(ADR 0091). Each Theme is light or dark. The user
+The colours the Surface paints with. A Theme paints only the Terminal View:
+the chrome round it uses the iOS system colours (ADR 0091), and so does the
+Chat View (ADR 0094). Each Theme is light or dark. The user
 chooses a Light theme (Solarized Light, Gruvbox Light) and a Dark theme
 (Ghostty Default, Dracula, Gruvbox Dark Hard), and the Appearance decides
 which one is in use. A change, in Settings or on the phone, repaints the
@@ -1049,8 +1049,9 @@ of Options, a Pane where an Agent runs has the view icon: `>_` named "Terminal
 View" while the Chat View shows, and a speech bubble named "Chat View" while the
 Terminal View shows. A tap switches the view. A Pane with no Agent has no icon. The
 bar has no colour of its own. The screen paints the band under it: on the
-Terminal Screen the Theme's terminal background, or the chrome while the
-Connection Screen covers the Surface, and on the Web View the chrome. So
+Terminal Screen the Theme's terminal background, the system background while
+the Chat View shows (ADR 0094), or the chrome while the Connection Screen
+covers the Surface, and on the Web View the chrome. So
 during a Back Swipe the band moves with its screen, and the screen under it
 comes in with its own colour.
 Back goes to Home and leaves the Attach alive (ADR 0007). The content area starts

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { statusLine, type ActiveCounts } from '@/chat/chat-rows';
 import type { AgentStatus } from '@/chat/conversation';
-import type { TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS } from '@/constants/app-theme';
 import { systemClock, type Timer } from '@/lib/clock';
 
 const STATUS_SYMBOL: Record<AgentStatus, SFSymbol> = {
@@ -18,14 +18,13 @@ const STATUS_SYMBOL: Record<AgentStatus, SFSymbol> = {
  * The last row: the Status with its mark, the time since it changed (it ticks while it shows) and the
  * sub-agents, shells and Monitors that run. With any, it is a button that opens their list; with none, it is plain text.
  */
-export function StatusRow({ agent, status, since, clockOffset, active, onActive, palette }: {
+export function StatusRow({ agent, status, since, clockOffset, active, onActive }: {
   agent: string | null;
   status: AgentStatus | null;
   since: number;
   clockOffset: number;
   active: ActiveCounts;
   onActive: () => void;
-  palette: TerminalPalette;
 }) {
   const [now, setNow] = useState(() => systemClock.now());
   useEffect(() => {
@@ -39,9 +38,9 @@ export function StatusRow({ agent, status, since, clockOffset, active, onActive,
   const anyActive = active.subagents + active.shells + active.monitors > 0;
   const content = (
     <>
-      {status === null ? null : <SymbolView name={STATUS_SYMBOL[status]} tintColor={palette.dim} size={13} style={styles.statusMark} />}
-      <Text style={[styles.statusText, { color: palette.dim }]}>{line}</Text>
-      {!anyActive ? null : <SymbolView name="chevron.up" tintColor={palette.dim} size={10} style={styles.chevron} />}
+      {status === null ? null : <SymbolView name={STATUS_SYMBOL[status]} tintColor={CHAT_COLOURS.secondaryLabel} size={13} style={styles.statusMark} />}
+      <Text style={[styles.statusText, { color: CHAT_COLOURS.secondaryLabel }]}>{line}</Text>
+      {!anyActive ? null : <SymbolView name="chevron.up" tintColor={CHAT_COLOURS.secondaryLabel} size={10} style={styles.chevron} />}
     </>
   );
   return !anyActive ? (

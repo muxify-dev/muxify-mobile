@@ -5,7 +5,6 @@ import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
 import type { BackgroundTask, ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/chat/older-entries';
-import type { TerminalPalette } from '@/constants/app-theme';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { systemClock } from '@/lib/clock';
 import type { TestClock } from '@/lib/test-clock';
@@ -52,6 +51,8 @@ jest.mock('@/lib/clock', () => ({
 }));
 jest.mock('./presence', () => ({ Presence: ({ shown, children }: { shown: boolean; children: unknown }) => (shown ? children : null) }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
+jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements());
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 // The native list (ADR 0072) as JS sees it: each batch it got, and each scroll to the bottom that JS asked of it.
 const mockBatches: string[] = [];
 const mockToBottom: boolean[] = [];
@@ -71,7 +72,6 @@ const mockKeysSaid: string[] = [];
 jest.mock('@/composer/say-keys', () => ({ sayComposerKeys: (why: string) => mockKeysSaid.push(why) }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: 'View' }, useAnimatedStyle: () => ({}) }));
 
-const palette = { background: '#000', foreground: '#fff', dim: '#888', grey: '#444444' } as TerminalPalette;
 const swipe = { offset: { get: () => 0 }, swipes: false, isTransitioning: () => false, drag() {}, swipe() {}, cancel() {} } as unknown as PaneSwipe;
 
 const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
@@ -100,7 +100,7 @@ const mount = (
   mockBatches.length = 0;
   renderer = create(
     <Chat
-      scrollKey="k" conversation={state} statusSince={statusSince} palette={palette} appearance="dark"
+      scrollKey="k" conversation={state} statusSince={statusSince} appearance="dark"
       swipe={swipe} width={400} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} {...extra}
     />,
   );
@@ -119,9 +119,11 @@ function visibleText(node: ReactTestRendererNode): string[] {
   return (node.children ?? []).flatMap(visibleText);
 }
 const texts = () => [renderer.toJSON()].flat().flatMap((node) => node === null ? [] : visibleText(node));
+/** What the view says in place of the rows: the title of its ContentUnavailableView. */
+const emptyTitle = () => byTestID('chat-empty').map((node) => node.props.title as string).join('');
 const sheetText = () => byTestID('whole-entry-piece').map((node) => node.props.value).join('');
 const press = (label: string) => act(async () => {
-  renderer.root.find((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').props.onPress();
+  renderer.root.find((node) => (node.props.accessibilityLabel ?? node.props.label) === label && typeof node.props.onPress === 'function').props.onPress();
 });
 /** The native list (ADR 0072), and an event that it sends. */
 const nativeList = () => renderer.root.find((node) => typeof node.props.onChatListEvent === 'function' && typeof node.type !== 'string');
@@ -190,7 +192,7 @@ describe('the Chat View', () => {
     expect(said()).toEqual(['Fix the test', 'resumed', 'I will run it.', 'Bash go test ./... 8.0 KB'].join('\n'));
     expect(inSlot('chat-status')).toBe(true);
     expect(texts()).toContain('Claude Code · working · 2 min ago');
-    expect(texts()).not.toContain('Nothing said yet');
+    expect(emptyTitle()).toBe('');
   });
 
   it('opens a tool row on a tap and sends its input and result', async () => {
@@ -202,7 +204,8 @@ describe('the Chat View', () => {
 
   it('says that no turn came yet when the Agent has no Status, and that nothing was said for no Entries', async () => {
     await mount(conversation([], { status: null }));
-    expect(texts()).toEqual(expect.arrayContaining(['No turn yet', 'Nothing said yet']));
+    expect(texts()).toContain('No turn yet');
+    expect(emptyTitle()).toBe('Nothing said yet');
   });
 
   it('shows a progress line while the head says there are Entries and none came', async () => {
@@ -217,7 +220,7 @@ describe('the Chat View', () => {
     await afterHalfSecond();
     expect(byTestID('notice-wait').length).toBeGreaterThan(0);
     expect(texts()).toContain('Loading the conversation');
-    expect(texts()).not.toContain('Nothing said yet');
+    expect(emptyTitle()).toBe('');
   });
 
   it('says "Starting <Agent>…" in its Bottom Slot while the Agent starts', async () => {
@@ -228,7 +231,7 @@ describe('the Chat View', () => {
 
   it('says "Nothing said yet" in its Bottom Slot for a chat with no row', async () => {
     await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null);
-    expect(nativeList().findAll((node) => node.props.children === 'Nothing said yet')).not.toHaveLength(0);
+    expect(nativeList().findAll((node) => node.props.title === 'Nothing said yet')).not.toHaveLength(0);
   });
 
   describe("while the Agent starts", () => {
@@ -248,7 +251,7 @@ describe('the Chat View', () => {
       await mount(null, true, null, { start: starting(0) });
       expect(texts()).toContain('Starting Claude Code…');
       expect(byTestID('chat-loading')).toHaveLength(0);
-      expect(texts()).not.toContain('Nothing said yet');
+      expect(emptyTitle()).toBe('');
       expect(byTestID('chat-show-terminal')).toHaveLength(0);
     });
 
@@ -294,7 +297,7 @@ describe('the Chat View', () => {
 
     it('names a Codex that is ready and has no conversation as an empty chat, with no start line', async () => {
       await mount(conversation([], { id: null, agent: 'codex', status: null }), true, null);
-      expect(texts()).toContain('Nothing said yet');
+      expect(emptyTitle()).toBe('Nothing said yet');
       expect(texts().join(' ')).not.toContain('Starting');
     });
   });
@@ -358,7 +361,7 @@ describe('the Chat View', () => {
       ]);
       await act(async () => renderer.update(
         <Chat
-          scrollKey="k" conversation={more} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          scrollKey="k" conversation={more} statusSince={systemClock.now()} appearance="dark"
           swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
@@ -372,7 +375,7 @@ describe('the Chat View', () => {
     const two = conversation([entry(0), entry(1)]);
     const again = (state: ConversationState) => act(async () => renderer.update(
       <Chat
-        scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
+        scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
         swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />,
     ));
@@ -418,7 +421,7 @@ describe('the Chat View reads from the Host', () => {
     useEffect(() => { screen.reset = setState; }, [setState]);
     return (
       <Chat
-        scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
+        scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
         swipe={null} width={400} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
         onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
@@ -666,7 +669,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
     await act(async () => {
       renderer = create(
         <Chat
-          scrollKey="k" conversation={state} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
           swipe={null} width={400} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}}
         />,
       );
@@ -769,7 +772,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       expect(byTestID('sub-agents-sheet')).toHaveLength(1);
       await act(async () => renderer.update(
         <Chat
-          scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} palette={palette} appearance="dark"
+          scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} appearance="dark"
           swipe={null} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
         />,
       ));
@@ -794,7 +797,7 @@ describe("the Chat View's Pending Messages", () => {
     const pending = usePendingMessages(composer, '%1', state);
     return (
       <Chat
-        scrollKey="pending" conversation={state} pending={pending} statusSince={null} palette={palette} appearance="dark"
+        scrollKey="pending" conversation={state} pending={pending} statusSince={null} appearance="dark"
         swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={() => {}}
       />
     );
@@ -827,7 +830,7 @@ describe('a link in the text of an Entry', () => {
     await act(async () => {
       renderer = create(
         <Chat
-          scrollKey="k" conversation={state} statusSince={null} palette={palette} appearance="dark"
+          scrollKey="k" conversation={state} statusSince={null} appearance="dark"
           swipe={swipe} width={400} shown read={null} onOpenThread={() => {}} onLink={onLink}
         />,
       );

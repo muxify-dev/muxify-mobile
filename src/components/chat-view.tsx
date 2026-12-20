@@ -1,6 +1,8 @@
+import { Button, ContentUnavailableView, Host, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
+import { buttonStyle, foregroundStyle, multilineTextAlignment } from '@expo/ui/swift-ui/modifiers';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
@@ -13,7 +15,7 @@ import type { PendingMessage } from '@/chat/pending';
 import { chatAdapterNotice } from '@/chat/adapter-notice';
 import { useOlderEntries, type EntryRead, type OlderEntries } from '@/chat/older-entries';
 import { sayComposerKeys } from '@/composer/say-keys';
-import type { TerminalPalette } from '@/constants/app-theme';
+import { CHAT_COLOURS } from '@/constants/app-theme';
 import { hostReadNotice, noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { createScrollWatch } from '@/diagnostics/scroll-watch';
@@ -50,7 +52,7 @@ export interface ChatViewProps {
   statusSince: number | null;
   /** Set while the Pane's Agent has not reported yet: the view says that it starts, in place of the rows and the Status row. */
   start?: AgentStart | null;
-  palette: TerminalPalette;
+  /** The app's Appearance: the system colours and the glass resolve in it. */
   appearance: 'light' | 'dark';
   /** The Pane Swipe, on a Pane's chat. A thread screen has none. */
   swipe: PaneSwipe | null;
@@ -149,7 +151,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * "Nothing said yet", so a card that comes does not move the rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, palette, appearance, swipe, width, shown, read, onOpenThread, onLink,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, shown, read, onOpenThread, onLink,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -316,35 +318,44 @@ export function ChatView({
   const loading = chat.loading;
 
   const statusRow = statusSince === null || start !== null ? null : (
-    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} active={active} onActive={() => setListing(true)} palette={palette} />
+    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} active={active} onActive={() => setListing(true)} />
   );
   // What the bottom of the list holds after the rows: the open Approvals and the Status row. With no row, what the
   // view says in their place comes before them.
   const bottom = (
     <>
       {approvals === null ? null : conversation.approvals.map((approval) => (
-        <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} palette={palette} />
+        <ApprovalCard key={approval.id} approval={approval} answers={approvals.answers} onToTerminal={approvals.onToTerminal} onSheet={approvals.onSheet} onLink={onLink} />
       ))}
       {statusRow}
     </>
   );
   const empty = start !== null
-    ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} palette={palette} />
-    : loading ? null : <Text style={[styles.empty, { color: palette.dim }]}>Nothing said yet</Text>;
+    ? <Starting start={start} clockOffset={clockOffset} onShowTerminal={approvals?.onToTerminal ?? null} appearance={appearance} />
+    : loading ? null : (
+      <Host matchContents={{ vertical: true }} colorScheme={appearance} style={styles.native}>
+        <ContentUnavailableView
+          title="Nothing said yet"
+          systemImage="bubble.left.and.bubble.right"
+          description="What you and the Agent say shows here."
+          testID="chat-empty"
+        />
+      </Host>
+    );
   // The rows run in a centred column on a screen wider than it.
   const column = { paddingHorizontal: Math.max(0, (width - READING_COLUMN) / 2) };
   // Off the end there is always a way back: a round ↓ that grows into what came while the user read.
   const pill = atBottom ? null : cards ? (
-    <NewPill text="Approval waiting ↓" palette={palette} appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
+    <NewPill text="Approval waiting ↓" appearance={appearance} onPress={() => toBottom('approval pill')} testID="chat-approval-waiting" />
   ) : unseen > 0 ? (
-    <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} palette={palette} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
+    <NewPill text={`↓ ${unseen} new`} label={`${unseen} new`} appearance={appearance} onPress={() => toBottom('new pill')} testID="chat-new" />
   ) : (
-    <NewPill text="↓" label="Jump to the end" palette={palette} appearance={appearance} onPress={() => toBottom('end button')} testID="chat-end" />
+    <NewPill text="↓" label="Jump to the end" appearance={appearance} onPress={() => toBottom('end button')} testID="chat-end" />
   );
 
   return (
     <Animated.View
-      style={[styles.fill, { backgroundColor: palette.background }, slide, shown ? null : styles.unseen]}
+      style={[styles.fill, { backgroundColor: CHAT_COLOURS.background }, slide, shown ? null : styles.unseen]}
       pointerEvents={shown ? 'auto' : 'none'}
       accessibilityElementsHidden={!shown}
       importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
@@ -356,7 +367,6 @@ export function ChatView({
           open={opened}
           place={savedPlaces.get(scrollKey) ?? null}
           swipes={shown && swipe !== null && swipe.swipes}
-          palette={palette}
           onEvent={onListEvent}
           style={styles.fill}>
           {/* The Bottom Slot: native places it after the last row. With no row it fills the view, with what
@@ -390,11 +400,11 @@ export function ChatView({
  * its start, it says that the Agent may wait in its terminal, and "Show
  * terminal" becomes the way on. The view keeps waiting: the start can still end.
  */
-function Starting({ start, clockOffset, onShowTerminal, palette }: {
+function Starting({ start, clockOffset, onShowTerminal, appearance }: {
   start: AgentStart;
   clockOffset: number;
   onShowTerminal: (() => void) | null;
-  palette: TerminalPalette;
+  appearance: 'light' | 'dark';
 }) {
   const [shownAt] = useState(() => systemClock.now());
   // The time is state that the wait's timer moves on, not a clock read in the render, which the React Compiler would keep.
@@ -407,27 +417,21 @@ function Starting({ start, clockOffset, onShowTerminal, palette }: {
     return () => systemClock.cancel(timer);
   }, [wait, now]);
   return (
-    <View style={styles.starting} testID="chat-starting">
-      <View style={styles.loading}>
-        <ActivityIndicator size="small" color={palette.dim} />
-        <Text style={[styles.empty, { color: palette.dim }]}>{startingLine(start.agent)}</Text>
-      </View>
-      {slow ? (
-        <>
-          <Text style={[styles.empty, { color: palette.dim }]} testID="chat-starting-slow">{slowStartLine(start.agent)}</Text>
-          {onShowTerminal === null ? null : (
-            <Pressable
-              onPress={onShowTerminal}
-              accessibilityRole="button"
-              accessibilityLabel="Show terminal"
-              style={[styles.showTerminal, { backgroundColor: palette.foreground }]}
-              testID="chat-show-terminal">
-              <Text style={[styles.showTerminalText, { color: palette.background }]}>Show terminal</Text>
-            </Pressable>
-          )}
-        </>
-      ) : null}
-    </View>
+    <Host matchContents={{ vertical: true }} colorScheme={appearance} style={styles.native} testID="chat-starting">
+      <VStack spacing={12}>
+        <ProgressView>
+          <Text>{startingLine(start.agent)}</Text>
+        </ProgressView>
+        {slow ? (
+          <Text testID="chat-starting-slow" modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), multilineTextAlignment('center')]}>
+            {slowStartLine(start.agent)}
+          </Text>
+        ) : null}
+        {slow && onShowTerminal !== null ? (
+          <Button label="Show terminal" onPress={onShowTerminal} modifiers={[buttonStyle('glass')]} testID="chat-show-terminal" />
+        ) : null}
+      </VStack>
+    </Host>
   );
 }
 
@@ -435,10 +439,9 @@ function Starting({ start, clockOffset, onShowTerminal, palette }: {
  * The way back to the end, centred over the Composer in the glass of the Scrollback's Jump to latest. With one
  * arrow it is a circle, and with a longer text it grows into a lozenge.
  */
-function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
+function NewPill({ text, label = text, appearance, onPress, testID }: {
   text: string;
   label?: string;
-  palette: TerminalPalette;
   appearance: 'light' | 'dark';
   onPress: () => void;
   testID: string;
@@ -453,9 +456,9 @@ function NewPill({ text, label = text, palette, appearance, onPress, testID }: {
       {isGlassEffectAPIAvailable() ? (
         <GlassView pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} glassEffectStyle="regular" colorScheme={appearance} isInteractive />
       ) : (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, borderRadius: 999 }]} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: CHAT_COLOURS.card, borderRadius: 999 }]} />
       )}
-      <Text style={[styles.pillText, { color: palette.foreground }]}>{text}</Text>
+      <NativeText style={[styles.pillText, { color: CHAT_COLOURS.label }]}>{text}</NativeText>
     </Pressable>
   );
 }
@@ -475,7 +478,8 @@ const styles = StyleSheet.create({
   slotFills: { minHeight: '100%', paddingTop: 8 },
   grow: { flexGrow: 1 },
   unseen: { opacity: 0 },
-  empty: { fontSize: 13, textAlign: 'center', padding: 16 },
+  // What the view says in place of the rows: a SwiftUI Host as wide as the column, as high as what it says.
+  native: { alignSelf: 'stretch', padding: 16 },
   // 44 points, the size iOS asks for: with one arrow it is a circle.
   pill: {
     position: 'absolute', alignSelf: 'center', bottom: 12,
@@ -483,8 +487,4 @@ const styles = StyleSheet.create({
     minWidth: 44, height: 44, paddingHorizontal: 16, borderRadius: 999,
   },
   pillText: { fontSize: 15, fontWeight: '600' },
-  starting: { alignItems: 'center' },
-  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
-  showTerminal: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
-  showTerminalText: { fontSize: 15, fontWeight: '600' },
 });
