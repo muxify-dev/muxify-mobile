@@ -1,6 +1,4 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Section, Text } from '@expo/ui/swift-ui';
-import { font, foregroundColor } from '@expo/ui/swift-ui/modifiers';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -30,14 +28,6 @@ export default function ChooserListsScreen() {
     <View style={styles.fill}>
       <Stack.Screen options={{ title: hostName === null ? 'Chooser' : `${hostName} chooser` }} />
       <SettingsPage editMode>
-        <Section
-          header={
-            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-              {`These settings are for ${hostName ?? 'this Host'} only. Each Host keeps its own.`}
-            </Text>
-          }>
-          {null}
-        </Section>
         <ShownListsSections
           title="Title chooser"
           id="chooser"
@@ -50,7 +40,8 @@ export default function ChooserListsScreen() {
           onMove={(sources, destination) => updateChooserLists(hostId, moveChooserLists(chooserLists, sources, destination))}
           footer={
             'A tap on the Session name at the top of the Terminal opens the title chooser. ' +
-            'Each list here is a tab in it. The first tab opens first. Keep one list shown.'
+            'Each list here is a tab in it. The first tab opens first. Keep one list shown. ' +
+            `These settings are for ${hostName ?? 'this Host'} only. Each Host keeps its own.`
           }
           palette={palette}
         />
