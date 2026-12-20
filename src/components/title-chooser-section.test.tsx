@@ -43,8 +43,10 @@ it('has a row for each Host that names the lists it shows, and opens them for th
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/chooser-lists', params: { hostId: 'box' } });
 });
 
-it('is not there with no Host', async () => {
+it('says in its footer how to get a row when there is no Host, and has no row', async () => {
   mockHosts = [];
   await mount();
-  expect(renderer.toJSON()).toBeNull();
+  const section = renderer.root.findByType('Section' as never);
+  expect(section.findAllByType('Button' as never)).toHaveLength(0);
+  expect(section.props.footer.props.children).toMatch(/Add a Host or turn one on in Hosts to choose its lists\.$/);
 });

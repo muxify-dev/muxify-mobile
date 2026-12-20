@@ -18,12 +18,13 @@ import { enabledHosts, type Host } from '@/storage/records';
  * own lists, so the row is per Host and not one switch for all.
  *
  * Re-reads on focus, as the Hosts section does, so a Host just added or
- * renamed shows here too.
+ * renamed shows here too. With no Host, the footer says so in place of rows.
  */
 export function TitleChooserSection({ palette }: { palette: Appearance }) {
   const router = useRouter();
   const { settings } = useSettings();
-  const [hosts, setHosts] = useState<Host[]>([]);
+  // Null until the first read, so the no-Host footer does not show for a moment on a phone with Hosts.
+  const [hosts, setHosts] = useState<Host[] | null>(null);
   useFocusEffect(
     useCallback(() => {
       let current = true;
@@ -35,14 +36,15 @@ export function TitleChooserSection({ palette }: { palette: Appearance }) {
       };
     }, []),
   );
-  if (hosts.length === 0) return null;
+  if (hosts === null) return null;
   return (
     <Section
       header={<SectionHeader palette={palette}>Title chooser</SectionHeader>}
       footer={
         <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-          A tap on the Session name at the top of the Terminal opens the title chooser. Each Host
-          has its own lists in it.
+          {'A tap on the Session name at the top of the Terminal opens the title chooser. Each Host has its own ' +
+            'lists in it.' +
+            (hosts.length === 0 ? ' Add a Host or turn one on in Hosts to choose its lists.' : '')}
         </Text>
       }
       modifiers={[listRowBackground(palette.rowSurface)]}>
