@@ -50,7 +50,6 @@ import { SheetHeader, SheetNote } from './sheet-chrome';
 import {
   ACTION_BAR_HEIGHT,
   CONTENT_TO_ACTIONS,
-  GRID_GAP,
   HEADER_TO_CONTENT,
   SHEET_PADDING,
   sheetHeight,
@@ -339,6 +338,7 @@ function PaneTile({
   );
 }
 
+/** The Session cards, one after the other: the Title Sheet's List makes a row of each. */
 export function SessionPreviews({ cards, width, onSelect, onAction }: {
   cards: PreviewCard[];
   width: number;
@@ -349,13 +349,9 @@ export function SessionPreviews({ cards, width, onSelect, onAction }: {
   const { sheetPalette: palette } = useSettings();
   const screen = useWindowDimensions();
   const metrics = sheetMetrics(width, screen.height);
-  return (
-    <VStack spacing={GRID_GAP}>
-      {cards.map((card) => (
-        <PreviewButton key={card.id} card={card} palette={palette} size={metrics.listCard} onSelect={onSelect} onAction={onAction} />
-      ))}
-    </VStack>
-  );
+  return cards.map((card) => (
+    <PreviewButton key={card.id} card={card} palette={palette} size={metrics.listCard} onSelect={onSelect} onAction={onAction} />
+  ));
 }
 
 /** A Session: its preview, with a label chip over it. */
