@@ -1,8 +1,8 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Fragment, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 
-import { Button, HStack, Section, Spacer, Text } from '@expo/ui/swift-ui';
+import { Button, LabeledContent, Section, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -11,8 +11,9 @@ import {
   frame,
   listRowBackground,
   monospacedDigit,
-  } from '@expo/ui/swift-ui/modifiers';
+} from '@expo/ui/swift-ui/modifiers';
 
+import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { KeyRecorder } from '@/keyboard/key-commands';
@@ -33,7 +34,8 @@ import { useSettings } from '@/settings/settings-context';
 
 /**
  * The Keyboard Shortcuts, each with its key. A tap on a row waits for the
- * next key pressed on a hardware keyboard and gives it to that action.
+ * next key pressed on a hardware keyboard and gives it to that action. A key
+ * that the row cannot take shows why in red under that row.
  */
 export default function KeyboardShortcutsScreen() {
   const { settings, update, palette } = useSettings();
@@ -59,7 +61,21 @@ export default function KeyboardShortcutsScreen() {
 
   const footer = recording === null
     ? 'Tap a shortcut, then press the new keys on the hardware keyboard. Escape cancels.'
-    : problem ?? `Press the keys for ${KEYBOARD_ACTION_TITLES[recording]}. Escape cancels.`;
+    : `Press the keys for ${KEYBOARD_ACTION_TITLES[recording]}. Escape cancels.`;
+
+  const restore = () =>
+    Alert.alert('Restore the default Keyboard Shortcuts?', 'Your own choices in this list go.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Restore',
+        style: 'destructive',
+        onPress: () => {
+          setRecording(null);
+          setProblem(null);
+          update({ keyboardShortcuts: undefined });
+        },
+      },
+    ]);
 
   return (
     <View style={styles.fill}>
@@ -77,28 +93,28 @@ export default function KeyboardShortcutsScreen() {
             const listening = recording === action;
             const label = listening ? 'Press keys…' : chordLabel(chordFor(shortcuts, action));
             return (
-              <Button
-                key={action}
-                onPress={() => {
-                  setProblem(null);
-                  setRecording(listening ? null : action);
-                }}
-                modifiers={[
-                  buttonStyle('plain'),
-                  accessibilityLabel(`${KEYBOARD_ACTION_TITLES[action]}, ${label}`),
-                ]}>
-                <HStack modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-                  <Text>{KEYBOARD_ACTION_TITLES[action]}</Text>
-                  <Spacer />
-                  <Text
-                    modifiers={[
-                      monospacedDigit(),
-                      foregroundColor(listening ? palette.controlAccent : palette.secondaryLabel),
-                    ]}>
-                    {label}
-                  </Text>
-                </HStack>
-              </Button>
+              <Fragment key={action}>
+                <Button
+                  onPress={() => {
+                    setProblem(null);
+                    setRecording(listening ? null : action);
+                  }}
+                  modifiers={[
+                    buttonStyle('plain'),
+                    accessibilityLabel(`${KEYBOARD_ACTION_TITLES[action]}, ${label}`),
+                  ]}>
+                  <LabeledContent label={KEYBOARD_ACTION_TITLES[action]} modifiers={[TAPPABLE_ROW]}>
+                    <Text
+                      modifiers={[
+                        monospacedDigit(),
+                        foregroundColor(listening ? palette.controlAccent : palette.secondaryLabel),
+                      ]}>
+                      {label}
+                    </Text>
+                  </LabeledContent>
+                </Button>
+                {listening ? <FieldError error={problem ?? undefined} palette={palette} /> : null}
+              </Fragment>
             );
           })}
         </Section>
@@ -112,11 +128,12 @@ export default function KeyboardShortcutsScreen() {
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
           {LIST_KEYS.map((key) => (
-            <HStack key={key} modifiers={[accessibilityLabel(`${LIST_KEY_TITLES[key]}, ${listKeyLabel(key)}`)]}>
-              <Text>{LIST_KEY_TITLES[key]}</Text>
-              <Spacer />
+            <LabeledContent
+              key={key}
+              label={LIST_KEY_TITLES[key]}
+              modifiers={[accessibilityLabel(`${LIST_KEY_TITLES[key]}, ${listKeyLabel(key)}`)]}>
               <Text modifiers={[monospacedDigit(), foregroundColor(palette.secondaryLabel)]}>{listKeyLabel(key)}</Text>
-            </HStack>
+            </LabeledContent>
           ))}
         </Section>
 
@@ -124,11 +141,9 @@ export default function KeyboardShortcutsScreen() {
           <Section modifiers={[listRowBackground(palette.rowSurface)]}>
             <Button
               label="Restore defaults"
-              onPress={() => {
-                setRecording(null);
-                setProblem(null);
-                update({ keyboardShortcuts: undefined });
-              }}
+              role="destructive"
+              onPress={restore}
+              modifiers={[frame({ maxWidth: 3000, alignment: 'leading' }), foregroundColor(palette.destructive)]}
             />
           </Section>
         )}
