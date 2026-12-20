@@ -203,7 +203,7 @@ function HostForm({
                 text={address}
                 placeholder="server.local or 100.64.0.10"
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   keyboardType('url'),
                   textInputAutocapitalization('never'),
                   autocorrectionDisabled(),
@@ -217,7 +217,7 @@ function HostForm({
                 text={port}
                 placeholder="22"
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   keyboardType('numeric'),
                   accessibilityLabel('Port'),
                 ]}
@@ -229,7 +229,7 @@ function HostForm({
                 text={username}
                 placeholder="ubuntu"
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   textInputAutocapitalization('never'),
                   autocorrectionDisabled(),
                   accessibilityLabel('User'),
@@ -265,7 +265,7 @@ function HostForm({
                   placeholder={keptPlaceholder ?? 'Paste the key'}
                   axis="vertical"
                   modifiers={[
-                    font({ size: 12, design: 'monospaced' }),
+                    font({ textStyle: 'caption', design: 'monospaced' }),
                     lineLimit(6),
                     textInputAutocapitalization('never'),
                     autocorrectionDisabled(),
@@ -280,7 +280,7 @@ function HostForm({
             <Section
               header={<SectionHeader palette={palette}>Network</SectionHeader>}
               footer={
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
                   Reach this Host through Muxify&apos;s own Tailscale, signed in under Settings ›
                   Tailscale. The Tailscale app and its VPN are not needed. Use the Host&apos;s
                   tailnet address or MagicDNS name.
@@ -299,7 +299,7 @@ function HostForm({
           <Section
             header={<SectionHeader palette={palette}>tmux</SectionHeader>}
             footer={
-              <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+              <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
                 Only needed when tmux is not on the Host&apos;s non-interactive PATH.
               </Text>
             }
@@ -309,7 +309,7 @@ function HostForm({
                 text={tmuxExecutablePath}
                 placeholder="/absolute/path/to/tmux"
                 modifiers={[
-                  font({ design: 'monospaced' }),
+                  font({ textStyle: 'body', design: 'monospaced' }),
                   keyboardType('url'),
                   textInputAutocapitalization('never'),
                   autocorrectionDisabled(),
@@ -347,14 +347,14 @@ function Field({
     <VStack spacing={6} alignment="leading" modifiers={[frame({ maxWidth: 3000 })]}>
       <Text
         modifiers={[
-          font({ size: 13, weight: 'semibold' }),
+          font({ textStyle: 'footnote', weight: 'semibold' }),
           foregroundColor(palette.secondaryLabel),
         ]}>
         {label}
       </Text>
       {children}
       {error !== undefined ? (
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.destructive)]}>
+        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.destructive)]}>
           {error}
         </Text>
       ) : null}

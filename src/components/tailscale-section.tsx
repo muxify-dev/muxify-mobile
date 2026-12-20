@@ -104,7 +104,7 @@ export function TailscaleSection({ palette }: { palette: Appearance }) {
   const canSignIn =
     state === 'NeedsLogin' || (!status?.signedInBefore && ['Off', 'NoState', 'Stopped'].includes(state));
   const note = (text: string) => (
-    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>{text}</Text>
+    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>{text}</Text>
   );
 
   return (

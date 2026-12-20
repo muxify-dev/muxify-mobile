@@ -87,7 +87,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Diagnostics</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Scroll logging puts the scroll positions and row keys of the Chat View and the
               Scrollback in the Log, never any text. It is off by default because it fills the Log.
             </Text>
@@ -153,7 +153,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Appearance</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               System follows the phone. The app and the terminal use the Light theme or the
               Dark theme below.
             </Text>
@@ -193,7 +193,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Windows &amp; Panes</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               A phone is too narrow to read two Panes side by side, so a split Session arrives
               with one Pane filling the Window. The Panes sheet turns it off per Session.
             </Text>
@@ -210,7 +210,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Destinations</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Hold the button at the right edge, then slide up to Destinations to open the Panes,
               Windows, Sessions and Tabs of the Topic or Session on screen. This trial hides every
               way into the Panes picker, so the Grip is the way to a Pane. The title tap stays.
@@ -237,7 +237,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Chat View</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Opens a Pane where an Agent runs in the Chat View: its conversation, with its Approvals
               as cards and a Composer under it. Off, the Pane opens in the Terminal View, and the
               icon at the top right still shows the Chat View. The Chat View is in development.
@@ -272,7 +272,7 @@ export default function SettingsScreen() {
         <Section
           header={<SectionHeader palette={palette}>Startup</SectionHeader>}
           footer={
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Opens the Session you were in when Muxify last closed.
             </Text>
           }
@@ -365,9 +365,9 @@ function ThemePreview({ themeId, palette }: { themeId: ThemeId; palette: Appeara
   return (
     <VStack spacing={8} alignment="leading">
       <HStack>
-        <Text modifiers={[font({ size: 17, weight: 'semibold' })]}>Preview</Text>
+        <Text modifiers={[font({ textStyle: 'headline' })]}>Preview</Text>
         <Spacer />
-        <Text modifiers={[font({ size: 15 }), foregroundColor(palette.sectionHeader)]}>
+        <Text modifiers={[font({ textStyle: 'subheadline' }), foregroundColor(palette.sectionHeader)]}>
           {displayName}
         </Text>
       </HStack>

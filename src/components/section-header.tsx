@@ -10,7 +10,7 @@ import type { Appearance } from '@/constants/app-theme';
  */
 export function SectionHeader({ children, palette, label }: { children: string; palette: Appearance; label?: string }) {
   return (
-    <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(palette.sectionHeader),
+    <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.sectionHeader),
       ...(label ? [accessibilityLabel(label)] : [])]}>
       {children}
     </Text>

@@ -110,12 +110,12 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
           <Button
             label="＋ Add"
             onPress={() => router.push('/host-form')}
-            modifiers={[buttonStyle('plain'), font({ size: 15 }), accessibilityLabel('Add Host')]}
+            modifiers={[buttonStyle('plain'), font({ textStyle: 'subheadline' }), accessibilityLabel('Add Host')]}
           />
         </HStack>
       }
       footer={
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
           Drag a Host to change the order on Home. A tap opens it to edit. A Host that is off stays here, and the app shows it nowhere else and never connects to it.
         </Text>
       }
@@ -136,7 +136,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
                       than its neighbours and the list stops reading as one. */}
                   <Text
                     modifiers={[
-                      font({ size: 17, weight: 'bold' }),
+                      font({ textStyle: 'body', weight: 'bold' }),
                       lineLimit(1),
                       truncationMode('tail'),
                     ]}>
@@ -144,7 +144,7 @@ export function HostsSection({ palette, onCopyLog }: { palette: Appearance; onCo
                   </Text>
                   <Text
                     modifiers={[
-                      font({ size: 13, design: 'monospaced' }),
+                      font({ textStyle: 'footnote', design: 'monospaced' }),
                       foregroundColor(palette.secondaryLabel),
                       lineLimit(1),
                       truncationMode('tail'),

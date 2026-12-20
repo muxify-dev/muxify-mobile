@@ -49,7 +49,7 @@ export function TitleChooserSection({ palette }: { palette: Appearance }) {
     <Section
       header={<SectionHeader palette={palette}>Title chooser</SectionHeader>}
       footer={
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.sectionHeader)]}>
+        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
           A tap on the Session name at the top of the Terminal opens the title chooser. Each Host
           has its own lists in it.
         </Text>
@@ -65,8 +65,8 @@ export function TitleChooserSection({ palette }: { palette: Appearance }) {
             <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
               <Image systemName="list.bullet" size={20} color={palette.rowIcon} />
               <VStack spacing={2} alignment="leading">
-                <Text modifiers={[font({ size: 17 }), lineLimit(1), truncationMode('tail')]}>{host.displayName}</Text>
-                <Text modifiers={[font({ size: 13 }), foregroundColor(palette.secondaryLabel), lineLimit(1), truncationMode('tail')]}>
+                <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1), truncationMode('tail')]}>{host.displayName}</Text>
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), truncationMode('tail')]}>
                   {lists}
                 </Text>
               </VStack>
