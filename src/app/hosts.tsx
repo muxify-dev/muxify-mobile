@@ -32,7 +32,7 @@ import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useSetHostDisabled } from '@/hooks/use-set-host-disabled';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
-import type { Host } from '@/storage/records';
+import { hostAddressLine, type Host } from '@/storage/records';
 
 /**
  * Settings › Hosts: the saved Hosts in the order Home shows them in.
@@ -185,11 +185,6 @@ export default function HostsScreen() {
 function hostStateWord(host: Host): 'Off' | 'Hidden' | null {
   if (host.disabled === true) return 'Off';
   return host.hidden === true ? 'Hidden' : null;
-}
-
-/** The address under the name. The port shows only when it is not the SSH default. */
-function hostAddressLine(host: Host): string {
-  return host.port === 22 ? host.address : `${host.address}:${host.port}`;
 }
 
 const styles = StyleSheet.create({

@@ -2,11 +2,14 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Form, Host, Section } from '@expo/ui/swift-ui';
+import { Button, Form, Host, HStack, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
+  accessibilityValue,
   background,
   environment,
+  font,
+  foregroundColor,
   listRowBackground,
   scrollContentBackground,
   tint,
@@ -14,7 +17,7 @@ import {
 
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
-import { enabledHosts, type Host as HostRecord } from '@/storage/records';
+import { enabledHosts, hostAddressLine, type Host as HostRecord } from '@/storage/records';
 
 /** What Home's ＋ asks the Host for: a new Topic, or a new Session at one of its folders. */
 export type ChooseHostThen = 'new-topic' | 'folder';
@@ -48,7 +51,6 @@ export default function ChooseHostScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: then === 'folder' ? 'New Session on' : 'New Topic on' }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button tintColor={palette.controlAccent} accessibilityLabel="Cancel" onPress={() => router.back()}>
           Cancel
@@ -63,14 +65,27 @@ export default function ChooseHostScreen() {
             tint(palette.controlAccent),
           ]}>
           <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-            {hosts.map((host) => (
-              <Button
-                key={host.id}
-                label={host.displayName}
-                onPress={() => pick(host)}
-                modifiers={[accessibilityLabel(`On ${host.displayName}`)]}
-              />
-            ))}
+            {hosts.map((host) => {
+              const address = hostAddressLine(host);
+              return (
+                <Button
+                  key={host.id}
+                  onPress={() => pick(host)}
+                  modifiers={[accessibilityLabel(`On ${host.displayName}`), accessibilityValue(address)]}>
+                  {/* The name in the label colour and the address under it, as a picker's row is:
+                      the Form's tint would draw a bare label as a blue link. */}
+                  <HStack>
+                    <VStack alignment="leading" spacing={3}>
+                      <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{host.displayName}</Text>
+                      <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
+                        {address}
+                      </Text>
+                    </VStack>
+                    <Spacer />
+                  </HStack>
+                </Button>
+              );
+            })}
           </Section>
         </Form>
       </Host>

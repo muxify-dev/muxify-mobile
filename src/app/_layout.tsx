@@ -183,7 +183,7 @@ function AppStack() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.4],
             sheetGrabberVisible: true,
-            title: 'New Topic on',
+            title: 'Choose a Host',
           }}
         />
         <Stack.Screen

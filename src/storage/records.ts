@@ -32,6 +32,11 @@ export function enabledHosts(records: Pick<Records, 'hosts'>): Host[] {
   return records.hosts.filter((host) => host.disabled !== true);
 }
 
+/** The address that a Host's row shows under its name. The port shows only when it is not the SSH default. */
+export function hostAddressLine(host: Pick<Host, 'address' | 'port'>): string {
+  return host.port === 22 ? host.address : `${host.address}:${host.port}`;
+}
+
 /** The Hosts that Home draws: the enabled ones that are not hidden on Home. */
 export function shownHosts(records: Pick<Records, 'hosts'>): Host[] {
   return enabledHosts(records).filter((host) => host.hidden !== true);
