@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   BottomSheet,
@@ -12,7 +12,6 @@ import {
   Picker,
   ProgressView,
   RNHostView,
-  ScrollView,
   Section,
   Spacer,
   SwipeActions,
@@ -25,7 +24,6 @@ import {
   accessibilityLabel,
   accessibilityValue,
   background,
-  buttonStyle,
   cornerRadius,
   environment,
   font,
@@ -35,6 +33,7 @@ import {
   lineLimit,
   listRowBackground,
   listRowInsets,
+  listRowSeparator,
   listStyle,
   padding,
   pickerStyle,
@@ -67,7 +66,7 @@ import { MENU_ITEM, WINDOW_ACTIONS, type WindowAction } from '@/topics/session-a
 
 import { SheetHeader, SheetNote } from './sheet-chrome';
 import { MarkImage } from './topic-marks';
-import { HEADER_TO_CONTENT, SHEET_PADDING } from './sheet-layout';
+import { GRID_GAP, HEADER_TO_CONTENT, SHEET_PADDING } from './sheet-layout';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 
@@ -222,31 +221,41 @@ export function TitleSheet({
                     {selectedTab === 'sessions' && <>
                       {sessions.loading && sessions.cards.length === 0 ? <SheetNote palette={palette}>Reading…</SheetNote> : null}
                       {!sessions.loading && sessions.cards.length === 0 && !failed ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
-                      <ScrollView>
-                        <SessionPreviews
-                          cards={sessions.cards}
-                          width={measuredWidth ?? screen.width}
-                          onSelect={sessions.onSelect}
-                          onAction={sessions.onAction}
-                        />
-                      </ScrollView>
+                      {sessions.cards.length > 0 ? (
+                        <List modifiers={SHEET_LIST}>
+                          <Section modifiers={CARD_ROWS(palette)}>
+                            <SessionPreviews
+                              cards={sessions.cards}
+                              width={measuredWidth ?? screen.width}
+                              onSelect={sessions.onSelect}
+                              onAction={sessions.onAction}
+                            />
+                          </Section>
+                        </List>
+                      ) : null}
                     </>}
-                    {selectedTab === 'topics' && <ScrollView>
-                      <VStack spacing={0} alignment="leading">
-                        {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
-                        {topics?.sections.map((section) => <VStack key={section.id} spacing={0} alignment="leading">
-                          {section.title ? <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary), padding({ vertical: 8 })]}>{section.title}</Text> : null}
-                          {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
-                            <HostScreenRowView row={row} palette={topics.palette} actions={{
-                              isBusy: topics.isBusy,
-                              onOpenTopic: topics.onOpenTopic,
-                              onOpenSession: () => {},
-                              onToggle: () => {},
-                            }} />
-                          </HStack>)}
-                        </VStack>)}
-                      </VStack>
-                    </ScrollView>}
+                    {selectedTab === 'topics' && <>
+                      {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
+                      {topics && topics.sections.length > 0 ? (
+                        <List modifiers={SHEET_LIST}>
+                          {topics.sections.map((section) => (
+                            <Section
+                              key={section.id}
+                              header={section.title ? <GroupHeader palette={palette}>{section.title}</GroupHeader> : undefined}
+                              modifiers={LIST_ROWS(palette)}>
+                              {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
+                                <HostScreenRowView row={row} palette={topics.palette} actions={{
+                                  isBusy: topics.isBusy,
+                                  onOpenTopic: topics.onOpenTopic,
+                                  onOpenSession: () => {},
+                                  onToggle: () => {},
+                                }} />
+                              </HStack>)}
+                            </Section>
+                          ))}
+                        </List>
+                      ) : null}
+                    </>}
                     {selectedTab === 'windows' && <>
                       {loading && rows.length === 0 ? (
                         <SheetNote palette={palette}>Reading…</SheetNote>
@@ -256,7 +265,7 @@ export function TitleSheet({
                       ) : null}
 
                       {topic || rows.length > 0 || tabs.phone.length > 0 || tabs.mac.length > 0 ? (
-                        <List modifiers={[listStyle('plain'), scrollContentBackground('hidden'), scrollPosition(scrolledTo, { anchor: 'top' })]}>
+                        <List modifiers={[...SHEET_LIST, scrollPosition(scrolledTo, { anchor: 'top' })]}>
                           <Section modifiers={LIST_ROWS(palette)}>
                             {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
                               <Text modifiers={[font({ textStyle: 'title3', weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
@@ -274,10 +283,10 @@ export function TitleSheet({
                                   onAction={onWindowAction}
                                 />
                               ) : (
-                                <VStack key={row.name} spacing={0} alignment="leading">
+                                <Fragment key={row.name}>
                                   <Button
                                     onPress={() => onPick({ session: row.name, window: null })}
-                                    modifiers={[buttonStyle('plain'), accessibilityLabel(`Session ${row.name}`)]}>
+                                    modifiers={[accessibilityLabel(`Session ${row.name}`)]}>
                                     <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }), TAPPABLE_ROW]}>
                                       {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
                                         systemName="terminal"
@@ -306,7 +315,7 @@ export function TitleSheet({
                                       onAction={onWindowAction}
                                     />
                                   ))}
-                                </VStack>
+                                </Fragment>
                               ),
                             )}
                           </Section>
@@ -371,7 +380,7 @@ function WindowRow({
   onAction?: (row: TitleWindowRow, action: WindowAction) => void;
 }) {
   const button = (
-    <Button onPress={onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(row.name)]}>
+    <Button onPress={onPress} modifiers={[accessibilityLabel(row.name)]}>
       <HStack
         spacing={10}
         modifiers={[
@@ -431,14 +440,33 @@ function WindowRow({
   );
 }
 
+/**
+ * Every tab is the same plain List on the sheet, so all three scroll, separate
+ * their rows and draw a press the same way. The rows' Buttons keep the
+ * automatic style: in a List, that is what turns a pressed row grey. A row
+ * holds one Button, or a tap on it would press them all.
+ */
+const SHEET_LIST = [listStyle('plain'), scrollContentBackground('hidden')];
+
 /** A Mail-style list: rows from edge to edge on the sheet, with a hairline between them. */
 const LIST_ROWS = (palette: SheetPalette) => [listRowBackground(palette.sheet), listRowInsets({ leading: 0, trailing: 0 })];
 
-/** The header of a group of pages, with the symbol that says where they are open. */
-function GroupHeader({ symbol, palette, children }: { symbol: 'iphone' | 'laptopcomputer'; palette: SheetPalette; children: string }) {
+/**
+ * The Session previews, a card to a row. A card draws its own edge, so no
+ * hairline goes between two of them: half a gap above and below each card
+ * keeps them a gap apart.
+ */
+const CARD_ROWS = (palette: SheetPalette) => [
+  listRowBackground(palette.sheet),
+  listRowInsets({ top: GRID_GAP / 2, bottom: GRID_GAP / 2, leading: 0, trailing: 0 }),
+  listRowSeparator('hidden'),
+];
+
+/** The header of a group of rows; for pages, with the symbol that says where they are open. */
+function GroupHeader({ symbol, palette, children }: { symbol?: 'iphone' | 'laptopcomputer'; palette: SheetPalette; children: string }) {
   return (
     <HStack spacing={6}>
-      <Image systemName={symbol} size={13} color={palette.secondary} />
+      {symbol === undefined ? null : <Image systemName={symbol} size={13} color={palette.secondary} />}
       <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary)]}>{children}</Text>
     </HStack>
   );
@@ -456,7 +484,7 @@ function PageRow({ title, detail, color, value, palette, onPress }: {
   return (
     <Button
       onPress={onPress}
-      modifiers={[buttonStyle('plain'), accessibilityLabel(`Tab ${title}`), ...(value === undefined ? [] : [accessibilityValue(value)])]}>
+      modifiers={[accessibilityLabel(`Tab ${title}`), ...(value === undefined ? [] : [accessibilityValue(value)])]}>
       <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: PAGE_ROW_HEIGHT }), TAPPABLE_ROW]}>
         <Image systemName="globe" size={17} color={color === palette.accent ? color : palette.secondary} />
         <VStack spacing={2} alignment="leading">

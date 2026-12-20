@@ -260,3 +260,50 @@ it('shows a spinner in the Window row whose pick or Window Action runs', async (
   expect(button('logs')!.findAllByType('ProgressView' as never)).toHaveLength(1);
   expect(button('shell')!.findAllByType('ProgressView' as never)).toHaveLength(0);
 });
+
+describe('every tab is one List with a row for each thing it lists', () => {
+  type Node = ReturnType<typeof renderer.root.find>;
+  /** The native views a node draws: a component of ours draws what it returns. */
+  const drawn = (node: Node): Node[] => (node.children as (Node | string)[]).flatMap((child) =>
+    typeof child === 'string' ? [] : typeof child.type === 'string' ? [child] : drawn(child));
+  /** The rows of every Section: in a SwiftUI List, each native child of a Section is a row. */
+  const rows = () => renderer.root.findAllByType('Section' as never).flatMap(drawn);
+  /** A List row that holds two Buttons presses both at a tap, so a row holds at most one. */
+  const buttonsIn = (row: Node) => row.findAllByType(Button).length;
+
+  it('gives the Sessions tab a List, a card to a row', async () => {
+    props.sessions.cards = [...props.sessions.cards, { id: 'api', title: 'api', detail: 'api · 2 windows', preview: [], current: false }];
+    await mount();
+    expect(renderer.root.findAllByType('List' as never)).toHaveLength(1);
+    expect(rows().map(buttonsIn)).toEqual([1, 1]);
+  });
+
+  it('gives the Topics tab a List, with a Section for each group under its title', async () => {
+    props.lists = ['sessions', 'topics'];
+    const topic = (id: string, label: string) => ({
+      kind: 'topic', id, label, note: null, mark: null, pinned: false, dimmed: false, seed: { state: 'live' },
+    }) as unknown as TopicRow;
+    props.topics = {
+      sections: [{ id: 'pinned', title: 'Pinned', rows: [topic('t1', 'API')] }, { id: 'rest', rows: [topic('t2', 'Docs')] }],
+      notices: [], palette: CHROME, onOpenTopic: jest.fn(),
+    } as unknown as TitleSheetProps['topics'];
+    await mount();
+    await select('topics');
+    expect(renderer.root.findAllByType('List' as never)).toHaveLength(1);
+    expect(headers().map((header) => header.children)).toEqual(['Pinned']);
+    expect(rows().map(buttonsIn)).toEqual([1, 1]);
+  });
+
+  it('puts a Session and each of its Windows in rows of their own', async () => {
+    props.rows = [{ kind: 'session', name: 'work', current: true, windows: [
+      { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
+      { kind: 'window', id: '@2', index: 1, name: 'logs', program: null, current: false, mark: null },
+    ] }];
+    props.tabs = { phone: [], mac: [] };
+    await mount();
+    await select('windows');
+    expect(rows().map(buttonsIn)).toEqual([1, 1, 1]);
+    await act(async () => button('logs')!.props.onPress());
+    expect(props.onPick).toHaveBeenCalledWith({ session: 'work', window: 1 });
+  });
+});
