@@ -8,6 +8,76 @@ struct RowPalette: Equatable {
   var blue: UIColor = .systemBlue
 }
 
+/// The fonts of the rows for one text size of the phone (Dynamic Type). At the default size (Large) they are the
+/// numbers that the React Native rows had, and `UIFontMetrics` scales them from there, so the rows grow as Mail and
+/// Messages do. The words that a user reads (bubbles, answers, code and tool text) follow every size. The one-line
+/// parts of a card (its head, the line under a bubble, a marker, Show all) stop at the first accessibility size, as
+/// Home's dense rows do, so a card head keeps room for its words.
+struct RowType: Equatable {
+  let category: UIContentSizeCategory
+
+  let bubble: TextStyle
+  let command: TextStyle
+  /// The monospaced text of a tool call, a result, a notice and a command's output.
+  let mono: TextStyle
+  let line: UIFont
+  let name: UIFont
+  let summary: UIFont
+  let showAll: UIFont
+
+  let paragraph: TextStyle
+  let headings: [UIFont]
+  let bullet: UIFont
+  /// The column of a list item's mark, so "10." fits at every size.
+  let bulletWidth: CGFloat
+  let code: UIFont
+  let cell: UIFont
+  let headCell: UIFont
+
+  private let dense: UITraitCollection
+
+  /// The largest size of the one-line parts.
+  static let denseCap = UIContentSizeCategory.accessibilityMedium
+
+  init(_ category: UIContentSizeCategory) {
+    // A view out of a window has no size yet: it draws at the default until it joins one.
+    let category = category == .unspecified ? .large : category
+    self.category = category
+    let reading = UITraitCollection(preferredContentSizeCategory: category)
+    // The first accessibility size is the smallest of them: the larger ones scale the one-line parts no more.
+    let dense = UITraitCollection(preferredContentSizeCategory: category.isAccessibilityCategory ? Self.denseCap : category)
+    self.dense = dense
+    func read(_ font: UIFont) -> UIFont { UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: reading) }
+    func readValue(_ value: CGFloat) -> CGFloat { UIFontMetrics(forTextStyle: .body).scaledValue(for: value, compatibleWith: reading) }
+    func head(_ font: UIFont, _ style: UIFont.TextStyle) -> UIFont { UIFontMetrics(forTextStyle: style).scaledFont(for: font, compatibleWith: dense) }
+
+    bubble = TextStyle(font: read(.systemFont(ofSize: 16)), lineHeight: readValue(22))
+    command = TextStyle(font: read(Self.menlo(14)), lineHeight: readValue(20))
+    mono = TextStyle(font: read(Self.menlo(12)), lineHeight: readValue(17))
+    line = head(.systemFont(ofSize: 12), .caption1)
+    name = head(.systemFont(ofSize: 14, weight: .semibold), .subheadline)
+    summary = head(.systemFont(ofSize: 13), .footnote)
+    showAll = head(.systemFont(ofSize: 13, weight: .semibold), .footnote)
+
+    paragraph = TextStyle(font: read(.systemFont(ofSize: 16)), lineHeight: readValue(23))
+    headings = [24, 21, 18, 16, 15, 15].map { read(.systemFont(ofSize: $0, weight: .bold)) }
+    bullet = read(.systemFont(ofSize: 15))
+    bulletWidth = readValue(22)
+    code = read(Self.menlo(13))
+    cell = read(.systemFont(ofSize: 13))
+    headCell = read(.systemFont(ofSize: 13, weight: .bold))
+  }
+
+  /// A size of a one-line part, as a symbol's point size or its box, at this text size.
+  func headValue(_ value: CGFloat) -> CGFloat {
+    UIFontMetrics(forTextStyle: .caption1).scaledValue(for: value, compatibleWith: dense)
+  }
+
+  static func menlo(_ size: CGFloat) -> UIFont { UIFont(name: "Menlo", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular) }
+
+  static func == (a: RowType, b: RowType) -> Bool { a.category == b.category }
+}
+
 /// What a tap on a part of a row asks JS for. The view adds the row's key.
 enum RowAction: Equatable {
   case toggle
@@ -85,19 +155,11 @@ struct RowDrawing {
   var label: String?
 }
 
-/// How each kind of row looks, with the numbers that the React Native rows had before ADR 0073.
+/// How each kind of row looks, with the numbers that the React Native rows had before ADR 0073, in the fonts of `RowType`.
 /// Every word comes from JS (the Row Contract), except the names of the SF Symbols and "running" of a tool
 /// that has no size yet. `MarkdownLook` draws an answer's blocks.
 enum RowLook {
-  static let bodyFont = UIFont.systemFont(ofSize: 16)
-  static let lineFont = UIFont.systemFont(ofSize: 12)
   static let pendingAlpha: CGFloat = 0.55
-
-  private static let mono = UIFont(name: "Menlo", size: 12) ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
-  private static let commandFont = UIFont(name: "Menlo", size: 14) ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
-  private static let nameFont = UIFont.systemFont(ofSize: 14, weight: .semibold)
-  private static let summaryFont = UIFont.systemFont(ofSize: 13)
-  private static let showAllFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
 
   private static let lanePadding = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
   private static let bubblePadding = UIEdgeInsets(top: 9, left: 14, bottom: 9, right: 14)
@@ -122,37 +184,38 @@ enum RowLook {
   private static let showAllPadding: CGFloat = 2
   private static let showAllSlop: CGFloat = 8
 
-  static func drawing(for content: RowContent, width: CGFloat, palette: RowPalette) -> RowDrawing {
+  static func drawing(for content: RowContent, width: CGFloat, palette: RowPalette, type: RowType) -> RowDrawing {
     var d = RowDrawing()
     switch content {
     case .user(let user):
-      bubble(&d, attributed(user.text, TextStyle(font: bodyFont, lineHeight: 22), palette: palette), showAll: user.showAll, width: width, palette: palette)
+      bubble(&d, attributed(user.text, type.bubble, palette: palette), showAll: user.showAll, width: width, palette: palette, type: type)
     case .command(let command):
       d.id = "chat-command"
-      bubble(&d, attributed(command.text, TextStyle(font: commandFont, lineHeight: 20), palette: palette), showAll: command.showAll, width: width,
-             palette: palette)
+      bubble(&d, attributed(command.text, type.command, palette: palette), showAll: command.showAll, width: width,
+             palette: palette, type: type)
     case .pending(let pending):
       d.id = "chat-pending"
-      bubble(&d, attributed([Span(text: pending.text)], TextStyle(font: bodyFont, lineHeight: 22), palette: palette), showAll: nil, width: width,
-             palette: palette,
+      bubble(&d, attributed([Span(text: pending.text)], type.bubble, palette: palette), showAll: nil, width: width,
+             palette: palette, type: type,
              line: pending.line, alpha: pendingAlpha)
     case .assistant(let assistant):
       let inner = width - assistantPadding.left - assistantPadding.right
-      var y = MarkdownLook.place(assistant.blocks, x: assistantPadding.left, y: assistantPadding.top, width: inner, in: &d, palette: palette)
+      var y = MarkdownLook.place(assistant.blocks, x: assistantPadding.left, y: assistantPadding.top, width: inner, in: &d, palette: palette,
+                                type: type)
       if let showAll = assistant.showAll {
         y += bubbleGap
-        y = place(showAll, x: assistantPadding.left, y: y, width: inner, in: &d, palette: palette)
+        y = place(showAll, x: assistantPadding.left, y: y, width: inner, in: &d, palette: palette, type: type)
       }
       d.height = y + assistantPadding.bottom
     case .marker(let line), .turn(let line):
-      marker(&d, line.text, width: width, palette: palette)
+      marker(&d, line.text, width: width, palette: palette, type: type)
     case .commandOutput(let output):
-      commandOutput(&d, output, width: width, palette: palette)
+      commandOutput(&d, output, width: width, palette: palette, type: type)
     case .tool(let tool):
-      let name = Head.Item.label(tool.name, LabelStyle(font: nameFont, color: palette.foreground), .keep)
-      let summary = tool.summary.isEmpty ? nil : Head.Item.label(tool.summary, LabelStyle(font: summaryFont, color: palette.dim), .fill)
-      let size = Head.Item.label(tool.size ?? "running", LabelStyle(font: lineFont, color: palette.dim), .push)
-      let head = Head(items: [chevron(tool.open, palette), name, summary, size].compactMap { $0 })
+      let name = Head.Item.label(tool.name, LabelStyle(font: type.name, color: palette.foreground), .keep)
+      let summary = tool.summary.isEmpty ? nil : Head.Item.label(tool.summary, LabelStyle(font: type.summary, color: palette.dim), .fill)
+      let size = Head.Item.label(tool.size ?? "running", LabelStyle(font: type.line, color: palette.dim), .push)
+      let head = Head(items: [chevron(tool.open, palette, type), name, summary, size].compactMap { $0 })
       let label = "\(tool.name) \(tool.summary), \(tool.size ?? "running")"
       card(&d, width: width, left: tool.nested ? nestedLeft : cardMargin.left, palette: palette) { y, inner, d in
         let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
@@ -165,14 +228,14 @@ enum RowLook {
           guard let part else { continue }
           if !first { y += bodyGap }
           first = false
-          y = place(part, color: color, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette)
+          y = place(part, color: color, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette, type: type)
         }
         return y
       }
     case .toolGroup(let group):
-      let title = Head.Item.label(group.title, LabelStyle(font: nameFont, color: palette.foreground), .shrink)
-      let detail = Head.Item.label(group.detail, LabelStyle(font: summaryFont, color: palette.dim), .fill)
-      let head = Head(items: [chevron(group.open, palette), title] + (group.detail.isEmpty ? [] : [detail]))
+      let title = Head.Item.label(group.title, LabelStyle(font: type.name, color: palette.foreground), .shrink)
+      let detail = Head.Item.label(group.detail, LabelStyle(font: type.summary, color: palette.dim), .fill)
+      let head = Head(items: [chevron(group.open, palette, type), title] + (group.detail.isEmpty ? [] : [detail]))
       let label = group.detail.isEmpty ? group.title : "\(group.title), \(group.detail)"
       card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
         let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
@@ -182,15 +245,16 @@ enum RowLook {
     case .notice(let notice):
       d.id = "chat-notice"
       let symbol: Head.Item
+      let box = CGSize(width: type.headValue(14), height: type.headValue(12))
       switch notice.mark {
-      case .completed: symbol = .symbol("checkmark.circle", pointSize: 12, box: CGSize(width: 14, height: 12), palette.dim)
-      case .failed: symbol = .symbol("xmark.circle", pointSize: 12, box: CGSize(width: 14, height: 12), palette.dim)
-      case .other: symbol = .symbol("circle.fill", pointSize: 6, box: CGSize(width: 14, height: 12), palette.dim)
+      case .completed: symbol = .symbol("checkmark.circle", pointSize: type.headValue(12), box: box, palette.dim)
+      case .failed: symbol = .symbol("xmark.circle", pointSize: type.headValue(12), box: box, palette.dim)
+      case .other: symbol = .symbol("circle.fill", pointSize: type.headValue(6), box: box, palette.dim)
       }
       let canOpen = notice.open != nil
-      let summary = Head.Item.label(notice.summary, LabelStyle(font: summaryFont, color: palette.dim), .fill, speaks: !canOpen)
-      let usage = notice.usage.isEmpty ? nil : Head.Item.label(notice.usage, LabelStyle(font: lineFont, color: palette.dim), .push, speaks: false)
-      let head = Head(items: [symbol, summary, usage, notice.open.map { chevron($0, palette) }].compactMap { $0 })
+      let summary = Head.Item.label(notice.summary, LabelStyle(font: type.summary, color: palette.dim), .fill, speaks: !canOpen)
+      let usage = notice.usage.isEmpty ? nil : Head.Item.label(notice.usage, LabelStyle(font: type.line, color: palette.dim), .push, speaks: false)
+      let head = Head(items: [symbol, summary, usage, notice.open.map { chevron($0, palette, type) }].compactMap { $0 })
       card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
         let headRect = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d)
         var y = headRect.maxY
@@ -199,22 +263,22 @@ enum RowLook {
         d.targets.append(Target(rect: headRect, action: .toggle, label: label, expanded: open))
         guard open, let body = notice.body else { return y }
         y += bodyGap
-        return place(body, color: palette.foreground, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette)
+        return place(body, color: palette.foreground, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette, type: type)
       }
     case .thread(let thread):
       let items: [Head.Item?] = [
-        .symbol("person.2", pointSize: 11, box: CGSize(width: 14, height: 12), palette.dim),
-        .label(thread.name, LabelStyle(font: nameFont, color: palette.foreground), .shrink),
-        thread.title.isEmpty ? nil : .label(thread.title, LabelStyle(font: summaryFont, color: palette.dim), .fill),
-        thread.trail.isEmpty ? nil : .label(thread.trail, LabelStyle(font: lineFont, color: palette.dim), .keep),
-        .symbol("chevron.right", pointSize: 11, box: CGSize(width: 12, height: 12), palette.dim),
+        .symbol("person.2", pointSize: type.headValue(11), box: CGSize(width: type.headValue(14), height: type.headValue(12)), palette.dim),
+        .label(thread.name, LabelStyle(font: type.name, color: palette.foreground), .shrink),
+        thread.title.isEmpty ? nil : .label(thread.title, LabelStyle(font: type.summary, color: palette.dim), .fill),
+        thread.trail.isEmpty ? nil : .label(thread.trail, LabelStyle(font: type.line, color: palette.dim), .keep),
+        .symbol("chevron.right", pointSize: type.headValue(11), box: CGSize(width: type.headValue(12), height: type.headValue(12)), palette.dim),
       ]
       let head = Head(items: items.compactMap { $0 })
       let label = [thread.name, thread.title, thread.trail, thread.live ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
       card(&d, width: width, left: cardMargin.left, palette: palette) { y, inner, d in
         var y = head.place(at: CGPoint(x: inner.minX, y: y), width: inner.width, in: &d).maxY
         if let live = thread.live, !live.isEmpty {
-          let style = LabelStyle(font: lineFont, color: palette.dim)
+          let style = LabelStyle(font: type.line, color: palette.dim)
           let size = TextMeasure.label(live, font: style.font, maxWidth: inner.width - liveIndent, lines: 1)
           y += liveGap
           d.pieces.append(Placed(rect: CGRect(x: inner.minX + liveIndent, y: y, width: inner.width - liveIndent, height: size.height),
@@ -235,11 +299,11 @@ enum RowLook {
 
   /// A user, command or pending bubble at the right of its lane, no wider than 85% of it.
   private static func bubble(_ d: inout RowDrawing, _ text: NSAttributedString, showAll: ShowAll?, width: CGFloat, palette: RowPalette,
-                             line: String? = nil, alpha: CGFloat = 1) {
+                             type: RowType, line: String? = nil, alpha: CGFloat = 1) {
     let lane = width - lanePadding.left - lanePadding.right
     let most = lane * bubbleShare - bubblePadding.left - bubblePadding.right
     let size = TextMeasure.fit(text, maxWidth: most)
-    let showAllSize = showAll.map { TextMeasure.label($0.label, font: showAllFont, maxWidth: most, lines: 1) }
+    let showAllSize = showAll.map { TextMeasure.label($0.label, font: type.showAll, maxWidth: most, lines: 1) }
     let inner = max(size.width, showAllSize?.width ?? 0)
     let innerHeight = size.height + (showAllSize.map { bubbleGap + $0.height + 2 * showAllPadding } ?? 0)
     let bubble = CGRect(x: width - lanePadding.right - inner - bubblePadding.left - bubblePadding.right, y: lanePadding.top,
@@ -247,21 +311,21 @@ enum RowLook {
     d.pieces.append(Placed(rect: bubble, piece: .fill(palette.grey.withAlphaComponent(0.25), radius: bubbleRadius), alpha: alpha, speaks: false))
     let body = CGRect(x: bubble.minX + bubblePadding.left, y: bubble.minY + bubblePadding.top, width: size.width, height: size.height)
     d.pieces.append(Placed(rect: body, piece: .text(text), alpha: alpha))
-    if let showAll { _ = place(showAll, x: body.minX, y: body.maxY + bubbleGap, width: inner, in: &d, palette: palette) }
+    if let showAll { _ = place(showAll, x: body.minX, y: body.maxY + bubbleGap, width: inner, in: &d, palette: palette, type: type) }
     var bottom = bubble.maxY
     if let line {
-      let lineSize = TextMeasure.label(line, font: lineFont, maxWidth: lane)
+      let lineSize = TextMeasure.label(line, font: type.line, maxWidth: lane)
       d.pieces.append(Placed(rect: CGRect(x: width - lanePadding.right - pendingLineInset - lineSize.width, y: bottom + pendingLineGap,
                                           width: lineSize.width, height: lineSize.height),
-                             piece: .label(line, LabelStyle(font: lineFont, color: palette.dim, align: .right), lines: 0), id: "chat-pending-line"))
+                             piece: .label(line, LabelStyle(font: type.line, color: palette.dim, align: .right), lines: 0), id: "chat-pending-line"))
       bottom += pendingLineGap + lineSize.height
     }
     d.height = bottom + lanePadding.bottom
   }
 
-  private static func marker(_ d: inout RowDrawing, _ words: String, width: CGFloat, palette: RowPalette) {
+  private static func marker(_ d: inout RowDrawing, _ words: String, width: CGFloat, palette: RowPalette, type: RowType) {
     let most = width - markerPadding.left - markerPadding.right
-    let size = TextMeasure.label(words, font: lineFont, maxWidth: most)
+    let size = TextMeasure.label(words, font: type.line, maxWidth: most)
     let label = CGRect(x: (width - size.width) / 2, y: markerPadding.top, width: size.width, height: size.height)
     let hairline = 1 / UIScreen.main.scale
     let y = label.midY - hairline / 2
@@ -270,23 +334,26 @@ enum RowLook {
                            piece: .rule(rule)))
     d.pieces.append(Placed(rect: CGRect(x: label.maxX + markerGap, y: y, width: max(0, width - markerPadding.right - label.maxX - markerGap), height: hairline),
                            piece: .rule(rule)))
-    d.pieces.append(Placed(rect: label, piece: .label(words, LabelStyle(font: lineFont, color: palette.dim, align: .center), lines: 0), speaks: false))
+    d.pieces.append(Placed(rect: label, piece: .label(words, LabelStyle(font: type.line, color: palette.dim, align: .center), lines: 0), speaks: false))
     d.label = words
     d.height = size.height + markerPadding.top + markerPadding.bottom
   }
 
   /// A command's output at the right of its lane, in at most 85% of it. A tap opens or folds an output with more lines.
-  private static func commandOutput(_ d: inout RowDrawing, _ output: CommandOutputContent, width: CGFloat, palette: RowPalette) {
+  private static func commandOutput(_ d: inout RowDrawing, _ output: CommandOutputContent, width: CGFloat, palette: RowPalette, type: RowType) {
     d.id = "chat-command-output"
     let lane = width - outputPadding.left - outputPadding.right
-    let text = attributed(output.text, TextStyle(font: mono, lineHeight: 17, color: palette.dim, align: .right), palette: palette)
+    var style = type.mono
+    style.color = palette.dim
+    style.align = .right
+    let text = attributed(output.text, style, palette: palette)
     let size = TextMeasure.fit(text, maxWidth: lane * bubbleShare)
     let rect = CGRect(x: width - outputPadding.right - size.width, y: outputPadding.top, width: size.width, height: size.height)
     // The text stays selectable, so a tap on the text itself opens or folds it.
     let tap = output.open.map { Target(rect: rect, action: .toggle, label: "Command output", expanded: $0) }
     d.pieces.append(Placed(rect: rect, piece: .text(text, tap: tap)))
     var y = rect.maxY
-    if let showAll = output.showAll { y = place(showAll, x: outputPadding.left, y: y, width: lane, in: &d, palette: palette) }
+    if let showAll = output.showAll { y = place(showAll, x: outputPadding.left, y: y, width: lane, in: &d, palette: palette, type: type) }
     d.height = y + outputPadding.bottom
   }
 
@@ -309,15 +376,17 @@ enum RowLook {
 
   // MARK: Parts
 
-  private static func chevron(_ open: Bool, _ palette: RowPalette) -> Head.Item {
-    .symbol(open ? "chevron.down" : "chevron.right", pointSize: 11, box: CGSize(width: 12, height: 12), palette.dim)
+  private static func chevron(_ open: Bool, _ palette: RowPalette, _ type: RowType) -> Head.Item {
+    .symbol(open ? "chevron.down" : "chevron.right", pointSize: type.headValue(11), box: CGSize(width: type.headValue(12), height: type.headValue(12)),
+            palette.dim)
   }
 
   /// "Show all · 12 KB" from `y`, at the left: a button with 8 points of slop. Gives its bottom.
-  private static func place(_ showAll: ShowAll, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing, palette: RowPalette) -> CGFloat {
-    let size = TextMeasure.label(showAll.label, font: showAllFont, maxWidth: width, lines: 1)
+  private static func place(_ showAll: ShowAll, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing, palette: RowPalette,
+                            type: RowType) -> CGFloat {
+    let size = TextMeasure.label(showAll.label, font: type.showAll, maxWidth: width, lines: 1)
     let rect = CGRect(x: x, y: y + showAllPadding, width: size.width, height: size.height)
-    d.pieces.append(Placed(rect: rect, piece: .label(showAll.label, LabelStyle(font: showAllFont, color: palette.foreground), lines: 1), speaks: false))
+    d.pieces.append(Placed(rect: rect, piece: .label(showAll.label, LabelStyle(font: type.showAll, color: palette.foreground), lines: 1), speaks: false))
     d.targets.append(Target(rect: rect.insetBy(dx: -showAllSlop, dy: -showAllSlop), action: .showAll(entry: showAll.entry),
                             label: showAll.label, id: "chat-show-all"))
     return rect.maxY + showAllPadding
@@ -325,12 +394,14 @@ enum RowLook {
 
   /// The text of a tool call, a result or a notice, in monospace, and its Show all. Gives its bottom.
   private static func place(_ part: Part, color: UIColor, x: CGFloat, y: CGFloat, width: CGFloat, in d: inout RowDrawing,
-                            palette: RowPalette) -> CGFloat {
-    let text = attributed(part.text, TextStyle(font: mono, lineHeight: 17, color: color), palette: palette)
+                            palette: RowPalette, type: RowType) -> CGFloat {
+    var style = type.mono
+    style.color = color
+    let text = attributed(part.text, style, palette: palette)
     let height = TextMeasure.fit(text, maxWidth: width, fill: true).height
     d.pieces.append(Placed(rect: CGRect(x: x, y: y, width: width, height: height), piece: .text(text)))
     guard let showAll = part.showAll else { return y + height }
-    return place(showAll, x: x, y: y + height + bodyGap, width: width, in: &d, palette: palette)
+    return place(showAll, x: x, y: y + height + bodyGap, width: width, in: &d, palette: palette, type: type)
   }
 
   /// The spans in `style`, with their marks: bold and italic as the font's traits, code in Menlo on the code
@@ -346,7 +417,7 @@ enum RowLook {
     let out = NSMutableAttributedString()
     for span in spans {
       var font = style.font
-      if span.marks.contains(.code) { font = UIFont(name: "Menlo", size: font.pointSize) ?? .monospacedSystemFont(ofSize: font.pointSize, weight: .regular) }
+      if span.marks.contains(.code) { font = RowType.menlo(font.pointSize) }
       var traits = font.fontDescriptor.symbolicTraits
       if span.marks.contains(.bold) { traits.insert(.traitBold) }
       if span.marks.contains(.italic) { traits.insert(.traitItalic) }
