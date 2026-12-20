@@ -2,6 +2,7 @@ import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type Term
 import { File } from 'expo-file-system';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -212,6 +213,8 @@ export default function TerminalScreen() {
 
   /** The Surface area's size in points, which every Pane is placed inside. */
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  /** The Chat View runs under the bar, as far up as it is high (ADR 0097). */
+  const barHeight = useHeaderHeight();
   const [paneGrids, setPaneGrids] = useState<ReadonlyMap<string, Grid>>(new Map());
   /** Scroll distance not yet worth a notch of the wheel. */
   const carriedLines = useRef(0);
@@ -1471,7 +1474,11 @@ export default function TerminalScreen() {
           // A Session switch has nothing to say here, and the Title Sheet is over it: no key reaches the Pane.
           locked={cover.kind === 'content' && cover.says.kind === 'none'}
           dimColor={chatShown ? CHAT_COLOURS.background : terminal.background}
-          style={[styles.surfaceArea, { backgroundColor: chatShown ? CHAT_COLOURS.background : terminal.background }]}
+          style={[
+            styles.surfaceArea,
+            // The Chat View goes on up under the glass bar (ADR 0097). The Panes keep their own clip.
+            { backgroundColor: chatShown ? CHAT_COLOURS.background : terminal.background, overflow: chatShown ? 'visible' : 'hidden' },
+          ]}
           testID="surface-area"
           // Outside the lock, so the Grip stays a way out while keys cannot reach
           // the Pane. Off during a Selection: a handle can be at the edge.
@@ -1529,7 +1536,7 @@ export default function TerminalScreen() {
           ) : null}
 
           <TrackpadScroll
-            style={StyleSheet.absoluteFill}
+            style={styles.panes}
             enabled={canType && screenFocused && !composerOpen && !sheetOpen && !chatShown}
             accessibilityElementsHidden={chatShown}
             importantForAccessibility={chatShown ? 'no-hide-descendants' : 'auto'}
@@ -1625,6 +1632,7 @@ export default function TerminalScreen() {
                 appearance={appearance}
                 swipe={swipe}
                 width={containerSize.width}
+                barHeight={barHeight}
                 shown={chatLayer.shown}
                 read={readEntries}
                 onOpenThread={openThread}
@@ -2507,6 +2515,12 @@ const styles = StyleSheet.create({
     flex: 1,
     // The Window is taller than this while the keyboard is up, and slid; what
     // is past either edge is clipped rather than drawn under the glass Key Row.
+    overflow: 'hidden',
+  },
+  // The Panes, clipped also while the Chat View lets the Surface area draw
+  // past its top (ADR 0097).
+  panes: {
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
   paneBox: {

@@ -58,6 +58,11 @@ export interface ChatViewProps {
   swipe: PaneSwipe | null;
   /** The width a Pane Swipe crosses. */
   width: number;
+  /**
+   * The height of the screen's bar. The view starts this far above its place, at the top of the screen, and its
+   * rows scroll under the glass bar (ADR 0097). The first row and the empty and start states start below the bar.
+   */
+  barHeight: number;
   /** False while the Terminal View shows: the chat stays mounted, unseen and untouched, so the switch back is at once. */
   shown: boolean;
   /** Reads whole Entries from the Host; null while no Host Server runs. */
@@ -151,7 +156,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * "Nothing said yet", so a card that comes does not move the rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, shown, read, onOpenThread, onLink,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, barHeight, shown, read, onOpenThread, onLink,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -355,7 +360,7 @@ export function ChatView({
 
   return (
     <Animated.View
-      style={[styles.fill, { backgroundColor: CHAT_COLOURS.background }, slide, shown ? null : styles.unseen]}
+      style={[styles.fill, { top: -barHeight, backgroundColor: CHAT_COLOURS.background }, slide, shown ? null : styles.unseen]}
       pointerEvents={shown ? 'auto' : 'none'}
       accessibilityElementsHidden={!shown}
       importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
@@ -367,11 +372,13 @@ export function ChatView({
           open={opened}
           place={savedPlaces.get(scrollKey) ?? null}
           swipes={shown && swipe !== null && swipe.swipes}
+          topInset={barHeight}
+          shown={shown}
           onEvent={onListEvent}
           style={styles.fill}>
           {/* The Bottom Slot: native places it after the last row. With no row it fills the view, with what
               the view says at the top and the Status row at the bottom. */}
-          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? styles.slotFills : null]}>
+          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? [styles.slotFills, { paddingTop: barHeight + 8 }] : null]}>
             {listed.length === 0 ? <>{empty}<View style={styles.grow} /></> : null}
             {bottom}
           </View>
@@ -475,7 +482,8 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   // Yoga gives the slot its height; native places it. It holds the space under the last row (`ChatListLayout`).
   slot: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: 8 },
-  slotFills: { minHeight: '100%', paddingTop: 8 },
+  // With no row, the slot fills the view, and its top padding holds what it says below the bar.
+  slotFills: { minHeight: '100%' },
   grow: { flexGrow: 1 },
   unseen: { opacity: 0 },
   // What the view says in place of the rows: a SwiftUI Host as wide as the column, as high as what it says.
