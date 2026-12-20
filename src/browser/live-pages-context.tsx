@@ -8,6 +8,7 @@ import { systemClock, type Timer } from '@/lib/clock';
 import { speakingAs } from '@/diagnostics/log';
 import type { PlaceTab } from '@/storage/records';
 import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
+import { useSettings } from '@/settings/settings-context';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { watchWebProxyPort } from './web-proxy';
@@ -216,6 +217,12 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
   const scrolled = useRef(start.scrollY === 0);
   const settle = useRef<Timer | null>(null);
   useEffect(() => () => systemClock.cancel(settle.current), []);
+  // WebKit paints a white canvas from the commit of a page to its first
+  // layout, even in dark appearance. Until the first load ends, the WKWebView
+  // is transparent (react-native-webview makes it not opaque for a colour
+  // with alpha below 1), so the screen's background shows in that gap.
+  const { palette } = useSettings();
+  const [firstLoadEnded, setFirstLoadEnded] = useState(false);
 
   return (
     <Portal hostName={livePageHost(page.id)} style={StyleSheet.absoluteFill}>
@@ -223,7 +230,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
         ref={(webView) => view.bind(webView)}
         source={{ uri: start.page }}
         proxy={proxy ?? undefined}
-        style={styles.fill}
+        style={[styles.fill, { backgroundColor: firstLoadEnded ? palette.background : 'transparent' }]}
         pullToRefreshEnabled
         injectedJavaScript={SEND_TITLE}
         onMessage={({ nativeEvent }) => {
@@ -237,6 +244,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
           }
         }}
         onLoadEnd={({ nativeEvent }) => {
+          setFirstLoadEnded(true);
           // Back where the page was, once, and only on that page: a link
           // followed since makes the old offset meaningless.
           if (scrolled.current) return;
