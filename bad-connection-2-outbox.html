@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 2, the Outbox</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#555;--line:#c9c9d0;--ok:#e6f4ea;--warn:#fff3d6;--bad:#fde7e7;--code:#f2f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#b0b0b8;--line:#48484f;--ok:#1d3a28;--warn:#403516;--bad:#472323;--code:#2c2c30}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem}
+code{background:var(--code);padding:0 .25em;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}
+.fr{overflow-x:auto}table{border-collapse:collapse;min-width:42rem;width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.92rem}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}
+.box{border:1px solid var(--line);border-left:4px solid var(--fg);padding:.5rem .8rem;margin:1rem 0}
+.mut{color:var(--mut)}
+#check li{cursor:pointer;margin:.2rem 0}
+#check .fb{display:none;margin:.3rem 0 .8rem 1rem;border-left:3px solid var(--line);padding-left:.5rem}
+#check .shown{display:block}
+</style></head><body>
+<h1>Debrief: PR 2, every change to the Host goes into one Outbox per Host</h1>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-2-outbox</code>, commit 29744220, from <code>origin/master</code> 7303d12f (#341) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed 2026-12-21): D9 A, D10 A, D11 A, R3, R4, PR table row 2.</p>
+
+<div class="box"><strong>Did the work do what was asked?</strong> Yes, in a different shape in six places. <code>src/outbox/</code> has one entry model (<code>entry.ts</code>), one runtime (<code>outbox.ts</code>) and one pure <code>LaneRule</code> for each of the key, verb and write kinds. The old <code>input-outbox.ts</code>, <code>input-lane.ts</code>, <code>verb-guard.ts</code> and <code>sendWithResend</code> are gone, and every caller moved. A lint rule fails <code>door.write</code> outside <code>src/outbox/</code>. No assertion changed. One small behaviour change remains: a write that is sent again uses the latest Host record that any caller gave the Outbox (section 2, deviation 6). <strong>Merge: 👀 look first.</strong> The six deviations are not yet in the brief's Changes and have no approval from Gleb.</div>
+
+<h2 id="asked">1. Each asked item is done, and two are done in a different shape</h2>
+<div class="fr"><table>
+<tr><th>ID</th><th>Asked (source)</th><th>Status</th><th>Evidence</th></tr>
+<tr class="warn"><td>D9 A</td><td>"One Outbox, one entry model, one Lane per Target. Reads stay out." (brief, decisions)</td><td>done differently</td><td><code>entry.ts:49</code> <code>Change</code> has keys, verb and write, and no read kind. Writes record a Target but are not put in order (deviation 1).</td></tr>
+<tr class="ok"><td>D10 A</td><td>"One runtime and one entry model. Each kind keeps its own pure <code>LaneRule</code> (<code>step</code>, <code>view</code>)." (brief, decisions)</td><td>done</td><td><code>entry.ts:84</code> <code>LaneRule</code>; <code>keyRule</code> (<code>key-lane.ts:709</code>), <code>verbRule</code> (<code>verb-lane.ts:210</code>), <code>writeRule</code> (<code>write-lane.ts</code>); the runtime is <code>createLanes</code> and <code>createOutbox</code> (<code>outbox.ts:173</code>, <code>:510</code>).</td></tr>
+<tr class="warn"><td>D11 A</td><td>"One Outbox per Host. The Lanes of an Attach still close with it." (brief, decisions)</td><td>done differently</td><td><code>outboxOf(host)</code> (<code>outbox.ts:568</code>) keeps one Outbox per Host id for the life of the app. <code>attach(options)</code> gives the <code>Lanes</code> of one Attach, which <code>attach.ts</code> closes (deviation 3).</td></tr>
+<tr class="ok"><td>R3</td><td>"Every change has an idempotency key and a rule after a break. Lint: <code>door.write</code> outside <code>src/outbox/</code>. Test: a break at each point of each Lane kind." (brief, rules)</td><td>done</td><td><code>eslint.config.js</code> <code>OUTBOX_SELECTORS</code>; <code>src/outbox/outbox-lint.test.ts</code> fails the old call sites and passes the moved files. <code>outbox.test.ts:34</code>, <code>:120</code>, <code>:164</code>: one <code>describe</code> per kind with a break at each point.</td></tr>
+<tr class="ok"><td>R4</td><td>"One Lane per Target, and Lanes never wait for each other. Reads never enter the Outbox. Test: a slow entry on one Target does not delay another." (brief, rules)</td><td>done</td><td><code>outbox.test.ts:209</code> "one Lane for each Target": a write that never answers, and a Pane whose mark never answers, do not delay another Target.</td></tr>
+<tr class="ok"><td>PR 2</td><td>"Key, verb and write Lanes, one Outbox per Host. The tests of <code>input-lane.ts</code> and <code>verb-guard.ts</code> move with their assertions unchanged. New ADR joins 0021, 0022 and 0023." (brief, PR table)</td><td>done</td><td><code>git diff -M</code> of the two test files: only imports, a <code>createVerbGuard</code> helper built on <code>createLanes</code>, a <code>NO_KEYS</code> link part, and <code>run</code> renamed <code>runVerb</code>. ADR <code>0098-every-change-to-the-host-waits-in-one-outbox.md</code>; 0021, 0022 and 0023 each point to it.</td></tr>
+</table></div>
+
+<h2 id="dev">2. Six things differ from the brief, each with its reason</h2>
+<p>Each line is: brief item · what differs · reason.</p>
+<ol>
+<li><strong>D9 A, the write Lane</strong> · The write Lane has no order per Target yet. Two writes on one Target still run in parallel, as today; <code>target</code> is recorded only (<code>createOutbox</code> starts each write at once). · Reason: a structural PR keeps behaviour. ADR 0098 names it under Considered Options.</li>
+<li><strong>Abstractions, <code>Change</code> write case</strong> · <code>WriteChange</code> (<code>entry.ts:37</code>) carries <code>write: WriteRequest</code> (the wire request) in place of <code>EnvironmentWrite</code>, plus <code>via</code> (the Host door that sends it) and <code>sending</code> (the form's "Saving" step). <code>WriteLaneTarget</code> is a string such as <code>topic:&lt;id&gt;</code>; the approval answer uses <code>approval:&lt;id&gt;</code>. · Reason: <code>EnvironmentWrite</code> lives in <code>src/topics/</code>, which imports the Outbox; <code>ServerConnections</code> is still the seam that tests inject (PR 1); callers show the "Saving" step today.</li>
+<li><strong>D11 A, Abstractions <code>Outbox</code></strong> · The key and verb Lanes come from <code>outbox.attach(options)</code>; <code>connected</code>, <code>lost</code> and <code>close</code> are on those <code>Lanes</code>, not on the <code>Outbox</code>. · Reason: they use the Attach's Connection and close with the Attach (D11). A Host-level Outbox has no Connection of its own.</li>
+<li><strong>Abstractions <code>Outbox</code></strong> · The Outbox has <code>send(change)</code>, which returns the Host's answer or throws, beside <code>put</code>. · Reason: every caller today waits for the answer (<code>host-write-request.ts:99</code>, <code>answer.ts:128</code>).</li>
+<li><strong>Abstractions <code>HostDoor.write</code></strong> · <code>door.write</code> sends once and throws a new <code>WriteChannelEnded</code> (<code>host-call.ts:36</code>) when the channel ends before its <code>end</code>; the write Lane decides the second send, not the door. · Reason: the rule after a break belongs to the Lane (R3), and the door must not keep a second copy of it.</li>
+<li><strong>PR 2, "no behaviour change"</strong> · <code>outboxOf(host)</code> keeps the latest Host record any caller gave (<code>outbox.ts:568</code>), and the second send of a write uses it (<code>outbox.ts:535</code>). Before, the second send used the caller's own record. An Attach opened earlier also calls <code>outboxOf(host)</code> with its record. · Reason (from the code comment): an edit of the Host's address must reach a write that is sent again. Effect: only when two records of one Host differ, during the one resend.</li>
+</ol>
+<p>Also new, and not asked: <code>Lanes.put</code>, <code>view</code> and <code>onChange</code> exist for keys and verbs, but no caller uses them yet; for keys the view is one per Pane (held or waiting). <code>Settled</code> is a bare marker type; the verb <code>settled</code> effect keeps its <code>op</code> and <code>outcome</code> because the tests assert them. CONTEXT.md had <strong>Entry</strong> for a conversation entry, so the new word is <strong>Outbox Entry</strong>, with <strong>Change</strong> and <strong>Target</strong>.</p>
+
+<h2 id="before-after">3. A Host Write that loses its channel takes the same steps, in a new place</h2>
+<div class="fr"><table>
+<tr><th>Step</th><th>Before (master 7303d12f)</th><th>After (29744220)</th></tr>
+<tr><td>First send</td><td><code>sendWithResend</code> in <code>host-call.ts</code>: <code>sending()</code>, then the request</td><td><code>outboxOf(host).send(change)</code> calls <code>door.write</code> with <code>sending</code></td></tr>
+<tr><td>Channel ends before <code>end</code></td><td>the door logs and sends the same request again, without <code>sending</code></td><td><code>door.write</code> throws <code>WriteChannelEnded</code>; <code>writeRule</code> asks for one second send, without <code>sending</code>; the Outbox logs the same line</td></tr>
+<tr><td>Second send ends or fails</td><td><code>WriteOutcomeUnknown(true, cause)</code></td><td><code>in-doubt</code>, then <code>WriteOutcomeUnknown(true, cause)</code>, with the same message</td></tr>
+<tr><td>Any other end of the first send</td><td>thrown as it is</td><td><code>failed</code>, then thrown as it is</td></tr>
+<tr class="warn"><td>Host record of the second send</td><td>the caller's</td><td>the latest one given to <code>outboxOf</code> (deviation 6)</td></tr>
+</table></div>
+
+<h2 id="evidence">4. Type check, lint, Jest and the iPhone suites pass on this commit</h2>
+<div class="fr"><table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr class="ok"><td><code>tsc --noEmit</code></td><td>pass (run again for this page)</td></tr>
+<tr class="ok"><td>lint</td><td>0 errors</td></tr>
+<tr class="ok"><td>Jest</td><td>256 suites, 3519 tests pass (run again for this page). PR 1 had 3487; the new tests are in <code>outbox.test.ts</code> and <code>outbox-lint.test.ts</code>.</td></tr>
+<tr class="ok"><td>Test assertions</td><td>No assertion removed or changed. The diff of <code>*.test.*</code> and <code>e2e/</code> against <code>origin/master</code> has only import paths, the <code>e2e proves:</code> headers that <code>pick-suites.py</code> reads, and the verb test helper of section 1. The two new test files only add.</td></tr>
+<tr class="ok"><td><code>jest:composer</code>, <code>jest:tmux-keys</code> with <code>--repeat 5</code></td><td>5 of 5 PASS each</td></tr>
+<tr class="ok"><td><code>jest:control-mode</code>, <code>jest:host-server</code></td><td>PASS</td></tr>
+<tr class="ok"><td>iPhone: header, chat-approvals, chat-view</td><td>PASS</td></tr>
+<tr class="ok"><td>iPhone: ls-round-trip, split-focus, request-resend, <code>--repeat 5</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code></td><td>5 of 5 PASS each</td></tr>
+</table></div>
+<p class="mut">Host CLI built from desktop master a8ac6d1a. An earlier run failed only because the Mac rebooted and the Host CLI in /tmp was gone (load above 600), not because of the change. One earlier <code>jest:control-mode</code> run failed 2 tests and passed when the failed tests ran again; the later run passed.</p>
+
+<h2 id="merge">5. Merge assessment: look first, for the deviations with no approval</h2>
+<div class="fr"><table>
+<tr><th>Axis</th><th>Reading</th><th>How</th></tr>
+<tr class="ok"><td>🧱 Kind</td><td>structural: moved tests keep every assertion, new tests only add</td><td>measured (diff of test files)</td></tr>
+<tr class="ok"><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+<tr class="warn"><td>💥 Blast radius</td><td>keys, splits and every Host Write (41 files, +1356 −530)</td><td>measured (size), judged (reach)</td></tr>
+<tr class="ok"><td>🔒 Security</td><td>none; no sensitive paths</td><td>measured</td></tr>
+<tr class="ok"><td>🔬 Verification</td><td>unit tests per Lane kind and per break point; e2e on the iPhone and real tmux, the changed suites 5 of 5</td><td>judged</td></tr>
+<tr class="warn"><td>⚠️ High-risk item</td><td>the resend of a Host Write after a break (ADR 0021), now in the write Lane; covered by <code>outbox.test.ts</code> and <code>request-resend</code></td><td>judged</td></tr>
+<tr class="ok"><td>↩️ Reversible</td><td>a revert undoes it all; nothing is stored</td><td>judged</td></tr>
+<tr class="ok"><td>Error detection</td><td>every end is thrown to the caller as before; <code>put</code> catches its own promise, and its end is in <code>view</code></td><td>judged</td></tr>
+<tr class="warn"><td>Memory</td><td>the write Entries of an Outbox are never removed while the app runs: one small object per Host Write</td><td>judged</td></tr>
+<tr><td>Checks</td><td>no PR when measured</td><td>measured</td></tr>
+</table></div>
+<p><strong>Verdict: 👀 look first</strong>: six deviations from the brief have no approval from Gleb, and one of them (6) is a small behaviour change in a structural PR.</p>
+<p>Roll back: revert the commit. A write that the Host already applied stays applied, as before.</p>
+
+<section id="check"><h2>Check yourself</h2>
+<p>Make sure you understand it well enough before you decide.</p>
+<p><strong>Q1.</strong> A rename's channel ends, and the second send's channel ends too. What does the caller of <code>send</code> get?</p>
+<ul>
+<li data-right="no">The first error, as it came.</li>
+<li data-right="yes">A <code>WriteOutcomeUnknown</code>: the rename is in doubt, and there is no third send.</li>
+<li data-right="no">A third send, with a new Request id.</li>
+</ul>
+<div class="fb"><span>Right. </span><code>writeRule</code> sends again only once, then the entry is in doubt. See <a href="#before-after">section 3</a>.</div>
+<p><strong>Q2.</strong> Two renames of one Session go out at the same time. In what order are they sent?</p>
+<ul>
+<li data-right="yes">Both at once, as today: the write Lane records the Target but does not order it.</li>
+<li data-right="no">One after the other, in the Lane.</li>
+<li data-right="no">The second replaces the first.</li>
+</ul>
+<div class="fb"><span>Right. </span>Deviation 1. See <a href="#dev">section 2</a>.</div>
+<p><strong>Q3.</strong> Where do <code>connected</code> and <code>lost</code> go now?</p>
+<ul>
+<li data-right="no">To the Host's <code>Outbox</code>, for every Lane of the Host.</li>
+<li data-right="yes">To the <code>Lanes</code> of one Attach, which close with it.</li>
+<li data-right="no">To the Host door.</li>
+</ul>
+<div class="fb"><span>Right. </span>Deviation 3. See <a href="#dev">section 2</a>.</div>
+</section>
+<script>
+document.querySelectorAll('#check ul').forEach((ul) => ul.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => {
+  const fb = ul.nextElementSibling;
+  fb.classList.add('shown');
+  fb.firstElementChild.textContent = li.dataset.right === 'yes' ? 'Right. ' : 'Not this one. The answer: ';
+})));
+</script>
+
+<h2 id="left">Not done, and follow-ups</h2>
+<ul>
+<li>Not done: the Say kind (PR 8) and the order of writes in a Lane (a later behavioural PR).</li>
+<li>Follow-up: add the six deviations to the brief's Changes, with Gleb's approval.</li>
+<li>Follow-up: PR 3 uses <code>put</code>, <code>view</code> and <code>onChange</code>; the key view is one per Pane until then.</li>
+<li>Follow-up: remove a write Entry when it ends and has no listener, so the map does not grow.</li>
+<li>This page was not fact-checked or reader-tested by a subagent.</li>
+</ul>
+</body></html>
