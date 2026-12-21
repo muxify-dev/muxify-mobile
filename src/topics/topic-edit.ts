@@ -43,30 +43,8 @@ export function changes(saved: TopicFields, wanted: TopicFields): TopicChange[] 
   return writes;
 }
 
-/**
- * Sends each change, one at a time, and gives back what the Host now has. A
- * write that fails leaves its field as the Host had it, so the next Save with
- * the returned `saved` sends that field again and not the ones that went
- * through. A write that the Host has in doubt stops the Save, and `inDoubt`
- * carries the Host's words: the caller cannot know what that field is now.
- */
-export async function saveTopicEdit(
-  saved: TopicFields,
-  wanted: TopicFields,
-  write: (change: TopicChange) => Promise<TopicWrite>,
-): Promise<{ saved: TopicFields; errors: FieldErrors; inDoubt?: string }> {
-  let now = saved;
-  const errors: FieldErrors = {};
-  for (const change of changes(saved, wanted)) {
-    const result = await write(change);
-    if (result.kind === 'unknown') return { saved: now, errors, inDoubt: result.message };
-    if (result.kind === 'failed') errors[change.field] = result.error;
-    else now = applied(now, change);
-  }
-  return { saved: now, errors };
-}
-
-function applied(fields: TopicFields, change: TopicChange): TopicFields {
+/** The fields once the Host has done `change`. */
+export function applied(fields: TopicFields, change: TopicChange): TopicFields {
   switch (change.field) {
     case 'title':
       return { ...fields, title: change.title };

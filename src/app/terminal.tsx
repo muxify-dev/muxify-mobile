@@ -55,6 +55,7 @@ import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
+import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
 import { useShownVerbs } from '@/hooks/use-shown-verbs';
@@ -192,6 +193,8 @@ export default function TerminalScreen() {
   const goHome = useGoHome(hostId);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
+  // The ends of writes whose sheet you closed (D2 B).
+  const leftWrites = useLeftWriteNotices();
 
   useLayoutEffect(() => {
     if (!hostId) return;
@@ -1438,6 +1441,7 @@ export default function TerminalScreen() {
     cover.kind !== 'connection-screen' && heldNotice,
     attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
+    ...leftWrites,
     ...topicWrites.notices,
     ...chooser.notices,
     saveNotice,

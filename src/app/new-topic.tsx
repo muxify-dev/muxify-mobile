@@ -21,19 +21,21 @@ import { FieldError } from '@/components/field-error';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
 import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
-import { holds, runs } from '@/domain/pending-action';
+import { holds } from '@/domain/pending-action';
 import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
 import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
-import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { useSettings } from '@/settings/settings-context';
 import type { Host as HostRecord } from '@/storage/records';
+import { topicSeedParam } from '@/topics/topic-detail';
 import { useOpenSession } from '@/tmux/attach-context';
 import { folderSessionName } from '@/topics/add-session';
 import type { TopicId } from '@/topics/environment';
-import { addSession, createTopic, pushedListing, pushedTopic } from '@/topics/host-writes';
+import { local, refuse, then, value } from '@/topics/ask';
+import { addSession, createTopic, listingRead, topicRead } from '@/topics/host-writes';
 import { emptyTopicTitled } from '@/topics/new-topic';
 import type { TopicDetail } from '@/topics/topic-detail';
 import { recordVisit } from '@/topics/visit';
@@ -64,15 +66,15 @@ interface Addition {
  */
 export default function NewTopicScreen() {
   const router = useRouter();
-  const { hostId } = useLocalSearchParams<{ hostId: string }>();
+  const { hostId, draft } = useLocalSearchParams<{ hostId: string; /** The title that was sent and refused, from Edit again. */ draft?: string }>();
   const { appearance, palette } = useSettings();
   const openSession = useOpenSession();
   const [step, setStep] = useState<Step>({ step: 'title' });
   const hostWrite = useHostWrite(hostId);
-  const { state, start, check, request } = hostWrite;
+  const { state, start, check } = hostWrite;
   const locked = holds(state);
 
-  const title = useNativeState('');
+  const title = useNativeState(draft ?? '');
   const [titleError, setTitleError] = useState<string | undefined>();
 
   const folder = useNativeState('');
@@ -103,50 +105,58 @@ export default function NewTopicScreen() {
       return;
     }
     setTitleError(undefined);
-    void request(
-      wanted,
-      ({ host, step: at }, id) => createTopic(host, wanted, id, () => at('sending')),
-      (made) => made.topic,
-      SHEET,
+    void start(
+      then(createTopic(wanted), (made) => value(made.topic)),
+      sheetShown(
+        { host: hostWrite.hostName, sending: `Creating ${wanted}`, mayHaveHappened: 'The Topic may exist.', done: `Created ${wanted}`, failed: 'Could not create the Topic' },
+        () => router.push({ pathname: '/new-topic', params: { hostId, draft: wanted } }),
+      ),
     ).then((topic) => toAddSession(topic, wanted));
   };
 
   const checkCreated = () => {
     const wanted = title.value.trim();
-    void check(async ({ host, refuse }) => {
-      return emptyTopicTitled(await pushedListing(host), wanted) ?? refuse(`${wanted} is not on ${host.displayName}. Create sends it again.`);
-    }).then((topic) => toAddSession(topic, wanted));
+    void check(then(listingRead, (listing, host) => {
+      const topic = emptyTopicTitled(listing, wanted);
+      return topic === undefined ? refuse(`${wanted} is not on ${host.displayName}. Create sends it again.`) : value(topic);
+    })).then((topic) => toAddSession(topic, wanted));
   };
 
-  const attach = async (topic: TopicDetail, session: string, host: HostRecord, at: HostWriteRun['step'], visited?: string) => {
+  const attach = (topic: TopicDetail, session: string, host: HostRecord | undefined, visited?: string) => local('attaching', async ({ gone }) => {
     setStep({ step: 'add-session', topic, made: session });
-    at('attaching');
+    // A sheet that you left opens nothing: its end is an Event.
+    if (gone()) return true as const;
     await openSession({ hostId, destination: { sessionName: session, topic: { id: topic.id, seed: topic } }, keyboard: 'up' });
-    if (visited !== undefined) recordVisit(host, visited);
+    if (host !== undefined && visited !== undefined) recordVisit(host, visited);
     return true as const;
-  };
+  });
   const opened = (done: true | undefined) => { if (done) router.dismissTo('/terminal'); };
+
+  /** What a Session added to the Topic shows, and tells once the sheet is gone. Edit again picks a folder in the Topic again. */
+  const addShown = (topic: TopicDetail) => sheetShown(
+    { host: hostWrite.hostName, sending: `Creating a Session in ${topic.label}`, mayHaveHappened: 'The Session may exist.', done: `Added a Session to ${topic.label}`, failed: 'Could not add a Session' },
+    () => router.push({ pathname: '/topic-add-session', params: { hostId, topicId: topic.id, seed: topicSeedParam(topic) } }),
+  );
 
   const add = (addition: Addition) => {
     if (step.step !== 'add-session') return;
     const { topic, made } = step;
     if (made !== null) {
-      void start(({ host, step: at }) => attach(topic, made, host, at), SHEET).then(opened);
+      void start(attach(topic, made, undefined), addShown(topic)).then(opened);
       return;
     }
     setAdded(addition);
-    void request(
-      JSON.stringify([addition.folder, addition.worktree]),
-      ({ host, step: at }, id) => {
-        const row = folders.data?.find((candidate) => candidate.directory === addition.folder);
-        const folder = { directory: addition.folder, worktree: row?.worktree ?? null, name: row?.name };
-        // The Topic is new, so no Session of it has the name of the folder's Session Path. A new
-        // Worktree's Session takes its name from the branch, which only the Host knows.
-        const chosenName = addition.worktree ? undefined : row?.name ?? folderSessionName(addition.folder);
-        return addSession(host, topic.id, folder, { newWorktree: addition.worktree, chosenName }, id, () => at('sending'));
-      },
-      (result, { host, step: at }) => attach(topic, result.session, host, at, addition.folder),
-      SHEET,
+    const row = folders.data?.find((candidate) => candidate.directory === addition.folder);
+    const folder = { directory: addition.folder, worktree: row?.worktree ?? null, name: row?.name };
+    // The Topic is new, so no Session of it has the name of the folder's Session Path. A new
+    // Worktree's Session takes its name from the branch, which only the Host knows.
+    const chosenName = addition.worktree ? undefined : row?.name ?? folderSessionName(addition.folder);
+    void start(
+      then(
+        addSession(topic.id, folder, { newWorktree: addition.worktree, chosenName }, JSON.stringify([addition.folder, addition.worktree])),
+        (result, host) => attach(topic, result.session, host, addition.folder),
+      ),
+      addShown(topic),
     ).then(opened);
   };
   const addAt = (row: FolderRow | undefined, worktree: boolean) => {
@@ -158,15 +168,13 @@ export default function NewTopicScreen() {
   const checkAdded = () => {
     if (step.step !== 'add-session') return;
     const { topic } = step;
-    void check(async ({ host, step: at, refuse }) => {
-      const [session] = (await pushedTopic(host, topic.id)).sessions;
-      if (!session) return refuse(`${topic.label} has no Session on ${host.displayName}. Pick the folder again to add it.`);
-      return attach(topic, session.name, host, at);
-    }).then(opened);
+    void check(then(topicRead(topic.id), (detail, host) => {
+      const [session] = detail.sessions;
+      return session ? attach(topic, session.name, host) : refuse(`${topic.label} has no Session on ${host.displayName}. Pick the folder again to add it.`);
+    })).then(opened);
   };
 
-  // Not while a write runs: its answer would open a Session after the sheet is gone.
-  const close = () => { if (!runs(state)) router.back(); };
+  const close = () => router.back();
 
   useScreenKeyboardShortcuts(adding && !locked ? {
     'list-up': () => setHighlighted(Math.max(onShow - 1, 0)),

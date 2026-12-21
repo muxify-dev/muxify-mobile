@@ -281,6 +281,17 @@ export function endGrip(
   }
 }
 
+/**
+ * Where a touch that is held on the Edge Drawer opened it, when the Grip turns
+ * off under it (a sheet or a Selection comes up). The finger's lift never
+ * reaches the Grip then, so the drawer is told to let go from here, or its
+ * hold stays set: the scrim covers the screen, the list cannot scroll, and
+ * the Grip does nothing until the screen is left. Null for any other touch.
+ */
+export function heldWhenTurnedOff(touch: GripTouch | null): Point | null {
+  return touch?.phase === 'held' ? touch.at : null;
+}
+
 /** Where the drawer's panel is on screen, in the same points as the finger, and how wide its Lift Lane is. */
 export interface DrawerFrame {
   left: number;

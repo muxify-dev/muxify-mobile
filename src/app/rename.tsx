@@ -23,14 +23,15 @@ import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
-import { SHEET, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { SessionId } from '@/topics/environment';
-import { pushedListing } from '@/topics/host-writes';
-import { sendTmuxOrder, type TmuxOrder } from '@/topics/tmux-order';
+import { refuse, then, value } from '@/topics/ask';
+import { listingRead } from '@/topics/host-writes';
+import { tmuxOrder, type TmuxOrder } from '@/topics/tmux-order';
 
 /** What the sheet renames: a Session or a Window, by tmux's id, with the name it had when the sheet opened. */
-export type RenameParams = { hostId: string; kind: 'session' | 'window'; id: string; name: string };
+export type RenameParams = { hostId: string; kind: 'session' | 'window'; id: string; name: string; draft?: string };
 
 /**
  * Rename Session and Rename Window, as the Mac's do: one name, sent as one
@@ -40,14 +41,14 @@ export type RenameParams = { hostId: string; kind: 'session' | 'window'; id: str
  */
 export default function RenameScreen() {
   const router = useRouter();
-  const { hostId, kind, id, name: was } = useLocalSearchParams<RenameParams>();
+  const { hostId, kind, id, name: was, draft } = useLocalSearchParams<RenameParams>();
   const { appearance, palette } = useSettings();
   const hostWrite = useHostWrite(hostId);
   const { state, start, check } = hostWrite;
   const locked = holds(state);
   const what = kind === 'window' ? 'Window' : 'Session';
 
-  const name = useNativeState(was ?? '');
+  const name = useNativeState(draft ?? was ?? '');
   const [nameError, setNameError] = useState<string | undefined>();
   const wanted = () => name.value.trim();
   const finished = (done: true | undefined) => { if (done) router.back(); };
@@ -67,27 +68,23 @@ export default function RenameScreen() {
     const order: TmuxOrder = kind === 'window'
       ? { kind: 'rename-window', window: id, name: typed }
       : { kind: 'rename-session', session: id as SessionId, name: typed };
-    void start(async ({ host, step, refuse, unsure }) => {
-      const sent = await sendTmuxOrder(host, order, () => step('sending'));
-      if (sent.kind === 'failed') refuse(sent.error);
-      if (sent.kind === 'unknown') unsure(sent.message);
-      return true as const;
-    }, SHEET).then(finished);
+    void start(tmuxOrder(order), sheetShown(
+      { host: hostWrite.hostName, sending: `Renaming ${was}`, mayHaveHappened: `The ${what} may have its new name.`, done: `Renamed to ${typed}`, failed: `Could not rename` },
+      () => router.push({ pathname: '/rename', params: { hostId, kind, id, name: was ?? '', draft: typed } }),
+    )).then(finished);
   };
 
   // The Listing as the Host Server pushes it now: the Session or Window with its new name, or still with the old one.
   const checkRenamed = () => {
     const typed = wanted();
-    void check(async ({ host, refuse }) => {
-      const snapshot = await pushedListing(host);
+    void check(then(listingRead, (snapshot, host) => {
       const now = kind === 'window'
         ? snapshot.sessions.flatMap((session) => session.windows ?? []).find((window) => window.id === id)?.name
         : snapshot.sessions.find((session) => session.id === id)?.name;
-      if (now === undefined) refuse(`The ${what} is no longer on ${host.displayName}.`);
+      if (now === undefined) return refuse(`The ${what} is no longer on ${host.displayName}.`);
       const renamed = kind === 'window' ? now === typed : now !== was;
-      if (!renamed) refuse(`${host.displayName} has the old name. Save sends the new one.`);
-      return true as const;
-    }).then(finished);
+      return renamed ? value(true as const) : refuse(`${host.displayName} has the old name. Save sends the new one.`);
+    })).then(finished);
   };
 
   const notices = noticesOf(hostWriteNotice('rename-write', hostWrite, {

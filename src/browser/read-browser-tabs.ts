@@ -2,7 +2,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { seconds } from '@/diagnostics/measure';
 import { systemClock, type Clock } from '@/lib/clock';
-import { answerOrThrow, hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { hostDoor, type ServerConnections } from '@/ssh/host-call';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceHostStore } from '@/storage/device-store';
 import type { Host } from '@/storage/records';
@@ -44,15 +44,15 @@ export async function browserTabsOn(
 ): Promise<BrowserTabsRead> {
   // The whole wait the screen sees, the connect included. The Host Server's own time is on its request line.
   const started = clock.now();
-  try {
-    const listed = answerOrThrow(await hostDoor(connections).read(host, { browser_tabs: { window } }, parseBrowserTabs));
+  const end = await hostDoor(connections).read(host, { browser_tabs: { window } }, parseBrowserTabs);
+  if (end.kind === 'answered') {
+    const listed = end.answer;
     say(`${host.displayName} listed ${listed.length} Tab(s) for ${window} in ${seconds(clock.now() - started)} s: ${countByReachability(listed)}`);
     return { kind: 'listed', tabs: webTabs(listed) };
-  } catch (error) {
-    const message = describeConnectionFailure(error);
-    say(`${host.displayName} listed no Tabs for ${window} after ${seconds(clock.now() - started)} s: ${message}`);
-    return { kind: 'failed', error: message };
   }
+  const message = describeConnectionFailure(end.cause);
+  say(`${host.displayName} listed no Tabs for ${window} after ${seconds(clock.now() - started)} s: ${message}`);
+  return { kind: 'failed', error: message };
 }
 
 /** For example `2 tailnet, 1 public, 1 hostLocal, 0 notWeb`, so the Log explains a Tab that the list leaves out. */

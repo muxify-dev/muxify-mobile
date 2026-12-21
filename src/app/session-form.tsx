@@ -23,7 +23,9 @@ import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
-import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { readFailed } from '@/ssh/host-call';
+import { local, readAsk, refuse, then, unsure, value, type Stop } from '@/topics/ask';
 import { useSettings } from '@/settings/settings-context';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -42,7 +44,7 @@ import { WriteOutcomeUnknown } from '@/topics/request';
 export default function SessionFormScreen() {
   const router = useRouter();
   const openSession = useOpenSession();
-  const { hostId } = useLocalSearchParams<{ hostId: string }>();
+  const { hostId, draft } = useLocalSearchParams<{ hostId: string; /** The name that was sent and refused, from Edit again. */ draft?: string }>();
   const { appearance, palette } = useSettings();
   const hostWrite = useHostWrite(hostId);
   const { write, state, start, check } = hostWrite;
@@ -53,15 +55,16 @@ export default function SessionFormScreen() {
   // "duplicate session" for this name can be the Session of that create.
   const [unanswered] = useState<{ name: string | null }>(() => ({ name: null }));
 
-  const name = useNativeState('');
+  const name = useNativeState(draft ?? '');
   const [nameError, setNameError] = useState<string | undefined>();
 
-  const attach = async (session: string, step: HostWriteRun['step']) => {
+  const attach = (session: string) => local('attaching', async ({ gone }) => {
     setMade(session);
-    step('attaching');
+    // A sheet that you left opens nothing: its end is an Event.
+    if (gone()) return true as const;
     await openSession({ hostId, destination: { sessionName: session, topic: null }, keyboard: 'up' });
     return true as const;
-  };
+  });
   const opened = (done: true | undefined) => { if (done) router.dismissTo('/terminal'); };
 
   const create = () => {
@@ -72,38 +75,51 @@ export default function SessionFormScreen() {
       return;
     }
     setNameError(undefined);
-    void start(async ({ host, step, refuse }) => {
-      if (!made) await appConnections().write(host, async (transport) => {
-        step('sending');
-        // Loud when the name is taken, rather than silently handing back
-        // someone else's Session — see createSessionCommand.
-        try {
+    // tmux has no Request id and the create is not an Outbox Change: a Sessions-only Host has no Host Server.
+    const create = local('connecting', async ({ host, step }): Promise<true | Stop> => {
+      if (!host) return refuse('This Host is no longer saved.');
+      try {
+        await appConnections().write(host, async (transport) => {
+          step('sending');
+          // Loud when the name is taken, rather than silently handing back
+          // someone else's Session — see createSessionCommand.
           await new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).createSession(wanted);
-        } catch (caught) {
-          if (!(caught instanceof TmuxError)) throw caught;
-          if (unanswered.name === wanted && isDuplicateSession(caught)) {
-            setMade(wanted);
-            refuse('The Host has a Session with this name. It can be the one that you made. Retry Attach opens it.');
-          }
-          const aboutName = nameRefusal(caught);
-          refuse(aboutName ?? caught.message, aboutName ? { name: aboutName } : undefined);
+        });
+      } catch (caught) {
+        if (caught instanceof WriteOutcomeUnknown) {
+          unanswered.name = wanted;
+          return unsure(caught.message);
         }
-      }).catch((caught: unknown) => {
-        if (caught instanceof WriteOutcomeUnknown) unanswered.name = wanted;
-        throw caught;
-      });
-      return attach(wanted, step);
-    }, SHEET).then(opened);
+        if (!(caught instanceof TmuxError)) throw caught;
+        if (unanswered.name === wanted && isDuplicateSession(caught)) {
+          setMade(wanted);
+          return refuse('The Host has a Session with this name. It can be the one that you made. Retry Attach opens it.');
+        }
+        const aboutName = nameRefusal(caught);
+        return refuse(aboutName ?? caught.message, aboutName ? { name: aboutName } : undefined);
+      }
+      return true as const;
+    });
+    void start(then(made ? value(true as const) : create, () => attach(wanted)), sheetShown(
+      { host: hostWrite.hostName, sending: `Creating ${wanted}`, attaching: `Opening ${wanted}`, mayHaveHappened: 'The Session may exist.', done: `Created ${wanted}`, failed: 'Could not create the Session' },
+      () => router.push({ pathname: '/session-form', params: { hostId, draft: wanted } }),
+    )).then(opened);
   };
 
   const checkMade = () => {
     const wanted = name.value.trim();
-    void check(async ({ host, step, refuse }) => {
-      const sessions = await appConnections().read(host, (transport) =>
-        new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).listSessions());
-      if (!sessions.some((session) => session.name === wanted)) refuse(`${wanted} is not on ${host.displayName}. Create makes it.`);
-      return attach(wanted, step);
-    }).then(opened);
+    // A Sessions-only Host has no Host Server, so this read goes straight to tmux.
+    const listed = readAsk<{ name: string }[]>(async (host) => {
+      try {
+        return { kind: 'answered', answer: await appConnections().read(host, (transport) =>
+          new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).listSessions()) };
+      } catch (caught) {
+        return readFailed(caught);
+      }
+    });
+    void check(then(listed, (sessions, host) => sessions.some((session) => session.name === wanted)
+      ? attach(wanted)
+      : refuse(`${wanted} is not on ${host.displayName}. Create makes it.`))).then(opened);
   };
 
   const notices = noticesOf(

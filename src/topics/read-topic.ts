@@ -2,7 +2,6 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { seconds } from '@/diagnostics/measure';
 import { systemClock, type Clock } from '@/lib/clock';
-import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { followTopic } from '@/ssh/topic-feed';
 import { deviceHostStore } from '@/storage/device-store';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -28,15 +27,13 @@ export async function readTopic(hostId: string, topicId: TopicId, clock: Clock =
   if (!host) return { kind: 'failed', error: 'This Host is no longer saved.' };
   // The whole wait the screen sees, the connect included. The Host Server's own time is on its request line.
   const started = clock.now();
-  try {
-    const topic = await pushedTopic(host, topicId);
+  const end = await pushedTopic(host, topicId);
+  if (end.kind === 'answered') {
     say(`${host.displayName} showed a Topic in ${seconds(clock.now() - started)} s`);
-    return { kind: 'shown', topic };
-  } catch (error) {
-    const message = describeConnectionFailure(error);
-    say(`${host.displayName} could not show a Topic after ${seconds(clock.now() - started)} s: ${message}`);
-    return { kind: 'failed', error: message };
+    return { kind: 'shown', topic: end.answer };
   }
+  say(`${host.displayName} could not show a Topic after ${seconds(clock.now() - started)} s: ${end.reason}`);
+  return { kind: 'failed', error: end.reason };
 }
 
 /**

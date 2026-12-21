@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:session-actions
-# e2e proves: `src/app/rename.tsx` `src/components/sheet-write.tsx` `src/domain/pending-action.ts` `src/hooks/use-pending-action.ts` `src/hooks/use-host-write.ts` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx`
+# e2e proves: `src/app/rename.tsx` `src/components/sheet-write.tsx` `src/domain/pending-action.ts` `src/hooks/use-pending-action.ts` `src/hooks/use-host-write.ts` `src/app/move-to-topic.tsx` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/topics/session-action.ts` `src/topics/tmux-order.ts` `src/hooks/use-session-actions.ts` `src/hooks/use-tmux-writes.ts` `src/domain/title-rows.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/hooks/left-writes.ts` `src/domain/host-write.ts`
 #
 # The Session and Window Actions and Mark All as Read, against a sandboxed
 # Muxify on this Mac, the dev Host (see e2e/sandbox.sh). After each step it
@@ -12,6 +12,8 @@
 #   offered only for the Session in a Topic, and Kill asks first.
 # - The Title Sheet's Windows: Rename Window… and Close Window… in a Window
 #   row's long-press menu. Close asks first.
+# - A sheet whose write is slow can be left, by Cancel and by a swipe down, and
+#   the write's end comes on Home as an Event (D2 B of the bad-connection brief).
 # - Options for Dev Host: Mark All as Read. Mark as Unread on a Topic card is
 #   e2e/topic-actions.sh.
 #
@@ -22,6 +24,9 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/slow-launch.sh"
+ROOT=$MUXIFY_E2E_ROOT
+trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
@@ -182,6 +187,50 @@ agent-device press 'role=button label="Close Window"' >/dev/null
 wait_until 10 "no tmux Window tail" no_window tail || fail "tmux still has the Window tail"
 agent-device wait absent 'label="tail"' 10000 >/dev/null || fail "the Title Sheet still shows tail"
 echo "ok: Close Window"
+
+echo "== Leaving a sheet while its write runs"
+# Over a slow link, a write takes seconds. The sheet stays open while it runs,
+# yet Cancel and a swipe down leave it, and the end comes on Home as an Event.
+DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
+agent-device close >/dev/null 2>&1
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+# Each chunk waits 1 s: a write takes about 2 s, so Cancel lands while it runs, well inside its Deadline.
+export MUXIFY_E2E_SLOW_EACH_SECONDS=1.0
+slow_link
+agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
+agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Dev Host on Home after the relaunch"
+agent-device press 'label="Sessions"' >/dev/null 2>&1 || fail "no Sessions view on Home"
+agent-device wait stable 500 8000 >/dev/null 2>&1
+slow_each
+# Types $2 into the name sheet's field $1 and saves, and leaves the sheet open for the caller to leave.
+save_without_waiting() {
+  agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
+  agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
+  agent-device wait stable 500 8000 >/dev/null
+  agent-device press 'label="Save"' >/dev/null || fail "no Save on the name sheet"
+}
+
+# The Host names a Session that left its Topic again, so its name is read from tmux now.
+now_named=$(tmux display-message -p -t "$in_topic_id" '#{session_name}')
+menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
+save_without_waiting "Session name" "left-a"
+agent-device press 'role=button label="Cancel"' >/dev/null || fail "Cancel does not work while the write runs"
+agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "Cancel did not leave the sheet while the write runs"
+agent-device wait 'label="Renamed to left-a"' 40000 >/dev/null || fail "Home shows no Event for the rename after Cancel"
+wait_until 20 "tmux Session left-a" has_session left-a || fail "tmux has no Session left-a"
+# The slow link also holds the push that renames the row, so the row keeps its old name here.
+agent-device wait stable 500 8000 >/dev/null 2>&1
+echo "ok: Cancel leaves a sheet whose write runs"
+
+menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
+save_without_waiting "Session name" "left-b"
+agent-device swipe 200 200 200 700 >/dev/null 2>&1
+agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
+# The newest Event shows first, over the one of the first rename.
+agent-device wait 'label="Renamed to left-b"' 40000 >/dev/null || fail "Home shows no Event for the rename after the swipe"
+wait_until 20 "tmux Session left-b" has_session left-b || fail "tmux has no Session left-b"
+echo "ok: a swipe down leaves a sheet whose write runs"
+fast_each
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

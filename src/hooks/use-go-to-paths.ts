@@ -4,7 +4,7 @@ import { deviceHostStore } from '@/storage/device-store';
 import type { RankedPaths } from '@/domain/go-to';
 import type { Host } from '@/storage/records';
 import { findEnabledHost } from '@/storage/records';
-import { answerOrThrow, hostDoor } from '@/ssh/host-call';
+import { hostDoor, readFailed, type ReadEnd } from '@/ssh/host-call';
 import { appConnections } from '@/tmux/ssh-connection';
 import { parseGoToSections, type GoToSection } from '@/topics/go-to-answer';
 import { rankedSessionPaths } from '@/topics/host-session-paths';
@@ -34,10 +34,10 @@ export function rankedPaths(read: GoToRead<SessionPathRow>): RankedPaths {
 export function useHostGoTo(
   hostId: string, enabled: boolean, session: string | undefined,
 ): GoToRead<GoToSection> {
-  const fetch = useCallback(async (host: Host, query: string, signal: AbortSignal) => {
-    return answerOrThrow(await hostDoor(appConnections()).read(host, {
+  const fetch = useCallback((host: Host, query: string, signal: AbortSignal) => {
+    return hostDoor(appConnections()).read(host, {
       go_to: { query, ...(session === undefined ? {} : { current_session: session }), },
-    }, parseGoToSections, signal));
+    }, parseGoToSections, signal);
   }, [session]);
   return useGoToList(hostId, enabled, fetch, sectionRows);
 }
@@ -49,13 +49,13 @@ export function useHostGoTo(
  */
 function useGoToList<Row>(
   hostId: string, enabled: boolean,
-  fetch: (host: Host, query: string, signal: AbortSignal) => Promise<Row[]>,
+  fetch: (host: Host, query: string, signal: AbortSignal) => Promise<ReadEnd<Row[]>>,
   count: (rows: Row[]) => number,
 ): GoToRead<Row> {
   const read = useHostRead<string, Row[]>({
     read: async (text, signal) => {
       const host = findEnabledHost(await deviceHostStore().load(), hostId);
-      if (!host) throw new Error('This Host is no longer saved.');
+      if (!host) return readFailed(new Error('This Host is no longer saved.'));
       return fetch(host, text, signal);
     },
     debounceMs: (text) => (text === '' ? 0 : GO_TO_DEBOUNCE_MS),

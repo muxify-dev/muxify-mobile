@@ -8,6 +8,7 @@ import type { EntryRead } from '@/chat/older-entries';
 import { hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
+import { readFailed } from '@/ssh/host-call';
 import { useSettings } from '@/settings/settings-context';
 
 import { NoticeLayer } from './notice-layer';
@@ -34,9 +35,9 @@ export function useWholeEntry(conversation: string | null, read: EntryRead | nul
   const [tapped, setTapped] = useState<Entry | null>(null);
   const whole = useHostRead<number, Entry | null>({
     read: async (index, signal) => {
-      if (read === null || conversation === null) throw new Error('No Host Server to read from');
-      const { entries } = await read({ conversation, index, whole: true }, signal);
-      return entries.find((entry) => entry.index === index) ?? null;
+      if (read === null || conversation === null) return readFailed(new Error('No Host Server to read from'));
+      const end = await read({ conversation, index, whole: true }, signal);
+      return end.kind === 'answered' ? { ...end, answer: end.answer.entries.find((entry) => entry.index === index) ?? null } : end;
     },
   });
   const { ask, forget } = whole;

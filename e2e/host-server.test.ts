@@ -26,7 +26,8 @@ import { attachmentUpload, CHUNK_BYTES } from '@/ssh/host-upload';
 import type { AttachmentFile, Upload } from '@/composer/types';
 import type { Clock } from '@/lib/clock';
 import { createOutbox } from '@/outbox/outbox';
-import { answerOrThrow, callsOn, DEADLINE_MS, hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { callsOn, DEADLINE_MS, hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { answerOf } from '@/test-support/run-ask';
 import { HostServerError, type HostServer } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { shellQuote } from '@/tmux/commands';
@@ -138,7 +139,7 @@ describe('the Host Server link against a real muxify server', () => {
     await expect(sendEnvironment(HOST, { command: createCommand('Live Other'), request }, () => {}, connections))
       .resolves.toEqual({ kind: 'failed', error: REQUEST_MISMATCH_ERROR });
     const topic = request as unknown as TopicId;
-    const listed = answerOrThrow(await callsOn(server).firstPush({ snapshot: {} }, (item) => item as { unpinned: { below: { topic?: { label: string } }[] } }));
+    const listed = answerOf(await callsOn(server).firstPush({ snapshot: {} }, (item) => item as { unpinned: { below: { topic?: { label: string } }[] } }));
     expect(JSON.stringify(listed).match(/"label":"Live Writes"/g)).toHaveLength(1);
 
     // Edit Topic.
@@ -287,7 +288,7 @@ describe('the Deadlines of the Host door, against a real muxify server that does
       sandbox.stallWrites(false);
       await waitUntil(() => outbox.view(id).kind === 'confirmed', 'the late answer');
       expect(outbox.view(id)).toMatchObject({ kind: 'confirmed', answer: { changed: expect.objectContaining({ created: true, topic_id: request }) } });
-      const listed = answerOrThrow(await door.firstPush(HOST, { snapshot: {} }, (item) => JSON.stringify(item)));
+      const listed = answerOf(await door.firstPush(HOST, { snapshot: {} }, (item) => JSON.stringify(item)));
       expect(listed.match(/"label":"Deadline Topic"/g)).toHaveLength(1);
     } finally {
       sandbox.stallWrites(false);
@@ -311,11 +312,11 @@ async function goToRows(server: HostServer, folder: string) {
   // A visit ranks the folder first for an empty field; a folder that is not there is refused.
   await expect(server.request({ visit_session_path: { folder } })).resolves.toEqual({});
   await expect(server.request({ visit_session_path: { folder: join(root, 'missing') } })).rejects.toBeInstanceOf(HostServerError);
-  const ranked = await rankedSessionPaths(HOST, '', connections);
+  const ranked = answerOf(await rankedSessionPaths(HOST, '', connections));
   expect(ranked.map((row) => row.directory)).toEqual(expect.arrayContaining([folder, join(projects, 'another')]));
   expect(ranked[0]).toMatchObject({ directory: folder, lastVisit: expect.any(String) });
   // Text is ranked by the Host's match.
-  const matched = await rankedSessionPaths(HOST, 'anoth', connections);
+  const matched = answerOf(await rankedSessionPaths(HOST, 'anoth', connections));
   expect(matched[0]).toMatchObject({ directory: join(projects, 'another') });
 
   // A Topic's rows name the Topic, and say which folders are in it.
@@ -326,7 +327,7 @@ async function goToRows(server: HostServer, folder: string) {
   if ('error' in add) throw new Error(String(add.error));
   await expect(server.request(environmentRequest({ command: add, target: { topic }, request: newRequestId() })))
     .resolves.toMatchObject({ changed: expect.anything() });
-  const choices = await topicSessionPaths(HOST, topic, connections);
+  const choices = answerOf(await topicSessionPaths(HOST, topic, connections));
   expect(choices).toContainEqual(expect.objectContaining({ directory: folder, inThisTopic: true }));
   expect(choices).toContainEqual(expect.objectContaining({ directory: join(projects, 'another'), inThisTopic: false }));
 }

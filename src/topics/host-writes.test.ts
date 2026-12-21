@@ -1,4 +1,5 @@
 import { fakeHostServer, offeredSession, refused, snapshotPush, topicPush, type SentWrite } from '@/test-support/fake-host-server';
+import { driveAsk } from '@/test-support/run-ask';
 import { protocolFrames } from '@/test-support/protocol-frames';
 import type { Host } from '@/storage/records';
 
@@ -52,10 +53,9 @@ function sent() {
 describe('the writes of the sheets', () => {
   it('New Topic sends `create` with the title alone, and answers the new Topic', async () => {
     mockServer.answer = () => ({ changed: { created: true, topic_id: 'made' } });
-    const request = newRequestId();
 
-    await expect(createTopic(HOST, 'Fix login', request)).resolves.toEqual({ kind: 'created', topic: 'made' });
-    expect(mockServer.writes()).toEqual([{ version: 2, command: { create: { title: 'Fix login' } }, request }]);
+    await expect(driveAsk(createTopic('Fix login'), HOST)).resolves.toMatchObject({ end: { kind: 'done' }, value: { kind: 'created', topic: 'made' } });
+    expect(mockServer.writes()).toEqual([{ version: 2, command: { create: { title: 'Fix login' } }, request: expect.any(String) }]);
   });
 
   it.each([
@@ -63,18 +63,18 @@ describe('the writes of the sheets', () => {
     [{ field: 'note' as const, note: 'Bisect it' }, { note: { text: 'Bisect it' } }],
     [{ field: 'note' as const, note: null }, { note: {} }],
   ])('Edit Topic sends %j as %j, on the Topic', async (change, command) => {
-    await expect(changeTopic(HOST, TOPIC, change, newRequestId())).resolves.toEqual({ kind: 'changed' });
+    await expect(driveAsk(changeTopic(TOPIC, change), HOST)).resolves.toMatchObject({ end: { kind: 'done' }, value: { kind: 'changed' } });
     expect(sent()).toEqual({ command, target: { topic: { id: 't1' } } });
   });
 
   it('Add a Session sends `add_session` in the checkout of its row, and answers the Session', async () => {
     mockServer.answer = () => ({ changed: { session_name: 'api/fix-login' } });
 
-    const made = await addSession(
-      HOST, TOPIC, { directory: '/work/api', worktree: { path: '/work/api' }, name: 'api' }, { chosenName: 'api+2' }, newRequestId(),
+    const made = await driveAsk(
+      addSession(TOPIC, { directory: '/work/api', worktree: { path: '/work/api' }, name: 'api' }, { chosenName: 'api+2' }, 'k'), HOST,
     );
 
-    expect(made).toEqual({ kind: 'added', session: 'api/fix-login' });
+    expect(made.value).toEqual({ kind: 'added', session: 'api/fix-login' });
     expect(sent()).toEqual({
       command: { add_session: { directory: '/work/api', working_copy: { worktree: { path: '/work/api' } }, name: 'api', chosen_name: 'api+2' } },
       target: { topic: { id: 't1' } },
@@ -91,7 +91,7 @@ describe('the writes of the sheets', () => {
   it('makes a folder that starts with ~ the Host’s home, which the Host Server needs', async () => {
     mockServer.answer = () => ({ changed: { session_name: 'notes' } });
 
-    await addSession(HOST, TOPIC, { directory: '~/notes', worktree: null }, {}, newRequestId());
+    await driveAsk(addSession(TOPIC, { directory: '~/notes', worktree: null }, {}, 'k'), HOST);
 
     expect(mockExecs).toEqual(['printf %s "$HOME"']);
     expect(sent().command).toEqual({ add_session: { directory: '/Users/me/notes', working_copy: { directory: {} } } });
@@ -99,12 +99,12 @@ describe('the writes of the sheets', () => {
 
   it('New Window in… sends `new_window` with the folder, on the Topic, and makes `~` the Host’s home', async () => {
     mockServer.answer = () => ({ changed: { session_name: 'api/fix', window: '@7', pane: '%9' } });
-    await expect(newWindowIn(HOST, TOPIC, '/work/api', newRequestId())).resolves.toEqual({ kind: 'opened', session: 'api/fix', window: '@7' });
+    await expect(driveAsk(newWindowIn(TOPIC, '/work/api'), HOST)).resolves.toMatchObject({ value: { kind: 'opened', session: 'api/fix', window: '@7' } });
     expect(sent()).toEqual({ command: { new_window: { directory: '/work/api' } }, target: { topic: { id: 't1' } } });
 
     mockServer = fakeHostServer();
     mockServer.answer = () => ({ changed: { session_name: 'api/fix' } });
-    await expect(newWindowIn(HOST, TOPIC, '~', newRequestId())).resolves.toEqual({ kind: 'opened', session: 'api/fix', window: null });
+    await expect(driveAsk(newWindowIn(TOPIC, '~'), HOST)).resolves.toMatchObject({ value: { kind: 'opened', session: 'api/fix', window: null } });
     expect(mockExecs).toEqual(['printf %s "$HOME"']);
     expect(sent().command).toEqual({ new_window: { directory: '/Users/me' } });
   });
@@ -112,7 +112,7 @@ describe('the writes of the sheets', () => {
   it('a Go to pick sends `new_session` with no Topic', async () => {
     mockServer.answer = () => ({ changed: { session_name: 'web+2' } });
 
-    await expect(newSession(HOST, '/work/web', 'web', newRequestId())).resolves.toEqual({ kind: 'added', session: 'web+2' });
+    await expect(driveAsk(newSession('/work/web', 'web'), HOST)).resolves.toMatchObject({ value: { kind: 'added', session: 'web+2' } });
     expect(sent()).toEqual({ command: { new_session: { directory: '/work/web', name: 'web' } }, target: undefined });
     expect(mockExecs).toEqual([]);
   });
@@ -315,14 +315,14 @@ describe('the checks of an unsure sheet', () => {
     mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'made', label: 'Fix login' }] });
     mockServer.pushes.topic = topicPush('t1', 'Fix login', [{ id: '$1', name: 'api/fix-login' }]);
 
-    await expect(pushedListing(HOST)).resolves.toMatchObject({ unpinned: { below: [expect.objectContaining({ topic: expect.objectContaining({ id: 'made' }) })] } });
-    await expect(pushedTopic(HOST, TOPIC)).resolves.toMatchObject({ label: 'Fix login', sessions: [{ name: 'api/fix-login' }] });
+    await expect(pushedListing(HOST)).resolves.toMatchObject({ kind: 'answered', answer: { unpinned: { below: [expect.objectContaining({ topic: expect.objectContaining({ id: 'made' }) })] } } });
+    await expect(pushedTopic(HOST, TOPIC)).resolves.toMatchObject({ kind: 'answered', answer: { label: 'Fix login', sessions: [{ name: 'api/fix-login' }] } });
     expect(mockServer.writes()).toEqual([]);
   });
 
   it('fail with the reason when the Topic is gone', async () => {
     mockServer.pushes.topic = null;
 
-    await expect(pushedTopic(HOST, TOPIC)).rejects.toEqual(new Error('This Topic no longer exists on the Host.'));
+    await expect(pushedTopic(HOST, TOPIC)).resolves.toMatchObject({ kind: 'failed', reason: 'This Topic no longer exists on the Host.' });
   });
 });

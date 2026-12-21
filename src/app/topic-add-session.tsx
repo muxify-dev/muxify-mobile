@@ -23,12 +23,13 @@ import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
-import { holds, runs } from '@/domain/pending-action';
+import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useHostRead } from '@/hooks/use-host-read';
-import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { readFailed } from '@/ssh/host-call';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
 import type { TopicId } from '@/topics/environment';
@@ -38,10 +39,10 @@ import { captureAttachOrigin } from '@/tmux/attach-holder';
 import { topicSeedFromParam } from '@/topics/topic-detail';
 import { freeSessionName } from '@/topics/add-session';
 import { topicSessionPaths } from '@/topics/host-session-paths';
-import { addSession, newWindowIn, pushedListing, pushedTopic } from '@/topics/host-writes';
+import { local, refuse, then, value } from '@/topics/ask';
+import { addSession, listingRead, newWindowIn, topicRead } from '@/topics/host-writes';
 import { showWindow } from '@/tmux/show-window';
 import { newWindowSections, windowCount } from '@/topics/new-window';
-import { intentAfter, intentFor, type Intent } from '@/topics/request';
 import { sessionPathSections, type SessionPathChoice } from '@/topics/session-paths';
 import { findEnabledHost } from '@/storage/records';
 
@@ -83,7 +84,7 @@ export default function TopicAddSessionScreen() {
   const folders = useHostRead<string, SessionPathChoice[]>({
     read: async (topic, signal) => {
       const host = findEnabledHost(await deviceHostStore().load(), hostId);
-      if (!host) throw new Error('This Host is no longer saved.');
+      if (!host) return readFailed(new Error('This Host is no longer saved.'));
       return topicSessionPaths(host, topic as TopicId, appConnections(), signal);
     },
   });
@@ -93,7 +94,7 @@ export default function TopicAddSessionScreen() {
   const choosing = !locked && made === null;
   // The Request of the last Create and open, and the Session name picked for
   // it, so a second try at the same folder finds the Session of the first.
-  const sent = useRef<{ intent: Intent; name: string } | null>(null);
+  const sent = useRef<{ key: string; name: string } | null>(null);
   const sections = folders.data
     ? windowMode ? newWindowSections(folders.data, query, seed) : sessionPathSections(folders.data, query)
     : [];
@@ -104,16 +105,29 @@ export default function TopicAddSessionScreen() {
     else setSelectedFolder(directory);
   };
 
-  const attach = async (session: string, step: HostWriteRun['step'], window: string | null = madeWindow.current) => {
+  /** What this sheet's writes show, and tell once it is gone. Edit again opens the sheet at the same Topic. */
+  const shown = sheetShown(
+    {
+      host: hostWrite.hostName,
+      sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
+      mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.',
+      done: windowMode ? `Opened a Window in ${seed?.label ?? 'the Topic'}` : `Added a Session to ${seed?.label ?? 'the Topic'}`,
+      failed: windowMode ? 'Could not open a Window' : 'Could not add a Session',
+    },
+    () => router.push({ pathname: '/topic-add-session', params: { hostId, topicId, ...(seedParam ? { seed: seedParam } : {}), ...(newWindow ? { newWindow } : {}) } }),
+  );
+
+  const attach = (session: string, window: string | null = madeWindow.current) => local('attaching', async ({ gone }) => {
     madeRef.current = session;
     madeWindow.current = window;
     setMade(session);
-    step('attaching');
+    // A sheet that you left opens nothing: its end is an Event.
+    if (gone()) return true as const;
     if (origin && !origin.attach) throw new Error('The Attach has ended. Open the Session from Home.');
     const attached = await openSession({ hostId, destination: { sessionName: session, topic: { id: topicId as TopicId, seed } }, origin, keyboard: 'up' });
     if (window !== null && !(await showWindow(attached, window))) say(`Window ${window} is not in ${session}; showing the Session`);
     return true as const;
-  };
+  });
   const opened = (done: true | undefined) => { if (done && !closed.current) router.dismissTo('/terminal'); };
 
   const addFolder = (wanted: string, newWorktree = false) => {
@@ -124,77 +138,49 @@ export default function TopicAddSessionScreen() {
     }
     setFolderError(undefined);
     if (windowMode && !newWorktree) {
-      void start(async ({ host, step, refuse, unsure }) => {
-        const intent = intentFor(sent.current?.intent ?? null, wanted);
-        sent.current = { intent, name: wanted };
-        const done = await newWindowIn(host, topicId as TopicId, wanted, intent.request, () => step('sending'));
-        if (intentAfter(intent, done) === null) sent.current = null;
-        if (done.kind === 'failed') {
-          say(`${host.displayName} opened no Window: ${done.error}`);
-          return refuse(done.error);
-        }
-        if (done.kind === 'unknown') {
-          say(`${host.displayName} did not confirm a Window: ${done.message}`);
-          return unsure(done.message);
-        }
-        say(`${host.displayName} opened a Window in ${done.session}`);
-        return attach(done.session, step, done.window);
-      }, SHEET).then(opened);
+      void start(then(newWindowIn(topicId as TopicId, wanted), (done) => attach(done.session, done.window)), shown).then(opened);
       return;
     }
-    void start(async ({ host, step, refuse, unsure }) => {
-      const intent = intentFor(sent.current?.intent ?? null, newWorktree ? `${wanted}\0new-worktree` : wanted);
-      const choices = folders.data ?? [];
-      if (sent.current?.intent !== intent) {
-        // The Session's name in the Topic, as the Listing the Host Server pushes has it, so a second send finds it.
-        const name = newWorktree ? '' : freeSessionName(wanted, choices, await pushedListing(host), topicId as TopicId);
-        sent.current = { intent, name };
-      }
-      const { name } = sent.current!;
-      const row = choices.find((choice) => choice.directory === wanted);
-      const added = await addSession(
-        host,
-        topicId as TopicId,
-        { directory: wanted, worktree: row?.worktree ?? null, name: row?.name },
-        newWorktree ? { newWorktree } : { chosenName: name },
-        intent.request,
-        () => step('sending'),
-      );
-      if (intentAfter(intent, added) === null) sent.current = null;
-      if (added.kind === 'failed') {
-        say(`${host.displayName} made no Session: ${added.error}`);
-        return refuse(added.error);
-      }
-      if (added.kind === 'unknown') {
-        say(`${host.displayName} did not confirm a Session: ${added.message}`);
-        return unsure(added.message);
-      }
-      say(`${host.displayName} made ${added.session}`);
-      return attach(added.session, step);
-    }, SHEET).then(opened);
+    const key = newWorktree ? `${wanted}\0new-worktree` : wanted;
+    const choices = folders.data ?? [];
+    const row = choices.find((choice) => choice.directory === wanted);
+    // The Session's name in the Topic, as the Listing the Host Server pushes has it. It stays the same for a second
+    // try at the same folder, so the Host finds the Session of the first.
+    const named = sent.current?.key === key
+      ? value(sent.current.name)
+      : newWorktree
+        ? value('')
+        : then(listingRead, (listing) => value(freeSessionName(wanted, choices, listing, topicId as TopicId)));
+    void start(
+      then(named, (name) => {
+        sent.current = { key, name };
+        return then(
+          addSession(topicId as TopicId, { directory: wanted, worktree: row?.worktree ?? null, name: row?.name }, newWorktree ? { newWorktree } : { chosenName: name }, JSON.stringify([key, name])),
+          (added) => attach(added.session),
+        );
+      }),
+      shown,
+    ).then(opened);
   };
 
   const retryAttach = () => {
     const session = madeRef.current;
     if (session === null || closed.current) return;
-    void start(({ step }) => attach(session, step), SHEET).then(opened);
+    void start(attach(session), shown).then(opened);
   };
 
   const create = () => (made === null ? addFolder(selectedFolder ?? folder.value.trim()) : retryAttach());
 
   // A new Session is one the Topic did not have when the sheet opened.
   const checkMade = () => {
-    void check(async ({ host, step, refuse }) => {
-      const topic = await pushedTopic(host, topicId as TopicId);
+    void check(then(topicRead(topicId as TopicId), (topic, host) => {
       const before = new Set(seed?.sessions.map((session) => session.id));
       const added = topic.sessions.find((session) => !before.has(session.id));
-      if (!added) return refuse(`${topic.label} has no new Session on ${host.displayName}. Create and open sends it again.`);
-      return attach(added.name, step);
-    }).then(opened);
+      return added ? attach(added.name) : refuse(`${topic.label} has no new Session on ${host.displayName}. Create and open sends it again.`);
+    })).then(opened);
   };
 
   const cancel = () => {
-    if (runs(state)) return;
     closed.current = true;
     router.back();
   };

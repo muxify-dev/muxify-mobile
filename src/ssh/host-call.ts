@@ -153,18 +153,13 @@ function send(server: HostServer, call: HostCall, signal?: AbortSignal): HostCal
   return signal ? cancelOnAbort(sent, signal) : sent;
 }
 
-/** The answer of a read, or its failure thrown as it was: for a reader that reports by throwing, until its screen asks through a Host Read. */
-export function answerOrThrow<A>(end: ReadEnd<A>): A {
-  if (end.kind === 'answered') return end.answer;
-  throw end.cause;
-}
-
 type Settled<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: unknown };
 
 const settle = <A>(work: Promise<A>): Promise<Settled<A>> =>
   work.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
 
-const failed = (error: unknown): Extract<HostCallEnd<never>, { kind: 'failed' }> => ({
+/** A read that ended failed, from what failed it. For a reader that has no Host Call to make, such as a Host that is no longer saved. */
+export const readFailed = (error: unknown): Extract<HostCallEnd<never>, { kind: 'failed' }> => ({
   kind: 'failed',
   reason: describeConnectionFailure(error),
   hostProblem: error instanceof HostProblem,
@@ -172,7 +167,7 @@ const failed = (error: unknown): Extract<HostCallEnd<never>, { kind: 'failed' }>
 });
 
 const endOf = <A>(settled: Settled<A>): ReadEnd<A> =>
-  settled.ok ? { kind: 'answered', answer: settled.value } : failed(settled.error);
+  settled.ok ? { kind: 'answered', answer: settled.value } : readFailed(settled.error);
 
 const DEADLINE = Symbol('deadline');
 
@@ -205,7 +200,7 @@ async function readEnd<A>(
     const first = await within(clock, DEADLINE_MS.read, settle(begin(stop.signal)));
     if (first !== DEADLINE) return endOf(first);
     stop.abort();
-    return failed(new HostCallDeadline('read'));
+    return readFailed(new HostCallDeadline('read'));
   } finally {
     signal?.removeEventListener('abort', follow);
   }
@@ -239,7 +234,7 @@ async function writeEnd(
   if (first !== DEADLINE) return endOf(first);
   if (!left) {
     abandoned = true;
-    return failed(new HostCallDeadline('write'));
+    return readFailed(new HostCallDeadline('write'));
   }
   return { kind: 'in-doubt', reason: new HostCallDeadline('write').message, late: work.then(endOf) };
 }

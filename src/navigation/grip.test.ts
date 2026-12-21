@@ -1,6 +1,6 @@
 import {
   AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS,
-  backToFan, GRID_TILES, gripShown, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
+  backToFan, GRID_TILES, gripShown, heldWhenTurnedOff, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
 } from './grip';
 
 const from = { x: 380, y: 400 };
@@ -381,5 +381,14 @@ describe('the Quick actions grid', () => {
 
   it('lights a tile that cannot run, as a dimmed slot lights', () => {
     expect(lightsSlot(grid(2), grid(3))).toBe(true);
+  });
+});
+
+describe('a Grip that turns off under a finger', () => {
+  it('tells the drawer to let go only for a touch that holds it open', () => {
+    expect(heldWhenTurnedOff(held(from))).toEqual(from);
+    expect(heldWhenTurnedOff(fan())).toBeNull();
+    expect(heldWhenTurnedOff({ phase: 'waiting', from })).toBeNull();
+    expect(heldWhenTurnedOff(null)).toBeNull();
   });
 });

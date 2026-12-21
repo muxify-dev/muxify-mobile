@@ -395,15 +395,15 @@ describe('Try again', () => {
     expect(mockOpenAttach).toHaveBeenCalledTimes(1);
   });
 
-  it('says why it cannot run while another Session opens, rather than doing nothing', async () => {
-    mockLoad.mockRejectedValueOnce(new Error('Keychain locked'));
+  it('lets the newest tap win while another Session opens, and the older one stops', async () => {
     await mount();
+    let answerFirst!: (value: Records) => void;
+    mockLoad.mockImplementationOnce(() => new Promise<Records>((resolve) => { answerFirst = resolve; }));
     await act(async () => { actions.openSession('notes'); });
-    let answer!: (value: Records) => void;
-    mockLoad.mockImplementationOnce(() => new Promise<Records>((resolve) => { answer = resolve; }));
+    mockLoad.mockResolvedValueOnce(records);
     await act(async () => { actions.openSession('logs'); });
-    await tryAgain();
-    expect(noticeTexts(renderer)).toEqual(['Could not open Session', 'Another Topic or Session is still opening.', 'Try again']);
-    await act(async () => { answer(records); });
+    await act(async () => { answerFirst(records); });
+    expect(mockOpenAttach).toHaveBeenCalledTimes(1);
+    expect(noticeTexts(renderer)).toEqual([]);
   });
 });

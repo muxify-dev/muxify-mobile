@@ -40,11 +40,23 @@ describe('the Pending Action lint rules', () => {
     expect(await errors('src/hooks/use-thing.ts', code)).toEqual(expect.arrayContaining([expect.stringContaining(HOOK_FIX)]));
   });
 
-  it('lets SheetWrite, the Pending Action and tests hold the lock and the flag', async () => {
+  it('lets the Pending Action and tests hold the flag, and tests the gesture', async () => {
     const gesture = SHEETS['gestureEnabled from the write (rename.tsx)']!;
-    expect(await errors('src/components/sheet-write.tsx', gesture)).toEqual([]);
     expect(await errors('src/hooks/use-pending-action.ts', BUSY_REFS['a running ref']!)).toEqual([]);
     expect(await errors('src/app/some-sheet.test.tsx', gesture)).toEqual([]);
+  });
+
+  // D2 B: no sheet holds a lock, SheetWrite included. The code is what SheetWrite had on origin/master.
+  it.each(Object.entries({
+    'a swipe-down lock': "export const A = () => <Stack.Screen options={{ title, gestureEnabled: !runs(action) }} />;\n",
+    'Cancel off while the write runs': "export const A = () => <Stack.Toolbar.Button disabled={cancel.staysOn ? undefined : runs(action)} onPress={cancel.onPress}>x</Stack.Toolbar.Button>;\n",
+  }))('fails %s in SheetWrite', async (_name, code) => {
+    expect(await errors('src/components/sheet-write.tsx', code)).toEqual(expect.arrayContaining([expect.stringContaining('can always be left')]));
+  });
+
+  it('lets SheetWrite turn Save off while the write holds', async () => {
+    const save = '<Stack.Toolbar.Button variant="done" disabled={holds(action) || save.disabled === true} onPress={save.onPress}>x</Stack.Toolbar.Button>';
+    expect(await errors('src/components/sheet-write.tsx', `export const A = () => ${save};\n`)).toEqual([]);
   });
 
   it('does not flag a toolbar button, a gesture or a ref that has no write', async () => {

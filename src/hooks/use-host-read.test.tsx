@@ -26,7 +26,7 @@ const reply = (query: string) => waiting.find((each) => each.query === query)!;
 async function mount(options: Partial<HostReadOptions<string, string[]>> = {}) {
   function Screen() {
     handle = useHostRead<string, string[]>({
-      read: (query, signal) => cancelOnAbort(server.server.request({ go_to: { query } }), signal) as Promise<string[]>,
+      read: async (query, signal) => ({ kind: 'answered', answer: await cancelOnAbort(server.server.request({ go_to: { query } }), signal) as string[] }),
       debounceMs: (query) => (query === '' ? 0 : 150),
       ...options,
     });

@@ -42,6 +42,7 @@ import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeSessions, SESSIONS_LIST_ID } from '@/components/home-sessions';
 import { describeSectionRow, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
+import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { safeAreaPadding } from '@/components/safe-area-padding';
 import { TabPicker } from '@/components/tab-picker';
 import { DENSE_ROW_TEXT } from '@/components/tappable-row';
@@ -71,6 +72,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { settings, update, appearance, palette, saveNotice } = useSettings();
+  // The ends of writes whose sheet you closed, as Events.
+  const leftWrites = useLeftWriteNotices();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
   const [hiddenHosts, setHiddenHosts] = useState<HostRecord[]>([]);
   /** Hosts saved, on or off: tells "no Hosts yet" from "all of them are off". */
@@ -308,7 +311,7 @@ export default function HomeScreen() {
       ) : (
         <View style={styles.fill}>
           <Stack.Screen options={{ headerTransparent: true, headerStyle: { backgroundColor: 'transparent' } }} />
-          <NoticeLayer bannerTop={barHeight} notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice)}>
+          <NoticeLayer bannerTop={barHeight} notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice, ...leftWrites)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
             <RowHoldProvider value={rowHold}>
               <View style={styles.fill} {...listTouch.handlers} accessibilityElementsHidden={goTo.mode !== null} importantForAccessibility={goTo.mode === null ? 'auto' : 'no-hide-descendants'}>

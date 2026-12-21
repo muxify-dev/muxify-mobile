@@ -26,6 +26,7 @@ import { coverOf } from '@/domain/cover';
 import type { OnScreen } from '@/domain/destinations';
 import type { TabToOpen } from '@/domain/window-pages';
 import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
+import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -276,6 +277,7 @@ export default function WebViewScreen() {
   useScreenKeyboardShortcuts(useMemo(() => ({ 'leave-page': leave, 'reload-page': reload }), [leave, reload]));
 
   const { raise, notices: raised } = useRaisedNotices('web-view');
+  const leftWrites = useLeftWriteNotices();
 
   return (
     <HeaderBand color={palette.background}>
@@ -295,7 +297,7 @@ export default function WebViewScreen() {
         />
       )}
       {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
-      <NoticeLayer notices={[...chooser.notices, ...raised]}>
+      <NoticeLayer notices={[...chooser.notices, ...raised, ...leftWrites]}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
         {failure === null ? null : (
           <UnavailableView

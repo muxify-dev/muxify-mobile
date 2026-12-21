@@ -19,25 +19,28 @@ import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
-import { SHEET, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
-import { createTopic, pushedListing } from '@/topics/host-writes';
+import { refuse, then, value } from '@/topics/ask';
+import { createTopic, listingRead } from '@/topics/host-writes';
 import { emptyTopicTitled } from '@/topics/new-topic';
 import { topicSeedParam } from '@/topics/topic-detail';
 
 
 export default function TopicFormScreen() {
   const router = useRouter();
-  const { hostId } = useLocalSearchParams<{
+  const { hostId, draft } = useLocalSearchParams<{
     hostId: string;
+    /** The title that was sent and refused, from Edit again. */
+    draft?: string;
   }>();
   const { appearance, palette } = useSettings();
 
-  const title = useNativeState('');
+  const title = useNativeState(draft ?? '');
   const [titleError, setTitleError] = useState<string | undefined>();
   const hostWrite = useHostWrite(hostId);
-  const { state, check, request } = hostWrite;
+  const { state, start, check } = hostWrite;
   const locked = holds(state);
 
   const opened = (topic: TopicId | undefined, label: string) => {
@@ -54,19 +57,21 @@ export default function TopicFormScreen() {
       return;
     }
     setTitleError(undefined);
-    void request(
-      wanted,
-      ({ host, step }, id) => createTopic(host, wanted, id, () => step('sending')),
-      (made) => made.topic,
-      SHEET,
+    void start(
+      then(createTopic(wanted), (made) => value(made.topic)),
+      sheetShown(
+        { host: hostWrite.hostName, sending: `Creating ${wanted}`, mayHaveHappened: 'The Topic may exist.', done: `Created ${wanted}`, failed: 'Could not create the Topic' },
+        () => router.push({ pathname: '/topic-form', params: { hostId, draft: wanted } }),
+      ),
     ).then((topic) => opened(topic, wanted));
   };
 
   const checkMade = () => {
     const wanted = title.value.trim();
-    void check(async ({ host, refuse }) => {
-      return emptyTopicTitled(await pushedListing(host), wanted) ?? refuse(`${wanted} is not on ${host.displayName}. Save creates it.`);
-    }).then((topic) => opened(topic, wanted));
+    void check(then(listingRead, (listing, host) => {
+      const topic = emptyTopicTitled(listing, wanted);
+      return topic === undefined ? refuse(`${wanted} is not on ${host.displayName}. Save creates it.`) : value(topic);
+    })).then((topic) => opened(topic, wanted));
   };
 
   const notices = noticesOf(

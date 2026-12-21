@@ -1,22 +1,24 @@
 /**
  * Every Host Write of the phone, as the `EnvironmentCommand` of MuxifyCore
- * that the Host Server runs. Each goes out once, with its Request id, by
+ * that the Host Server runs. A sheet's write is a Change (`ChangeAsk`) that a
+ * Pending Action starts, and it goes into the Outbox with its Request id by
  * `sendEnvironment`. Nothing is read after a write: the Host Server pushes the
  * change. The JSON is pinned by MuxifyCore's `TopicWireTests`.
  */
-import { answerOrThrow, hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { hostDoor, type ReadEnd, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
-import { parseAddedSession, type AddSessionRead } from './add-session';
+import { parseAddedSession } from './add-session';
+import { changeAsk, readAsk, refuse, tryChange, type ChangeAsk, type ReadAsk } from './ask';
 import { cardRef, cardTarget, type BoardCard } from './board-card';
 import { parseEnvironment, type BoardSessionId, type EnvironmentSnapshot, type SessionId, type TopicId } from './environment';
 import { array, object } from './json-shape';
 import { sendEnvironment, type EnvironmentAnswer, type EnvironmentCommand } from './host-write-request';
-import { parseMoved, type MoveDestination, type Moved } from './move-to-topic';
-import { parseNewTopic, type NewTopicRead } from './new-topic';
-import { parseNewWindow, type NewWindowRead } from './new-window';
 import type { RequestId } from './request';
+import { parseMoved, type MoveDestination, type Moved } from './move-to-topic';
+import { parseNewTopic } from './new-topic';
+import { parseNewWindow } from './new-window';
 import type { SortKey } from './sort-key';
 import { isReadable, READ_SCOPES, type CardAction, type TopicAction } from './topic-action';
 import { parseTopicDetail, TOPIC_GONE, type TopicDetail } from './topic-detail';
@@ -93,16 +95,21 @@ function disposed(choices: readonly object[], stopSessions: boolean): object[] {
   return choices.map((choice) => ({ ...choice, disposition: stopSessions ? 'kill' : 'keep', remove_worktree: false }));
 }
 
-/** The command of Settle or Forget, with the Sessions the Host offers for it now. */
+/**
+ * The command of Settle or Forget, with the Sessions the Host offers for it
+ * now. A Host that does not answer the read of them gives its reason, and
+ * nothing is sent.
+ */
 export async function closingCommand(
   host: Host,
   topic: TopicId,
   action: ClosingAction,
   connections: ServerConnections = appConnections(),
-): Promise<EnvironmentCommand> {
+): Promise<EnvironmentCommand | { error: string }> {
   const { close, stopSessions } = CLOSING[action];
   const choices = await topicChoices(host, topic, close, connections);
-  return close === 'settle' ? settleCommand(choices, stopSessions) : forgetCommand(choices, stopSessions);
+  if (choices.kind !== 'answered') return { error: choices.reason };
+  return close === 'settle' ? settleCommand(choices.answer, stopSessions) : forgetCommand(choices.answer, stopSessions);
 }
 
 /** `move_card` next to a card. */
@@ -182,26 +189,18 @@ export function newSessionCommand(directory: string, name: string): EnvironmentC
 }
 
 /** Makes an Empty Topic with this title. A refusal fails with the Host's reason. */
-export async function createTopic(
-  host: Host,
-  title: string,
-  request: RequestId,
-  sending?: () => void,
-): Promise<NewTopicRead> {
-  const answer = await sendEnvironment(host, { command: createCommand(title), request }, sending);
-  return answered(answer, (value) => ({ kind: 'created', topic: parseNewTopic(value) }));
-}
+export const createTopic = (title: string): ChangeAsk<{ kind: 'created'; topic: TopicId }> => changeAsk({
+  key: title,
+  write: async () => ({ command: createCommand(title) }),
+  parse: (value) => ({ kind: 'created' as const, topic: parseNewTopic(value) }),
+});
 
-/** Changes one field of a Topic. A refusal fails with the Host's reason, and the Host changes nothing. */
-export async function changeTopic(
-  host: Host,
-  topic: TopicId,
-  change: TopicChange,
-  request: RequestId,
-  sending?: () => void,
-): Promise<TopicWrite> {
-  return changed(await sendEnvironment(host, { command: changeCommand(change), target: { topic }, request }, sending));
-}
+/** Changes one field of a Topic. `save` names the Save tap: each Save is its own Request. A refusal fails with the Host's reason, and the Host changes nothing. */
+export const changeTopic = (topic: TopicId, change: TopicChange, save = '') => tryChange({
+  key: JSON.stringify([topic, change, save]),
+  write: async () => ({ command: changeCommand(change), target: { topic } }),
+  parse: () => undefined,
+});
 
 /** Sends one write for a card whose command is known. */
 export async function writeCard(
@@ -232,57 +231,50 @@ export async function wakeBoardSession(
   return answered(answer, (value) => ({ kind: 'woke', session: parseAddedSession(value) }));
 }
 
-/** How a Move to Topic ended: where the Session is now, or why it did not move. */
-export type SessionMove = ({ kind: 'moved' } & Moved) | Exclude<EnvironmentAnswer, { kind: 'answered' }>;
-
 /** Moves a Session into a Topic. A refusal fails with the Host's reason, and the Host moves nothing. */
-export async function moveSession(
-  host: Host,
-  session: SessionId,
-  to: MoveDestination,
-  request: RequestId,
-  sending?: () => void,
-): Promise<SessionMove> {
-  const answer = await sendEnvironment(host, { command: moveCommand(to), target: { session }, request }, sending);
-  return answered(answer, (value) => ({ kind: 'moved', ...parseMoved(value) }));
-}
+export const moveSession = (session: SessionId, to: MoveDestination): ChangeAsk<Moved> => changeAsk({
+  key: JSON.stringify(to),
+  write: async () => ({ command: moveCommand(to), target: { session } }),
+  parse: parseMoved,
+});
 
 /**
  * The Sessions that Settle or Forget offers for the Topic, as the Host reads
  * them now: `topic_choices`. It changes nothing.
  */
-export async function topicChoices(
+export function topicChoices(
   host: Host,
   topic: TopicId,
   action: 'settle' | 'forget',
   connections: ServerConnections = appConnections(),
-): Promise<object[]> {
-  return answerOrThrow(await hostDoor(connections).read(
+): Promise<ReadEnd<object[]>> {
+  return hostDoor(connections).read(
     host,
     { topic_choices: { action, target: { topic: { id: topic } } } },
     (answer) => array(object(answer, 'topic choices').sessions, 'sessions').map((session, index) => object(session, `sessions[${index}]`)),
-  ));
+  );
 }
 
 /**
  * Adds a Session to a Topic at the folder. A folder that starts with `~` is
  * the Host's home: the Host Server takes only absolute folders. A folder that
  * is not there, or any other refusal, fails with the Host's reason, and the
- * Host makes nothing.
+ * Host makes nothing. `key` names what is sent, so a second start of it is the
+ * same Request.
  */
-export async function addSession(
-  host: Host,
+export const addSession = (
   topic: TopicId,
   folder: SessionFolder,
   options: { newWorktree?: boolean; chosenName?: string },
-  request: RequestId,
-  sending?: () => void,
-): Promise<AddSessionRead> {
-  const command = addSessionCommand({ ...folder, directory: await onHost(host, folder.directory) }, options);
-  if ('error' in command) return { kind: 'failed', error: String(command.error) };
-  const answer = await sendEnvironment(host, { command, target: { topic }, request }, sending);
-  return answered(answer, (value) => ({ kind: 'added', session: parseAddedSession(value) }));
-}
+  key: string,
+): ChangeAsk<{ kind: 'added'; session: string }> => changeAsk({
+  key,
+  write: async (host) => {
+    const command = addSessionCommand({ ...folder, directory: await onHost(host, folder.directory) }, options);
+    return 'error' in command ? refuse(String(command.error)) : { command, target: { topic } };
+  },
+  parse: (value) => ({ kind: 'added' as const, session: parseAddedSession(value) }),
+});
 
 /**
  * Opens a Window in a folder of a Topic, and answers with the Session and the
@@ -291,30 +283,19 @@ export async function addSession(
  * Window. A refusal, such as a folder that is not there, fails with the
  * Host's reason, and the Host opens nothing.
  */
-export async function newWindowIn(
-  host: Host,
-  topic: TopicId,
-  directory: string,
-  request: RequestId,
-  sending?: () => void,
-): Promise<NewWindowRead> {
-  const command = newWindowInCommand(await onHost(host, directory));
-  const answer = await sendEnvironment(host, { command, target: { topic }, request }, sending);
-  return answered(answer, (value) => ({ kind: 'opened', ...parseNewWindow(value) }));
-}
+export const newWindowIn = (topic: TopicId, directory: string) => changeAsk({
+  key: directory,
+  write: async (host) => ({ command: newWindowInCommand(await onHost(host, directory)), target: { topic } }),
+  parse: (value) => ({ kind: 'opened' as const, ...parseNewWindow(value) }),
+});
 
 /** Makes a Session in no Topic at a folder on the Host, as a Go to pick does. */
-export async function newSession(
-  host: Host,
-  directory: string,
-  name: string,
-  request: RequestId,
-  sending?: () => void,
-): Promise<AddSessionRead> {
-  const command = newSessionCommand(await onHost(host, directory), name);
-  const answer = await sendEnvironment(host, { command, request }, sending);
-  return answered(answer, (value) => ({ kind: 'added', session: parseAddedSession(value) }));
-}
+export const newSession = (directory: string, name: string, unlessGone?: () => string | undefined): ChangeAsk<{ kind: 'added'; session: string }> => changeAsk({
+  key: JSON.stringify([directory, name]),
+  unlessGone,
+  write: async (host) => ({ command: newSessionCommand(await onHost(host, directory), name) }),
+  parse: (value) => ({ kind: 'added' as const, session: parseAddedSession(value) }),
+});
 
 /**
  * The folder with a leading `~` made the Host's home, which one exec of the
@@ -342,14 +323,20 @@ function answered<T>(answer: EnvironmentAnswer, parse: (value: unknown) => T): T
 }
 
 /** The Host's Listing as its Host Server pushes it now. It is how a sheet checks a write it is unsure of. */
-export async function pushedListing(host: Host, signal?: AbortSignal): Promise<EnvironmentSnapshot> {
-  return answerOrThrow(await hostDoor(appConnections()).firstPush(host, { snapshot: {} }, parseEnvironment, signal));
+export function pushedListing(host: Host, signal?: AbortSignal): Promise<ReadEnd<EnvironmentSnapshot>> {
+  return hostDoor(appConnections()).firstPush(host, { snapshot: {} }, parseEnvironment, signal);
 }
 
 /** One Topic as its Host Server pushes it now. A Topic that is gone fails with the reason. */
-export async function pushedTopic(host: Host, topic: TopicId): Promise<TopicDetail> {
-  return answerOrThrow(await hostDoor(appConnections()).firstPush(host, { topic: { id: topic } }, (item) => {
+export function pushedTopic(host: Host, topic: TopicId, signal?: AbortSignal): Promise<ReadEnd<TopicDetail>> {
+  return hostDoor(appConnections()).firstPush(host, { topic: { id: topic } }, (item) => {
     if (item === null) throw new Error(TOPIC_GONE);
     return parseTopicDetail(item);
-  }));
+  }, signal);
 }
+
+/** The Listing as a Host Read of a Pending Action. */
+export const listingRead: ReadAsk<EnvironmentSnapshot> = readAsk(pushedListing);
+
+/** One Topic as a Host Read of a Pending Action. */
+export const topicRead = (topic: TopicId): ReadAsk<TopicDetail> => readAsk((host, signal) => pushedTopic(host, topic, signal));
