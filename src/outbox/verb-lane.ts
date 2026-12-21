@@ -46,7 +46,7 @@ export type VerbAnswer =
 export type GuardPhase =
   | { readonly kind: 'idle' }
   /** The line is on its way on this Connection. `again`: a new Connection sends it a second time. */
-  | { readonly kind: 'sending'; readonly sent: SentVerb; readonly again: boolean }
+  | { readonly kind: 'sending'; readonly sent: SentVerb; readonly again: boolean; readonly doubt?: true }
   /** The Connection broke before tmux answered. */
   | { readonly kind: 'kept'; readonly sent: SentVerb }
   /** A new Connection reads the Session's Op before it sends anything. */
@@ -62,7 +62,9 @@ export type GuardEvent =
   | ({ readonly kind: 'tapped'; readonly verb: Verb; readonly session: string } & VerbServer)
   | { readonly kind: 'answered'; readonly answer: VerbAnswer }
   | { readonly kind: 'lost' }
-  | { readonly kind: 'connected' };
+  | { readonly kind: 'connected' }
+  /** The line of `op` has had no answer for its Deadline (`DEADLINE_MS.verb`): it is in doubt, never failed. */
+  | { readonly kind: 'deadline'; readonly op: Op };
 
 /**
  * What became of a tap. Its promise reports every one but `dropped` as it
@@ -84,7 +86,9 @@ export type GuardEffect =
   | { readonly kind: 'send'; readonly sent: SentVerb }
   | { readonly kind: 'read'; readonly sent: SentVerb }
   | { readonly kind: 'settled'; readonly op: Op; readonly outcome: Outcome }
-  | { readonly kind: 'say'; readonly line: string };
+  | { readonly kind: 'say'; readonly line: string }
+  /** The verb is in doubt: its Entry says so, and a late answer from tmux still ends it. */
+  | { readonly kind: 'doubt'; readonly op: Op; readonly reason: string };
 
 export const IDLE: Guard = { nextOp: 1 as Op, phase: { kind: 'idle' } };
 
@@ -192,6 +196,19 @@ export function step(guard: Guard, event: GuardEvent): { guard: Guard; effects: 
         effects: [
           { kind: 'say', line: `${label(sent)} waits for the Connection to learn if tmux ran it` },
           { kind: 'settled', op: sent.op, outcome: { kind: 'waits' } },
+        ],
+      };
+    }
+
+    case 'deadline': {
+      if (phase.kind !== 'sending' || phase.sent.op !== event.op || phase.doubt) return same;
+      const reason = 'tmux did not answer in time';
+      return {
+        guard: { ...guard, phase: { ...phase, doubt: true } },
+        effects: [
+          { kind: 'say', line: `${label(phase.sent)} has no answer in time: in doubt` },
+          { kind: 'doubt', op: phase.sent.op, reason },
+          { kind: 'settled', op: phase.sent.op, outcome: { kind: 'waits' } },
         ],
       };
     }

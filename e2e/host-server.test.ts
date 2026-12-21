@@ -24,7 +24,9 @@ import { dirname, join } from 'path';
 import { browserTabsOn } from '@/browser/read-browser-tabs';
 import { attachmentUpload, CHUNK_BYTES } from '@/ssh/host-upload';
 import type { AttachmentFile, Upload } from '@/composer/types';
-import { callsOn, type ServerConnections } from '@/ssh/host-call';
+import type { Clock } from '@/lib/clock';
+import { createOutbox } from '@/outbox/outbox';
+import { answerOrThrow, callsOn, DEADLINE_MS, hostDoor, type ServerConnections } from '@/ssh/host-call';
 import { HostServerError, type HostServer } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { shellQuote } from '@/tmux/commands';
@@ -136,7 +138,7 @@ describe('the Host Server link against a real muxify server', () => {
     await expect(sendEnvironment(HOST, { command: createCommand('Live Other'), request }, () => {}, connections))
       .resolves.toEqual({ kind: 'failed', error: REQUEST_MISMATCH_ERROR });
     const topic = request as unknown as TopicId;
-    const listed = (await callsOn(server).firstPush({ snapshot: {} })) as { unpinned: { below: { topic?: { label: string } }[] } };
+    const listed = answerOrThrow(await callsOn(server).firstPush({ snapshot: {} }, (item) => item as { unpinned: { below: { topic?: { label: string } }[] } }));
     expect(JSON.stringify(listed).match(/"label":"Live Writes"/g)).toHaveLength(1);
 
     // Edit Topic.
@@ -238,6 +240,57 @@ describe('the Host Server link against a real muxify server', () => {
         rmSync(dirname(path), { recursive: true, force: true });
       }
     } finally {
+      server.close();
+    }
+  }, 60_000);
+});
+
+/** The system clock, 100 times as fast: the Deadlines of 10 s and 20 s pass in 100 ms and 200 ms of real time. */
+const FAST = 100;
+const fastClock: Clock = {
+  now: () => Date.now() * FAST,
+  after: (ms, fire) => setTimeout(fire, ms / FAST),
+  cancel: (timer) => { if (timer !== null) clearTimeout(timer as ReturnType<typeof setTimeout>); },
+};
+
+describe('the Deadlines of the Host door, against a real muxify server that does not answer', () => {
+  const HOST = { id: 'sandbox', displayName: 'Sandbox' } as Host;
+
+  it('ends a read at its Deadline, and a write in doubt at its own, and a late answer applies once', async () => {
+    const server = startServer();
+    try {
+      await until(server, ['live']);
+      const connections: ServerConnections = { onServer: (_host, work) => work(server) };
+      const door = hostDoor(connections, fastClock);
+      const outbox = createOutbox(HOST, fastClock);
+      sandbox.stallWrites(true);
+
+      // A read: no answer in 10 s (here 100 ms) fails, and the screen offers Try again.
+      const readStart = Date.now();
+      const read = await door.read(HOST, { session_paths: {} }, (json) => json);
+      const readTook = (Date.now() - readStart) * FAST;
+      expect(read).toMatchObject({ kind: 'failed', reason: 'The Host did not answer in 10 s.', hostProblem: false });
+      expect(readTook).toBeGreaterThanOrEqual(DEADLINE_MS.read * 0.9);
+      expect(readTook).toBeLessThan(DEADLINE_MS.write);
+
+      // A write: no answer in 20 s is in doubt, never failed, and its Outbox Entry says so.
+      const request = newRequestId();
+      const writeStart = Date.now();
+      const id = outbox.put({
+        kind: 'write', target: 'host', via: door,
+        write: environmentRequest({ command: createCommand('Deadline Topic'), request }),
+      });
+      await waitUntil(() => outbox.view(id).kind === 'in-doubt', 'the in-doubt Entry');
+      expect((Date.now() - writeStart) * FAST).toBeGreaterThanOrEqual(DEADLINE_MS.write * 0.9);
+
+      // The late answer: the Host gets the write after all, and the same Entry is confirmed, with one Topic.
+      sandbox.stallWrites(false);
+      await waitUntil(() => outbox.view(id).kind === 'confirmed', 'the late answer');
+      expect(outbox.view(id)).toMatchObject({ kind: 'confirmed', answer: { changed: expect.objectContaining({ created: true, topic_id: request }) } });
+      const listed = answerOrThrow(await door.firstPush(HOST, { snapshot: {} }, (item) => JSON.stringify(item)));
+      expect(listed.match(/"label":"Deadline Topic"/g)).toHaveLength(1);
+    } finally {
+      sandbox.stallWrites(false);
       server.close();
     }
   }, 60_000);

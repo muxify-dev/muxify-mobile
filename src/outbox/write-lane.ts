@@ -20,10 +20,15 @@ export type WriteEnd =
   | { readonly kind: 'thrown'; readonly error: unknown }
   | { readonly kind: 'in-doubt'; readonly cause: unknown };
 
+/** The cause of a write that passed its Deadline. */
+export const NO_ANSWER_IN_TIME = 'The Host did not answer in time.';
+
 export type WriteEvent =
   | { readonly kind: 'answered'; readonly value: unknown }
   /** The channel ended before the `end`: the Host Server went, or the Connection did. */
   | { readonly kind: 'channel-ended' }
+  /** The send passed its Deadline (R2): it is in doubt, whichever send it was. */
+  | { readonly kind: 'deadline' }
   /** Any other end of the send: a refusal, or a Connection that did not open. */
   | { readonly kind: 'failed'; readonly error: unknown };
 
@@ -36,11 +41,13 @@ export const FIRST_SEND: WriteEntry = { phase: 'sending', tries: 1 };
 const NO_ANSWER = 'The Host Server ended before it answered.';
 
 export function stepWrite(entry: WriteEntry, event: WriteEvent): { entry: WriteEntry; effects: WriteEffect[] } {
-  if (entry.phase === 'ended') return { entry, effects: [] };
+  if (entry.phase === 'ended') return late(entry, event);
   const end = (settled: WriteEnd) => ({ entry: { phase: 'ended', end: settled } as const, effects: [{ kind: 'settled', end: settled } as const] });
   switch (event.kind) {
     case 'answered':
       return end({ kind: 'answered', value: event.value });
+    case 'deadline':
+      return end({ kind: 'in-doubt', cause: new Error(NO_ANSWER_IN_TIME) });
     case 'channel-ended':
       return entry.tries === 1
         ? { entry: { phase: 'sending', tries: 2 }, effects: [{ kind: 'send', again: true }] }
@@ -49,6 +56,18 @@ export function stepWrite(entry: WriteEntry, event: WriteEvent): { entry: WriteE
       // A failure before the first request went out reached nothing. After the second, the first may have.
       return entry.tries === 1 ? end({ kind: 'thrown', error: event.error }) : end({ kind: 'in-doubt', cause: event.error });
   }
+}
+
+/**
+ * What an end after the end means. A write in doubt still hears the Host: a
+ * late answer makes it done (R2), and a late refusal means the Host made
+ * nothing. Any other end after an end changes nothing.
+ */
+function late(entry: Extract<WriteEntry, { phase: 'ended' }>, event: WriteEvent): { entry: WriteEntry; effects: WriteEffect[] } {
+  if (entry.end.kind !== 'in-doubt') return { entry, effects: [] };
+  const settled: WriteEnd | null =
+    event.kind === 'answered' ? { kind: 'answered', value: event.value } : event.kind === 'failed' ? { kind: 'thrown', error: event.error } : null;
+  return settled ? { entry: { phase: 'ended', end: settled }, effects: [{ kind: 'settled', end: settled }] } : { entry, effects: [] };
 }
 
 export const writeRule: LaneRule<WriteEntry, WriteEvent, WriteEffect> = {
@@ -63,7 +82,7 @@ export const writeRule: LaneRule<WriteEntry, WriteEvent, WriteEffect> = {
     if (entry.phase === 'sending') return { kind: 'sent', at: 0, tries: entry.tries };
     const { end } = entry;
     if (end.kind === 'answered') return { kind: 'confirmed', answer: end.value };
-    if (end.kind === 'in-doubt') return { kind: 'in-doubt', reason: NO_ANSWER };
+    if (end.kind === 'in-doubt') return { kind: 'in-doubt', reason: end.cause instanceof Error ? end.cause.message : NO_ANSWER };
     return { kind: 'refused', reason: end.error instanceof Error ? end.error.message : String(end.error) };
   },
 };
