@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 5, no lock on a sheet</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#555;--line:#c9c9d0;--ok:#e6f4ea;--warn:#fff3d6;--bad:#fde7e7;--code:#f2f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#b0b0b8;--line:#48484f;--ok:#1d3a28;--warn:#403516;--bad:#472323;--code:#2c2c30}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem}
+code{background:var(--code);padding:0 .25em;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}
+.fr{overflow-x:auto}table{border-collapse:collapse;min-width:42rem;width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.92rem}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}
+.box{border:1px solid var(--line);border-left:4px solid var(--fg);padding:.5rem .8rem;margin:1rem 0}
+.mut{color:var(--mut)}
+</style></head><body>
+<h1>Debrief: PR 5, a sheet can always be left, and its write ends as an Event</h1>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-5-no-lock</code> from <code>origin/master</code> c0d88525 (#344) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed 2026-12-21): D2 B, N2, A1, D9, R5, R6, R7, Flows 1 and 2, PR table row 5.</p>
+
+<div class="box"><strong>Did the work do what was asked?</strong> Partly. The main change is done: Cancel and the swipe down always leave a sheet, the write goes on in its Outbox Lane, and its end comes as an Event on Home, the Terminal Screen or the Web View, in the write's own words. A refusal has "Edit again". Opening a card is newest-wins. A failed Browser Tabs read says so, with Try again. A Grip that is turned off under a held finger lets the Edge Drawer go. <strong>Not done:</strong> <code>start</code> taking a Change or a ReadAsk, and the removal of <code>answerOrThrow</code> from four more readers. <strong>Merge: 👀 look first</strong>: <code>reconnect-on-start</code> fails on this branch twice and could not be run on master here, and two duties of the brief stay open (deviations 1 and 2).</div>
+
+<h2 id="asked">1. Each asked item against the result</h2>
+<div class="fr"><table>
+<tr><th>ID</th><th>Asked</th><th>Status</th><th>Evidence</th></tr>
+<tr class="ok"><td>D2 B / N2</td><td>"SheetWrite lets you leave." The end of a write whose sheet is closed comes as an Event in its own words; a refusal has Edit again.</td><td>done (deviations 4 to 6)</td><td><code>src/components/sheet-write.tsx</code> (no <code>gestureEnabled</code> lock, Cancel never disabled); <code>leftEnd</code> in <code>src/domain/pending-action.ts</code>; <code>src/hooks/left-writes.ts</code>; <code>src/hooks/use-pending-action.ts</code> posts when the runner is gone; the 8 sheets give <code>sheetShown(words, again)</code>. e2e: <code>session-window-actions</code> Cancel and swipe cases.</td></tr>
+<tr class="ok"><td>R6</td><td>Lint for the lock</td><td>done</td><td><code>LEAVE_SELECTORS</code> in <code>eslint.config.js</code> for <code>sheet-write.tsx</code>; 3 cases in <code>src/domain/pending-action-lint.test.ts</code>.</td></tr>
+<tr class="ok"><td>Newest-wins</td><td>Opening a card is newest-wins.</td><td>done</td><td><code>run</code> and <code>openTopic</code> in <code>src/hooks/use-host-entry.ts</code>; test "lets the newest tap win".</td></tr>
+<tr class="ok"><td>Browser Tabs</td><td>A failed read says so.</td><td>done (deviation 3)</td><td><code>src/hooks/use-title-sheet.ts</code> raises "Could not read the Browser Tabs" with Try again; <code>browserTabsOn</code> no longer uses <code>answerOrThrow</code>.</td></tr>
+<tr class="warn"><td>Grip</td><td>A Grip pick always goes back to idle; find the cause.</td><td>done, cause only partly shown (deviation 7)</td><td><code>heldWhenTurnedOff</code> in <code>src/navigation/grip.ts</code>, used in <code>src/components/edge-grip.tsx</code>; unit test; <code>edge-drawer</code> and <code>quick-actions</code> PASS.</td></tr>
+<tr class="bad"><td>A1 / D9</td><td><code>start</code> takes a Change or a ReadAsk with <code>{ placeholder, words }</code>.</td><td>not done (deviation 1)</td><td><code>usePendingAction.start</code> is as in PR 3.</td></tr>
+<tr class="bad"><td>R5</td><td>Remove <code>answerOrThrow</code>.</td><td>partly (deviation 2)</td><td>Gone from <code>src/browser/read-browser-tabs.ts</code>. Still in <code>host-session-paths.ts</code>, <code>host-writes.ts</code>, <code>use-go-to-paths.ts</code>, <code>entry-reader.ts</code>.</td></tr>
+</table></div>
+
+<h2 id="diff">2. Where the work differs from the brief</h2>
+<div class="fr"><table>
+<tr><th>#</th><th>Brief item</th><th>What differs</th><th>Reason</th></tr>
+<tr><td>1</td><td>A1 / D9 <code>start(Change | ReadAsk)</code></td><td>Not done.</td><td>The sheets' runs are multi-step closures (read topic choices, write, attach). A Change view of one Outbox Entry does not hold them. It needs its own PR with the move of those runs.</td></tr>
+<tr><td>2</td><td>R5 remove <code>answerOrThrow</code></td><td>Removed from Browser Tabs only.</td><td>The four other readers run inside a Pending Action <code>check</code>, where a thrown failed read makes the action unsure. They move with deviation 1.</td></tr>
+<tr><td>3</td><td>Browser Tabs as a Host Read</td><td>It stays <code>readBrowserTabs</code> over <code>door.read</code>, raised through <code>raise.attempt</code>. No <code>useHostRead</code>.</td><td>The effect already guards a stale answer by revision; the Event and Try again come from the same hook as the sheet's other Events.</td></tr>
+<tr><td>4</td><td>N2 end in doubt</td><td>After you leave, an in-doubt end is an Event with ✕ only, with no Check.</td><td>Check needs the sheet's probe, which is gone with the sheet.</td></tr>
+<tr><td>5</td><td>N2 done end</td><td>A done end is also an Event, not a Note.</td><td>As N2 words it; the layer shows one kind for the three ends.</td></tr>
+<tr><td>6</td><td>Edit again</td><td>Each sheet takes a <code>draft</code> param and the Event pushes the sheet with the typed values.</td><td>The sheet is gone, so its values must travel with the route.</td></tr>
+<tr><td>7</td><td>Grip cause</td><td>I did not reproduce "the Grip stops working after an error". I found one wrong state: a Grip turned off under a held finger (a sheet comes up) never hears the lift, so the Edge Drawer's hold stays set (scrim, no scroll). An action that throws already ends idle: <code>touch</code> is cleared first.</td><td>No other path from an error to a stuck Grip was found in <code>edge-grip.tsx</code>, <code>edge-drawer.tsx</code> and <code>use-title-sheet.ts</code>.</td></tr>
+<tr><td>8</td><td>NoticeLayer</td><td>The ends live in a module store, <code>left-writes.ts</code>, newest first, and Home, Terminal and Web View draw them.</td><td>Those are the screens that sheets open over.</td></tr>
+</table></div>
+
+<h2 id="evidence">3. Evidence</h2>
+<ul>
+<li><code>tsc</code> pass; <code>pnpm lint</code> 0 errors (127 warnings, as before); Jest 260 suites, 3575 tests pass.</li>
+<li>iPhone, picked by <code>pick-suites.py</code>: 18 of 19 PASS: go-to, board-sessions, host-problem, hosts, ls-round-trip, notice-still, session-window-actions (new Cancel and swipe cases over a slow link, 1 s a chunk), topic-actions, request-resend, edit-topic, header, regressions, add-session, browser-tabs, live-pages, edge-drawer, wake-topic, quick-actions.</li>
+<li><code>reconnect-on-start</code> FAIL twice: "Selector matched 2 elements: label=Go Home". The diff does not touch the Connection Screen. I could not run it on master: the installed app has other native code than a master checkout, and a rebuild was not done. Not proven a flake.</li>
+<li><code>jest:host-server</code> (named by <code>pick-suites.py</code>) was not run on its own; the full Jest run passed. <code>jest:host-cli</code> fails on master too (measured in PR 4).</li>
+</ul>
+
+<h2 id="unasked">4. What no item asked</h2>
+<p><code>HostWriteWords</code> gained <code>done</code> and <code>failed</code>; <code>PendingRun</code> gained <code>gone()</code>, so a run that ends after its sheet is gone opens no Session and does not navigate. <code>move-to-topic.tsx</code> told the Attach inside the run so it still happens after you leave.</p>
+
+<h2 id="rollback">5. Rollback</h2>
+<p>Revert the squash commit. Nothing is stored on the Host or the phone; an Event not yet seen goes with the app.</p>
+
+<h2 id="merge">6. Merge assessment</h2>
+<p><strong>👀 look first.</strong> Behavioural; reversible; blast radius: all 8 sheets, Home, Terminal, Web View, the Title Sheet, the Edge Grip. Error detection: a failed write after leave is now shown as an Event, not swallowed. Open: <code>reconnect-on-start</code> and deviations 1 and 2.</p>
+<p><strong>Questions for the review.</strong> (1) Can a write end after its sheet unmounts and show nowhere? (Only on a screen with no NoticeLayer for it: none of the three sheet parents lacks one.) (2) Does a sheet left over a Terminal Screen open a Session by its late end? (No: <code>gone()</code> guards <code>openSession</code>.)</p>
+
+<h2 id="left">7. What is not done</h2>
+<p><code>start</code> with a Change or ReadAsk, and <code>answerOrThrow</code> in four readers (a PR of its own). The cause of "the Grip stops working after an error" is not proven. <code>slow-link.sh</code> is PR 6.</p>
+</body></html>
