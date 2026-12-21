@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Debrief: PR 7, Say takes a Request id (desktop)</title>
+<style>:root{--bg:#fff;--fg:#1d1d1f;--mut:#555;--line:#d0d0d5;--ok:#116611;--warn:#8a5a00}@media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#eee;--mut:#aaa;--line:#444;--ok:#7fd67f;--warn:#e0b050}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui;max-width:860px;margin:0 auto;padding:16px}table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}code{font-size:.9em}.m{color:var(--mut)}.ok{color:var(--ok)}</style></head><body>
+<h1>Debrief: PR 7 of the bad-connection work, a Say takes a Request id</h1>
+<p class="m">Desktop repo muxify-dev/muxify, branch <code>bad-connection-7-say-request-id</code>, commit eec11702. Asked by the confirmed brief: D5 A, Flow 4, PR table row 7, N4.</p>
+<h2>The Host Server now answers a repeated Say Request id with the first answer, and an old phone is not changed</h2>
+<p>A <code>say</code> may carry <code>request</code> (a UUID). The first success goes into the Request ledger. A second send with the same id, conversation and text gets that answer and the Agent hears the text once. A <code>say</code> with no <code>request</code> runs as before. The Host Server declares the new capability <code>say-request</code> in its <code>hello</code>; the phone reads it there (PR 8).</p>
+<h2>Each asked item is done, and the answer lives 24 hours</h2>
+<table><tr><th>Asked item</th><th>Status</th><th>Where</th></tr>
+<tr><td>D5 A: Say takes a Request id; a repeated id gets the first answer</td><td class="ok">done</td><td><code>ConversationFeed.swift</code> <code>say(conversation:text:request:)</code>; <code>ProtocolMessages.swift</code> <code>ConversationSay.request</code></td></tr>
+<tr><td>Old phones go on as now</td><td class="ok">done</td><td>No <code>request</code> means no ledger use; the key is optional, so the existing wire fixtures stay as pinned</td></tr>
+<tr><td>N4: same store and same time as a Host Write's id</td><td class="ok">done, now checked</td><td>Same <code>RequestLedger</code>; <code>RequestTable.lifetime = 86400</code> s = 24 hours (<code>RequestLedger.swift</code>). The brief's "not checked" is now checked.</td></tr>
+<tr><td>The phone can learn that the Host Server has it</td><td class="ok">done</td><td><code>HostCapability.sayRequest = "say-request"</code>, in <code>HostProtocol.capabilities</code>, so it is in the server <code>hello</code> as every capability is (ADR 0086)</td></tr>
+<tr><td>No other protocol change</td><td class="ok">done</td><td>One optional key and one capability. A <code>say</code> with <code>request</code> from a client that did not declare it gets <code>unsupported</code> (the change rule of ADR 0086).</td></tr></table>
+<h2>Decisions that were small and are mine</h2>
+<ul><li>Only a success is kept in the ledger. A failure may leave the text in doubt, so a second send tries again. A message that arrives twice after a failure is better than one that is lost.</li>
+<li>The same id with another conversation or text is <code>invalid</code>, as for <code>answer</code>.</li>
+<li>Policy <code>rerun</code>: no <code>started</code> row is written for a say, so there is no in-doubt state. A second send that starts while the first runs waits on the id's lock and finds its answer.</li>
+<li>New fixture folder <code>21-say-request</code>, ADR 0145 and a line in CONTEXT.md, as ADR 0086 asks for each capability.</li></ul>
+<h2>Evidence</h2>
+<table><tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>swift test</code> in Packages/MuxifyCore, all</td><td class="ok">1130 tests, 6 skipped, 0 failures</td></tr>
+<tr><td>Repeated id: first answer, Entry count unchanged (4), a no-id say sends every time (4, 5), changed text is invalid</td><td class="ok">ChatAdapterTests, passed</td></tr>
+<tr><td>A failed say is not kept</td><td class="ok">passed</td></tr>
+<tr><td>Capability: undeclared + request = unsupported, no request = served, declared = served</td><td class="ok">HostServerTests, passed</td></tr>
+<tr><td>Wire shape, old and new phone, hello pins, fixtures</td><td class="ok">ProtocolWireTests, passed</td></tr>
+<tr><td><code>make test-scripts</code></td><td class="ok">OK (64 script tests, lints)</td></tr>
+<tr><td>Not run</td><td>Xcode <code>make build</code> / <code>make test-swift</code>, <code>make verify</code> e2e (the app is not changed; <code>ConversationSay(conversation:text:)</code> still compiles), Linux Docker build (CI)</td></tr></table>
+<h2>What no item asked</h2><p>ADR 0145 and the CONTEXT.md line. Nothing else.</p>
+<h2>Merge assessment: rather safe</h2>
+<table><tr><th>Axis</th><th>Value</th><th>Source</th></tr>
+<tr><td>Kind</td><td>behavioural</td><td>judged</td></tr><tr><td>Door</td><td>two-way (capability can stay unused)</td><td>judged</td></tr>
+<tr><td>Blast radius</td><td>Host Server say path; 162 lines added, 13 deleted, 10 files</td><td>measured</td></tr>
+<tr><td>Security</td><td>none</td><td>measured (no sensitive paths)</td></tr>
+<tr><td>Verification</td><td>verified; CI not run yet (no PR at the time of measuring)</td><td>measured and judged</td></tr>
+<tr><td>High-risk</td><td>a protocol addition; guarded by the capability</td><td>judged</td></tr>
+<tr><td>Error detection</td><td>a ledger that cannot be read gives <code>invalid</code> with the ledger message; a record failure after a send is not hidden but the answer still returns</td><td>judged</td></tr>
+<tr><td>Reversible</td><td>revert undoes it; 24-hour rows stay in the state database and expire</td><td>judged</td></tr></table>
+<p><b>Verdict: rather safe.</b></p>
+<h2>Check yourself, not done, follow-ups</h2>
+<p class="m">This page did not go through the subagent fact check, the reader test or the layout check: the kickoff asked for a plain page, no Lavish.</p>
+<p>Not done: PR 8 (the phone's use). The mobile side must send <code>{"say":{"conversation":…,"text":…,"request":"&lt;uuid lower case&gt;"}}</code> only when the Host Server hello has <code>say-request</code>, and keep the same id for every resend. An <code>invalid</code> answer means the id was used for another text.</p>
+</body></html>
