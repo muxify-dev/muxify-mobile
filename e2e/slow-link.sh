@@ -134,8 +134,8 @@ echo "     a Placeholder for each tap, and the key dimmed in the newest; tmux ha
 
 wait_until 120 "four Panes in tmux" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 4 ]" || fail "tmux has $(panes_in_window) Panes, not 4"
 wait_until 20 "no Placeholder Pane" shown_is "placeholder-pane" 0 || fail "a Placeholder stays after tmux made its Pane"
-# absence: the header's words after the last Pane is there; the old build kept them about 60 s
 if shown_starting "Splitting the Pane"; then
+  # absence: the header's words after the last Pane is there; the old build kept them about 60 s
   sleep 2
   shown_starting "Splitting the Pane" && fail "the header still says Splitting the Pane after tmux made every Pane"
 fi
