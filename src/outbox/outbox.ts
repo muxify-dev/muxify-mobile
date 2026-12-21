@@ -2,7 +2,8 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { systemClock, type Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
-import { WriteChannelEnded } from '@/ssh/host-call';
+import { DEADLINE_MS, WriteChannelEnded } from '@/ssh/host-call';
+import { HostServerError } from '@/ssh/host-server';
 import { WriteOutcomeUnknown } from '@/topics/request';
 import type { Host } from '@/storage/records';
 import type { OutboxToken } from '@/tmux/commands';
@@ -100,8 +101,12 @@ export interface Lanes {
    * promise: a verb kept through a break ends with the next Connection. It
    * says `dropped` for a verb that was never sent. Lanes that are closed say
    * nothing.
+   *
+   * A verb that tmux does not answer in `DEADLINE_MS.verb` is in doubt, never
+   * failed: the promise ends as for a break, `onDoubt` hears it, and a late
+   * answer still gives `onFate` its fate (R2).
    */
-  runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void): Promise<void>;
+  runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void, onDoubt?: (reason: string) => void): Promise<void>;
   connected(link: OutboxLink): void;
   lost(): void;
   /**
@@ -121,6 +126,8 @@ export interface Lanes {
 
 export interface LanesOptions {
   now: () => number;
+  /** For the verb Deadline. The system clock when absent. */
+  clock?: Clock;
   /** How old a key can be and still go to its Pane without a question. */
   ttlMs: number;
   /** Every notice, in the order the Panes got a Lane, each time the notices change. */
@@ -276,6 +283,15 @@ export function createLanes(options: LanesOptions): Lanes {
   const taps = new Map<Op, { resolve: () => void; reject: (error: Error) => void }>();
   /** Who hears how each sent verb ends. It outlives the tap's promise, which a break can end early. */
   const fates = new Map<Op, (fate: VerbFate) => void>();
+  /** Who hears that a sent verb passed its Deadline, which is not an end. */
+  const doubts = new Map<Op, (reason: string) => void>();
+  /** The Deadline of each verb line that is out. */
+  const deadlines = new Map<Op, unknown>();
+  const clock = options.clock ?? systemClock;
+  const stopDeadline = (op: Op): void => {
+    clock.cancel(deadlines.get(op) ?? null);
+    deadlines.delete(op);
+  };
   const wake: (() => void)[] = [];
   /** Taps run one after another: the Lane has one unconfirmed verb at a time. */
   let queue: Promise<unknown> = Promise.resolve();
@@ -293,7 +309,12 @@ export function createLanes(options: LanesOptions): Lanes {
       options.sayVerb(effect.line);
       return;
     }
+    if (effect.kind === 'doubt') {
+      doubts.get(effect.op)?.(effect.reason);
+      return;
+    }
     if (effect.kind === 'settled') {
+      stopDeadline(effect.op);
       const tap = taps.get(effect.op);
       taps.delete(effect.op);
       const { outcome } = effect;
@@ -306,6 +327,7 @@ export function createLanes(options: LanesOptions): Lanes {
       if (outcome.kind !== 'waits') {
         const hear = fates.get(effect.op);
         fates.delete(effect.op);
+        doubts.delete(effect.op);
         hear?.(outcome);
       }
       return;
@@ -313,6 +335,15 @@ export function createLanes(options: LanesOptions): Lanes {
     const current = link;
     if (!current) return;
     const mine = epoch;
+    if (effect.kind === 'send') {
+      stopDeadline(effect.sent.op);
+      deadlines.set(
+        effect.sent.op,
+        clock.after(DEADLINE_MS.verb, () => {
+          if (mine === epoch) applyVerb({ kind: 'deadline', op: effect.sent.op });
+        }),
+      );
+    }
     const asked = effect.kind === 'send' ? current.runVerb(effect.sent, token) : current.readOp(effect.sent.session, token);
     asked.then(
       (answer) => {
@@ -326,7 +357,12 @@ export function createLanes(options: LanesOptions): Lanes {
     );
   }
 
-  async function runOne(verb: Verb, session: string, onFate?: (fate: VerbFate) => void): Promise<void> {
+  async function runOne(
+    verb: Verb,
+    session: string,
+    onFate?: (fate: VerbFate) => void,
+    onDoubt?: (reason: string) => void,
+  ): Promise<void> {
     const drop = (reason: string) => {
       if (closed) return;
       options.sayVerb(`${describeVerb(verb)} in ${session} dropped: ${reason}`);
@@ -346,12 +382,18 @@ export function createLanes(options: LanesOptions): Lanes {
     if (guard.phase.kind !== 'idle') return drop('another verb was waiting for tmux');
     const done = new Promise<void>((resolve, reject) => taps.set(guard.nextOp, { resolve, reject }));
     if (onFate) fates.set(guard.nextOp, onFate);
+    if (onDoubt) doubts.set(guard.nextOp, onDoubt);
     applyVerb({ kind: 'tapped', verb, session, ...server });
     return done;
   }
 
-  function runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void): Promise<void> {
-    const turn = queue.then(() => runOne(verb, session, onFate));
+  function runVerb(
+    verb: Verb,
+    session: string,
+    onFate?: (fate: VerbFate) => void,
+    onDoubt?: (reason: string) => void,
+  ): Promise<void> {
+    const turn = queue.then(() => runOne(verb, session, onFate, onDoubt));
     queue = turn.catch(() => {});
     return turn;
   }
@@ -372,7 +414,7 @@ export function createLanes(options: LanesOptions): Lanes {
                 ? { kind: 'refused', reason: fate.error }
                 : { kind: 'dropped', reason: fate.reason },
           );
-        }).catch(() => {});
+        }, (reason) => entries.set(id, { kind: 'in-doubt', reason })).catch(() => {});
         return id;
       }
       const { pane } = change.target;
@@ -464,6 +506,8 @@ export function createLanes(options: LanesOptions): Lanes {
       for (const tap of taps.values()) tap.resolve();
       taps.clear();
       fates.clear();
+      doubts.clear();
+      for (const op of [...deadlines.keys()]) stopDeadline(op);
       entries.clear();
       paneListeners.clear();
       for (const resolve of wake.splice(0)) resolve();
@@ -519,6 +563,7 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
     const done = new Promise<unknown>((resolve, reject) => {
       let entry: WriteEntry = FIRST_SEND;
       const feed = (event: WriteEvent): void => {
+        const resent = entry.phase === 'sending' && entry.tries === 2;
         const next = writeRule.step(entry, event, { now: clock.now(), ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 });
         entry = next.state;
         const seen = writeRule.view(entry, id);
@@ -530,14 +575,22 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
             send(true);
           } else if (effect.end.kind === 'answered') resolve(effect.end.value);
           else if (effect.end.kind === 'thrown') reject(effect.end.error);
-          else reject(new WriteOutcomeUnknown(true, effect.end.cause));
+          else reject(new WriteOutcomeUnknown(resent, effect.end.cause));
         }
       };
       const send = (again: boolean): void => {
-        change.via.write(host, change.write, again ? undefined : change.sending).then(
-          (value) => feed({ kind: 'answered', value }),
-          (error: unknown) => feed(error instanceof WriteChannelEnded ? { kind: 'channel-ended' } : { kind: 'failed', error }),
-        );
+        void change.via.write(host, change.write, again ? undefined : change.sending).then((end) => {
+          if (end.kind === 'answered') return feed({ kind: 'answered', value: end.answer });
+          if (end.kind === 'failed') {
+            return feed(end.cause instanceof WriteChannelEnded ? { kind: 'channel-ended' } : { kind: 'failed', error: end.cause });
+          }
+          feed({ kind: 'deadline' });
+          // A late answer still applies: the Entry moves on from in doubt, though the caller has its unsure end.
+          void end.late.then((later) => {
+            if (later.kind === 'answered') feed({ kind: 'answered', value: later.answer });
+            else if (later.cause instanceof HostServerError && later.cause.code !== 'unavailable') feed({ kind: 'failed', error: later.cause });
+          });
+        });
       };
       send(false);
     });

@@ -2,7 +2,7 @@
  * The Session Paths of a Host as its Host Server ranks them, and the visit
  * that ranks a folder. The rows come in the Host's order; the phone keeps it.
  */
-import { hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { answerOrThrow, hostDoor, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
@@ -22,8 +22,7 @@ export async function rankedSessionPaths(
   signal?: AbortSignal,
 ): Promise<SessionPathRow[]> {
   const text = query.trim();
-  const answer = await hostDoor(connections).read(host, { session_paths: text === '' ? {} : { query: text } }, signal);
-  return parseSessionPathRows(answer);
+  return answerOrThrow(await hostDoor(connections).read(host, { session_paths: text === '' ? {} : { query: text } }, parseSessionPathRows, signal));
 }
 
 /** The folder choices of one Topic, for Add a Session: `session_paths { topic }`. It throws as `rankedSessionPaths` does. */
@@ -33,6 +32,5 @@ export async function topicSessionPaths(
   connections: ServerConnections = appConnections(),
   signal?: AbortSignal,
 ): Promise<SessionPathChoice[]> {
-  const answer = await hostDoor(connections).read(host, { session_paths: { topic } }, signal);
-  return parseSessionPaths(answer, topic);
+  return answerOrThrow(await hostDoor(connections).read(host, { session_paths: { topic } }, (answer) => parseSessionPaths(answer, topic), signal));
 }

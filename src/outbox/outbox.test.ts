@@ -1,4 +1,4 @@
-import { WriteChannelEnded, type WriteRequest } from '@/ssh/host-call';
+import { DEADLINE_MS, WriteChannelEnded, type HostCallEnd, type WriteRequest } from '@/ssh/host-call';
 import { HostServerError } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { WriteOutcomeUnknown, type RequestId } from '@/topics/request';
@@ -14,15 +14,35 @@ const request = (id: string): WriteRequest => ({ rename: { request: id as Reques
 const REQUEST = request('r1');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
+const failedEnd = (cause: unknown): HostCallEnd<unknown> => ({ kind: 'failed', reason: String(cause), hostProblem: false, cause });
+
 /** A door whose sends the test answers by hand, in the order they went out. */
 function fakeDoor() {
-  const sends: { payload: unknown; resolve: (value: unknown) => void; reject: (error: unknown) => void; sending?: () => void }[] = [];
+  const sends: {
+    payload: unknown;
+    resolve: (value: unknown) => void;
+    reject: (error: unknown) => void;
+    /** The send passed its Deadline; the returned function is its late end. */
+    doubt: () => { answer: (value: unknown) => void; fail: (error: unknown) => void };
+    sending?: () => void;
+  }[] = [];
   return {
     sends,
     door: {
       write: (_host: Host, payload: object, sending?: () => void) =>
-        new Promise<unknown>((resolve, reject) => {
-          sends.push({ payload, resolve, reject, sending });
+        new Promise<HostCallEnd<unknown>>((end) => {
+          sends.push({
+            payload,
+            sending,
+            resolve: (answer) => end({ kind: 'answered', answer }),
+            reject: (error) => end(failedEnd(error)),
+            doubt: () => {
+              let later!: (end: HostCallEnd<unknown>) => void;
+              const late = new Promise<Exclude<HostCallEnd<unknown>, { kind: 'in-doubt' }>>((resolve) => { later = resolve as typeof later; });
+              end({ kind: 'in-doubt', reason: 'The Host did not answer in 20 s.', late });
+              return { answer: (answer) => later({ kind: 'answered', answer }), fail: (error) => later(failedEnd(error)) };
+            },
+          });
         }),
     },
   };
@@ -57,9 +77,9 @@ describe('the write Lane, with a break at each point', () => {
     const sends: ((error: unknown) => void)[] = [];
     const door = {
       write: (host: Host) =>
-        new Promise<unknown>((_resolve, reject) => {
+        new Promise<HostCallEnd<unknown>>((end) => {
           hosts.push(host);
-          sends.push(reject);
+          sends.push((error) => end(failedEnd(error)));
         }),
     };
     const outbox = createOutbox(HOST);
@@ -112,6 +132,49 @@ describe('the write Lane, with a break at each point', () => {
     sends[0]!.reject(refusal);
     expect(await caught).toBe(refusal);
     expect(sends).toHaveLength(1);
+  });
+
+  it('is in doubt when a send passes its Deadline, never failed, and the caller gets its unsure end', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const id = outbox.put(write(door));
+    const caught = outbox.send(write(door, 'session:$2', request('r2'))).catch((error: unknown) => error);
+    sends[1]!.doubt();
+    expect(await caught).toBeInstanceOf(WriteOutcomeUnknown);
+    sends[0]!.doubt();
+    await turn();
+    expect(outbox.view(id)).toMatchObject({ kind: 'in-doubt' });
+    expect(sends).toHaveLength(2);
+  });
+
+  it('moves an in-doubt Entry to confirmed when the late answer comes (R2)', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const id = outbox.put(write(door));
+    const seen: string[] = [];
+    outbox.onChange(id, (state) => seen.push(state.kind));
+    const late = sends[0]!.doubt();
+    await turn();
+    expect(outbox.view(id).kind).toBe('in-doubt');
+    late.answer({ ok: true });
+    await turn();
+    expect(outbox.view(id)).toEqual({ kind: 'confirmed', answer: { ok: true } });
+    expect(seen).toEqual(['in-doubt', 'confirmed']);
+  });
+
+  it('moves an in-doubt Entry to refused when the Host refuses late, and keeps it in doubt when the channel ends late', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const refused = outbox.put(write(door, 'session:$1', request('a')));
+    const ended = outbox.put(write(door, 'session:$2', request('b')));
+    const lateRefusal = sends[0]!.doubt();
+    const lateEnd = sends[1]!.doubt();
+    await turn();
+    lateRefusal.fail(new HostServerError('failed', 'the name is taken'));
+    lateEnd.fail(new WriteChannelEnded(new HostServerError('unavailable', 'gone')));
+    await turn();
+    expect(outbox.view(refused)).toEqual({ kind: 'refused', reason: 'the name is taken' });
+    expect(outbox.view(ended).kind).toBe('in-doubt');
   });
 
   it('shows its Entry as sent, then confirmed, and tells a listener', async () => {
@@ -226,6 +289,86 @@ describe('the verb Lane, with a break at each point', () => {
   });
 });
 
+describe('the verb Deadline', () => {
+  /** A clock that the test moves, so a Deadline of 20 s is a call. */
+  function fakeClock() {
+    let now = 0;
+    const timers = new Map<number, { at: number; fire: () => void }>();
+    let nextId = 1;
+    return {
+      now: () => now,
+      after: (ms: number, fire: () => void) => {
+        timers.set(nextId, { at: now + ms, fire });
+        return nextId++;
+      },
+      cancel: (timer: unknown) => { timers.delete(timer as number); },
+      advance(ms: number) {
+        now += ms;
+        for (const [id, timer] of [...timers]) {
+          if (timer.at <= now) {
+            timers.delete(id);
+            timer.fire();
+          }
+        }
+      },
+    };
+  }
+  const mark = { serverPid: 1, panePid: 2, program: 'zsh', ack: null, refusesCopies: true } as const;
+  const answers: { resolve: (answer: VerbAnswer) => void }[] = [];
+  const open = (clock: ReturnType<typeof fakeClock>) => {
+    answers.length = 0;
+    const all = createLanes({ now: clock.now, clock, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} });
+    all.connected({
+      deliver: async () => mark,
+      readMark: async () => mark,
+      burn: async () => 'gone',
+      verbServer: async () => ({ guarded: true, serverPid: 7 }),
+      runVerb: () => new Promise<VerbAnswer>((resolve) => { answers.push({ resolve }); }),
+      readOp: () => new Promise(() => {}),
+    });
+    return all;
+  };
+  const split = { kind: 'split', direction: 'right' } as const;
+  const tap = async (all: ReturnType<typeof open>) => {
+    const entry = all.put({ kind: 'verb', target: { session: '$1' }, verb: split });
+    await turn();
+    return entry;
+  };
+
+  it('is 20 s, and a verb with no answer by then is in doubt, not failed', async () => {
+    const clock = fakeClock();
+    const all = open(clock);
+    const id = await tap(all);
+    clock.advance(DEADLINE_MS.verb - 1);
+    expect(all.view(id).kind).toBe('waiting');
+    clock.advance(1);
+    await turn();
+    expect(all.view(id)).toMatchObject({ kind: 'in-doubt' });
+  });
+
+  it('lets a late answer of tmux end the doubt as confirmed', async () => {
+    const clock = fakeClock();
+    const all = open(clock);
+    const id = await tap(all);
+    clock.advance(DEADLINE_MS.verb);
+    await turn();
+    answers[0]!.resolve({ kind: 'read', held: 1, serverPid: 7, error: null, madePane: '%9', activePane: '%9' });
+    await turn();
+    expect(all.view(id)).toEqual({ kind: 'confirmed', answer: '%9' });
+  });
+
+  it('starts no Deadline for a verb that tmux answers in time', async () => {
+    const clock = fakeClock();
+    const all = open(clock);
+    const id = await tap(all);
+    answers[0]!.resolve({ kind: 'read', held: 1, serverPid: 7, error: null, madePane: '%9', activePane: '%9' });
+    await turn();
+    clock.advance(DEADLINE_MS.verb * 2);
+    await turn();
+    expect(all.view(id)).toEqual({ kind: 'confirmed', answer: '%9' });
+  });
+});
+
 describe('one Lane for each Target', () => {
   const link = (over: Partial<OutboxLink> = {}): OutboxLink => ({
     deliver: async () => ({ serverPid: 1, panePid: 2, program: 'zsh', ack: 1 as Seq, refusesCopies: true }),
@@ -237,7 +380,7 @@ describe('one Lane for each Target', () => {
     ...over,
   });
   const lanes = () =>
-    createLanes({ now: () => 0, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} });
+    createLanes({ now: () => 0, clock: { now: () => 0, after: () => null, cancel: () => {} }, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} });
 
   it('a write that never answers does not delay a write on another Target', async () => {
     const { door, sends } = fakeDoor();

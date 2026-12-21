@@ -4,7 +4,7 @@
  * `sendEnvironment`. Nothing is read after a write: the Host Server pushes the
  * change. The JSON is pinned by MuxifyCore's `TopicWireTests`.
  */
-import { hostDoor, type ServerConnections } from '@/ssh/host-call';
+import { answerOrThrow, hostDoor, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
@@ -257,8 +257,11 @@ export async function topicChoices(
   action: 'settle' | 'forget',
   connections: ServerConnections = appConnections(),
 ): Promise<object[]> {
-  const answer = await hostDoor(connections).read(host, { topic_choices: { action, target: { topic: { id: topic } } } });
-  return array(object(answer, 'topic choices').sessions, 'sessions').map((session, index) => object(session, `sessions[${index}]`));
+  return answerOrThrow(await hostDoor(connections).read(
+    host,
+    { topic_choices: { action, target: { topic: { id: topic } } } },
+    (answer) => array(object(answer, 'topic choices').sessions, 'sessions').map((session, index) => object(session, `sessions[${index}]`)),
+  ));
 }
 
 /**
@@ -340,12 +343,13 @@ function answered<T>(answer: EnvironmentAnswer, parse: (value: unknown) => T): T
 
 /** The Host's Listing as its Host Server pushes it now. It is how a sheet checks a write it is unsure of. */
 export async function pushedListing(host: Host, signal?: AbortSignal): Promise<EnvironmentSnapshot> {
-  return parseEnvironment(await hostDoor(appConnections()).firstPush(host, { snapshot: {} }, signal));
+  return answerOrThrow(await hostDoor(appConnections()).firstPush(host, { snapshot: {} }, parseEnvironment, signal));
 }
 
 /** One Topic as its Host Server pushes it now. A Topic that is gone fails with the reason. */
 export async function pushedTopic(host: Host, topic: TopicId): Promise<TopicDetail> {
-  const item = await hostDoor(appConnections()).firstPush(host, { topic: { id: topic } });
-  if (item === null) throw new Error(TOPIC_GONE);
-  return parseTopicDetail(item);
+  return answerOrThrow(await hostDoor(appConnections()).firstPush(host, { topic: { id: topic } }, (item) => {
+    if (item === null) throw new Error(TOPIC_GONE);
+    return parseTopicDetail(item);
+  }));
 }

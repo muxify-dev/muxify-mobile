@@ -49,6 +49,12 @@ export interface HostServerSandbox {
   /** A link to a new `muxify server`; `say` hears its Log lines. */
   startServer(say?: (line: string) => void): HostServer;
   /**
+   * While `on`, the channels of every link hold back what the phone writes: the `muxify server` is up and its link is
+   * live, but a request does not reach it, so it does not answer. `stallWrites(false)` sends what was held, in order,
+   * so the answer comes late.
+   */
+  stallWrites(on: boolean): void;
+  /**
    * Writes the Config, with the folders in `projects` as
    * the Session Paths, and starts the tmux server with Session `0`. It fails
    * when there is no Host CLI to run.
@@ -118,6 +124,9 @@ export function hostServerSandbox(name: string): HostServerSandbox {
 
   /** Every channel the link opened, so that none outlives the suite. */
   const children: ChildProcess[] = [];
+  let stalled = false;
+  /** What the stall holds back, with the stdin that it is for. */
+  const held: (() => void)[] = [];
 
   /** An exec channel over child-process pipes: stdout carries the frames, stderr stays apart. */
   const openChannel: OpenServerChannel = (command, events) => {
@@ -130,7 +139,8 @@ export function hostServerSandbox(name: string): HostServerSandbox {
     child.stdin.on('error', () => {});
     return Promise.resolve({
       write: (chunk) => {
-        child.stdin.write(chunk);
+        if (stalled) held.push(() => child.stdin.write(chunk));
+        else child.stdin.write(chunk);
       },
       close: async () => {
         child.stdin.end();
@@ -145,6 +155,10 @@ export function hostServerSandbox(name: string): HostServerSandbox {
     env,
     runInShell,
     startTmux,
+    stallWrites: (on) => {
+      stalled = on;
+      if (!on) for (const send of held.splice(0)) send();
+    },
     startServer: (say = () => {}) => createHostServer({
       open: openChannel,
       locate: () => Promise.resolve(MUXIFY),

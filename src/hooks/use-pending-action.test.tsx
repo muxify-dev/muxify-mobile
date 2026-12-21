@@ -2,14 +2,20 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import type { PendingAction, Policy } from '@/domain/pending-action';
-import { WriteOutcomeUnknown } from '@/topics/request';
+import type { Clock } from '@/lib/clock';
+import { createOutbox } from '@/outbox/outbox';
+import { DEADLINE_MS, hostDoor, type WriteRequest } from '@/ssh/host-call';
+import type { HostServer } from '@/ssh/host-server';
+import type { HostServerCall } from '@/ssh/host-server-channel';
+import type { Host } from '@/storage/records';
+import type { RequestId } from '@/topics/request';
 
 import { usePendingAction, type PendingRun, type UsePendingAction } from './use-pending-action';
 
 /**
  * R7: a Pending Action always ends, and its end shows. Each Policy meets each way out of a Pending Action, on a
- * fake clock. The Host door's Deadline comes later (PR 4): a write past it is in doubt, and the run that throws
- * `WriteOutcomeUnknown` is what the door will give, so that is how the Deadline is modelled here.
+ * fake clock. The Deadline is the real one: a write through the Host door and the Outbox, to a Host Server that
+ * never answers, is in doubt when the fake clock passes `DEADLINE_MS.write`.
  */
 const SHOWN = { placeholder: { kind: 'row', row: 'a', doing: 'Saving' } } as const;
 const POLICIES: readonly Policy[] = ['one-at-a-time', 'newest-wins'];
@@ -39,6 +45,30 @@ function gate() {
     late: (text: string) => settle(() => text),
     answer: (text: string) => act(async () => { settle(() => text); }),
     throws: (error: unknown) => act(async () => { settle(() => { throw error; }); }),
+  };
+}
+
+/** The real Deadline: a Host Write through the door and the Outbox to a Host Server that never answers. */
+function silentWrite() {
+  let ticks = 0;
+  const timers = new Map<number, { at: number; fire: () => void }>();
+  const deadlineClock: Clock = {
+    now: () => ticks,
+    after: (ms, fire) => { timers.set(timers.size + 1, { at: ticks + ms, fire }); return timers.size; },
+    cancel: (timer) => { timers.delete(timer as number); },
+  };
+  const never = (() => Object.assign(new Promise<unknown>(() => {}), { cancel: () => {} }) as HostServerCall<unknown>);
+  const server = { request: never } as unknown as HostServer;
+  const door = hostDoor({ onServer: (_host, work) => work(server) }, deadlineClock);
+  const outbox = createOutbox({ id: 'h1', displayName: 'Home' } as Host, deadlineClock);
+  const write: WriteRequest = { rename: { request: 'r1' as RequestId, name: 'api' } };
+  return {
+    run: async (run: PendingRun) =>
+      (await outbox.send({ kind: 'write', target: 'session:$1', write, via: door, sending: () => run.step('sending') })) as string,
+    passDeadline: () => act(async () => {
+      ticks += DEADLINE_MS.write;
+      for (const [id, timer] of [...timers]) if (timer.at <= ticks) { timers.delete(id); timer.fire(); }
+    }),
   };
 }
 
@@ -77,9 +107,11 @@ describe.each(POLICIES)('a Pending Action under %s', (policy) => {
 
   it('ends unsure when a write passes its Deadline (a write in doubt), and a check settles it', async () => {
     const view = mount(policy);
-    const g = gate();
-    act(() => { void view.get().start(async (run) => { run.step('sending'); return g.run(run); }, SHOWN); });
-    await g.throws(new WriteOutcomeUnknown(true, new Error('no answer in 20 s')));
+    const write = silentWrite();
+    act(() => { void view.get().start(write.run, SHOWN); });
+    await flush();
+    expect(view.state()).toMatchObject({ kind: 'pending', step: 'sending' });
+    await write.passDeadline();
     await flush();
     expect(view.state().kind).toBe('unsure');
     const checking = gate();
@@ -142,9 +174,10 @@ describe('what a second start does while the first is pending', () => {
 
   it('one-at-a-time keeps an unsure end, and turns a new start away until it is checked', async () => {
     const view = mount('one-at-a-time');
-    const first = gate();
-    act(() => { void view.get().start(async (run) => { run.step('sending'); return first.run(run); }, SHOWN); });
-    await first.throws(new WriteOutcomeUnknown(false, new Error('no answer')));
+    const first = silentWrite();
+    act(() => { void view.get().start(first.run, SHOWN); });
+    await flush();
+    await first.passDeadline();
     await flush();
     const second = jest.fn(async () => 'second');
     act(() => { void view.get().start(second, SHOWN); });

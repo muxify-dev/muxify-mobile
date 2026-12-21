@@ -4,7 +4,7 @@ import { deviceHostStore } from '@/storage/device-store';
 import type { RankedPaths } from '@/domain/go-to';
 import type { Host } from '@/storage/records';
 import { findEnabledHost } from '@/storage/records';
-import { hostDoor } from '@/ssh/host-call';
+import { answerOrThrow, hostDoor } from '@/ssh/host-call';
 import { appConnections } from '@/tmux/ssh-connection';
 import { parseGoToSections, type GoToSection } from '@/topics/go-to-answer';
 import { rankedSessionPaths } from '@/topics/host-session-paths';
@@ -35,10 +35,9 @@ export function useHostGoTo(
   hostId: string, enabled: boolean, session: string | undefined,
 ): GoToRead<GoToSection> {
   const fetch = useCallback(async (host: Host, query: string, signal: AbortSignal) => {
-    const answer = await hostDoor(appConnections()).read(host, {
+    return answerOrThrow(await hostDoor(appConnections()).read(host, {
       go_to: { query, ...(session === undefined ? {} : { current_session: session }), },
-    }, signal);
-    return parseGoToSections(answer);
+    }, parseGoToSections, signal));
   }, [session]);
   return useGoToList(hostId, enabled, fetch, sectionRows);
 }

@@ -174,6 +174,26 @@ describe('the Verb guard', () => {
     });
   });
 
+  it('puts a verb that passes its Deadline in doubt, and a late answer still ends it', () => {
+    const doubtful = after([tapped(), { kind: 'deadline', op: 1 as Op }]);
+    expect(doubtful.phase).toBe('sending');
+    expect(doubtful.effects).toEqual([
+      { kind: 'send', sent: sent(1) },
+      { kind: 'doubt', op: 1, reason: 'tmux did not answer in time' },
+      { kind: 'settled', op: 1, outcome: { kind: 'waits' } },
+    ]);
+    expect(after([tapped(), { kind: 'deadline', op: 1 as Op }, { kind: 'answered', answer: read(1) }])).toMatchObject({
+      phase: 'idle',
+      effects: expect.arrayContaining([{ kind: 'settled', op: 1, outcome: { kind: 'made', paneId: '%5' } }]),
+    });
+  });
+
+  it('ignores a Deadline of another Op, one that came after the answer, and a second one', () => {
+    expect(after([tapped(), { kind: 'deadline', op: 7 as Op }]).effects).toEqual([{ kind: 'send', sent: sent(1) }]);
+    expect(after([tapped(), { kind: 'answered', answer: read(1) }, { kind: 'deadline', op: 1 as Op }]).phase).toBe('idle');
+    expect(after([tapped(), { kind: 'deadline', op: 1 as Op }, { kind: 'deadline', op: 1 as Op }]).effects).toHaveLength(3);
+  });
+
   it('takes no second tap while one verb is unconfirmed', () => {
     expect(after([tapped(), tapped()])).toMatchObject({ nextOp: 2, effects: [{ kind: 'send' }] });
   });
@@ -183,6 +203,8 @@ describe('the Verb guard', () => {
 function createVerbGuard(options: { say: (line: string) => void; onRefused: (error: string) => void }): Lanes {
   return createLanes({
     now: () => 0,
+    // Deadlines never fire here: these tests answer by hand.
+    clock: { now: () => 0, after: () => null, cancel: () => {} },
     ttlMs: 0,
     onNotices: () => {},
     onMessage: () => {},

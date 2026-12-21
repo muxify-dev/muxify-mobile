@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { hostDoor } from '@/ssh/host-call';
+import { answerOrThrow, hostDoor } from '@/ssh/host-call';
 import { createHostConnections, type Dialed } from '@/ssh/host-connections';
 import type { OpenServerChannel } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
@@ -114,7 +114,7 @@ it('makes one Topic, and gives no error, when the answer of the first send is lo
   expect(dials).toHaveLength(1);
   expect(log.join('\n')).toContain('request-proxy: lost the answer of a first send');
 
-  const snapshot = parseEnvironment(await hostDoor(connections).firstPush(HOST, { snapshot: {} }));
+  const snapshot = answerOrThrow(await hostDoor(connections).firstPush(HOST, { snapshot: {} }, parseEnvironment));
   const { pinned, unpinned } = snapshot;
   const labels = [...pinned, ...unpinned.above, ...unpinned.below]
     .flatMap((card) => (card.kind === 'topic' ? [card.topic.label] : []))

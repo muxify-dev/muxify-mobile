@@ -1,6 +1,9 @@
+import { systemClock, type Clock } from '@/lib/clock';
 import type { Host } from '@/storage/records';
+import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import type { RequestId } from '@/topics/request';
 
+import { HostProblem } from './failures';
 import type { HostServer, HostServerState } from './host-server';
 import { cancelOnAbort, HostServerError, type HostServerCall } from './host-server-channel';
 
@@ -10,9 +13,35 @@ import { cancelOnAbort, HostServerError, type HostServerCall } from './host-serv
  * call a Host Server (an ESLint rule fails it). A screen gets the door, never
  * a `HostServer`.
  *
- * The door throws what the Host Server throws: `HostServerError`,
- * `WriteOutcomeUnknown`, and the failure of the Connection that did not open.
+ * Every read and write has a Deadline (`DEADLINE_MS`), and ends as a
+ * `HostCallEnd`: answered, failed, or, for a write only, in doubt.
  */
+
+/** How long a Host Call waits for its answer. A tmux verb's is the verb Lane's (`src/outbox/verb-lane.ts`). */
+export const DEADLINE_MS = { read: 10_000, write: 20_000, verb: 20_000 } as const;
+
+/**
+ * How a Host Call ended. A read past its Deadline `failed`: nothing it asked
+ * changed. A write past it is `in-doubt`, never failed, because the Host may
+ * have it; `late` then ends with what the same send ends with, so a late
+ * answer still applies (R2).
+ */
+export type HostCallEnd<A> =
+  | { readonly kind: 'answered'; readonly answer: A }
+  /** Nothing reached the Host, or it refused. `cause` is what was thrown, and `hostProblem` that the Host could not be used at all. */
+  | { readonly kind: 'failed'; readonly reason: string; readonly hostProblem: boolean; readonly cause: unknown }
+  | { readonly kind: 'in-doubt'; readonly reason: string; readonly late: Promise<Exclude<HostCallEnd<A>, { kind: 'in-doubt' }>> };
+
+/** The end of a read. It has no `in-doubt`: a read changes nothing. */
+export type ReadEnd<A> = Exclude<HostCallEnd<A>, { kind: 'in-doubt' }>;
+
+/** A Host Call that passed its Deadline. */
+export class HostCallDeadline extends Error {
+  constructor(kind: 'read' | 'write') {
+    super(`The Host did not answer in ${DEADLINE_MS[kind] / 1000} s.`);
+    this.name = 'HostCallDeadline';
+  }
+}
 
 /**
  * What a Host Call is for. A read only asks. A write is a Host Write with a
@@ -57,9 +86,9 @@ export type ServerConnections = { onServer<T>(host: Host, work: (server: HostSer
  * It has no `request`, so the work cannot bypass the kinds of the door.
  */
 export interface HostCalls {
-  read(payload: object, signal?: AbortSignal): Promise<unknown>;
+  read<A>(payload: object, parse: (json: unknown) => A, signal?: AbortSignal): Promise<ReadEnd<A>>;
   /** The first item of a subscription, which holds the whole state; then the subscription ends. */
-  firstPush(payload: object, signal?: AbortSignal): Promise<unknown>;
+  firstPush<A>(payload: object, parse: (json: unknown) => A, signal?: AbortSignal): Promise<ReadEnd<A>>;
   /** A change with no Request id. The call can be cancelled, which an upload does with its waiting chunks. */
   change(payload: object, signal?: AbortSignal): HostCallInFlight;
   state(): HostServerState;
@@ -67,35 +96,39 @@ export interface HostCalls {
 }
 
 export interface HostDoor {
-  read(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
-  firstPush(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
+  /** Ends in 10 s at the latest, the connect included. A newer ask cancels the request on the Host through `signal`. */
+  read<A>(host: Host, payload: object, parse: (json: unknown) => A, signal?: AbortSignal): Promise<ReadEnd<A>>;
+  firstPush<A>(host: Host, payload: object, parse: (json: unknown) => A, signal?: AbortSignal): Promise<ReadEnd<A>>;
   /**
-   * One send of one Host Write, and its `ok`. It sends once and throws every
-   * end that is not an `ok` as it is, a channel that ended before the `end`
-   * included. Only the Outbox calls it (a lint rule): its write Lane sends the
-   * same request again, with the same Request id, and decides what a second
-   * end means (ADR 0021). `sending` hears the moment the send leaves the phone.
+   * One send of one Host Write. It sends once and ends in 20 s at the latest:
+   * a channel that ended before the `end` is a `failed` end whose cause is a
+   * `WriteChannelEnded`, and a send with no answer in 20 s is `in-doubt`.
+   * A deadline that passes before the send left the phone is `failed`, and
+   * the send never goes. Only the Outbox calls it (a lint rule): its write
+   * Lane sends the same request again, with the same Request id, and decides
+   * what a second end means (ADR 0021). `sending` hears the moment the send
+   * leaves the phone.
    */
-  write(host: Host, payload: WriteRequest, sending?: () => void): Promise<unknown>;
+  write(host: Host, payload: WriteRequest, sending?: () => void): Promise<HostCallEnd<unknown>>;
   change(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
   /** Several calls on one Host Server, with one acquire of its Connection. */
   on<T>(host: Host, work: (calls: HostCalls) => Promise<T>): Promise<T>;
 }
 
 /** The door over a Host's Host Server, as `connections` gives it. */
-export function hostDoor(connections: ServerConnections): HostDoor {
+export function hostDoor(connections: ServerConnections, clock: Clock = systemClock): HostDoor {
   const on = <T>(host: Host, work: (calls: HostCalls) => Promise<T>) =>
-    connections.onServer(host, (server) => work(callsOn(server)));
+    connections.onServer(host, (server) => work(callsOn(server, clock)));
   return {
-    read: (host, payload, signal) => on(host, (calls) => calls.read(payload, signal)),
-    firstPush: (host, payload, signal) => on(host, (calls) => calls.firstPush(payload, signal)),
+    read: (host, payload, parse, signal) =>
+      readEnd(clock, signal, (stop) => connections.onServer(host, (server) => readOn(server, payload, parse, stop))),
+    firstPush: (host, payload, parse, signal) =>
+      readEnd(clock, signal, (stop) =>
+        connections.onServer(host, async (server) => parse(await firstPush(server, payload, stop))),
+      ),
     change: (host, payload, signal) => on(host, (calls) => calls.change(payload, signal)),
     on,
-    write: (host, payload, sending = () => {}) =>
-      connections.onServer(host, (server) => {
-        sending();
-        return channelEnd(send(server, { kind: 'write', payload }));
-      }),
+    write: (host, payload, sending = () => {}) => writeEnd(clock, connections, host, payload, sending),
   };
 }
 
@@ -105,10 +138,10 @@ export function hostDoor(connections: ServerConnections): HostDoor {
  * Entries, and `mark_read`. Only code in `src/ssh/` and the screens' hooks
  * get such a server.
  */
-export function callsOn(server: HostServer): HostCalls {
+export function callsOn(server: HostServer, clock: Clock = systemClock): HostCalls {
   return {
-    read: (payload, signal) => send(server, { kind: 'read', payload }, signal),
-    firstPush: (payload, signal) => firstPush(server, payload, signal),
+    read: (payload, parse, signal) => readEnd(clock, signal, (stop) => readOn(server, payload, parse, stop)),
+    firstPush: (payload, parse, signal) => readEnd(clock, signal, async (stop) => parse(await firstPush(server, payload, stop))),
     change: (payload, signal) => send(server, { kind: 'change', payload }, signal),
     state: () => server.state(),
     onState: (listener) => server.onState(listener),
@@ -118,6 +151,97 @@ export function callsOn(server: HostServer): HostCalls {
 function send(server: HostServer, call: HostCall, signal?: AbortSignal): HostCallInFlight {
   const sent = server.request(call.payload);
   return signal ? cancelOnAbort(sent, signal) : sent;
+}
+
+/** The answer of a read, or its failure thrown as it was: for a reader that reports by throwing, until its screen asks through a Host Read. */
+export function answerOrThrow<A>(end: ReadEnd<A>): A {
+  if (end.kind === 'answered') return end.answer;
+  throw end.cause;
+}
+
+type Settled<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: unknown };
+
+const settle = <A>(work: Promise<A>): Promise<Settled<A>> =>
+  work.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+
+const failed = (error: unknown): Extract<HostCallEnd<never>, { kind: 'failed' }> => ({
+  kind: 'failed',
+  reason: describeConnectionFailure(error),
+  hostProblem: error instanceof HostProblem,
+  cause: error,
+});
+
+const endOf = <A>(settled: Settled<A>): ReadEnd<A> =>
+  settled.ok ? { kind: 'answered', answer: settled.value } : failed(settled.error);
+
+const DEADLINE = Symbol('deadline');
+
+/** What `work` settles with, or `DEADLINE` when `ms` pass first. */
+async function within<A>(clock: Clock, ms: number, work: Promise<Settled<A>>): Promise<Settled<A> | typeof DEADLINE> {
+  let timer: unknown = null;
+  const passed = new Promise<typeof DEADLINE>((resolve) => {
+    timer = clock.after(ms, () => resolve(DEADLINE));
+  });
+  const first = await Promise.race([work, passed]);
+  clock.cancel(timer);
+  return first;
+}
+
+/**
+ * A read that ends in `DEADLINE_MS.read`. `begin` gets a signal that aborts
+ * when the caller's does or the Deadline passes, so the request is cancelled
+ * on the Host, and a read still waiting for its Connection never sends.
+ */
+async function readEnd<A>(
+  clock: Clock,
+  signal: AbortSignal | undefined,
+  begin: (stop: AbortSignal) => Promise<A>,
+): Promise<ReadEnd<A>> {
+  const stop = new AbortController();
+  const follow = () => stop.abort();
+  if (signal?.aborted) follow();
+  else signal?.addEventListener('abort', follow, { once: true });
+  try {
+    const first = await within(clock, DEADLINE_MS.read, settle(begin(stop.signal)));
+    if (first !== DEADLINE) return endOf(first);
+    stop.abort();
+    return failed(new HostCallDeadline('read'));
+  } finally {
+    signal?.removeEventListener('abort', follow);
+  }
+}
+
+async function readOn<A>(server: HostServer, payload: object, parse: (json: unknown) => A, stop: AbortSignal): Promise<A> {
+  if (stop.aborted) throw new HostServerError('cancelled', 'The read was cancelled.');
+  return parse(await send(server, { kind: 'read', payload }, stop));
+}
+
+/** One write, as the Host door ends it. */
+async function writeEnd(
+  clock: Clock,
+  connections: ServerConnections,
+  host: Host,
+  payload: WriteRequest,
+  sending: () => void,
+): Promise<HostCallEnd<unknown>> {
+  let left = false;
+  let abandoned = false;
+  const work = settle(
+    connections.onServer(host, (server) => {
+      // The Deadline passed while the Connection opened: nothing went to the Host, and nothing will.
+      if (abandoned) throw new HostCallDeadline('write');
+      left = true;
+      sending();
+      return channelEnd(send(server, { kind: 'write', payload }));
+    }),
+  );
+  const first = await within(clock, DEADLINE_MS.write, work);
+  if (first !== DEADLINE) return endOf(first);
+  if (!left) {
+    abandoned = true;
+    return failed(new HostCallDeadline('write'));
+  }
+  return { kind: 'in-doubt', reason: new HostCallDeadline('write').message, late: work.then(endOf) };
 }
 
 /** The `ok` of a request. A channel that ended before the `end` is a `WriteChannelEnded`; any other end is thrown. */
@@ -130,7 +254,7 @@ async function channelEnd(call: HostServerCall<unknown>): Promise<unknown> {
   }
 }
 
-function firstPush(server: HostServer, payload: object, signal?: AbortSignal): Promise<unknown> {
+function firstPush(server: HostServer, payload: object, signal: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let heard = false;
     let call: HostServerCall<unknown> | undefined;
@@ -141,7 +265,7 @@ function firstPush(server: HostServer, payload: object, signal?: AbortSignal): P
       call?.cancel();
     });
     if (heard) call.cancel();
-    else if (signal) cancelOnAbort(call, signal);
+    else cancelOnAbort(call, signal);
     call.then(
       () => reject(new Error('The Host Server ended the subscription before its first item.')),
       (error: unknown) => reject(error),

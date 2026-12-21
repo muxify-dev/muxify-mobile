@@ -41,3 +41,18 @@ resend.
 - **Serialise the writes of one Target in this change.** Rejected here: it would change what the app does, and this
   change is structural. Writes stay concurrent, each with its own Request id. The Lane order of writes can come with a
   change that needs it.
+
+## Changed on 2026-12-21: the Deadlines (D3, R2)
+
+Every Host Call now has a Deadline, and ends as a `HostCallEnd`: answered, failed, or in doubt.
+
+- **A read** is 10 s, the connect included. Past it the read fails and its request is cancelled on the Host. A read's
+  end has no in-doubt case, which is its type (`ReadEnd`).
+- **A write** is 20 s. The Host door's `write` ends in doubt past it, with `late`: the end of the same send. The write
+  Lane takes the in-doubt end as its own end (`deadline`), and a late answer moves the Entry to confirmed, a late
+  refusal to refused, and a late channel end changes nothing. A write whose Connection did not open by then fails and is
+  never sent.
+- **A tmux verb** is 20 s, and the verb Lane owns it (`deadline` event, `DEADLINE_MS.verb`). Past it the verb is in
+  doubt: the tap's promise ends as for a break, the Entry shows in doubt, the Lane holds its one unconfirmed verb, and a
+  late answer of tmux still ends it.
+- The conversation feed and the ping keep their own timing (N1).
