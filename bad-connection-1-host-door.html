@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 1, the Host door</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#555;--line:#c9c9d0;--ok:#e6f4ea;--warn:#fff3d6;--bad:#fde7e7;--code:#f2f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#b0b0b8;--line:#48484f;--ok:#1d3a28;--warn:#403516;--bad:#472323;--code:#2c2c30}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem}
+code{background:var(--code);padding:0 .25em;border-radius:3px;font-size:.9em}
+.fr{overflow-x:auto}table{border-collapse:collapse;min-width:42rem;width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}
+.box{border:1px solid var(--line);border-left:4px solid var(--fg);padding:.5rem .8rem;margin:1rem 0}
+details{margin:.5rem 0}.mut{color:var(--mut)}
+</style></head><body>
+<h1>Debrief: PR 1, every Host Call goes through the Host door</h1>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-1-host-door</code> from <code>origin/master</code> f9bb1c38 · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed 2026-12-21), build spec sections 1–2 and 7–8.</p>
+
+<div class="box"><strong>Did the work do what was asked?</strong> Yes, with five deviations, listed below. Every request from the phone to a Host Server now goes through <code>src/ssh/host-call.ts</code>, and a lint rule fails any call on a Host Server outside <code>src/ssh/</code>. No behaviour changed. The 13 simulator suites could not run because the local Host CLI build is stale; Jest (3487 tests) and the Host Server e2e suite pass.</div>
+
+<h2 id="asked">Each asked item is done, and four are done differently</h2>
+<div class="fr"><table>
+<tr><th>ID</th><th>Asked (source)</th><th>Status</th><th>Evidence</th></tr>
+<tr class="ok"><td>A1</td><td>"A <code>HostDoor</code> object … <code>read</code>, <code>firstPush</code>, <code>write</code>, <code>change</code>; name the kind of each call (<code>'read'|'write'|'change'</code>)" (kickoff 1)</td><td>done</td><td><code>host-call.ts:25</code> kinds, <code>:59</code> <code>HostDoor</code>, <code>:79</code> <code>hostDoor()</code>; each call is built as <code>{ kind, payload }</code> (<code>:112</code>).</td></tr>
+<tr class="ok"><td>A2</td><td>"<code>sendWithResend</code> and <code>answerOf</code> move here; <code>firstPush</code> moves here" (kickoff 1)</td><td>done</td><td><code>host-call.ts:112</code>, <code>:139</code>. Old copies deleted from <code>host-write-request.ts</code>.</td></tr>
+<tr class="warn"><td>A3</td><td>"Errors: the door throws what today's code throws; no <code>HostCallEnd</code> union" (kickoff 1)</td><td>done as asked (differs from the brief)</td><td>Same <code>HostServerError</code>, <code>WriteOutcomeUnknown</code> and onServer errors. See deviation D-1.</td></tr>
+<tr class="ok"><td>A4</td><td>"Several requests in one <code>onServer</code>: keep one acquire" (kickoff 1)</td><td>done</td><td><code>HostDoor.on</code> gives <code>HostCalls</code> (no <code>request</code>); <code>visit.ts</code> keeps one acquire for <code>ranksGoTo</code> and the visit.</td></tr>
+<tr class="ok"><td>A5</td><td>"Move every direct <code>server.request(</code>/<code>.subscribe(</code> outside <code>src/ssh/</code>" (kickoff 2)</td><td>done</td><td>Every site moved: read-browser-tabs, older-entries, host-say, host-upload, use-go-to-paths, host-session-paths (2), host-write-request (2), host-writes (+2 firstPush), unread-on-visit, visit (2). <code>git grep</code> finds none left.</td></tr>
+<tr class="warn"><td>A6</td><td>"No code outside <code>src/ssh/</code> imports <code>HostServer</code> to call it" (kickoff 3)</td><td>done differently</td><td>Lint fails the import of <code>HostServer</code>. <code>host-say</code>, <code>host-upload</code>, <code>entryReader</code> moved into <code>src/ssh/</code>. See D-2, D-3.</td></tr>
+<tr class="ok"><td>A7</td><td>Lint rule with message "Use door.read, door.write or door.change …", proven on old code (kickoff 4; R1)</td><td>done</td><td><code>eslint.config.js:19-25,116</code>; <code>src/ssh/host-door-lint.test.ts</code>: 4 old shapes fail, 9 moved files pass, stores and <code>scheduler.request(a, b)</code> pass. No <code>eslint-disable</code> of the rule.</td></tr>
+<tr class="ok"><td>A8</td><td>Glossary entries Host Call and Deadline (kickoff 5; D8)</td><td>done</td><td><code>CONTEXT.md:411</code>, <code>:419</code>, in the Host Read format with <code>_Avoid_</code>.</td></tr>
+<tr class="warn"><td>A9</td><td>"<code>write</code> type requires <code>{ request: RequestId }</code> where the code allows it" (kickoff 1; R3)</td><td>done differently</td><td><code>WriteRequest</code> (<code>host-call.ts:40</code>): the Request id is inside the case, as on the wire. See D-4.</td></tr>
+<tr class="ok"><td>A10</td><td>Structural: no behaviour change, no Deadline value, same assertions (kickoff goal)</td><td>done</td><td>No assertion changed. Test files changed only for moves (<code>host-say</code>, <code>host-upload</code> tests, <code>chat-view.test.tsx</code> and <code>attach.test.ts</code> import paths).</td></tr>
+</table></div>
+
+<h2 id="dev">Five deviations from the brief, each with its reason</h2>
+<ol>
+<li><strong>D-1 <code>HostCallEnd</code> is not a return type.</strong> Callers already map the errors; a union would rewrite every caller for no change a user sees. Asked by the kickoff.</li>
+<li><strong>D-2 Say, upload and the Chat View's Entries reader moved into <code>src/ssh/</code></strong> (<code>host-say.ts</code>, <code>host-upload.ts</code>, <code>entry-reader.ts</code>). They work on the Host Server that one Connection holds, and fail when it has none, so a <code>door.change(host, …)</code> would open another Connection: a behaviour change. They call <code>callsOn(server)</code>. Their tests moved with them; assertions are the same.</li>
+<li><strong>D-3 <code>ServerConnections</code> stays the injection seam</strong> (now exported by <code>host-call.ts</code>). Callers keep their <code>connections</code> parameter and build <code>hostDoor(connections)</code> inside. Tests that mock <code>appConnections()</code> pass unchanged. <code>useConversation</code> now gives <code>readEntries</code> in place of <code>server</code>.</li>
+<li><strong>D-4 <code>WriteRequest</code> types the nested Request id</strong> (<code>{ environment: { request, … } }</code>), because no payload has <code>request</code> at the top.</li>
+<li><strong>D-5 The lint is by syntax, not by type.</strong> It bans <code>.request(x)</code> with one argument, <code>.subscribe(a, b)</code>, <code>.onServer(</code> and the <code>HostServer</code> import outside <code>src/ssh/</code>, tests and test-support. It does not see <code>request(payload, onItem)</code> with two arguments, and <code>hostServer(id)</code> is still called by <code>use-conversation.ts</code>, <code>read-topic.ts</code> and <code>unread-on-visit.ts</code>, which pass the server only to <code>src/ssh</code> code or to <code>callsOn</code>.</li>
+</ol>
+
+<h2 id="evidence">Evidence: the unit tests and the lint pass; the simulator suites did not run</h2>
+<div class="fr"><table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr class="ok"><td><code>npx tsc --noEmit</code></td><td>0 errors</td></tr>
+<tr class="ok"><td><code>npm run lint</code></td><td>0 errors (122 warnings; 1 more than master: the <code>require</code> in the lint test)</td></tr>
+<tr class="ok"><td><code>npx jest</code></td><td>254 suites, 3487 tests pass</td></tr>
+<tr class="ok"><td><code>bash e2e/run.sh jest:host-server</code> (real Host Server over SSH)</td><td>PASS (run 20261221T132648Z)</td></tr>
+<tr class="bad"><td>13 iPhone suites from <code>pick-suites.py</code> (single pass)</td><td>All FAIL before the app opened (run 20261221T132727Z): "the Host CLI 'muxify bf7b864c' is older than 'muxify a8ac6d1' on cli-latest". The cause is the Mac's Host CLI build, not this change. Not repeated: <code>chat-adapter</code>, <code>chat-view</code>, <code>request-resend</code> (changed suites, 5 runs each).</td></tr>
+</table></div>
+
+<h2 id="extra">What no item asked</h2>
+<ul>
+<li><code>e2e proves:</code> headers updated for moved or new files (<code>chat-adapter.sh</code>, <code>chat-view.sh</code>, <code>request-resend.sh</code>, <code>host-server.test.ts</code>) so <code>pick-suites.py --check</code> stays true.</li>
+<li><code>e2e/host-server.test.ts</code> and <code>e2e/request-resend.test.ts</code> call the door in place of <code>firstPush(server, …)</code> (the old function is gone).</li>
+</ul>
+
+<h2 id="merge">Merge assessment: look first, because no simulator suite has passed on this branch</h2>
+<div class="fr"><table>
+<tr><th>Axis</th><th>Value</th><th>Basis</th></tr>
+<tr><td>🧱 Kind</td><td>structural</td><td>judged: no assertion changed; test files only follow moves</td></tr>
+<tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+<tr><td>💥 Blast radius</td><td>every Host request path: reads, writes, Say, upload, visits</td><td>measured: 30 files, +362 −155; judged</td></tr>
+<tr><td>🔒 Security</td><td>none</td><td>measured: no sensitive paths</td></tr>
+<tr class="bad"><td>🔬 Verification</td><td>gap: 13 simulator suites did not run (stale Host CLI)</td><td>judged; Jest and <code>jest:host-server</code> pass</td></tr>
+<tr><td>⚠️ High-risk item</td><td>the connect and send path (Host Write resend, Say)</td><td>judged</td></tr>
+<tr><td>↩️ Reversible</td><td>a revert undoes all of it</td><td>judged</td></tr>
+<tr><td>Error detection</td><td>the door adds no catch: errors reach the same callers as before</td><td>judged</td></tr>
+<tr><td>CI</td><td>no PR yet when measured</td><td>measured</td></tr>
+</table></div>
+<p><strong>Verdict: 👀 look first: the iPhone suites for the touched paths have not passed, because the Host CLI is older than cli-latest.</strong></p>
+
+<h2 id="back">Roll back with a revert; nothing else changes</h2>
+<p>The PR has no data, config or wire change. A revert restores the old call sites. Rejected: keeping <code>sendWithResend</code> beside the door (two paths).</p>
+
+<section id="check"><h2>Check yourself</h2>
+<p class="mut">Make sure you understand it well enough before you decide.</p>
+<details><summary>Q1. A Say is sent while its Connection has no Host Server. What happens?</summary>
+<p>Right: it fails with "No Host Server runs on this Connection", as before. <code>hostSay</code> uses the held server through <code>callsOn</code>, not <code>door.change(host, …)</code>, which would open a Connection (section "Five deviations", D-2).</p>
+<p class="mut">Wrong picks: "the door opens a new Connection" and "it waits for the Deadline".</p></details>
+<details><summary>Q2. Does <code>door.write</code> return a <code>HostCallEnd</code>?</summary>
+<p>Right: no. It resolves with the <code>ok</code> and throws the same errors as before (D-1).</p>
+<p class="mut">Wrong picks: "yes, answered/failed/in-doubt" and "it returns the Request id".</p></details>
+</section>
+
+<h2 id="open">Not done, and follow-ups</h2>
+<ul>
+<li>Run the 13 iPhone suites, and 5 runs each of <code>chat-adapter</code>, <code>chat-view</code>, <code>request-resend</code>, after the Host CLI is built from <code>cli-latest</code> (<code>cd ../muxify-shell && git pull && make host-cli</code>; I did not pull in your checkout).</li>
+<li>The facts of this page were not checked by a subagent, and the reader test did not run.</li>
+<li>PR 4 puts the Deadline value in <code>send</code> by kind.</li>
+</ul>
+</body></html>
