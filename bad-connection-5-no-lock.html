@@ -49,7 +49,7 @@ th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical
 <li><code>tsc</code> pass; <code>pnpm lint</code> 0 errors (127 warnings, as before); Jest 260 suites, 3575 tests pass.</li>
 <li>iPhone, picked by <code>pick-suites.py</code>: 18 of 19 PASS: go-to, board-sessions, host-problem, hosts, ls-round-trip, notice-still, session-window-actions (new Cancel and swipe cases over a slow link, 1 s a chunk), topic-actions, request-resend, edit-topic, header, regressions, add-session, browser-tabs, live-pages, edge-drawer, wake-topic, quick-actions.</li>
 <li><code>reconnect-on-start</code> FAIL twice: "Selector matched 2 elements: label=Go Home". The diff does not touch the Connection Screen. I could not run it on master: the installed app has other native code than a master checkout, and a rebuild was not done. Not proven a flake.</li>
-<li><code>jest:host-server</code> (named by <code>pick-suites.py</code>) was not run on its own; the full Jest run passed. <code>jest:host-cli</code> fails on master too (measured in PR 4).</li>
+<li><code>jest:host-server</code> PASS. <code>jest:host-cli</code> fails on master too (measured in PR 4).</li>
 </ul>
 
 <h2 id="unasked">4. What no item asked</h2>
