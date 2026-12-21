@@ -52,6 +52,26 @@ describe('the write Lane, with a break at each point', () => {
     await expect(answer).resolves.toBe('first answer');
   });
 
+  it('sends both times to the Host record that its caller gave, also when the Host record changes meanwhile', async () => {
+    const hosts: Host[] = [];
+    const sends: ((error: unknown) => void)[] = [];
+    const door = {
+      write: (host: Host) =>
+        new Promise<unknown>((_resolve, reject) => {
+          hosts.push(host);
+          sends.push(reject);
+        }),
+    };
+    const outbox = createOutbox(HOST);
+    const given = { ...HOST, displayName: 'given' } as Host;
+    outbox.refresh(given);
+    void outbox.send(write(door)).catch(() => {});
+    outbox.refresh({ ...HOST, displayName: 'later' } as Host);
+    sends[0]!(ended());
+    await turn();
+    expect(hosts.map((host) => host.displayName)).toEqual(['given', 'given']);
+  });
+
   it('tells the screen only the first send, with its `sending` callback', async () => {
     const { door, sends } = fakeDoor();
     const sending = jest.fn();

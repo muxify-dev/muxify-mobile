@@ -513,6 +513,8 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
 
   function start(change: WriteChange): { id: EntryId; done: Promise<unknown> } {
     const id = `write:${requestOf(change)}` as EntryId;
+    // Both sends go to the Host record that the caller gave when it put the write.
+    const host = current;
     entries.set(id, { kind: 'sent', at: clock.now(), tries: 1 });
     const done = new Promise<unknown>((resolve, reject) => {
       let entry: WriteEntry = FIRST_SEND;
@@ -524,7 +526,7 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
         entries.set(id, seen.kind === 'sent' ? { ...seen, at: clock.now() } : seen);
         for (const effect of next.effects as WriteEffect[]) {
           if (effect.kind === 'send') {
-            say(`${current.displayName}: the Host Server ended before it answered a write; sending the same Request to the next one`);
+            say(`${host.displayName}: the Host Server ended before it answered a write; sending the same Request to the next one`);
             send(true);
           } else if (effect.end.kind === 'answered') resolve(effect.end.value);
           else if (effect.end.kind === 'thrown') reject(effect.end.error);
@@ -532,7 +534,7 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
         }
       };
       const send = (again: boolean): void => {
-        change.via.write(current, change.write, again ? undefined : change.sending).then(
+        change.via.write(host, change.write, again ? undefined : change.sending).then(
           (value) => feed({ kind: 'answered', value }),
           (error: unknown) => feed(error instanceof WriteChannelEnded ? { kind: 'channel-ended' } : { kind: 'failed', error }),
         );
@@ -562,8 +564,8 @@ const outboxes = new Map<string, HostOutbox>();
 
 /**
  * The Outbox of a Host. It lives as long as the app, so a write that outlives
- * its screen is still in its Lane. The Host record is the latest one given,
- * because an edit of the Host's address must reach a write that is sent again.
+ * its screen is still in its Lane. A write goes to the Host record that its
+ * caller gave, as both of its sends did before the Outbox.
  */
 export function outboxOf(host: Host): Outbox {
   let outbox = outboxes.get(host.id);
