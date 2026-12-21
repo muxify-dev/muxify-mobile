@@ -158,7 +158,7 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
     const next: Sent = { pick, intent, then, reusable: true, outcome: null };
     sent.current.set(approval.id, next);
     say(`answers Approval ${approval.id} (${approval.kind ?? 'unknown kind'}) with ${pickName(pick)}`);
-    void writes.send(approval.id, (run) => deliver(approval.id, next, run));
+    void writes.send(approval.id, (run) => deliver(approval.id, next, run), { placeholder: { kind: 'row', row: approval.id, doing: 'Answering' } });
     return true;
   }, [writes, deliver]);
 

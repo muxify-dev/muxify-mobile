@@ -31,7 +31,7 @@ export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendT
         const write = await send(host, sent, () => step('sending'));
         if (write.kind === 'failed') refuse(write.error);
         if (write.kind === 'unknown') unsure(write.message);
-      }));
+      }, { placeholder: { kind: 'row', row: tmuxOrderTarget(sent), doing: TMUX_ORDER_LABEL[sent.kind] } }));
     /** Kill Session and Close Window: a confirm alert first, and the order only on its destructive button. */
     const confirm = (end: Extract<TmuxOrder, { kind: 'kill-session' | 'close-window' }>, name: string) => {
       const alert = endAlert(end.kind, name);

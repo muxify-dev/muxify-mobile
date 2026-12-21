@@ -34,6 +34,25 @@ const OUTBOX_SELECTORS = [
 const OUTBOX_MESSAGE =
   'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write, so the write has a rule after a break.';
 
+// A Pending Action (R6): a sheet gives its write to SheetWrite, which holds the lock in one place, and a hook that
+// gates a Host wait uses usePendingAction. A lint rule reads names, not types: a write's name has "write", "running"
+// or "pending" in it, and a busy ref is a `useRef(false)` named for being busy.
+const WRITE_NAME = '/[wW]rite|[Rr]unning|[Pp]ending/';
+const PENDING_SELECTORS = [
+  {
+    selector: `Property[key.name='gestureEnabled'] Identifier[name=${WRITE_NAME}]`,
+    message: 'Give the write to SheetWrite (src/components/sheet-write.tsx): it holds the lock that a write puts on a sheet.',
+  },
+  {
+    selector: `JSXOpeningElement[name.property.name='Button'] > JSXAttribute[name.name='disabled'] Identifier[name=${WRITE_NAME}]`,
+    message: 'Give the write to SheetWrite (src/components/sheet-write.tsx): it holds the lock that a write puts on a sheet.',
+  },
+  {
+    selector: "VariableDeclarator[id.name=/(busy|running|inflight|sending)$/i][init.callee.name='useRef'][init.arguments.0.value=false]",
+    message: 'Use usePendingAction (src/hooks/use-pending-action.ts): its own policy turns away a second tap while one is pending.',
+  },
+];
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -164,6 +183,22 @@ module.exports = defineConfig([
       'react-hooks/preserve-manual-memoization': 'warn',
       'react-hooks/refs': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
+  {
+    // A Pending Action: the rules above, and the two of R6. A later block's `no-restricted-syntax` replaces an earlier
+    // one's, so this block repeats the Alert, Host door and Outbox selectors. src/hooks/use-pending-action.ts is the
+    // Pending Action's own place.
+    files: ['src/app/**', 'src/hooks/**'],
+    ignores: ['src/hooks/use-pending-action.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
+        ...HOST_DOOR_SELECTORS.map((selector) => ({ selector, message: HOST_DOOR_MESSAGE })),
+        ...OUTBOX_SELECTORS.map((selector) => ({ selector, message: OUTBOX_MESSAGE })),
+        ...PENDING_SELECTORS,
+      ],
     },
   },
 ]);

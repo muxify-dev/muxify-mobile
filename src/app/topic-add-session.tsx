@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -22,11 +22,13 @@ import {
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds, runs } from '@/domain/pending-action';
 import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { useHostRead } from '@/hooks/use-host-read';
-import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
 import type { TopicId } from '@/topics/environment';
@@ -64,8 +66,8 @@ export default function TopicAddSessionScreen() {
     return fromAttach ? captureAttachOrigin(attach) : undefined;
   });
   const hostWrite = useHostWrite(hostId);
-  const { write, send, check } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { state, start, check } = hostWrite;
+  const locked = holds(state);
   /** The Session this sheet made. Once there is one, the folder choices stay off and Retry Attach sends no second write. */
   const [made, setMade] = useState<string | null>(null);
   const madeRef = useRef<string | null>(null);
@@ -122,7 +124,7 @@ export default function TopicAddSessionScreen() {
     }
     setFolderError(undefined);
     if (windowMode && !newWorktree) {
-      void send(async ({ host, step, refuse, unsure }) => {
+      void start(async ({ host, step, refuse, unsure }) => {
         const intent = intentFor(sent.current?.intent ?? null, wanted);
         sent.current = { intent, name: wanted };
         const done = await newWindowIn(host, topicId as TopicId, wanted, intent.request, () => step('sending'));
@@ -137,10 +139,10 @@ export default function TopicAddSessionScreen() {
         }
         say(`${host.displayName} opened a Window in ${done.session}`);
         return attach(done.session, step, done.window);
-      }).then(opened);
+      }, SHEET).then(opened);
       return;
     }
-    void send(async ({ host, step, refuse, unsure }) => {
+    void start(async ({ host, step, refuse, unsure }) => {
       const intent = intentFor(sent.current?.intent ?? null, newWorktree ? `${wanted}\0new-worktree` : wanted);
       const choices = folders.data ?? [];
       if (sent.current?.intent !== intent) {
@@ -169,13 +171,13 @@ export default function TopicAddSessionScreen() {
       }
       say(`${host.displayName} made ${added.session}`);
       return attach(added.session, step);
-    }).then(opened);
+    }, SHEET).then(opened);
   };
 
   const retryAttach = () => {
     const session = madeRef.current;
     if (session === null || closed.current) return;
-    void send(({ step }) => attach(session, step)).then(opened);
+    void start(({ step }) => attach(session, step), SHEET).then(opened);
   };
 
   const create = () => (made === null ? addFolder(selectedFolder ?? folder.value.trim()) : retryAttach());
@@ -192,7 +194,7 @@ export default function TopicAddSessionScreen() {
   };
 
   const cancel = () => {
-    if (write.kind === 'running') return;
+    if (runs(state)) return;
     closed.current = true;
     router.back();
   };
@@ -211,100 +213,91 @@ export default function TopicAddSessionScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: windowMode ? 'New Window in…' : 'Add a Session', gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={cancel}>
-          {created === '1' && made === null ? 'Add later' : 'Cancel'}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          variant="done"
-          tintColor={palette.controlAccent}
-          disabled={locked || (made === null && selectedFolder === null && query.trim() === '')}
-          onPress={create}>
-          {made === null ? windowMode ? 'Open Window' : 'Create and open' : 'Retry Attach'}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <SheetWrite
+        action={state}
+        title={windowMode ? 'New Window in…' : 'Add a Session'}
+        cancel={{ label: created === '1' && made === null ? 'Add later' : 'Cancel', onPress: cancel }}
+        save={{ label: made === null ? windowMode ? 'Open Window' : 'Create and open' : 'Retry Attach', onPress: create, disabled: made === null && selectedFolder === null && query.trim() === '' }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              {created === '1' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                <Text>{seed ? `${seed.label} was created.` : 'The Topic was created.'}</Text>
+                <Text>Choose a folder to add a Session, or add one later.</Text>
+              </Section>}
+              {selectedFolder !== null && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                <Text>{`Selected folder: ${selectedFolder}`}</Text>
+              </Section>}
+              <Section
+                header={<SectionHeader palette={palette}>Search or enter a folder</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={folder}
+                  onTextChange={(value) => { setQuery(value); setSelectedFolder(null); }}
+                  placeholder="Search folders or type a path"
+                  modifiers={[
+                    accessibilityLabel('Search folders'),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    disabled(!choosing),
+                  ]}
+                />
+                <FieldError error={folderError} palette={palette} />
+                {folders.data !== undefined && sections.length === 0 && <Text>No matching folders.</Text>}
+              </Section>
+              {sections.map((section) => <Section
+                key={section.id}
+                header={<SectionHeader palette={palette}>{section.title}</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                {section.choices.map((choice, index) => {
+                  const count = 'windows' in choice ? windowCount(choice) : null;
+                  const selected = selectedFolder === choice.directory;
+                  const row = <Button
+                  key={`${choice.directory}:${index}`}
+                  onPress={() => choose(choice.directory)}
+                  modifiers={[
+                    disabled(!choosing),
+                    accessibilityLabel(`Select folder ${choice.directory}`),
+                    ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
+                  ]}>
+                  <HStack spacing={8}>
+                  <VStack alignment="leading" spacing={3}>
+                    <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{choice.label}</Text>
+                    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
+                    {choice.worktree?.branch != null && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
+                    {choice.alsoIn.length > 0 && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
+                      {`Also in ${choice.alsoIn.map((topic) => topic.label).join(', ')}`}
+                    </Text>}
+                  </VStack>
+                  <Spacer />
+                  {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
+                  </HStack>
+                </Button>;
+                  // A long press on a checkout offers a new Worktree from it, as Add a Session's New Worktree does.
+                  return windowMode && choice.worktree !== null ? <ContextMenu key={`${choice.directory}:${index}`}>
+                    <ContextMenu.Items>
+                      <Button label="New Worktree…" systemImage="plus" onPress={() => addFolder(choice.directory, true)}
+                        modifiers={[accessibilityLabel('New Worktree…')]} />
+                    </ContextMenu.Items>
+                    <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
+                  </ContextMenu> : row;
+                })}
+              </Section>)}
+              {query.trim() !== '' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                <Button label={`Use ${query.trim()}`} onPress={() => choose(query.trim())} modifiers={[disabled(!choosing)]} />
+              </Section>}
 
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            {created === '1' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-              <Text>{seed ? `${seed.label} was created.` : 'The Topic was created.'}</Text>
-              <Text>Choose a folder to add a Session, or add one later.</Text>
-            </Section>}
-            {selectedFolder !== null && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-              <Text>{`Selected folder: ${selectedFolder}`}</Text>
-            </Section>}
-            <Section
-              header={<SectionHeader palette={palette}>Search or enter a folder</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={folder}
-                onTextChange={(value) => { setQuery(value); setSelectedFolder(null); }}
-                placeholder="Search folders or type a path"
-                modifiers={[
-                  accessibilityLabel('Search folders'),
-                  textInputAutocapitalization('never'),
-                  autocorrectionDisabled(),
-                  disabled(!choosing),
-                ]}
-              />
-              <FieldError error={folderError} palette={palette} />
-              {folders.data !== undefined && sections.length === 0 && <Text>No matching folders.</Text>}
-            </Section>
-            {sections.map((section) => <Section
-              key={section.id}
-              header={<SectionHeader palette={palette}>{section.title}</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              {section.choices.map((choice, index) => {
-                const count = 'windows' in choice ? windowCount(choice) : null;
-                const selected = selectedFolder === choice.directory;
-                const row = <Button
-                key={`${choice.directory}:${index}`}
-                onPress={() => choose(choice.directory)}
-                modifiers={[
-                  disabled(!choosing),
-                  accessibilityLabel(`Select folder ${choice.directory}`),
-                  ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
-                ]}>
-                <HStack spacing={8}>
-                <VStack alignment="leading" spacing={3}>
-                  <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{choice.label}</Text>
-                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{count === null ? choice.directory : `${choice.directory} · ${count}`}</Text>
-                  {choice.worktree?.branch != null && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{choice.worktree.branch}</Text>}
-                  {choice.alsoIn.length > 0 && <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
-                    {`Also in ${choice.alsoIn.map((topic) => topic.label).join(', ')}`}
-                  </Text>}
-                </VStack>
-                <Spacer />
-                {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
-                </HStack>
-              </Button>;
-                // A long press on a checkout offers a new Worktree from it, as Add a Session's New Worktree does.
-                return windowMode && choice.worktree !== null ? <ContextMenu key={`${choice.directory}:${index}`}>
-                  <ContextMenu.Items>
-                    <Button label="New Worktree…" systemImage="plus" onPress={() => addFolder(choice.directory, true)}
-                      modifiers={[accessibilityLabel('New Worktree…')]} />
-                  </ContextMenu.Items>
-                  <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
-                </ContextMenu> : row;
-              })}
-            </Section>)}
-            {query.trim() !== '' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-              <Button label={`Use ${query.trim()}`} onPress={() => choose(query.trim())} modifiers={[disabled(!choosing)]} />
-            </Section>}
-
-          </Form>
-        </Host>
-      </NoticeLayer>
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -16,8 +16,10 @@ import {
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
-import { useHostWrite } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
 import { createTopic, pushedListing } from '@/topics/host-writes';
@@ -35,8 +37,8 @@ export default function TopicFormScreen() {
   const title = useNativeState('');
   const [titleError, setTitleError] = useState<string | undefined>();
   const hostWrite = useHostWrite(hostId);
-  const { write, check, request } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { state, check, request } = hostWrite;
+  const locked = holds(state);
 
   const opened = (topic: TopicId | undefined, label: string) => {
     if (topic === undefined) return;
@@ -56,6 +58,7 @@ export default function TopicFormScreen() {
       wanted,
       ({ host, step }, id) => createTopic(host, wanted, id, () => step('sending')),
       (made) => made.topic,
+      SHEET,
     ).then((topic) => opened(topic, wanted));
   };
 
@@ -77,40 +80,35 @@ export default function TopicFormScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'New Topic', gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={() => router.back()}>
-          Cancel
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={locked} onPress={save}>
-          Save
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            <Section
-              header={<SectionHeader palette={palette}>Title</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={title}
-                placeholder="Fix login"
-                modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
-              />
-              <FieldError error={titleError} palette={palette} />
-            </Section>
-          </Form>
-        </Host>
-      </NoticeLayer>
+      <SheetWrite
+        action={state}
+        title={'New Topic'}
+        cancel={{ label: 'Cancel', onPress: () => router.back() }}
+        save={{ label: 'Save', onPress: save }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              <Section
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={title}
+                  placeholder="Fix login"
+                  modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
+                />
+                <FieldError error={titleError} palette={palette} />
+              </Section>
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

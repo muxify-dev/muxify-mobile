@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -19,7 +19,10 @@ import {
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { noticesOf } from '@/domain/screen-notice';
 import { GoToRows, useCopyPath, useGoToNotices } from '@/components/go-to-rows';
+import { actionOf } from '@/domain/pending-action';
+import { SHEET } from '@/hooks/use-host-write';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
 import { useGoTo } from '@/hooks/use-go-to';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useHostRecords } from '@/hooks/use-host-records';
@@ -92,42 +95,41 @@ export default function GoToScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'Go to', gestureEnabled: go.pick.write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} accessibilityLabel="Cancel Go to" onPress={cancel}>
-          Cancel
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                ref={input}
-                text={text}
-                autoFocus
-                placeholder="Go to"
-                onTextChange={go.change}
-                modifiers={[
-                  accessibilityLabel('Go to field'),
-                  textInputAutocapitalization('never'),
-                  autocorrectionDisabled(),
-                  submitLabel('go'),
-                  onSubmit(go.submit),
-                ]}
-              />
-            </Section>
-            <GoToRows go={go} palette={palette} paths={paths} />
-          </Form>
-        </Host>
-      </NoticeLayer>
+      <SheetWrite
+        action={actionOf<unknown>(go.pick.write, 'go-to', SHEET.placeholder)}
+        title="Go to"
+        cancel={{ label: 'Cancel', accessibilityLabel: 'Cancel Go to', onPress: cancel, staysOn: true }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  ref={input}
+                  text={text}
+                  autoFocus
+                  placeholder="Go to"
+                  onTextChange={go.change}
+                  modifiers={[
+                    accessibilityLabel('Go to field'),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    submitLabel('go'),
+                    onSubmit(go.submit),
+                  ]}
+                />
+              </Section>
+              <GoToRows go={go} palette={palette} paths={paths} />
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }
