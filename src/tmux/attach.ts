@@ -16,8 +16,8 @@ import { lastTopic, loadingTopic, settledTopic, topicStartingFrom, type TopicDet
 
 import { toDraftText, type InputNotice, type Key } from '@/outbox/key-lane';
 import { outboxOf, type PaneInput } from '@/outbox/outbox';
-import { NO_HOLDS, stepHold, type HoldEffect, type HoldEvent } from './make-hold';
-import { describeVerb, type Verb } from '@/outbox/verb-lane';
+import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent } from './make-hold';
+import { describeVerb, type Verb, type VerbFate } from '@/outbox/verb-lane';
 
 export interface TopicOrigin { id: TopicId; seed: TopicDetail | null }
 export interface SessionDestination {
@@ -206,6 +206,11 @@ export interface AttachState {
   /** Whether the application in the active Pane is listening for the mouse. */
   mouseTracking: boolean;
   /**
+   * What the user typed for each split or New Window that tmux has not
+   * answered, oldest tap first, as the Placeholder of its Pane shows it.
+   */
+  typedForNew: readonly string[];
+  /**
    * The row of the active Pane the keyboard must not cover, or null before it
    * has been read. The cursor's, or the last row of a full-screen program.
    *
@@ -287,8 +292,14 @@ export interface Attach {
   selectPane(paneId: string): boolean;
   /** The Pane beside the active one. tmux finds it, and wraps at the edge. */
   selectPaneToward(direction: PaneDirection): void;
-  split(direction: 'right' | 'down'): Promise<void>;
-  newWindow(): Promise<void>;
+  /**
+   * Splits the active Pane. The promise ends when tmux answers, or when the
+   * Connection breaks first; `onFate` hears how the verb really ended, once,
+   * also when that is later, and says `dropped` for a verb that the Attach
+   * closed on.
+   */
+  split(direction: 'right' | 'down', onFate?: (fate: VerbFate) => void): Promise<void>;
+  newWindow(onFate?: (fate: VerbFate) => void): Promise<void>;
   /** The user raised or dismissed the keyboard: the Keyboard key, a tap on the Pane. */
   setKeyboard(intent: KeyboardIntent): void;
   /**
@@ -588,6 +599,7 @@ export function openAttach(options: AttachOptions): Attach {
     grid: null,
     scrolled: null,
     mouseTracking: false,
+    typedForNew: [],
     rowInSight: null,
     alternate: false,
     input: [],
@@ -617,10 +629,14 @@ export function openAttach(options: AttachOptions): Attach {
    */
   let holds = NO_HOLDS;
   let taps = 0;
+  /** What to tell about a verb that made a Pane the Topology does not list yet, so the Placeholder goes in the frame that the Pane comes. */
+  const madeButUnlisted = new Map<string, () => void>();
 
   function holding(event: HoldEvent): void {
     const next = stepHold(holds, event);
     holds = next.holds;
+    const typedForNew = typedForNewOf(holds);
+    if (typedForNew.join('\0') !== state.typedForNew.join('\0') || typedForNew.length !== state.typedForNew.length) change({ typedForNew });
     for (const effect of next.effects) runHold(effect);
   }
 
@@ -1467,6 +1483,7 @@ export function openAttach(options: AttachOptions): Attach {
             : {}),
         });
         holding({ kind: 'listed', panes: new Set(next.panes.map((pane) => pane.id)) });
+        for (const pane of next.panes) madeButUnlisted.get(pane.id)?.();
         const size = windowGrid(next);
         if (!size) return;
         sizing.windowSized(size);
@@ -1792,17 +1809,34 @@ export function openAttach(options: AttachOptions): Attach {
     }
   }
 
-  async function runSessionVerb(verb: Verb): Promise<void> {
+  async function runSessionVerb(verb: Verb, onFate?: (fate: VerbFate) => void): Promise<void> {
     const mine = generation;
-    if (!client) return;
+    if (!client) {
+      onFate?.({ kind: 'dropped', reason: 'there was no Connection' });
+      return;
+    }
     say(describeVerb(verb));
     const from = state.topology.activePane?.id;
     const tap = (taps += 1);
     if (from !== undefined) holding({ kind: 'tapped', id: tap, from });
+    let heard = false;
+    const hear = (fate: VerbFate) => {
+      if (heard) return;
+      heard = true;
+      onFate?.(fate);
+    };
     await lanes.runVerb(verb, currentSessionTarget(), (fate) => {
       if (from !== undefined) {
         const listed = fate.kind === 'made' && state.topology.panes.some((pane) => pane.id === fate.paneId);
         holding({ kind: 'settled', id: tap, fate, listed });
+      }
+      if (fate.kind === 'made' && !state.topology.panes.some((pane) => pane.id === fate.paneId)) {
+        madeButUnlisted.set(fate.paneId, () => {
+          madeButUnlisted.delete(fate.paneId);
+          hear(fate);
+        });
+      } else {
+        hear(fate);
       }
       // A Pane the phone made takes the keyboard, when the verb ends as made,
       // which after a break is later than this call. A refused split leaves it where it was.
@@ -1815,6 +1849,11 @@ export function openAttach(options: AttachOptions): Attach {
       // The verb is done. A read after it that fails is not its error, and
       // a read whose Connection ended has nothing to add to the disconnect.
       if (client === current) raiseTrouble(describeError(error));
+    } finally {
+      // The Topology was read after the verb: a Pane it does not list is not coming.
+      for (const tell of [...madeButUnlisted.values()]) tell();
+      // The Lanes closed first, and say nothing.
+      if (closed) hear({ kind: 'dropped', reason: 'the Session was left' });
     }
   }
 
@@ -1972,8 +2011,8 @@ export function openAttach(options: AttachOptions): Attach {
       reportWindowColours();
     },
 
-    split: (direction) => runSessionVerb({ kind: 'split', direction }),
-    newWindow: () => runSessionVerb({ kind: 'new-window' }),
+    split: (direction, onFate) => runSessionVerb({ kind: 'split', direction }, onFate),
+    newWindow: (onFate) => runSessionVerb({ kind: 'new-window' }, onFate),
 
     setKeyboard(intent: KeyboardIntent): void {
       if (closed || state.keyboard === intent) return;

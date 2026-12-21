@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: focus:split
-# e2e proves: `src/outbox/key-lane.ts` `src/outbox/verb-lane.ts` `src/hooks/use-shown-verbs.ts` `src/hooks/use-terminal-actions.ts` `src/domain/typing.ts` `e2e/lib/grip.sh`
+# e2e proves: `src/outbox/key-lane.ts` `src/outbox/verb-lane.ts` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/typing.ts` `e2e/lib/grip.sh`
 #
 # The keyboard after a split: the new Pane takes it, and the keys typed on
 # the way there reach the new Pane and never the old one (ADR 0039).
@@ -17,8 +17,8 @@
 #
 # Jest proves the rest. src/tmux/attach.test.ts ("while a Pane is being
 # made") proves that no key typed on the way reaches Pane A, and
-# src/hooks/use-shown-verbs.test.tsx proves that the header says "Splitting
-# the Pane…" from the tap until tmux answers.
+# src/hooks/use-terminal-actions.test.tsx proves that the Placeholder and the
+# header's "Splitting the Pane…" show from the tap until tmux answers.
 #
 # The Surface renders with Metal, so what it shows is never in the
 # accessibility tree. Each check reads the Host instead: the active Pane and

@@ -1587,7 +1587,9 @@ _Avoid_: busy flag, loading state, spinner state
 
 **Placeholder**:
 What the screen shows until the Host answers a Pending Action, such as a row that says "Renaming" or the applied state
-of a pick. A start without one does not run.
+of a pick. A start without one does not run. A Split or New Window shows a Placeholder Pane or Placeholder Window in the
+frame of the tap: a dashed frame with "New Pane" or "New Window", and the keys typed meanwhile, dimmed. Tmux's answer
+replaces it with the real Pane or Window, and a refusal takes it away with an Event.
 _Avoid_: skeleton, optimistic update
 
 **Outbox**:

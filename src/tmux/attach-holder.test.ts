@@ -44,6 +44,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     grid: null,
     scrolled: null,
     mouseTracking: false,
+    typedForNew: [],
     rowInSight: null,
     alternate: false,
     input: [],

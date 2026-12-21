@@ -52,6 +52,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   grid: { cols: 49, rows: 41 },
   scrolled: null,
   mouseTracking: false,
+  typedForNew: [],
   rowInSight: 12,
   alternate: false,
   input: [],

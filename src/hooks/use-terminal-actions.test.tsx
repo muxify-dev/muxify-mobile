@@ -7,12 +7,14 @@ import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
 import { createComposer } from '@/composer/composer';
 import type { ComposerDestination } from '@/composer/types';
 import { createTestClock } from '@/lib/test-clock';
+import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 
 import { useRaisedNotices, type Raise } from './use-raised-notices';
 import { pasteInto, useTerminalActions } from './use-terminal-actions';
 
+jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-glass-effect', () => ({ GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false }));
@@ -37,8 +39,9 @@ function fakeAttach() {
         activePane: live.panes.includes(live.active) ? { id: live.active } : undefined,
       },
     }),
-    split: jest.fn<Promise<void>, ['right' | 'down']>(),
-    newWindow: jest.fn<Promise<void>, []>(),
+    // tmux made the Pane, unless a test says otherwise.
+    split: jest.fn<Promise<void>, ['right' | 'down', ((fate: VerbFate) => void)?]>(async (_direction, onFate) => { onFate?.({ kind: 'made', paneId: '%3' }); }),
+    newWindow: jest.fn<Promise<void>, [((fate: VerbFate) => void)?]>(async (onFate) => { onFate?.({ kind: 'made', paneId: '%4' }); }),
     paste: jest.fn<Promise<void>, [Paste, unknown]>(async () => {}),
     selectPane: jest.fn((id: string) => {
       live.active = id;
@@ -60,7 +63,6 @@ function Screen() {
     attach: attach as unknown as Attach,
     holder: holder as unknown as AttachHolder,
     goHome,
-    showVerb: (_doing, verb) => verb(),
     raise: raised,
   });
   useEffect(() => {
@@ -89,9 +91,50 @@ beforeEach(() => {
   render(<Screen />);
 });
 
+describe('the Placeholder of a verb that tmux has not answered', () => {
+  /** A split that tmux answers when the test says. */
+  function held() {
+    const ends: ((fate: VerbFate) => void)[] = [];
+    attach.split.mockImplementation(async (_direction, onFate) => { ends.push(onFate ?? (() => {})); });
+    return { answer: (index: number, fate: VerbFate) => act(async () => { ends[index]({ ...fate } as VerbFate); }) };
+  }
+
+  it('shows one Placeholder Pane for each tap, in the frame of the tap, and drops each when its verb ends', async () => {
+    const tmux = held();
+    act(() => actions.runVerb('split-right'));
+    expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'pane', session: 'work', direction: 'right' }]);
+    act(() => actions.runVerb('split-down'));
+    act(() => actions.runVerb('split-down'));
+    expect(actions.making.map((each) => each.placeholder.kind === 'pane' && each.placeholder.direction)).toEqual(['right', 'down', 'down']);
+
+    await tmux.answer(1, { kind: 'made', paneId: '%3' });
+    expect(actions.making).toHaveLength(2);
+    await tmux.answer(0, { kind: 'made', paneId: '%4' });
+    await tmux.answer(2, { kind: 'dropped', reason: 'there was no Connection' });
+    expect(actions.making).toEqual([]);
+    expect(screen.queryByText('Could not split the Pane')).toBeNull();
+  });
+
+  it('shows a Window Placeholder for New Window', async () => {
+    attach.newWindow.mockImplementation(() => new Promise(() => {}));
+    act(() => actions.runVerb('new-window'));
+    expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'window', session: 'work' }]);
+  });
+
+  it('drops the Placeholder and says why when tmux refuses the split', async () => {
+    const tmux = held();
+    act(() => actions.runVerb('split-right'));
+    await tmux.answer(0, { kind: 'refused', error: 'no space for new pane' });
+    await settle();
+    expect(actions.making).toEqual([]);
+    expect(screen.getByText('Could not split the Pane')).toBeTruthy();
+    expect(screen.getByText('no space for new pane')).toBeTruthy();
+  });
+});
+
 describe('Try again on the Terminal menu', () => {
   it('splits the Pane the user first split, after the user went to another Pane', async () => {
-    attach.split.mockRejectedValueOnce(new Error('no space for new pane')).mockResolvedValueOnce();
+    attach.split.mockRejectedValueOnce(new Error('no space for new pane'));
     act(() => actions.runVerb('split-right'));
     await settle();
     expect(screen.getByText('Could not split the Pane')).toBeTruthy();
@@ -103,7 +146,7 @@ describe('Try again on the Terminal menu', () => {
     expect(attach.selectPane).toHaveBeenCalledWith('%1');
     expect(attach.selectPane.mock.invocationCallOrder[0]).toBeLessThan(attach.split.mock.invocationCallOrder[1]);
     expect(attach.split).toHaveBeenCalledTimes(2);
-    expect(attach.split).toHaveBeenLastCalledWith('right');
+    expect(attach.split).toHaveBeenLastCalledWith('right', expect.any(Function));
   });
 
   it('splits nothing when the Pane is gone, and says so without a Try again', async () => {
@@ -134,7 +177,7 @@ describe('Try again on the Terminal menu', () => {
   });
 
   it('adds the Window on Try again while the Terminal is on the same Session, in any Pane', async () => {
-    attach.newWindow.mockRejectedValueOnce(new Error('index in use')).mockResolvedValueOnce();
+    attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
     act(() => actions.runVerb('new-window'));
     await settle();
     attach.live.active = '%2';

@@ -1,5 +1,5 @@
 import type { Key } from '@/outbox/key-lane';
-import { NO_HOLDS, stepHold, type HoldEffect, type HoldEvent, type MakeHold } from './make-hold';
+import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent, type MakeHold } from './make-hold';
 import type { VerbFate } from '@/outbox/verb-lane';
 
 const text = (value: string): Key => ({ kind: 'text', bytes: [...new TextEncoder().encode(value)], gesture: false });
@@ -114,5 +114,14 @@ describe('the keys typed while a Pane is made', () => {
   it('merges text typed one key after another into one Key, as a Lane does', () => {
     const { effects } = run(tapped(1), typed(text('l')), typed(text('s')), settled(1, made('%2'), true));
     expect(sent(effects)).toEqual(['send %2:ls']);
+  });
+});
+
+describe('what each Placeholder shows of the keys typed for it', () => {
+  it('gives each open tap its own keys, oldest first, and none for a tap that ended', () => {
+    const typing = run(tapped(1), typed(text('l')), tapped(2), typed(text('ls')), typed({ kind: 'key', key: 'Enter' }), typed({ kind: 'key', key: 'Escape' }));
+    expect(typedForNewOf(typing.holds)).toEqual(['l', 'ls⏎<Escape>']);
+    expect(typedForNewOf(NO_HOLDS)).toEqual([]);
+    expect(typedForNewOf(run(tapped(1), typed(text('ls')), settled(1, made('%2'))).holds)).toEqual([]);
   });
 });

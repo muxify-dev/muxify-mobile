@@ -41,6 +41,7 @@ import {
   type HeaderTitle,
   type OptionsItem,
 } from '@/components/terminal-header';
+import { PlaceholderPane } from '@/components/placeholder-pane';
 import { ThemedText } from '@/components/themed-text';
 import { TitleSheet } from '@/components/title-sheet';
 import { CHAT_COLOURS, type TerminalPalette } from '@/constants/app-theme';
@@ -58,7 +59,6 @@ import { useSendOff } from '@/hooks/use-send-off';
 import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
-import { useShownVerbs } from '@/hooks/use-shown-verbs';
 import { useStop } from '@/hooks/use-stop';
 import { fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -172,8 +172,6 @@ type PickerState = { open: false } | { open: true; error?: string };
 // and checked nothing in this component; these rules are the ones it then
 // found.
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
-/** What the header says while a tmux verb runs from a tap. */
-const SPLITTING = 'Splitting the Pane';
 
 export default function TerminalScreen() {
   const router = useRouter();
@@ -1018,25 +1016,6 @@ export default function TerminalScreen() {
     setPicker({ open: false });
   }, [attach, state]);
 
-  const { doing: verbDoing, showVerb } = useShownVerbs();
-  /** The Splits: the Panes sheet's bottom bar. */
-  const runSheetAction = useCallback(
-    (id: string) => {
-      say(`sheet action ${id}`);
-      if (!attach) return;
-      void (async () => {
-        try {
-          if (id === 'split-right') await showVerb(SPLITTING, () => attach.split('right'));
-          else if (id === 'split-down') await showVerb(SPLITTING, () => attach.split('down'));
-          setPicker({ open: false });
-        } catch (error) {
-          showPickerError(error);
-        }
-      })();
-    },
-    [attach, showPickerError, showVerb],
-  );
-
   /**
    * Typed keys that did not reach their Pane after a break, for the user to
    * decide about or to read. The Composer covers the place of the card, so
@@ -1090,20 +1069,41 @@ export default function TerminalScreen() {
   const topicWrites = useCardWrites(hostId ?? '');
   const settling = state?.topic ? topicWrites.writing(cardKey({ kind: 'topic', id: state.topic.id })) : false;
 
+  const { disconnect, runVerb, pastePath, making } = useTerminalActions({ attach, holder, goHome, raise });
+  /**
+   * Where the Placeholders go: a New Window fills the Window, as the Window
+   * will. A new Pane takes the lower part of the active Pane's slot, one
+   * strip for each tap, so every tap shows.
+   */
+  const makingBox = useMemo(() => {
+    if (making.some(({ placeholder }) => placeholder.kind === 'window')) return { left: 0, top: -slide, ...windowArea };
+    const box = activeSlot?.box ?? { left: 0, top: -slide, ...windowArea };
+    const share = making.length / (making.length + 1);
+    return { left: box.left, width: box.width, top: box.top + box.height * (1 - share), height: box.height * share };
+  }, [making, activeSlot, slide, windowArea]);
+  /** The Splits: the Panes sheet's bottom bar. The sheet closes at the tap, and the Placeholder shows what tmux has not answered. */
+  const runSheetAction = useCallback(
+    (id: string) => {
+      say(`sheet action ${id}`);
+      if (id === 'split-right' || id === 'split-down') runVerb(id);
+      setPicker({ open: false });
+    },
+    [runVerb],
+  );
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
     const program = topology?.activePane?.command ?? null;
-    const doing = verbDoing
+    const newest = making.at(-1)?.placeholder;
+    const doing = (newest === undefined ? undefined : newest.kind === 'window' ? 'Adding a Window' : 'Splitting the Pane')
       ?? (chooser.going !== null ? `Going to ${chooser.going}` : settling ? 'Settling the Topic' : undefined);
     const title: HeaderTitle = topic
       ? { kind: 'topic', topic: topic.label, program, session: headerSessionName(topic, state.sessionName, chooser.topicWindows) }
       : { kind: 'session', session: state.sessionName, program };
     return doing === undefined ? title : { ...title, doing };
-  }, [state, topology, topic, verbDoing, chooser.going, chooser.topicWindows, settling]);
+  }, [state, topology, topic, making, chooser.going, chooser.topicWindows, settling]);
 
 
-  const { disconnect, runVerb, pastePath } = useTerminalActions({ attach, holder, goHome, showVerb, raise });
   // Paste Path from the Go to sheet over this screen: the sheet closes with the path in this route, which takes it once.
   const { pastePath: pathToPaste } = useLocalSearchParams<{ pastePath?: string }>();
   useEffect(() => {
@@ -1616,6 +1616,22 @@ export default function TerminalScreen() {
             ) : null}
 
           </TrackpadScroll>
+
+          {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). Touches go through it. */}
+          {!chatShown && making.length > 0 ? (
+            <View style={[styles.makingBox, makingBox]} pointerEvents="none" testID="placeholders">
+              {/* The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane. */}
+              {making.map(({ target, placeholder }, index) => (
+                <PlaceholderPane
+                  key={target}
+                  placeholder={placeholder}
+                  typed={state?.typedForNew[index - (making.length - state.typedForNew.length)] ?? ''}
+                  foreground={terminal.foreground}
+                  dim={terminal.dim}
+                />
+              ))}
+            </View>
+          ) : null}
 
           {chatLayer ? (
             <TrackpadSwipe
@@ -2529,6 +2545,11 @@ const styles = StyleSheet.create({
   paneBox: {
     position: 'absolute',
     overflow: 'hidden',
+  },
+  /** The Placeholders' column: its frames share the height equally. */
+  makingBox: {
+    position: 'absolute',
+    flexDirection: 'column',
   },
   // Quiet: a division, not a frame. Drawn in the Theme's dim tone so it reads
   // as part of the terminal rather than as chrome laid over it.
