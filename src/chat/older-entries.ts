@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
-import { cancelOnAbort } from '@/ssh/host-server-channel';
-import type { HostServer } from '@/ssh/host-server';
-
-import { parseConversationEntries, type ConversationEntries } from './conversation';
+import type { ConversationEntries } from './conversation';
 import type { ConversationState } from './conversation-store';
 
 /** The most Entries of one `conversation_entries` range (desktop `ConversationFeed.rangeCount`). */
@@ -22,11 +19,6 @@ export type EntriesRequest =
 
 /** Reads Entries from the Host. It cancels its Host Server call when `signal` aborts. */
 export type EntryRead = (request: EntriesRequest, signal: AbortSignal) => Promise<ConversationEntries>;
-
-/** The Entries a Host Server sends for `request`, as a Host Read (ADR 0040). */
-export function entryReader(server: HostServer): EntryRead {
-  return async (request, signal) => parseConversationEntries(await cancelOnAbort(server.request({ conversation_entries: request }), signal));
-}
 
 /** The page before the first Entry held: at most `PAGE` Entries, or null when the first held is Entry 0 or none is held. */
 export function olderRange(conversation: Pick<ConversationState, 'entries'>): { from: number; to: number } | null {

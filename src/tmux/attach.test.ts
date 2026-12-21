@@ -8,7 +8,7 @@ import type { KeyVerdict } from '@/ssh/host-key';
 import type { Host, Place } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
 
-import { attachmentUpload } from '@/composer/host-upload';
+import { attachmentUpload } from '@/ssh/host-upload';
 import type { AttachmentFile, Upload } from '@/composer/types';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 

@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
 import type { BackgroundTask, ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
-import { entryReader } from '@/chat/older-entries';
+import { entryReader } from '@/ssh/entry-reader';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import { systemClock } from '@/lib/clock';
 import type { TestClock } from '@/lib/test-clock';

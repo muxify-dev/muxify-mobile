@@ -1,7 +1,7 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { describeError } from '@/lib/describe-error';
-import type { HostServer } from '@/ssh/host-server';
+import { callsOn } from '@/ssh/host-call';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import type { TopicId } from './environment';
@@ -9,7 +9,7 @@ import type { TopicId } from './environment';
 const say = speakingAs(deviceLog(), 'topic');
 
 /** The part of the Connections that Unread on visit uses: the Host Server of a Host's open Connection. */
-export type VisitConnections = { hostServer(hostId: string): HostServer | null };
+export type VisitConnections = Pick<ReturnType<typeof appConnections>, 'hostServer'>;
 
 /**
  * Unread on visit for Panes the Attach shows: `mark_read { panes }`, which
@@ -33,9 +33,10 @@ export function markTopicRead(hostId: string, topicId: TopicId, connections: Vis
  */
 function visitRead(hostId: string, read: { panes: string[] } | { topics: TopicId[] }, what: string, connections: VisitConnections): boolean {
   const server = connections.hostServer(hostId);
-  if (!server || server.state().kind === 'sessions-only') return false;
+  const calls = server && callsOn(server);
+  if (!calls || calls.state().kind === 'sessions-only') return false;
   void Promise.resolve()
-    .then(() => server.request({ mark_read: read }))
+    .then(() => calls.change({ mark_read: read }))
     .catch((error: unknown) => say(`the Host did not mark ${what} read on the visit: ${describeError(error)}`));
   return true;
 }

@@ -6,6 +6,25 @@ const ALERT = "CallExpression[callee.object.name='Alert'][callee.property.name=/
 const ALERT_MESSAGE =
   'A failure the user must act on is an Event; a done thing or a copy result is a Note. Use NoticeLayer (ADR 0060).';
 
+const ALERT_SELECTORS = [
+  `${ALERT}[arguments.length<3]`,
+  `${ALERT}[arguments.length>=3]:not([arguments.2.type='ArrayExpression'])`,
+  `${ALERT}[arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]`,
+  `${ALERT} > ArrayExpression > SpreadElement`,
+  "VariableDeclarator[init.name='Alert'] > ObjectPattern > Property[key.name=/^(alert|prompt)$/]",
+];
+
+// Host door: every Host Call goes through src/ssh/host-call.ts. A Host Server's `request(payload)` takes one
+// argument and its `subscribe(payload, onItem)` takes two, which no store's `subscribe(listener)` does.
+const HOST_DOOR_SELECTORS = [
+  "CallExpression[callee.property.name='request'][arguments.length=1]",
+  "CallExpression[callee.property.name='subscribe'][arguments.length>=2]",
+  "CallExpression[callee.property.name='onServer']",
+  "ImportDeclaration[source.value=/host-server(-channel)?$/] > ImportSpecifier[imported.name='HostServer']",
+];
+const HOST_DOOR_MESSAGE =
+  'Use door.read, door.write or door.change (src/ssh/host-call.ts): every Host Call goes through the Host door.';
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -80,13 +99,21 @@ module.exports = defineConfig([
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...[
-          `${ALERT}[arguments.length<3]`,
-          `${ALERT}[arguments.length>=3]:not([arguments.2.type='ArrayExpression'])`,
-          `${ALERT}[arguments.2.type='ArrayExpression'][arguments.2.elements.length<2]`,
-          `${ALERT} > ArrayExpression > SpreadElement`,
-          "VariableDeclarator[init.name='Alert'] > ObjectPattern > Property[key.name=/^(alert|prompt)$/]",
-        ].map((selector) => ({ selector, message: ALERT_MESSAGE })),
+        ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
+      ],
+    },
+  },
+  {
+    // The Host door: outside src/ssh/ (and tests), no code calls a Host Server or imports its type (a syntax rule, so the Banner and NoticeLayer import rules stay). A screen gets
+    // the door (HostDoor, src/ssh/host-call.ts), which gives each Host Call its kind. This block repeats the Alert
+    // selectors above because a later block's `no-restricted-syntax` replaces an earlier one's.
+    files: ['src/**'],
+    ignores: ['src/ssh/**', 'src/test-support/**', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
+        ...HOST_DOOR_SELECTORS.map((selector) => ({ selector, message: HOST_DOOR_MESSAGE })),
       ],
     },
   },

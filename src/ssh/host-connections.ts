@@ -1,12 +1,12 @@
 import { createHostRoutes, routeRequest, type HostRoutes, type OpenForward, type RouteAnswer } from '@/browser/host-routes';
-import { hostSay } from '@/composer/host-say';
-import { attachmentUpload } from '@/composer/host-upload';
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import { seconds } from '@/diagnostics/measure';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { connectSummary, type ConnectPart } from '@/ssh/connect-summary';
 import { HostProblem } from '@/ssh/failures';
+import { hostSay } from '@/ssh/host-say';
+import { attachmentUpload } from '@/ssh/host-upload';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { followListing, type ListingFeed, type LiveListing } from '@/ssh/host-listing-feed';
 import { createHostServer, STOP_WINDOW_MS, type HostServer, type HostServerOptions, type OpenServerChannel } from '@/ssh/host-server';

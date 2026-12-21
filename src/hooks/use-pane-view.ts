@@ -8,7 +8,7 @@ import { paneAgentIn, type PaneAgentAnswer } from '@/topics/environment';
 import { useLiveListing } from './use-host-listing';
 import { paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
 
-export interface PaneViewState extends Pick<ConversationHandle, 'server' | 'addOlder'> {
+export interface PaneViewState extends Pick<ConversationHandle, 'readEntries' | 'addOlder'> {
   feed: PaneConversation;
   /** The view the active Pane shows, or null when no Agent runs in it: it has no other view. */
   view: PaneView | null;
@@ -66,7 +66,7 @@ export function usePaneView(
   );
   const watch = active && choice === 'chat';
   const target = useMemo(() => (paneId === null ? null : { pane: paneId }), [paneId]);
-  const { feed, server, addOlder } = useConversation(hostId, target, { active, watch, agentKnown });
+  const { feed, readEntries, addOlder } = useConversation(hostId, target, { active, watch, agentKnown });
   const waiting = feed.kind === 'waiting' && paneId !== null;
   const hasAgent = paneHasAgent(feed) || (waiting && agentKnown);
   const start = startOf(feed, said);
@@ -90,7 +90,7 @@ export function usePaneView(
     if (view !== null) choose(otherView(view));
   }, [view, choose]);
 
-  return { feed, server, addOlder, view, chatShown, start, undecided, late, switchView, choose };
+  return { feed, readEntries, addOlder, view, chatShown, start, undecided, late, switchView, choose };
 }
 
 const UNSAID: PaneAgentAnswer = { kind: 'unsaid' };

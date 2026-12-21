@@ -1,12 +1,11 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { describeError } from '@/lib/describe-error';
-import type { HostServer } from '@/ssh/host-server';
+import { hostDoor, type HostCalls, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import { onHost } from './host-writes';
-import type { ServerConnections } from './host-write-request';
 
 const say = speakingAs(deviceLog(), 'visit');
 
@@ -18,25 +17,25 @@ const say = speakingAs(deviceLog(), 'visit');
  * `~` is the Host's home, as the Host Server takes only absolute folders.
  */
 export function recordVisit(host: Host, folder: string, connections: ServerConnections = appConnections()): void {
-  void connections.onServer(host, async (server) => {
-    if (await ranksGoTo(server)) return;
+  void hostDoor(connections).on(host, async (calls) => {
+    if (await ranksGoTo(calls)) return;
     const absolute = await onHost(host, folder);
-    await server.request({ visit_session_path: { folder: absolute } });
+    await calls.change({ visit_session_path: { folder: absolute } });
   })
     .catch((error: unknown) => say(`${host.displayName} did not record the visit of ${folder}: ${describeError(error)}`));
 }
 
 /** A Session visit uses the capability of the Connection that opened it. */
 export function recordSessionVisit(host: Host, session: string, connections: ServerConnections = appConnections()): void {
-  void connections.onServer(host, async (server) => {
-    if (await ranksGoTo(server)) await server.request({ visit_session: { session } });
+  void hostDoor(connections).on(host, async (calls) => {
+    if (await ranksGoTo(calls)) await calls.change({ visit_session: { session } });
   }).catch((error: unknown) => say(`${host.displayName} did not record the visit of ${session}: ${describeError(error)}`));
 }
 
-async function ranksGoTo(server: HostServer): Promise<boolean> {
+async function ranksGoTo(server: HostCalls): Promise<boolean> {
   let state = server.state();
   if (state.kind === 'starting' || state.kind === 'installing') {
-    state = await new Promise<ReturnType<HostServer['state']>>((resolve) => {
+    state = await new Promise<ReturnType<HostCalls['state']>>((resolve) => {
       const stop = server.onState((next) => {
         if (next.kind === 'starting' || next.kind === 'installing') return;
         stop();

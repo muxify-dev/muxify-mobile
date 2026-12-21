@@ -1,8 +1,8 @@
-import { cancelOnAbort } from '@/ssh/host-server-channel';
-import type { HostServer } from '@/ssh/host-server';
+import type { ComposerDestination } from '@/composer/types';
 import { number, object } from '@/topics/json-shape';
 
-import type { ComposerDestination } from './types';
+import { callsOn } from './host-call';
+import type { HostServer } from './host-server';
 
 /** The `index` of the Host's answer to `say`: `{ index }`, or `{}` when the Agent does not know it yet. */
 export function parseSaid(json: unknown): number | null {
@@ -19,6 +19,6 @@ export function hostSay(server: () => HostServer | null): ComposerDestination['s
   return async (say, signal) => {
     const live = server();
     if (live === null) throw new Error('No Host Server runs on this Connection');
-    return parseSaid(await cancelOnAbort(live.request({ say }), signal));
+    return parseSaid(await callsOn(live).change({ say }, signal));
   };
 }

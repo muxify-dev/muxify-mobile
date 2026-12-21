@@ -4,6 +4,7 @@
  * `sendEnvironment`. Nothing is read after a write: the Host Server pushes the
  * change. The JSON is pinned by MuxifyCore's `TopicWireTests`.
  */
+import { hostDoor, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
@@ -11,7 +12,7 @@ import { parseAddedSession, type AddSessionRead } from './add-session';
 import { cardRef, cardTarget, type BoardCard } from './board-card';
 import { parseEnvironment, type BoardSessionId, type EnvironmentSnapshot, type SessionId, type TopicId } from './environment';
 import { array, object } from './json-shape';
-import { firstPush, sendEnvironment, type EnvironmentAnswer, type EnvironmentCommand, type ServerConnections } from './host-write-request';
+import { sendEnvironment, type EnvironmentAnswer, type EnvironmentCommand } from './host-write-request';
 import { parseMoved, type MoveDestination, type Moved } from './move-to-topic';
 import { parseNewTopic, type NewTopicRead } from './new-topic';
 import { parseNewWindow, type NewWindowRead } from './new-window';
@@ -256,8 +257,7 @@ export async function topicChoices(
   action: 'settle' | 'forget',
   connections: ServerConnections = appConnections(),
 ): Promise<object[]> {
-  const answer = await connections.onServer(host, (server) =>
-    server.request({ topic_choices: { action, target: { topic: { id: topic } } } }));
+  const answer = await hostDoor(connections).read(host, { topic_choices: { action, target: { topic: { id: topic } } } });
   return array(object(answer, 'topic choices').sessions, 'sessions').map((session, index) => object(session, `sessions[${index}]`));
 }
 
@@ -340,12 +340,12 @@ function answered<T>(answer: EnvironmentAnswer, parse: (value: unknown) => T): T
 
 /** The Host's Listing as its Host Server pushes it now. It is how a sheet checks a write it is unsure of. */
 export async function pushedListing(host: Host, signal?: AbortSignal): Promise<EnvironmentSnapshot> {
-  return parseEnvironment(await appConnections().onServer(host, (server) => firstPush(server, { snapshot: {} }, signal)));
+  return parseEnvironment(await hostDoor(appConnections()).firstPush(host, { snapshot: {} }, signal));
 }
 
 /** One Topic as its Host Server pushes it now. A Topic that is gone fails with the reason. */
 export async function pushedTopic(host: Host, topic: TopicId): Promise<TopicDetail> {
-  const item = await appConnections().onServer(host, (server) => firstPush(server, { topic: { id: topic } }));
+  const item = await hostDoor(appConnections()).firstPush(host, { topic: { id: topic } });
   if (item === null) throw new Error(TOPIC_GONE);
   return parseTopicDetail(item);
 }
