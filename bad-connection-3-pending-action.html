@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 3, Pending Action and SheetWrite</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#555;--line:#c9c9d0;--ok:#e6f4ea;--warn:#fff3d6;--bad:#fde7e7;--code:#f2f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#b0b0b8;--line:#48484f;--ok:#1d3a28;--warn:#403516;--bad:#472323;--code:#2c2c30}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem}
+code{background:var(--code);padding:0 .25em;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}
+.fr{overflow-x:auto}table{border-collapse:collapse;min-width:42rem;width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.92rem}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}
+.box{border:1px solid var(--line);border-left:4px solid var(--fg);padding:.5rem .8rem;margin:1rem 0}
+.mut{color:var(--mut)}
+</style></head><body>
+<h1>Debrief: PR 3, every write on a screen has one Pending Action, and every sheet has one SheetWrite</h1>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-3-pending-action</code> from <code>origin/master</code> 53b9184c (#342) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed 2026-12-21): sections 2 and 3, rules R5, R6, R7, A1, D8, PR table row 3, "not decided: the lint rule of R6".</p>
+
+<div class="box"><strong>Did the work do what was asked?</strong> Yes, with the brief's design and seven differences in shape, each listed in section 2. The state of a Host Write moved onto <code>PendingAction</code> and <code>usePendingActions</code>. The lock of the 8 sheets is in <code>SheetWrite</code> alone, and it is still a lock. No existing assertion changed. A lint rule fails a <code>gestureEnabled</code> or a toolbar <code>disabled</code> tied to a write in <code>src/app/</code>, and a busy ref in a hook. The contract test of R7 runs each Policy against each way out on a fake clock. <strong>Merge: ✅ rather safe</strong> when CI is green: no behaviour changed, and each deviation keeps the brief's design.</div>
+
+<h2 id="asked">1. Each asked item is done</h2>
+<div class="fr"><table>
+<tr><th>ID</th><th>Asked (source)</th><th>Status</th><th>Evidence</th></tr>
+<tr class="warn"><td>PR 3 / A1</td><td>"<code>src/domain/pending-action.ts</code>: <code>Placeholder</code>, <code>Policy</code>, <code>PendingAction&lt;A&gt;</code>, <code>usePendingAction(target, policy)</code> with <code>start(run, { placeholder, words })</code>, <code>retry()</code>, <code>check()</code>."</td><td>done, in a different shape (deviations 1 to 4)</td><td><code>src/domain/pending-action.ts</code> has the types, and <code>actionOf</code>, <code>holds</code>, <code>runs</code>. <code>src/hooks/use-pending-action.ts</code> has <code>usePendingAction</code> and <code>usePendingActions</code>. <code>use-host-write.ts</code> is built on it.</td></tr>
+<tr class="ok"><td>R5</td><td>"Each tap changes the screen in its own frame. Type: <code>start</code> needs a placeholder."</td><td>done</td><td><code>Shown</code> has a required <code>placeholder</code>. Every caller of <code>start</code>, <code>send</code> and <code>sendAndReport</code> gives one (<code>SHEET</code> for a sheet, a row for a card, a tmux order or an Approval).</td></tr>
+<tr class="ok"><td>PR 3 flags</td><td>"The four own flags move onto it: <code>running</code>, <code>chooserBusy</code>, <code>pendingSwitch</code> and the Composer's send phases."</td><td>partly (deviation 5)</td><td><code>running</code> (the state of <code>useHostWrites</code>) and <code>chooserBusy</code> (<code>use-title-sheet.ts</code>) are on <code>usePendingAction</code>. <code>pendingSwitch</code> and the Composer phases stay.</td></tr>
+<tr class="ok"><td>SheetWrite</td><td>"Today's lock of the 8 sheets moves into SheetWrite, in one place, and stays a lock."</td><td>done</td><td><code>src/components/sheet-write.tsx</code>. No <code>gestureEnabled</code> or toolbar <code>disabled</code> tied to a write is left in <code>src/app/</code>. <code>add-session-screen.test.tsx</code> reads the sheet's <code>gestureEnabled</code> and passes unchanged.</td></tr>
+<tr class="ok"><td>R6</td><td>"Lint: a <code>gestureEnabled</code> or toolbar <code>disabled</code> tied to a write in <code>src/app/</code> fails with 'Give the write to SheetWrite'. Lint: a hook's own busy ref that gates a Host wait fails with 'Use usePendingAction'."</td><td>done, by name (deviation 6)</td><td><code>PENDING_SELECTORS</code> in <code>eslint.config.js</code>; <code>src/domain/pending-action-lint.test.ts</code> (10 tests) fails the code of master and passes the moved code. 0 new alarms on the current tree.</td></tr>
+<tr class="ok"><td>R7</td><td>"A Pending Action always ends, and its end shows. Test with a fake clock: each policy × each way out (answer, Deadline, break, leave, Target gone)."</td><td>done (deviation 7)</td><td><code>src/hooks/use-pending-action.test.tsx</code>: 17 tests, both Policies by the five ways out, plus a second start while pending.</td></tr>
+<tr class="ok"><td>D8</td><td>"The Muxify names go into CONTEXT.md."</td><td>done</td><td><code>CONTEXT.md</code>: Pending Action and Placeholder are new; Target says it is the Pending Action's Target.</td></tr>
+</table></div>
+
+<h2 id="dev">2. Seven things differ from the brief, each with its reason</h2>
+<p>Each line is: brief item · what differs · reason.</p>
+<ol>
+<li><strong><code>usePendingAction</code> place</strong> · It is in <code>src/hooks/use-pending-action.ts</code>, not in <code>src/domain/pending-action.ts</code>. The types and pure functions are in the domain file. · Reason: <code>src/domain/</code> has no React; the hooks are in <code>src/hooks/</code>.</li>
+<li><strong><code>PendingAction&lt;A&gt;</code></strong> · It has an <code>idle</code> case before a start. <code>step</code> is a <code>HostWriteStep</code>. · Reason: a screen shows nothing before its first tap. The end is still one of three: done, failed, unsure.</li>
+<li><strong><code>Placeholder</code></strong> · Only <code>row</code> and <code>applied</code>. <code>pane</code>, <code>window</code> and <code>bubble</code> are not there. · Reason: they have no screen until PR 6 and PR 8.</li>
+<li><strong><code>start(run, { placeholder, words })</code> and <code>SheetWrite({ action, words, children })</code></strong> · <code>start</code> takes <code>{ placeholder }</code> and a <code>run</code> function, not a <code>Change</code>. <code>SheetWrite</code> takes <code>action</code>, <code>title</code>, <code>cancel</code>, <code>save</code> and <code>children</code>; the sheet's words stay in the sheet's notice. · Reason: the sheets' title and button labels differ and today's lock must read the same; <code>HostWriteWords</code> is the notice's, and the Outbox view of a change comes with PR 4 and PR 5.</li>
+<li><strong>Four own flags</strong> · <code>pendingSwitch</code> (<code>attach.ts</code>) and the Composer's send phases (<code>composer.ts</code>) did not move. · Reason: <code>pendingSwitch</code> is the Attach's own promise state outside React, and the Composer phases go away in PR 8 (Handoff); moving them now would be a behaviour risk and then moved again.</li>
+<li><strong>R6, "a hook's own busy ref"</strong> · The lint rule reads names: a <code>useRef(false)</code> named <code>*busy</code>, <code>*running</code>, <code>*inflight</code> or <code>*sending</code>, in <code>src/hooks/</code> and <code>src/app/</code>. It cannot see that the flag gates a Host wait. The write rule reads names that hold "write", "running" or "pending". · Reason: the brief names this as not decided; the rule gives no alarm on master, and the R7 test is the guard for the rest.</li>
+<li><strong>R7, the Deadline</strong> · The Deadline is modelled as a run that throws <code>WriteOutcomeUnknown</code>, as the door will give past 20 s (a write in doubt). Target gone is a run that refuses with "gone". The leave is an unmount. · Reason: PR 4 brings the Deadline; its test then moves to the door's real end.</li>
+</ol>
+
+<h2 id="evidence">3. Evidence</h2>
+<ul>
+<li><code>tsc</code> pass; lint 0 errors (125 warnings, one more than master: <code>no-require-imports</code> in the new lint test, as in <code>outbox-lint.test.ts</code>); Jest 258 suites, 3547 tests pass.</li>
+<li>No assertion removed or changed: no existing <code>*.test.*</code> file changed. One <code>e2e proves:</code> header changed (<code>session-window-actions.sh</code>).</li>
+<li>iPhone: 10 suites PASS (go-to, board-sessions, session-window-actions, request-resend, add-session, edit-topic, chat-approvals, topic-actions, browser-tabs, ls-round-trip). <code>session-window-actions</code> <code>--repeat 5</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code>: 5 of 5 PASS. Host CLI from desktop master a8ac6d1a.</li>
+<li>Not run: the iPad. No suite drives the New Session sheet (<code>session-form.tsx</code>), so only its Jest tests prove it.</li>
+</ul>
+
+<h2 id="left">4. What is left</h2>
+<ul>
+<li>PR 5 removes the lock from <code>SheetWrite</code> (D2). PR 4 brings the Deadline and the Outbox view of a change into <code>PendingAction</code>.</li>
+<li>The debrief was not fact-checked by a subagent.</li>
+</ul>
+</body></html>
