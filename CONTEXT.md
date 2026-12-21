@@ -408,6 +408,21 @@ the Host, so the phone can cancel it and ask it again freely. The Listing is a f
 See ADR 0040.
 _Avoid_: query, fetch, load, request (a Request belongs to a Host Write)
 
+**Host Call**:
+One request from the phone to the Host Server, sent through the Host door (`src/ssh/host-call.ts`). It is a read,
+which only asks; a write, which is a Host Write with a Request id; or a change, which alters the Host and has no
+Request id, such as a Say, an upload chunk or `mark_read`. It ends answered, failed or in doubt: a write whose
+channel ended is sent again with the same Request id, and one with no answer to that is in doubt (ADR 0021).
+No code outside `src/ssh/` calls a Host Server: a lint rule fails it. A Host Call is the unit that a Deadline bounds.
+_Avoid_: request (a Request belongs to a Host Write), query, fetch
+
+**Deadline**:
+How long a Host Call waits for its answer, in seconds. The Host door picks it from the kind of the Host Call, so no
+caller can forget it: 10 for a read, 20 for a write and for a tmux verb. A read past its Deadline fails, with Try
+again. A write or a verb past it is in doubt, never failed, and a late answer still applies. The kinds are in the
+Host door now, and the values come with a later change: until then a Host Call waits as long as it did.
+_Avoid_: timeout (a timeout is what the Deadline does when it is reached), TTL
+
 **Screen Frame**:
 The part of a screen that the user acts on before its content comes: the
 header with Back, the title and Options, the view control and the Go to bar. It shows

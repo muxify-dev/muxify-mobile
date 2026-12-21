@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:host-server
-# e2e proves: `src/ssh/host-connections.ts` `src/ssh/host-server.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/app/new-topic.tsx`
+# e2e proves: `src/ssh/host-connections.ts` `src/ssh/host-server.ts` `src/ssh/host-call.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/app/new-topic.tsx`
 #
 # Checks that a New Topic whose answer is lost makes one Topic (ADR 0021),
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh):

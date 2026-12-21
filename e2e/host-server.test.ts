@@ -1,5 +1,5 @@
 // e2e: seam:host-server
-// e2e proves: `src/ssh/host-server.ts` `src/ssh/host-server-channel.ts` `src/browser/read-browser-tabs.ts` `src/composer/host-upload.ts` `src/topics/host-session-paths.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/ssh/__fixtures__/host-server.commit` `e2e/lib/host-server-sandbox.ts`
+// e2e proves: `src/ssh/host-server.ts` `src/ssh/host-call.ts` `src/ssh/host-server-channel.ts` `src/browser/read-browser-tabs.ts` `src/ssh/host-upload.ts` `src/topics/host-session-paths.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/ssh/__fixtures__/host-server.commit` `e2e/lib/host-server-sandbox.ts`
 /**
  * The Host Server link, against a real `muxify server`.
  *
@@ -22,14 +22,15 @@ import { mkdirSync, readFileSync, rmSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { browserTabsOn } from '@/browser/read-browser-tabs';
-import { attachmentUpload, CHUNK_BYTES } from '@/composer/host-upload';
+import { attachmentUpload, CHUNK_BYTES } from '@/ssh/host-upload';
 import type { AttachmentFile, Upload } from '@/composer/types';
+import { callsOn, type ServerConnections } from '@/ssh/host-call';
 import { HostServerError, type HostServer } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { shellQuote } from '@/tmux/commands';
 import type { TopicId } from '@/topics/environment';
 import { rankedSessionPaths, topicSessionPaths } from '@/topics/host-session-paths';
-import { environmentRequest, firstPush, sendEnvironment, type EnvironmentCommand, type ServerConnections } from '@/topics/host-write-request';
+import { environmentRequest, sendEnvironment, type EnvironmentCommand } from '@/topics/host-write-request';
 import {
   actionCommand,
   addSessionCommand,
@@ -135,7 +136,7 @@ describe('the Host Server link against a real muxify server', () => {
     await expect(sendEnvironment(HOST, { command: createCommand('Live Other'), request }, () => {}, connections))
       .resolves.toEqual({ kind: 'failed', error: REQUEST_MISMATCH_ERROR });
     const topic = request as unknown as TopicId;
-    const listed = (await firstPush(server, { snapshot: {} })) as { unpinned: { below: { topic?: { label: string } }[] } };
+    const listed = (await callsOn(server).firstPush({ snapshot: {} })) as { unpinned: { below: { topic?: { label: string } }[] } };
     expect(JSON.stringify(listed).match(/"label":"Live Writes"/g)).toHaveLength(1);
 
     // Edit Topic.

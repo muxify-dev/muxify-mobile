@@ -28,7 +28,6 @@ import { ChatView, useChatNotices } from '@/components/chat-view';
 import { headerSessionName } from '@/domain/topic-windows';
 import type { AgentStart } from '@/chat/agent-start';
 import type { EntryThread } from '@/chat/conversation';
-import { entryReader } from '@/chat/older-entries';
 import { threadRoute } from '@/navigation/chat-thread-route';
 import { EdgeGrip } from '@/components/edge-grip';
 import { LayoutMap } from '@/components/layout-map';
@@ -1372,7 +1371,7 @@ export default function TerminalScreen() {
   const [lastLiveChat, setLastLiveChat] = useState(liveChat);
   if (leavingPaneId === null && !sameChat(lastLiveChat, liveChat)) setLastLiveChat(liveChat);
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
-  const readEntries = useMemo(() => (paneView.server === null ? null : entryReader(paneView.server)), [paneView.server]);
+  const readEntries = paneView.readEntries;
   // An answer "… in Terminal" shows the Terminal View of the Pane whose card it was, where the dialog is (interaction choice 9).
   const answers = useApprovalAnswers(hostId ?? '');
   const chatLayerKey = chatLayer?.key ?? null;

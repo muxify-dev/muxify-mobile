@@ -1,12 +1,12 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { HostServerError, type HostServer, type HostServerCall } from '@/ssh/host-server';
-import { cancelOnAbort } from '@/ssh/host-server-channel';
+import { hostDoor, type ServerConnections, type WriteRequest } from '@/ssh/host-call';
+import { HostServerError } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import type { BoardSessionId, SessionId, TopicId } from './environment';
-import { REQUEST_MISMATCH_ERROR, WriteOutcomeUnknown, type RequestId, type UnknownOutcome } from './request';
+import { REQUEST_MISMATCH_ERROR, type RequestId, type UnknownOutcome } from './request';
 
 /** The version of MuxifyCore's `EnvironmentRequest` that the phone sends. */
 const ENVIRONMENT_VERSION = 2;
@@ -40,13 +40,10 @@ export type EnvironmentAnswer =
   | { kind: 'failed'; error: string; failureKind?: string }
   | UnknownOutcome;
 
-/** The part of the Connections that a Host Write uses. */
-export type ServerConnections = { onServer<T>(host: Host, work: (server: HostServer) => Promise<T>): Promise<T> };
-
 const say = speakingAs(deviceLog(), 'topic');
 
 /** The `environment` request of a write: a typed `EnvironmentRequest` with its Request id. */
-export function environmentRequest(write: EnvironmentWrite): object {
+export function environmentRequest(write: EnvironmentWrite): WriteRequest {
   return {
     environment: {
       version: ENVIRONMENT_VERSION,
@@ -88,44 +85,10 @@ export async function sendEnvironment(
 ): Promise<EnvironmentAnswer> {
   const payload = environmentRequest(write);
   try {
-    return { kind: 'answered', answer: await sendWithResend(host, payload, sending, connections) };
+    return { kind: 'answered', answer: await hostDoor(connections).write(host, payload, sending) };
   } catch (error) {
     if (!(error instanceof HostServerError)) throw error;
     return refusal(host, write, error);
-  }
-}
-
-/**
- * Sends one request with a Request id on the Host's Host Server, and its `ok`.
- * When the channel ends before the `end`, the same request goes one more time
- * to the next Host Server of the Host, which answers it with the end of the
- * first. With no answer to that either, it throws `WriteOutcomeUnknown`.
- * Any other end is thrown as it is (ADR 0021).
- */
-export async function sendWithResend(host: Host, payload: object, sending: () => void, connections: ServerConnections): Promise<unknown> {
-  const first = await connections.onServer(host, (server) => {
-    sending();
-    return answerOf(server.request(payload));
-  });
-  if ('value' in first) return first.value;
-  say(`${host.displayName}: the Host Server ended before it answered a write; sending the same Request to the next one`);
-  let second: Awaited<ReturnType<typeof answerOf>>;
-  try {
-    second = await connections.onServer(host, (server) => answerOf(server.request(payload)));
-  } catch (error) {
-    throw new WriteOutcomeUnknown(true, error);
-  }
-  if ('value' in second) return second.value;
-  throw new WriteOutcomeUnknown(true, new Error('The Host Server ended before it answered.'));
-}
-
-/** The `ok` of a request, or `lost` when its channel ended before the `end`. Any other end is thrown. */
-async function answerOf(call: HostServerCall<unknown>): Promise<{ value: unknown } | { lost: true }> {
-  try {
-    return { value: await call };
-  } catch (error) {
-    if (error instanceof HostServerError && error.code === 'unavailable') return { lost: true };
-    throw error;
   }
 }
 
@@ -138,27 +101,4 @@ function refusal(host: Host, write: EnvironmentWrite, error: HostServerError): E
     return { kind: 'failed', error: REQUEST_MISMATCH_ERROR };
   }
   return { kind: 'failed', error: error.message, ...(typeof kind === 'string' ? { failureKind: kind } : {}) };
-}
-
-/**
- * The first item of a subscription, which holds the whole state, and then the
- * subscription ends. It is how a check reads what the Host Server pushes.
- */
-export function firstPush(server: HostServer, payload: object, signal?: AbortSignal): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let heard = false;
-    let call: HostServerCall<unknown> | undefined;
-    call = server.subscribe(payload, (item) => {
-      if (heard) return;
-      heard = true;
-      resolve(item);
-      call?.cancel();
-    });
-    if (heard) call.cancel();
-    else if (signal) cancelOnAbort(call, signal);
-    call.then(
-      () => reject(new Error('The Host Server ended the subscription before its first item.')),
-      (error: unknown) => reject(error),
-    );
-  });
 }

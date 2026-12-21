@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
+import { type EntryRead } from '@/chat/older-entries';
 import { statusBeganAt } from '@/chat/chat-rows';
 import type { ConversationEntries } from '@/chat/conversation';
 import type { ConversationState } from '@/chat/conversation-store';
@@ -7,7 +8,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { systemClock } from '@/lib/clock';
 import { followConversation, type ConversationFeedState, type ConversationFollow, type ConversationTarget } from '@/ssh/conversation-feed';
-import type { HostServer } from '@/ssh/host-server';
+import { entryReader } from '@/ssh/entry-reader';
 import { appConnections } from '@/tmux/ssh-connection';
 
 const say = speakingAs(deviceLog(), 'chat');
@@ -29,8 +30,8 @@ interface Held {
 /** A screen's follow of one conversation: what it holds, and the way to add older Entries to it. */
 export interface ConversationHandle {
   feed: PaneConversation;
-  /** The Host Server that the feed runs on, which the screen's own reads of Entries use. */
-  server: HostServer | null;
+  /** The screen's own read of Entries, on the Host Server that the feed runs on. Null while that Connection has none. */
+  readEntries: EntryRead | null;
   /** Puts older Entries of the conversation `id` in front of the held ones. */
   addOlder(id: string, page: ConversationEntries): void;
 }
@@ -51,7 +52,7 @@ function holdOf(conversation: ConversationState): Held {
 }
 
 /** The Host Server of the Host's open Connection. It changes when a Connection ends and a new one starts. */
-function useHostServer(hostId: string | undefined): HostServer | null {
+function useHostServer(hostId: string | undefined): ReturnType<ReturnType<typeof appConnections>['hostServer']> {
   return useSyncExternalStore(
     (changed) => appConnections().subscribeListing((id) => { if (id === hostId) changed(); }),
     () => (hostId === undefined ? null : appConnections().hostServer(hostId)),
@@ -128,7 +129,9 @@ export function useConversation(
 
   const addOlder = useCallback((id: string, page: ConversationEntries) => follow.current?.addOlder(id, page), []);
 
-  return { feed, server, addOlder };
+  const readEntries = useMemo(() => (server === null ? null : entryReader(server)), [server]);
+
+  return { feed, readEntries, addOlder };
 }
 
 /** Whether the Pane's feed says an Agent runs in it. */

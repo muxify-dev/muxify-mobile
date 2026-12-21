@@ -3,9 +3,9 @@ import type { HostServerState } from '@/ssh/host-server';
 import { fakeHostServer, hostFailure, lost } from '@/test-support/fake-host-server';
 import type { MessageId } from '@/tmux/input-lane';
 
-import { createComposer } from './composer';
+import { createComposer } from '@/composer/composer';
 import { attachmentUpload, CHUNK_BYTES, IN_FLIGHT } from './host-upload';
-import type { AttachmentFile, Upload } from './types';
+import type { AttachmentFile, Upload } from '@/composer/types';
 
 /**
  * An Attachment through a fake Host Server: the `upload` chunks the Composer

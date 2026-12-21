@@ -6,7 +6,6 @@ import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
 import { linkOpen } from '@/browser/link-rule';
-import { entryReader } from '@/chat/older-entries';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
 import { CHAT_TITLE, HeaderTitleButton } from '@/components/terminal-header';
@@ -44,8 +43,7 @@ export default function ChatThreadScreen() {
   }, []));
 
   const hostId = params?.hostId;
-  const { feed, server, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });
-  const read = useMemo(() => (server === null ? null : entryReader(server)), [server]);
+  const { feed, readEntries: read, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });
   const conversation = feed.kind === 'following' ? feed.conversation : null;
   // The Host sends the list of sub-agents only on the Pane's feed, so the thread follows its Pane too, for the lists.
   const pane = params?.pane ?? null;

@@ -1,8 +1,9 @@
 import { bytesToBase64 } from '@/lib/base64';
-import { HostServerError, type HostServer, type HostServerCall } from '@/ssh/host-server';
+import { abortable, checkAborted, type Upload } from '@/composer/types';
+import { attachmentName, checkedHostPath } from '@/composer/upload';
 
-import { abortable, checkAborted, type Upload } from './types';
-import { attachmentName, checkedHostPath } from './upload';
+import { callsOn, type HostCallInFlight } from './host-call';
+import { HostServerError, type HostServer } from './host-server';
 
 /** The most raw bytes of one `upload` chunk: MuxifyCore's `HostProtocol.maxChunkBytes`. */
 export const CHUNK_BYTES = 64 * 1024;
@@ -23,7 +24,8 @@ export function uploadOnHostServer(server: HostServer): Upload {
     checkAborted(signal);
     const name = attachmentName(file.name);
     const reader = file.open();
-    const waiting: { call: HostServerCall<unknown>; size: number }[] = [];
+    const calls = callsOn(server);
+    const waiting: { call: HostCallInFlight; size: number }[] = [];
     const cancelWaiting = () => {
       for (const chunk of waiting.splice(0)) chunk.call.cancel();
     };
@@ -40,7 +42,7 @@ export function uploadOnHostServer(server: HostServer): Upload {
         const bytes = count > 0 ? reader.readBytes(count) : new Uint8Array(0);
         if (bytes.length !== count) throw new Error('The local attachment could not be read.');
         last = offset + count >= file.size;
-        const call = server.request({ upload: { name, offset, data: bytesToBase64(bytes), last } });
+        const call = calls.change({ upload: { name, offset, data: bytesToBase64(bytes), last } });
         // Each call is awaited in turn; one that fails while an earlier one waits is not unhandled.
         call.catch(() => {});
         waiting.push({ call, size: count });

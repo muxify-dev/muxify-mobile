@@ -2,12 +2,11 @@
  * The Session Paths of a Host as its Host Server ranks them, and the visit
  * that ranks a folder. The rows come in the Host's order; the phone keeps it.
  */
-import { cancelOnAbort } from '@/ssh/host-server-channel';
+import { hostDoor, type ServerConnections } from '@/ssh/host-call';
 import type { Host } from '@/storage/records';
 import { appConnections } from '@/tmux/ssh-connection';
 
 import type { TopicId } from './environment';
-import type { ServerConnections } from './host-write-request';
 import { parseSessionPathRows, parseSessionPaths, type SessionPathChoice, type SessionPathRow } from './session-paths';
 
 /**
@@ -23,10 +22,7 @@ export async function rankedSessionPaths(
   signal?: AbortSignal,
 ): Promise<SessionPathRow[]> {
   const text = query.trim();
-  const answer = await connections.onServer(host, (server) => {
-    const call = server.request({ session_paths: text === '' ? {} : { query: text } });
-    return signal ? cancelOnAbort(call, signal) : call;
-  });
+  const answer = await hostDoor(connections).read(host, { session_paths: text === '' ? {} : { query: text } }, signal);
   return parseSessionPathRows(answer);
 }
 
@@ -37,9 +33,6 @@ export async function topicSessionPaths(
   connections: ServerConnections = appConnections(),
   signal?: AbortSignal,
 ): Promise<SessionPathChoice[]> {
-  const answer = await connections.onServer(host, (server) => {
-    const call = server.request({ session_paths: { topic } });
-    return signal ? cancelOnAbort(call, signal) : call;
-  });
+  const answer = await hostDoor(connections).read(host, { session_paths: { topic } }, signal);
   return parseSessionPaths(answer, topic);
 }

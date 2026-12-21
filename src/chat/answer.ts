@@ -5,7 +5,7 @@ import { speakingAs } from '@/diagnostics/log';
 import type { HostWrite } from '@/domain/host-write';
 import { useHostWrites, type HostWriteRun } from '@/hooks/use-host-write';
 import { HostServerError } from '@/ssh/host-server';
-import { sendWithResend, type ServerConnections } from '@/topics/host-write-request';
+import { hostDoor, type ServerConnections, type WriteRequest } from '@/ssh/host-call';
 import { intentAfter, intentFor, type Intent, type RequestId } from '@/topics/request';
 import { appConnections } from '@/tmux/ssh-connection';
 
@@ -30,7 +30,7 @@ export type ClosedRefusal = 'answered' | 'stale';
 export type AnswerOutcome = { kind: 'won' } | { kind: 'closed'; refusal: ClosedRefusal } | { kind: 'unknown' };
 
 /** The `answer` request of one pick, as the contract words it. */
-export function answerRequest(approval: string, pick: AnswerPick, request: RequestId): object {
+export function answerRequest(approval: string, pick: AnswerPick, request: RequestId): WriteRequest {
   const other = pick.kind === 'answers' && Object.keys(pick.other).length > 0 ? { other: pick.other } : {};
   return {
     answer: {
@@ -124,7 +124,7 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
   const deliver = useCallback(async (id: string, held: Sent, run: HostWriteRun) => {
     let ok: unknown;
     try {
-      ok = await sendWithResend(run.host, answerRequest(id, held.pick, held.intent.request), () => run.step('sending'), connections);
+      ok = await hostDoor(connections).write(run.host, answerRequest(id, held.pick, held.intent.request), () => run.step('sending'));
     } catch (error) {
       if (!(error instanceof HostServerError)) throw error;
       sent.current.set(id, { ...held, reusable: intentAfter(held.intent, { kind: 'failed' }) !== null });
