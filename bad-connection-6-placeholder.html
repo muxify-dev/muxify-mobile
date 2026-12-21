@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: Placeholder Pane and Window, and e2e/slow-link.sh (bad-connection PR 6)</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { background: var(--color-base-100); color: var(--color-base-content); }
+  main { max-width: 60rem; margin: 0 auto; padding: 1.25rem; }
+  h1 { font-size: 1.6rem; font-weight: 700; margin: .5rem 0 1rem; }
+  h2 { font-size: 1.25rem; font-weight: 700; margin: 2.2rem 0 .7rem; }
+  p, li { line-height: 1.55; overflow-wrap: anywhere; }
+  ul { list-style: disc; padding-left: 1.25rem; }
+  code { font-size: .85em; background: color-mix(in oklab, var(--color-base-content) 8%, transparent); padding: 0 .25em; border-radius: .25rem; }
+  pre { background: color-mix(in oklab, var(--color-base-content) 7%, var(--color-base-100)); padding: .75rem; border-radius: .5rem; overflow-x: auto; font-size: .8rem; }
+  .callout { border-left: 4px solid var(--color-info); background: color-mix(in oklab, var(--color-info) 8%, var(--color-base-100)); padding: .75rem 1rem; border-radius: .5rem; margin: 1rem 0; }
+  .frame { overflow-x: auto; }
+  table { border-collapse: collapse; min-width: 44rem; width: 100%; font-size: .9rem; }
+  th, td { border: 1px solid color-mix(in oklab, var(--color-base-content) 20%, transparent); padding: .4rem .55rem; text-align: left; vertical-align: top; }
+  .ok::before { content: "✔ "; } .diff::before { content: "≠ "; } .judged::before { content: "◇ "; } .meas::before { content: "◆ "; }
+  .opt { display: block; margin: .3rem 0; }
+  .fb { display: none; margin: .3rem 0 .6rem; padding: .4rem .6rem; border-left: 4px solid var(--color-base-content); }
+</style>
+</head>
+<body>
+<main>
+<p><strong>Debrief</strong> of PR 6 of the bad-connection work for Muxify Mobile. Asked by the confirmed Brief (<code>bad-connection-brief.html</code>, items D1, N3, Flow 3, R5).</p>
+<h1>Each Split and New Window tap now shows its own Placeholder at once, with five differences from the Brief</h1>
+
+<div class="callout"><p><strong>Did the work do what was asked?</strong> Yes for every behaviour: a tap shows a Placeholder Pane or Window in its own frame on a slow link, typed keys show dimmed in it, and the split indicator goes when tmux answers. Five parts are done differently from the Brief (listed in section 2), and no human has approved them yet.</p>
+<p><strong>Merge assessment:</strong> 🎯 behavioural · 🚪 two-way · 💥 terminal screen, Attach verbs · 🔒 none · 🔬 verified · ⚠️ the Terminal UX flow of split and New Window · ↩️ a revert undoes all of it.<br><strong>👀 look first: five deviations from the Brief wait for your approval.</strong></p></div>
+
+<h2 id="s1">1. Every asked item is done, and each one has code and a test</h2>
+<div class="frame"><table>
+<tr><th>Item</th><th>Asked (Brief)</th><th>Status</th><th>Where</th></tr>
+<tr><td>D1</td><td>Each Split / New Window tap shows a Placeholder Pane at once. Keys typed into it show dimmed and go to the new Pane.</td><td class="ok">done</td><td><code>src/app/terminal.tsx:1622</code> (overlay), <code>src/components/placeholder-pane.tsx</code>, <code>src/tmux/make-hold.ts:107</code> (<code>typedForNewOf</code>)</td></tr>
+<tr><td>N3</td><td>A dashed frame in the new Pane's slot, with a spinner and "New Pane".</td><td class="ok">done</td><td><code>src/components/placeholder-pane.tsx:42</code> (dashed), <code>placeholder-pane.test.tsx</code></td></tr>
+<tr><td>Flow 3</td><td>Tap → Placeholder → tmux answers → real Pane replaces it; a refusal takes it away with an Event.</td><td class="ok">done</td><td><code>src/hooks/use-terminal-actions.ts:81-92</code>, <code>src/tmux/attach.ts:1834</code> (<code>madeButUnlisted</code>)</td></tr>
+<tr><td>R5</td><td>Each tap changes the screen in its own frame; <code>start</code> needs a Placeholder; e2e proves it.</td><td class="ok">done</td><td><code>src/domain/pending-action.ts:16-18</code> (kinds <code>pane</code>, <code>window</code>), <code>e2e/slow-link.sh</code></td></tr>
+<tr><td>Indicator</td><td>The split indicator goes when the verb ends.</td><td class="ok">done</td><td>header words come from the open Placeholders (<code>terminal.tsx</code>); <code>use-shown-verbs</code> is deleted</td></tr>
+<tr><td>Suite</td><td>Add <code>e2e/slow-link.sh</code> on <code>e2e/slow-relay.py</code>.</td><td class="diff">done, relay changed</td><td><code>e2e/slow-link.sh</code>, <code>e2e/slow-relay.py</code>, <code>e2e/catalogue.json</code></td></tr>
+</table></div>
+
+<h2 id="s2">2. Five parts differ from the Brief, and each has a reason</h2>
+<div class="frame"><table>
+<tr><th>#</th><th>Item</th><th>What differs</th><th>Reason</th></tr>
+<tr><td>1</td><td>Placeholder <code>pane</code> kind</td><td>No <code>next: string</code> field.</td><td>Nothing reads it. The Placeholder only needs the Session and the direction.</td></tr>
+<tr><td>2</td><td>Owner of the Placeholders</td><td>They live in the screen's Pending Actions (one per tap, Target <code>verb:&lt;session&gt;:&lt;n&gt;</code>). Attach publishes only <code>typedForNew</code>.</td><td>The design I rejected before the code (Attach publishes the list of Placeholders) makes two owners of "what is being made" and bypasses the R5 rule that <code>start</code> needs a Placeholder.</td></tr>
+<tr><td>3</td><td><code>typedForNew</code></td><td>A list, one string per open tap, oldest first. The Brief only says the typed keys show dimmed in the Placeholder.</td><td>Three taps in a row need three holds, and each shows only its own keys.</td></tr>
+<tr><td>4</td><td>When the Pending Action ends</td><td>At the verb's fate (<code>made</code> after the Topology lists the Pane, <code>refused</code>, <code>dropped</code>), not at <code>settleAfterVerb</code>.</td><td>The Placeholder must stay until the real Pane can replace it, or the slot shows a gap.</td></tr>
+<tr><td>5</td><td><code>e2e/slow-relay.py</code></td><td>Chunks are held together (a latency), no longer one at a time.</td><td>With one-at-a-time holds the Connection's keepalive (5 s) starved at 2 s per chunk and the link broke. The suite now uses 2 s each way.</td></tr>
+</table></div>
+<p>Also removed, no Brief item: <code>use-shown-verbs.ts</code> and its test, and the <code>showVerb</code> prop of <code>useTerminalActions</code>. Both lost their only user. <code>CONTEXT.md</code> gets two sentences under <strong>Placeholder</strong>. The Brief itself is not edited.</p>
+
+<h2 id="s3">3. A tap, a Placeholder and tmux's answer follow this path</h2>
+<pre>tap Split right (Grip)
+  useTerminalActions.runVerb       start Pending Action, Placeholder {kind: 'pane'}   -> screen changes in this frame
+    attach.split(direction, onFate)
+      verb Lane -> tmux             keys typed now wait in the make-hold
+        topology lists the new Pane -> madeButUnlisted fires -> onFate(made)
+  Pending Action ends               Placeholder goes, held keys go to the new Pane
+  refused -> here.refuse(error) -> Event, Placeholder goes
+  dropped -> silent, Placeholder goes</pre>
+
+<h2 id="s4">4. The evidence: unit tests, lint and eight suites pass, and the new suite passes 5 of 5</h2>
+<ul>
+<li><code>pnpm exec jest</code> (without the host-cli suite, which also fails on master): 259 suites, 3578 tests pass. <code>tsc --noEmit</code> clean. <code>pnpm lint</code>: 0 errors, 129 warnings that were there before.</li>
+<li>Suites picked by <code>pick-suites.py</code>, on the iPhone simulator: split-focus, slow-link, ls-round-trip (smoke), edit-topic, header, regressions, connect-log, session-window-actions all PASS.</li>
+<li><code>jest:control-mode</code>: FAIL once while the machine had load 41 (<code>state.sessions</code> undefined, 3 tests), PASS twice when the load was low. Master passes in the same sandbox. I judge it a load flake, not this change.</li>
+<li>Changed suites, <code>MUXIFY_E2E_TIME_SCALE=2</code>, <code>--repeat 5</code>: split-focus 5 of 5. slow-link 4 of 5 in the first run (the one FAIL was at the setup, "the header never showed a program", under load 41), then 5 of 5 on a quiet machine.</li>
+<li>Run the way a user would: the suite taps Split right three times on a link of 2 s each way and asserts a <code>placeholder-pane</code> in the tree within 3 s of each tap (after tap 1, tmux still has one Pane; after taps 2 and 3, at least as many Placeholders as taps tmux has not answered); types <code>q</code> and sees it in the Placeholder; waits for four Panes, for the Placeholders and header words to go, and for <code>q</code> to be in a new Pane and not the old one; then does the same for New Window.</li>
+<li>Not run: <code>jest:host-cli</code> (fails on master), the iPad, <code>make full-run</code>.</li>
+</ul>
+
+<h2 id="s5">5. The diff does three things that no item asked</h2>
+<ul>
+<li>Deletes <code>use-shown-verbs.ts</code>, its test and the <code>SPLITTING</code> constant (subtract).</li>
+<li><code>.claude/skills/verify/features/terminal.md</code> and <code>e2e/split-focus.sh</code> follow the rename of the file that they prove.</li>
+<li><code>e2e/budget.json</code> raises <code>checks</code> from 55 to 56, as the new catalogue entry needs.</li>
+</ul>
+<p>Not taken: Attach publishing the Placeholders, because it gives two owners to the same fact. A longer link (4 s, 8 s each way) in the suite, because the keepalive then breaks the Connection before the test shows anything.</p>
+
+<h2 id="s6">6. Merge signals and axes</h2>
+<div class="frame"><table>
+<tr><th>Signal or axis</th><th>Value</th><th>Source</th></tr>
+<tr><td>Size</td><td>21 files, +565 −161</td><td class="meas">measured</td></tr>
+<tr><td>Sensitive paths, checks</td><td>none; no PR yet at the time of the script</td><td class="meas">measured</td></tr>
+<tr><td>🧱 Kind</td><td>🎯 behavioural. The deleted hook is a subtraction the behaviour needs.</td><td class="judged">judged</td></tr>
+<tr><td>🚪 Door</td><td>two-way</td><td class="judged">judged</td></tr>
+<tr><td>💥 Blast radius</td><td>the Terminal screen overlay and the verb path of the Attach</td><td class="judged">judged</td></tr>
+<tr><td>🔒 Security</td><td>none</td><td class="judged">judged</td></tr>
+<tr><td>🔬 Verification</td><td>verified (unit tests, e2e suites, screenshot-free tree asserts)</td><td class="judged">judged</td></tr>
+<tr><td>⚠️ High-risk</td><td>the split / New Window UX flow</td><td class="judged">judged</td></tr>
+<tr><td>↩️ Reversible</td><td>a revert undoes all of it</td><td class="judged">judged</td></tr>
+<tr><td>Error detection</td><td>a refused verb shows an Event with Try again; a dropped verb is silent by design (Connection loss has its own Notice)</td><td class="judged">judged</td></tr>
+</table></div>
+
+<section id="check">
+<h2>Check yourself</h2>
+<p>Make sure you understand it well enough before you decide.</p>
+<div data-q="Q1" data-right="b">
+<p><strong>Q1.</strong> Tmux answers a split 6 s after the tap, and the user typed <code>ls</code> at 2 s. Where is <code>ls</code> at 3 s?</p>
+<label class="opt"><input type="radio" name="q1" value="a"> a. In the old Pane, dimmed.</label>
+<label class="opt"><input type="radio" name="q1" value="b"> b. Held, and shown dimmed in the Placeholder. It goes to the new Pane after the answer.</label>
+<label class="opt"><input type="radio" name="q1" value="c"> c. Lost, because the Pane does not exist yet.</label>
+<p class="fb" data-for="b">Right: the make-hold keeps the keys of each open tap, and <code>typedForNew</code> shows them (section 3).</p>
+<p class="fb" data-for="a">Wrong: the old Pane never gets them. See section 3.</p>
+<p class="fb" data-for="c">Wrong: the Outbox keeps them. See section 3.</p>
+</div>
+<div data-q="Q2" data-right="c">
+<p><strong>Q2.</strong> Who ends a Placeholder?</p>
+<label class="opt"><input type="radio" name="q2" value="a"> a. A timer on the screen.</label>
+<label class="opt"><input type="radio" name="q2" value="b"> b. <code>settleAfterVerb</code> in the Attach.</label>
+<label class="opt"><input type="radio" name="q2" value="c"> c. Its Pending Action, at the verb's fate, after the Topology lists the new Pane.</label>
+<p class="fb" data-for="c">Right (section 2, row 4).</p>
+<p class="fb" data-for="a">Wrong: no timer is used. See section 2.</p>
+<p class="fb" data-for="b">Wrong: that was the old end point. See section 2, row 4.</p>
+</div>
+<script>
+document.querySelectorAll('[data-q]').forEach(q => q.addEventListener('change', e => {
+  q.querySelectorAll('.fb').forEach(f => f.style.display = f.dataset.for === e.target.value ? 'block' : 'none');
+}));
+</script>
+</section>
+
+<h2>Not done, and follow-ups</h2>
+<ul><li>Nothing from the asked items is open. The five deviations in section 2 wait for the human.</li><li>Run <code>make full-run</code> before the next release (the human decides).</li></ul>
+</main>
+</body>
+</html>
