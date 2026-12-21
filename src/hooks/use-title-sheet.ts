@@ -22,6 +22,7 @@ import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useHostEntry } from '@/hooks/use-host-entry';
+import { usePendingAction } from '@/hooks/use-pending-action';
 import { useOpenPages } from '@/hooks/use-open-pages';
 import { useLiveListing } from '@/hooks/use-host-listing';
 import { useHostReading } from '@/hooks/use-host-reading';
@@ -310,7 +311,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     [onOpenTab, closeChooser],
   );
 
-  const chooserBusy = useRef(false);
+  // One move at a time: a second pick while one runs is turned away with its reason.
+  const { busy: moving, start: startMove } = usePendingAction<void>('chooser-move', 'one-at-a-time');
   // The newest `choose`, for the Try again of a move that failed: it acts on the Attach of now.
   const latestChoose = useRef<Choose | null>(null);
   /**
@@ -322,13 +324,12 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
    */
   const choose = useCallback<Choose>((pick, explicitTopic, then, from = 'sheet') => {
     if (!attach || !state) return 'No Session is open.';
-    if (chooserBusy.current) return 'Another move is still going.';
+    if (moving()) return 'Another move is still going.';
     const revision = chooserRevision.current;
     const current = () => chooserRevision.current === revision && holder.current() === attach;
-    chooserBusy.current = true;
     setPicking({ ...pick, from });
     if (pick.session !== null && pick.session !== state.sessionName) setSwitchingTo(pick.session);
-    void (async () => {
+    void startMove(async () => {
       try {
         // A pick from the Sessions list opens another Session at its Session
         // Place, as a Topic pick opens its Topic Place. The Session held now
@@ -364,13 +365,12 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         }
         else if (current()) setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous);
       } finally {
-        chooserBusy.current = false;
         setPicking(null);
         setSwitchingTo(null);
       }
-    })();
+    }, { placeholder: { kind: 'applied' } });
     return null;
-  }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise]);
+  }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise, moving, startMove]);
   useEffect(() => { latestChoose.current = choose; }, [choose]);
   /**
    * A pick in the sheet. One of another Session lets the sheet leave before

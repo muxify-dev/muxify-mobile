@@ -1570,8 +1570,23 @@ _Avoid_: item, pending change
 
 **Target**:
 The one Pane, Session or write target that a Change acts on: a Pane for keys, a Session for a verb, what a Host Write
-acts on (a Topic, a Session, a Window, a Board Session) for a write. Each Target has one Lane.
+acts on (a Topic, a Session, a Window, a Board Session) for a write. Each Target has one Lane. A Pending Action has the
+same Target: it stops that Target and nothing else.
 _Avoid_: destination (an Attach has a destination), recipient
+
+**Pending Action**:
+What the screen shows of one ask, from the tap until its end. It stops its Target and nothing else. It is pending, then
+it ends in one of three ways: done, failed or unsure. A Pending Action of a Change is the view of its Outbox Entry, and
+one of a read is a Host Read. A tap starts it with a Placeholder, so the screen changes in the frame of the tap. Its
+policy says what a second tap does while the first is pending: `one-at-a-time` turns it away, `newest-wins` replaces it.
+A sheet gives its Pending Action to SheetWrite, which holds the lock that the write puts on the sheet (a lint rule fails
+a sheet that sets it itself). See ADR 0098.
+_Avoid_: busy flag, loading state, spinner state
+
+**Placeholder**:
+What the screen shows until the Host answers a Pending Action, such as a row that says "Renaming" or the applied state
+of a pick. A start without one does not run.
+_Avoid_: skeleton, optimistic update
 
 **Outbox**:
 Every Change on its way to the Host, kept until the Host confirms it or the user has seen what became of it. One per

@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,11 +20,13 @@ import {
 import { FieldError } from '@/components/field-error';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds, runs } from '@/domain/pending-action';
 import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
 import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
-import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { useSettings } from '@/settings/settings-context';
 import type { Host as HostRecord } from '@/storage/records';
@@ -67,8 +69,8 @@ export default function NewTopicScreen() {
   const openSession = useOpenSession();
   const [step, setStep] = useState<Step>({ step: 'title' });
   const hostWrite = useHostWrite(hostId);
-  const { write, send, check, request } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { state, start, check, request } = hostWrite;
+  const locked = holds(state);
 
   const title = useNativeState('');
   const [titleError, setTitleError] = useState<string | undefined>();
@@ -105,6 +107,7 @@ export default function NewTopicScreen() {
       wanted,
       ({ host, step: at }, id) => createTopic(host, wanted, id, () => at('sending')),
       (made) => made.topic,
+      SHEET,
     ).then((topic) => toAddSession(topic, wanted));
   };
 
@@ -128,7 +131,7 @@ export default function NewTopicScreen() {
     if (step.step !== 'add-session') return;
     const { topic, made } = step;
     if (made !== null) {
-      void send(({ host, step: at }) => attach(topic, made, host, at)).then(opened);
+      void start(({ host, step: at }) => attach(topic, made, host, at), SHEET).then(opened);
       return;
     }
     setAdded(addition);
@@ -143,6 +146,7 @@ export default function NewTopicScreen() {
         return addSession(host, topic.id, folder, { newWorktree: addition.worktree, chosenName }, id, () => at('sending'));
       },
       (result, { host, step: at }) => attach(topic, result.session, host, at, addition.folder),
+      SHEET,
     ).then(opened);
   };
   const addAt = (row: FolderRow | undefined, worktree: boolean) => {
@@ -162,7 +166,7 @@ export default function NewTopicScreen() {
   };
 
   // Not while a write runs: its answer would open a Session after the sheet is gone.
-  const close = () => { if (write.kind !== 'running') router.back(); };
+  const close = () => { if (!runs(state)) router.back(); };
 
   useScreenKeyboardShortcuts(adding && !locked ? {
     'list-up': () => setHighlighted(Math.max(onShow - 1, 0)),
@@ -200,78 +204,71 @@ export default function NewTopicScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: step.step === 'title' ? 'New Topic' : step.topic.label, gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={close}>
-          {step.step === 'title' ? 'Cancel' : 'Add later'}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      {step.step === 'title' ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={locked} onPress={create}>
-            Create
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      ) : null}
-
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          {step.step === 'title' ? (
-            <Form modifiers={form}>
-              <Section
-                header={<SectionHeader palette={palette}>Title</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={title}
-                  autoFocus
-                  placeholder="Fix login"
-                  modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('next'), onSubmit(create)]}
+      <SheetWrite
+        action={state}
+        title={step.step === 'title' ? 'New Topic' : step.topic.label}
+        cancel={{ label: step.step === 'title' ? 'Cancel' : 'Add later', onPress: close }}
+        save={step.step === 'title' ? { label: 'Create', onPress: create } : undefined}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            {step.step === 'title' ? (
+              <Form modifiers={form}>
+                <Section
+                  header={<SectionHeader palette={palette}>Title</SectionHeader>}
+                  modifiers={[listRowBackground(palette.rowSurface)]}>
+                  <TextField
+                    text={title}
+                    autoFocus
+                    placeholder="Fix login"
+                    modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('next'), onSubmit(create)]}
+                  />
+                  <FieldError error={titleError} palette={palette} />
+                </Section>
+              </Form>
+            ) : (
+              <Form modifiers={form}>
+                <Section
+                  header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
+                  modifiers={[listRowBackground(palette.rowSurface)]}>
+                  <TextField
+                    text={folder}
+                    autoFocus
+                    onTextChange={(value) => {
+                      setQuery(value);
+                      setHighlighted(0);
+                      ask(value);
+                    }}
+                    placeholder="Search folders or type a path"
+                    modifiers={[
+                      accessibilityLabel('Search folders'),
+                      textInputAutocapitalization('never'),
+                      autocorrectionDisabled(),
+                      disabled(locked || step.made !== null),
+                      submitLabel('go'),
+                      onSubmit(() => {
+                        // Return picks the best match for the text typed, so it waits for the read of that text.
+                        if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
+                        else addAt(pathRow(rows[onShow]), false);
+                      }),
+                    ]}
+                  />
+                </Section>
+                <GoToList
+                  rows={rows}
+                  highlighted={onShow}
+                  reading={{ isPending: folders.isPending, failed: folders.error !== null }}
+                  palette={palette}
+                  now={listedAt}
+                  locked={locked || step.made !== null}
+                  onPick={(row) => addAt(pathRow(row), false)}
+                  folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
                 />
-                <FieldError error={titleError} palette={palette} />
-              </Section>
-            </Form>
-          ) : (
-            <Form modifiers={form}>
-              <Section
-                header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={folder}
-                  autoFocus
-                  onTextChange={(value) => {
-                    setQuery(value);
-                    setHighlighted(0);
-                    ask(value);
-                  }}
-                  placeholder="Search folders or type a path"
-                  modifiers={[
-                    accessibilityLabel('Search folders'),
-                    textInputAutocapitalization('never'),
-                    autocorrectionDisabled(),
-                    disabled(locked || step.made !== null),
-                    submitLabel('go'),
-                    onSubmit(() => {
-                      // Return picks the best match for the text typed, so it waits for the read of that text.
-                      if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
-                      else addAt(pathRow(rows[onShow]), false);
-                    }),
-                  ]}
-                />
-              </Section>
-              <GoToList
-                rows={rows}
-                highlighted={onShow}
-                reading={{ isPending: folders.isPending, failed: folders.error !== null }}
-                palette={palette}
-                now={listedAt}
-                locked={locked || step.made !== null}
-                onPick={(row) => addAt(pathRow(row), false)}
-                folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
-              />
-            </Form>
-          )}
-        </Host>
-      </NoticeLayer>
+              </Form>
+            )}
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

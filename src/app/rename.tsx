@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -19,9 +19,11 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
-import { useHostWrite } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { SessionId } from '@/topics/environment';
 import { pushedListing } from '@/topics/host-writes';
@@ -41,8 +43,8 @@ export default function RenameScreen() {
   const { hostId, kind, id, name: was } = useLocalSearchParams<RenameParams>();
   const { appearance, palette } = useSettings();
   const hostWrite = useHostWrite(hostId);
-  const { write, send, check } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { state, start, check } = hostWrite;
+  const locked = holds(state);
   const what = kind === 'window' ? 'Window' : 'Session';
 
   const name = useNativeState(was ?? '');
@@ -65,12 +67,12 @@ export default function RenameScreen() {
     const order: TmuxOrder = kind === 'window'
       ? { kind: 'rename-window', window: id, name: typed }
       : { kind: 'rename-session', session: id as SessionId, name: typed };
-    void send(async ({ host, step, refuse, unsure }) => {
+    void start(async ({ host, step, refuse, unsure }) => {
       const sent = await sendTmuxOrder(host, order, () => step('sending'));
       if (sent.kind === 'failed') refuse(sent.error);
       if (sent.kind === 'unknown') unsure(sent.message);
       return true as const;
-    }).then(finished);
+    }, SHEET).then(finished);
   };
 
   // The Listing as the Host Server pushes it now: the Session or Window with its new name, or still with the old one.
@@ -97,52 +99,47 @@ export default function RenameScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: `Rename ${what}`, gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={() => router.back()}>
-          Cancel
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={locked} onPress={save}>
-          Save
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            <Section
-              header={<SectionHeader palette={palette}>Name</SectionHeader>}
-              footer={
-                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-                  {kind === 'window'
-                    ? 'Every tmux client on the Host sees the new name.'
-                    : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
-                </Text>
-              }
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={name}
-                modifiers={[
-                  font({ textStyle: 'body', design: 'monospaced' }),
-                  textInputAutocapitalization('never'),
-                  autocorrectionDisabled(),
-                  accessibilityLabel(`${what} name`),
-                  disabled(locked),
-                ]}
-              />
-              <FieldError error={nameError} palette={palette} />
-            </Section>
-          </Form>
-        </Host>
-      </NoticeLayer>
+      <SheetWrite
+        action={state}
+        title={`Rename ${what}`}
+        cancel={{ label: 'Cancel', onPress: () => router.back() }}
+        save={{ label: 'Save', onPress: save }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              <Section
+                header={<SectionHeader palette={palette}>Name</SectionHeader>}
+                footer={
+                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+                    {kind === 'window'
+                      ? 'Every tmux client on the Host sees the new name.'
+                      : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
+                  </Text>
+                }
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={name}
+                  modifiers={[
+                    font({ textStyle: 'body', design: 'monospaced' }),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    accessibilityLabel(`${what} name`),
+                    disabled(locked),
+                  ]}
+                />
+                <FieldError error={nameError} palette={palette} />
+              </Section>
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

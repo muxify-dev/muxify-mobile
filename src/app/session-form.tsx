@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -19,9 +19,11 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
-import { useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite, type HostWriteRun } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { appConnections } from '@/tmux/ssh-connection';
@@ -43,8 +45,8 @@ export default function SessionFormScreen() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>();
   const { appearance, palette } = useSettings();
   const hostWrite = useHostWrite(hostId);
-  const { write, send, check } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { write, state, start, check } = hostWrite;
+  const locked = holds(state);
   /** The Session this sheet made: a later tap attaches to it and sends no second write. */
   const [made, setMade] = useState<string | null>(null);
   // The name of a create that got no answer. tmux has no Request id, so a
@@ -70,7 +72,7 @@ export default function SessionFormScreen() {
       return;
     }
     setNameError(undefined);
-    void send(async ({ host, step, refuse }) => {
+    void start(async ({ host, step, refuse }) => {
       if (!made) await appConnections().write(host, async (transport) => {
         step('sending');
         // Loud when the name is taken, rather than silently handing back
@@ -91,7 +93,7 @@ export default function SessionFormScreen() {
         throw caught;
       });
       return attach(wanted, step);
-    }).then(opened);
+    }, SHEET).then(opened);
   };
 
   const checkMade = () => {
@@ -117,52 +119,47 @@ export default function SessionFormScreen() {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'New Session', gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={() => router.back()}>
-          Cancel
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={locked} onPress={create}>
-          {made ? 'Retry Attach' : 'Create'}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            <Section
-              header={<Header palette={palette}>Name</Header>}
-              footer={
-                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-                  The Session keeps this name on the Host, and every other tmux client
-                  sees it.
-                </Text>
-              }
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={name}
-                placeholder="notes"
-                modifiers={[
-                  font({ textStyle: 'body', design: 'monospaced' }),
-                  textInputAutocapitalization('never'),
-                  autocorrectionDisabled(),
-                  accessibilityLabel('Session name'),
-                  disabled(locked || made !== null),
-                ]}
-              />
-              <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
-            </Section>
-          </Form>
-        </Host>
-      </NoticeLayer>
+      <SheetWrite
+        action={state}
+        title={'New Session'}
+        cancel={{ label: 'Cancel', onPress: () => router.back() }}
+        save={{ label: made ? 'Retry Attach' : 'Create', onPress: create }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              <Section
+                header={<Header palette={palette}>Name</Header>}
+                footer={
+                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+                    The Session keeps this name on the Host, and every other tmux client
+                    sees it.
+                  </Text>
+                }
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={name}
+                  placeholder="notes"
+                  modifiers={[
+                    font({ textStyle: 'body', design: 'monospaced' }),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    accessibilityLabel('Session name'),
+                    disabled(locked || made !== null),
+                  ]}
+                />
+                <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
+              </Section>
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

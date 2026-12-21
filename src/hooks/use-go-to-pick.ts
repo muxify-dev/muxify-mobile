@@ -8,7 +8,7 @@ import { captureAttachOrigin } from '@/tmux/attach-holder';
 import { newSession, pushedListing } from '@/topics/host-writes';
 import { recordVisit } from '@/topics/visit';
 
-import { useHostWrite, type HostWriteRun } from './use-host-write';
+import { SHEET, useHostWrite, type HostWriteRun } from './use-host-write';
 
 type NewSession = Extract<PathOpening, { kind: 'new' }>;
 
@@ -49,6 +49,7 @@ export function useGoToPick(hostId: string, onOpened: () => void) {
         step('sending');
       }),
       (added, { host, step }) => attach(added.session, opening.directory, host, step),
+      SHEET,
     ).then(opened);
   };
 

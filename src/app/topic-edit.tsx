@@ -16,11 +16,13 @@ import {
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
 import { NoticeLayer } from '@/components/notice-layer';
+import { SheetWrite } from '@/components/sheet-write';
+import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { useHostWrite } from '@/hooks/use-host-write';
+import { SHEET, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
 import { changeTopic, pushedTopic } from '@/topics/host-writes';
@@ -86,8 +88,8 @@ function EditForm({
   const router = useRouter();
   const { appearance } = useSettings();
   const hostWrite = useHostWrite(hostId);
-  const { write, send, check } = hostWrite;
-  const locked = write.kind === 'running' || write.kind === 'unsure';
+  const { write, state, start, check } = hostWrite;
+  const locked = holds(state);
 
   const title = useNativeState(opened.title);
   const note = useNativeState(opened.note ?? '');
@@ -117,7 +119,7 @@ function EditForm({
     // One Request id for each field write, made before the work, so that a
     // second send of a field whose answer was lost goes with its first id.
     const requests = new Map(changes(saved, fields).map(({ field }) => [field, newRequestId()]));
-    void send(async ({ host, step, refuse, unsure }) => {
+    void start(async ({ host, step, refuse, unsure }) => {
       const outcome = await saveTopicEdit(saved, fields, (change) =>
         changeTopic(host, topicId, change, requests.get(change.field)!, () => step('sending')));
       setSaved(outcome.saved);
@@ -126,7 +128,7 @@ function EditForm({
       say(refused.length === 0 ? 'saved a Topic edit' : `the Host refused a Topic edit of ${refused.join(', ')}`);
       if (refused.length > 0) refuse(`${host.displayName} refused part of the edit.`, outcome.errors);
       return true as const;
-    }).then(finished);
+    }, SHEET).then(finished);
   };
 
   const checkSaved = () => {
@@ -151,47 +153,42 @@ function EditForm({
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: 'Edit Topic', gestureEnabled: write.kind !== 'running' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button tintColor={palette.controlAccent} disabled={write.kind === 'running'} onPress={() => router.back()}>
-          Cancel
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={locked} onPress={save}>
-          Save
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <SheetWrite
+        action={state}
+        title="Edit Topic"
+        cancel={{ label: 'Cancel', onPress: () => router.back() }}
+        save={{ label: 'Save', onPress: save }}
+      >
+        <NoticeLayer notices={notices}>
+          <Host style={styles.fill} matchContents={false}>
+            <Form
+              modifiers={[
+                environment('colorScheme', appearance),
+                scrollContentBackground('hidden'),
+                background(palette.background),
+                tint(palette.controlAccent),
+              ]}>
+              <Section
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField text={title} modifiers={[accessibilityLabel('Topic title'), disabled(locked)]} />
+                <FieldError error={errors.title} palette={palette} />
+              </Section>
 
-      <NoticeLayer notices={notices}>
-        <Host style={styles.fill} matchContents={false}>
-          <Form
-            modifiers={[
-              environment('colorScheme', appearance),
-              scrollContentBackground('hidden'),
-              background(palette.background),
-              tint(palette.controlAccent),
-            ]}>
-            <Section
-              header={<SectionHeader palette={palette}>Title</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField text={title} modifiers={[accessibilityLabel('Topic title'), disabled(locked)]} />
-              <FieldError error={errors.title} palette={palette} />
-            </Section>
-
-            <Section
-              header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
-              modifiers={[listRowBackground(palette.rowSurface)]}>
-              <TextField
-                text={note}
-                placeholder="No Note"
-                modifiers={[accessibilityLabel('Topic Note'), disabled(locked)]}
-              />
-              <FieldError error={errors.note} palette={palette} />
-            </Section>
-          </Form>
-        </Host>
-      </NoticeLayer>
+              <Section
+                header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={note}
+                  placeholder="No Note"
+                  modifiers={[accessibilityLabel('Topic Note'), disabled(locked)]}
+                />
+                <FieldError error={errors.note} palette={palette} />
+              </Section>
+            </Form>
+          </Host>
+        </NoticeLayer>
+      </SheetWrite>
     </View>
   );
 }

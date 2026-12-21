@@ -38,7 +38,7 @@ export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onD
         const write = await send(run, again);
         if (write.kind === 'failed') run.refuse(write.error);
         if (write.kind === 'unknown') run.unsure(write.message);
-      }), done);
+      }, { placeholder: { kind: 'row', row: cardKey(card), doing: label } }), done);
     const order = (card: BoardCard, order: CardOrder) =>
       report(card, orderLabel(order), ({ host, step }, retry) => sends.order(host, card, order, () => step('sending'), retry));
     /** `done` runs once the Host has closed the Topic, also after a Try again. */
