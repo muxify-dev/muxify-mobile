@@ -10,7 +10,8 @@ much longer to sign in. It prints one "relayed" line for each Connection.
 While <run directory>/slow-each exists, every chunk after the banner, in both
 directions, is also held for MUXIFY_E2E_SLOW_EACH_SECONDS (1.5 by default).
 A Host Server request and its answer then take at least twice that, so a
-suite can see what the app shows while it waits. A suite makes the file after
+suite can see what the app shows while it waits. Chunks wait together, so the
+link has a latency and keeps its throughput. A suite makes the file after
 the app has connected, so the sign-in stays fast.
 
 It writes nothing outside the run directory, and it stops by itself once the
@@ -28,27 +29,57 @@ each = float(os.environ.get("MUXIFY_E2E_SLOW_EACH_SECONDS", "1.5"))
 slow_each = os.path.join(root, "slow-each")
 
 
+def shut(*ends):
+    for end in ends:
+        try:
+            end.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
 def pipe(source, sink, hold):
+    """Passes each chunk on after its hold, and holds the chunks together: a link
+    with a latency, not one that moves a chunk at a time. Chatty traffic, such as
+    the keepalive, then waits as long as a request does, and not longer."""
+    queue = []
+    ready = threading.Condition()
+
+    def send():
+        try:
+            while True:
+                with ready:
+                    while not queue:
+                        ready.wait()
+                    due, data = queue.pop(0)
+                if data is None:
+                    break
+                pause = due - time.time()
+                if pause > 0:
+                    time.sleep(pause)
+                sink.sendall(data)
+        except OSError:
+            pass
+        finally:
+            shut(source, sink)
+
+    threading.Thread(target=send, daemon=True).start()
     first = True
     try:
         while True:
             data = source.recv(65536)
             if not data:
                 break
-            if first and hold:
-                time.sleep(delay)
-            elif os.path.exists(slow_each):
-                time.sleep(each)
+            held = delay if first and hold else each if os.path.exists(slow_each) else 0
             first = False
-            sink.sendall(data)
+            with ready:
+                queue.append((time.time() + held, data))
+                ready.notify()
     except OSError:
         pass
     finally:
-        for end in (source, sink):
-            try:
-                end.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        with ready:
+            queue.append((0, None))
+            ready.notify()
 
 
 def serve(client):

@@ -886,6 +886,33 @@ describe('the keyboard the user wants', () => {
       expect(kit.attach.state().keyboard).toBe('up');
     });
 
+    it('shows the typed keys for the new Pane while tmux has not answered, and tells the verb how it ended once', async () => {
+      const { kit } = await making();
+      kit.hosts[0].hold('if-shell');
+      const fates: unknown[] = [];
+      const split = kit.attach.split('right', (fate) => fates.push(fate));
+      await settle();
+      type(kit, '%0', 'ls');
+      kit.attach.view('%0').press('Enter');
+      await settle();
+      expect(kit.attach.state().typedForNew).toEqual(['ls⏎']);
+      expect(fates).toEqual([]);
+
+      kit.hosts[0].release();
+      await split;
+      await settle();
+      expect(kit.attach.state().typedForNew).toEqual([]);
+      expect(fates).toEqual([{ kind: 'made', paneId: '%2' }]);
+    });
+
+    it('tells a refused split to its watcher', async () => {
+      const { kit, sessions } = await making();
+      sessions.refuse('no space for new pane');
+      const fates: unknown[] = [];
+      await expect(kit.attach.split('down', (fate) => fates.push(fate))).rejects.toThrow('no space for new pane');
+      expect(fates).toEqual([{ kind: 'refused', error: 'no space for new pane' }]);
+    });
+
     it('keeps typing into the new Pane until the Topology says which Pane is active', async () => {
       const { kit, server } = await making();
       kit.hosts[0].hold('if-shell');

@@ -71,6 +71,10 @@
   "limit": 1,
   "proves": "The lists that the user chooses are the lists that the Title Sheet shows"
  },
+ "journey:slow-link": {
+  "limit": 1,
+  "proves": "On a slowed link each tap shows its Placeholder in the frame of the tap, nothing else waits, and the indicator goes when the verb ends"
+ },
  "journey:topic-life": {
   "limit": 3,
   "proves": "Edit Topic, add a Session and Reopen reach the Mac, and the Topic Screen shows the Topic"

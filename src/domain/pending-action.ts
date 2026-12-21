@@ -12,6 +12,10 @@ export type Target = string;
 
 /** What the screen shows until the Host answers. A tap gives one in its own frame, so a start has no way to leave it out. */
 export type Placeholder =
+  /** The slot of the Pane a Split makes (D1). It stays until tmux answers, and the Pane replaces it. */
+  | { kind: 'pane'; session: string; direction: 'right' | 'down' }
+  /** The Window that New Window makes. */
+  | { kind: 'window'; session: string }
   | { kind: 'row'; row: string; doing: string }
   | { kind: 'applied' };
 

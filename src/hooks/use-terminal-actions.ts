@@ -1,54 +1,108 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { busy } from '@/composer/composer';
 import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { describeError } from '@/lib/describe-error';
 import { shellWord } from '@/lib/shell-word';
+import type { Placeholder } from '@/domain/pending-action';
+import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 
 import { TargetGone, type Raise } from './use-raised-notices';
-import type { ShownVerbs } from './use-shown-verbs';
+import { usePendingActions } from './use-pending-action';
 
-/** The tmux verbs of the menu: the words of a failure, the Header's words while they run, and whether they act on the active Pane or only on its Session. */
+/**
+ * The tmux verbs of the menu: the words of a failure, the Placeholder that the
+ * tap shows (D1), whether they act on the active Pane or only on its Session,
+ * and how they run. `run` hears how tmux ended the verb, as the Attach does.
+ */
 const MENU_VERBS = {
-  'split-right': { label: 'split the Pane', doing: 'Splitting the Pane', run: (on: Attach) => on.split('right'), onPane: true },
-  'split-down': { label: 'split the Pane', doing: 'Splitting the Pane', run: (on: Attach) => on.split('down'), onPane: true },
-  'new-window': { label: 'add a Window', doing: 'Adding a Window', run: (on: Attach) => on.newWindow(), onPane: false },
+  'split-right': {
+    label: 'split the Pane', onPane: true,
+    placeholder: (session: string): Placeholder => ({ kind: 'pane', session, direction: 'right' }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.split('right', onFate),
+  },
+  'split-down': {
+    label: 'split the Pane', onPane: true,
+    placeholder: (session: string): Placeholder => ({ kind: 'pane', session, direction: 'down' }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.split('down', onFate),
+  },
+  'new-window': {
+    label: 'add a Window', onPane: false,
+    placeholder: (session: string): Placeholder => ({ kind: 'window', session }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.newWindow(onFate),
+  },
 } as const;
 
 export type MenuVerb = keyof typeof MENU_VERBS;
+
+/** A verb that tmux has not answered yet, as the Terminal Screen draws it: a Placeholder, oldest first. */
+export interface Making {
+  target: string;
+  placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>;
+}
 
 /**
  * The Terminal Screen's actions from its menu that end in an Event when they
  * fail. No sheet is open to show the failure, so the Event does, and its Try
  * again runs the action again on what the user first asked for.
  */
-export function useTerminalActions({ attach, holder, goHome, showVerb, raise }: {
+export function useTerminalActions({ attach, holder, goHome, raise }: {
   attach: Attach | null;
   holder: AttachHolder;
   goHome: () => void;
-  showVerb: ShownVerbs['showVerb'];
   raise: Raise;
 }) {
+  // One Pending Action for each tap: each has its own Target, so a second tap
+  // is not ignored behind the first, and each tap has its own Placeholder.
+  const { api, states, placeholders } = usePendingActions();
+  const taps = useRef(0);
+  const making = useMemo((): Making[] => {
+    const list: Making[] = [];
+    for (const [target, write] of states) {
+      const placeholder = placeholders.get(target);
+      if (write.kind === 'running' && (placeholder?.kind === 'pane' || placeholder?.kind === 'window')) list.push({ target, placeholder });
+    }
+    return list;
+  }, [states, placeholders]);
+
   const disconnect = useCallback(() => {
     void raise.attempt(() => holder.disconnect().then(goHome), (error) => ({ title: 'Could not disconnect', reason: describeError(error) }));
   }, [holder, goHome, raise]);
 
-  /** A tmux verb, on the Session and the Pane that are active now. Its Try again runs there again, wherever the user went since. */
+  /**
+   * A tmux verb, on the Session and the Pane that are active now. Its Placeholder
+   * shows in the frame of the tap and goes when tmux ends the verb. Its Try again
+   * runs there again, wherever the user went since.
+   */
   const runVerb = useCallback((id: MenuVerb) => {
     if (!attach) return;
-    const { label, doing, run, onPane } = MENU_VERBS[id];
+    const { label, run, onPane, placeholder } = MENU_VERBS[id];
     const { sessionName, topology } = attach.state();
-    const target = { attach, session: sessionName, pane: onPane ? topology.activePane?.id : undefined };
-    void raise.attempt(
-      () => showVerb(doing, async () => {
-        aimAt(holder, target);
-        await run(attach);
-      }),
-      (error) => ({ title: `Could not ${label}`, reason: describeError(error) }),
-    );
-  }, [attach, holder, showVerb, raise]);
+    const aim = { attach, session: sessionName, pane: onPane ? topology.activePane?.id : undefined };
+    const go = () => {
+      try {
+        aimAt(holder, aim);
+      } catch (error) {
+        raise.fail({ title: `Could not ${label}`, reason: describeError(error) });
+        return;
+      }
+      const target = `verb:${sessionName}:${(taps.current += 1)}`;
+      void api.startAndReport(target, async (here) => {
+        let fate: VerbFate;
+        try {
+          fate = await new Promise<VerbFate>((resolve, reject) => { run(attach, resolve).catch(reject); });
+        } catch (error) {
+          return here.refuse(describeError(error));
+        }
+        if (fate.kind === 'refused') here.refuse(fate.error);
+      }, { placeholder: placeholder(sessionName) }).then((end) => {
+        if (end?.kind === 'failed') raise.fail({ title: `Could not ${label}`, reason: end.reason, tryAgain: go });
+      });
+    };
+    go();
+  }, [attach, holder, api, raise]);
 
   /**
    * Paste Path from the Go to sheet: the path goes into the active Pane, and
@@ -79,7 +133,7 @@ export function useTerminalActions({ attach, holder, goHome, showVerb, raise }: 
     paste();
   }, [attach, holder, raise]);
 
-  return { disconnect, runVerb, pastePath };
+  return { disconnect, runVerb, pastePath, making };
 }
 
 /**

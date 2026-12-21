@@ -98,3 +98,22 @@ function appended(keys: readonly Typed[], key: Typed): Typed[] {
   }
   return [...keys, key];
 }
+
+/**
+ * What each Placeholder Pane shows of the keys typed for it: the keys of each
+ * open hold, oldest tap first, which is the hold they were typed into (D1).
+ * Text as typed, an Enter as ⏎, any other named key in angle brackets.
+ */
+export function typedForNewOf(holds: readonly MakeHold[]): string[] {
+  const decoder = new TextDecoder();
+  return holds.flatMap((hold) => hold.kind === 'routed' ? [] : [hold.keys
+    .map((typed) => {
+      if (typed.kind === 'text') return decoder.decode(Uint8Array.from(typed.bytes)).replace(/\r/g, '⏎');
+      if (typed.kind === 'key') {
+        const name = typeof typed.key === 'string' ? typed.key : typed.key.key;
+        return name === 'Enter' ? '⏎' : `<${name}>`;
+      }
+      return '';
+    })
+    .join('')]);
+}
