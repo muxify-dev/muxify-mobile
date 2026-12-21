@@ -99,9 +99,9 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
    * `cardKey`, and the Topic it is, which the failure Event names. Null for a
    * plain Session.
    *
-   * A failure's Try again runs the same work again, or `options.retry`. A tap
-   * while another entry runs does nothing, but a Try again then says why,
-   * since the user waits for an answer.
+   * A failure's Try again runs the same work again, or `options.retry`. The
+   * newest tap wins: it takes the spinner, and the entry it replaces stops at
+   * its next step, as a Pending Action of `newest-wins` does.
    *
    * A Topic tapped on a list that was old may be gone from the Host by now. A
    * failure then says so, when the newest snapshot no longer has the Topic.
@@ -112,12 +112,9 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     options: RunOptions = {},
   ): void {
     const title = card?.topic ? 'Could not open Topic' : 'Could not open Session';
-    const againWith = (next: EntryWork) => function again(): void {
-      if (running.current) raise.fail({ title, reason: 'Another Topic or Session is still opening.', tryAgain: again });
-      else run(card, next, options);
-    };
+    const againWith = (next: EntryWork) => function again(): void { run(card, next, options); };
     const { feedback, session = null } = options;
-    if (running.current || !focused.current) return;
+    if (!focused.current) return;
     const operation = Symbol();
     const revision = focusRevision.current;
     running.current = operation;
@@ -153,7 +150,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   }, []);
 
   const openTopic = useCallback((topic: TopicDetail, feedback?: EntryFeedback) => {
-    if (running.current || !focused.current) return;
+    if (!focused.current) return;
     if (topic.state === 'empty') {
       // Add a Session is the phone's Empty Topic page: opening it is the Mac's visit to that page.
       markTopicRead(hostId, topic.id);

@@ -6,15 +6,15 @@ import {
   type HostRead, type HostReadError,
 } from '@/domain/host-read';
 import { systemClock, type Timer } from '@/lib/clock';
-import { HostProblem } from '@/ssh/failures';
-import { describeConnectionFailure } from '@/tmux/disconnect-reason';
+import { readFailed, type ReadEnd } from '@/ssh/host-call';
 
 export interface HostReadOptions<K, D> {
   /**
-   * Asks the Host. When `signal` aborts, it cancels its Host Server call
+   * Asks the Host, and ends as a typed `ReadEnd`: its answer, or why there is
+   * none. When `signal` aborts, it cancels its Host Server call
    * (`cancelOnAbort`), so the Host stops the work of a replaced read.
    */
-  read(key: K, signal: AbortSignal): Promise<D>;
+  read(key: K, signal: AbortSignal): Promise<ReadEnd<D>>;
   /** How long an ask of `key` waits before the read is sent. The progress line does not wait. Try again never waits. */
   debounceMs?(key: K): number;
   /** What VoiceOver says when a slow read ends with `data`, such as "4 results". A slow failure says its reason. */
@@ -88,10 +88,11 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
     const controller = new AbortController();
     inFlight.current = controller;
     const go = async () => {
-      const outcome = await latest.current.read(pending.key, controller.signal).then(
-        (data) => ({ ok: true as const, data }),
-        (error: unknown) => ({ ok: false as const, reason: describeConnectionFailure(error), hostProblem: error instanceof HostProblem }),
-      );
+      // A reader that throws has a bug, and its read shows as failed.
+      const end = await latest.current.read(pending.key, controller.signal).catch(readFailed);
+      const outcome = end.kind === 'answered'
+        ? { ok: true as const, data: end.answer }
+        : { ok: false as const, reason: end.reason, hostProblem: end.hostProblem };
       if (!present.current) return;
       const before = current.current;
       const next = outcome.ok

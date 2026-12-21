@@ -108,7 +108,8 @@ it('selects without a write, then creates once and reuses the Session after Atta
   await act(async () => { createSession(); createSession(); });
   expect(mockAdd).toHaveBeenCalledTimes(1);
   expect(mockAdd.mock.calls[0][0].directory).toBe(' /exact folder/ ');
-  expect(sheetGesture()).toBe(false);
+  // The sheet can always be left: the write goes on in its Lane (D2 B).
+  expect(sheetGesture()).not.toBe(false);
   await act(async () => { finish(added('new-session')); });
   await act(async () => { pick(); });
   expect(mockAdd).toHaveBeenCalledTimes(1);

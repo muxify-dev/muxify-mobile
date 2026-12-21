@@ -53,6 +53,15 @@ const PENDING_SELECTORS = [
   },
 ];
 
+// R6, D2 B: no sheet holds a lock, so SheetWrite sets no swipe-down lock and does not disable Cancel. A write only
+// holds Save, which stops a second tap from sending a second write.
+const LEAVE_MESSAGE = 'A sheet can always be left (D2 B): its write goes on in its Outbox Lane, and its end comes as an Event.';
+const LEAVE_SELECTORS = [
+  "Property[key.name='gestureEnabled']",
+  "JSXOpeningElement[name.property.name='Button'] > JSXAttribute[name.name='disabled'] MemberExpression[object.name='cancel']",
+  "JSXOpeningElement[name.property.name='Button'][attributes] > JSXAttribute[name.name='disabled'] CallExpression[callee.name='runs']",
+];
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -183,6 +192,20 @@ module.exports = defineConfig([
       'react-hooks/preserve-manual-memoization': 'warn',
       'react-hooks/refs': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
+  {
+    // SheetWrite: the rules of src/**, and no lock on leaving. A later block's `no-restricted-syntax` replaces an
+    // earlier one's, so this block repeats the Alert, Host door and Outbox selectors.
+    files: ['src/components/sheet-write.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
+        ...HOST_DOOR_SELECTORS.map((selector) => ({ selector, message: HOST_DOOR_MESSAGE })),
+        ...OUTBOX_SELECTORS.map((selector) => ({ selector, message: OUTBOX_MESSAGE })),
+        ...LEAVE_SELECTORS.map((selector) => ({ selector, message: LEAVE_MESSAGE })),
+      ],
     },
   },
   {

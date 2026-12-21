@@ -98,7 +98,7 @@ export default function GoToScreen() {
       <SheetWrite
         action={actionOf<unknown>(go.pick.write, 'go-to', SHEET.placeholder)}
         title="Go to"
-        cancel={{ label: 'Cancel', accessibilityLabel: 'Cancel Go to', onPress: cancel, staysOn: true }}
+        cancel={{ label: 'Cancel', accessibilityLabel: 'Cancel Go to', onPress: cancel }}
       >
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>

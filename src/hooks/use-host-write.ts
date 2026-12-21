@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IDLE, type HostWrite } from '@/domain/host-write';
-import { actionOf, type Placeholder } from '@/domain/pending-action';
-import { deviceHostStore } from '@/storage/device-store';
+import { IDLE, type HostWrite, type HostWriteWords } from '@/domain/host-write';
 import type { Host } from '@/storage/records';
-import { findEnabledHost } from '@/storage/records';
-import { intentAfter, intentFor, type Intent, type RequestId, type UnknownOutcome } from '@/topics/request';
 
-import { usePendingActions, valueOf, type PendingRun, type Shown } from './use-pending-action';
+import { loadHost, usePendingAction, usePendingActions, valueOf, type PendingRun, type Shown } from './use-pending-action';
 
 export { endOfThrow } from './use-pending-action';
 
@@ -87,55 +83,25 @@ const ONE = 'one';
 /** What a sheet's write shows in the frame of its tap: its own progress row, which SheetWrite and the sheet's notice draw. */
 export const SHEET: Shown = { placeholder: { kind: 'row', row: 'sheet', doing: 'Saving' } };
 
-/** A Host's answer to a Request that did not do it: a refusal, or a Request in doubt. */
-type Unanswered = { kind: 'failed'; error: string } | UnknownOutcome;
-
-function unanswered(answer: { kind: string }): answer is Unanswered {
-  return answer.kind === 'failed' || answer.kind === 'unknown';
-}
+/** What a sheet's write shows, and tells once the sheet is closed: its own words, and what Edit again opens. */
+export const sheetShown = (words: HostWriteWords, again?: () => void): Shown => ({ ...SHEET, words, again });
 
 /**
- * The runner for a sheet, which has one write. `request` sends one Request
- * that the Host answers. What it sends again under the same `key` keeps its
- * Request id, so a Retry finds the work of the first send. A refusal fails
- * the write and a Request in doubt makes it unsure; any other answer goes on
- * to `then`, in the same write, and the write resolves to what `then` gives.
+ * The Pending Action of a sheet, which has one write (`usePendingAction`) with
+ * the saved Host's name. A sheet starts it with an ask: a Change, a Host Read,
+ * or a sequence of them (`ask.ts`). What it sends again under the same `key`
+ * keeps its Request id, so a Retry finds the work of the first send.
  */
 export function useHostWrite(hostId: string) {
-  const writes = useHostWrites(hostId);
-  const held = useRef<Intent | null>(null);
-  const [placeholder, setPlaceholder] = useState<Placeholder>({ kind: 'applied' });
-  const write = writes.state(ONE);
-  const start = <T,>(attempt: (run: HostWriteRun) => Promise<T>, shown: Shown) => {
-    setPlaceholder(shown.placeholder);
-    return writes.send(ONE, attempt, shown);
-  };
+  const action = usePendingAction<unknown>(ONE, 'one-at-a-time', { hostId });
   return {
-    write,
+    write: action.write,
     /** What the sheet gives to SheetWrite: the write as a Pending Action of the sheet. */
-    state: actionOf<unknown>(write, ONE, placeholder),
-    hostName: writes.hostName,
-    start,
-    check: <T,>(probe: (run: HostWriteRun) => Promise<T>) => writes.check(ONE, probe),
+    state: action.state,
+    hostName: action.hostName,
+    start: action.start,
+    check: action.check,
     /** Closes the failed or unsure end that the sheet's Event shows. */
-    dismiss: () => writes.dismiss(ONE),
-    request: <A extends { kind: string }, T,>(
-      key: string,
-      ask: (run: HostWriteRun, request: RequestId) => Promise<A>,
-      then: (answer: Exclude<A, Unanswered>, run: HostWriteRun) => T | Promise<T>,
-      shown: Shown,
-    ) =>
-      start(async (run) => {
-        const intent = intentFor(held.current, key);
-        held.current = intent;
-        const answer: A | Unanswered = await ask(run, intent.request);
-        held.current = intentAfter(intent, answer);
-        if (!unanswered(answer)) return then(answer as Exclude<A, Unanswered>, run);
-        return answer.kind === 'failed' ? run.refuse(answer.error) : run.unsure(answer.message);
-      }, shown),
+    dismiss: action.dismiss,
   };
-}
-
-async function loadHost(hostId: string): Promise<Host | undefined> {
-  return findEnabledHost(await deviceHostStore().load(), hostId);
 }

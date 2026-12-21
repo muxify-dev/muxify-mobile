@@ -13,7 +13,7 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
 jest.mock('./host-writes', () => ({
   pushedTopic: async () => {
     mockClock.advance(2_500);
-    return { id: 'topic' };
+    return { kind: 'answered', answer: { id: 'topic' } };
   },
 }));
 

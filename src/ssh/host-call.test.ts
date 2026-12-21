@@ -2,7 +2,7 @@ import type { Clock } from '@/lib/clock';
 import type { Host } from '@/storage/records';
 import type { RequestId } from '@/topics/request';
 
-import { DEADLINE_MS, answerOrThrow, hostDoor, type ServerConnections, type WriteRequest } from './host-call';
+import { DEADLINE_MS, hostDoor, type ServerConnections, type WriteRequest } from './host-call';
 import { HostProblem } from './failures';
 import type { HostServer } from './host-server';
 import { HostServerError, type HostServerCall } from './host-server-channel';
@@ -95,7 +95,7 @@ describe('the Deadlines of the Host door', () => {
       requests[0]!.ok('late');
       await turn();
       expect(result.kind).toBe('failed');
-      expect(() => answerOrThrow(result)).toThrow('The Host did not answer in 10 s.');
+      expect(result).toMatchObject({ kind: 'failed', reason: 'The Host did not answer in 10 s.' });
     });
 
     it('counts the connect in its 10 s, and sends nothing when the connect is late', async () => {

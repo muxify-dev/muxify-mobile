@@ -22,15 +22,16 @@ import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { SHEET, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
-import { changeTopic, pushedTopic } from '@/topics/host-writes';
-import { newRequestId } from '@/topics/request';
+import { refuse, then, value } from '@/topics/ask';
+import { topicRead } from '@/topics/host-writes';
+import { saveTopicEdit } from '@/topics/save-topic-edit';
 import {
   changes,
   fieldsFromParam,
-  saveTopicEdit,
+  fieldsParam,
   typedFields,
   type FieldErrors,
   type TopicFields,
@@ -48,10 +49,12 @@ const say = speakingAs(deviceLog(), 'edit-topic');
  * to the Attach, which reads nothing after a Save.
  */
 export default function TopicEditScreen() {
-  const { hostId, topicId, topic } = useLocalSearchParams<{
+  const { hostId, topicId, topic, draft } = useLocalSearchParams<{
     hostId: string;
     topicId: string;
     topic?: string;
+    /** The fields that were sent and refused, from Edit again. `topic` stays what the Host had. */
+    draft?: string;
   }>();
   const opened = useMemo(() => fieldsFromParam(topic), [topic]);
   const { palette } = useSettings();
@@ -69,6 +72,8 @@ export default function TopicEditScreen() {
       hostId={hostId}
       topicId={topicId as TopicId}
       opened={opened}
+      draft={fieldsFromParam(draft)}
+      topicParam={topic}
       palette={palette}
     />
   );
@@ -78,11 +83,15 @@ function EditForm({
   hostId,
   topicId,
   opened,
+  draft,
+  topicParam,
   palette,
 }: {
   hostId: string;
   topicId: TopicId;
   opened: TopicFields;
+  draft: TopicFields | null;
+  topicParam: string | undefined;
   palette: Appearance;
 }) {
   const router = useRouter();
@@ -91,8 +100,8 @@ function EditForm({
   const { write, state, start, check } = hostWrite;
   const locked = holds(state);
 
-  const title = useNativeState(opened.title);
-  const note = useNativeState(opened.note ?? '');
+  const title = useNativeState((draft ?? opened).title);
+  const note = useNativeState((draft ?? opened).note ?? '');
   const [saved, setSaved] = useState(opened);
   const [titleError, setTitleError] = useState<string | undefined>();
   const errors: FieldErrors = { ...(write.kind === 'failed' ? write.fields : undefined), ...(titleError ? { title: titleError } : {}) };
@@ -116,30 +125,19 @@ function EditForm({
       router.back();
       return;
     }
-    // One Request id for each field write, made before the work, so that a
-    // second send of a field whose answer was lost goes with its first id.
-    const requests = new Map(changes(saved, fields).map(({ field }) => [field, newRequestId()]));
-    void start(async ({ host, step, refuse, unsure }) => {
-      const outcome = await saveTopicEdit(saved, fields, (change) =>
-        changeTopic(host, topicId, change, requests.get(change.field)!, () => step('sending')));
-      setSaved(outcome.saved);
-      if (outcome.inDoubt !== undefined) unsure(outcome.inDoubt);
-      const refused = Object.keys(outcome.errors);
-      say(refused.length === 0 ? 'saved a Topic edit' : `the Host refused a Topic edit of ${refused.join(', ')}`);
-      if (refused.length > 0) refuse(`${host.displayName} refused part of the edit.`, outcome.errors);
-      return true as const;
-    }, SHEET).then(finished);
+    void start(saveTopicEdit(topicId, saved, fields, setSaved), sheetShown(
+      { host: hostWrite.hostName, sending: `Saving ${saved.title}`, mayHaveHappened: 'The changes may be saved.', done: `Saved ${fields.title}`, failed: 'Could not save the Topic' },
+      () => router.push({ pathname: '/topic-edit', params: { hostId, topicId, topic: topicParam, draft: fieldsParam(fields) } }),
+    )).then(finished);
   };
 
   const checkSaved = () => {
     const fields = wanted();
-    void check(async ({ host, refuse }) => {
-      const topic = await pushedTopic(host, topicId);
+    void check(then(topicRead(topicId), (topic, host) => {
       const onHost: TopicFields = { title: topic.label, note: topic.note };
       setSaved(onHost);
-      if (changes(onHost, fields).length > 0) refuse(`Some changes are not on ${host.displayName}. Save sends them.`);
-      return true as const;
-    }).then(finished);
+      return changes(onHost, fields).length > 0 ? refuse(`Some changes are not on ${host.displayName}. Save sends them.`) : value(true as const);
+    })).then(finished);
   };
 
   const notices = noticesOf(

@@ -24,11 +24,12 @@ import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { topicsReadNotice, useHostListing, useLiveListing } from '@/hooks/use-host-listing';
-import { SHEET, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { openTopics, type SessionId } from '@/topics/environment';
-import { moveSession, pushedListing } from '@/topics/host-writes';
+import { moveSession, listingRead } from '@/topics/host-writes';
+import { then, value, refuse } from '@/topics/ask';
 import { topicsUnavailable } from '@/topics/host-topics';
 import { movedTopic, type MoveDestination, type Moved } from '@/topics/move-to-topic';
 
@@ -53,7 +54,7 @@ export default function MoveToTopicScreen() {
   const listing = useHostListing(hostId);
   const snapshot = useLiveListing(hostId)?.received?.snapshot ?? null;
   const hostWrite = useHostWrite(hostId);
-  const { state, check, request } = hostWrite;
+  const { state, check, start } = hostWrite;
   const locked = holds(state);
 
   const [naming, setNaming] = useState(false);
@@ -62,21 +63,25 @@ export default function MoveToTopicScreen() {
   // Where the last move went, for Retry and Check.
   const [sent, setSent] = useState<MoveDestination | null>(null);
 
-  const moved = (done: Moved | undefined) => {
-    if (done === undefined) return;
+  // The Attach hears of the move whether or not the sheet is still open.
+  const told = (done: Moved) => {
     const attach = holder.current();
     if (attach?.hostId === hostId) attach.movedIntoTopic(session, name, done.topic);
-    router.back();
+    return done;
+  };
+  const moved = (done: Moved | undefined) => {
+    if (done !== undefined) router.back();
   };
 
   const move = (to: MoveDestination) => {
     if (locked) return;
     setSent(to);
-    void request(
-      JSON.stringify(to),
-      ({ host, step }, id) => moveSession(host, session, to, id, () => step('sending')),
-      (done) => done,
-      SHEET,
+    void start(
+      then(moveSession(session, to), (done) => value(told(done))),
+      sheetShown(
+        { host: hostWrite.hostName, sending: `Moving ${name}`, mayHaveHappened: `${name} may be in the Topic.`, done: `Moved ${name}`, failed: `Could not move ${name}` },
+        () => router.push({ pathname: '/move-to-topic', params: { hostId, session, name } }),
+      ),
     ).then(moved);
   };
 
@@ -92,10 +97,10 @@ export default function MoveToTopicScreen() {
 
   const checkMoved = () => {
     if (sent === null) return;
-    void check(async ({ host, refuse }) => {
-      const topic = movedTopic(await pushedListing(host), session, sent);
-      return topic === null ? refuse(`${name} is not in the Topic on ${host.displayName}. Retry sends the move again.`) : { topic };
-    }).then(moved);
+    void check(then(listingRead, (listing, host) => {
+      const topic = movedTopic(listing, session, sent);
+      return topic === null ? refuse(`${name} is not in the Topic on ${host.displayName}. Retry sends the move again.`) : value(told({ topic }));
+    })).then(moved);
   };
 
   const form = [

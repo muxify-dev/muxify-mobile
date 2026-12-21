@@ -2,6 +2,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { Host } from '@/storage/records';
 
+import { changeAsk } from './ask';
 import type { SessionId } from './environment';
 import { sendEnvironment, type EnvironmentCommand, type WriteTarget } from './host-write-request';
 import { newRequestId } from './request';
@@ -77,6 +78,17 @@ export function tmuxWrite(order: TmuxOrder): { command: EnvironmentCommand; targ
       return { command: { mark_all_read: {} } };
   }
 }
+
+/**
+ * One order as a Change (`ask.ts`), for a sheet's Pending Action. Two starts of
+ * the same order are the same Request, so a Try again finds the work of the first.
+ */
+export const tmuxOrder = (order: TmuxOrder) => changeAsk({
+  key: JSON.stringify(order),
+  label: TMUX_ORDER_LABEL[order.kind],
+  write: async () => tmuxWrite(order),
+  parse: () => true as const,
+});
 
 /** What one order runs on, which has one write at a time: its Session, its Window, or the whole Host. */
 export function tmuxOrderTarget(order: TmuxOrder): string {

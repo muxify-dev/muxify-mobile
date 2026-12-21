@@ -13,7 +13,7 @@ import {
 } from '@/lib/grip-actions';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import {
-  endGrip, GRIP_BUTTON, GRIP_HOLD_MS, gripCentre, gripShown, holdGrip, lightsSlot, moveGrip, returnToFan, WIDE_DRAWER_SCREEN,
+  endGrip, GRIP_BUTTON, GRIP_HOLD_MS, gripCentre, gripShown, heldWhenTurnedOff, holdGrip, lightsSlot, moveGrip, returnToFan, WIDE_DRAWER_SCREEN,
   type ActionSlot, type Frame, type GridTile, type GripTouch, type Point, type QuickGrid,
 } from '@/navigation/grip';
 import { useSettings } from '@/settings/settings-context';
@@ -142,10 +142,15 @@ export function EdgeGrip({
       setGrid(null);
     }
   }
+  const liftHeld = useRef(onHeldLift);
+  useEffect(() => { liftHeld.current = onHeldLift; }, [onHeldLift]);
   useEffect(() => {
     if (enabled) return;
     stopTimer();
+    // The finger that holds the Edge Drawer open lifts into a Grip that is off: the drawer must still let go.
+    const heldAt = heldWhenTurnedOff(touch.current);
     touch.current = null;
+    if (heldAt) liftHeld.current(heldAt);
     cancelAnimation(tint);
     tint.set(0);
     glow.set(0);

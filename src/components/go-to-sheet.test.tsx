@@ -6,6 +6,8 @@ import { placeTabRoute } from '@/browser/place-tab-route';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import type { PlaceTab } from '@/storage/records';
 
+jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
+
 // The route name of the screen under the sheet.
 let mockUnder = 'terminal';
 let mockKeys: KeyboardHandlers = {};

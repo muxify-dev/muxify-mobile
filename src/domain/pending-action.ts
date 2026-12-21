@@ -1,4 +1,4 @@
-import type { HostWrite, HostWriteStep } from './host-write';
+import type { HostWrite, HostWriteStep, HostWriteWords } from './host-write';
 
 /**
  * A Pending Action: what the screen shows of one ask, from the tap until its
@@ -47,7 +47,27 @@ export function holds(action: Pick<PendingAction<unknown>, 'kind'>): boolean {
   return action.kind === 'pending' || action.kind === 'unsure';
 }
 
-/** Whether a Pending Action runs. A sheet's Cancel and swipe-down are off only then, as an unsure one has nothing running. */
-export function runs(action: Pick<PendingAction<unknown>, 'kind'>): boolean {
-  return action.kind === 'pending';
+/** What a Pending Action tells once its sheet is closed (D2 B, N2): the write's own words. */
+export interface LeftEnd {
+  title: string;
+  reason?: string;
+  /** Edit again fits only a refusal: the Host made nothing, so the form can be sent again. */
+  refused: boolean;
+}
+
+/**
+ * The Event of an end that came after its sheet was closed, or null when the
+ * write has nothing to say: it did not end, or it ended done with no words.
+ */
+export function leftEnd(write: HostWrite, words: HostWriteWords): LeftEnd | null {
+  switch (write.kind) {
+    case 'idle':
+      return words.done === undefined ? null : { title: words.done, refused: false };
+    case 'failed':
+      return { title: words.failed ?? 'Could not save', reason: write.reason, refused: true };
+    case 'unsure':
+      return { title: `${write.reason} ${words.mayHaveHappened}`, refused: false };
+    case 'running':
+      return null;
+  }
 }

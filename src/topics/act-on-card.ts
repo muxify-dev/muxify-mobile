@@ -78,8 +78,12 @@ const OFF_THE_BOARD: Record<BoardCard['kind'], string | undefined> = {
  * and `topic forget` do, and keeps them or stops them all.
  */
 export function closeTopic(host: Host, topic: TopicId, action: ClosingAction, sending: () => void): Promise<TopicWrite> {
-  return logged(host, TOPIC_ACTION_LABEL[action], async () =>
-    writeCard(host, { kind: 'topic', id: topic }, await closingCommand(host, topic, action), newRequestId(), sending));
+  return logged(host, TOPIC_ACTION_LABEL[action], async () => {
+    const command = await closingCommand(host, topic, action);
+    // A Host that cannot say which Sessions the close offers is a refusal: nothing is sent.
+    if ('error' in command) return { kind: 'failed', error: String(command.error) };
+    return writeCard(host, { kind: 'topic', id: topic }, command, newRequestId(), sending);
+  });
 }
 
 function orderCommand(card: BoardCard, order: CardOrder): EnvironmentCommand {

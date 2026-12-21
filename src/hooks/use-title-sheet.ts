@@ -40,6 +40,7 @@ import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
 import { sessionMenuCard, topicMenuCard } from '@/topics/topic-action';
+import { local } from '@/topics/ask';
 import { markTopicRead } from '@/topics/unread-on-visit';
 import { MENU_ITEM, sessionActions, sessionOnHost, type SessionAction, type SessionOnHost, type WindowAction } from '@/topics/session-action';
 
@@ -238,6 +239,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   useFocusEffect(useCallback(() => attach?.showTopic(), [attach]));
 
   const sessionName = state?.sessionName;
+  const tabsFailure = useRaisedNotices('browser-tabs');
+  const tabsRaise = tabsFailure.raise;
   const [windowTabs, setWindowTabs] = useState<{ revision: number; session: string | undefined; window: string; tabs: BrowserTab[] } | null>(null);
   const activeWindowId = state?.topology.activeWindow?.id;
   const titleRevision = titleSheet.open ? titleSheet.revision : null;
@@ -250,14 +253,18 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     setWindowTabs(null);
     if (!windowsOn || !needsRead || sheetRevision === null || !hostId || !activeWindowId) return;
     let current = true;
-    void readBrowserTabs(hostId, activeWindowId).then((read) => {
-      if (current && chooserRevision.current === sheetRevision && holder.current() === attach &&
-          attach?.state().sessionName === sessionName && attach?.state().topology.activeWindow?.id === activeWindowId) {
-        setWindowTabs({ revision: sheetRevision, session: sessionName, window: activeWindowId, tabs: read.kind === 'listed' ? read.tabs : NO_TABS });
-      }
-    });
+    // A failed read says so, with Try again: the Tabs list stays empty meanwhile.
+    const same = () => current && chooserRevision.current === sheetRevision && holder.current() === attach &&
+      attach?.state().sessionName === sessionName && attach?.state().topology.activeWindow?.id === activeWindowId;
+    void tabsRaise.attempt(async () => {
+      const read = await readBrowserTabs(hostId, activeWindowId);
+      if (!same()) return;
+      tabsRaise.clear();
+      setWindowTabs({ revision: sheetRevision, session: sessionName, window: activeWindowId, tabs: read.kind === 'listed' ? read.tabs : NO_TABS });
+      if (read.kind === 'failed') throw new Error(read.error);
+    }, (error) => ({ title: 'Could not read the Browser Tabs', reason: describeError(error) }));
     return () => { current = false; };
-  }, [windowsOn, needsRead, sheetRevision, hostId, activeWindowId, sessionName, attach, holder]);
+  }, [windowsOn, needsRead, sheetRevision, hostId, activeWindowId, sessionName, attach, holder, tabsRaise]);
 
   const titleRows = useMemo((): TitleRow[] => {
     if (!state) return [];
@@ -329,7 +336,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     const current = () => chooserRevision.current === revision && holder.current() === attach;
     setPicking({ ...pick, from });
     if (pick.session !== null && pick.session !== state.sessionName) setSwitchingTo(pick.session);
-    void startMove(async () => {
+    void startMove(local('attaching', async () => {
       try {
         // A pick from the Sessions list opens another Session at its Session
         // Place, as a Topic pick opens its Topic Place. The Session held now
@@ -368,7 +375,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         setPicking(null);
         setSwitchingTo(null);
       }
-    }, { placeholder: { kind: 'applied' } });
+    }), { placeholder: { kind: 'applied' } });
     return null;
   }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise, moving, startMove]);
   useEffect(() => { latestChoose.current = choose; }, [choose]);
@@ -455,7 +462,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
   // The Events of the sheet's picks and of the drawer's moves go to the layer that shows while they stand.
-  const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices];
+  const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices, ...tabsFailure.notices];
   const [toSheet, toScreen] = titleSheet.open && titleSheet.via === 'sheet' ? [raised, []] : [[], raised];
   const sheetNotices = noticesOf(...toSheet, titleSheetScreenNotice(notice, {
     retrying,

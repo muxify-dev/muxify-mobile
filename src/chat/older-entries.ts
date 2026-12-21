@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
+import { readFailed, type ReadEnd } from '@/ssh/host-call';
 import type { ConversationEntries } from './conversation';
 import type { ConversationState } from './conversation-store';
 
@@ -17,8 +18,8 @@ export type EntriesRequest =
   /** One Entry with its text up to 8 MiB: `clipped` stays set when the text is longer. */
   | { conversation: string; index: number; whole: true };
 
-/** Reads Entries from the Host. It cancels its Host Server call when `signal` aborts. */
-export type EntryRead = (request: EntriesRequest, signal: AbortSignal) => Promise<ConversationEntries>;
+/** Reads Entries from the Host, and ends as a typed `ReadEnd`. It cancels its Host Server call when `signal` aborts. */
+export type EntryRead = (request: EntriesRequest, signal: AbortSignal) => Promise<ReadEnd<ConversationEntries>>;
 
 /** The page before the first Entry held: at most `PAGE` Entries, or null when the first held is Entry 0 or none is held. */
 export function olderRange(conversation: Pick<ConversationState, 'entries'>): { from: number; to: number } | null {
@@ -55,7 +56,7 @@ export function useOlderEntries(
       const space = key.indexOf(' ');
       const to = Number(key.slice(0, space));
       const id = key.slice(space + 1);
-      if (read === null) return Promise.reject(new Error('No Host Server to read from'));
+      if (read === null) return Promise.resolve(readFailed(new Error('No Host Server to read from')));
       return read({ conversation: id, from: Math.max(0, to - PAGE + 1), to }, signal);
     },
   });

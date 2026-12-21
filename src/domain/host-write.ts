@@ -86,6 +86,10 @@ export interface HostWriteWords {
   attaching?: string;
   /** What may be true when the write is unsure, such as "The Topic may exist." */
   mayHaveHappened: string;
+  /** What an end says when its sheet is gone, such as "Renamed to api" (N2). With no words, a write that ends done says nothing. */
+  done?: string;
+  /** What a refusal says when its sheet is gone, such as "Could not rename". The reason follows it. */
+  failed?: string;
 }
 
 /** `title` with how long it has run, such as "Creating Fix login… 7 s", once it has run for 5 s. */
