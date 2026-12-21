@@ -31,6 +31,34 @@ jobs:
       - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
       - run: bash scripts/sync-protocol-fixtures.sh --check
 
+  # The `app` job checks only the TypeScript side, so a break in the Swift of
+  # modules/ or in the app's native project reaches master unseen. This job
+  # makes the iOS project as a fresh checkout does and compiles all of it for
+  # the simulator. The xcode-27 image matches the Xcode of the builds on the Mac.
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      # pod install runs modules/tailnet/build.sh, which needs Go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: modules/tailnet/go/go.mod
+          cache-dependency-path: modules/tailnet/go/go.sum
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec expo prebuild -p ios --no-install
+      - run: pod install
+        working-directory: ios
+      - run: >-
+          xcodebuild -quiet -workspace ios/muxify.xcworkspace -scheme muxify
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
   tailnet:
     runs-on: ubuntu-latest
     timeout-minutes: 10
