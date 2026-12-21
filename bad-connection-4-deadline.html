@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 3, Pending Action and SheetWrite</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#555;--line:#c9c9d0;--ok:#e6f4ea;--warn:#fff3d6;--bad:#fde7e7;--code:#f2f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#b0b0b8;--line:#48484f;--ok:#1d3a28;--warn:#403516;--bad:#472323;--code:#2c2c30}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem}
+code{background:var(--code);padding:0 .25em;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}
+.fr{overflow-x:auto}table{border-collapse:collapse;min-width:42rem;width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.92rem}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}
+.box{border:1px solid var(--line);border-left:4px solid var(--fg);padding:.5rem .8rem;margin:1rem 0}
+.mut{color:var(--mut)}
+</style></head><body>
+</head><body>
+<h1>Debrief: PR 4, a read ends in 10 s, and a write or a tmux verb is in doubt in 20 s, never failed</h1>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-4-deadline</code> from <code>origin/master</code> 205a8817 (#343) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed 2026-12-21): D3 A, R1, R2, R7, N1, the <code>HostCallEnd</code> and <code>DEADLINE_MS</code> signatures, Flows 1 and 2, PR table row 4, and the Changes lines of PR 1 and PR 3.</p>
+
+<div class="box"><strong>Did the work do what was asked?</strong> Yes, with the brief's design and six differences in shape, each in section 2. <code>DEADLINE_MS</code> and <code>HostCallEnd</code> are in the Host door. A read past 10 s fails (its request is cancelled on the Host); a write past 20 s is in doubt, and a late answer moves its Outbox Entry to confirmed or refused; a tmux verb past 20 s is in doubt in the verb Lane, and a late answer of tmux still ends it. The R7 test uses the real Deadline. A test against a real <code>muxify server</code> that holds back requests shows the read ends at its Deadline and the write is in doubt, then confirmed once, on a clock 100 times as fast. <strong>Merge: ✅ rather safe</strong>: it is a behavioural change, checks pass, and each deviation keeps the brief's design.</div>
+
+<h2 id="asked">1. Each asked item is done</h2>
+<div class="fr"><table>
+<tr><th>ID</th><th>Asked (source)</th><th>Status</th><th>Evidence</th></tr>
+<tr class="ok"><td>D3 A / R1</td><td>"Deadlines: read 10 s, write 20 s, tmux verb 20 s." "Every Host Call has a Deadline."</td><td>done (deviation 4 for changes with no Request id)</td><td><code>DEADLINE_MS</code> and <code>readEnd</code>, <code>writeEnd</code> in <code>src/ssh/host-call.ts</code>; verb: <code>runVerbEffect</code> in <code>src/outbox/outbox.ts</code>, <code>deadline</code> case in <code>src/outbox/verb-lane.ts</code>.</td></tr>
+<tr class="warn"><td>Signatures</td><td><code>HostCallEnd&lt;A&gt;</code>: answered | failed (hostProblem) | in-doubt; "no compatibility layer".</td><td>done, in a different shape (deviations 1 to 3)</td><td><code>HostCallEnd</code>, <code>ReadEnd</code>, <code>door.read(host, payload, parse, signal)</code>, <code>door.firstPush</code>, <code>door.write</code>. The 8 read callers (browser tabs, Go to, session paths, topic choices, snapshot, topic, entry reader) call the new door.</td></tr>
+<tr class="ok"><td>R2</td><td>"A write past its Deadline is in doubt, never failed, and a late answer still applies. Type: a read's end has no in-doubt. Test: a late answer moves an in-doubt entry to confirmed."</td><td>done</td><td><code>ReadEnd</code> excludes in-doubt. <code>outbox.test.ts</code>: "moves an in-doubt Entry to confirmed when the late answer comes (R2)", late refusal gives refused, late channel end stays in doubt; the verb Lane has the same with a late answer of tmux.</td></tr>
+<tr class="ok"><td>Flow 1, 2</td><td>"At 10 s: failed. The list says 'Could not read' with Try again." "No answer: unsure, with Check. A late answer still makes it done."</td><td>done</td><td>A read failure reaches <code>useHostRead</code> as before, so the existing Try again shows. A write in doubt rejects with <code>WriteOutcomeUnknown</code>, which <code>usePendingAction</code> shows as unsure with Check (R7 test).</td></tr>
+<tr class="ok"><td>R7</td><td>"Test with a fake clock: each policy × each way out." PR 3: "PR 4 moves the test to the real Deadline."</td><td>done</td><td><code>src/hooks/use-pending-action.test.tsx</code>: the Deadline way out is a real <code>hostDoor</code> + <code>createOutbox</code> to a Host Server that never answers, and the fake clock passes <code>DEADLINE_MS.write</code>. 17 tests pass.</td></tr>
+<tr class="ok"><td>N1</td><td>"The feed and the ping are not Host Calls."</td><td>done</td><td>Not touched: the ping and the conversation feed keep their timing in <code>src/ssh/</code>.</td></tr>
+<tr class="warn"><td>PR 3 duty</td><td>"PR 4 or PR 5 makes <code>start</code> take a Change or a ReadAsk."</td><td>left for PR 5 (deviation 6)</td><td>The Deadline work did not need it.</td></tr>
+<tr class="ok"><td>CONTEXT.md / ADR</td><td>"Update the Deadline entry and the ADR."</td><td>done</td><td><code>CONTEXT.md</code>: Deadline and Host Call. <code>docs/adr/0098</code>: a dated "Changed on 2026-12-21" section (the door has no ADR of its own).</td></tr>
+</table></div>
+
+<h2 id="dev">2. Six things differ from the brief, each with its reason</h2>
+<ol>
+<li><strong><code>HostCallEnd</code> in-doubt</strong> · It carries <code>late</code>, the end of the same send, and <code>failed</code> carries <code>cause</code> (what was thrown). · Reason: a late answer must reach the Outbox Entry (R2), and the Outbox rethrows the cause so <code>HostServerError</code> codes and <code>topic_failure</code> reach the sheets unchanged.</li>
+<li><strong>"No compatibility layer"</strong> · Readers that report by throwing (Go to, session paths, topic choices, snapshot, topic, entry reader) unwrap the end with <code>answerOrThrow</code> at their own edge. Browser tabs handles the end itself. <code>Outbox.send</code> still rejects as before. · Reason: the screens take the end through a Host Read and a Pending Action in PR 5; changing every screen hook here would be PR 5 inside PR 4. <code>answerOrThrow</code> goes then.</li>
+<li><strong><code>subscribe</code> and <code>parse</code></strong> · The door has <code>firstPush</code> (as in the tree), not <code>subscribe</code>; <code>parse</code> is a parameter of <code>read</code> and <code>firstPush</code> as the brief's signature says. · Reason: the door has no other subscription caller; the feed is not a Host Call (N1).</li>
+<li><strong>Calls with no Request id</strong> (Say, upload chunk, <code>mark_read</code>, visit) · They have no Deadline in this PR. · Reason: D3 names read, write and verb. Say joins the write Lane in PR 8; a Deadline on an upload chunk or a fire-and-forget visit would be new behaviour that no flow asks for.</li>
+<li><strong>A Deadline in the first send of a write</strong> · It ends the write in doubt at once; the second send (ADR 0021) stays for a channel that ended. · Reason: R2 says past its Deadline is in doubt; a second send over a link that is alive but slow does not help.</li>
+<li><strong>PR 3 duty</strong> · <code>start</code> still takes a run function. · Reason: not needed by the Deadline; PR 5 does it with the ReadAsk.</li>
+</ol>
+
+<h2 id="evidence">3. Evidence</h2>
+<ul>
+<li><code>tsc</code> pass; lint 0 errors (125 warnings, as master + PR 3); Jest 259 suites, 3566 tests pass.</li>
+<li>New: <code>src/ssh/host-call.test.ts</code> (11 tests, fake clock: read fails at 10 s and cancels; connect counts; write in doubt at 20 s with <code>late</code>; a write whose connect is late fails and is never sent); verb Lane rule and Lane tests (late answer confirms); Outbox write tests.</li>
+<li>Real server: <code>e2e/host-server.test.ts</code> "the Deadlines of the Host door, against a real muxify server that does not answer" (<code>stallWrites</code> in <code>e2e/lib/host-server-sandbox.ts</code> holds requests back; clock 100 times as fast): read fails at 10 s of that clock, the write Entry is in doubt at 20 s, and after the release it is confirmed with exactly one Topic. <code>jest:host-server</code> 7 of 7; <code>--repeat 5</code>: 5 of 5 PASS. <code>jest:host-server-contract</code> PASS.</li>
+<li><code>jest:host-cli</code> FAIL in this checkout: the cached Host CLI build's assets lack the build stamp ("does not hold its build stamp exactly once", amd64 install fixtures). The suite does not use the door; the cause is the build, not this change.</li>
+<li>iPhone: request-resend, browser-tabs, go-to, ls-round-trip, split-focus, chat-view, one-list PASS. <code>request-resend</code> <code>--repeat 5</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code>: 5 of 5 PASS.</li>
+<li>Existing tests changed: <code>outbox.test.ts</code> (the fake door returns a <code>HostCallEnd</code>) and the Deadline test of <code>use-pending-action.test.tsx</code> (asked). No other assertion changed.</li>
+<li>Not run: the iPad; <code>slow-link.sh</code> (PR 6).</li>
+</ul>
+
+<h2 id="left">4. What is left</h2>
+<ul>
+<li>PR 5: Host Read with <code>ReadAsk</code>, <code>start</code> takes a Change, and <code>answerOrThrow</code> goes.</li>
+<li>A write in doubt whose channel ends later is not sent again; it stays in doubt until a Check (PR 9, Link Watch, may revisit).</li>
+<li>The debrief was not fact-checked by a subagent.</li>
+</ul>
+</body></html>
