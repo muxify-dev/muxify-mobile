@@ -20,10 +20,10 @@
  * Pure string building, no transport.
  */
 
-import type { PaneMark, Seq } from './input-lane';
+import type { PaneMark, Seq } from '@/outbox/key-lane';
 import type { RenderedPress } from './key-press';
 import { tmuxAtLeast } from './tmux-version';
-import type { Op, Verb } from './verb-guard';
+import type { Op, Verb } from '@/outbox/verb-lane';
 
 /** One tmux command: the verb and its arguments, unquoted. */
 export type TmuxArgv = string[];

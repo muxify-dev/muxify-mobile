@@ -14,10 +14,10 @@ import type { HostStore } from '@/storage/store';
 import type { SessionId, TopicId } from '@/topics/environment';
 import { lastTopic, loadingTopic, settledTopic, topicStartingFrom, type TopicDetail, type TopicRead, type TopicView } from '@/topics/topic-detail';
 
-import { toDraftText, type InputNotice, type Key } from './input-lane';
-import { createOutbox, type PaneInput } from './input-outbox';
+import { toDraftText, type InputNotice, type Key } from '@/outbox/key-lane';
+import { outboxOf, type PaneInput } from '@/outbox/outbox';
 import { NO_HOLDS, stepHold, type HoldEffect, type HoldEvent } from './make-hold';
-import { createVerbGuard, describeVerb, type Verb } from './verb-guard';
+import { describeVerb, type Verb } from '@/outbox/verb-lane';
 
 export interface TopicOrigin { id: TopicId; seed: TopicDetail | null }
 export interface SessionDestination {
@@ -536,7 +536,7 @@ export function openAttach(options: AttachOptions): Attach {
     upload: (file, signal, progress) => openDelivery(' Draft kept.').upload(file, signal, progress),
     deliver: (text, id) => {
       say(`sending a message to ${paneId} (${text.length} characters)`);
-      outbox.lane(paneId).paste(text, id);
+      lanes.keys(paneId).paste(text, id);
     },
     say: (request, signal) => {
       say(`saying a message to the Agent of ${paneId} (${request.text.length} characters)`);
@@ -593,7 +593,9 @@ export function openAttach(options: AttachOptions): Attach {
     input: [],
   };
 
-  const outbox = createOutbox({
+  // The keys, and the splits and New Windows, which change the Session and not
+  // the input of a Pane. Kept across a break: a Lane holds them until tmux confirms them.
+  const lanes = outboxOf(host).attach({
     now: () => clock.now(),
     ttlMs: INPUT_TTL_MS,
     onNotices: (input) => change({ input }),
@@ -604,12 +606,7 @@ export function openAttach(options: AttachOptions): Attach {
     // A Surface that shows the Scrollback shows lines that are gone now.
     onCleared: (paneId) => views.get(paneId)?.jumpToLatest(),
     say: speakingAs(log, 'outbox'),
-  });
-
-  // Splits and New Windows, which change the Session and not the input of a
-  // Pane. Kept across a break as the Outbox keeps keys.
-  const verbs = createVerbGuard({
-    say: speakingAs(log, 'verbs'),
+    sayVerb: speakingAs(log, 'verbs'),
     onRefused: raiseTrouble,
   });
 
@@ -630,12 +627,12 @@ export function openAttach(options: AttachOptions): Attach {
   function runHold(effect: HoldEffect): void {
     if (effect.kind === 'send') {
       say(`${effect.keys.length} keys typed while the Pane was made go to ${effect.paneId}`);
-      const lane = outbox.lane(effect.paneId);
+      const lane = lanes.keys(effect.paneId);
       for (const key of effect.keys) replay(lane, key);
       return;
     }
     say(`${effect.keys.length} keys typed for a Pane that was not made wait in ${effect.paneId}`);
-    outbox.park(effect.paneId, effect.keys);
+    lanes.park(effect.paneId, effect.keys);
   }
 
   const sizing: ClientSizing = createClientSizing(async (grid) => {
@@ -780,7 +777,7 @@ export function openAttach(options: AttachOptions): Attach {
    */
   function typedKey(key: Key, addressed: string): void {
     if (holds.length > 0) holding({ kind: 'typed', key, at: clock.now() });
-    else replay(outbox.lane(addressed), key);
+    else replay(lanes.keys(addressed), key);
   }
 
   /**
@@ -793,7 +790,7 @@ export function openAttach(options: AttachOptions): Attach {
    * its own Surface, and goes to its own Pane.
    */
   function inputFor(paneId: string): Pick<PaneInput, 'type' | 'press'> {
-    const own = outbox.lane(paneId);
+    const own = lanes.keys(paneId);
     const addressed = () => state.topology.activePane?.id ?? paneId;
     return {
       type: (bytes, gesture = false) => {
@@ -1501,11 +1498,10 @@ export function openAttach(options: AttachOptions): Attach {
       // resizes the Window later, and the resize resyncs every Pane.
       sizing.attached();
       // Each Pane with keys from before this Connection reads its mark now,
-      // and sends, holds or discards them on the answer.
-      outbox.connected(client);
-      // A split or New Window that the last Connection lost reads the
-      // Session's Op, and is sent again only when tmux did not run it.
-      verbs.connected(client);
+      // and sends, holds or discards them on the answer. A split or New Window
+      // that the last Connection lost reads the Session's Op, and is sent again
+      // only when tmux did not run it.
+      lanes.connected(client);
       void client.guardsLateLines().then((guarded) => {
         if (!guarded && !stale(mine)) {
           say('this tmux is older than 3.2: a line from a lost Connection that arrives late can type its keys twice');
@@ -1577,8 +1573,7 @@ export function openAttach(options: AttachOptions): Attach {
     composer.interrupt();
     // Before the Control Connection closes, so an answer that the close fails
     // is already an answer from a Connection that ended.
-    outbox.lost();
-    verbs.lost();
+    lanes.lost();
     const closingControl = control;
     const closingConnection = connection;
     control = null;
@@ -1804,7 +1799,7 @@ export function openAttach(options: AttachOptions): Attach {
     const from = state.topology.activePane?.id;
     const tap = (taps += 1);
     if (from !== undefined) holding({ kind: 'tapped', id: tap, from });
-    await verbs.run(verb, currentSessionTarget(), (fate) => {
+    await lanes.runVerb(verb, currentSessionTarget(), (fate) => {
       if (from !== undefined) {
         const listed = fate.kind === 'made' && state.topology.panes.some((pane) => pane.id === fate.paneId);
         holding({ kind: 'settled', id: tap, fate, listed });
@@ -2093,13 +2088,13 @@ export function openAttach(options: AttachOptions): Attach {
 
     heldInput(paneId: string, action: 'send' | 'compose' | 'discard'): boolean {
       if (closed) return false;
-      if (action === 'send') return outbox.release(paneId);
+      if (action === 'send') return lanes.release(paneId);
       const { phase } = composer.draft(paneId);
       // A Draft that uploads takes no edit, and the keys must not go where
       // the user cannot see them.
       if (action === 'compose' && (phase.kind === 'uploading' || phase.kind === 'saying')) return false;
       const sending = phase.kind === 'sending' ? phase.id : null;
-      const keys = outbox.take(paneId);
+      const keys = lanes.take(paneId);
       if (keys.length === 0) return false;
       // Taking the keys gave the message back to its Draft, which edits now.
       const at = keys.findIndex((key) => sending !== null && key.kind === 'paste' && key.message === sending);
@@ -2117,7 +2112,7 @@ export function openAttach(options: AttachOptions): Attach {
       if (closed) return false;
       const active = state.topology.activePane?.id;
       if (action === 'compose' && (active === undefined || !composer.move(paneId, active))) return false;
-      outbox.dismiss(paneId);
+      lanes.dismiss(paneId);
       return true;
     },
 
@@ -2252,9 +2247,8 @@ export function openAttach(options: AttachOptions): Attach {
       if (closed) return;
       say('closed on purpose');
       closed = true;
-      const unsent = outbox.close();
+      const unsent = lanes.close();
       if (unsent > 0) say(`${unsent} typed keys had not reached their Pane; discarded with the Attach`);
-      verbs.close();
       composer.dispose();
       generation += 1;
       followTopic();

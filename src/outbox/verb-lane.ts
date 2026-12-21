@@ -1,7 +1,4 @@
-import { describeError } from '@/lib/describe-error';
-
-import type { OutboxToken } from './commands';
-import { newOutboxToken } from './input-outbox';
+import type { EntryState, LaneRule } from './entry';
 
 /** The number of one Session verb. One count for each Attach, which only grows. */
 export type Op = number & { readonly __brand: 'Op' };
@@ -206,156 +203,18 @@ export function step(guard: Guard, event: GuardEvent): { guard: Guard; effects: 
   }
 }
 
-/** The Connection as the guard needs it. Each call rejects only when the Connection ends. */
-export interface VerbLink {
-  verbServer(): Promise<VerbServer>;
-  runVerb(sent: SentVerb, token: OutboxToken): Promise<VerbAnswer>;
-  readOp(session: string, token: OutboxToken): Promise<VerbAnswer>;
-}
-
 /**
- * Split and New Window, sent one time across a break.
- *
- * It outlives each Connection, as the Outbox does, and runs what `step` asks
- * on the Connection in force. An answer from a Connection that ended is
- * dropped by its epoch.
+ * The verb Lane as a `LaneRule`. After a break it asks first: a new Connection
+ * reads the Session's Op, and sends the verb again only when tmux did not run it.
  */
-export interface VerbGuard {
-  /**
-   * Ends when tmux confirms the verb, or when the Connection breaks first: the
-   * guard then keeps it for the next Connection. Rejects when tmux refuses it.
-   * With no Connection it does nothing.
-   *
-   * `onFate` hears how the verb ended, once, also when that is after the
-   * promise: a verb kept through a break ends with the next Connection. It
-   * says `dropped` for a verb that was never sent. A guard that is closed says
-   * nothing.
-   */
-  run(verb: Verb, session: string, onFate?: (fate: VerbFate) => void): Promise<void>;
-  connected(link: VerbLink): void;
-  lost(): void;
-  close(): void;
-}
-
-export interface VerbGuardOptions {
-  say: (line: string) => void;
-  /** A verb sent again after a break that tmux refused. No tap waits for it. */
-  onRefused: (error: string) => void;
-}
-
-export function createVerbGuard(options: VerbGuardOptions): VerbGuard {
-  const token = newOutboxToken();
-  let guard = IDLE;
-  let link: VerbLink | null = null;
-  let epoch = 0;
-  let closed = false;
-  const taps = new Map<Op, { resolve: () => void; reject: (error: Error) => void }>();
-  /** Who hears how each sent verb ends. It outlives the tap's promise, which a break can end early. */
-  const fates = new Map<Op, (fate: VerbFate) => void>();
-  const wake: (() => void)[] = [];
-  /** Taps run one after another: the guard has one unconfirmed verb at a time. */
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function apply(event: GuardEvent): void {
-    if (closed) return;
+export const verbRule: LaneRule<Guard, GuardEvent, GuardEffect> = {
+  afterBreak: 'ask-first',
+  step: (guard, event) => {
     const next = step(guard, event);
-    guard = next.guard;
-    for (const effect of next.effects) run(effect);
-    for (const resolve of wake.splice(0)) resolve();
-  }
-
-  function run(effect: GuardEffect): void {
-    if (effect.kind === 'say') {
-      options.say(effect.line);
-      return;
-    }
-    if (effect.kind === 'settled') {
-      const tap = taps.get(effect.op);
-      taps.delete(effect.op);
-      const { outcome } = effect;
-      if (outcome.kind === 'refused') {
-        if (tap) tap.reject(new Error(outcome.error));
-        else options.onRefused(outcome.error);
-      } else {
-        tap?.resolve();
-      }
-      if (outcome.kind !== 'waits') {
-        const hear = fates.get(effect.op);
-        fates.delete(effect.op);
-        hear?.(outcome);
-      }
-      return;
-    }
-    const current = link;
-    if (!current) return;
-    const mine = epoch;
-    const asked = effect.kind === 'send' ? current.runVerb(effect.sent, token) : current.readOp(effect.sent.session, token);
-    asked.then(
-      (answer) => {
-        if (mine === epoch) apply({ kind: 'answered', answer });
-      },
-      (error: unknown) => {
-        // `lost` comes before a Connection's commands fail, so a failure in
-        // the same epoch is not a break.
-        if (mine === epoch) apply({ kind: 'answered', answer: { kind: 'failed', error: describeError(error) } });
-      },
-    );
-  }
-
-  async function runOne(verb: Verb, session: string, onFate?: (fate: VerbFate) => void): Promise<void> {
-    const drop = (reason: string) => {
-      if (closed) return;
-      options.say(`${describeVerb(verb)} in ${session} dropped: ${reason}`);
-      onFate?.({ kind: 'dropped', reason });
-    };
-    // A verb kept from a lost Connection goes first.
-    while (guard.phase.kind !== 'idle') {
-      if (!link || closed) return drop('the Connection broke before it was sent');
-      await new Promise<void>((resolve) => wake.push(resolve));
-    }
-    const current = link;
-    if (!current || closed) return drop('there was no Connection');
-    const mine = epoch;
-    const server = await current.verbServer();
-    if (mine !== epoch) return drop('the Connection broke before it was sent');
-    if (closed) return;
-    if (guard.phase.kind !== 'idle') return drop('another verb was waiting for tmux');
-    const done = new Promise<void>((resolve, reject) => taps.set(guard.nextOp, { resolve, reject }));
-    if (onFate) fates.set(guard.nextOp, onFate);
-    apply({ kind: 'tapped', verb, session, ...server });
-    return done;
-  }
-
-  return {
-    run(verb, session, onFate) {
-      const turn = queue.then(() => runOne(verb, session, onFate));
-      queue = turn.catch(() => {});
-      return turn;
-    },
-
-    connected(next) {
-      if (closed) return;
-      link = next;
-      epoch += 1;
-      apply({ kind: 'connected' });
-    },
-
-    lost() {
-      if (closed || link === null) return;
-      link = null;
-      epoch += 1;
-      apply({ kind: 'lost' });
-    },
-
-    close() {
-      if (closed) return;
-      closed = true;
-      link = null;
-      epoch += 1;
-      for (const tap of taps.values()) tap.resolve();
-      taps.clear();
-      fates.clear();
-      for (const resolve of wake.splice(0)) resolve();
-    },
-  };
-}
+    return { state: next.guard, effects: next.effects };
+  },
+  view: (guard) => {
+    const { phase } = guard;
+    return phase.kind === 'idle' ? { kind: 'waiting' } : { kind: 'sent', at: 0, tries: phase.kind === 'sending' && phase.again ? 2 : 1 } satisfies EntryState;
+  },
+};

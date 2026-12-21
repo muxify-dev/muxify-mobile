@@ -10,7 +10,9 @@
  */
 import { bytesToUtf8 } from '@/lib/utf8';
 
-import type { KeyPress } from './key-press';
+import type { KeyPress } from '@/tmux/key-press';
+
+import type { EntryState, LaneRule } from './entry';
 
 /**
  * The number of a Batch. One count for the whole Outbox, which only grows.
@@ -697,3 +699,18 @@ export function noticeOf(lane: Lane): InputNotice | null {
   if (lane.phase.kind === 'live' || keys.length === 0) return null;
   return { kind: 'waiting', paneId, preview: previewOf(keys) };
 }
+
+/**
+ * The key Lane as a `LaneRule`. After a break it asks first: it reads the
+ * Pane's mark, and sends, holds or discards each key on the answer. A Lane
+ * holds every key of a Pane, so its view is one for the Pane: held while the
+ * user must decide, waiting otherwise.
+ */
+export const keyRule: LaneRule<Lane, LaneEvent, Effect> = {
+  afterBreak: 'ask-first',
+  step: (lane, event, ctx) => {
+    const next = step(lane, event, { ...ctx, nextSeq: ctx.nextSeq as Seq });
+    return { state: next.lane, effects: next.effects };
+  },
+  view: (lane) => (lane.phase.kind === 'held' ? { kind: 'held', reasons: lane.phase.reasons } : { kind: 'waiting' }) satisfies EntryState,
+};

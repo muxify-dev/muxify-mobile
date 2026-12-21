@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { CHROME } from '@/constants/app-theme';
-import type { MessageId } from '@/tmux/input-lane';
+import type { MessageId } from '@/outbox/key-lane';
 
 import { createComposer } from './composer';
 import { ComposerPanel } from './composer-panel';

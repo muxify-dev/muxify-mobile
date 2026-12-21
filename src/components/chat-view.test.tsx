@@ -16,7 +16,7 @@ import { fakeHostServer } from '@/test-support/fake-host-server';
 
 import { createComposer, type Composer } from '@/composer/composer';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
-import type { MessageId } from '@/tmux/input-lane';
+import type { MessageId } from '@/outbox/key-lane';
 
 import { ChatView, useChatNotices, type ChatViewProps } from './chat-view';
 import { NoticeLayer } from './notice-layer';

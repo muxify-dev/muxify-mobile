@@ -1,5 +1,5 @@
 // e2e: seam:tmux-keys
-// e2e proves: `src/tmux/key-press.ts` `src/tmux/commands.ts` `src/tmux/input-lane.ts` `src/tmux/control-connection.ts` `src/tmux/tmux-client.ts` `src/tmux/transport.ts` `src/lib/terminal-input.ts`
+// e2e proves: `src/tmux/key-press.ts` `src/tmux/commands.ts` `src/outbox/key-lane.ts` `src/tmux/control-connection.ts` `src/tmux/tmux-client.ts` `src/tmux/transport.ts` `src/lib/terminal-input.ts`
 /**
  * Every hardware-keyboard press, through the app's own path, into real tmux of
  * every version Muxify meets: 3.0a to the latest.
@@ -24,7 +24,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { join } from 'path';
 
 import { shellQuote, type OutboxToken } from '@/tmux/commands';
-import type { Key, Seq } from '@/tmux/input-lane';
+import type { Key, Seq } from '@/outbox/key-lane';
 import { openControlConnection } from '@/tmux/control-connection';
 import { keyNamingFor, renderPress, type KeyPress } from '@/tmux/key-press';
 import { TmuxClient } from '@/tmux/tmux-client';

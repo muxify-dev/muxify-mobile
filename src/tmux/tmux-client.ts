@@ -41,12 +41,12 @@ import {
   type Typing,
 } from './commands';
 import type { CommandReply, CommandRunner } from './control-connection';
-import type { Batch, DeliverResult, Seq } from './input-lane';
+import type { Batch, DeliverResult, Seq } from '@/outbox/key-lane';
 import { keyNamingFor, renderPress, type KeyNaming } from './key-press';
 import { paneNumber, parseWindowLayout, type PaneRect } from './layout';
 import { selectionRows, type SelectionRow } from './selection-rows';
 import { TmuxError } from './tmux-error';
-import type { SentVerb, VerbAnswer, VerbServer } from './verb-guard';
+import type { SentVerb, VerbAnswer, VerbServer } from '@/outbox/verb-lane';
 
 export { TmuxError };
 

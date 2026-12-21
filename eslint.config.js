@@ -25,6 +25,15 @@ const HOST_DOOR_SELECTORS = [
 const HOST_DOOR_MESSAGE =
   'Use door.read, door.write or door.change (src/ssh/host-call.ts): every Host Call goes through the Host door.';
 
+// The Outbox: a Host Write goes into the Outbox as a Change, which sends it through `door.write`. Only src/outbox/
+// calls it, so a write has an idempotency key and a rule after a break. Both the `door` name and `hostDoor(...)` count.
+const OUTBOX_SELECTORS = [
+  "CallExpression[callee.property.name='write'][callee.object.name='door']",
+  "CallExpression[callee.property.name='write'][callee.object.callee.name='hostDoor']",
+];
+const OUTBOX_MESSAGE =
+  'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write, so the write has a rule after a break.';
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -108,12 +117,26 @@ module.exports = defineConfig([
     // the door (HostDoor, src/ssh/host-call.ts), which gives each Host Call its kind. This block repeats the Alert
     // selectors above because a later block's `no-restricted-syntax` replaces an earlier one's.
     files: ['src/**'],
-    ignores: ['src/ssh/**', 'src/test-support/**', 'src/**/*.test.{ts,tsx}'],
+    ignores: ['src/ssh/**', 'src/outbox/**', 'src/test-support/**', 'src/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
         ...HOST_DOOR_SELECTORS.map((selector) => ({ selector, message: HOST_DOOR_MESSAGE })),
+        ...OUTBOX_SELECTORS.map((selector) => ({ selector, message: OUTBOX_MESSAGE })),
+      ],
+    },
+  },
+  {
+    // src/ssh/ is the Host door's own place, so it has no Host door rule. It has the Outbox rule, and so has the block
+    // above for the rest of src/. Only src/outbox/ may call `door.write`; it gets the Alert rule alone.
+    files: ['src/ssh/**'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...ALERT_SELECTORS.map((selector) => ({ selector, message: ALERT_MESSAGE })),
+        ...OUTBOX_SELECTORS.map((selector) => ({ selector, message: OUTBOX_MESSAGE })),
       ],
     },
   },

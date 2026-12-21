@@ -1,5 +1,5 @@
 import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
-import type { DiscardReason, HoldReason, InputNotice } from '@/tmux/input-lane';
+import type { DiscardReason, HoldReason, InputNotice } from '@/outbox/key-lane';
 
 /** The longest preview the card shows. A long paste is not for reading in a card. */
 const PREVIEW_LENGTH = 120;

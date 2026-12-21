@@ -12,7 +12,7 @@ import { openControlConnection } from '@/tmux/control-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
 import type { TmuxTransport } from '@/tmux/transport';
 import { describeCommand, shellQuote, stagePasteCommands, type OutboxToken } from '@/tmux/commands';
-import type { MessageId, Seq } from '@/tmux/input-lane';
+import type { MessageId, Seq } from '@/outbox/key-lane';
 
 let home: string;
 const children: ChildProcess[] = [];

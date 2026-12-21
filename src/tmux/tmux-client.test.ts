@@ -3,7 +3,7 @@ import { bytesToUtf8 } from '@/lib/utf8';
 import { argvOf, renderControlCommand, type OutboxToken, type TmuxCommand } from './commands';
 import type { CommandReply, CommandRunner } from './control-connection';
 import { execCommandRunner } from './exec-runner';
-import type { Batch, Key, MessageId, Seq } from './input-lane';
+import type { Batch, Key, MessageId, Seq } from '@/outbox/key-lane';
 import { TmuxClient, TmuxError } from './tmux-client';
 
 /**

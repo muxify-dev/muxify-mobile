@@ -1,5 +1,6 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
+import { outboxOf } from '@/outbox/outbox';
 import { hostDoor, type ServerConnections, type WriteRequest } from '@/ssh/host-call';
 import { HostServerError } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
@@ -54,6 +55,15 @@ export function environmentRequest(write: EnvironmentWrite): WriteRequest {
   };
 }
 
+/** The Lane target of a write: what it acts on, as one string. */
+function laneTargetOf(target: WriteTarget | undefined): string {
+  if (target === undefined) return 'host';
+  if ('topic' in target) return `topic:${target.topic}`;
+  if ('session' in target) return `session:${target.session}`;
+  if ('window' in target) return `window:${target.window}`;
+  return `board_session:${target.board_session}`;
+}
+
 function wireTarget(target: WriteTarget): object {
   return 'topic' in target ? { topic: { id: target.topic } } : target;
 }
@@ -67,12 +77,13 @@ function wireTarget(target: WriteTarget): object {
  *   message. A Request in doubt is unknown with the Host's words.
  * - A clash of the id with other arguments is a phone bug: it is logged and
  *   fails with a plain reason.
- * - When the channel ends before the `end`, the same request, with the same
- *   Request id, goes one more time to the next Host Server of the Host: the
- *   one that starts again on the Connection, or the one of a new Connection.
- *   The Host applies the Request one time and answers the second send with
- *   the end of the first. With no answer to that either, it throws
- *   `WriteOutcomeUnknown`. See ADR 0021.
+ * - The write goes into the write Lane of the Host's Outbox. When the channel
+ *   ends before the `end`, the Lane sends the same request, with the same
+ *   Request id, one more time to the next Host Server of the Host: the one
+ *   that starts again on the Connection, or the one of a new Connection. The
+ *   Host applies the Request one time and answers the second send with the
+ *   end of the first. With no answer to that either, it throws
+ *   `WriteOutcomeUnknown`. See ADR 0021 and 0098.
  * - A failure before the request went out, such as a Connection that does not
  *   open or a Host in Sessions only, is thrown as it is: nothing reached the
  *   Host.
@@ -85,7 +96,14 @@ export async function sendEnvironment(
 ): Promise<EnvironmentAnswer> {
   const payload = environmentRequest(write);
   try {
-    return { kind: 'answered', answer: await hostDoor(connections).write(host, payload, sending) };
+    const answer = await outboxOf(host).send({
+      kind: 'write',
+      target: laneTargetOf(write.target),
+      write: payload,
+      via: hostDoor(connections),
+      sending,
+    });
+    return { kind: 'answered', answer };
   } catch (error) {
     if (!(error instanceof HostServerError)) throw error;
     return refusal(host, write, error);

@@ -1,5 +1,7 @@
 # A Request id goes with each Host CLI write
 
+Since 2026-12-21 this joins [ADR 0098](0098-every-change-to-the-host-waits-in-one-outbox.md): one Outbox holds every change, with one rule for each kind. The rules below hold.
+
 The phone runs each Host CLI command over SSH and waits 8 seconds for the
 answer. When the answer was lost after the Host made the change, the phone
 said "Could not …", and a second tap made the change a second time: a second

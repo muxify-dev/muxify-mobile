@@ -4,6 +4,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import type { HostWrite } from '@/domain/host-write';
 import { useHostWrites, type HostWriteRun } from '@/hooks/use-host-write';
+import { outboxOf } from '@/outbox/outbox';
 import { HostServerError } from '@/ssh/host-server';
 import { hostDoor, type ServerConnections, type WriteRequest } from '@/ssh/host-call';
 import { intentAfter, intentFor, type Intent, type RequestId } from '@/topics/request';
@@ -124,7 +125,13 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
   const deliver = useCallback(async (id: string, held: Sent, run: HostWriteRun) => {
     let ok: unknown;
     try {
-      ok = await hostDoor(connections).write(run.host, answerRequest(id, held.pick, held.intent.request), () => run.step('sending'));
+      ok = await outboxOf(run.host).send({
+        kind: 'write',
+        target: `approval:${id}`,
+        write: answerRequest(id, held.pick, held.intent.request),
+        via: hostDoor(connections),
+        sending: () => run.step('sending'),
+      });
     } catch (error) {
       if (!(error instanceof HostServerError)) throw error;
       sent.current.set(id, { ...held, reusable: intentAfter(held.intent, { kind: 'failed' }) !== null });

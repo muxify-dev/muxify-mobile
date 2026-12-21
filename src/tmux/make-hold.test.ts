@@ -1,6 +1,6 @@
-import type { Key } from './input-lane';
+import type { Key } from '@/outbox/key-lane';
 import { NO_HOLDS, stepHold, type HoldEffect, type HoldEvent, type MakeHold } from './make-hold';
-import type { VerbFate } from './verb-guard';
+import type { VerbFate } from '@/outbox/verb-lane';
 
 const text = (value: string): Key => ({ kind: 'text', bytes: [...new TextEncoder().encode(value)], gesture: false });
 const typed = (key: Key, at = 1): HoldEvent => ({ kind: 'typed', key, at });

@@ -1,5 +1,7 @@
 # Split and New Window happen one time
 
+Since 2026-12-21 this joins [ADR 0098](0098-every-change-to-the-host-waits-in-one-outbox.md): one Outbox holds every change, with one rule for each kind. The rules below hold.
+
 Split and New Window went to tmux one time. When the Connection broke after
 the line left the phone, the app could not know if tmux ran it. The Alert said
 that the verb failed, and a second tap could make a second Pane or Window.

@@ -1,5 +1,7 @@
 # Every write to a Pane's input goes through the Outbox
 
+Since 2026-12-21 this joins [ADR 0098](0098-every-change-to-the-host-waits-in-one-outbox.md): one Outbox holds every change, with one rule for each kind. The rules below hold.
+
 ADR 0019 put typed keys in the Outbox. A paste, a Composer Send and a clear
 went straight to the Control Connection. That had three faults:
 
