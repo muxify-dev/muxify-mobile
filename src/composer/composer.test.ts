@@ -1,4 +1,4 @@
-import type { MessageId } from '@/tmux/input-lane';
+import type { MessageId } from '@/outbox/key-lane';
 
 import { createComposer } from './composer';
 import type { AttachmentFile, ComposerDestination, Say } from './types';

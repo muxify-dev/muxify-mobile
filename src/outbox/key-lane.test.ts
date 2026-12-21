@@ -16,7 +16,7 @@ import {
   type MessageId,
   type PaneMark,
   type Seq,
-} from './input-lane';
+} from './key-lane';
 
 const seq = (value: number) => value as Seq;
 const text = (value: string): Key => ({ kind: 'text', bytes: [...new TextEncoder().encode(value)], gesture: false });

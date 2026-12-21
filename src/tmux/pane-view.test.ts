@@ -10,7 +10,7 @@ import {
   type SurfacePoint,
   type ScrollPosition,
 } from './pane-view';
-import type { PaneInput } from './input-outbox';
+import type { PaneInput } from '@/outbox/outbox';
 import { selectionRows, type SelectionRows } from './selection-rows';
 import type { Grid, PaneState } from './tmux-client';
 

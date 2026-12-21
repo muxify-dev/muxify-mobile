@@ -1,0 +1,43 @@
+# Every change to the Host waits in one Outbox
+
+Decided on 2026-12-21, as decisions D9, D10 and D11 of the bad-connection brief, and rules R3 and R4. It joins
+[ADR 0021](0021-a-request-id-goes-with-each-host-cli-write.md), [ADR 0022](0022-every-pane-input-goes-through-the-outbox.md)
+(the Outbox) and [ADR 0023](0023-split-and-new-window-happen-one-time.md) into one model. It changes no behaviour: the
+three kinds of change keep the rules that each ADR gave them, and what is new is where the rules live.
+
+## Problem
+
+Three modules each kept a change until the Host confirmed it, and each had its own shape: the Outbox for keys
+(`input-outbox.ts`, `input-lane.ts`), the Verb guard for split and New Window (`verb-guard.ts`), and the resend inside
+the Host door for a Host Write (`sendWithResend`). Each had its own epoch, its own link, its own close. A new change,
+such as a Say, had to pick one by copying it, and a screen could still call the Host door's `write` and skip the
+resend.
+
+## Decision
+
+- **A Change is a keys, a verb or a write.** `src/outbox/entry.ts` has the one model: `Change`, `EntryId`,
+  `EntryState`, and `LaneRule`. A read only asks, so it has no kind and never enters the Outbox (R4). Say comes in a
+  later change, as a fourth kind.
+- **One pure `LaneRule` for each kind.** It has `afterBreak`, `step` and `view`. The key Lane (`key-lane.ts`) and the
+  verb Lane (`verb-lane.ts`) are the rules of ADR 0022 and ADR 0023 as they were, and both ask first after a break:
+  they read the Pane's mark or the Session's Op before they send. The write Lane (`write-lane.ts`) is the rule of ADR
+  0021: send again one time with the same Request id, and then the write is in doubt. A new change picks its kind and
+  takes that kind's rule, or adds a rule with its idempotency key and its cases in `outbox.test.ts` (R3).
+- **One runtime.** `outbox.ts` runs the effects of every rule, drops the answer of a Connection that ended (its
+  epoch), and tells each Entry's listeners. A Lane has one Target, so a slow entry on one Target does not delay an
+  Entry on another (R4).
+- **One Outbox for each Host, and the Lanes of an Attach close with the Attach.** `outboxOf(host)` lives as long as
+  the app. It holds the write Lane. `outbox.attach(options)` makes the key Lanes and the verb Lane of one Attach, which
+  share the Attach's Connection and close with it, as before. A Host Write goes into the Outbox as `send(change)`.
+- **Only the Outbox calls `door.write`.** The Host door's `write` is one send and throws `WriteChannelEnded` when the
+  channel ends before the `end`. A lint rule fails `door.write` outside `src/outbox/` with "Put a Change into the
+  Outbox", and no `eslint-disable` of it passes review (D12): a change that needs one changes the Outbox and this ADR.
+
+## Considered Options
+
+- **One state machine for all kinds.** Rejected: the three rules differ in what a break means. A key reads the Pane's
+  mark, a verb reads the Session's Op, and a write only asks again. One machine would be the union of three.
+- **One Outbox for each Attach.** Rejected: a write has no Attach, and it must outlive the screen that started it.
+- **Serialise the writes of one Target in this change.** Rejected here: it would change what the app does, and this
+  change is structural. Writes stay concurrent, each with its own Request id. The Lane order of writes can come with a
+  change that needs it.

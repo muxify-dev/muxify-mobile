@@ -33,8 +33,8 @@ import {
   tmuxQuote,
   zoomPaneCommand,
 } from './commands';
-import type { Seq } from './input-lane';
-import type { Op } from './verb-guard';
+import type { Seq } from '@/outbox/key-lane';
+import type { Op } from '@/outbox/verb-lane';
 
 describe('quoting for a shell', () => {
   it('wraps a value so no expansion can reach it', () => {

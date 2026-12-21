@@ -12,8 +12,8 @@
  * No clock, no promise and no tmux words in here: the Attach feeds the events
  * in and runs the effects.
  */
-import type { Key, Typed } from './input-lane';
-import type { VerbFate } from './verb-guard';
+import type { Key, Typed } from '@/outbox/key-lane';
+import type { VerbFate } from '@/outbox/verb-lane';
 
 /** One tap that has not ended yet, or whose new Pane the Topology has not listed yet. */
 export type MakeHold =

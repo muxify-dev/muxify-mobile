@@ -1,5 +1,5 @@
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
-import type { MessageId } from '@/tmux/input-lane';
+import type { MessageId } from '@/outbox/key-lane';
 
 /** A local, owned copy. Disposal never deletes the user's original file. */
 export interface AttachmentFile {

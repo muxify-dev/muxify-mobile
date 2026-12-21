@@ -413,7 +413,7 @@ One request from the phone to the Host Server, sent through the Host door (`src/
 which only asks; a write, which is a Host Write with a Request id; or a change, which alters the Host and has no
 Request id, such as a Say, an upload chunk or `mark_read`. It ends answered, failed or in doubt: a write whose
 channel ended is sent again with the same Request id, and one with no answer to that is in doubt (ADR 0021).
-No code outside `src/ssh/` calls a Host Server: a lint rule fails it. A Host Call is the unit that a Deadline bounds.
+No code outside `src/ssh/` calls a Host Server: a lint rule fails it. The Outbox alone calls `door.write`. A Host Call is the unit that a Deadline bounds.
 _Avoid_: request (a Request belongs to a Host Write), query, fetch
 
 **Deadline**:
@@ -1556,19 +1556,36 @@ the Title Sheet shows it. No Surface shows before its Pane is painted, so an
 empty Surface is never on screen.
 _Avoid_: overlay, loading screen, error screen, Reconnect Screen (the old name)
 
+**Change**:
+One thing that alters the Host: keys into a Pane, a tmux verb (a split or a New Window), a Host Write, and later a
+Say. It waits in the Outbox until the Host confirms it. A read only asks and is not a Change, so it never enters the
+Outbox. Each kind has an idempotency key (Seq for keys, Op for verbs, Request id for Host Writes) and a rule after a
+break. See ADR 0098.
+_Avoid_: command (a command is one case of a Host Write), job, task
+
+**Outbox Entry**:
+One Change in the Outbox, with its state: waiting, sent, confirmed, refused, in doubt, held or dropped. Not an Entry
+of a conversation (which the Chat View shows).
+_Avoid_: item, pending change
+
+**Target**:
+The one Pane, Session or write target that a Change acts on: a Pane for keys, a Session for a verb, what a Host Write
+acts on (a Topic, a Session, a Window, a Board Session) for a write. Each Target has one Lane.
+_Avoid_: destination (an Attach has a destination), recipient
+
 **Outbox**:
-Every key on its way into a Pane, kept by the Attach until tmux confirms it or
-the user has seen what became of it. One per Attach. It outlives each
-Connection, so a key typed just before or during a break is not lost. Every
-write to a Pane's input goes through it: typed keys, Key Row keys, a paste, a
-Composer Send and a clear. Keys do not survive an app restart, and
-closing the Attach discards them with a count in the Log. See ADRs 0019 and
-0022.
+Every Change on its way to the Host, kept until the Host confirms it or the user has seen what became of it. One per
+Host, which lives as long as the app. It outlives each Connection, so a key typed just before or during a break is not
+lost. Every write to a Pane's input goes through it: typed keys, Key Row keys, a paste, a Composer Send and a clear. So
+do a split, a New Window and each Host Write. The Lanes of an Attach (the keys and the verbs) close with the Attach, and
+the Outbox discards what they still held with a count in the Log. Only the Outbox calls the Host door's `write` (a lint
+rule). Changes do not survive an app restart. See ADRs 0019, 0021, 0022, 0023 and 0098.
 _Avoid_: queue, buffer, pending input
 
 **Lane**:
-One Pane's part of the Outbox: its keys in the order typed, and what tmux last
-said about the Pane. The keys of a Lane go one Batch at a time.
+The Outbox's line of Changes for one Target, in the order put, with the rule that the kind of Change follows after a
+break. A key Lane also keeps what tmux last said about the Pane. The keys of a Lane go one Batch at a time. Lanes never
+wait for each other.
 
 **Batch**:
 One key, one run of typed text, one paste, one Composer Send (its paste and
@@ -1592,7 +1609,7 @@ refused or dropped split or New Window) are held on the Pane they were typed
 in, behind its other keys, with the same card.
 
 **Verb guard**:
-What makes a split or a New Window happen one time across a break. Each verb
+The verb Lane of the Outbox: what makes a split or a New Window happen one time across a break. Each verb
 gets a number from one count that only grows (its Op), and the Session keeps
 the highest Op it took. tmux runs a verb only while the Session's Op is below
 the verb's. One verb with no answer is kept through a break and sent again only
@@ -1600,8 +1617,8 @@ when the Session does not have its Op. The Session also keeps the Pane that the
 Op made, so the guard ends every verb as made (with that Pane), refused, or
 dropped, also after a break. Keys typed between the tap and that end are kept
 in a make hold, one for each tap in the order tapped. They go to the new Pane
-when the verb is made, and are held on the old Pane when it is not. See ADR 0023
-and ADR 0039.
+when the verb is made, and are held on the old Pane when it is not. See ADR 0023,
+ADR 0039 and ADR 0098.
 _Avoid_: retry, queue (a verb tapped with no Connection does nothing)
 
 **Agent**:

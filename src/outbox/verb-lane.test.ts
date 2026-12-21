@@ -1,5 +1,5 @@
+import { createLanes, type Lanes, type OutboxLink } from './outbox';
 import {
-  createVerbGuard,
   IDLE,
   step,
   type Guard,
@@ -7,7 +7,7 @@ import {
   type Op,
   type VerbAnswer,
   type VerbFate,
-} from './verb-guard';
+} from './verb-lane';
 
 const SPLIT = { kind: 'split', direction: 'right' } as const;
 const SERVER = 100;
@@ -179,8 +179,29 @@ describe('the Verb guard', () => {
   });
 });
 
+/** Lanes of an Attach with no key to send: the verb Lane is what these tests run. */
+function createVerbGuard(options: { say: (line: string) => void; onRefused: (error: string) => void }): Lanes {
+  return createLanes({
+    now: () => 0,
+    ttlMs: 0,
+    onNotices: () => {},
+    onMessage: () => {},
+    onCleared: () => {},
+    say: () => {},
+    sayVerb: options.say,
+    onRefused: options.onRefused,
+  });
+}
+
+const NO_KEYS = {
+  deliver: () => new Promise<never>(() => {}),
+  readMark: () => new Promise<never>(() => {}),
+  burn: () => new Promise<never>(() => {}),
+};
+
 describe('the Verb guard on a Connection', () => {
-  const link = (answers: VerbAnswer[]) => ({
+  const link = (answers: VerbAnswer[]): OutboxLink => ({
+    ...NO_KEYS,
     verbServer: async () => ({ guarded: true, serverPid: SERVER }),
     runVerb: () => new Promise<VerbAnswer>(() => {}),
     readOp: async () => answers.shift() ?? { kind: 'gone' as const },
@@ -193,7 +214,7 @@ describe('the Verb guard on a Connection', () => {
     const fates: VerbFate[] = [];
     verbs.connected({ ...link([]), runVerb: async () => read(1) });
 
-    await verbs.run(SPLIT, '$1', (fate) => fates.push(fate));
+    await verbs.runVerb(SPLIT, '$1', (fate) => fates.push(fate));
 
     expect(fates).toEqual([{ kind: 'made', paneId: '%5' }]);
   });
@@ -202,7 +223,7 @@ describe('the Verb guard on a Connection', () => {
     const verbs = quiet();
     const fates: VerbFate[] = [];
     verbs.connected(link([read(1)]));
-    const tap = verbs.run(SPLIT, '$1', (fate) => fates.push(fate));
+    const tap = verbs.runVerb(SPLIT, '$1', (fate) => fates.push(fate));
     await turn();
 
     verbs.lost();
@@ -218,8 +239,8 @@ describe('the Verb guard on a Connection', () => {
     const verbs = quiet();
     const fates: VerbFate[] = [];
     verbs.connected(link([]));
-    const first = verbs.run(SPLIT, '$1', () => {});
-    const second = verbs.run({ kind: 'new-window' }, '$1', (fate) => fates.push(fate));
+    const first = verbs.runVerb(SPLIT, '$1', () => {});
+    const second = verbs.runVerb({ kind: 'new-window' }, '$1', (fate) => fates.push(fate));
     await turn();
     verbs.lost();
     await Promise.all([first, second]);
@@ -228,7 +249,7 @@ describe('the Verb guard on a Connection', () => {
     const closing = quiet();
     closing.connected(link([]));
     const heard: VerbFate[] = [];
-    const sent = closing.run(SPLIT, '$1', (fate) => heard.push(fate));
+    const sent = closing.runVerb(SPLIT, '$1', (fate) => heard.push(fate));
     await turn();
     closing.close();
     await sent;
@@ -239,12 +260,13 @@ describe('the Verb guard on a Connection', () => {
     const said: string[] = [];
     const verbs = createVerbGuard({ say: (line) => said.push(line), onRefused: () => {} });
     verbs.connected({
+      ...NO_KEYS,
       verbServer: async () => ({ guarded: true, serverPid: SERVER }),
       runVerb: () => new Promise(() => {}),
       readOp: () => new Promise(() => {}),
     });
-    const first = verbs.run(SPLIT, '$1');
-    const second = verbs.run({ kind: 'new-window' }, '$1');
+    const first = verbs.runVerb(SPLIT, '$1');
+    const second = verbs.runVerb({ kind: 'new-window' }, '$1');
     await new Promise((resolve) => setImmediate(resolve));
     verbs.lost();
     await Promise.all([first, second]);

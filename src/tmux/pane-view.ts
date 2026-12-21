@@ -7,7 +7,7 @@ import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib
 import { linkInRows } from './row-links';
 import { asciiBytes, clampBack, paintScreen, scrollbackRange } from './pane-screen';
 import { KEYBOARD_PIN, movesKeyboardFlags } from '@/lib/terminal-input';
-import type { PaneInput } from './input-outbox';
+import type { PaneInput } from '@/outbox/outbox';
 import type { KeyPress } from './key-press';
 import type { SelectionRows } from './selection-rows';
 import type { Grid, PaneState, SelectionCapture } from './tmux-client';

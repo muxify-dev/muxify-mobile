@@ -1,7 +1,5 @@
-import { deviceLog } from '@/diagnostics/device-log';
-import { speakingAs } from '@/diagnostics/log';
 import type { Host } from '@/storage/records';
-import { WriteOutcomeUnknown, type RequestId } from '@/topics/request';
+import type { RequestId } from '@/topics/request';
 
 import type { HostServer, HostServerState } from './host-server';
 import { cancelOnAbort, HostServerError, type HostServerCall } from './host-server-channel';
@@ -18,9 +16,9 @@ import { cancelOnAbort, HostServerError, type HostServerCall } from './host-serv
 
 /**
  * What a Host Call is for. A read only asks. A write is a Host Write with a
- * Request id, which the door sends again when its channel ends (ADR 0021). A
- * change alters the Host and has no Request id: Say, an upload chunk, a visit,
- * `mark_read`.
+ * Request id, which the Outbox's write Lane sends again when its channel ends
+ * (ADR 0021). A change alters the Host and has no Request id: Say, an upload
+ * chunk, a visit, `mark_read`.
  */
 export type HostCallKind = 'read' | 'write' | 'change';
 
@@ -28,6 +26,18 @@ export type HostCallKind = 'read' | 'write' | 'change';
 interface HostCall {
   kind: HostCallKind;
   payload: object;
+}
+
+/**
+ * The channel of a Host Write ended before its `end`, so the Host may have
+ * applied it. `cause` is what the Host Server threw. The write Lane of the
+ * Outbox answers with a second send of the same Request id (ADR 0021).
+ */
+export class WriteChannelEnded extends Error {
+  constructor(readonly cause: unknown) {
+    super('The Host Server ended before it answered a write.');
+    this.name = 'WriteChannelEnded';
+  }
 }
 
 /** A request that waits for its `end`, and that can be cancelled on the Host Server. */
@@ -60,20 +70,17 @@ export interface HostDoor {
   read(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
   firstPush(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
   /**
-   * One Host Write, and its `ok`. When the channel ends before the `end`, the
-   * same request, with the same Request id, goes one more time to the next
-   * Host Server of the Host, which answers it with the end of the first. With
-   * no answer to that either, it throws `WriteOutcomeUnknown`. Any other end
-   * is thrown as it is (ADR 0021). `sending` hears the moment the first send
-   * leaves the phone.
+   * One send of one Host Write, and its `ok`. It sends once and throws every
+   * end that is not an `ok` as it is, a channel that ended before the `end`
+   * included. Only the Outbox calls it (a lint rule): its write Lane sends the
+   * same request again, with the same Request id, and decides what a second
+   * end means (ADR 0021). `sending` hears the moment the send leaves the phone.
    */
   write(host: Host, payload: WriteRequest, sending?: () => void): Promise<unknown>;
   change(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
   /** Several calls on one Host Server, with one acquire of its Connection. */
   on<T>(host: Host, work: (calls: HostCalls) => Promise<T>): Promise<T>;
 }
-
-const say = speakingAs(deviceLog(), 'topic');
 
 /** The door over a Host's Host Server, as `connections` gives it. */
 export function hostDoor(connections: ServerConnections): HostDoor {
@@ -84,7 +91,11 @@ export function hostDoor(connections: ServerConnections): HostDoor {
     firstPush: (host, payload, signal) => on(host, (calls) => calls.firstPush(payload, signal)),
     change: (host, payload, signal) => on(host, (calls) => calls.change(payload, signal)),
     on,
-    write: (host, payload, sending = () => {}) => sendWithResend(connections, host, { kind: 'write', payload }, sending),
+    write: (host, payload, sending = () => {}) =>
+      connections.onServer(host, (server) => {
+        sending();
+        return channelEnd(send(server, { kind: 'write', payload }));
+      }),
   };
 }
 
@@ -109,29 +120,12 @@ function send(server: HostServer, call: HostCall, signal?: AbortSignal): HostCal
   return signal ? cancelOnAbort(sent, signal) : sent;
 }
 
-async function sendWithResend(connections: ServerConnections, host: Host, call: HostCall, sending: () => void): Promise<unknown> {
-  const first = await connections.onServer(host, (server) => {
-    sending();
-    return answerOf(send(server, call));
-  });
-  if ('value' in first) return first.value;
-  say(`${host.displayName}: the Host Server ended before it answered a write; sending the same Request to the next one`);
-  let second: Awaited<ReturnType<typeof answerOf>>;
+/** The `ok` of a request. A channel that ended before the `end` is a `WriteChannelEnded`; any other end is thrown. */
+async function channelEnd(call: HostServerCall<unknown>): Promise<unknown> {
   try {
-    second = await connections.onServer(host, (server) => answerOf(send(server, call)));
+    return await call;
   } catch (error) {
-    throw new WriteOutcomeUnknown(true, error);
-  }
-  if ('value' in second) return second.value;
-  throw new WriteOutcomeUnknown(true, new Error('The Host Server ended before it answered.'));
-}
-
-/** The `ok` of a request, or `lost` when its channel ended before the `end`. Any other end is thrown. */
-async function answerOf(call: HostServerCall<unknown>): Promise<{ value: unknown } | { lost: true }> {
-  try {
-    return { value: await call };
-  } catch (error) {
-    if (error instanceof HostServerError && error.code === 'unavailable') return { lost: true };
+    if (error instanceof HostServerError && error.code === 'unavailable') throw new WriteChannelEnded(error);
     throw error;
   }
 }

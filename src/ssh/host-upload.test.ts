@@ -1,7 +1,7 @@
 import { base64ToBytes } from '@/lib/base64';
 import type { HostServerState } from '@/ssh/host-server';
 import { fakeHostServer, hostFailure, lost } from '@/test-support/fake-host-server';
-import type { MessageId } from '@/tmux/input-lane';
+import type { MessageId } from '@/outbox/key-lane';
 
 import { createComposer } from '@/composer/composer';
 import { attachmentUpload, CHUNK_BYTES, IN_FLIGHT } from './host-upload';

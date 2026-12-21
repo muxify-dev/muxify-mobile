@@ -2,7 +2,7 @@ import type { ConversationState } from '@/chat/conversation-store';
 import { stillPending, type PendingMessage } from '@/chat/pending';
 import { whyDiscarded } from '@/lib/input-notice-copy';
 import { shellQuote } from '@/tmux/commands';
-import type { MessageFate, MessageId } from '@/tmux/input-lane';
+import type { MessageFate, MessageId } from '@/outbox/key-lane';
 
 import { abortable, checkAborted, uniqueId, type AttachmentFile, type ComposerDestination, type UploadProgress } from './types';
 

@@ -1,4 +1,4 @@
-import type { InputNotice } from '@/tmux/input-lane';
+import type { InputNotice } from '@/outbox/key-lane';
 
 import type { ScreenNotice } from '@/domain/screen-notice';
 
