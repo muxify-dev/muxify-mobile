@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 9, the Link Watch</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#555;--line:#ccc;--ok:#e6f4ea;--warn:#fff4d6;--acc:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#e8e8e8;--mut:#aaa;--line:#444;--ok:#173323;--warn:#3a3014;--acc:#7db8f5}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem;border-top:1px solid var(--line);padding-top:1rem}
+.wrap{overflow-x:auto}table{border-collapse:collapse;min-width:640px;width:100%}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;font-size:.92rem}
+code{font-size:.88em}.box{border:1px solid var(--line);border-left:5px solid var(--acc);padding:8px 12px;margin:12px 0}
+.ok{background:var(--ok)}.warn{background:var(--warn)}a{color:var(--acc)}
+.tl{display:flex;min-width:640px;font-size:.85rem}.tl div{padding:6px;border:1px solid var(--line);text-align:center}
+details{margin:8px 0}
+.q{border:1px solid var(--line);padding:8px;margin:10px 0}.q label{display:block;margin:4px 0}.fb{display:none;margin-top:6px}
+</style></head><body>
+<h1>Debrief: PR 9 builds the Link Watch, and the Attach and Home's hold both ask it</h1>
+<p>Asked by the <a href="https://github.com/muxify-dev/muxify-mobile">bad-connection brief</a> (confirmed by Gleb): items D6, N5, R9, Flow 5, the open duty on <code>pendingSwitch</code>, and the ADR 0090 change. Branch <code>bad-connection-9-link-watch</code>, commit <code>a8469bf4</code>. Behavioural change.</p>
+
+<div class="box ok"><b>Answer first.</b> The work does what the brief asks. A lost link is now one value, a Link, with one rule that gives the next try and the notice. A drop shorter than 10 s shows nothing; a longer one shows a small Wait "Reconnecting to &lt;Host&gt;" with Try now; only a refusal is a Blocker. Eleven items differ from the brief in shape, not in intent (section 4). The verdict is below, in section 7.</div>
+
+<h2 id="terms">1. The words this page uses</h2>
+<div class="wrap"><table><tr><th>Term</th><th>What it is</th><th>Unit</th></tr>
+<tr><td>Link</td><td><code>up | suspect | down | refused</code>, one value per consumer (Attach, Home's hold)</td><td>state</td></tr>
+<tr><td>Grace Time</td><td><code>GRACE_MS</code>: from the first loss until the Link is <code>down</code></td><td>10 000 ms</td></tr>
+<tr><td>Backoff</td><td><code>BACKOFF_MS = [0, 1000, 2000, 5000, 10000, 30000]</code>; the last repeats with +/- 20 % jitter</td><td>ms</td></tr>
+<tr><td>Wait / Blocker</td><td>a notice that does not lock / one that locks (ADR 0060)</td><td>notice</td></tr></table></div>
+
+<h2 id="asked">2. Every asked item is done, two of them in a different form</h2>
+<div class="wrap"><table>
+<tr><th>Item</th><th>Brief said</th><th>Status</th><th>Where</th></tr>
+<tr><td>D6</td><td>"Grace Time 10 s"</td><td>done</td><td><code>link-watch.ts</code> <code>GRACE_MS</code>; <code>onEnd</code>; test "turns down at the first failed try after the Grace Time"</td></tr>
+<tr><td>N5</td><td>"Home's waits change to the same Backoff"</td><td>done</td><td><code>use-host-listing.ts</code>: <code>REHOLD_WAITS_MS</code> deleted; <code>onEnd</code>, <code>nextTryAt</code>, <code>retryNow</code></td></tr>
+<tr><td>R9</td><td>"link notices come only from the Link Watch; a short drop shows nothing; only Refused shows a Blocker"</td><td>done</td><td><code>linkNotice</code>; <code>cover.ts</code> <code>says: link</code>; <code>terminal.tsx</code> candidate</td></tr>
+<tr><td>R9 lint</td><td>"a link notice made outside link-watch.ts fails with Ask the Link Watch"</td><td>done differently (form)</td><td><code>eslint.config.js</code> rule <code>muxify/link-notice</code>; <code>link-notice-lint.test.ts</code></td></tr>
+<tr><td>R9 test</td><td>"a table of outage timelines"</td><td>done</td><td><code>link-watch.test.ts</code> (8 tests); <code>attach.test.ts</code> "the Link Watch in the Attach" (7 tests)</td></tr>
+<tr><td>Open duty</td><td><code>pendingSwitch</code> moves onto a Pending Action</td><td>done differently</td><td><code>attach.ts</code>: the record holds a <code>HostWrite</code> and asks <code>actionOf</code> / <code>holds</code></td></tr>
+<tr><td>ADR 0090</td><td>changed in PR 9</td><td>done</td><td><code>docs/adr/0090-*.md</code>; <code>CONTEXT.md</code> gains Link Watch, Grace Time, Backoff</td></tr>
+<tr><td>Flow 5</td><td>0-10 s Suspect, tries at once then 1, 2, 5 s, no notice; at 10 s Down, a Wait with Try now; a Wait shows at once if an action of the user waits</td><td>done</td><td>Attach tests; <code>e2e/host-problem.sh</code> cases 2 and 3</td></tr>
+<tr><td>Home cards</td><td>same Grace Time before "Could not reach"</td><td>done</td><td><code>useLiveReading({quiet})</code>; <code>home-host-feed.tsx</code> hides the status while quiet</td></tr>
+<tr><td>Content locks only under a Blocker that cannot retry</td><td>PR 10 handles the rest</td><td>done</td><td>a Wait has no lock; unchanged</td></tr></table></div>
+
+<h2 id="flow">3. A drop of 9 s shows nothing, and a drop of 25 s shows one Wait</h2>
+<p>Scenario: the link dies at t = 0 on the Terminal Screen. Jitter is 0 here (illustrative; the code uses +/- 20 % on the repeating wait only).</p>
+<div class="wrap"><div class="tl"><div>0 s<br>try</div><div>1 s<br>try</div><div>3 s<br>try</div><div>8 s<br>try</div><div style="background:var(--warn)">10 s<br>Wait + Try now</div><div>18 s<br>try</div><div>48 s<br>try</div></div></div>
+<p>Before 10 s the Link is <code>suspect</code> and <code>linkNotice</code> returns null, unless an action of the user waits. At 10 s a timer republishes, and <code>linkNotice</code> shows the Wait because <code>now &gt;= since + GRACE_MS</code>. The Link becomes <code>down</code> at the next failed try. A try that works sets the Link to <code>up</code> and the Wait goes. An <code>authentication</code>, <code>host-key</code>, <code>tmux-unavailable</code>, <code>session-ended</code>, <code>user-closed</code> or <code>unknown</code> end makes the Link <code>refused</code> at once: no timer, and the Cover words the Blocker.</p>
+<p>Foreground and Try now call <code>retryNow</code>: since = now, tries = 0, a try at once.</p>
+
+<h2 id="diff">4. Eleven differences from the brief, each with its reason</h2>
+<div class="wrap"><table><tr><th>Item</th><th>What differs</th><th>Reason</th></tr>
+<tr><td>1 <code>onEnd</code></td><td>a fourth parameter <code>luck</code></td><td>jitter without a clock or a random source inside the pure module</td></tr>
+<tr><td>2 <code>Link</code></td><td>suspect and down carry <code>retryAt</code></td><td>the Attach needs the time of the next try; <code>nextTryAt</code> reads it</td></tr>
+<tr><td>3 <code>linkNotice</code></td><td>a fourth argument <code>{host, onTryNow}</code></td><td>the Wait names the Host and carries the Try now action</td></tr>
+<tr><td>4 helpers</td><td><code>retries</code>, <code>retryNow</code>, <code>graceEndsAt</code>, <code>UP</code> added</td><td><code>retries</code> replaces <code>retryCouldWork</code> (deleted with <code>ReconnectSource</code>); the rest are the three consumer needs</td></tr>
+<tr><td>5 Wait</td><td><code>ScreenNotice</code> wait gained <code>actions</code>; <code>NoticeLayer</code> draws them</td><td>the brief's Wait has "Try now"; the variant had no action</td></tr>
+<tr><td>6 first connect</td><td>a Connection that never opened still stops at once with a Blocker and Try again</td><td>there is no link to watch yet; the brief's Flow 5 starts from a link that was up</td></tr>
+<tr><td>7 foreground</td><td>a foreground retry now includes <code>host-unreachable</code></td><td>one rule, <code>retries</code>, for both consumers</td></tr>
+<tr><td>8 <code>pendingSwitch</code></td><td>the record keeps a <code>HostWrite</code> value and asks <code>actionOf</code>/<code>holds</code>, not a hook</td><td>the Attach is outside React; the pure Pending Action helpers are the part that exists there</td></tr>
+<tr><td>9 lint</td><td>a local rule on property keys <code>title|label|reconnecting|restoring</code> with a value starting "Reconnecting" or "Restoring"</td><td>the notice is a string literal; a syntactic rule is what lint can see. A notice built from another word is not caught (a named limit)</td></tr>
+<tr><td>10 Refused words</td><td><code>linkNotice</code> returns null for Refused; the Cover words the Blocker</td><td>the Cover already holds the Stop wording and its actions</td></tr>
+<tr><td>11 Wait delay</td><td>a Wait for a waiting action still passes the 0.5 s Wait rule of the NoticeLayer (unchanged code, ADR 0060)</td><td>ADR 0060 keeps one Wait rule; "at once" means with no Grace Time</td></tr></table></div>
+<p>Also: the Link lives in each consumer (Attach, Home's hook), not in the Connections; <code>web-view.tsx</code> shows no link notice, as it showed none before. Home's quiet period hides the Host Problem (<code>useLiveReading</code> returns null) and the Host's status in the bar (<code>quiet ? null</code>), which the brief implies by "same Grace Time" but does not spell out.</p>
+
+<h2 id="evidence">5. Evidence: unit, lint, and e2e runs pass</h2>
+<p>These are the author's runs in this session (the output is not in the diff).</p>
+<div class="wrap"><table><tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>tsc --noEmit</code></td><td>0 errors</td></tr>
+<tr><td><code>pnpm lint</code> (eslint, check-sleeps, budget, known_flakes, escapes, check_clock)</td><td>0 errors, 135 warnings (existing)</td></tr>
+<tr><td><code>jest</code></td><td>264 suites, 3 635 tests pass (before the last test edit; <code>e2e/control-mode.test.ts</code> ran via <code>jest:control-mode</code>: PASS)</td></tr>
+<tr><td>e2e (iPhone, sandbox)</td><td>PASS: host-problem (changed suite, 5 of 5 at <code>MUXIFY_E2E_TIME_SCALE=2</code>), edit-topic, header, ls-round-trip, regressions, slow-link, board-sessions, one-list, notice-still, reconnect-on-start, connect-log, jest:control-mode</td></tr>
+<tr><td>Run as a user</td><td><code>host-problem.sh</code> case 2 stops the sandbox sshd on a live Session: no Wait before the Grace Time, then <code>notice-wait</code>, no Blocker. Case 3 starts the sshd again: the Wait goes with no tap.</td></tr></table></div>
+<p>Existing tests that asserted the old behaviour changed with it: the Cover's "Reconnecting" label (now <code>says: link</code>), the Home tests (a Host Problem shows after 10 s), host-problem cases 2 and 3 (a Wait, not a Blocker), and <code>control-mode.test.ts</code> (phase <code>reconnecting</code>, never <code>disconnected</code>, after a killed child). Each is the intended change, not a loosened assertion.</p>
+
+<h2 id="extra">6. What no item asked, and what is not done</h2>
+<ul><li>Deleted <code>retryCouldWork</code>, <code>ReconnectSource</code> and the once-per-source reconnect rule (replaced by Backoff).</li>
+<li><code>CONTEXT.md</code> terms (the brief's D8 expected them; they were missing from master).</li>
+<li>Not done: the Title Sheet still shows its own Blocker from the Connections' Host Problem; PR 10 handles the lock rules and the rest.</li>
+<li>Not done: the lint rule cannot see a notice that does not start with "Reconnecting" or "Restoring".</li>
+<li>Rollback: <code>git revert</code> of the squash commit undoes all of it; nothing stored changes shape.</li></ul>
+
+<h2 id="merge">7. Merge assessment: look first at the connect path and the Wait wording of the Home status</h2>
+<div class="wrap"><table><tr><th>Axis</th><th>Value</th><th>Basis</th></tr>
+<tr><td>Kind</td><td>behavioural</td><td>judged; tests changed only where behaviour changed</td></tr>
+<tr><td>Door</td><td>two-way</td><td>judged; revert returns the old rules</td></tr>
+<tr><td>Blast radius</td><td>connect path of the Terminal Screen; Home's host status</td><td>measured: 24 files, +672 / -178</td></tr>
+<tr><td>Security</td><td>none</td><td>measured: no sensitive paths</td></tr>
+<tr><td>Verification</td><td>verified</td><td>measured: tests and suites above; CI pending until the PR opens</td></tr>
+<tr><td>High-risk item</td><td>the connect path (Attach reconnect)</td><td>judged</td></tr>
+<tr><td>Reversible</td><td>yes, one revert</td><td>judged</td></tr>
+<tr><td>Error detection</td><td>a refusal still shows a Blocker and a log line; a silent retry logs "it reconnects in N ms"</td><td>judged; no error is swallowed, but a Host that is off for good shows only a Wait</td></tr></table></div>
+<div class="box warn"><b>Verdict: 👀 look first: the diff changes the connect path (a high-risk item).</b> Nothing found is red otherwise.</div>
+
+<section id="check"><h2>Check yourself</h2>
+<p>Make sure you understand it well enough before you decide.</p>
+<div class="q" data-q="1"><b>Q1.</b> The link drops for 6 s and comes back. What does the user see?
+<label><input type="radio" name="q1" value="a"> A Wait "Reconnecting to Host" at once</label>
+<label><input type="radio" name="q1" value="b"> Nothing</label>
+<label><input type="radio" name="q1" value="c"> A Blocker with Try again</label>
+<div class="fb">Right answer: B. Inside the Grace Time the Link is suspect and <code>linkNotice</code> is null (section 3).</div></div>
+<div class="q" data-q="2"><b>Q2.</b> The Host refuses the sign-in after the link was up. What shows, and does it retry?
+<label><input type="radio" name="q2" value="a"> A Wait, and it retries</label>
+<label><input type="radio" name="q2" value="b"> A Blocker, and it stops</label>
+<label><input type="radio" name="q2" value="c"> Nothing for 10 s, then a Blocker</label>
+<div class="fb">Right answer: B. Refused is the only Blocker and does not wait for the Grace Time (section 3).</div></div>
+<div class="q" data-q="3"><b>Q3.</b> After 40 s of outage, how long between tries?
+<label><input type="radio" name="q3" value="a"> About 30 s</label>
+<label><input type="radio" name="q3" value="b"> 5 s</label>
+<label><input type="radio" name="q3" value="c"> 60 s, as Home waited before</label>
+<div class="fb">Right answer: A. The Backoff ends at 30 s, with jitter (sections 1 and 3).</div></div>
+</section>
+<script>
+document.querySelectorAll('.q input').forEach(i=>i.addEventListener('change',()=>{i.closest('.q').querySelector('.fb').style.display='block'}));
+</script>
+<h2>Not done, and follow-ups</h2>
+<ul><li>PR 10: lock rules, the Title Sheet's Blocker, ADR 0060.</li><li>A wider lint for notices that do not start with the two words.</li></ul>
+</body></html>
