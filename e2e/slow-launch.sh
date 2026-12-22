@@ -75,7 +75,8 @@ PY
 }
 
 # Every chunk on the slow relay waits while slow_each is on (see e2e/slow-relay.py).
-slow_each() { : >"$ROOT/slow-each"; }
+# slow_each [SECONDS]: SECONDS is the hold of each chunk from now on, else MUXIFY_E2E_SLOW_EACH_SECONDS.
+slow_each() { echo "${1:-}" >"$ROOT/slow-each"; }
 fast_each() { rm -f "$ROOT/slow-each"; }
 
 # The number of Connections the slow relay has taken: one line each in relay.log.

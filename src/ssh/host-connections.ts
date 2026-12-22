@@ -5,7 +5,6 @@ import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { connectSummary, type ConnectPart } from '@/ssh/connect-summary';
 import { HostProblem } from '@/ssh/failures';
-import { hostSay } from '@/ssh/host-say';
 import { attachmentUpload } from '@/ssh/host-upload';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { followListing, type ListingFeed, type LiveListing } from '@/ssh/host-listing-feed';
@@ -713,7 +712,6 @@ export function createHostConnections(options: {
         transport: dialed.transport,
         // Through the Host Server, read when an upload starts; the script only in Sessions only.
         upload: attachmentUpload(() => entry.server, dialed.upload),
-        say: hostSay(() => entry.server),
         fingerprint: dialed.fingerprint,
         verdict: dialed.verdict,
         close: () => release(false),

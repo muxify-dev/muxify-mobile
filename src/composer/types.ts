@@ -31,11 +31,24 @@ export interface ComposerDestination {
   deliver(text: string, id: MessageId): void;
   /**
    * Gives the message to the Agent of `say.conversation` as a Say, through
-   * its Chat Adapter on the Host. Resolves with the index of the user Entry
-   * that the message became, or null when the Agent does not know it yet.
+   * its Chat Adapter on the Host. It goes into the say Lane of the Outbox
+   * under `request`, its Request id: the Lane sends it again after a break,
+   * and a Host Server that has `say-request` answers the repeat with the first
+   * answer. `onEnd` hears how it ended, and can hear more than one end: a Say
+   * in doubt can still be taken by a late answer. Throws when it cannot start.
    */
-  say(say: Say, signal: AbortSignal): Promise<number | null>;
+  say(say: Say, request: string, onEnd: (end: SayEnd) => void): void;
 }
+
+/**
+ * How a Say ended. `took`: the Host has it, with the index of the user Entry
+ * that it became, or null when the Agent does not know it yet. `refused`: it
+ * did not reach the Agent. `in-doubt`: no answer, and the Host may have it.
+ */
+export type SayEnd =
+  | { readonly kind: 'took'; readonly index: number | null }
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'in-doubt'; readonly reason: string };
 
 /** The Host request `say`: `text` as the user's turn, for the Agent of the conversation with this id. */
 export interface Say {

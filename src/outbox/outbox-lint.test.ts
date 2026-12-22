@@ -31,6 +31,10 @@ const BEFORE: Record<string, { file: string; code: string }> = {
     file: 'src/hooks/use-thing.ts',
     code: 'export const send = (door: any, host: any, payload: object) => door.write(host, payload);\n',
   },
+  'door.say on a door in hand': {
+    file: 'src/composer/send-say.ts',
+    code: 'export const send = (door: any, host: any, say: object) => door.say(host, say);\n',
+  },
   'door.write inside src/ssh/': {
     file: 'src/ssh/host-thing.ts',
     code: 'export const send = (door: any, host: any, payload: object) => door.write(host, payload);\n',

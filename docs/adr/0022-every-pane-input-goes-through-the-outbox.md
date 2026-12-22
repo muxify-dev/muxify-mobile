@@ -96,3 +96,13 @@ So the text of a message is always in a Draft until the Pane has it.
   bracket it for a program that asked for bracketed paste.
 - Clearing the Draft when the message goes into the Lane. A discarded message
   was then lost, and a held one was hidden while the Composer was open.
+
+## Changed on 2026-12-22: the text has one place at Send (D4, D5)
+
+"The text of a message is always in a Draft until the Pane has it" no longer holds. The input empties at Send: the text
+and the Attachments move into a Message of the Handoff (`src/composer/handoff.ts`), which is its bubble until the
+Pane has it. A message the Lane discards goes back to the input (`handBack`), after what the user typed since. A
+message the user takes from the Lane is not handed back: its keys are in the held-keys card, and Move to Composer
+puts their text into the input. Only an upload keeps the input from taking edits. A second Send while the first is in
+the Lane is allowed.
+

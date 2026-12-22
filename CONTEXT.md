@@ -1390,22 +1390,31 @@ Drafts do not survive an app restart.
 A Host request that gives the text typed in the Chat View to an Agent through
 its Chat Adapter, as the user's turn, in place of a paste into its Pane. The
 Composer sends one when the conversation's `head` has `say` in its `verbs`;
-with no `verbs`, as from an old Host, it pastes. The Draft keeps the text until
-the Host answers, and keeps it with the reason when the Host refuses.
+with no `verbs`, as from an old Host, it pastes. A Say is a Change of the say
+Lane in the Host's Outbox, with a Request id that the Composer keeps in the
+message. The text is in the bubble from Send; it goes back to the input when the
+Host refuses it, and stays in a held bubble when the Host did not answer.
 _Avoid_: send (when you mean this route), paste
+
+**Handoff**:
+The move of a message's text from the input to its bubble to the Transcript
+(`src/composer/handoff.ts`). The text is a field of one variant only, `draft`,
+`pending`, `held` or `in-transcript`, so it is never in two places.
+_Avoid_: draft copy
 
 **Pending Message**:
 A message that the docked Composer sent to the Pane's Agent, which the
 Agent's Transcript does not have yet. The Chat View draws it after the Entries,
-as a dimmed user bubble with one line under it: "Sending…" while the Draft
+as a dimmed user bubble with one line under it: "Sending…" while the message
 uploads, is in the Lane or waits for the Host's answer to a Say, then
 "Sent · waiting for <Agent>", with the name that the Pane gave for an Agent
 that is not built in, such as "membr". When the Host answers a Say with the
 index of the user Entry that the text became, the Entry with that index takes
 its place. Else the first user Entry that opens a turn after the send began
 takes the place of the oldest such Pending Message of the Pane; the texts are
-not compared. A send that fails, or
-that the user takes back, has none: its text stays in the Draft. A Pending
+not compared. A send that fails goes back
+to the Draft with its text; one that the user takes from the Lane has no bubble.
+A Say with no answer is held: its bubble says "Not sent", and offers Send, Edit and Discard. A Pending
 Message goes when the conversation changes or no Agent runs in the Pane. The
 Composer keeps them in memory for the life of the Attach, with no timeout
 (ADR 0048).

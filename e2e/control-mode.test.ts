@@ -32,6 +32,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { bubbleText } from '@/composer/handoff';
 import { openAttach, type Attach, type AttachPhase, type HostConnection } from '@/tmux/attach';
 import {
   claimWindowCommand,
@@ -1053,7 +1054,8 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       tap.deafFrom = "'if-shell'";
       attach.composer.edit(paneId, 'alpha');
       await attach.composer.send(paneId);
-      check('the Draft keeps the message until tmux confirms it', attach.composer.draft(paneId).text, 'alpha');
+      // The input empties at Send (D4): the text is the bubble's until tmux confirms it.
+      check('the input is empty at Send, and the bubble holds the message', [attach.composer.draft(paneId).text, attach.composer.pending(paneId).map(bubbleText)], ['', ['alpha']]);
       await until('alpha in the Pane', () => screen() === 'alpha\nalpha');
       let reopen = await pane.breakLink();
       reopen();
@@ -1061,7 +1063,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       await wait(900);
       check('a Send whose reply was lost is not held', attach.state().input, []);
       check('a Send whose reply was lost shows once', screen(), 'alpha\nalpha');
-      check('the Draft is empty when the next Connection confirms the message', attach.composer.draft(paneId).text, '');
+      check('no bubble waits when the next Connection confirms the message', [attach.composer.draft(paneId).text, attach.composer.pending(paneId)], ['', []]);
 
       // The server stops with the Send on its way, and the link ends.
       pane.freeze();
@@ -1076,13 +1078,13 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
         expect.objectContaining({ kind: 'held', paneId, preview: 'bravo⏎', reasons: ['risky-keys'] }),
       ]);
       check('a held Send has not reached the Pane', screen(), 'alpha\nalpha');
-      check('the Draft keeps a held message', attach.composer.draft(paneId), expect.objectContaining({ text: 'bravo', phase: expect.objectContaining({ kind: 'sending' }) }));
+      check('the bubble keeps a held message, and the input stays free', [attach.composer.draft(paneId).text, attach.composer.pending(paneId).map(bubbleText)], ['', ['bravo']]);
       attach.heldInput(paneId, 'send');
       await until('bravo in the Pane', () => screen().endsWith('bravo\nbravo'));
       await wait(700);
       check('a held Send shows once after Send', screen(), 'alpha\nalpha\nbravo\nbravo');
       check('nothing waits after the Send', attach.state().input, []);
-      check('the Draft is empty after tmux confirms the held message', attach.composer.draft(paneId).text, '');
+      check('no bubble waits after tmux confirms the held message', [attach.composer.draft(paneId).text, attach.composer.pending(paneId)], ['', []]);
 
       const replayed = await pane.replayLate();
       process.stdout.write(`  (wrote ${replayed} lines of both links again)\n`);

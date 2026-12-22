@@ -1,8 +1,9 @@
 #!/bin/bash
 # e2e: seam:host-server
-# e2e proves: `src/ssh/host-connections.ts` `src/ssh/host-server.ts` `src/ssh/host-call.ts` `src/outbox/outbox.ts` `src/outbox/write-lane.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/app/new-topic.tsx`
+# e2e proves: `src/ssh/host-connections.ts` `src/ssh/host-server.ts` `src/ssh/host-call.ts` `src/outbox/outbox.ts` `src/outbox/write-lane.ts` `src/outbox/say-lane.ts` `src/composer/handoff.ts` `src/topics/host-write-request.ts` `src/topics/host-writes.ts` `src/topics/request.ts` `src/topics/environment.ts` `src/app/new-topic.tsx`
 #
-# Checks that a New Topic whose answer is lost makes one Topic (ADR 0021),
+# Checks that a New Topic whose answer is lost makes one Topic (ADR 0021), and that a Say whose answer is lost gives
+# one message at the Agent (ADR 0098),
 # against a sandboxed Muxify on this Mac, the dev Host (see e2e/sandbox.sh):
 # e2e/request-resend.test.ts drives the app's Connections and Host Server link
 # over real SSH. It needs no Simulator. That the New Topic sheet then goes on
@@ -15,7 +16,8 @@
 # the same Request to it. A second send of the id, and every request with no
 # id, such as a read, goes through. If each send were lost, the second would
 # get no answer either, and the app would be right to say that the Topic may
-# be on the Host.
+# be on the Host. A Say has no Host Write: the same proxy loses the first answer of its Request id, and the Agent here
+# has the Chat Adapter e2e/lib/fake_adapter.py, which logs each `say`, so the log shows one message.
 #
 #   bash e2e/request-resend.sh
 
@@ -24,12 +26,24 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/adapter.sh"
 
 ROOT=$MUXIFY_E2E_ROOT
 CALLS="$ROOT/request-calls"
 
-mkdir -p "$ROOT/sent"
+mkdir -p "$ROOT/sent" "$ROOT/Adapter" "$ROOT/adapter-state"
 : >"$CALLS"
+REQUESTS="$ROOT/adapter-requests.log"
+STATE="$ROOT/adapter-state"
+adapter_wrapper
+ln -s /bin/sleep "$ROOT/fakeagent"
+topic=$(muxify topic new Adapter --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || exit 1
+muxify topic add-session "$ROOT/Adapter" --topic "$topic" --json >/dev/null || exit 1
+PANE=$(tmux list-panes -a -F '#{session_name} #{pane_id}' | awk '$1 ~ /^[Aa]dapter\// { print $2; exit }')
+[ -n "$PANE" ] || { echo "no Pane in the Session of Adapter"; exit 1; }
+tmux send-keys -t "$PANE" "exec $ROOT/fakeagent 100000" Enter
+wait_until 10 "the Pane to run fakeagent" eval "tmux display-message -p -t $PANE '#{pane_current_command}' | grep -Eq '^(fakeagent|sleep)\$'" || exit 1
+adapter_pane_options "$PANE"
 # The sandbox's stub stays the way to the real CLI for every other command.
 mv "$ROOT/bin/muxify" "$ROOT/bin/muxify-sandbox"
 cat >"$ROOT/request-proxy.py" <<'PY'
@@ -47,10 +61,13 @@ def from_phone():
             frame = json.loads(line)
         except ValueError:
             frame = None
-        environment = (frame or {}).get("request", {}).get("environment") if isinstance(frame, dict) else None
-        request = environment.get("request") if isinstance(environment, dict) else None
+        body = (frame or {}).get("request", {}) if isinstance(frame, dict) else {}
+        environment = body.get("environment")
+        said = body.get("say")
+        # A Host Write names its Request id in its one case, a Say in its own field.
+        request = environment.get("request") if isinstance(environment, dict) else said.get("request") if isinstance(said, dict) else None
         if request:
-            command = next(iter(environment.get("command", {})), "?")
+            command = next(iter(environment.get("command", {})), "?") if isinstance(environment, dict) else "say"
             with open(os.path.join(root, "request-calls"), "a") as calls:
                 calls.write(f"{request} {command}\n")
             marker = os.path.join(root, "sent", request)
@@ -103,5 +120,5 @@ printf 'AuthorizedKeysFile %s\nStrictModes no\n' "$ROOT/authorized_keys" >>"$ROO
 trap '[ -f "$ROOT/sshd-jest.pid" ] && kill "$(cat "$ROOT/sshd-jest.pid")" 2>/dev/null' EXIT
 wait_until 5 "the jest sshd on port $SSH_PORT" nc -z 127.0.0.1 "$SSH_PORT" || exit 1
 
-MUXIFY_E2E_SSH_PORT=$SSH_PORT pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/request-resend.test.ts
+MUXIFY_E2E_PANE=$PANE MUXIFY_E2E_SSH_PORT=$SSH_PORT pnpm exec jest --testPathIgnorePatterns /node_modules/ --runTestsByPath e2e/request-resend.test.ts
 

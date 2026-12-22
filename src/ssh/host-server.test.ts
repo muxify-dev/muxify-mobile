@@ -221,9 +221,9 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toEqual({
         id: 0,
         kind: 'hello',
-        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys'] },
+        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request'] },
       });
-      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys']).toEqual([...PHONE_CAPABILITIES]);
+      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request']).toEqual([...PHONE_CAPABILITIES]);
     });
 
     it.each([
@@ -242,8 +242,18 @@ describe('the Host Server link', () => {
         ...(hello.includes('"go-to"') ? { goTo: true } : {}),
         ...(hello.includes('"conversation"') ? { conversation: true } : {}),
         ...(hello.includes('"topic-windows"') ? { topicWindows: true } : {}),
+        ...(hello.includes('"say-request"') ? { sayRequest: true } : {}),
       });
       expect(logged).toEqual([`live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);
+    });
+
+    it('takes say-request only with conversation, as a Say has no conversation to name without it', async () => {
+      const { server, answer } = setup();
+      const hello = { build: 'muxify 1a2b3c4 1763100000', capabilities: PHONE_CAPABILITIES.filter((one) => one !== 'conversation'), protocol: 2 };
+      await answer(`${JSON.stringify({ hello, id: 0, kind: 'hello' })}\n`);
+
+      expect(server.state()).toMatchObject({ kind: 'live', protocol: 2 });
+      expect(server.state()).not.toHaveProperty('sayRequest');
     });
 
     it('is live with conversation on the pinned conversation hello, and the phone declares it', async () => {

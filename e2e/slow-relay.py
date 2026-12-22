@@ -8,7 +8,8 @@ banner, are held for <seconds>: every new Connection of the app takes that
 much longer to sign in. It prints one "relayed" line for each Connection.
 
 While <run directory>/slow-each exists, every chunk after the banner, in both
-directions, is also held for MUXIFY_E2E_SLOW_EACH_SECONDS (1.5 by default).
+directions, is also held for MUXIFY_E2E_SLOW_EACH_SECONDS (1.5 by default), or
+for the seconds that the file holds, when it holds a number.
 A Host Server request and its answer then take at least twice that, so a
 suite can see what the app shows while it waits. Chunks wait together, so the
 link has a latency and keeps its throughput. A suite makes the file after
@@ -27,6 +28,17 @@ import time
 root, target_port, delay = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
 each = float(os.environ.get("MUXIFY_E2E_SLOW_EACH_SECONDS", "1.5"))
 slow_each = os.path.join(root, "slow-each")
+
+
+def held_each():
+    """The hold of a chunk now: the seconds in the slow-each file, else the default, and 0 with no file."""
+    try:
+        with open(slow_each) as marker:
+            return float(marker.read().strip() or each)
+    except FileNotFoundError:
+        return 0
+    except ValueError:
+        return each
 
 
 def shut(*ends):
@@ -69,7 +81,7 @@ def pipe(source, sink, hold):
             data = source.recv(65536)
             if not data:
                 break
-            held = delay if first and hold else each if os.path.exists(slow_each) else 0
+            held = delay if first and hold else held_each()
             first = False
             with ready:
                 queue.append((time.time() + held, data))

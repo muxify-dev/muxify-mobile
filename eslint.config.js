@@ -25,14 +25,16 @@ const HOST_DOOR_SELECTORS = [
 const HOST_DOOR_MESSAGE =
   'Use door.read, door.write or door.change (src/ssh/host-call.ts): every Host Call goes through the Host door.';
 
-// The Outbox: a Host Write goes into the Outbox as a Change, which sends it through `door.write`. Only src/outbox/
+// The Outbox: a Host Write or a Say goes into the Outbox as a Change, which sends it through `door.write` or `door.say`. Only src/outbox/
 // calls it, so a write has an idempotency key and a rule after a break. Both the `door` name and `hostDoor(...)` count.
 const OUTBOX_SELECTORS = [
   "CallExpression[callee.property.name='write'][callee.object.name='door']",
   "CallExpression[callee.property.name='write'][callee.object.callee.name='hostDoor']",
+  "CallExpression[callee.property.name='say'][callee.object.name='door']",
+  "CallExpression[callee.property.name='say'][callee.object.callee.name='hostDoor']",
 ];
 const OUTBOX_MESSAGE =
-  'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write, so the write has a rule after a break.';
+  'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write and door.say, so the change has a rule after a break.';
 
 // A Pending Action (R6): a sheet gives its write to SheetWrite, which holds the lock in one place, and a hook that
 // gates a Host wait uses usePendingAction. A lint rule reads names, not types: a write's name has "write", "running"

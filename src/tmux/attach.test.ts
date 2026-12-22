@@ -3553,11 +3553,13 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
     kit.attach.composer.edit('%0', 'echo');
     await kit.attach.composer.send('%0');
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'echo', phase: { kind: 'sending' } });
+    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toMatchObject([{ at: 'pending', text: 'echo' }]);
     expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: 'hi⏎echo⏎', message: true }]);
 
     expect(kit.attach.heldInput('%0', 'compose')).toBe(true);
     expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'hi\necho', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toEqual([]);
     await settle();
     expect(server.typed()).toBe('');
   });
@@ -3571,13 +3573,15 @@ describe('typed keys and a Connection that breaks', () => {
     hosts[0].mute();
     hosts[0].release();
     expect(server.typed()).toBe('make\nmake install<Enter>');
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'make\nmake install', phase: { kind: 'sending' } });
+    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toMatchObject([{ text: 'make\nmake install' }]);
 
     await reconnected(kit, 1);
     expect(server.typed()).toBe('make\nmake install<Enter>');
     expect(kit.attach.state().input).toEqual([]);
     expect(server.buffers()).toEqual([]);
     expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toEqual([]);
   });
 
   it('keeps the Draft of a message that the Lane discards, and it can be sent again', async () => {
@@ -3654,7 +3658,7 @@ describe('typed keys and a Connection that breaks', () => {
     expect(server.typed()).toBe('<C-l><clear-history>');
   });
 
-  it('keeps the Draft of a held message, and Discard empties it', async () => {
+  it('keeps the text of a held message in its bubble, and Discard drops it', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].hold('set-buffer');
     kit.attach.composer.edit('%0', 'deploy');
@@ -3662,13 +3666,15 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
     await reconnected(kit, 1);
     expect(kit.attach.state().input).toMatchObject([{ kind: 'held', message: true }]);
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'deploy', phase: { kind: 'sending' } });
-    await kit.attach.composer.send('%0');
+    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toMatchObject([{ text: 'deploy' }]);
+    // The input took the next message at once; the held one stays in its bubble.
     kit.attach.composer.edit('%0', 'other');
-    expect(kit.attach.composer.draft('%0').text).toBe('deploy');
+    expect(kit.attach.composer.draft('%0').text).toBe('other');
 
     expect(kit.attach.heldInput('%0', 'discard')).toBe(true);
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toEqual([]);
+    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'other', phase: { kind: 'idle' } });
     hosts[0].release();
     await settle();
     expect(server.typed()).toBe('');

@@ -15,7 +15,10 @@ import type { SessionId, TopicId } from '@/topics/environment';
 import { lastTopic, loadingTopic, settledTopic, topicStartingFrom, type TopicDetail, type TopicRead, type TopicView } from '@/topics/topic-detail';
 
 import { toDraftText, type InputNotice, type Key } from '@/outbox/key-lane';
+import type { EntryState, SayDoor } from '@/outbox/entry';
 import { outboxOf, type PaneInput } from '@/outbox/outbox';
+import { parseSaid } from '@/ssh/host-say';
+import type { RequestId } from '@/topics/request';
 import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent } from './make-hold';
 import { describeVerb, type Verb, type VerbFate } from '@/outbox/verb-lane';
 
@@ -72,8 +75,6 @@ import { sameGrid, TmuxClient, type Grid, type Session, type Window } from './tm
 export interface HostConnection {
   transport: TmuxTransport;
   upload?: Upload;
-  /** Gives text to an Agent as a Say, through the Connection's Host Server. */
-  say?: ComposerDestination['say'];
   fingerprint: string;
   verdict: KeyVerdict;
   /** Gives the Connection back. Others on the same Host may still use it. */
@@ -432,6 +433,8 @@ export interface AttachOptions {
   /** The Theme's colours, for the Panes to report. Null reports nothing until coloursChanged. */
   colours?: PaneColours | null;
   openConnection: OpenConnection;
+  /** The Host door that the say Lane of the Host's Outbox sends a Say through. Without it, the Attach cannot say to an Agent. */
+  sayDoor?: SayDoor;
   store: HostStore;
   clock?: Clock;
   /** Where the Attach says what it did. Silent when nobody asked. */
@@ -528,14 +531,10 @@ export function openAttach(options: AttachOptions): Attach {
       if (!link?.upload) throw new Error('This Connection cannot upload attachments.');
       return link.upload(file, signal, progress);
     };
-    const say: ComposerDestination['say'] = (request, signal) => {
-      check();
-      if (!link?.say) throw new Error('This Connection cannot send to the Agent');
-      return link.say(request, signal);
-    };
     return {
       upload,
-      say,
+      /** Throws when the Connection is not the one in force: a Say is only put into the Outbox then. */
+      check,
       paneState: (paneId: string) => current.paneState(paneId),
     };
   }
@@ -549,9 +548,21 @@ export function openAttach(options: AttachOptions): Attach {
       say(`sending a message to ${paneId} (${text.length} characters)`);
       lanes.keys(paneId).paste(text, id);
     },
-    say: (request, signal) => {
-      say(`saying a message to the Agent of ${paneId} (${request.text.length} characters)`);
-      return openDelivery('').say(request, signal);
+    say: (message, request, onEnd) => {
+      say(`saying a message to the Agent of ${paneId} (${message.text.length} characters)`);
+      openDelivery('').check();
+      if (!options.sayDoor) throw new Error('This Connection cannot send to the Agent');
+      // The say Lane of the Host's Outbox keeps it from here: it outlives this Attach, and the background does not cancel it.
+      const entry = outboxOf(host).put({
+        kind: 'say', target: message.conversation, say: { ...message, request: request as RequestId }, via: options.sayDoor,
+      });
+      const heard = (state: EntryState) => {
+        if (state.kind === 'confirmed') onEnd({ kind: 'took', index: parseSaid(state.answer) });
+        else if (state.kind === 'refused') onEnd({ kind: 'refused', reason: state.reason });
+        else if (state.kind === 'in-doubt') onEnd({ kind: 'in-doubt', reason: state.reason });
+      };
+      outboxOf(host).onChange(entry, heard);
+      heard(outboxOf(host).view(entry));
     },
   }));
 
@@ -2128,22 +2139,21 @@ export function openAttach(options: AttachOptions): Attach {
     heldInput(paneId: string, action: 'send' | 'compose' | 'discard'): boolean {
       if (closed) return false;
       if (action === 'send') return lanes.release(paneId);
-      const { phase } = composer.draft(paneId);
+      // The pasted messages that the Composer's bubbles stand for, before the keys are taken and the bubbles go.
+      const sending = composer.pending(paneId).flatMap((one) => (one.at === 'pending' && one.lane.kind === 'paste' ? [one.id] : []));
       // A Draft that uploads takes no edit, and the keys must not go where
       // the user cannot see them.
-      if (action === 'compose' && (phase.kind === 'uploading' || phase.kind === 'saying')) return false;
-      const sending = phase.kind === 'sending' ? phase.id : null;
+      if (action === 'compose' && composer.draft(paneId).phase.kind === 'uploading') return false;
       const keys = lanes.take(paneId);
       if (keys.length === 0) return false;
-      // Taking the keys gave the message back to its Draft, which edits now.
-      const at = keys.findIndex((key) => sending !== null && key.kind === 'paste' && key.message === sending);
-      if (action === 'discard') {
-        if (at >= 0) composer.clear(paneId);
-        return true;
-      }
+      // Taking the keys settles the pasted messages as `taken`: their bubbles go, and their
+      // text is in the keys, which are the user's now. What was typed in the Draft since comes after the last of them.
+      if (action === 'discard') return true;
+      const mine = new Set<string>(sending);
+      const last = keys.findLastIndex((key) => key.kind === 'paste' && key.message !== null && mine.has(key.message));
       const text = (part: Key[]) => toDraftText(part).text;
       const { text: draft } = composer.draft(paneId);
-      composer.edit(paneId, at < 0 ? draft + text(keys) : text(keys.slice(0, at)) + draft + text(keys.slice(at + 1)));
+      composer.edit(paneId, text(keys.slice(0, last + 1)) + draft + text(keys.slice(last + 1)));
       return true;
     },
 

@@ -23,6 +23,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/wait.sh"
+. "$HERE/lib/adapter.sh"
 
 APP=dev.muxify.app
 DEVICE_ARGS=()
@@ -66,18 +67,9 @@ screen() { snap; texts | tr '\n' '|' | cut -c1-900; echo; }
 # option would not reach the next start.
 MODE="$MUXIFY_E2E_ROOT/adapter-mode"
 adapter_config() {
-  printf '#!/bin/sh\nexec python3 -I %q --state %q --log %q $(cat %q) "$@"\n' \
-    "$HERE/lib/fake_adapter.py" "$STATE" "$REQUESTS" "$MODE" >"$MUXIFY_E2E_ROOT/adapter.sh"
+  adapter_wrapper "$MODE"
   : >"$MODE"
   printf '%s\n' "${BASE_CONFIG%$'\n'}" >"$CONFIG"
-}
-said() {
-  python3 - "$REQUESTS" "$1" <<'PY'
-import json, os, sys
-path, text = sys.argv[1:]
-lines = open(path).read().splitlines() if os.path.exists(path) else []
-sys.exit(0 if any(json.loads(line).get("say", {}).get("text") == text for line in lines) else 1)
-PY
 }
 
 seed_adapter() {
@@ -94,10 +86,7 @@ seed_adapter() {
   # The Pane's tty echoes each paste that reaches it.
   : >"$OUT"
   tmux pipe-pane -O -t "$PANE" "cat >> '$OUT'"
-  tmux set -p -t "$PANE" @muxify_agent fakeagent
-  tmux set -p -t "$PANE" @muxify_agent_status working
-  tmux set -p -t "$PANE" @muxify_agent_conversation fake-conversation-1
-  tmux set -p -t "$PANE" @muxify_agent_adapter "[\"sh\",\"$MUXIFY_E2E_ROOT/adapter.sh\"]"
+  adapter_pane_options "$PANE"
 }
 
 # The app's Settings for this run: the Chat View on (it is off by default) and the Board tab, where Topics are.

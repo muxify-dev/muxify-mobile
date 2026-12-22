@@ -1,11 +1,12 @@
-import { DEADLINE_MS, WriteChannelEnded, type HostCallEnd, type WriteRequest } from '@/ssh/host-call';
+import { DEADLINE_MS, WriteChannelEnded, type HostCallEnd, type SayRequest, type WriteRequest } from '@/ssh/host-call';
 import { HostServerError } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { WriteOutcomeUnknown, type RequestId } from '@/topics/request';
 
-import type { EntryId, LaneContext, WriteChange } from './entry';
+import type { EntryId, LaneContext, SayChange, WriteChange } from './entry';
 import { keyRule, newLane, type Key, type Lane, type PaneMark, type Seq } from './key-lane';
 import { createLanes, createOutbox, type OutboxLink } from './outbox';
+import { QUEUED, sayRule } from './say-lane';
 import { IDLE, verbRule, type Guard, type VerbAnswer } from './verb-lane';
 import { FIRST_SEND, writeRule } from './write-lane';
 
@@ -26,10 +27,7 @@ function fakeDoor() {
     doubt: () => { answer: (value: unknown) => void; fail: (error: unknown) => void };
     sending?: () => void;
   }[] = [];
-  return {
-    sends,
-    door: {
-      write: (_host: Host, payload: object, sending?: () => void) =>
+  const send = (_host: Host, payload: object, sending?: () => void) =>
         new Promise<HostCallEnd<unknown>>((end) => {
           sends.push({
             payload,
@@ -43,9 +41,8 @@ function fakeDoor() {
               return { answer: (answer) => later({ kind: 'answered', answer }), fail: (error) => later(failedEnd(error)) };
             },
           });
-        }),
-    },
-  };
+        });
+  return { sends, door: { write: send, say: send } };
 }
 
 const write = (via: WriteChange['via'], target = 'session:$1', payload: WriteRequest = REQUEST): WriteChange => ({ kind: 'write', target, write: payload, via });
@@ -431,5 +428,120 @@ describe('one Lane for each Target', () => {
     await turn();
     expect(delivered).toEqual(['%1:1']);
     expect(all.view(verb).kind).toBe('waiting');
+  });
+});
+
+const say = (via: SayChange['via'], request: string, conversation = 'm-1', text = 'go on'): SayChange => ({
+  kind: 'say', target: conversation, say: { conversation, text, request: request as RequestId } satisfies SayRequest, via,
+});
+
+describe('the say Lane, with a break at each point', () => {
+  it('sends a Say with its Request id, and answers the first answer of the Host', async () => {
+    const { door, sends } = fakeDoor();
+    const answer = createOutbox(HOST).send(say(door, 's1'));
+    await turn();
+    sends[0]!.resolve({ index: 4 });
+    await expect(answer).resolves.toEqual({ index: 4 });
+    expect(sends).toHaveLength(1);
+  });
+
+  it('sends the same Say again, one time, when the channel ends before the end', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const answer = outbox.send(say(door, 's1'));
+    await turn();
+    sends[0]!.reject(ended());
+    await turn();
+    expect(sends).toHaveLength(2);
+    expect(outbox.view('say:s1' as EntryId)).toMatchObject({ kind: 'sent', tries: 2 });
+    sends[1]!.resolve({ index: 4 });
+    await expect(answer).resolves.toEqual({ index: 4 });
+    expect(outbox.view('say:s1' as EntryId)).toEqual({ kind: 'confirmed', answer: { index: 4 } });
+  });
+
+  it('is in doubt when the second send gets no answer either, and the Say is never sent a third time', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const caught = outbox.send(say(door, 's1')).catch((error: unknown) => error);
+    await turn();
+    sends[0]!.reject(ended());
+    await turn();
+    sends[1]!.reject(ended());
+    expect(await caught).toBeInstanceOf(WriteOutcomeUnknown);
+    expect(sends).toHaveLength(2);
+    expect(outbox.view('say:s1' as EntryId)).toMatchObject({ kind: 'in-doubt' });
+  });
+
+  it('is in doubt at its Deadline, and a late answer of the Host makes it confirmed (R2)', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const caught = outbox.send(say(door, 's1')).catch((error: unknown) => error);
+    await turn();
+    const late = sends[0]!.doubt();
+    expect(await caught).toBeInstanceOf(WriteOutcomeUnknown);
+    expect(outbox.view('say:s1' as EntryId)).toMatchObject({ kind: 'in-doubt' });
+    late.answer({ index: 7 });
+    await turn();
+    expect(outbox.view('say:s1' as EntryId)).toEqual({ kind: 'confirmed', answer: { index: 7 } });
+  });
+
+  it('refuses a Say that the Host refuses, and sends nothing again', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const caught = outbox.send(say(door, 's1')).catch((error: unknown) => error);
+    await turn();
+    const refusal = new HostServerError('failed', 'The Adapter exited with status 1');
+    sends[0]!.reject(refusal);
+    expect(await caught).toBe(refusal);
+    expect(sends).toHaveLength(1);
+    expect(outbox.view('say:s1' as EntryId)).toEqual({ kind: 'refused', reason: 'The Adapter exited with status 1' });
+  });
+
+  it('holds the Says of one conversation in order: the second waits until the first ends', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const first = outbox.send(say(door, 's1', 'm-1', 'one'));
+    void outbox.send(say(door, 's2', 'm-1', 'two'));
+    await turn();
+    expect(sends).toHaveLength(1);
+    expect(outbox.view('say:s2' as EntryId)).toEqual({ kind: 'waiting' });
+    sends[0]!.resolve({});
+    await first;
+    await turn();
+    expect(sends).toHaveLength(2);
+    expect(outbox.view('say:s2' as EntryId)).toMatchObject({ kind: 'sent' });
+  });
+
+  it('goes on to the next Say when the one before it is in doubt', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    void outbox.send(say(door, 's1')).catch(() => {});
+    void outbox.send(say(door, 's2')).catch(() => {});
+    await turn();
+    sends[0]!.doubt();
+    await turn();
+    expect(sends).toHaveLength(2);
+  });
+
+  it('does not make a slow Say of one conversation delay a Say of another, or a write (R4)', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    void outbox.send(say(door, 's1', 'm-1'));
+    void outbox.send(say(door, 's2', 'm-2'));
+    void outbox.send(write(door));
+    await turn();
+    expect(sends).toHaveLength(3);
+  });
+
+  it('as a pure rule: queued until its turn, then a write\'s rule; a link event changes nothing', () => {
+    const ctx: LaneContext = { now: 0, ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 };
+    expect(sayRule.afterBreak).toBe('send-again');
+    expect(sayRule.step(QUEUED, { kind: 'lost' }, ctx)).toEqual({ state: QUEUED, effects: [] });
+    expect(sayRule.step(QUEUED, { kind: 'answered', value: 1 }, ctx)).toEqual({ state: QUEUED, effects: [] });
+    expect(sayRule.view(QUEUED, '' as EntryId)).toEqual({ kind: 'waiting' });
+    const turnTaken = sayRule.step(QUEUED, { kind: 'turn' }, ctx);
+    expect(turnTaken).toEqual({ state: FIRST_SEND, effects: [{ kind: 'send', again: false }] });
+    expect(sayRule.step(FIRST_SEND, { kind: 'turn' }, ctx)).toEqual({ state: FIRST_SEND, effects: [] });
+    expect(sayRule.step(FIRST_SEND, { kind: 'channel-ended' }, ctx).effects).toEqual([{ kind: 'send', again: true }]);
   });
 });

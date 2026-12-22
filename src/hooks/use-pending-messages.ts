@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ConversationState } from '@/chat/conversation-store';
 import { stillPending, type PendingMessage } from '@/chat/pending';
 import type { Composer } from '@/composer/composer';
+import { bubbleOf, type Bubble } from '@/composer/handoff';
 
-const NONE: readonly PendingMessage[] = [];
+const NONE: readonly Bubble[] = [];
 
 /**
  * The Pending Messages of the Pane that the Chat View draws. The Composer
@@ -18,5 +19,8 @@ export function usePendingMessages(composer: Composer | null, paneId: string, co
   useEffect(() => {
     if (composer !== null && conversation !== null) composer.reconcile(paneId, conversation);
   }, [composer, paneId, conversation]);
-  return useMemo(() => (conversation === null ? held : stillPending(held, conversation)), [held, conversation]);
+  return useMemo(() => {
+    const shown = held.flatMap((one) => bubbleOf(one) ?? []);
+    return conversation === null ? shown : stillPending(shown, conversation);
+  }, [held, conversation]);
 }
