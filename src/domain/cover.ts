@@ -29,7 +29,7 @@ export type CoverActions = OneTo3<CoverAction>;
  * The buttons for a Stop, in the order they show, the first one prominent.
  *
  * Go Home is always there. A retry shows only where a retry the user asks
- * for could work, which is wider than the automatic retry (`retryCouldWork`):
+ * for could work, which is wider than the automatic retry (`retries`, the Link Watch):
  * the user can see the network come back, and the app cannot. Edit Host shows
  * where the Host record could be the cause.
  */
@@ -115,6 +115,8 @@ export type Cover =
 
 export type ContentSays =
   | { kind: 'none' }
+  /** The link is being tried again. Its notice, if any, is the Link Watch's (R9), not the Cover's. */
+  | { kind: 'link' }
   | { kind: 'wait'; label: string }
   | { kind: 'failure'; failure: Failure };
 
@@ -135,6 +137,7 @@ export const ATTACH_STEPS: readonly ReconnectStep[] = RECONNECT_STEPS.filter(
 
 const NONE: Cover = { kind: 'none' };
 const SWITCHING: Cover = { kind: 'content', says: { kind: 'none' } };
+const LINK: Cover = { kind: 'content', says: { kind: 'link' } };
 
 /**
  * The one Cover for every combination of the facts.
@@ -173,6 +176,9 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
         );
         return paintedOnce ? card(failure) : screen(title('Connecting'), marks(steps, at, true), failure);
       }
+      if (typing.for === 'reconnecting' || typing.for === 'restoring') {
+        return paintedOnce ? LINK : screen(title('Connecting'), marks(steps, at, false), null);
+      }
       const label = WAIT_LABELS[typing.for];
       return paintedOnce
         ? { kind: 'content', says: { kind: 'wait', label } }
@@ -187,7 +193,7 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
   }
 }
 
-const WAIT_LABELS = { connecting: 'Connecting', reconnecting: 'Reconnecting', restoring: 'Restoring' } as const;
+const WAIT_LABELS = { connecting: 'Connecting' } as const;
 
 const KEY_CHANGED_REASON = 'It may have been rebuilt, or something may be intercepting the connection.';
 
@@ -277,6 +283,7 @@ export function coverNotice({
   const { says } = cover;
   switch (says.kind) {
     case 'none':
+    case 'link':
       return null;
     case 'wait':
       return { kind: 'wait', key, title: says.label };

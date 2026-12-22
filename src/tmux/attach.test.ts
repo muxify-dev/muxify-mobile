@@ -19,6 +19,7 @@ import {
   type AttachState,
   type HostConnection,
 } from './attach';
+import { linkNotice } from './link-watch';
 import { createAttachHolder, type AttachRequest } from './attach-holder';
 import { GRID_SETTLE_MS } from './client-sizing';
 import type { PaneColours } from './commands';
@@ -641,7 +642,7 @@ describe('whether keys reach the active Pane', () => {
     expect(kit.wrote).toContain('fingerprint host-1 SHA256:abcdef');
   });
 
-  it('stops on a lost link and waits again while it reconnects', async () => {
+  it('waits for the link at once and never stops while it reconnects', async () => {
     const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
     await connected(kit);
 
@@ -649,7 +650,7 @@ describe('whether keys reach the active Pane', () => {
     await settle();
 
     const kinds = kit.seen.map((state) => state.typing.kind).filter((kind, at, all) => kind !== all[at - 1]);
-    expect(kinds).toEqual(['waiting', 'open', 'stopped', 'waiting']);
+    expect(kinds).toEqual(['waiting', 'open', 'waiting']);
     expect(kit.attach.state().typing).toEqual({ kind: 'waiting', for: 'reconnecting' });
     const steps = kit.seen.map((state) => state.step).filter((step, at, all) => step !== all[at - 1]);
     expect(steps).toEqual(['connecting', 'signing-in', 'attaching', 'connecting', 'signing-in', 'attaching']);
@@ -2018,7 +2019,7 @@ describe('saying why a Connection ended', () => {
     expect(kit.opened).toHaveLength(1);
   });
 
-  it('reads the channel disappearing as the transport, and tries once', async () => {
+  it('reads the channel disappearing as the transport, and tries at once', async () => {
     const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
     await connected(kit);
 
@@ -2026,7 +2027,7 @@ describe('saying why a Connection ended', () => {
     await settle();
 
     expect(kit.attach.state().phase.kind).toBe('reconnecting');
-    expect(kit.phases()).toContain('disconnected');
+    expect(kit.attach.state().link).toMatchObject({ kind: 'suspect', tries: 0 });
 
     await connected(kit, 1);
     expect(kit.attach.state().phase.kind).toBe('connected');
@@ -2098,16 +2099,13 @@ describe('the Connection it shares with the screens', () => {
     kit.clock.advance(EXEC_DEADLINE_MS);
     await settle();
 
-    const lost = kit.seen.find((state) => state.phase.kind === 'disconnected')?.phase;
-    expect(lost).toEqual({
-      kind: 'disconnected',
-      reason: expect.objectContaining({ kind: 'transport-lost' }) as unknown,
-    });
+    // The Link Watch holds it as a lost link that is tried at once, and says nothing for the Grace Time.
+    expect(kit.seen.find((state) => state.link.kind === 'suspect')?.link).toMatchObject({ kind: 'suspect', tries: 0 });
     expect(kit.letGo.length).toBeGreaterThan(0);
     expect(kit.letGo.every((how) => how === 'discard')).toBe(true);
     expect(kit.said()).toContain('attach: tmux did not answer in 8 s; the link is dead');
     expect(kit.said().filter((line) => line.startsWith('attach: Connection ended:'))).toEqual([
-      'attach: Connection ended: transport-lost — tmux did not answer on this Connection; transport-loss may reconnect',
+      'attach: Connection ended: transport-lost — tmux did not answer on this Connection; it reconnects in 0 ms',
     ]);
     expect(kit.opened).toHaveLength(2);
   });
@@ -2140,7 +2138,7 @@ describe('the Connection it shares with the screens', () => {
     kit.clock.advance(EXEC_DEADLINE_MS);
     await settle();
 
-    expect(kit.phases()).toContain('disconnected');
+    expect(kit.seen.some((state) => state.link.kind === 'suspect')).toBe(true);
     expect(kit.letGo.every((how) => how === 'discard')).toBe(true);
   });
 
@@ -2199,9 +2197,9 @@ describe('the Connection it shares with the screens', () => {
 
     expect(kit.said()).not.toContain('attach: a screen found the Connection slow; asking tmux');
     expect(kit.said()).toContain(
-      'attach: Connection ended: transport-lost — The Connection to the Host was closed; transport-loss may reconnect',
+      'attach: Connection ended: transport-lost — The Connection to the Host was closed; it reconnects in 0 ms',
     );
-    expect(kit.phases()).toContain('disconnected');
+    expect(kit.seen.some((state) => state.link.kind === 'suspect')).toBe(true);
     expect(kit.attach.state().phase.kind).toBe('reconnecting');
     expect(kit.letGo.every((how) => how === 'discard')).toBe(true);
   });
@@ -2335,6 +2333,127 @@ describe('reconnecting by hand', () => {
     await settle();
 
     expect(kit.seen).toHaveLength(afterReplacement);
+  });
+});
+
+describe('the Link Watch in the Attach', () => {
+  const unreachable = { code: 'TIMEOUT' };
+  // The repeating wait has jitter; its middle is the wait itself.
+  beforeEach(() => { jest.spyOn(Math, 'random').mockReturnValue(0.5); });
+  afterEach(() => { jest.restoreAllMocks(); });
+  /** An Attach whose link was up, and whose dial fails while `dial.fails` is set. */
+  async function lost(failure: unknown = unreachable) {
+    const dial = { fails: false };
+    const kit = attachOn({ hosts: [fakeHost(), fakeHost()], failLink: () => (dial.fails ? failure : undefined) });
+    await connected(kit);
+    dial.fails = true;
+    kit.hosts[0].drop();
+    await settle();
+    return { kit, dial };
+  }
+  const noticeAt = (kit: ReturnType<typeof attachOn>) =>
+    linkNotice(kit.attach.state().link, kit.clock.now(), false, { host: 'Dev Host', onTryNow: () => {} });
+  /** Lets `ms` pass in steps of a half second, so that each try that falls due runs before the next wait is read. */
+  async function pass(kit: ReturnType<typeof attachOn>, ms: number): Promise<void> {
+    for (let left = ms; left > 0; left -= 500) {
+      kit.clock.advance(Math.min(500, left));
+      await settle();
+    }
+  }
+
+  it('tries at once, then after 1, 2 and 5 s, and shows nothing while the link is only suspect', async () => {
+    const { kit } = await lost();
+    expect(kit.dialled).toHaveLength(2);
+    expect(kit.attach.state().phase.kind).toBe('reconnecting');
+    expect(noticeAt(kit)).toBeNull();
+
+    await pass(kit, 500);
+    expect(kit.dialled).toHaveLength(2);
+    await pass(kit, 500);
+    expect(kit.dialled).toHaveLength(3);
+    await pass(kit, 2000);
+    expect(kit.dialled).toHaveLength(4);
+    await pass(kit, 5000);
+    expect(kit.dialled).toHaveLength(5);
+    expect(kit.attach.state().link.kind).toBe('suspect');
+    expect(noticeAt(kit)).toBeNull();
+  });
+
+  it('shows a Wait when the Grace Time has passed, and goes on trying', async () => {
+    const { kit } = await lost();
+    const published = kit.seen.length;
+    await pass(kit, 1000 + 2000 + 5000);
+    expect(noticeAt(kit)).toBeNull();
+
+    await pass(kit, 2000);
+    // The Attach publishes at the end of the Grace Time, so a screen draws its Wait without a try.
+    expect(kit.seen.length).toBeGreaterThan(published);
+    expect(noticeAt(kit)).toMatchObject({ kind: 'wait', key: 'link', title: 'Reconnecting to Dev Host' });
+    expect(kit.attach.state().phase.kind).toBe('reconnecting');
+
+    await pass(kit, 10_000);
+    expect(kit.attach.state().link.kind).toBe('down');
+    expect(kit.dialled).toHaveLength(6);
+  });
+
+  it('goes quiet when a try works, and is ready for the next loss', async () => {
+    const { kit, dial } = await lost();
+    await pass(kit, 20_000);
+    expect(kit.attach.state().link.kind).toBe('down');
+
+    dial.fails = false;
+    await pass(kit, 30_000);
+    await settle();
+    kit.hosts[1].accept();
+    await settle();
+    expect(kit.attach.state().phase.kind).toBe('connected');
+    expect(kit.attach.state().link).toEqual({ kind: 'up' });
+    expect(noticeAt(kit)).toBeNull();
+  });
+
+  it('stops at a refusal: only the user tries again, and the Cover says why', async () => {
+    const { kit } = await lost({ code: 'AUTH_FAILED' });
+    expect(kit.attach.state().link).toMatchObject({ kind: 'refused', reason: { kind: 'authentication' } });
+    expect(kit.attach.state().phase.kind).toBe('disconnected');
+    expect(noticeAt(kit)).toBeNull();
+    await pass(kit, 120_000);
+    expect(kit.dialled).toHaveLength(2);
+  });
+
+  it('tries at once when the app comes back, and starts the waits again', async () => {
+    const { kit } = await lost();
+    await pass(kit, 1000 + 2000 + 5000);
+    expect(kit.dialled).toHaveLength(5);
+
+    kit.attach.lifecycleChanged('background');
+    await pass(kit, 60_000);
+    expect(kit.dialled).toHaveLength(5);
+    kit.attach.lifecycleChanged('active');
+    await settle();
+    expect(kit.dialled).toHaveLength(6);
+    // The Grace Time starts over: a return from the background is not a drop that the user saw.
+    expect(kit.attach.state().link).toMatchObject({ kind: 'suspect' });
+    expect(noticeAt(kit)).toBeNull();
+  });
+
+  it('lets the user hurry a try that waits, and does not ask a try that runs twice', async () => {
+    const { kit } = await lost();
+    expect(kit.dialled).toHaveLength(2);
+    kit.attach.reconnect();
+    kit.attach.reconnect();
+    await settle();
+    expect(kit.dialled).toHaveLength(3);
+  });
+
+  it('does not watch a Connection that never opened', async () => {
+    const kit = attachOn({ failLink: () => unreachable });
+    kit.attach.containerLaidOut(PHONE);
+    kit.attach.windowGridReported(GRID, PHONE);
+    kit.clock.advance(GRID_SETTLE_MS * 2);
+    await settle();
+    expect(kit.attach.state().phase).toMatchObject({ kind: 'disconnected', reason: { kind: 'host-unreachable' } });
+    await pass(kit, 60_000);
+    expect(kit.dialled).toHaveLength(1);
   });
 });
 

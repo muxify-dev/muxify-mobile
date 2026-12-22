@@ -13,6 +13,7 @@ import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import type { LiveListing } from '@/ssh/host-listing-feed';
 import { describeConnectionFailure, type DisconnectReason } from '@/tmux/disconnect-reason';
+import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from '@/tmux/link-watch';
 import { appConnections } from '@/tmux/ssh-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
 import { freshness, liveReading, withHostCli, type Freshness, type HostTopics, type Shown } from '@/topics/host-topics';
@@ -20,9 +21,6 @@ import { findEnabledHost } from '@/storage/records';
 
 /** The screens' own voice in the Log: what the Host answered when asked. */
 const say = speakingAs(deviceLog(), 'host');
-
-/** The waits before each try again of a Host that did not answer, in order; the last one repeats (ADR 0090). */
-const REHOLD_WAITS_MS = [5_000, 10_000, 20_000, 40_000, 60_000] as const;
 
 /**
  * The Host Screen's account of one Host: the Listing that its Host Server
@@ -42,7 +40,9 @@ const REHOLD_WAITS_MS = [5_000, 10_000, 20_000, 40_000, 60_000] as const;
  * which `problem` is. The screen holds the Connection again when any use
  * reaches the Host and clears it. A Host that did not answer is also held
  * again when the app comes back to the foreground, and after each wait of
- * REHOLD_WAITS_MS, with nothing on screen until it answers (ADR 0090).
+ * the Link Watch's Backoff, with nothing on screen until it answers (ADR 0090).
+ * Its Host Problem shows only after the Grace Time (D6): a Host that was off for
+ * a moment shows no "Could not reach".
  *
  * With `held` false the screen is as if unfocused: it holds no Connection and
  * reads nothing, and the Listing saved from the last run is what it shows.
@@ -59,11 +59,25 @@ export function useHostListing(hostId: string, held = true) {
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [hostName, setHostName] = useState('this Host');
   const [attempt, setAttempt] = useState(0);
-  /** The tries in a row that the Host did not answer: the index of the next wait in REHOLD_WAITS_MS. */
-  const unanswered = useRef(0);
+  /** What the Link Watch says of the Host: the tries in a row that it did not answer, and since when. */
+  const watch = useRef<Link>(UP);
+  const [link, setLink] = useState<Link>(UP);
+  const watching = (next: Link) => {
+    watch.current = next;
+    setLink(next);
+  };
+  // The Host Problem of a Host that is only suspect waits for the Grace Time to end, and then draws.
+  const [, setGraceEnded] = useState(0);
+  const graceEnd = graceEndsAt(link);
+  useEffect(() => {
+    if (graceEnd === null) return;
+    const timer = systemClock.after(Math.max(0, graceEnd - systemClock.now()), () => setGraceEnded((count) => count + 1));
+    return () => systemClock.cancel(timer);
+  }, [graceEnd]);
+  const quiet = graceEnd !== null && systemClock.now() < graceEnd;
   // From the tap on Try again until the hold it starts ends, so the row says at once that it tries again.
   const [retrying, setRetrying] = useState(false);
-  const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName });
+  const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName, quiet });
 
   const [trying, setTrying] = useState<TryStep | null>(null);
   const [lastTry, setLastTry] = useState<number | null>(null);
@@ -111,7 +125,7 @@ export function useHostListing(hostId: string, held = true) {
         if (left) held();
         else {
           release = held;
-          unanswered.current = 0;
+          watching(UP);
           setFailure(null);
           setReading(true);
           pacer.step('reading');
@@ -132,14 +146,17 @@ export function useHostListing(hostId: string, held = true) {
           if (which === hostId && connections.problem(hostId) === null) again();
         }));
         // A Host that did not answer can come back by itself; one that refused the sign-in or the key cannot.
-        if (error.reason.kind !== 'host-unreachable') return;
-        const wait = REHOLD_WAITS_MS[Math.min(unanswered.current, REHOLD_WAITS_MS.length - 1)];
-        unanswered.current += 1;
-        const timer = systemClock.after(wait, again);
+        if (!retries(error.reason)) {
+          watching(onEnd(watch.current, error.reason, systemClock.now()));
+          return;
+        }
+        const next = onEnd(watch.current, error.reason, systemClock.now(), Math.random());
+        watching(next);
+        const timer = systemClock.after(Math.max(0, (nextTryAt(next) ?? 0) - systemClock.now()), again);
         stops.push(() => systemClock.cancel(timer));
         stops.push(connections.subscribeLifecycle((phase) => {
           if (phase !== 'active') return;
-          unanswered.current = 0;
+          watching(retryNow(watch.current, systemClock.now()));
           again();
         }));
       }
@@ -184,7 +201,7 @@ export function useHostListing(hostId: string, held = true) {
     if (retrying || trying !== null) return;
     setRetrying(true);
     setReading(false);
-    unanswered.current = 0;
+    watching(retryNow(watch.current, systemClock.now()));
     pacer.start('connecting');
     setAttempt((count) => count + 1);
   }, [retrying, trying]);
@@ -198,6 +215,8 @@ export function useHostListing(hostId: string, held = true) {
     /** The Host declared `topic-windows`: New Window in… opens a Window of a Topic in a folder. */
     topicWindows: live?.server.kind === 'live' && live.server.topicWindows === true,
     problem,
+    /** The Link Watch has the Host as suspect and the Grace Time has not ended: the Host's status says nothing (R9). */
+    quiet,
     retry,
     retrying,
     trying,
@@ -215,7 +234,7 @@ export function useHostListing(hostId: string, held = true) {
  * say where the Host CLI install stands. A Host Problem stands in for both,
  * and `problem` says why.
  */
-export function useLiveReading(hostId: string, read: { sessions: Listing; failure: string | null; host: string }) {
+export function useLiveReading(hostId: string, read: { sessions: Listing; failure: string | null; host: string; quiet?: boolean }) {
   const connections = appConnections();
   const live = useLiveListing(hostId);
   const hostCli = useSyncExternalStore(
@@ -239,8 +258,10 @@ export function useLiveReading(hostId: string, read: { sessions: Listing; failur
   if (live?.received && (live.received !== last?.received || live.doubt !== last.doubt)) {
     setLast({ received: live.received, doubt: live.doubt });
   }
-  const problem = useHostProblem(hostId);
-  const reading = liveReading({ live, last, ...read, problem: problem !== null });
+  const raw = useHostProblem(hostId);
+  // A Host Problem inside the Grace Time shows nothing: the Link Watch has not said that the link is down (R9).
+  const problem = read.quiet === true ? null : raw;
+  const reading = liveReading({ live, last, sessions: read.sessions, failure: read.failure, host: read.host, problem: problem !== null });
   return { live, listing: reading.listing, topics: withHostCli(reading.topics, hostCli), problem };
 }
 

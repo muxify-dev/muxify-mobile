@@ -6,6 +6,7 @@ import { Button } from '@expo/ui/swift-ui';
 import { CHROME } from '@/constants/app-theme';
 import Home from '@/app/index';
 import { MIN_TRY_MS } from '@/domain/paced-steps';
+import { GRACE_MS } from '@/tmux/link-watch';
 import { QUIET_MS } from '@/domain/viewport-probe';
 import { CAP_MS, OWN_PUSH_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
@@ -280,6 +281,8 @@ const button = (label: string) => shownRoot().findAllByType(Button)
   .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label)) ?? noticeButton(renderer, label)!;
 /** The Wait shows 0.5 s after it starts (ADR 0060). */
 const waitShows = () => act(async () => { jest.advanceTimersByTime(500); });
+/** A Host that did not answer says so only after the Grace Time (D6). */
+const graceEnds = () => act(async () => { jest.advanceTimersByTime(GRACE_MS); });
 /** A change that moves a row shows SETTLE_MS after it arrives (ADR 0078). Needs fake timers. */
 const rowsSettle = () => act(async () => { jest.advanceTimersByTime(SETTLE_MS); });
 const labelled = (label: string) => shownRoot().findAllByType(Button)
@@ -312,6 +315,9 @@ describe('a live Host on Home', () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     await mount();
 
+    // Inside the Grace Time the Host says nothing (R9).
+    expect(statusTexts()).toEqual([]);
+    await graceEnds();
     expect(statusTexts()).toEqual([PROBLEM_ITEM]);
     expect(labels().filter((label) => label === 'Try again' || label === 'Retry')).toEqual([]);
     // No line of the list says it, and no row moves for it.
@@ -333,6 +339,8 @@ describe('a live Host on Home', () => {
     });
     jest.useFakeTimers();
     await mount();
+    await graceEnds();
+    const tried = (mockConnections.hold as jest.Mock).mock.calls.length;
     let fail!: () => void;
     (mockConnections.hold as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => {
       fail = () => reject(new HostProblem(unreachable));
@@ -346,7 +354,7 @@ describe('a live Host on Home', () => {
     expect(statusTexts().some((text) => text.includes('Connecting to'))).toBe(true);
     expect(statusTexts().some((text) => text.endsWith('Try again'))).toBe(false);
     await act(async () => {});
-    expect(mockConnections.hold).toHaveBeenCalledTimes(2);
+    expect(mockConnections.hold).toHaveBeenCalledTimes(tried + 1);
 
     await act(async () => { fail(); });
     // A try that fails at once still shows for a moment, so it reads as a try.

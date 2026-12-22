@@ -366,13 +366,28 @@ Why the phone could not use a Host the last time it tried: the Host did not
 answer, refused the Identity, or presented a key that was refused. One per
 Host. The Connections keep it, because every use of a Host goes through them.
 Any use that reaches the Host clears it, even one the Host refuses. While Home is in focus, a Host that did not answer
-is tried again by itself, after a wait that grows to a minute and on each return to the foreground (ADR 0090). A screen shows it in one place with one Try again: on Home, the
+is tried again by itself, by the Link Watch's Backoff and on each return to the foreground (ADR 0090). A screen shows it in one place with one Try again: on Home, the
 header of the Host's section, over its dimmed rows (ADR 0078); on the Title
 Sheet, a Blocker. Try again reads the Host again, and the
 reads that met the Host Problem do not show it a second time. On the Terminal
 Screen the Cover says why the Attach stopped. A refusal from a Host that
 answered is not a Host Problem: the screen that asked shows it.
 _Avoid_: connection error, offline, unreachable (which is one kind of it)
+
+**Link Watch**:
+The one rule for a link that is lost (`src/tmux/link-watch.ts`). It holds no clock and does no I/O: the Attach and
+Home's hold give it each end of a try and the time, and it answers when to try next and what the user sees. A Link is
+`up`, `suspect` (lost for less than the Grace Time), `down` (lost longer) or `refused` (a retry cannot help). Only
+`refused` is a Blocker; `down` shows a small Wait "Reconnecting to <Host>" with Try now; a short drop shows nothing.
+A Wait shows at once, inside the Grace Time, when an action of the user waits for the link.
+_Avoid_: reconnect rule, retry logic
+
+**Grace Time**:
+10 s from the first loss of a link, in which the Link Watch tries and shows no notice.
+
+**Backoff**:
+The waits between the tries of a lost link: at once, then 1, 2, 5, 10 and 30 s, and every 30 s after that with jitter
+(+/- 20%). A return to the foreground and Try now start it again.
 
 **Host Write**:
 One change the user asks of a Host: New Topic, Edit Topic, a Go to pick that

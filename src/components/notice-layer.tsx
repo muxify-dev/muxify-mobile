@@ -163,6 +163,7 @@ function actionsOf(notice: ScreenNotice): readonly NoticeAction[] {
     case 'event':
       return notice.close.actions;
     case 'wait':
+      return notice.actions ?? [];
     case 'note':
       return [];
   }

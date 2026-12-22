@@ -95,7 +95,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const router = useRouter();
   const hostId = host.id;
   const hostListing = useHostListing(hostId, held);
-  const { sessionsOnly, topicWindows, problem, retry, trying, lastTry, listing, topics, freshness } = hostListing;
+  const { sessionsOnly, topicWindows, problem, quiet, retry, trying, lastTry, listing, topics, freshness } = hostListing;
 
   const holder = useAttachHolder();
   const attach = useCurrentAttach();
@@ -166,7 +166,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
 
   const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
-  const status = useStatus(useShallowStable(hostStatus({ hostId, name: host.displayName, state, problem: problem !== null, topics })));
+  const status = useStatus(useShallowStable(quiet ? null : hostStatus({ hostId, name: host.displayName, state, problem: problem !== null, topics })));
   // A Listing in doubt is an earlier one: a new Connection's first push settles it.
   const refreshes = useRefreshes({
     cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,

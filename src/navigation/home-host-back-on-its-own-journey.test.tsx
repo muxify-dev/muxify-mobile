@@ -1,7 +1,7 @@
 import { snapshotPush } from '@/test-support/fake-host-server';
 import { mountApp } from '@/test-support/whole-app';
 
-/** While Home is in focus, a Host that did not answer is held again after a wait that grows, so a Host that is back clears its Host Problem with no tap (ADR 0090). */
+/** While Home is in focus, a Host that did not answer is held again after the Link Watch's Backoff (at once, then 1, 2, 5, 10 and 30 s), so a Host that is back clears its Host Problem with no tap (ADR 0090). */
 
 const topic = (id: string, label: string) => ({ id, label, benched: false });
 

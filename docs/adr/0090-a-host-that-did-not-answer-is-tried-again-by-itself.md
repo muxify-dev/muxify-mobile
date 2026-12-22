@@ -12,9 +12,12 @@ again. So one short failure, such as a dial during a network change, left the Ho
 ## Decision
 
 - **Home holds a Host that did not answer again, by itself**, while it is in focus. A Host Problem of the kind
-  `host-unreachable` makes the hold try again after 5 s, 10 s, 20 s, 40 s, and then every 60 s
-  (`REHOLD_WAITS_MS` in `src/hooks/use-host-listing.ts`). A hold that reaches the Host and Try again start the waits
-  from the first one again.
+  `host-unreachable` makes the hold try again by the Link Watch's Backoff: at once, then after 1, 2, 5 and 10 s, then
+  every 30 s with jitter (`BACKOFF_MS` in `src/tmux/link-watch.ts`, `useHostListing`). A hold that reaches the Host and
+  Try again start the waits from the first one again.
+- **The Host Problem shows only after the Grace Time** (10 s from the first loss, `GRACE_MS`). Until then the Link Watch
+  has the Host as suspect: the cards, the glyph and the status button say nothing, and the tries go on. A Host that
+  refused (not `host-unreachable`) shows its Host Problem at once.
 - **A return to the foreground tries at once**, and starts the waits from the first one again. The app's Connections
   forward the app state (`subscribeLifecycle`); the project has no signal for a change of network.
 - **A Host that refused does not get a try by itself.** A refused sign-in or a refused Host key does not pass with time,
@@ -33,5 +36,7 @@ again. So one short failure, such as a dial during a network change, left the Ho
 
 ## Consequences
 
-- Home in focus with a Host that is off dials it once a minute after the first two minutes.
+- Home in focus with a Host that is off dials it every 30 s after the first minute.
+- Amended in the Link Watch change (PR 9 of the bad-connection work): the waits were 5, 10, 20, 40 and then 60 s, and a
+  Host Problem showed at once. The Terminal Screen uses the same Backoff and Grace Time through the Attach.
 - ADR 0033's "Nothing retries on a timer" is about Sessions only on a Connection that works, and does not change.

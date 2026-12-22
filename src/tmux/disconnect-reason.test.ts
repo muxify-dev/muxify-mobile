@@ -1,7 +1,6 @@
 import { MissingCredentialError } from '@/ssh/failures';
 
 import {
-  retryCouldWork,
   reasonForAttachFailure,
   reasonForClosure,
   reasonForConnectFailure,
@@ -92,20 +91,6 @@ describe('how a Connection ended', () => {
 });
 
 describe('what may be tried again on its own', () => {
-  it('retries a lost transport and nothing else', () => {
-    const kinds: DisconnectKind[] = [
-      'transport-lost',
-      'host-unreachable',
-      'authentication',
-      'host-key',
-      'tmux-unavailable',
-      'session-ended',
-      'user-closed',
-      'unknown',
-    ];
-    const retried = kinds.filter((kind) => retryCouldWork({ kind, detail: '' }));
-    expect(retried).toEqual(['transport-lost']);
-  });
 });
 
 describe('the word on the banner', () => {

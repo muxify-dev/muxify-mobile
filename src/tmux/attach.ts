@@ -2,7 +2,7 @@ import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import type { ScrollLog } from '@/diagnostics/scroll-log';
 import { createComposer, type Composer } from '@/composer/composer';
 import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
-import type { Clock } from '@/lib/clock';
+import type { Clock, Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
 import { sameTyping, typingOf, type Typing } from '@/domain/typing';
@@ -45,13 +45,14 @@ import {
 } from './control-connection';
 import type { ControlEvent } from './control-protocol';
 import {
-  retryCouldWork,
   reasonForAttachFailure,
   reasonForClosure,
   reasonForConnectFailure,
   type DisconnectReason,
-  type ReconnectSource,
 } from './disconnect-reason';
+import { actionOf, holds as holdsItsTarget } from '@/domain/pending-action';
+import { ended as writeEnded, IDLE, send, type HostWrite } from '@/domain/host-write';
+import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from './link-watch';
 import {
   createPaneView,
   type PaneSurface,
@@ -124,8 +125,8 @@ export type AttachPhase =
   | { kind: 'disconnected'; reason: DisconnectReason }
   | { kind: 'closed' };
 
-/** What a probe found the link to be. See askTmux. */
-type Link = 'open' | 'silent' | 'closed';
+/** What a probe found the Connection to be. See askTmux. */
+type Probed = 'open' | 'silent' | 'closed';
 
 /** The parts of the state that belong to the active Pane. See paneFacts. */
 type PaneFacts = Pick<AttachState, 'scrolled' | 'mouseTracking' | 'rowInSight' | 'alternate'>;
@@ -164,6 +165,8 @@ export interface AttachState {
   painted: ReadonlySet<string>;
   /** Whether this Attach has painted any Pane yet: the Cover keeps content only after it has. */
   paintedOnce: boolean;
+  /** What the Link Watch says of the link. The notice of a lost link comes from `linkNotice` over this. */
+  link: Link;
   /** Which Session is attached, held once and published from here. */
   sessionName: string;
   /**
@@ -503,7 +506,7 @@ export function openAttach(options: AttachOptions): Attach {
   let connection: HostConnection | null = null;
   let control: ControlConnection | null = null;
   /** The probe in flight, which a second suspicion waits for. See askTmux. */
-  let probe: { control: ControlConnection; link: Promise<Link> } | null = null;
+  let probe: { control: ControlConnection; link: Promise<Probed> } | null = null;
   let client: TmuxClient | null = null;
   let topology: TopologyStore | null = null;
   let currentSessionId: string | null = null;
@@ -566,8 +569,21 @@ export function openAttach(options: AttachOptions): Attach {
     },
   }));
 
-  /** Which automatic sources have already had their one attempt. */
-  const attempted = new Set<ReconnectSource>();
+  /**
+   * The Link Watch's decisions, run here: when the next try is due, and when the
+   * Grace Time ends so that the screen draws again. A Connection that never
+   * opened has no link to watch, and stops at its first failure.
+   */
+  let link: Link = UP;
+  let everConnected = false;
+  let retryTimer: Timer | null = null;
+  let graceTimer: Timer | null = null;
+  function stopWatching(): void {
+    if (retryTimer !== null) clock.cancel(retryTimer);
+    if (graceTimer !== null) clock.cancel(graceTimer);
+    retryTimer = null;
+    graceTimer = null;
+  }
 
   const views = new Map<string, PaneView>();
   /**
@@ -597,6 +613,7 @@ export function openAttach(options: AttachOptions): Attach {
     step: 'connecting',
     painted: new Set(),
     paintedOnce: false,
+    link: UP,
     sessionName: options.destination.sessionName,
     sessionId: null,
     topic: options.destination.topic ? { id: options.destination.topic.id, view: topicStartingFrom(options.destination.topic.seed) } : null,
@@ -694,7 +711,7 @@ export function openAttach(options: AttachOptions): Attach {
     noteChange(over);
     // The id rides on the next published state, so taking it adds no publish of its own.
     const next = { ...state, ...over, sessionId: currentSessionId };
-    const typing = typingOf({ phase: next.phase, switching: pendingSwitch !== null, keyChanged: next.keyChanged });
+    const typing = typingOf({ phase: next.phase, switching: switchHolds(), keyChanged: next.keyChanged });
     const retyped = !sameTyping(typing, state.typing);
     state = retyped ? { ...next, typing } : next;
     if (retyped) {
@@ -948,11 +965,21 @@ export function openAttach(options: AttachOptions): Attach {
    */
   let arrivalWrites = Promise.resolve();
   let sessionRevision = 0;
+  /**
+   * A Session switch in progress. What it is waiting for is a Pending Action
+   * (`write` is its state, as `actionOf` reads it), and Typing stays closed
+   * while that Pending Action holds its Target. The rest is the record that the
+   * Host's Session events fill in on the way.
+   */
   type PendingSwitch = {
     destination: SessionDestination;
     confirmed: { sessionId: string; revision: number } | null;
+    write: HostWrite;
   };
   let pendingSwitch: PendingSwitch | null = null;
+  function switchHolds(): boolean {
+    return pendingSwitch !== null && holdsItsTarget(actionOf<void>(pendingSwitch.write, `switch:${pendingSwitch.destination.sessionName}`, { kind: 'applied' }));
+  }
 
   function currentSessionTarget(): string {
     return currentSessionId ?? state.sessionName;
@@ -1417,7 +1444,7 @@ export function openAttach(options: AttachOptions): Attach {
           // into a suspended app costs the Host a Connection nothing draws.
           // A `local` close is this Attach's own, made by whatever already said why it ended.
           onClosed: (detail, cause) => {
-            if (cause !== 'local') ended(mine, reasonForClosure(cause, detail), suspended ? null : 'transport-loss');
+            if (cause !== 'local') ended(mine, reasonForClosure(cause, detail));
           },
         },
       );
@@ -1508,10 +1535,11 @@ export function openAttach(options: AttachOptions): Attach {
       });
 
       // A line of trouble is about a command on this Connection, and none has failed yet.
-      change({ phase: { kind: 'connected' }, ...noTrouble() });
-      // A Connection that reached here has cleared whatever ended the last
-      // one, so both automatic sources get their attempt again.
-      attempted.clear();
+      // A Connection that reached here has cleared whatever ended the last one: the link is up.
+      stopWatching();
+      everConnected = true;
+      link = UP;
+      change({ phase: { kind: 'connected' }, link: UP, ...noTrouble() });
 
       // Stamped on a Session that actually opened, not on one that was only
       // tapped: the Host Screen's order is a record of where you have been,
@@ -1560,7 +1588,7 @@ export function openAttach(options: AttachOptions): Attach {
       // Two stages, two vocabularies. Before the Control Connection is open
       // the failure is the SSH library's; after it, it is tmux's own words.
       const reason = connection === null ? reasonForConnectFailure(error) : reasonForAttachFailure(error);
-      ended(mine, reason, suspended ? null : 'transport-loss');
+      ended(mine, reason);
     }
   }
 
@@ -1571,22 +1599,42 @@ export function openAttach(options: AttachOptions): Attach {
    * published, so a subscriber that reacts by reconnecting cannot find a
    * half-open Connection underneath.
    */
-  function ended(
-    mine: number,
-    reason: DisconnectReason,
-    source: ReconnectSource | null,
-  ): void {
+  function ended(mine: number, reason: DisconnectReason, after: 'restoring' | 'reconnecting' = 'reconnecting'): void {
     if (stale(mine)) return;
-    say(
-      `Connection ended: ${reason.kind} — ${reason.detail}` +
-        (source === null ? '; no automatic reconnect' : `; ${source} may reconnect`),
-    );
     // Not awaited: a Connection that has already ended has nothing to wait
     // for, and a reconnect must not be held up by a socket that will not shut.
     void teardown();
+    stopWatching();
+    // The Link Watch decides: a retry in silence, a Wait, or the end of the tries with the reason (R9).
+    // A Connection that never opened has no link to watch.
+    const watched = everConnected && !closed;
+    if (watched) link = onEnd(link, reason, clock.now(), Math.random());
+    const tryAt = watched ? nextTryAt(link) : null;
+    say(
+      `Connection ended: ${reason.kind} — ${reason.detail}` +
+        (tryAt === null ? '; no automatic reconnect' : suspended ? '; it reconnects when the app is back' : `; it reconnects in ${Math.max(0, tryAt - clock.now())} ms`),
+    );
     // A line of trouble is about a command on this Connection, and the Cover now says why it is over.
-    change({ phase: { kind: 'disconnected', reason }, ...noTrouble() });
-    if (source !== null) tryReconnect(source);
+    // Nobody looks while the app is suspended, so it waits as disconnected for the foreground to try.
+    const waiting = tryAt !== null && !suspended;
+    change({ phase: waiting ? { kind: after } : { kind: 'disconnected', reason }, link, ...noTrouble() });
+    if (!waiting || tryAt === null) return;
+    // The screen draws again when the Grace Time ends, so a link still lost shows its Wait.
+    const graceEnd = graceEndsAt(link);
+    if (graceEnd !== null) graceTimer = clock.after(Math.max(0, graceEnd - clock.now()), () => {
+      graceTimer = null;
+      if (!closed) change({});
+    });
+    // The first try is at once: in this turn, as a reconnect always was.
+    if (tryAt <= clock.now()) {
+      replace({ kind: after });
+      return;
+    }
+    retryTimer = clock.after(tryAt - clock.now(), () => {
+      retryTimer = null;
+      if (closed || suspended || state.phase.kind !== 'reconnecting') return;
+      replace({ kind: 'reconnecting' });
+    });
   }
 
   /**
@@ -1637,16 +1685,12 @@ export function openAttach(options: AttachOptions): Attach {
    */
   function checkLink(mine: number, sign: string): void {
     if (stale(mine) || state.phase.kind !== 'connected') return;
-    void askTmux(sign).then((link) => {
-      if (link === 'open' || stale(mine) || state.phase.kind !== 'connected') return;
-      ended(
-        mine,
-        {
-          kind: 'transport-lost',
-          detail: link === 'silent' ? 'tmux did not answer on this Connection' : 'The Connection to the Host was closed',
-        },
-        suspended ? null : 'transport-loss',
-      );
+    void askTmux(sign).then((probed) => {
+      if (probed === 'open' || stale(mine) || state.phase.kind !== 'connected') return;
+      ended(mine, {
+        kind: 'transport-lost',
+        detail: probed === 'silent' ? 'tmux did not answer on this Connection' : 'The Connection to the Host was closed',
+      });
     });
   }
 
@@ -1660,15 +1704,15 @@ export function openAttach(options: AttachOptions): Attach {
    * nothing sent when the library already says so. One probe at a time: a
    * second caller gets the answer of the probe in flight.
    */
-  function askTmux(sign: string): Promise<Link> {
+  function askTmux(sign: string): Promise<Probed> {
     const current = control;
     if (!current?.isOpen()) return Promise.resolve('closed');
     if (probe?.control === current) return probe.link;
     say(`${sign}; asking tmux`);
     const started = clock.now();
-    const link = new Promise<Link>((resolve) => {
+    const asked = new Promise<Probed>((resolve) => {
       let answered = false;
-      const answer = (found: Link) => {
+      const answer = (found: Probed) => {
         if (answered) return;
         answered = true;
         unwatch();
@@ -1684,35 +1728,11 @@ export function openAttach(options: AttachOptions): Attach {
         () => answer('closed'),
       );
     });
-    probe = { control: current, link };
-    void link.then(() => {
-      if (probe?.link === link) probe = null;
+    probe = { control: current, link: asked };
+    void asked.then(() => {
+      if (probe?.link === asked) probe = null;
     });
-    return link;
-  }
-
-  /**
-   * One automatic attempt per source, until the next connected phase.
-   *
-   * `remux`'s rule exactly, and the reason it is a rule rather than an
-   * emergent loop: two sources can fire for the same drop — the channel
-   * closing and the app coming back to find it closed — and a retry that
-   * forgets it has already tried is a Muxify that hammers a Host which is
-   * refusing.
-   */
-  function tryReconnect(source: ReconnectSource): void {
-    if (closed) return;
-    if (state.phase.kind !== 'disconnected') return;
-    if (!retryCouldWork(state.phase.reason)) {
-      say(`not reconnecting (${source}): trying again could not work`);
-      return;
-    }
-    if (attempted.has(source)) {
-      say(`not reconnecting (${source}): it has had its attempt`);
-      return;
-    }
-    attempted.add(source);
-    replace(source === 'foreground' ? { kind: 'restoring' } : { kind: 'reconnecting' });
+    return asked;
   }
 
   /** A fresh Connection under the same Attach. */
@@ -1952,7 +1972,7 @@ export function openAttach(options: AttachOptions): Attach {
       const current = client;
       if (!current) throw new Error('The Session is not connected.');
       const observed = sessionRevision;
-      const switching: PendingSwitch = { destination, confirmed: null };
+      const switching: PendingSwitch = { destination, confirmed: null, write: send(IDLE, clock.now()) ?? IDLE };
       pendingSwitch = switching;
       pendingRestore = restore;
       change({});
@@ -1983,6 +2003,7 @@ export function openAttach(options: AttachOptions): Attach {
       } finally {
         if (restore && pendingRestore === restore) pendingRestore = null;
         if (pendingSwitch === switching) {
+          switching.write = writeEnded(switching.write, { kind: 'done' }, clock.now());
           pendingSwitch = null;
           change({});
         }
@@ -2121,10 +2142,15 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     reconnect(): void {
-      if (closed || state.phase.kind !== 'disconnected') return;
+      if (closed) return;
+      const { phase } = state;
+      // A try that waits for its time is hurried; one that is running is not asked twice.
+      const waitingForTry = phase.kind === 'reconnecting' && (nextTryAt(link) ?? 0) > clock.now();
+      if (phase.kind !== 'disconnected' && !waitingForTry) return;
       say('reconnect asked for by the user');
-      // The user asking, so the once-per-source rule does not apply — that is
-      // there to stop Muxify looping, not to stop a person trying again.
+      // The user asking: the Grace Time and the waits start over. The Link Watch stops a loop, not a person.
+      link = retryNow(link, clock.now());
+      stopWatching();
       replace({ kind: 'reconnecting' });
     },
 
@@ -2259,9 +2285,15 @@ export function openAttach(options: AttachOptions): Attach {
       say('app active again; resumed');
       for (const view of views.values()) view.setPaused(false);
 
-      if (state.phase.kind === 'disconnected') {
-        // It died while nobody was looking. Coming back is the opportunity.
-        tryReconnect('foreground');
+      const lost = state.phase.kind === 'disconnected' ? state.phase.reason : state.phase.kind === 'reconnecting' ? { kind: 'transport-lost' as const, detail: '' } : null;
+      if (lost !== null) {
+        // It died while nobody was looking. Coming back is the opportunity: a try at once, with the waits started over.
+        if (!retries(lost)) return;
+        say('app active again; trying the link at once');
+        link = retryNow(link.kind === 'up' ? onEnd(link, lost, clock.now()) : link, clock.now());
+        everConnected = true;
+        stopWatching();
+        replace({ kind: 'restoring' });
         return;
       }
       if (state.phase.kind !== 'connected') return;
@@ -2277,11 +2309,7 @@ export function openAttach(options: AttachOptions): Attach {
           reportColours('session');
           return;
         }
-        ended(
-          mine,
-          { kind: 'transport-lost', detail: 'The Connection did not survive the background' },
-          'foreground',
-        );
+        ended(mine, { kind: 'transport-lost', detail: 'The Connection did not survive the background' }, 'restoring');
       });
     },
 
@@ -2296,6 +2324,7 @@ export function openAttach(options: AttachOptions): Attach {
       if (closed) return;
       say('closed on purpose');
       closed = true;
+      stopWatching();
       const unsent = lanes.close();
       if (unsent > 0) say(`${unsent} typed keys had not reached their Pane; discarded with the Attach`);
       composer.dispose();

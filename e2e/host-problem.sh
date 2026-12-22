@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts`
+# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts` `src/tmux/link-watch.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
@@ -15,14 +15,16 @@
 #      a Try again runs, and "just now" after a failed one, are proved in
 #      src/domain/host-header.test.ts and src/domain/paced-steps.test.ts.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
-#      shows the Cover Blocker. The Title Sheet then has its own Blocker with
-#      exactly one Try again, and no screen shows Retry.
+#      shows nothing for the Grace Time, then the Link Watch's Wait and no Blocker
+#      (R9). The Title Sheet then has its own Blocker with exactly one Try again,
+#      and no screen shows Retry.
 #
 #   3  Home under the Host Problem: with the sshd stopped and Session 0 held,
 #      the status button says the problem, the row's menu has Try again, and
 #      the rows stay. A tap on a row opens the Attach at once: with the sshd
-#      stopped the Attach fails and its Cover says why.
+#      stopped the Attach tries again and its Wait says so.
 #      With the sshd back, a tap on the row opens the Session.
+#      A Wait of the Link Watch shows when that link drops, and goes by itself when it is back.
 #   4  Cold start before the Host answers: the app saved Dev Host's Listing,
 #      so after a relaunch, with the sshd paused mid-handshake, the Board
 #      shows Session 0's No Topic row again, and the header says no problem.
@@ -94,13 +96,16 @@ echo "2/4  Terminal Screen and Title Sheet after the link drops"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
 stop_sshd
-ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "no Cover Blocker after the link dropped"
+# A link that was up and is lost is the Link Watch's (R9): nothing shows for the Grace Time (10 s), then a Wait, and no Blocker.
+ad is exists 'id="notice-wait"' >/dev/null 2>&1 && fail "a Wait shows before the Grace Time has passed"
+ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "no Wait after the Grace Time of a lost link"
+ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers a link that can still come back"
 # Give a late Retry button time to show.
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
-echo "$snap" | grep -E 'Connection lost|Could not reach|\[button\]' | sed 's/^/     /'
+echo "$snap" | grep -E 'Reconnecting|Could not reach|\[button\]' | sed 's/^/     /'
 [ "$(count Retry "$(grep '\[button\]' <<<"$snap")")" = 0 ] || fail "the Terminal Screen has a Retry button"
-echo "ok: the Cover Blocker shows, no Retry"
+echo "ok: the Wait shows after the Grace Time, no Blocker, no Retry"
 
 ad press 'id="header-title"' >/dev/null 2>&1
 ad wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
@@ -125,15 +130,24 @@ ad longpress 'label="Session 0"' 1000 --settle >/dev/null 2>&1
 ad wait 'label="Try again"' 8000 >/dev/null 2>&1 || fail "the menu of a row under a Host Problem has no Try again"
 ad press 'label="Try again"' --settle >/dev/null 2>&1
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
-# The tap opens the Terminal Screen at once. With the sshd stopped the Attach fails there and its Cover Blocker says why.
-ad wait 'id="notice-blocker"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no failure of its Attach"
+# The tap opens the Terminal Screen at once. Its Attach was up before the sshd stopped, so the Link Watch still tries it
+# again, and says so with its Wait. No Blocker: only a refusal is one (R9).
+ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no Wait of its Attach"
+ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers an Attach that the Link Watch still tries again"
 back_to_home
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
-echo "ok: a tap on a row under a Host Problem opens the Attach, which fails with its own failure, and the row stays"
+echo "ok: a tap on a row under a Host Problem opens the Attach, which says it tries again, and the row stays"
 start_sshd
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row after the sshd came back did not open the Session"
 echo "ok: a tap on the row opens the Session once the Host answers"
+# The Link Watch tries again by itself: the Wait shows after the Grace Time, and goes when the sshd is back (R9, N5).
+stop_sshd
+ad wait 'id="notice-wait"' 40000 >/dev/null 2>&1 || fail "no Wait after the link of the open Session dropped"
+start_sshd
+ad wait absent 'id="notice-wait"' 90000 >/dev/null 2>&1 || fail "the Wait stayed after the sshd came back"
+ad is exists 'id="pane-command"' >/dev/null 2>&1 || fail "the Session is not on screen after the link came back"
+echo "ok: the Wait went when the link came back, with no tap"
 stop_sshd
 
 echo "4/4  Cold start: the saved Listing shows before the Host answers"

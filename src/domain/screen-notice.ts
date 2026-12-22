@@ -46,6 +46,8 @@ export type ScreenNotice =
       title: string;
       /** The seconds count from here once the wait has run for 5 s. A write that runs longer says so. */
       elapsedFrom?: number;
+      /** A Wait that the user can hurry, such as the Link Watch's "Try now". */
+      actions?: readonly [NoticeAction];
     }
   | {
       kind: 'blocker';
