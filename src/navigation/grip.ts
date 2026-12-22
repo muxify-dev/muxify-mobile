@@ -52,6 +52,13 @@ export function gripCentre(area: { top: number; bottom: number }, screen: number
 export const GRIP_HOLD_MS = 250;
 
 /**
+ * How long the Grip shows nothing after the finger lands. A short tap goes to
+ * the view under the Grip, so a tap that lifts before this shows no sign on
+ * the button. After it, the glass comes in and the tint fills up to the hold.
+ */
+export const GRIP_SHOW_MS = 150;
+
+/**
  * How far a held finger may drift and still be a hold, and how far it goes
  * from where the drawer opened before a row lights. The Selection long
  * press's own allowance, so the two holds feel the same.
@@ -198,21 +205,26 @@ export function holdGrip(touch: GripTouch, centre: Point): GripTouch {
   return touch.phase === 'waiting' ? { phase: 'fan', centre, lit: null, returned: false } : touch;
 }
 
+/**
+ * The finger moved `GRIP_SLOP` before the hold: a drag. The native recognizer
+ * of the Grip's square measures the drift and says so.
+ */
+export function dragGrip(touch: GripTouch): GripTouch {
+  return touch.phase === 'waiting' ? { phase: 'dragging', from: touch.from } : touch;
+}
+
 /** The finger went down past the drawer, which closed: the Fan opens again round the button, with nothing lit. */
 export function returnToFan(touch: GripTouch): GripTouch {
   return touch.phase === 'held' ? { phase: 'fan', centre: touch.centre, lit: null, returned: true } : touch;
 }
 
 /**
- * The touch after the finger moved to `to`. A finger that went past the slop
- * before the hold is a drag. In the Fan it lights the slot it points at, and
+ * The touch after the finger moved to `to`. In the Fan it lights the slot it points at, and
  * one that points at Destinations is `held` from the point where it lit. One
  * that points at the Quick actions slot, which `quick` says, opens the grid.
  */
 export function moveGrip(touch: GripTouch, to: Point, quick: QuickGrid | null = null): GripTouch {
   switch (touch.phase) {
-    case 'waiting':
-      return distance(touch.from, to) > GRIP_SLOP ? { phase: 'dragging', from: touch.from } : touch;
     case 'fan': {
       const slot = slotAt(touch.centre, to);
       if (slot === DESTINATIONS_SLOT && !touch.returned) return { phase: 'held', at: to, centre: touch.centre };

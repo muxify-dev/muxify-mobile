@@ -916,13 +916,15 @@ a phone on its side. The touch lands in a square of 44 points round it.
 
 At rest it is two hairline rings, a light ring inside a dark ring, and it has
 no glass. So the content under it shows as it is, on the terminal and on a
-white page. From the touch, the glass comes in and the button fills with the
-accent colour. A finger that stays on it for 250 ms, with less than 20
-points of drift, opens the Fan. The phone gives a medium haptic tap, and the
-button glows. A finger that moves 20 points before then is a drag. On the
-Terminal Screen a sideways drag is the Pane Swipe, as on a Pane that is not
-the active one. A tap on the button does nothing. The square takes every
-touch that lands in it, so a page does not scroll from there. The Grip is off
+white page. A short tap on the button goes to what is under it, as if the
+Grip were not there: a link opens, and a control works. The Grip shows
+nothing for the first 150 ms of a touch. Then the glass comes in and the
+button fills with the accent colour. A finger that stays on it for 250 ms,
+with less than 20 points of drift, opens the Fan, and the view under the
+Grip loses the touch. The phone gives a medium haptic tap, and the button
+glows. A finger that moves 20 points before then is a drag. On the Terminal
+Screen a sideways drag is the Pane Swipe, as on a Pane that is not the active
+one. A page does not scroll from the square. See ADR 0099. The Grip is off
 while a Selection is open and while a sheet is open. It stays on while keys
 cannot reach the active Pane (see Typing), as after a lost link or a failed
 move, over the dimmed content: its Go to, Edge Drawer and Options are the
