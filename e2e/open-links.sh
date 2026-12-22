@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:link-tap
-# e2e proves: `src/tmux/row-links.ts`
+# e2e proves: `src/tmux/row-links.ts` `modules/grip-touch/*` `src/components/edge-grip.tsx`
 #
 # A tap on a link in the active Pane opens the page on the phone, in the Web
 # View, as a Phone Tab. The program in the Pane gets no click.
@@ -14,7 +14,10 @@
 #   3  a Pane whose program listens for the mouse prints a link. A tap on it
 #      opens the Web View, and the program gets no SGR click. A tap on the
 #      second row of a wrapped URL opens it whole
-#   4  a link in the Scrollback opens its page too
+#   4  a short tap on the Grip goes to the link under it, in a mouse Pane, in
+#      a plain Pane and in the Web View, and a hold there opens the Fan and
+#      not the link (ADR 0099)
+#   5  a link in the Scrollback opens its page too
 #
 # Jest proves the plain URL (src/tmux/row-links.test.ts, src/tmux/pane-view.test.ts)
 # and e2e/phone-tabs.sh taps one. A tap beside a link in a mouse Pane sends the
@@ -128,10 +131,10 @@ back_to_pane() {
   agent-device wait stable 500 10000 >/dev/null 2>&1
 }
 
-echo "0/4  pages at 127.0.0.1, and a Pane with links in it"
+echo "0/5  pages at 127.0.0.1, and a Pane with links in it"
 PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 mkdir -p "$ROOT/www"
-for name in a scrolled wrapped; do
+for name in a scrolled wrapped under; do
   cat >"$ROOT/www/$name.html" <<HTML
 <!doctype html><title>E2E link $name</title>
 <meta name="viewport" content="width=device-width">
@@ -164,7 +167,7 @@ HEAD="$BASE/wrapped.html?pad="
 PAD=$(printf 'w%.0s' $(seq $((COLS * 3 / 2 - ${#HEAD}))))
 WRAPPED_URL="$HEAD$PAD"
 
-echo "1/4  a tap on an OSC 8 link opens the Web View, with no keyboard and no byte for the Pane"
+echo "1/5  a tap on an OSC 8 link opens the Web View, with no keyboard and no byte for the Pane"
 show "sh $ROOT/links.sh"
 BEFORE=$(pane)
 keyboard_up && fail "the keyboard is up before anything asked for it"
@@ -175,7 +178,7 @@ back_to_pane
 [ "$(pane)" = "$BEFORE" ] || fail "the tap changed the Pane: $(pane)"
 echo "     the page opened, the keyboard stayed down and the Pane has no new byte"
 
-echo "2/4  a tap on a file link and on plain text do what they did"
+echo "2/5  a tap on a file link and on plain text do what they did"
 keyboard_up && fail "the keyboard is up before the tap on plain text"
 tap 3 3
 wait_until 5 "the keyboard is up" keyboard_up || fail "a tap on plain text did not raise the keyboard"
@@ -186,7 +189,7 @@ wait_until 5 "the keyboard is down" keyboard_down || fail "a tap on a file link 
 agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && fail "a file link opened the Web View"
 echo "     plain text raised the keyboard, the file link took it down, and no page opened"
 
-echo "3/4  a program that listens for the mouse: a tap on a link opens the page and sends no click"
+echo "3/5  a program that listens for the mouse: a tap on a link opens the page and sends no click"
 # \`cat -v\` echoes the SGR of every mouse event it is sent. See regressions.sh.
 show "printf '\\\\033[?1000h\\\\033[?1006h'; sh $ROOT/links.sh; echo $WRAPPED_URL; cat -v"
 on_host "tmux send-keys -t '$PANE' 'x'"
@@ -203,7 +206,81 @@ grep -q "GET /wrapped.html?pad=$PAD " "$ROOT/www.log" || fail "the wrapped URL d
 [ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from a tap on a wrapped URL: $(pane)"
 echo "     the pages opened with no click"
 
-echo "4/4  a link in the Scrollback opens its page"
+echo "4/5  a short tap on the Grip goes to the link under it, and a hold there opens the Fan"
+DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
+said() { grep -rhF "\"text\":\"$1\"" "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
+said_over() { [ "$(said "$1")" -gt "$2" ]; }
+said_more() { wait_until 10 "\"$1\" in the app's log" said_over "$1" "$2"; }
+# The Grip's centre, as `x y`. See edge-drawer.sh: the small node with its label.
+grip_centre() {
+  tree "
+import json, sys
+for n in json.load(sys.stdin)['data']['nodes']:
+    r = n.get('rect') or n.get('frame') or {}
+    if n.get('label') == 'Grip actions' and r.get('width', 0) < 100:
+        print(int(r['x'] + r['width'] / 2), int(r['y'] + r['height'] / 2)); break
+"
+}
+read -r GX GY <<<"$(grip_centre)"
+[ -n "${GY:-}" ] || fail "no Grip on the Terminal Screen"
+# A page that is one link from top to bottom, so the Grip is over it wherever it is.
+cat >"$ROOT/www/under.html" <<HTML
+<!doctype html><title>E2E link under the Grip</title>
+<meta name="viewport" content="width=device-width">
+<style>html, body { margin: 0; height: 100%; } a { display: block; height: 100vh; font-size: 32px; }</style>
+<a href="/a.html">link-under-marker</a>
+HTML
+# Every row but the last is a link to that page, as wide as the Pane.
+FILL=$(printf 'g%.0s' $(seq "$COLS"))
+cat >"$ROOT/fill.sh" <<SH
+i=1
+while [ \$i -lt $ROWS ]; do printf '\033]8;;$BASE/under.html\033\\\\$FILL\033]8;;\033\\\\\n'; i=\$((i + 1)); done
+SH
+# A hold that opens the Fan, and no page: \`$1\` says where.
+hold_opens_the_fan() {
+  local fans
+  fans=$(said "the Fan opened")
+  agent-device longpress "$GX" "$GY" 900 >/dev/null 2>&1
+  said_more "the Fan opened" "$fans" || fail "a hold on the Grip $1 did not open the Fan"
+}
+tap_passes() {
+  local passed
+  passed=$(said "the Grip passed a tap through")
+  agent-device press "$GX" "$GY" >/dev/null 2>&1
+  page_on_top "$2" "a tap on the Grip $1 did not open the link under it"
+  said_over "the Grip passed a tap through" "$passed" || fail "the Grip did not say that it passed the tap $1 through"
+}
+
+show "printf '\\\\033[?1000h\\\\033[?1006h'; sh $ROOT/fill.sh; cat -v"
+on_host "tmux send-keys -t '$PANE' 'x'"
+agent-device wait 'id="mouse-layer"' 10000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
+hold_opens_the_fan "in a mouse Pane"
+# absence: the hold opens no page, after the time a tap's page takes to come in.
+sleep 2
+agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && fail "a hold on the Grip in a mouse Pane opened the link"
+tap_passes "in a mouse Pane" "link-under-marker"
+back_to_pane
+[ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from the Grip: $(pane)"
+echo "     a mouse Pane: the hold opened the Fan, the tap opened the link, and no click went to the program"
+
+show "printf '\\\\033[?1006l\\\\033[?1000l'; sh $ROOT/fill.sh"
+hold_opens_the_fan "on the Surface"
+# absence: as above, the hold opens no page.
+sleep 2
+agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && fail "a hold on the Grip on the Surface opened the link"
+tap_passes "on the Surface" "link-under-marker"
+echo "     the Surface: the hold opened the Fan, and the tap opened the link"
+
+# The Web View is on that page now, and the Grip is in the same place.
+hold_opens_the_fan "in the Web View"
+# absence: the hold does not follow the page's link.
+sleep 2
+agent-device is exists 'text="link-a-marker"' >/dev/null 2>&1 && fail "a hold on the Grip in the Web View followed the link"
+tap_passes "in the Web View" "link-a-marker"
+back_to_pane
+echo "     the Web View: the hold opened the Fan, and the tap followed the page's link"
+
+echo "5/5  a link in the Scrollback opens its page"
 # Out of mouse mode, and with a Scrollback that starts at the link.
 show "printf '\\\\033[?1006l\\\\033[?1000l'"
 on_host "tmux clear-history -t '$PANE'"
@@ -217,4 +294,4 @@ page_on_top "link-scrolled-marker" "a tap in the Scrollback did not open the lin
 echo "     the link in the Scrollback opened its page"
 
 echo
-echo "PASS: a tap on a link opens a Phone Tab in the Web View, and the program in the Pane gets no click."
+echo "PASS: a tap on a link opens a Phone Tab in the Web View, also through the Grip, and the program in the Pane gets no click."

@@ -1,6 +1,6 @@
 import {
-  AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS,
-  backToFan, GRID_TILES, gripShown, heldWhenTurnedOff, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, GRIP_SLOP, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
+  AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, dragGrip, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS, GRIP_SHOW_MS,
+  backToFan, GRID_TILES, gripShown, heldWhenTurnedOff, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
 } from './grip';
 
 const from = { x: 380, y: 400 };
@@ -29,15 +29,26 @@ describe('holding the Grip', () => {
   });
 });
 
-describe('moveGrip before the hold ends', () => {
-  it('keeps a finger that drifts inside the slop a hold', () => {
-    expect(moveGrip({ phase: 'waiting', from }, { x: 380 - GRIP_SLOP, y: 400 })).toEqual({ phase: 'waiting', from });
+describe('a drag before the hold ends', () => {
+  it('makes a finger that moved first a drag, from where it landed', () => {
+    expect(dragGrip({ phase: 'waiting', from })).toEqual({ phase: 'dragging', from });
   });
 
-  it('makes a finger that moves past the slop first a drag, which stays one', () => {
-    const dragging = moveGrip({ phase: 'waiting', from }, { x: 340, y: 400 });
-    expect(dragging).toEqual({ phase: 'dragging', from });
-    expect(moveGrip(dragging, from)).toBe(dragging);
+  it('leaves a drag a drag as the finger moves on, and leaves the Fan as it is', () => {
+    const dragging: GripTouch = { phase: 'dragging', from };
+    expect(moveGrip(dragging, { x: 200, y: 400 })).toBe(dragging);
+    expect(dragGrip(fan())).toEqual(fan());
+  });
+
+  it('waits for the native drag: a move while waiting is still a wait', () => {
+    expect(moveGrip({ phase: 'waiting', from }, { x: 340, y: 400 })).toEqual({ phase: 'waiting', from });
+  });
+});
+
+describe('showing the touch', () => {
+  it('waits before it shows the touch, and fills before the hold', () => {
+    expect(GRIP_SHOW_MS).toBeGreaterThan(0);
+    expect(GRIP_SHOW_MS).toBeLessThan(GRIP_HOLD_MS);
   });
 });
 

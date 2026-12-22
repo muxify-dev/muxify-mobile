@@ -1,7 +1,8 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { requireNativeView } from 'expo';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { deviceLog } from '@/diagnostics/device-log';
@@ -13,7 +14,7 @@ import {
 } from '@/lib/grip-actions';
 import { panAxis, swipeOf } from '@/lib/pan-axis';
 import {
-  endGrip, GRIP_BUTTON, GRIP_HOLD_MS, gripCentre, gripShown, heldWhenTurnedOff, holdGrip, lightsSlot, moveGrip, returnToFan, WIDE_DRAWER_SCREEN,
+  dragGrip, endGrip, GRIP_BUTTON, GRIP_HOLD_MS, GRIP_SHOW_MS, GRIP_SLOP, gripCentre, gripShown, heldWhenTurnedOff, holdGrip, lightsSlot, moveGrip, returnToFan, WIDE_DRAWER_SCREEN,
   type ActionSlot, type Frame, type GridTile, type GripTouch, type Point, type QuickGrid,
 } from '@/navigation/grip';
 import { useSettings } from '@/settings/settings-context';
@@ -25,6 +26,26 @@ import { GripQuickGrid } from './grip-quick-grid';
 const say = speakingAs(deviceLog(), 'screen');
 
 /**
+ * What the Grip's native recognizer says about the finger on its square, at a
+ * point in the window. `pass` is a tap that went to the view under the Grip.
+ * See modules/grip-touch.
+ */
+type GripTouchEvent = {
+  phase: 'down' | 'pass' | 'hold' | 'drag' | 'move' | 'lift' | 'cancel';
+  x: number;
+  y: number;
+};
+
+type GripTouchProps = ViewProps & {
+  enabled: boolean;
+  holdMs: number;
+  slop: number;
+  onGripTouch(event: NativeSyntheticEvent<GripTouchEvent>): void;
+};
+
+const NativeGripTouch: ComponentType<GripTouchProps> = requireNativeView('GripTouch');
+
+/**
  * The Grip: a round Liquid Glass button at the right edge, in the middle of a
  * phone and three quarters down an iPad. A phone on its side has none. A
  * still hold opens the Fan, and a finger that lights a slot of it and lifts
@@ -33,14 +54,16 @@ const say = speakingAs(deviceLog(), 'screen');
  * the screen can run too. See navigation/grip.ts.
  *
  * At rest it is a two-tone hairline ring and no glass, so the content under it
- * shows as it is, on the terminal and on a white page. From the touch the glass
- * comes in and the button fills with the accent colour, full when the Fan
- * opens, and then it glows while the Fan is open. With no glass API it is the
- * ring and the fill.
+ * shows as it is, on the terminal and on a white page. `GRIP_SHOW_MS` after the
+ * touch the glass comes in and the button fills with the accent colour, full
+ * when the Fan opens, and then it glows while the Fan is open. With no glass
+ * API it is the ring and the fill.
  *
- * Its square of 44 points sits over the Surface or the page and takes the
- * touches that land in it. A sideways drag that starts there is still the Pane
- * Swipe when the screen passes `swipe`, as on an inactive Pane's layer.
+ * Its square of 44 points sits over the Surface or the page, and a short tap
+ * there goes to them: a link opens. The native recognizer of the square takes
+ * the touch on the hold or the drag. A sideways drag that starts there is
+ * still the Pane Swipe when the screen passes `swipe`, as on an inactive
+ * Pane's layer.
  */
 export function EdgeGrip({
   enabled,
@@ -81,7 +104,7 @@ export function EdgeGrip({
   const [fan, setFan] = useState<{ lit: ActionSlot | null } | null>(null);
   /** While the Quick actions grid is open: where it is, and the tile the finger is on. */
   const [grid, setGrid] = useState<{ frame: Frame; tile: GridTile | null } | null>(null);
-  /** While a finger is on the button, which brings the glass in. */
+  /** From `GRIP_SHOW_MS` into a touch until it ends, which brings the glass in. */
   const [touching, setTouching] = useState(false);
   /** How full of colour the button is: 0 at rest, 1 when the Fan opens. */
   const tint = useSharedValue(0);
@@ -156,10 +179,6 @@ export function EdgeGrip({
     glow.set(0);
   }, [enabled, tint, glow]);
 
-  const pointOf = ({ nativeEvent }: GestureResponderEvent): Point => ({
-    x: nativeEvent.pageX,
-    y: nativeEvent.pageY,
-  });
   const dragOf = (from: Point, to: Point) => ({
     dx: to.x - from.x,
     dy: to.y - from.y,
@@ -186,13 +205,12 @@ export function EdgeGrip({
     return item !== null && !item.dimmed;
   };
 
-  const end = (event: GestureResponderEvent, lifted: boolean) => {
+  const end = (to: Point, lifted: boolean) => {
     rest();
     const was = touch.current;
     touch.current = null;
     if (!was) return;
     if (was.phase === 'fan' || was.phase === 'grid') say(`the Grip lifted in the ${was.phase}`);
-    const to = pointOf(event);
     const result = endGrip(was, lifted, runnable, tileRunnable);
     switch (result.kind) {
       case 'run':
@@ -229,6 +247,91 @@ export function EdgeGrip({
     slot: quickSlot as ActionSlot,
     bounds: { left: 8, right: screenWidth - 8, top: area.top + 8, bottom: area.bottom - 8 },
   };
+  /** The finger moved: the Fan, the grid and the drawer follow it, and a drag is the Pane Swipe. */
+  const move = (to: Point) => {
+    const was = touch.current;
+    if (!was) return;
+    if (was.phase === 'held') {
+      if (onHeldMove(to) === 'fan') {
+        touch.current = returnToFan(was);
+        openFan();
+      }
+      return;
+    }
+    if (was.phase === 'fan' || was.phase === 'grid') {
+      const next = moveGrip(was, to, quick);
+      touch.current = next;
+      if (lightsSlot(was, next)) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      if (next.phase === 'held') {
+        // The finger leaves the Fan for the drawer: the button is at rest again.
+        rest();
+        onDestinations(next.at);
+      } else if (next.phase === 'grid') {
+        // The finger leaves the Fan for the grid: the button is at rest again.
+        if (was.phase === 'fan') rest();
+        if (next !== was) setGrid({ frame: next.frame, tile: next.tile });
+        if (was.phase === 'fan') say(`the Quick actions grid is at ${[next.frame.left, next.frame.top, next.frame.right, next.frame.bottom].map(Math.round)}`);
+      } else if (was.phase === 'grid') {
+        // Back at the dead centre: the Fan opens again with nothing lit.
+        openFan();
+        setGrid(null);
+      } else if (next.phase === 'fan' && next.lit !== was.lit) {
+        setFan({ lit: next.lit });
+      }
+      return;
+    }
+    if (was.phase !== 'dragging') return;
+    sideways.current.add(to.x, systemClock.now());
+    const { dx, dy } = dragOf(was.from, to);
+    if (swipe && panAxis(dx, dy) === 'horizontal') swipe.swipe.drag(dx, swipe.width, true);
+  };
+
+  const onTouch = (phase: GripTouchEvent['phase'], at: Point, centreOfButton: Point) => {
+    switch (phase) {
+      case 'down':
+        rest();
+        touch.current = { phase: 'waiting', from: at };
+        sideways.current.clear();
+        sideways.current.add(at.x, systemClock.now());
+        // Nothing shows until a tap would have lifted: then the fill runs up to the hold.
+        timer.current = systemClock.after(GRIP_SHOW_MS, () => {
+          timer.current = null;
+          if (touch.current?.phase !== 'waiting') return;
+          setTouching(true);
+          tint.set(withTiming(1, { duration: GRIP_HOLD_MS - GRIP_SHOW_MS }));
+        });
+        return;
+      case 'pass':
+        // A tap, which went to the view under the Grip.
+        if (!touch.current) return;
+        touch.current = null;
+        rest();
+        say('the Grip passed a tap through');
+        return;
+      case 'hold':
+        if (touch.current?.phase !== 'waiting') return;
+        stopTimer();
+        touch.current = holdGrip(touch.current, centreOfButton);
+        openFan();
+        return;
+      case 'drag':
+        if (touch.current?.phase !== 'waiting') return;
+        touch.current = dragGrip(touch.current);
+        rest();
+        move(at);
+        return;
+      case 'move':
+        move(at);
+        return;
+      case 'lift':
+        end(at, true);
+        return;
+      case 'cancel':
+        end(at, false);
+        return;
+    }
+  };
+
   // A tile is its own custom action, named apart from the Fan's own so one Grip action can be both.
   const voiceOverActions = [
     ...items.flatMap((item) =>
@@ -270,67 +373,16 @@ export function EdgeGrip({
             if (item && item.id !== 'destinations' && item.id !== 'quick-actions' && !item.dimmed) actions[item.id]?.();
           }}
           onAccessibilityTap={enabled ? () => onOpen(buttonCentre) : undefined}
-          onStartShouldSetResponder={() => enabled}
-          // The finger is the Fan's, and then the drawer's: a scroll under it must not take it.
-          onResponderTerminationRequest={() => touch.current?.phase !== 'fan' && touch.current?.phase !== 'held' && touch.current?.phase !== 'grid'}
-          onResponderGrant={(event) => {
-            const from = pointOf(event);
-            touch.current = { phase: 'waiting', from };
-            sideways.current.clear();
-            sideways.current.add(from.x, systemClock.now());
-            setTouching(true);
-            tint.set(withTiming(1, { duration: GRIP_HOLD_MS }));
-            timer.current = systemClock.after(GRIP_HOLD_MS, () => {
-              timer.current = null;
-              if (touch.current?.phase !== 'waiting') return;
-              touch.current = holdGrip(touch.current, buttonCentre);
-              openFan();
-            });
-          }}
-          onResponderMove={(event) => {
-            const was = touch.current;
-            if (!was) return;
-            const to = pointOf(event);
-            if (was.phase === 'held') {
-              if (onHeldMove(to) === 'fan') {
-                touch.current = returnToFan(was);
-                openFan();
-              }
-              return;
-            }
-            if (was.phase === 'fan' || was.phase === 'grid') {
-              const next = moveGrip(was, to, quick);
-              touch.current = next;
-              if (lightsSlot(was, next)) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-              if (next.phase === 'held') {
-                // The finger leaves the Fan for the drawer: the button is at rest again.
-                rest();
-                onDestinations(next.at);
-              } else if (next.phase === 'grid') {
-                // The finger leaves the Fan for the grid: the button is at rest again.
-                if (was.phase === 'fan') rest();
-                if (next !== was) setGrid({ frame: next.frame, tile: next.tile });
-                if (was.phase === 'fan') say(`the Quick actions grid is at ${[next.frame.left, next.frame.top, next.frame.right, next.frame.bottom].map(Math.round)}`);
-              } else if (was.phase === 'grid') {
-                // Back at the dead centre: the Fan opens again with nothing lit.
-                openFan();
-                setGrid(null);
-              } else if (next.phase === 'fan' && next.lit !== was.lit) {
-                setFan({ lit: next.lit });
-              }
-              return;
-            }
-            sideways.current.add(to.x, systemClock.now());
-            const next = moveGrip(was, to);
-            touch.current = next;
-            if (next.phase !== 'dragging') return;
-            if (was.phase === 'waiting') rest();
-            const { dx, dy } = dragOf(next.from, to);
-            if (swipe && panAxis(dx, dy) === 'horizontal') swipe.swipe.drag(dx, swipe.width, true);
-          }}
-          onResponderRelease={(event) => end(event, true)}
-          onResponderTerminate={(event) => end(event, false)}
+          // The square under it takes no touch: the native one passes a short tap to the view under the Grip.
+          pointerEvents="box-none"
         >
+          <NativeGripTouch
+            style={StyleSheet.absoluteFill}
+            enabled={enabled}
+            holdMs={GRIP_HOLD_MS}
+            slop={GRIP_SLOP}
+            onGripTouch={({ nativeEvent: { phase, x, y } }) => onTouch(phase, { x, y }, buttonCentre)}
+          />
           <View pointerEvents="none" style={styles.button}>
             <Animated.View
               style={[
