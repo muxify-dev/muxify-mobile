@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: PR 10, the content stays usable while the link is down</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#5b5b62;--line:#d6d6dc;--card:#f5f5f8;--ok:#0a6b2e;--warn:#8a5a00;--acc:#0b57d0}
+@media (prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#ececf0;--mut:#a2a2ad;--line:#33333c;--card:#1f1f26;--ok:#6fd48f;--warn:#f0b84a;--acc:#8ab4ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.5rem;margin:.2em 0}h2{font-size:1.15rem;margin:2em 0 .5em;border-top:1px solid var(--line);padding-top:1em}
+code{font:13px ui-monospace,monospace;background:var(--card);padding:1px 4px;border-radius:4px}
+.frame{overflow-x:auto}table{border-collapse:collapse;min-width:640px;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--card)}
+.box{background:var(--card);border-left:4px solid var(--acc);padding:10px 14px;border-radius:4px;margin:12px 0}
+.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:640px){.cols{grid-template-columns:1fr}}
+.cols>div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px}
+pre{background:var(--card);padding:10px;overflow-x:auto;font-size:13px;border-radius:6px}
+details{margin:8px 0}.q{margin:14px 0;padding:10px;border:1px solid var(--line);border-radius:6px}
+.q button{display:block;width:100%;text-align:left;margin:4px 0;padding:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;font:inherit}
+.fb{display:none;margin-top:6px}.q.done .fb{display:block}
+</style></head><body><main>
+<p style="color:var(--mut)">Debrief · bad-connection brief, PR 10 · branch <code>bad-connection-10-outage</code>, commit <code>c16956b2</code>, on PR 9 (<code>bad-connection-9-link-watch</code>) · behavioural · <a href="file:///Users/glebglazov/.local/share/lavish-axi/5b527a6fc267/bad-connection-brief.html">the brief</a></p>
+<h1>The content stays usable while the link is down: you read, scroll, go back and type, and keys and a Say wait for the link</h1>
+
+<div class="box"><b>Answer first.</b> The work does what the brief asks for R10 and D7 A. While the Link Watch says suspect or down, nothing dims or locks the content, keys and a Chat Say wait in their Lanes and go when a try works, and only a refusal is a Blocker. The Title Sheet lost its own Blocker and shows the Link Watch's Wait with Try now. Six items differ from the brief in shape or scope; none changes its intent (section 3). Verdict: <b class="ok">✅ rather safe</b>, with two honest notes: the stacked base (PR 9) is unmerged, and the CI <code>ios</code> job gets no runner.</div>
+
+<h2>1. The words this page uses</h2>
+<div class="frame"><table><tr><th>Term</th><th>What it is</th></tr>
+<tr><td>Link Watch</td><td>PR 9's one rule for a lost link: <code>up | suspect | down | refused</code>. Grace Time 10 s.</td></tr>
+<tr><td>Typing / <code>keyFlow</code></td><td>Where keys go: <code>now</code> (into the Pane), <code>wait</code> (into the key Lane), <code>none</code>.</td></tr>
+<tr><td>Lane / Outbox</td><td>One Outbox per Host; one Lane per kind of Change. Keys and Says wait in a Lane.</td></tr>
+<tr><td>Wait / Blocker</td><td>A notice that does not lock / one that dims and locks the content (ADR 0060).</td></tr></table></div>
+
+<h2>2. Every asked item is done; the content is usable while the link is down</h2>
+<div class="frame"><table><tr><th>Item</th><th>The brief said</th><th>Status</th><th>Where</th></tr>
+<tr><td>D7 A</td><td>"While the link is down you can read, scroll, go back and type. No dim, no lock. A lost link is a Wait, not a Blocker (changes ADR 0060)."</td><td class="ok">done</td><td><code>typing.ts:69</code> <code>keyFlow</code>; <code>terminal.tsx:279</code>; ADR 0060 "Amended: a lost link" (line 32)</td></tr>
+<tr><td>R10 guard</td><td>"Test: while Down, no dim and no lock on the content."</td><td class="ok">done</td><td><code>link-usable.test.tsx</code> (6 tests): at 2 s, with a key waiting, after Grace Time, at 25 s: no <code>notice-blocker</code>, no <code>notice-dimmed</code>, a press arrives; a refusal still locks</td></tr>
+<tr><td>R10 e2e</td><td>"stop sshd (e2e/host-problem.sh), then read, scroll, go back, type"</td><td class="ok">done</td><td><code>e2e/host-problem.sh</code> case 2 (not dimmed, Title Sheet shows the Wait) and new case 5 (type <code>zqx</code> while the sshd is stopped: the Wait shows at once; the keys reach the Pane when it is back)</td></tr>
+<tr><td>Flow 5</td><td>"Keys and Sends wait in their Lanes. If you tap one during the drop, its Wait shows at once"</td><td class="ok">done</td><td>keys: <code>terminal.tsx</code> <code>actionWaits</code> counts a waiting key; Says: <code>outbox.ts:566-590</code> link gate</td></tr>
+<tr><td>Flow 5</td><td>"Keys older than 30 s are held for you"</td><td class="ok">as before</td><td>PR 3's key Lane, unchanged</td></tr>
+<tr><td>Refused</td><td>"Refused is the only Blocker"</td><td class="ok">done</td><td><code>title-sheet-notice.ts:43</code>; <code>use-title-sheet.ts:467</code>; <code>cover.ts</code> unchanged</td></tr>
+<tr><td>PR 9's open item</td><td>Title Sheet's own Blocker; <code>host-problem.sh</code> case 2</td><td class="ok">done</td><td>the sheet shows the Wait (<code>use-title-sheet.ts:471</code>); case 2 now expects the Wait with Try now and no Try again</td></tr></table></div>
+
+<h2>3. Six differences, each with its reason</h2>
+<div class="frame"><table><tr><th>Item</th><th>What differs</th><th>Reason</th></tr>
+<tr><td>Verbs and Pane pick</td><td>Split, New Window, Pane pick, a held key's Send and Stop stay off until the link is up.</td><td>They need tmux's answer. The brief gives no rule for verbs while Down: this is my call. A key and a Say need no answer.</td></tr>
+<tr><td>Host Writes</td><td>Not held while Down. They fail fast as before.</td><td>The R10 guard names content usability only. Holding a Host Write is the Outbox rule of PR 2 and needs a Pending Action decision.</td></tr>
+<tr><td>Where the Say gate lives</td><td>In <code>createOutbox</code> (it wraps <code>attach</code>), not in the Attach.</td><td>The Outbox already owns the order of Says (<code>tails</code>). One owner for the order and the gate.</td></tr>
+<tr><td>Say during a lost link</td><td>No longer throws "The Connection changed" while the link is retried (<code>attach.ts:557-558</code>; the throw stays for <code>none</code>). Uploads and attachments still need the live link.</td><td>The Say Lane now waits for it. An upload has no Lane.</td></tr>
+<tr><td>Title Sheet reads</td><td>While the link is not up, a failed Browser Tabs read says nothing (<code>use-title-sheet.ts:467</code>), as a failed Topic read.</td><td>Found by the e2e: the read's own "Try again" event covered the Wait. R9: the Wait stands for every read that met the lost link.</td></tr>
+<tr><td>Home rows</td><td>Unchanged: a Host with a problem still dims its rows, and they stay tappable.</td><td>That is a stale marker per row, not the NoticeLayer's dim and lock. Decision, not in the brief.</td></tr></table></div>
+
+<h2>4. Before and after on the same drop: a key typed 12 s into an outage</h2>
+<div class="cols"><div><b>Before (PR 9)</b><br>Typing is <code>waiting</code>, so the keyboard, Key Row and paste are off; a typed key goes nowhere. The Title Sheet shows a Blocker with Try again. A Say throws.</div>
+<div><b>After</b><br><code>keyFlow</code> is <code>wait</code>: the keys go into the Lane and the Wait "Reconnecting to Dev Host" shows at once. The Title Sheet shows the same Wait with Try now. A Say waits in the Outbox. On the next good try, the Lane sends them (keys older than 30 s are held for you).</div></div>
+<pre>keyFlow(typing):  open -> 'now'
+                  waiting for reconnecting | restoring -> 'wait'
+                  other waiting, stopped -> 'none'
+takesKeys = keyFlow != 'none'     // keyboard, Key Row, paste, Composer text
+linkUp    = typing.kind==='open'  // verbs, Pane pick, Send, Stop</pre>
+
+<h2>5. The evidence: unit, e2e and a real run</h2>
+<div class="frame"><table><tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>npx tsc --noEmit</code></td><td>clean</td></tr>
+<tr><td><code>pnpm lint</code></td><td>0 errors, 135 warnings (all older, in test files)</td></tr>
+<tr><td><code>jest src</code></td><td>265 suites, 3640 tests: one run had <code>pending-action-lint.test.ts</code> fail (a time-out under load); it passes alone (13 of 13). <code>jest:host-cli</code> skipped: it fails on master with the Mac-only build.</td></tr>
+<tr><td><code>check-sleeps.sh</code></td><td>no new fixed wait</td></tr>
+<tr><td>e2e, <code>pick-suites.py</code> list</td><td>16 of 16 PASS (<code>edit-topic header ls-round-trip regressions slow-link board-sessions one-list notice-still reconnect-on-start connect-log chat-composer-focus physical-keyboard split-focus browser-tabs session-window-actions request-resend</code>)</td></tr>
+<tr><td><code>host-problem</code>, <code>--repeat 5</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code></td><td>5 of 5 PASS, 96 to 102 s. Its limit in <code>e2e/timing.json</code> went from 84 to 144 s because case 5 adds a run.</td></tr>
+<tr><td><code>jest:control-mode</code></td><td>in the list; its file needs the Host CLI and was not run alone here</td></tr></table></div>
+<p>Two things the e2e found that the unit tests did not: a stale Metro (<code>CI=1</code> turns off the file watch, so a restart was needed), and the Browser Tabs read covering the Wait (section 3).</p>
+
+<h2>6. The diff does these things that no item asked</h2>
+<ul><li>Three older test files got <code>link: { kind: 'up' }</code> in their fake Attach state, because the hook now reads the Link Watch.</li>
+<li><code>CONTEXT.md</code>: Typing, Link Watch and Cover entries say a lost link leaves the content usable.</li></ul>
+
+<h2>7. Options not taken</h2>
+<div class="frame"><table><tr><th>Option</th><th>Why not</th></tr>
+<tr><td>A new Typing variant for "waiting but takes keys"</td><td>Every reader of Typing would learn a fourth state. One pure function <code>keyFlow</code> that the UI reads is one owner.</td></tr>
+<tr><td>Hold Host Writes too</td><td>Needs a rule per write; outside R10.</td></tr>
+<tr><td>Hold the Say in the Attach</td><td>The Attach would own a second queue next to the Outbox.</td></tr></table></div>
+
+<h2>8. ADR 0060 and CONTEXT.md change; a revert undoes it all</h2>
+<p>ADR 0060 gets a section "Amended: a lost link" (D7, R10). <code>CONTEXT.md</code> gets three edits. A revert of the commit undoes all of it; no data or setting is stored.</p>
+
+<h2>9. Rather safe to merge, with two notes</h2>
+<div class="frame"><table><tr><th>Axis</th><th>Value</th><th>Source</th></tr>
+<tr><td>🧱 Kind</td><td>🎯 behavioural; test assertions changed only where the behaviour did (one Title Sheet test, now two)</td><td>judged</td></tr>
+<tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+<tr><td>💥 Blast radius</td><td>Terminal Screen, Title Sheet, Outbox Say order; 18 files, +334 −41</td><td>measured (merge-signals)</td></tr>
+<tr><td>🔒 Security</td><td>none; no sensitive path</td><td>measured</td></tr>
+<tr><td>🔬 Verification</td><td>verified: unit, 16 e2e suites, 5x repeat. CI: no PR yet when measured; the <code>ios</code> job gets no runner.</td><td>judged</td></tr>
+<tr><td>⚠️ High-risk item</td><td>the connect path and a UX flow: the Attach's Say and the keys while the link is lost</td><td>judged</td></tr>
+<tr><td>↩️ Reversible</td><td>yes, one revert</td><td>judged</td></tr>
+<tr><td>Error detection</td><td>A key that never sends shows in the Wait and in the held-key notice after 30 s. A Say whose Attach never reconnects is released when the Attach closes. No error is swallowed.</td><td>judged</td></tr>
+<tr><td>Merge signals</td><td>tests changed with source: yes; coverage: none; owners: no CODEOWNERS</td><td>measured</td></tr></table></div>
+
+<section id="check"><h2>Check yourself</h2>
+<p>Make sure you understand it well enough before you decide.</p>
+<div class="q" data-right="b"><b>Q1.</b> The link has been down 25 s and you tap Split →. What happens?
+<button data-k="a">It waits in a Lane and goes when the link is back.</button>
+<button data-k="b">Nothing: the control is off until Typing is open.</button>
+<button data-k="c">The content dims and the Blocker appears.</button>
+<div class="fb">Right answer: b. Verbs need tmux's answer (section 3). A Blocker comes only for a refusal.</div></div>
+<div class="q" data-right="c"><b>Q2.</b> You type "ls" 3 s into a drop. What shows?
+<button data-k="a">Nothing until 10 s.</button>
+<button data-k="b">A Blocker with Try again.</button>
+<button data-k="c">The Wait "Reconnecting to Dev Host" at once, and the keys wait in the Lane.</button>
+<div class="fb">Right answer: c. A waiting key counts as an action that waits (section 2, Flow 5).</div></div>
+<div class="q" data-right="a"><b>Q3.</b> The Title Sheet is open and its Browser Tabs read failed because the link is lost. What does the sheet show?
+<button data-k="a">The Link Watch's Wait with Try now, and no read failure.</button>
+<button data-k="b">"Could not read the Browser Tabs" with Try again.</button>
+<button data-k="c">A Blocker over the sheet.</button>
+<div class="fb">Right answer: a (section 3, Title Sheet reads).</div></div>
+<script>document.querySelectorAll('.q').forEach(q=>q.querySelectorAll('button').forEach(b=>b.onclick=()=>{q.classList.add('done');q.querySelectorAll('button').forEach(x=>x.style.outline=x.dataset.k===q.dataset.right?'2px solid var(--ok)':(x===b?'2px solid var(--warn)':'none'))}))</script>
+</section>
+
+<h2>10. Not done, and follow-ups</h2>
+<ul><li>Host Writes are not held while Down (section 3). A follow-up if the brief wants it.</li>
+<li>The brief's <code>#changes</code> list is append-only: this page lists the differences; the brief file is not edited.</li>
+<li>PR 9 is not merged. This PR is stacked on it; merge in order.</li></ul>
+</main></body></html>
