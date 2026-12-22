@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: a short tap on the Grip goes to what is under it</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>muxify-mobile-grip-short-tap-2</code> at 2eda5191 against origin/master d3e71a68 · 2026-12-22 ·
+    <a class="link" href="grip-short-tap-passes-through-brief.html">brief</a> · <a class="link" href="grip-short-tap-passes-through.html">planning page</a></p>
+  <h1 class="text-3xl font-bold">Debrief: the work does what the brief says, with one agent change to where the e2e proof lives</h1>
+  <div class="alert alert-soft alert-warning">
+    <div>
+      <p><b>Answer:</b> a short tap on the Grip now goes to the link under it, in a mouse Pane, on the Surface and in the Web View, and a hold there opens the Fan. The e2e runs prove it: 6 of 6 runs pass, 5 of them at <code>MUXIFY_E2E_TIME_SCALE=2</code>. The structure is as in the brief.</p>
+      <p class="mt-2"><b>What differs:</b> A5's proof is a new step in <code>e2e/open-links.sh</code>, not a new suite, because the <code>gesture:grip</code> entry is at its limit. That is an agent change that you did not approve yet. <b>Verdict: 👀 look first</b>: A5 was done differently with no approval.</p>
+    </div>
+  </div>
+</header>
+
+<section id="asked" class="space-y-3">
+  <h2 class="text-xl font-bold">Seven of the eight agreed items are done as agreed</h2>
+  <div class="overflow-x-auto">
+  <table class="table table-sm" style="min-width: 680px">
+    <thead><tr><th>ID</th><th>As agreed (brief)</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>"Native pass-through … a native recognizer takes it on the hold or the drag. No replay per view."</td><td><span class="badge badge-soft badge-success">done</span></td><td><code>modules/grip-touch/ios/GripTouchModule.swift:56</code> (hitTest → nil), <code>:61</code> (on the window), <code>:46</code> (cancels), <code>:150</code>, <code>:196</code> (drag, hold), <code>:163</code> (pass)</td></tr>
+      <tr><td>D2</td><td>"Wait, then fill … A short tap shows nothing."</td><td><span class="badge badge-soft badge-success">done</span></td><td><code>src/navigation/grip.ts:59</code> (<code>GRIP_SHOW_MS = 150</code>), <code>src/components/edge-grip.tsx:291-301</code></td></tr>
+      <tr><td>A1</td><td>"The hold (250 ms, under 20 points) and the drag (20 points) stay. The Fan, the Edge Drawer, the Quick actions grid and the Pane Swipe work as today."</td><td><span class="badge badge-soft badge-success">done</span></td><td><code>edge-grip.tsx:382-383</code> pass <code>GRIP_HOLD_MS</code> and <code>GRIP_SLOP</code>; <code>edge-drawer</code> steps 1–7 and <code>quick-actions</code> pass</td></tr>
+      <tr><td>A2</td><td>"A scroll still does not start from the square."</td><td><span class="badge badge-soft badge-success">done</span></td><td><code>GripTouchModule.swift:75</code> (<code>shouldBeRequiredToFailBy</code>)</td></tr>
+      <tr><td>A3</td><td>"VoiceOver stays as it is."</td><td><span class="badge badge-soft badge-success">done</span>, not checked with VoiceOver on</td><td><code>edge-grip.tsx:361-375</code>: the accessible view keeps its props; <code>edge-drawer</code> finds "Grip actions" by its label</td></tr>
+      <tr><td>A4</td><td>"<code>CONTEXT.md</code> 'Grip' … changes to the new rule. A new ADR next to ADR 0042."</td><td><span class="badge badge-soft badge-success">done</span></td><td><code>CONTEXT.md:919</code>, <code>docs/adr/0099-a-short-tap-on-the-grip-goes-to-what-is-under-it.md</code></td></tr>
+      <tr><td>A5</td><td>"An e2e suite: a tap on a link under the Grip opens it in the Web View and in the Terminal View, and a hold there opens the Fan and not the link."</td><td><span class="badge badge-soft badge-warning">done differently</span></td><td><code>e2e/open-links.sh:209</code>, step 4 of 5</td></tr>
+      <tr><td>A6</td><td>"One behavioural PR, to the end of the merge policy (<code>when-safe</code>), then an install on both devices."</td><td><span class="badge badge-soft badge-info">in progress</span></td><td>This PR. You asked on 2026-12-22 for an install on your iPhone.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="differences" class="space-y-3">
+  <h2 class="text-xl font-bold">The e2e proof is a step of the link suite, because the Grip's entry has no room for a third suite</h2>
+  <p><code>e2e/catalogue.json</code> gives <code>gesture:grip</code> a limit of 2 suites, and <code>edge-drawer.sh</code> and <code>quick-actions.sh</code> use them. <code>e2e/README.md</code>, "Rules for a suite": "A new behaviour of an entry extends its suite." A tap through the Grip is a link tap, so step 4 of <code>open-links.sh</code> (<code>gesture:link-tap</code>) proves it. Its <code>e2e proves:</code> line now names <code>modules/grip-touch/*</code> and <code>src/components/edge-grip.tsx</code>. It tests what A5 asked, and also the mouse Pane. The brief's <a class="link" href="grip-short-tap-passes-through-brief.html#changes">Changes</a> records it as an agent change.</p>
+  <p>The rest is as in the brief: the abstractions and the three flows.</p>
+</section>
+
+<section id="evidence" class="space-y-3">
+  <h2 class="text-xl font-bold">The new step passes 6 of 6 runs, and the one failure is a master problem before the Grip</h2>
+  <div class="overflow-x-auto">
+  <table class="table table-sm" style="min-width: 600px">
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <caption class="caption-bottom text-left text-sm opacity-80">Each check ran in this work session, on 2026-12-22. The build, Jest, tsc and lint outputs are in the session, not in a file.</caption>
+    <tbody>
+      <tr><td>Swift build of the Debug app</td><td>✓ 0 errors</td><td><code>scripts/build-app.sh</code> on the iPhone simulator</td></tr>
+      <tr><td>Jest, all tests</td><td>✓ 3655 of 3655</td><td><code>pnpm jest</code>, including the new <code>dragGrip</code> and <code>GRIP_SHOW_MS</code> cases in <code>src/navigation/grip.test.ts</code></td></tr>
+      <tr><td><code>tsc</code>, <code>pnpm lint</code>, <code>pick-suites.py --check</code></td><td>✓ exit 0</td><td>0 lint errors</td></tr>
+      <tr><td><code>open-links</code></td><td>✓ PASS, then 5 of 5 PASS with <code>--repeat 5</code> at <code>MUXIFY_E2E_TIME_SCALE=2</code> (set in the command that ran it; the run folder does not record it)</td><td><code>build/e2e/runs/20261222T151013Z</code>, <code>20261222T151638Z</code></td></tr>
+      <tr><td><code>quick-actions</code>, <code>ls-round-trip</code></td><td>✓ PASS</td><td><code>build/e2e/runs/20261222T151321Z</code></td></tr>
+      <tr><td><code>edge-drawer</code></td><td>✗ FAIL at step 8 of 8, twice; steps 1–7 pass</td><td><code>20261222T151321Z</code>, <code>20261222T152503Z</code></td></tr>
+      <tr><td>CI</td><td>pending: see the PR checks</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="text-sm"><b><code>edge-drawer</code> step 8:</b> it stops the sshd and waits for <code>"phase disconnected: "</code> in the app's log. Since #348 (3a9adfba), a lost link goes to <code>reconnecting</code>, and the app logged <code>phase reconnecting</code>. So the step fails before its hold on the Grip. The cause is on master. I added it to issue #241, "Full verify failed on master" (comment 7956722465). The hold that step 8 wants to prove runs in <code>open-links</code> step 4, but with the link up.</p>
+</section>
+
+<section id="unasked" class="space-y-3">
+  <h2 class="text-xl font-bold">The only addition no item asked for is one log line</h2>
+  <p>The Grip logs "the Grip passed a tap through" on a short tap (<code>edge-grip.tsx:309</code>). Step 4 reads it, to prove that the Grip saw the tap and let it pass. Every changed file is under an item: the module and <code>edge-grip.tsx</code> (D1, D2), <code>grip.ts</code> and its test (D2, A1), <code>CONTEXT.md</code> and ADR 0099 (A4), <code>open-links.sh</code> (A5).</p>
+  <p>The option not taken, Replay, is on the <a class="link" href="grip-short-tap-passes-through.html">planning page</a>: you chose native pass-through on 2026-12-19.</p>
+</section>
+
+<section id="docs" class="space-y-2">
+  <h2 class="text-xl font-bold">CONTEXT.md now says that a short tap goes through, and ADR 0099 replaces ADR 0042 D6</h2>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li><code>CONTEXT.md</code> "Grip": "A tap on the button does nothing. The square takes every touch …" became "A short tap on the button goes to what is under it … The Grip shows nothing for the first 150 ms of a touch."</li>
+    <li>ADR 0099 records D1, D2, the window placement, the "drawn above" rule and the native side as the owner of the hold. It replaces ADR 0042 D6, the look at the touch in D9 (the glass and the fill now start after the wait), and two consequences: "a corner of the square is a dead spot" and "a tap on it does nothing".</li>
+  </ul>
+</section>
+
+<section id="rollback" class="space-y-2">
+  <h2 class="text-xl font-bold">A revert undoes all of it</h2>
+  <p class="text-sm">One commit. A revert takes back the module, the Grip input, the docs and the step. It needs a new native build, as for any change in <code>modules/</code>. No data, setting or Host state changes.</p>
+</section>
+
+<section id="merge" class="space-y-3">
+  <h2 class="text-xl font-bold">The merge assessment is 👀 look first, for the A5 change only</h2>
+  <div class="overflow-x-auto">
+  <table class="table table-sm" style="min-width: 600px">
+    <thead><tr><th>Axis</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, with no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>touch input: every touch on the Terminal Screen and the Web View goes through the new recognizer's <code>shouldReceive</code> (9 files, +558 −106)</td><td>measured size, judged scope</td></tr>
+      <tr><td>🔒 Security</td><td>none</td><td>measured: no sensitive paths</td></tr>
+      <tr><td>🔬 Verification</td><td>verified for the tap, the hold, the drag, the Fan, the drawer and the grid. Gaps: the hold after a lost link (<code>edge-drawer</code> step 8, blocked on master), VoiceOver with the screen reader on, and CI is still to run</td><td>measured checks: <code>no-pr</code>; judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>a change to a UX flow: the Grip's touch. The suites of the Grip pass</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes, by a revert and a native build</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>a recognizer that never gets a touch shows as a Grip that does not open, which a user sees at once. The diff swallows no error</td><td>judged</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>Verdict: 👀 look first</b>: A5 was done differently, in <code>open-links.sh</code>, and you did not approve that yet.</p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+
+  <div class="check-q space-y-1" data-q="Q1">
+    <p><b>Q1.</b> Where is the proof that a tap on the Grip opens the link under it?</p>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="The brief named it, but the catalogue's gesture:grip entry is full, so no such suite exists."><span>A new suite, <code>e2e/grip-tap-through.sh</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-right="true" data-why="Step 4 of 5 of open-links.sh taps and holds on the Grip over links in a mouse Pane, on the Surface and in the Web View."><span>Step 4 of <code>e2e/open-links.sh</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="edge-drawer.sh tests the Fan and the drawer, not a tap through; its step 8 also fails before the Grip."><span>A new step of <code>e2e/edge-drawer.sh</code>.</span></label>
+    <p class="feedback text-sm" data-section="differences"></p>
+  </div>
+
+  <div class="check-q space-y-1" data-q="Q2">
+    <p><b>Q2.</b> Why does <code>edge-drawer</code> fail?</p>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="The hold is never tried: the step fails while it waits for the lost link."><span>The hold on the Grip after a lost link no longer opens the Fan.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="Steps 1 to 7, which slide from the Grip, pass."><span>A slide from the Grip no longer reaches the Edge Drawer.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-right="true" data-why="Since #348 a lost link logs 'phase reconnecting', and step 8 waits for 'phase disconnected'."><span>Step 8 waits for a log line that master stopped writing in #348.</span></label>
+    <p class="feedback text-sm" data-section="evidence"></p>
+  </div>
+
+  <div class="check-q space-y-1" data-q="Q3">
+    <p><b>Q3.</b> What brings the change back to today's behaviour?</p>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-right="true" data-why="One commit; a revert removes the module and the new Grip input, and modules/ needs a native build."><span>A revert of the one commit, then a native build.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="There is no setting: the pass-through is always on."><span>A setting that turns the pass-through off.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="The native module also changes, so only the JavaScript is not enough."><span>A JavaScript reload with no native build.</span></label>
+    <p class="feedback text-sm" data-section="rollback"></p>
+  </div>
+</section>
+
+<section id="not-done" class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and follow-ups</h2>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>Tune <code>GRIP_SHOW_MS</code> on the device. 150 ms is the start value.</li>
+    <li>Check VoiceOver on the device: "Grip actions" is found, activate opens the Edge Drawer.</li>
+    <li><code>edge-drawer</code> step 8 waits for the old log line: on #241, for its own PR.</li>
+    <li>CI on the PR, then the install on your iPhone.</li>
+  </ul>
+</section>
+
+</main>
+<script>
+  document.querySelectorAll('.check-q').forEach((q) => {
+    q.addEventListener('change', (e) => {
+      const input = e.target;
+      const right = input.dataset.right === 'true';
+      const fb = q.querySelector('.feedback');
+      const sec = fb.dataset.section;
+      fb.innerHTML = (right ? '✓ Right. ' : '✗ Not this one. ') + input.dataset.why +
+        ' <a class="link" href="#' + sec + '">See the section.</a>' +
+        (right ? '' : ' <button class="btn btn-xs" type="button">Section did not teach this</button>');
+      q.classList.add('answered');
+      const btn = fb.querySelector('button');
+      if (btn) btn.onclick = () => window.lavish?.queuePrompt('Section ' + sec + ' did not teach ' + q.dataset.q, { tag: 'check', queueKey: 'check-' + q.dataset.q, text: q.dataset.q + ': section did not teach this' });
+    });
+  });
+</script>
+</body>
+</html>
