@@ -164,6 +164,12 @@ on_host "tmux set -p -u -t '$CHAT_PANE' @muxify_agent; tmux set -p -u -t '$CHAT_
 # Case 2 looks for the typed key in the old Pane's text. The command line of case 1 has the sandbox's path, a random
 # string that can have that letter in it, so the screen and the history of the Pane start clean.
 wait_until 10 "the Pane's screen without fakeagent" bash -c "tmux send-keys -t '$CHAT_PANE' C-l; tmux clear-history -t '$CHAT_PANE'; ! tmux capture-pane -p -t '$CHAT_PANE' | grep -q fakeagent" || fail "the old Pane still shows the fakeagent command"
+# Case 2 starts on a Connection of its own, as case 1 did: the one that case 1 used still has the Chat View's cancelled
+# subscriptions in flight, and at 2 s each way their frames starve its keepalive, which breaks the link.
+fast_each
+agent-device close >/dev/null 2>&1
+xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
+attach_session "$SESSION" "${device[@]}"
 wait_until 40 "the Terminal View for the shell" bash -c "agent-device is exists 'id=\"surface-area\"' >/dev/null 2>&1" || fail "the Pane did not go back to the Terminal View"
 for _ in 1 2 3; do
   keyboard_up && break
