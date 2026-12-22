@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief · PR 1: link actions in one module</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+  pre.code { font-size: 12.5px; line-height: 1.45; padding: 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+  pre.code .add { background: color-mix(in oklab, #16a34a 18%, transparent); display: block; }
+  pre.code .del { background: color-mix(in oklab, #dc2626 16%, transparent); display: block; }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>link-actions-module</code>, commit 59320c3f on f30065ed · 2026-12-22 · against the <a class="link" href="mobile-link-and-text-copy-brief.html">brief</a>, PR 1</p>
+  <h1 class="text-3xl font-bold">Debrief: Page Options now calls one module of link actions, and it does the same as before</h1>
+  <div class="alert alert-soft alert-info"><div>
+    <p><b>Did the work do what was asked?</b> Yes. Copy Link, Share… and Open in Safari moved from <code>page-options-menu.tsx</code> to <code>src/browser/link-actions.ts</code>, with <code>safariCanOpen</code> for the Host-only rule. No test assertion changed, and every test and suite passes.</p>
+    <p class="mt-2"><b>Differences:</b> none. One line that no item asked: <code>e2e/browser-tabs.sh</code> names the new file on its <code>e2e proves:</code> line.</p>
+    <p class="mt-2"><b>Verdict:</b> ✅ rather safe.</p>
+  </div></div>
+</header>
+
+<section class="space-y-3">
+  <h2 class="text-xl font-bold">1 · Each asked item is done, at the line shown</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:600px">
+    <thead><tr><th>ID</th><th>Asked (brief, PR 1)</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>PR 1</td><td>"<code>export function copyLink(url, raise)</code> … clipboard, then the Note "Link copied""</td><td>✓ done</td><td><code>src/browser/link-actions.ts:18</code></td></tr>
+      <tr><td>PR 1</td><td>"<code>shareLink(url)</code> … the iOS share sheet"</td><td>✓ done</td><td><code>link-actions.ts:28</code></td></tr>
+      <tr><td>PR 1</td><td>"<code>openInSafari(url, raise)</code>"</td><td>✓ done</td><td><code>link-actions.ts:32</code></td></tr>
+      <tr><td>PR 1</td><td>"<code>safariCanOpen(url)</code> … reachability(url) !== 'hostLocal'"</td><td>✓ done</td><td><code>link-actions.ts:40</code></td></tr>
+      <tr><td>PR 1</td><td>"page-options-menu.tsx: calls these. What the menu does stays the same."</td><td>✓ done</td><td><code>src/components/page-options-menu.tsx:24-26</code></td></tr>
+      <tr><td>Rule</td><td>A structural PR: the test assertions stay the same (global AGENTS.md)</td><td>✓ done</td><td><code>page-options-menu.test.tsx</code> has no change</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre class="code"><span class="del">  const copy = () =&gt; { void Clipboard.setStringAsync(url).then(… raise.tell('Link copied') …) };</span>
+<span class="del">  … disabled={reachability(url) === 'hostLocal'} onPress={openInSafari}</span>
+<span class="add">  onPress={() =&gt; copyLink(url, raise)}</span>
+<span class="add">  … disabled={!safariCanOpen(url)} onPress={() =&gt; openInSafari(url, raise)}</span></pre>
+  <p class="text-sm">The bodies moved without a change of text: the same Note, the same Event titles, the same Log speaker <code>browser</code>.</p>
+</section>
+
+<section class="space-y-3">
+  <h2 class="text-xl font-bold">2 · The same tests pass before and after, on the unit level and on the simulator</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:520px">
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>pnpm test</code> (Jest)</td><td>✓ 265 suites, 3655 tests pass. <code>page-options-menu.test.tsx</code> covers Copy Link with its Note, Share…, Open in Safari, and the Host-only rule.</td></tr>
+      <tr><td><code>pnpm typecheck</code></td><td>✓ passes</td></tr>
+      <tr><td><code>pnpm lint</code></td><td>✓ 0 errors (135 old warnings, none in these files)</td></tr>
+      <tr><td>e2e run 20261222T190856Z</td><td>✓ browser-tabs PASS, ls-round-trip (smoke) PASS</td></tr>
+      <tr><td>e2e run 20261222T191151Z</td><td>✓ browser-tabs 5 of 5 PASS with <code>MUXIFY_E2E_TIME_SCALE=2</code> (its header line changed)</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="text-sm">Evidence: <code>build/e2e/runs/20261222T190856Z</code> and <code>build/e2e/runs/20261222T191151Z</code> in the worktree.</p>
+</section>
+
+<section class="space-y-3">
+  <h2 class="text-xl font-bold">3 · The change is structural, two-way, and reaches only the Web View's ⋯ menu</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Axis or signal</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Size</td><td>3 files, +49 −32</td><td>measured</td></tr>
+      <tr><td>Sensitive paths</td><td>none</td><td>measured</td></tr>
+      <tr><td>Checks</td><td>no PR yet when measured</td><td>measured</td></tr>
+      <tr><td>🧱 Kind</td><td>🧱 structural: no assertion changed</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>Web View Page Options</td><td>judged</td></tr>
+      <tr><td>🔒 Security</td><td>none</td><td>judged</td></tr>
+      <tr><td>🔬 Verification</td><td>verified: the unit tests and the browser-tabs suite cover each action</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>none</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>The same as before: a failed copy gives a Log line and an Event, a failed Safari open an Event. No error is swallowed that was not before (a failed share writes a Log line only, as before).</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes: a revert undoes all of it. No data, no setting.</td><td>judged</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>Verdict: ✅ rather safe.</b> No axis is red, and every asked item is done.</p>
+  <p class="text-sm">Options not taken: a React hook (<code>useLinkActions</code>) in place of plain functions. Plain functions fit, because Page Options is a function and not a component, and the Chat View will call them from an event handler. No glossary or ADR change: the PR adds no domain term.</p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+  <div class="check-q space-y-1" data-q="Q1">
+    <p><b>Q1.</b> After this PR, what does Copy Link in the Web View's ⋯ menu show when the copy works?</p>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-right="true" data-why="copyLink keeps the same text: raise.tell('Link copied')."> <span>The Note "Link copied", as before.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="The PR is structural; nothing new shows."> <span>A new Note from <code>link-actions.ts</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="The Note is still there: only the place of the code changed."> <span>Nothing.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q2">
+    <p><b>Q2.</b> Which test proves that the behaviour did not change?</p>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="The PR adds no test file."> <span>A new <code>link-actions.test.ts</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-right="true" data-why="Its assertions did not change, and it passes before and after; browser-tabs passes on the simulator too."> <span>The unchanged <code>page-options-menu.test.tsx</code>, with the browser-tabs suite.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="Typecheck proves the types, not what the menu does."> <span>Only <code>tsc</code>.</span></label>
+    <p class="feedback text-sm" data-section="s2"></p>
+  </div>
+</section>
+
+<section class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and next</h2>
+  <p>Nothing of PR 1 is left. The next PRs of the brief use these functions: PR 2 (the Chat View link menu) and PR 5 (the whole link in the Terminal View).</p>
+</section>
+
+</main>
+<script>
+  document.querySelectorAll('.check-q').forEach((q) => {
+    q.addEventListener('change', (e) => {
+      const input = e.target;
+      const right = input.dataset.right === 'true';
+      const fb = q.querySelector('.feedback');
+      fb.textContent = (right ? '✓ Right. ' : '✗ Not this one. ') + input.dataset.why;
+      q.classList.add('answered');
+    });
+  });
+</script>
+</body>
+</html>
