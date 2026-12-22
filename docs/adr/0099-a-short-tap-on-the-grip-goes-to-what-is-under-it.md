@@ -56,5 +56,7 @@ The rest is the design of this change.
 - The mouse layer can send at most the wheel of the one move in which the
   finger passes 20 points, before the Grip's drag cancels its touch.
 - VoiceOver is as before.
-- `e2e/grip-tap-through.sh` proves a tap on a link under the Grip in the Web
-  View and in a Pane, and that a hold there opens the Fan and not the link.
+- Step 4 of `e2e/open-links.sh` proves a tap on a link under the Grip in a
+  mouse Pane, on the Surface and in the Web View, and that a hold there opens
+  the Fan and not the link. It is a step of the link-tap suite because the
+  Grip's own entry in `e2e/catalogue.json` has its two suites.
