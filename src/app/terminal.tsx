@@ -49,6 +49,7 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
+import { linkNotice } from '@/tmux/link-watch';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
@@ -1436,8 +1437,11 @@ export default function TerminalScreen() {
     onOlder: paneView.addOlder,
     onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
   });
+  // Something the user did that waits for the link: a Split or New Window, a Go to, a Settle, or keys typed into a new Pane.
+  const actionWaits = making.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0;
   const notices = noticesOf(
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
+    state && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
     cover.kind !== 'connection-screen' && heldNotice,
     attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,

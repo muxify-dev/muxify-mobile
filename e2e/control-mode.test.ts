@@ -517,11 +517,11 @@ describe('the Attach, against a real tmux', () => {
     children[0].kill('SIGKILL');
     await wait(500);
 
-    // Disconnected with a transport-lost reason, then reconnecting: only a
-    // lost transport is retried, and it is retried once.
-    const disconnected = phases.find((phase) => phase.kind === 'disconnected');
-    if (disconnected?.kind !== 'disconnected') throw new Error('never disconnected');
-    expect(disconnected.reason.kind).toBe('transport-lost');
+    // The Link Watch has the link as suspect and tries at once: the phase is reconnecting, never
+    // disconnected, and the Attach connects again on a second child.
+    expect(phases.some((phase) => phase.kind === 'reconnecting')).toBe(true);
+    expect(phases.some((phase) => phase.kind === 'disconnected')).toBe(false);
+    expect(attach.state().link.kind).not.toBe('refused');
 
     await reaches(attach, 'connected');
     expect(children.length).toBe(2);

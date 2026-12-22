@@ -28,6 +28,8 @@ function shape(cover: Cover): string {
           return `content, Blocker ${cover.says.failure.title} [${cover.says.failure.actions.join(', ')}]`;
         case 'none':
           return 'content, says nothing';
+        case 'link':
+          return 'content, the Link Watch says';
       }
   }
 }
@@ -46,11 +48,11 @@ describe('coverOf', () => {
     ['connected, nothing painted yet', { attach: attach({ kind: 'open' }, false) }, 'screen Connecting @attaching [go-home]'],
     ['connected and painted', { attach: attach({ kind: 'open' }, true) }, 'none'],
     // S2: the link drops before the first paint.
-    ['reconnecting before the first paint', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, false, 'connecting') }, 'screen Reconnecting @connecting [go-home]'],
+    ['reconnecting before the first paint', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, false, 'connecting') }, 'screen Connecting @connecting [go-home]'],
     ['a retry that failed before the first paint', { attach: attach({ kind: 'stopped', reason: reason('transport-lost') }, false, 'connecting') }, 'screen Connecting @connecting failed: Connection lost [reconnect, go-home]'],
     // S3, S4, S10: the link drops while working.
-    ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'content, Wait Reconnecting'],
-    ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'content, Wait Restoring'],
+    ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'content, the Link Watch says'],
+    ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'content, the Link Watch says'],
     ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, Blocker Could not reach dev-box [try-again, edit-host, go-home]'],
     // S5: a first connect that fails.
     ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting @signing-in failed: dev-box did not accept the Identity [edit-host, go-home]'],
@@ -79,7 +81,7 @@ describe('coverOf', () => {
     ['the key changed', { kind: 'failed', step: 'checking-host-key', fingerprint: 'SHA256:x' }, null, 'screen Trying to reconnect @checking-host-key failed: dev-box presented a different host key [accept-key, go-home]'],
     ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect @connecting failed: Could not reach dev-box [try-again, edit-host, go-home]'],
     ['the Attach failing after the visit', { kind: 'found' }, attach({ kind: 'stopped', reason: reason('session-ended') }, false), 'screen Trying to reconnect @attaching failed: api has ended [choose-session, go-home]'],
-    ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'content, Wait Reconnecting'],
+    ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'content, the Link Watch says'],
   ])('is right on a cold start, %s', (_, lookup, current, expected) => {
     expect(shape(coverOf(facts({ lookup, attach: current })))).toBe(expected);
   });
@@ -107,8 +109,13 @@ describe('coverNotice, the Cover over painted content as a candidate notice', ()
   const painted = (typing: Typing): Cover => coverOf(facts({ attach: attach(typing, true) }));
   const notice = (cover: Cover) => coverNotice({ key: 'cover', cover, onAction: noop });
 
-  it('is a Wait while painted content waits', () => {
-    expect(notice(painted({ kind: 'waiting', for: 'reconnecting' }))).toEqual({ kind: 'wait', key: 'cover', title: 'Reconnecting' });
+  it('is a Wait while painted content waits for a Connection', () => {
+    expect(notice(painted({ kind: 'waiting', for: 'connecting' }))).toEqual({ kind: 'wait', key: 'cover', title: 'Connecting' });
+  });
+
+  it('leaves the notice of a lost link to the Link Watch (R9)', () => {
+    expect(notice(painted({ kind: 'waiting', for: 'reconnecting' }))).toBeNull();
+    expect(notice(painted({ kind: 'waiting', for: 'restoring' }))).toBeNull();
   });
 
   it('is a Blocker with the actions of its Stop when painted content stopped, and asks for the first', () => {

@@ -11,6 +11,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   step: 'attaching',
   painted: new Set(['%0']),
   paintedOnce: true,
+  link: { kind: 'up' },
   sessionName: 'work',
   sessionId: null,
   topic: null,

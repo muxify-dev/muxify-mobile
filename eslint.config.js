@@ -81,6 +81,25 @@ const handoffRule = {
   },
 };
 
+// The Link Watch (R9): the notice of a lost link comes only from src/tmux/link-watch.ts, so a short drop shows nothing and
+// only Refused is a Blocker. A notice or a label for "Reconnecting" or "Restoring" made anywhere else is a second
+// rule for the same link. Local, for the reason of the Handoff rule above.
+const LINK_NOTICE_MESSAGE =
+  'Ask the Link Watch (linkNotice, src/tmux/link-watch.ts): the notice of a lost link has one source, so a short drop shows nothing.';
+const LINK_WORDS = '/^(Reconnecting|Restoring)/';
+const linkNoticeRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const report = (node) => context.report({ node, message: LINK_NOTICE_MESSAGE });
+    return {
+      [`Property[key.name=/^(title|label|reconnecting|restoring)$/] > Literal[value=${LINK_WORDS}]`]: report,
+      [`Property[key.name=/^(title|label)$/] > TemplateLiteral > TemplateElement[value.raw=${LINK_WORDS}]`]: report,
+    };
+  },
+};
+
+const muxify = { rules: { handoff: handoffRule, 'link-notice': linkNoticeRule } };
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -247,7 +266,14 @@ module.exports = defineConfig([
     // The Handoff (R8): outside handoff.ts, no code makes a Draft message or writes the input's text into a Draft.
     files: ['src/**'],
     ignores: ['src/composer/handoff.ts', 'src/**/*.test.{ts,tsx}'],
-    plugins: { muxify: { rules: { handoff: handoffRule } } },
+    plugins: { muxify },
     rules: { 'muxify/handoff': 'error' },
+  },
+  {
+    // The Link Watch (R9): outside link-watch.ts, no code makes the notice of a lost link.
+    files: ['src/**'],
+    ignores: ['src/tmux/link-watch.ts', 'src/**/*.test.{ts,tsx}'],
+    plugins: { muxify },
+    rules: { 'muxify/link-notice': 'error' },
   },
 ]);

@@ -35,27 +35,6 @@ export interface DisconnectReason {
   detail: string;
 }
 
-/** The two things that can ask for an automatic reconnect, and only once each. */
-export type ReconnectSource = 'foreground' | 'transport-loss';
-
-/**
- * Whether trying this Connection again could possibly work.
- *
- * Only a lost transport. Authentication, a Host key, an unreachable Host, a
- * missing tmux, a Session that ended and a close the user asked for are all
- * endings a second attempt would reproduce exactly.
- *
- * The reconnect policy will not retry by itself when it is false: a Muxify
- * that loops against a Host which is refusing is worse than one that stops
- * and says so. The Cover offers a retry more widely (see `actionsFor`),
- * because the user can see the network come back and the app cannot. What
- * the policy adds on top is its own rule: at most one automatic attempt per
- * source until the next connected phase.
- */
-export function retryCouldWork(reason: DisconnectReason): boolean {
-  return reason.kind === 'transport-lost';
-}
-
 /** The word the status banner and the Host Screen's row show. `remux`'s own. */
 export function shortLabel(reason: DisconnectReason): string {
   switch (reason.kind) {
