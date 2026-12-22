@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import { deviceLog } from '@/diagnostics/device-log';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
+import { hostDoor } from '@/ssh/host-call';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
@@ -44,6 +45,7 @@ export function AttachProvider({ children }: { children: ReactNode }) {
             onHostServerChange: (hostId, changed) =>
               appConnections().subscribeListing((id) => { if (id === hostId) changed(); }),
             openConnection: appConnections().openConnection,
+            sayDoor: hostDoor(appConnections()),
             log: deviceLog(),
             scrollLog: deviceScrollLog(),
           }),

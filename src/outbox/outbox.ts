@@ -9,7 +9,7 @@ import type { Host } from '@/storage/records';
 import type { OutboxToken } from '@/tmux/commands';
 import type { KeyPress } from '@/tmux/key-press';
 
-import type { Change, EntryId, EntryState, KeysChange, VerbChange, WriteChange } from './entry';
+import type { Change, EntryId, EntryState, KeysChange, SayChange, VerbChange, WriteChange } from './entry';
 import {
   confirmedKey,
   keyRule,
@@ -43,7 +43,8 @@ import {
   type VerbFate,
   type VerbServer,
 } from './verb-lane';
-import { FIRST_SEND, writeRule, type WriteEffect, type WriteEntry, type WriteEvent } from './write-lane';
+import { QUEUED, sayRule, type SayEntry, type SayEvent } from './say-lane';
+import { FIRST_SEND, writeRule, type WriteEffect, type WriteEntry } from './write-lane';
 
 /** The Connection as the key Lanes need it. Each call rejects only when the Connection ends. */
 export interface KeyLink {
@@ -517,21 +518,22 @@ export function createLanes(options: LanesOptions): Lanes {
 }
 
 /**
- * One Outbox for each Host (ADR 0098). It holds the write Lane of the Host,
- * and the Lanes of each Attach to it.
+ * One Outbox for each Host (ADR 0098). It holds the write Lane and the say
+ * Lanes of the Host, and the Lanes of each Attach to it.
  */
 export interface Outbox {
   /**
-   * Puts a Host Write into the write Lane: it goes through the Host door, and
-   * goes again one time with the same Request id when its channel ends.
+   * Puts a Host Write into the write Lane, or a Say into the say Lane of its
+   * conversation. Each goes through the Host door, and goes again one time with
+   * the same Request id when its channel ends.
    */
-  put(change: WriteChange): EntryId;
+  put(change: WriteChange | SayChange): EntryId;
   /**
    * `put`, and the answer of the Host: what its Host Server answered, or what
    * the Host door threw, or `WriteOutcomeUnknown` when the second send got no
    * answer either.
    */
-  send(change: WriteChange): Promise<unknown>;
+  send(change: WriteChange | SayChange): Promise<unknown>;
   view(id: EntryId): EntryState;
   onChange(id: EntryId, listener: (state: EntryState) => void): () => void;
   /** The Lanes of an Attach to this Host. They close with it, and the Outbox stays. */
@@ -540,8 +542,9 @@ export interface Outbox {
 
 const say = speakingAs(deviceLog(), 'topic');
 
-/** Which Request a Host Write holds: the id inside its one case. */
-function requestOf(change: WriteChange): string {
+/** Which Request a change holds: the id inside a Host Write's one case, or a Say's own. */
+function requestOf(change: WriteChange | SayChange): string {
+  if (change.kind === 'say') return change.say.request;
   const [first] = Object.values(change.write);
   return String(first?.request ?? '');
 }
@@ -554,32 +557,38 @@ interface HostOutbox extends Outbox {
 export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox {
   const entries = createEntries();
   let current = host;
+  /** The end of the newest Say of each conversation: the next Say of it waits for this. */
+  const tails = new Map<string, Promise<unknown>>();
 
-  function start(change: WriteChange): { id: EntryId; done: Promise<unknown> } {
-    const id = `write:${requestOf(change)}` as EntryId;
-    // Both sends go to the Host record that the caller gave when it put the write.
+  function start(change: WriteChange | SayChange): { id: EntryId; done: Promise<unknown> } {
+    const id = `${change.kind}:${requestOf(change)}` as EntryId;
+    // Both sends go to the Host record that the caller gave when it put the change.
     const host = current;
-    entries.set(id, { kind: 'sent', at: clock.now(), tries: 1 });
+    const rule = change.kind === 'say' ? sayRule : writeRule;
+    const after = change.kind === 'say' ? (tails.get(change.target) ?? Promise.resolve()) : null;
+    entries.set(id, after === null ? { kind: 'sent', at: clock.now(), tries: 1 } : { kind: 'waiting' });
     const done = new Promise<unknown>((resolve, reject) => {
-      let entry: WriteEntry = FIRST_SEND;
-      const feed = (event: WriteEvent): void => {
+      let entry: SayEntry = after === null ? FIRST_SEND : QUEUED;
+      const feed = (event: SayEvent): void => {
         const resent = entry.phase === 'sending' && entry.tries === 2;
-        const next = writeRule.step(entry, event, { now: clock.now(), ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 });
+        const next = (rule as typeof sayRule).step(entry, event, { now: clock.now(), ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 });
         entry = next.state;
-        const seen = writeRule.view(entry, id);
+        const seen = rule.view(entry as WriteEntry, id);
         // The rule keeps no clock, so the runtime stamps the time of a send.
         entries.set(id, seen.kind === 'sent' ? { ...seen, at: clock.now() } : seen);
         for (const effect of next.effects as WriteEffect[]) {
           if (effect.kind === 'send') {
-            say(`${host.displayName}: the Host Server ended before it answered a write; sending the same Request to the next one`);
-            send(true);
+            if (effect.again) say(`${host.displayName}: the Host Server ended before it answered a ${change.kind}; sending the same Request to the next one`);
+            send(effect.again);
           } else if (effect.end.kind === 'answered') resolve(effect.end.value);
           else if (effect.end.kind === 'thrown') reject(effect.end.error);
           else reject(new WriteOutcomeUnknown(resent, effect.end.cause));
         }
       };
       const send = (again: boolean): void => {
-        void change.via.write(host, change.write, again ? undefined : change.sending).then((end) => {
+        const sending = again ? undefined : change.sending;
+        const call = change.kind === 'say' ? change.via.say(host, change.say, sending) : change.via.write(host, change.write, sending);
+        void call.then((end) => {
           if (end.kind === 'answered') return feed({ kind: 'answered', value: end.answer });
           if (end.kind === 'failed') {
             return feed(end.cause instanceof WriteChannelEnded ? { kind: 'channel-ended' } : { kind: 'failed', error: end.cause });
@@ -592,8 +601,17 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
           });
         });
       };
-      send(false);
+      if (after === null) send(false);
+      else void after.then(() => feed({ kind: 'turn' }));
     });
+    if (change.kind === 'say') {
+      // The next Say of the conversation goes when this one ends, however it ends.
+      const ended = done.then(() => {}, () => {});
+      tails.set(change.target, ended);
+      void ended.then(() => {
+        if (tails.get(change.target) === ended) tails.delete(change.target);
+      });
+    }
     return { id, done };
   }
 

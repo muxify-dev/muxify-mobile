@@ -2,9 +2,9 @@ import type { Clock } from '@/lib/clock';
 import type { Host } from '@/storage/records';
 import type { RequestId } from '@/topics/request';
 
-import { DEADLINE_MS, hostDoor, type ServerConnections, type WriteRequest } from './host-call';
+import { DEADLINE_MS, hostDoor, WriteChannelEnded, type SayRequest, type ServerConnections, type WriteRequest } from './host-call';
 import { HostProblem } from './failures';
-import type { HostServer } from './host-server';
+import type { HostServer, HostServerState } from './host-server';
 import { HostServerError, type HostServerCall } from './host-server-channel';
 
 const HOST = { id: 'h1', displayName: 'Home' } as Host;
@@ -36,7 +36,9 @@ function fakeClock(): Clock & { advance(ms: number): void } {
 }
 
 /** A Host Server whose requests the test answers by hand, and that records which were cancelled. */
-function silentServer() {
+function silentServer(initial: HostServerState = { kind: 'live', build: 'muxify test', protocol: 2, conversation: true, sayRequest: true }) {
+  let state = initial;
+  const listeners = new Set<(state: HostServerState) => void>();
   const requests: { payload: object; ok: (value: unknown) => void; fail: (error: unknown) => void; cancelled: boolean }[] = [];
   const server = {
     request(payload: object) {
@@ -49,8 +51,11 @@ function silentServer() {
       return call;
     },
     subscribe: () => { throw new Error('not used'); },
+    state: () => state,
+    onState: (listener: (state: HostServerState) => void) => { listeners.add(listener); return () => listeners.delete(listener); },
   } as unknown as HostServer;
-  return { server, requests };
+  const become = (next: HostServerState) => { state = next; for (const listener of [...listeners]) listener(next); };
+  return { server, requests, become };
 }
 
 const door = (server: HostServer, clock: Clock, connect: () => Promise<void> = async () => {}) => {
@@ -174,6 +179,66 @@ describe('the Deadlines of the Host door', () => {
       const refusal = new HostServerError('failed', 'the name is taken');
       requests[0]!.fail(refusal);
       await expect(end).resolves.toMatchObject({ kind: 'failed', reason: 'the name is taken', cause: refusal });
+    });
+  });
+
+  describe('a Say', () => {
+    const SAY: SayRequest = { conversation: 'm-1', text: 'go on', request: 'r-say' as RequestId };
+
+    it('carries its Request id to a Host Server that has say-request, and ends answered', async () => {
+      const { server, requests } = silentServer();
+      const sending = jest.fn();
+      const end = door(server, fakeClock()).say(HOST, SAY, sending);
+      await turn();
+      expect(requests[0]!.payload).toEqual({ say: { conversation: 'm-1', text: 'go on', request: 'r-say' } });
+      expect(sending).toHaveBeenCalledTimes(1);
+      requests[0]!.ok({ index: 4 });
+      await expect(end).resolves.toEqual({ kind: 'answered', answer: { index: 4 } });
+    });
+
+    it('ends a channel that ended before the `end` as a WriteChannelEnded, so the Lane sends the Say again', async () => {
+      const { server, requests } = silentServer();
+      const end = door(server, fakeClock()).say(HOST, SAY);
+      await turn();
+      requests[0]!.fail(new HostServerError('unavailable', 'the channel ended'));
+      const result = await end;
+      expect(result).toMatchObject({ kind: 'failed' });
+      expect((result as { cause: unknown }).cause).toBeInstanceOf(WriteChannelEnded);
+    });
+
+    it('is in doubt at 20 s, and the late answer comes as the end of the same send', async () => {
+      const clock = fakeClock();
+      const { server, requests } = silentServer();
+      const end = door(server, clock).say(HOST, SAY);
+      await turn();
+      clock.advance(DEADLINE_MS.write);
+      const result = await end;
+      expect(result).toMatchObject({ kind: 'in-doubt' });
+      requests[0]!.ok({ index: 4 });
+      await expect((result as { late: Promise<unknown> }).late).resolves.toEqual({ kind: 'answered', answer: { index: 4 } });
+    });
+
+    it('sends no Request id to a Host Server that lacks say-request, and never makes its lost channel a second send', async () => {
+      const { server, requests } = silentServer({ kind: 'live', build: 'muxify old', protocol: 2, conversation: true });
+      const end = door(server, fakeClock()).say(HOST, SAY);
+      await turn();
+      expect(requests[0]!.payload).toEqual({ say: { conversation: 'm-1', text: 'go on' } });
+      requests[0]!.fail(new HostServerError('unavailable', 'the channel ended'));
+      const result = await end;
+      // The Host may have the text, and nothing makes a second send safe.
+      expect(result).toMatchObject({ kind: 'in-doubt' });
+    });
+
+    it('waits for the hello before it decides whether to send the id', async () => {
+      const { server, requests, become } = silentServer({ kind: 'starting' });
+      const end = door(server, fakeClock()).say(HOST, SAY);
+      await turn();
+      expect(requests).toHaveLength(0);
+      become({ kind: 'live', build: 'muxify test', protocol: 2, conversation: true, sayRequest: true });
+      await turn();
+      expect(requests[0]!.payload).toEqual({ say: { conversation: 'm-1', text: 'go on', request: 'r-say' } });
+      requests[0]!.ok({});
+      await expect(end).resolves.toMatchObject({ kind: 'answered' });
     });
   });
 });

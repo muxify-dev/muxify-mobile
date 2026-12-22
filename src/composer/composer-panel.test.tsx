@@ -46,7 +46,7 @@ let renderer: ReactTestRenderer;
 beforeEach(() => {
   deliver.mockClear();
   mockFocus.mockClear();
-  composer = createComposer(() => ({ deliver, upload: async () => '/unused', say: async () => null }));
+  composer = createComposer(() => ({ deliver, upload: async () => '/unused', say: () => {} }));
 });
 
 /** The Terminal View's Composer, opened from Options, and the Chat View's docked one, for Pane %1. */
@@ -125,15 +125,16 @@ it('asks the screen for the keyboard once its field is on screen, and not again 
   expect(mockFocus).not.toHaveBeenCalled();
 });
 
-it('asks the screen for the keyboard again after a Send, and does not take it itself', async () => {
+it('leaves the field free at Send, so the keyboard stays and the screen is not asked for it again', async () => {
   composer.edit('%1', 'hello');
   const onWantsFocusAgain = jest.fn();
   await mount(panel({ docked: true, onWantsFocusAgain }));
   await act(async () => { send().props.onPress(); });
-  expect(onWantsFocusAgain).not.toHaveBeenCalled();
+  expect(typed()).toBe('');
+  expect(field().props.editable).not.toBe(false);
 
   await act(async () => { composer.settle('%1', deliver.mock.calls[0]![1], { kind: 'delivered' }); });
-  expect(onWantsFocusAgain).toHaveBeenCalledTimes(1);
+  expect(onWantsFocusAgain).not.toHaveBeenCalled();
   expect(mockFocus).not.toHaveBeenCalled();
   expect(typed()).toBe('');
 });

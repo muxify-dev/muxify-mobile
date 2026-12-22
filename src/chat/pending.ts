@@ -25,6 +25,8 @@ export interface PendingMessage {
    * Null for a paste, and for a Say that the Agent could not index yet.
    */
   readonly index: number | null;
+  /** A Say that the Lane could not settle: the bubble says so, and the Composer offers Send, Edit and Discard. */
+  readonly held?: true;
 }
 
 const NONE: readonly PendingMessage[] = [];
@@ -71,6 +73,7 @@ export function stillPending(
 
 /** The line under a Pending Message's bubble. */
 export function pendingLine(message: PendingMessage, agent: string | null): string {
+  if (message.held) return 'Not sent';
   if (!message.sent) return 'Sending…';
   const name = agent === null ? 'the Agent' : agentName(agent);
   return `Sent · waiting for ${name}`;

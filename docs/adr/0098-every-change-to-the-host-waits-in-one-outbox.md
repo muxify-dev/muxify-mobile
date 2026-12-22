@@ -56,3 +56,22 @@ Every Host Call now has a Deadline, and ends as a `HostCallEnd`: answered, faile
   doubt: the tap's promise ends as for a break, the Entry shows in doubt, the Lane holds its one unconfirmed verb, and a
   late answer of tmux still ends it.
 - The conversation feed and the ping keep their own timing (N1).
+
+## Changed on 2026-12-22: the say Lane (D4, D5, N4)
+
+A Say is the fifth kind of Change in the Host's Outbox, `say`. It leaves the Connection's Host Server link.
+
+- **The wire.** `{ say: { conversation, text, request } }`. The Host door's `say` sends `request` only when the Host
+  Server declared `say-request` back (the phone declares it), which the live state carries as `sayRequest`. A Host
+  Server with no `say-request` gets the plain Say as today: no Request id, so no resend. A channel that ends after the
+  send left is then in doubt, and the Lane holds the message, because the Host may have it.
+- **The rule.** The say Lane takes the write Lane's rule (`writeRule`): send again one time with the same Request id,
+  then in doubt, and a late answer applies. A Say adds one phase, queued: a Say waits until the Say before it in the
+  same conversation has ended, in whatever way, so a Say sent after one in doubt is not sent before it. Other
+  conversations and Host Writes do not wait for it.
+- **The Request id.** The Composer makes one `newRequestId()` at Send and keeps it in the message, for every send of
+  it, also the user's Send from a held bubble. The Host Server's ledger keeps the answer for 24 hours (desktop ADR
+  0145, the same ledger as the Host CLI writes), which settles N4: a repeat inside a day gives the first answer, and a
+  failure is not stored, so a repeat after a refusal tries again.
+- **Only the Outbox sends.** `door.say` joins `door.write` in the lint rule of this ADR (R3).
+- **No Deadline gap.** A Say has the 20 s Deadline of a write.

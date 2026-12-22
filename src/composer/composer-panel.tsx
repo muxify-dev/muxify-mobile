@@ -90,6 +90,10 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
   const [preview, setPreview] = useState<string>();
   const [inputHeight, setInputHeight] = useState(ONE_LINE);
   const { phase } = draft;
+  const bubbles = useSyncExternalStore(composer.subscribe, () => composer.pending(paneId));
+  const pasting = bubbles.some((one) => one.at === 'pending' && one.lane.kind === 'paste' && one.took === null);
+  // A Say that the Lane could not settle waits for the user: Send it again, take its text back to the input, or drop it.
+  const heldSay = bubbles.find((one) => one.at === 'held') ?? null;
   const uploading = phase.kind === 'uploading';
   const locked = busy(draft);
   // An upload keeps its Cancel; its message goes behind the held keys when it ends.
@@ -138,12 +142,11 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
 
   // Held keys are news the user must act on, so they come before the Draft's own phase.
   const status = held ? `${held.preview}\n${held.reason}`
+    : heldSay ? `Not sent: ${heldSay.text}\nThe Host did not answer, and may have it. Send again gives one message.`
     : phase.kind === 'uploading'
       ? phase.progress && phase.progress.total > 0
         ? `Uploading ${Math.round(100 * phase.progress.sent / phase.progress.total)}%` : 'Preparing upload…'
-      : phase.kind === 'saying' ? 'Sending…'
-      : phase.kind === 'sending'
-        ? connected ? 'Sending…' : 'The message waits for the Connection.'
+      : pasting ? (connected ? 'Sending…' : 'The message waits for the Connection.')
         : sendOff?.line;
   // Only the send-off line can take a tap: the other lines say what the Draft does.
   const statusTap = status === sendOff?.line ? sendOff?.toTerminal ?? null : null;
@@ -242,6 +245,13 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       {held.compose ? <Action label={held.compose} palette={palette} onPress={() => onHeld('compose')} /> : null}
       <View style={{ flex: 1 }} />
       <Action label="Send" palette={palette} disabled={!connected || sendOff !== null} onPress={() => onHeld('send')} />
+    </View>
+  ) : heldSay ? (
+    <View style={styles.actions}>
+      <Action label="Discard" palette={palette} onPress={() => composer.heldSay(paneId, heldSay.id, 'discard')} />
+      <Action label="Edit" palette={palette} disabled={locked} onPress={() => composer.heldSay(paneId, heldSay.id, 'edit')} />
+      <View style={{ flex: 1 }} />
+      <Action label="Send" palette={palette} disabled={!connected || sendOff !== null} onPress={() => composer.heldSay(paneId, heldSay.id, 'send')} />
     </View>
   ) : null;
   const add = {

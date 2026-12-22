@@ -1,5 +1,5 @@
 /**
- * A New Topic whose answer is lost, against a real Host Server over real SSH.
+ * A New Topic or a Say whose answer is lost, against a real Host Server over real SSH.
  *
  * Not part of `pnpm test`. e2e/request-resend.sh runs it in the sandbox, after
  * it puts a proxy in front of the Host's `muxify server` that ends the channel
@@ -17,6 +17,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { hostDoor } from '@/ssh/host-call';
+import { createOutbox } from '@/outbox/outbox';
+import { parseSaid } from '@/ssh/host-say';
 import { answerOf } from '@/test-support/run-ask';
 import { createHostConnections, type Dialed } from '@/ssh/host-connections';
 import type { OpenServerChannel } from '@/ssh/host-server';
@@ -126,6 +128,39 @@ it('makes one Topic, and gives no error, when the answer of the first send is lo
   expect(sends.map((line) => line.split(' ')[0])).toEqual([request, request]);
 
   // Closes the Connection that is still open, so that no idle timer keeps jest running.
+  connections.lifecycleChanged('background');
+  connections.lifecycleChanged('active');
+}, 60_000);
+
+it('gives one message at the Agent when the answer of the first send of a Say is lost', async () => {
+  const dials: Dialed[] = [];
+  const log: string[] = [];
+  const connections = createHostConnections({
+    dial: () => dial(dials),
+    store: { rememberFingerprint: () => Promise.resolve(), pruneSessionPlaces: () => Promise.resolve(), prunePhoneTabs: () => Promise.resolve() },
+    log: { record: (tag, text) => log.push(`${tag}: ${text}`) },
+  });
+  const request = newRequestId();
+  const outbox = createOutbox(HOST);
+  // The Chat View follows the conversation of its Pane first, and the Host knows the conversation from then on.
+  await hostDoor(connections).firstPush(HOST, { conversation: { pane: process.env.MUXIFY_E2E_PANE, after: null, have: null, watch: false } }, (item) => item);
+
+  const answer = await outbox.send({
+    kind: 'say', target: 'fake-conversation-1', say: { conversation: 'fake-conversation-1', text: 'go on over a bad link', request }, via: hostDoor(connections),
+  });
+
+  expect(typeof parseSaid(answer)).toBe('number');
+  expect(mockLogged.join('\n')).toContain('sending the same Request to the next one');
+  expect(dials).toHaveLength(1);
+  expect(log.join('\n')).toContain('request-proxy: lost the answer of a first send');
+
+  const sends = readFileSync(join(root, 'request-calls'), 'utf8').split('\n').filter((line) => line.endsWith(' say'));
+  expect(sends.map((line) => line.split(' ')[0])).toEqual([request, request]);
+  // The Host applied the first send and answered the second from it: the Adapter got one `say`.
+  const said = readFileSync(join(root, 'adapter-requests.log'), 'utf8').split('\n').filter(Boolean)
+    .map((line) => JSON.parse(line)).filter((line) => line.say?.text === 'go on over a bad link');
+  expect(said).toHaveLength(1);
+
   connections.lifecycleChanged('background');
   connections.lifecycleChanged('active');
 }, 60_000);

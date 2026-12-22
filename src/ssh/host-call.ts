@@ -78,6 +78,18 @@ export type HostCallInFlight = HostServerCall<unknown>;
  */
 export type WriteRequest = { readonly [wire: string]: { readonly request: RequestId; readonly [field: string]: unknown } };
 
+/**
+ * A Say as the Outbox's say Lane sends it. The Host door puts `request` on the
+ * wire only when the Host Server has `say-request` (desktop ADR 0145): with
+ * that, the Host answers a second send of the id with the first answer, so the
+ * Agent hears the text once. An older Host Server takes the Say with no id.
+ */
+export interface SayRequest {
+  readonly conversation: string;
+  readonly text: string;
+  readonly request: RequestId;
+}
+
 /** The part of the Host Connections that the door uses: the Host Server of a Host, on a Connection that works. */
 export type ServerConnections = { onServer<T>(host: Host, work: (server: HostServer) => Promise<T>): Promise<T> };
 
@@ -110,6 +122,15 @@ export interface HostDoor {
    * leaves the phone.
    */
   write(host: Host, payload: WriteRequest, sending?: () => void): Promise<HostCallEnd<unknown>>;
+  /**
+   * One send of one Say, with the same rules as `write`: it sends once, ends in
+   * 20 s at the latest, and only the Outbox's say Lane calls it (a lint rule).
+   * On a Host Server that has `say-request` the Say carries its Request id, and
+   * a channel that ended before the `end` is a `WriteChannelEnded`. On an older
+   * Host Server nothing makes a second send safe, so a channel that ended after
+   * the Say left is `in-doubt`, and the Lane never sends it again.
+   */
+  say(host: Host, say: SayRequest, sending?: () => void): Promise<HostCallEnd<unknown>>;
   change(host: Host, payload: object, signal?: AbortSignal): Promise<unknown>;
   /** Several calls on one Host Server, with one acquire of its Connection. */
   on<T>(host: Host, work: (calls: HostCalls) => Promise<T>): Promise<T>;
@@ -128,7 +149,8 @@ export function hostDoor(connections: ServerConnections, clock: Clock = systemCl
       ),
     change: (host, payload, signal) => on(host, (calls) => calls.change(payload, signal)),
     on,
-    write: (host, payload, sending = () => {}) => writeEnd(clock, connections, host, payload, sending),
+    write: (host, payload, sending = () => {}) => writeEnd(clock, connections, host, async () => ({ payload, resendable: true }), sending),
+    say: (host, say, sending = () => {}) => writeEnd(clock, connections, host, (server) => sayShape(server, say), sending),
   };
 }
 
@@ -211,27 +233,63 @@ async function readOn<A>(server: HostServer, payload: object, parse: (json: unkn
   return parse(await send(server, { kind: 'read', payload }, stop));
 }
 
-/** One write, as the Host door ends it. */
+/** What one send carries, as the Host Server takes it, and whether a second send of it is safe. */
+interface Shaped {
+  readonly payload: object;
+  readonly resendable: boolean;
+}
+
+/** The Say as the Host Server's capabilities allow: with its Request id, or without it and never sent again. */
+async function sayShape(server: HostServer, say: SayRequest): Promise<Shaped> {
+  const state = await settledState(server);
+  if (state.kind === 'live' && state.sayRequest) return { payload: { say }, resendable: true };
+  const { request: _request, ...plain } = say;
+  return { payload: { say: plain }, resendable: false };
+}
+
+/** The Host Server's state once its `hello` is in, or it has none to give. */
+function settledState(server: HostServer): Promise<HostServerState> {
+  const now = server.state();
+  if (now.kind !== 'starting' && now.kind !== 'installing') return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const stop = server.onState((next) => {
+      if (next.kind === 'starting' || next.kind === 'installing') return;
+      stop();
+      resolve(next);
+    });
+  });
+}
+
+/** One write or Say, as the Host door ends it. */
 async function writeEnd(
   clock: Clock,
   connections: ServerConnections,
   host: Host,
-  payload: WriteRequest,
+  shape: (server: HostServer) => Promise<Shaped>,
   sending: () => void,
 ): Promise<HostCallEnd<unknown>> {
   let left = false;
   let abandoned = false;
+  let resendable = true;
   const work = settle(
-    connections.onServer(host, (server) => {
+    connections.onServer(host, async (server) => {
+      const shaped = await shape(server);
       // The Deadline passed while the Connection opened: nothing went to the Host, and nothing will.
       if (abandoned) throw new HostCallDeadline('write');
       left = true;
+      resendable = shaped.resendable;
       sending();
-      return channelEnd(send(server, { kind: 'write', payload }));
+      return channelEnd(send(server, { kind: 'write', payload: shaped.payload }), shaped.resendable);
     }),
   );
   const first = await within(clock, DEADLINE_MS.write, work);
-  if (first !== DEADLINE) return endOf(first);
+  if (first !== DEADLINE) {
+    // A send that cannot be repeated and lost its channel may have reached the Host: it is not a failure.
+    if (!first.ok && left && !resendable && first.error instanceof HostServerError && first.error.code === 'unavailable') {
+      return { kind: 'in-doubt', reason: NO_ANSWER, late: Promise.resolve(readFailed(first.error)) };
+    }
+    return endOf(first);
+  }
   if (!left) {
     abandoned = true;
     return readFailed(new HostCallDeadline('write'));
@@ -239,12 +297,14 @@ async function writeEnd(
   return { kind: 'in-doubt', reason: new HostCallDeadline('write').message, late: work.then(endOf) };
 }
 
-/** The `ok` of a request. A channel that ended before the `end` is a `WriteChannelEnded`; any other end is thrown. */
-async function channelEnd(call: HostServerCall<unknown>): Promise<unknown> {
+const NO_ANSWER = 'The Host Server ended before it answered, and the Host may have it.';
+
+/** The `ok` of a request. For a send that can be repeated, a channel that ended before the `end` is a `WriteChannelEnded`; any other end is thrown. */
+async function channelEnd(call: HostServerCall<unknown>, resendable: boolean): Promise<unknown> {
   try {
     return await call;
   } catch (error) {
-    if (error instanceof HostServerError && error.code === 'unavailable') throw new WriteChannelEnded(error);
+    if (resendable && error instanceof HostServerError && error.code === 'unavailable') throw new WriteChannelEnded(error);
     throw error;
   }
 }

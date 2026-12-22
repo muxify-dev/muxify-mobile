@@ -26,3 +26,15 @@ Before this, the Chat View drew only Entries. After Send, the message was not on
 - `usePendingMessages` applies the rule in the render and in an effect that calls `reconcile`, so no frame shows a message as an Entry and as a Pending Message.
 - `chatRows` has a `pending` row kind, after the Entries and the Marker that ends the Transcript. When a new Pending Message comes, the Chat View scrolls to the bottom, also when the user had scrolled up.
 - A user Entry that another client sends, or that the user types in the Terminal View, also takes the place of the oldest Pending Message. Without a text match, the phone cannot tell them apart. The next user Entry then takes the place of the next one.
+
+## Changed on 2026-12-22: the bubble is the one place of the text (D4, D5, R8)
+
+- The Pending Message is the Handoff's `pending` Message (`src/composer/handoff.ts`): the text moves from the input
+  into it at Send, and the Composer keeps no second copy. `PendingMessage` is what the Chat View gets of it
+  (`bubbleOf`). A Say that the Host did not answer in 20 s and 2 sends is `held`: the bubble says "Not sent", and the
+  Composer panel offers Send (the same Request id, so the Host gives one message), Edit (the text goes back to the
+  input) and Discard. A late answer of the Host still takes a held Say.
+- A message that is sent from the Terminal View has a bubble in the Composer, but none in the Chat View (its `route`
+  is null). A discard of the Lane hands its text back.
+- The Say goes into the say Lane of the Host's Outbox, so the background does not cancel it.
+

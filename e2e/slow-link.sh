@@ -1,18 +1,21 @@
 #!/bin/bash
 # e2e: journey:slow-link
-# e2e proves: `src/app/terminal.tsx` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `e2e/slow-relay.py` `e2e/slow-launch.sh`
+# e2e proves: `src/app/terminal.tsx` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `src/outbox/say-lane.ts` `src/composer/*` `src/tmux/attach-context.tsx` `e2e/lib/adapter.sh` `e2e/slow-relay.py` `e2e/slow-launch.sh`
 #
 # What the screen does on a slowed link, against a sandboxed Muxify on this Mac
 # (e2e/sandbox.sh), with e2e/slow-relay.py holding each chunk between the app
 # and the Host. Each behaviour of the bad-connection brief that is about a slow
 # link adds its cases here.
 #
-# 1  Split right three times from the Grip: each tap shows its own Placeholder
+# 1  A message sent from the Chat View of an Agent with a Chat Adapter: the input
+#    empties at Send, the bubble holds the text (not the input), and the Adapter
+#    gets one Say (D4, D5, R8).
+# 2  Split right three times from the Grip: each tap shows its own Placeholder
 #    Pane at once, before tmux has made the first Pane. A key typed meanwhile shows
 #    dimmed in the newest Placeholder. When tmux has answered all three, the
 #    Placeholders and the header's "Splitting the Pane" are gone, and the key
 #    went to the new Pane and not the old one (D1).
-# 2  New Window from Options: a Placeholder Window shows at once, and goes when
+# 3  New Window from Options: a Placeholder Window shows at once, and goes when
 #    tmux has made the Window.
 #
 # The Surface renders with Metal, so what it holds is never in the accessibility
@@ -29,14 +32,20 @@ set -uo pipefail
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/slow-launch.sh"
 . "$(dirname "$0")/lib/attach.sh"
+. "$(dirname "$0")/lib/adapter.sh"
 . "$(dirname "$0")/lib/grip.sh"
 ROOT=$MUXIFY_E2E_ROOT
 trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 
 APP=dev.muxify.app
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}
-SESSION=0
-WINDOW="$SESSION:0"
+# The Session is a Topic's: the header offers the Chat View only for a Pane of a Topic.
+mkdir -p "$ROOT/SlowChat"
+TOPIC=$(muxify topic new SlowChat --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])')
+muxify topic add-session "$ROOT/SlowChat" --topic "$TOPIC" --json >/dev/null
+SESSION=$(tmux list-sessions -F '#{session_name}' | grep -i '^slowchat' | head -1)
+[ -n "$SESSION" ] || { echo "FAIL: no Session for the Topic"; exit 1; }
+WINDOW=$(tmux list-windows -t "$SESSION" -F '#{window_id}' | head -1)
 KEY=q
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
@@ -56,6 +65,14 @@ shown() {
   agent-device snapshot --json 2>/dev/null | LABEL="$1" python3 -c "
 import json, os, sys
 print(sum(1 for n in json.load(sys.stdin)['data']['nodes'] if os.environ['LABEL'] in (n.get('label'), n.get('identifier')) and n['type'] not in ('Key', 'Button')))"
+}
+# Some node outside the Composer's input has the label $1, and the input has not.
+held_outside_input() {
+  agent-device snapshot --json 2>/dev/null | TEXT="$1" python3 -c "
+import json, os, sys
+nodes = json.load(sys.stdin)['data']['nodes']
+has = lambda n: os.environ['TEXT'] in ((n.get('label') or '') + (n.get('value') or ''))
+sys.exit(0 if any(has(n) for n in nodes if n.get('identifier') != 'composer-input') and not any(has(n) for n in nodes if n.get('identifier') == 'composer-input') else 1)"
 }
 shown_is() { [ "$(shown "$1")" = "$2" ]; }
 # At least as many Placeholder Panes on screen as the $1 taps less the Panes that tmux has made since the first.
@@ -93,9 +110,10 @@ key_centre() {
 }
 # Some text view on screen, not a key, says $1.
 shown_starting_text() { [ "$(shown "$1")" -ge 1 ]; }
+exists_label() { agent-device is exists "label=\"$1\"" >/dev/null 2>&1; }
 keyboard_up() { [ -n "$(frame_of return)" ]; }
 
-echo "0/2  a Session with one Window and one Pane, on a link that holds each chunk, the keyboard up"
+echo "0/4  a Session with one Window and one Pane, on a link that holds each chunk, the keyboard up"
 grip_slot_11_is split-right
 on_host "tmux kill-window -a -t '$WINDOW' 2>/dev/null; tmux kill-pane -a -t '$WINDOW' 2>/dev/null; true"
 OLD=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
@@ -110,9 +128,58 @@ for _ in 1 2 3; do
   wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
 done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
-slow_each
+# A chunk waits 1 s here, and 2 s for the Splits: a Chat View on a Host Server link that follows a conversation carries more
+# frames, and the keepalive of the link dies when each round trip takes 4 s.
+slow_each 1
 
-echo "1/2  Split taps show a Placeholder Pane at once each, and a typed key shows dimmed in its Placeholder"
+echo "1/4  a Chat message over the slow link: the input empties at Send, the bubble holds the text, the Adapter gets one Say"
+REQUESTS="$ROOT/adapter-requests.log"
+STATE="$ROOT/adapter-state"
+# The Pane that the phone shows is an Agent with the Chat Adapter, and the Chat View opens for it.
+CHAT_PANE=$(on_host "tmux display-message -p -t '$SESSION' '#{pane_id}'")
+adapter_wrapper
+# The Host takes a Pane for an Agent's when the program in it is that Agent's (as in e2e/chat-adapter.sh).
+[ -e "$ROOT/fakeagent" ] || ln -s /bin/sleep "$ROOT/fakeagent"
+on_host "tmux send-keys -t '$CHAT_PANE' '$ROOT/fakeagent 100000' Enter"
+wait_until 10 "the Pane to run fakeagent" bash -c "tmux display-message -p -t '$CHAT_PANE' '#{pane_current_command}' | grep -Eq '^(fakeagent|sleep)\$'" || fail "the Pane does not run fakeagent"
+on_host "tmux set -p -t '$CHAT_PANE' @muxify_agent fakeagent; tmux set -p -t '$CHAT_PANE' @muxify_agent_status working; tmux set -p -t '$CHAT_PANE' @muxify_agent_conversation fake-conversation-1; tmux set -p -t '$CHAT_PANE' @muxify_agent_adapter '[\"sh\",\"$ROOT/adapter.sh\"]'"
+# The Host's snapshot says the Pane is an Agent now, and the header offers the Chat View.
+wait_until 40 "the Chat View button" exists_label "Chat View" || fail "the header offers no Chat View for the Agent Pane"
+agent-device press 'label="Chat View"' >/dev/null 2>&1
+agent-device wait 'id="chat-view"' 30000 >/dev/null 2>&1 || fail "the Pane has no Chat View"
+TEXT="SLOW-SAY $$"
+agent-device fill 'id="composer-input"' "$TEXT" >/dev/null 2>&1 || fail "could not type into the Composer"
+press_send() { agent-device press 'label="Send"' --settle >"$ROOT/press.out" 2>&1; }
+wait_until 10 "a press on Send" press_send || fail "could not press Send: $(cat "$ROOT/press.out")"
+# The bubble (and then the Transcript's row) holds the text, and the input does not. A row is several nodes in the tree, so
+# the count of nodes says nothing: the input is the node with the id composer-input.
+wait_until 3 "the bubble with the text" held_outside_input "$TEXT" || fail "the bubble does not hold the text, or the input still does: $(shown "$TEXT") nodes have it"
+wait_until 60 "the Say at the Adapter" said "$TEXT" || fail "the Adapter got no Say: $(cat "$REQUESTS" 2>/dev/null)"
+[ "$(grep -cF -- "$TEXT" "$REQUESTS")" = 1 ] || fail "the Adapter got the Say more than once: $(cat "$REQUESTS")"
+echo "     the input was empty, the bubble held the text, and the Adapter got one Say"
+
+# The Pane is a shell again, and the phone goes back to the Terminal View for the Splits.
+on_host "tmux send-keys -t '$CHAT_PANE' C-c"
+on_host "tmux set -p -u -t '$CHAT_PANE' @muxify_agent; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_conversation; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_adapter; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_status"
+# Case 2 looks for the typed key in the old Pane's text. The command line of case 1 has the sandbox's path, a random
+# string that can have that letter in it, so the screen and the history of the Pane start clean.
+wait_until 10 "the Pane's screen without fakeagent" bash -c "tmux send-keys -t '$CHAT_PANE' C-l; tmux clear-history -t '$CHAT_PANE'; ! tmux capture-pane -p -t '$CHAT_PANE' | grep -q fakeagent" || fail "the old Pane still shows the fakeagent command"
+# Case 2 starts on a Connection of its own, as case 1 did: the one that case 1 used still has the Chat View's cancelled
+# subscriptions in flight, and at 2 s each way their frames starve its keepalive, which breaks the link.
+fast_each
+agent-device close >/dev/null 2>&1
+xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
+attach_session "$SESSION" "${device[@]}"
+wait_until 40 "the Terminal View for the shell" bash -c "agent-device is exists 'id=\"surface-area\"' >/dev/null 2>&1" || fail "the Pane did not go back to the Terminal View"
+for _ in 1 2 3; do
+  keyboard_up && break
+  agent-device press 'label="Keyboard"' >/dev/null 2>&1
+  wait_until 5 "the keyboard to rise" keyboard_up 2>/dev/null && break
+done
+keyboard_up || fail "the Keyboard button did not raise the keyboard"
+
+slow_each
+echo "2/4  Split taps show a Placeholder Pane at once each, and a typed key shows dimmed in its Placeholder"
 read -r KEY_X KEY_Y <<<"$(key_centre "$KEY")"
 [ -n "${KEY_X:-}" ] || fail "no $KEY key on the keyboard"
 grip_slot_11 "${device[@]}"
@@ -144,7 +211,7 @@ wait_until 20 "the key in the newest Pane" bash -c "tmux list-panes -t '$WINDOW'
 [ "$(pane_text "$OLD" | grep -c "$KEY")" = 0 ] || fail "the key typed meanwhile reached the old Pane"
 echo "     the Placeholders and the header's words went, and the key is in a new Pane"
 
-echo "2/2  New Window shows a Placeholder Window at once"
+echo "3/4  New Window shows a Placeholder Window at once"
 agent-device press 'label="Options"' >/dev/null 2>&1 || fail "no Options menu"
 agent-device wait 'role=button label="New Window"' 8000 >/dev/null || fail "no New Window in Options"
 WINDOWS=$(windows_in_session)

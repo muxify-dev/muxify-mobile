@@ -823,7 +823,7 @@ describe("the Chat View's Pending Messages", () => {
 
   it('shows the sent text at once, says when it is sent, and gives its place to the user Entry that the Agent writes', async () => {
     const delivered: MessageId[] = [];
-    const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); }, say: async () => null }));
+    const composer = createComposer(() => ({ upload: async () => '', deliver: (_text, id) => { delivered.push(id); }, say: () => null }));
     const before = conversation([entry(0, { role: 'user', text: 'Fix the test' }), entry(1, { text: 'Done.' })]);
     await act(async () => { renderer = create(<Screen composer={composer} state={before} />); });
     composer.edit('%1', 'Now run it again');

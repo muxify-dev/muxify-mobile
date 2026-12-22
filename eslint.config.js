@@ -25,14 +25,16 @@ const HOST_DOOR_SELECTORS = [
 const HOST_DOOR_MESSAGE =
   'Use door.read, door.write or door.change (src/ssh/host-call.ts): every Host Call goes through the Host door.';
 
-// The Outbox: a Host Write goes into the Outbox as a Change, which sends it through `door.write`. Only src/outbox/
+// The Outbox: a Host Write or a Say goes into the Outbox as a Change, which sends it through `door.write` or `door.say`. Only src/outbox/
 // calls it, so a write has an idempotency key and a rule after a break. Both the `door` name and `hostDoor(...)` count.
 const OUTBOX_SELECTORS = [
   "CallExpression[callee.property.name='write'][callee.object.name='door']",
   "CallExpression[callee.property.name='write'][callee.object.callee.name='hostDoor']",
+  "CallExpression[callee.property.name='say'][callee.object.name='door']",
+  "CallExpression[callee.property.name='say'][callee.object.callee.name='hostDoor']",
 ];
 const OUTBOX_MESSAGE =
-  'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write, so the write has a rule after a break.';
+  'Put a Change into the Outbox (outboxOf(host).send, src/outbox/outbox.ts): only the Outbox calls door.write and door.say, so the change has a rule after a break.';
 
 // A Pending Action (R6): a sheet gives its write to SheetWrite, which holds the lock in one place, and a hook that
 // gates a Host wait uses usePendingAction. A lint rule reads names, not types: a write's name has "write", "running"
@@ -61,6 +63,23 @@ const LEAVE_SELECTORS = [
   "JSXOpeningElement[name.property.name='Button'] > JSXAttribute[name.name='disabled'] MemberExpression[object.name='cancel']",
   "JSXOpeningElement[name.property.name='Button'][attributes] > JSXAttribute[name.name='disabled'] CallExpression[callee.name='runs']",
 ];
+
+// The Handoff (R8): a message's text is in one place at a time, and src/composer/handoff.ts decides which. The input's
+// text is written from a Draft message (`{ at: 'draft', ... }`), and only handoff.ts makes one. A write of `text` into
+// a Draft through `change(...)` is the other way in. A local rule, not `no-restricted-syntax`: a later block's list
+// of that rule replaces an earlier one's, and this one holds in every block.
+const HANDOFF_MESSAGE =
+  'The input text is the Handoff\'s (src/composer/handoff.ts): make the Draft message there (inputOf, typed, merged, handBack) and write it with setInput.';
+const handoffRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const report = (node) => context.report({ node, message: HANDOFF_MESSAGE });
+    return {
+      "ObjectExpression > Property[key.name='at'][value.value='draft']": report,
+      "CallExpression[callee.name='change'] > ObjectExpression > Property[key.name='text']": report,
+    };
+  },
+};
 
 module.exports = defineConfig([
   expoConfig,
@@ -223,5 +242,12 @@ module.exports = defineConfig([
         ...PENDING_SELECTORS,
       ],
     },
+  },
+  {
+    // The Handoff (R8): outside handoff.ts, no code makes a Draft message or writes the input's text into a Draft.
+    files: ['src/**'],
+    ignores: ['src/composer/handoff.ts', 'src/**/*.test.{ts,tsx}'],
+    plugins: { muxify: { rules: { handoff: handoffRule } } },
+    rules: { 'muxify/handoff': 'error' },
   },
 ]);

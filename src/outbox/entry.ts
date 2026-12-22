@@ -7,7 +7,7 @@
  * and how its state reads as an `EntryState`. A read only asks, so it has no
  * kind here and never enters the Outbox.
  */
-import type { HostDoor, WriteRequest } from '@/ssh/host-call';
+import type { HostDoor, SayRequest, WriteRequest } from '@/ssh/host-call';
 
 import type { HoldReason, Key } from './key-lane';
 import type { Verb } from './verb-lane';
@@ -32,6 +32,12 @@ export type WriteLaneTarget = string;
 /** The part of the Host door that the write Lane sends through. */
 export type WriteDoor = Pick<HostDoor, 'write'>;
 
+/** The part of the Host door that the say Lane sends through. */
+export type SayDoor = Pick<HostDoor, 'say'>;
+
+/** The conversation that a Say goes to: its id. One say Lane for each. */
+export type ConversationTarget = string;
+
 export type KeysChange = { readonly kind: 'keys'; readonly target: PaneTarget; readonly key: Key }; // id: Seq
 export type VerbChange = { readonly kind: 'verb'; readonly target: SessionTarget; readonly verb: Verb }; // id: Op
 export type WriteChange = {
@@ -45,8 +51,18 @@ export type WriteChange = {
   readonly sending?: () => void;
 }; // id: Request id
 
-/** One change to the Host. Say joins in a later PR. */
-export type Change = KeysChange | VerbChange | WriteChange;
+export type SayChange = {
+  readonly kind: 'say';
+  readonly target: ConversationTarget;
+  /** The Say, with its Request id, which is the Entry's id: the Host answers a second send of it with the first answer. */
+  readonly say: SayRequest;
+  readonly via: SayDoor;
+  /** Hears the moment the first send leaves the phone. */
+  readonly sending?: () => void;
+}; // id: Request id
+
+/** One change to the Host. */
+export type Change = KeysChange | VerbChange | WriteChange | SayChange;
 
 export type EntryId = string & { readonly __brand: 'EntryId' };
 

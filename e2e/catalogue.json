@@ -105,7 +105,7 @@
  },
  "seam:host-server": {
   "limit": 3,
-  "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open snapshot subscription, a write whose answer is lost makes one Topic, and the Host CLI install starts and updates the server on Linux"
+  "proves": "The phone's link speaks to a real muxify server: it pushes a Topic made on the Mac to the open snapshot subscription, a write whose answer is lost makes one Topic, a Say whose answer is lost gives one message at the Agent, and the Host CLI install starts and updates the server on Linux"
  },
  "seam:host-server-contract": {
   "limit": 1,

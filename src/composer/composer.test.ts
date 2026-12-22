@@ -1,7 +1,8 @@
 import type { MessageId } from '@/outbox/key-lane';
 
 import { createComposer } from './composer';
-import type { AttachmentFile, ComposerDestination, Say } from './types';
+import { bubbleOf } from './handoff';
+import type { AttachmentFile, ComposerDestination, Say, SayEnd } from './types';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -20,7 +21,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 function setup(over: Partial<ComposerDestination> = {}) {
   const deliver = jest.fn((_text: string, _id: MessageId) => {});
   const upload = jest.fn(async (attachment: AttachmentFile) => `/home/me/${attachment.name}`);
-  const say = jest.fn(async (_say: Say, _signal: AbortSignal): Promise<number | null> => null);
+  const say = jest.fn((_say: Say, _request: string, _onEnd: (end: SayEnd) => void) => {});
   const destination = jest.fn((): ComposerDestination => ({ deliver, upload, say, ...over }));
   return { composer: createComposer(destination), deliver, upload, say, destination };
 }
@@ -86,7 +87,8 @@ it('hands the message to the Pane once, after the uploads', async () => {
   const sending = composer.send('%1');
   await tick();
   expect(deliver).not.toHaveBeenCalled();
-  expect(composer.draft('%1')).toMatchObject({ text: 'important message', phase: { kind: 'uploading' } });
+  expect(composer.draft('%1')).toMatchObject({ text: '', phase: { kind: 'uploading' } });
+  expect(composer.pending('%1')).toMatchObject([{ text: 'important message' }]);
   transfer.resolve('/tmp/upload');
   await sending;
   expect(deliver.mock.calls).toEqual([["important message\n'/tmp/upload'", expect.any(String)]]);
@@ -105,24 +107,25 @@ describe('a message in the Lane', () => {
     return { ...run, image, id: run.deliver.mock.calls[0][1] };
   }
 
-  it('keeps the Draft, and takes no edit and no second Send, until the Lane settles it', async () => {
+  it('empties the Draft at Send, and the text waits in the Pane\'s bubble until the Lane settles it', async () => {
     const { composer, deliver, image } = await sent();
-    expect(composer.draft('%1')).toMatchObject({ text: 'ls -la', phase: { kind: 'sending' } });
-    composer.edit('%1', 'changed');
+    expect(composer.draft('%1')).toMatchObject({ text: '', attachments: [], phase: { kind: 'idle' } });
+    expect(composer.pending('%1')).toMatchObject([{ at: 'pending', text: 'ls -la', lane: { kind: 'paste' } }]);
+    composer.edit('%1', 'next');
     await composer.send('%1');
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(composer.draft('%1').text).toBe('ls -la');
+    expect(deliver).toHaveBeenCalledTimes(2);
     expect(image.dispose).not.toHaveBeenCalled();
   });
 
-  it('clears the Draft when tmux confirms the message on the Pane', async () => {
+  it('drops the bubble when tmux confirms the message on the Pane', async () => {
     const { composer, image, id } = await sent();
     composer.settle('%1', id, { kind: 'delivered' });
     expect(composer.draft('%1')).toMatchObject({ text: '', attachments: [], phase: { kind: 'idle' } });
+    expect(composer.pending('%1')).toEqual([]);
     expect(image.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a discarded message as a Draft that can be edited and sent again, and says why', async () => {
+  it('hands a discarded message back to the Draft, to edit and send again, and says why', async () => {
     const { composer, deliver, image, id } = await sent();
     composer.settle('%1', id, { kind: 'discarded', reason: 'pane-gone' });
     expect(composer.draft('%1')).toMatchObject({
@@ -131,6 +134,7 @@ describe('a message in the Lane', () => {
       phase: { kind: 'idle' },
       message: 'Not sent: the Pane is gone. The Draft is kept.',
     });
+    expect(composer.pending('%1')).toEqual([]);
     expect(image.dispose).not.toHaveBeenCalled();
     composer.edit('%1', 'ls');
     await composer.send('%1');
@@ -138,17 +142,24 @@ describe('a message in the Lane', () => {
     expect(deliver.mock.calls[1][1]).not.toBe(id);
   });
 
-  it('gives the Draft back for edits when the user takes the message from the Lane', async () => {
+  it('puts the text of a discarded message before what the user typed since', async () => {
+    const { composer, id } = await sent();
+    composer.edit('%1', 'and then');
+    composer.settle('%1', id, { kind: 'discarded', reason: 'pane-gone' });
+    expect(composer.draft('%1').text).toBe('and then\nls -la');
+  });
+
+  it('only drops the bubble when the user takes the message from the Lane: the keys are theirs now', async () => {
     const { composer, id } = await sent();
     composer.settle('%1', id, { kind: 'taken' });
-    composer.edit('%1', 'ls -l');
-    expect(composer.draft('%1')).toMatchObject({ text: 'ls -l', phase: { kind: 'idle' } });
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.draft('%1')).toMatchObject({ text: '', phase: { kind: 'idle' } });
   });
 
   it('does not change for the fate of another message', async () => {
     const { composer } = await sent();
     composer.settle('%1', 'other' as MessageId, { kind: 'delivered' });
-    expect(composer.draft('%1')).toMatchObject({ text: 'ls -la', phase: { kind: 'sending' } });
+    expect(composer.pending('%1')).toHaveLength(1);
   });
 });
 
@@ -242,7 +253,7 @@ describe('moving a Draft to another Pane', () => {
 describe('a Pending Message', () => {
   const agent = { id: 'c1', agent: 'claude', count: 4, verbs: [] };
   const lines = (composer: ReturnType<typeof setup>['composer']) =>
-    composer.pending('%1').map((held) => `${held.text}${held.sent ? '' : ' (sending)'}`);
+    composer.pending('%1').map((one) => `${bubbleOf(one)?.text}${bubbleOf(one)?.sent ? '' : ' (sending)'}`);
   const userEntry = (index: number) => ({
     index, at: null, role: 'user' as const, tool: null, text: 'as the Agent wrote it', call: null, threads: [], clipped: null, meta: null, turn: index, notice: null,
   });
@@ -263,14 +274,14 @@ describe('a Pending Message', () => {
     expect(composer.pending('%1')).toEqual([]);
   });
 
-  it('goes when the Lane discards the message or the user takes it back, and the text stays in the Draft only', async () => {
+  it('goes when the Lane discards the message or the user takes it back, and the text is in the Draft only after a discard', async () => {
     for (const fate of [{ kind: 'discarded', reason: 'pane-gone' }, { kind: 'taken' }] as const) {
       const { composer, deliver } = setup();
       composer.edit('%1', 'ls');
       await composer.send('%1', agent);
       composer.settle('%1', deliver.mock.calls[0][1], fate);
       expect(composer.pending('%1')).toEqual([]);
-      expect(composer.draft('%1').text).toBe('ls');
+      expect(composer.draft('%1').text).toBe(fate.kind === 'discarded' ? 'ls' : '');
     }
   });
 
@@ -282,58 +293,111 @@ describe('a Pending Message', () => {
     await tick();
     const sending = composer.send('%1', agent);
     expect(composer.pending('%1')).toHaveLength(1);
+    expect(composer.draft('%1').text).toBe('');
     composer.cancel('%1');
     await sending;
     expect(composer.pending('%1')).toEqual([]);
     expect(composer.draft('%1')).toMatchObject({ text: 'with a file', message: 'Send cancelled. Draft kept.' });
   });
 
-  it('is not made for a Send from the Terminal View, or for a Pane with no Agent', async () => {
-    const { composer } = setup();
+  it('is a bubble of no Chat View for a Send from the Terminal View, or for a Pane with no Agent', async () => {
+    const { composer, deliver } = setup();
     composer.edit('%1', 'echo hi');
     await composer.send('%1');
     composer.edit('%2', 'echo hi');
     await composer.send('%2', { id: null, agent: null, count: 0, verbs: [] });
-    expect(composer.pending('%1')).toEqual([]);
-    expect(composer.pending('%2')).toEqual([]);
+    expect(composer.pending('%1').flatMap((one) => bubbleOf(one) ?? [])).toEqual([]);
+    expect(composer.pending('%2').flatMap((one) => bubbleOf(one) ?? [])).toEqual([]);
+    // The bubble is still the text's one place until the Lane settles it, so a discard hands it back.
+    composer.settle('%1', deliver.mock.calls[0][1], { kind: 'discarded', reason: 'pane-gone' });
+    expect(composer.draft('%1').text).toBe('echo hi');
   });
 });
 
 describe('a Say', () => {
   const membr = { id: 'm-1', agent: 'membr', count: 7, verbs: ['say'] as const };
+  const bubble = (composer: ReturnType<typeof setup>['composer']) => composer.pending('%1').flatMap((one) => bubbleOf(one) ?? []);
 
-  it("goes to the Agent's Chat Adapter in place of a paste, and its Pending Message waits for the Entry with the index the Host gave", async () => {
+  it("goes to the Agent's Chat Adapter in place of a paste, with a Request id, and its bubble waits for the Entry with the index the Host gave", async () => {
     const { composer, deliver, say } = setup();
-    say.mockResolvedValueOnce(7);
     composer.edit('%1', 'go on');
     await composer.send('%1', membr);
-    expect(say.mock.calls.map(([request]) => request)).toEqual([{ conversation: 'm-1', text: 'go on' }]);
+    expect(say.mock.calls.map(([message, request]) => [message, typeof request])).toEqual([[{ conversation: 'm-1', text: 'go on' }, 'string']]);
     expect(deliver).not.toHaveBeenCalled();
     expect(composer.draft('%1')).toMatchObject({ text: '', phase: { kind: 'idle' } });
-    expect(composer.pending('%1')).toMatchObject([{ text: 'go on', sent: true, index: 7 }]);
+    expect(bubble(composer)).toMatchObject([{ text: 'go on', sent: false }]);
+    say.mock.calls[0]![2]({ kind: 'took', index: 7 });
+    expect(bubble(composer)).toMatchObject([{ text: 'go on', sent: true, index: 7 }]);
   });
 
-  it('keeps the Draft busy while the Host has not answered', async () => {
-    const answer = deferred<number | null>();
-    const { composer } = setup({ say: () => answer.promise });
+  it('empties the input at Send, and takes a second Send while the first waits for the Host', async () => {
+    const { composer, say } = setup();
     composer.edit('%1', 'go on');
-    const sending = composer.send('%1', membr);
-    await tick();
-    expect(composer.draft('%1').phase).toEqual({ kind: 'saying' });
-    expect(composer.pending('%1')).toMatchObject([{ sent: false }]);
-    answer.resolve(null);
-    await sending;
-    expect(composer.pending('%1')).toMatchObject([{ sent: true, index: null }]);
-  });
-
-  it('keeps the Draft and drops the Pending Message when the Host refuses it', async () => {
-    const { composer } = setup({ say: async () => { throw new Error('The Adapter exited with status 1: boom'); } });
+    await composer.send('%1', membr);
+    expect(composer.draft('%1').text).toBe('');
     composer.edit('%1', 'and then');
     await composer.send('%1', membr);
-    expect(composer.pending('%1')).toEqual([]);
+    expect(say.mock.calls.map(([message]) => message.text)).toEqual(['go on', 'and then']);
+    expect(bubble(composer).map((one) => one.text)).toEqual(['go on', 'and then']);
+  });
+
+  it('keeps the text in the bubble, and not in the input, while the Host has not answered', async () => {
+    const { composer } = setup();
+    composer.edit('%1', 'go on');
+    await composer.send('%1', membr);
+    expect(composer.draft('%1').text).toBe('');
+    expect(bubble(composer)).toMatchObject([{ text: 'go on', sent: false }]);
+  });
+
+  it('hands the text back to the input when the Host refuses it', async () => {
+    const { composer, say } = setup();
+    composer.edit('%1', 'and then');
+    await composer.send('%1', membr);
+    say.mock.calls[0]![2]({ kind: 'refused', reason: 'The Adapter exited with status 1: boom' });
+    expect(bubble(composer)).toEqual([]);
     expect(composer.draft('%1')).toMatchObject({
       text: 'and then', phase: { kind: 'idle' }, message: 'Not sent: The Adapter exited with status 1: boom. The Draft is kept.',
     });
+  });
+
+  it('holds the bubble when the Host gave no answer, and Send gives the same Request id again', async () => {
+    const { composer, say } = setup();
+    composer.edit('%1', 'go on');
+    await composer.send('%1', membr);
+    const [, request, onEnd] = say.mock.calls[0]!;
+    onEnd({ kind: 'in-doubt', reason: 'no answer' });
+    expect(composer.pending('%1')).toMatchObject([{ at: 'held', text: 'go on', request }]);
+    expect(composer.draft('%1').text).toBe('');
+    composer.heldSay('%1', composer.pending('%1')[0]!.id, 'send');
+    expect(say.mock.calls.map(([message, id]) => [message.text, id])).toEqual([['go on', request], ['go on', request]]);
+    expect(composer.pending('%1')).toMatchObject([{ at: 'pending', took: null }]);
+  });
+
+  it('takes a late answer for a held Say: the bubble goes on to wait for its Entry', async () => {
+    const { composer, say } = setup();
+    composer.edit('%1', 'go on');
+    await composer.send('%1', membr);
+    const onEnd = say.mock.calls[0]![2];
+    onEnd({ kind: 'in-doubt', reason: 'no answer' });
+    onEnd({ kind: 'took', index: 9 });
+    expect(bubble(composer)).toMatchObject([{ text: 'go on', sent: true, index: 9 }]);
+    expect(composer.pending('%1')[0]!.at).toBe('pending');
+  });
+
+  it('hands a held Say back to the input, after what was typed since, when the user edits it, and drops it on Discard', async () => {
+    const { composer, say } = setup();
+    composer.edit('%1', 'go on');
+    await composer.send('%1', membr);
+    say.mock.calls[0]![2]({ kind: 'in-doubt', reason: 'no answer' });
+    composer.edit('%1', 'typed since');
+    composer.heldSay('%1', composer.pending('%1')[0]!.id, 'edit');
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.draft('%1').text).toBe('typed since\ngo on');
+    await composer.send('%1', membr);
+    say.mock.calls[1]![2]({ kind: 'in-doubt', reason: 'no answer' });
+    composer.heldSay('%1', composer.pending('%1')[0]!.id, 'discard');
+    expect(composer.pending('%1')).toEqual([]);
+    expect(composer.draft('%1').text).toBe('');
   });
 
   it('is not sent when the head names no `say`, as from an old Host: the text is pasted', async () => {
