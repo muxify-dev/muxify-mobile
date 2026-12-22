@@ -65,11 +65,10 @@ jest.mock('expo-router', () => {
 });
 // Native views: the swipe shows the tab on show, as the accessibility tree does.
 jest.mock('@/components/tab-swipe', () => ({
-  TabSwipe: ({ tab, header, renderTab }: {
+  TabSwipe: ({ tab, renderTab }: {
     tab: string;
-    header: (shown: string) => React.ReactNode;
-    renderTab: (each: string, under: object) => React.ReactNode;
-  }) => [header(tab), renderTab(tab, { headerHeight: 0, scrolls: null })],
+    renderTab: (each: string, shown: string) => React.ReactNode;
+  }) => renderTab(tab, tab),
 }));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/swift-ui', () => (require('@/test-support/native-elements') as typeof import('@/test-support/native-elements')).mockNativeElements({

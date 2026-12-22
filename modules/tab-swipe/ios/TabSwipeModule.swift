@@ -17,12 +17,12 @@ public class TabSwipeModule: Module {
 }
 
 /// A sideways drag that starts on a screen's tab control or on the bar at the
-/// bottom, reported to JavaScript. This view wraps the tab control.
+/// bottom, reported to JavaScript. This view wraps the lists.
 ///
 /// UIKit draws the bar at the bottom in the navigation controller's view,
 /// beside the screens and the navigation bar, not in the screen's view (on
 /// iOS 26, as a floating bar). So the drag sits on the navigation
-/// controller's view and takes only the touches that land on this view or on
+/// controller's view and takes only the touches that land on the control or on
 /// that bar, while this screen is on top. Elsewhere on the screen, a drag is
 /// the list's. The stack's back swipe begins only at the left edge, where
 /// this drag fails (see `SidewaysDrag`).
@@ -73,14 +73,24 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
     guard isOnTop, let navigation else { return false }
     let pointer = scroll.location(in: navigation.view)
     guard let touched = navigation.view.hitTest(pointer, with: nil),
-          touched.isDescendant(of: self) || isOnBarAtBottom(touched) else { return false }
+          isOnTabControl(touched) || isOnBarAtBottom(touched) else { return false }
     let moved = scroll.translation(in: nil)
     return abs(moved.x) > abs(moved.y) * SidewaysDrag.horizontalPanRatio
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     guard let touched = touch.view, isOnTop else { return false }
-    return touched.isDescendant(of: self) || isOnBarAtBottom(touched)
+    return isOnTabControl(touched) || isOnBarAtBottom(touched)
+  }
+
+  private func isOnTabControl(_ touched: UIView) -> Bool {
+    guard touched.isDescendant(of: self) else { return false }
+    var view: UIView? = touched
+    while let current = view, current !== self {
+      if current is UISegmentedControl { return true }
+      view = current.superview
+    }
+    return false
   }
 
   /// The view controller of the screen this view is on.
