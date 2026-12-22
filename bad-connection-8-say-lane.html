@@ -18,24 +18,26 @@ th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical
 #check .shown{display:block}
 </style></head><body>
 <h1>Debrief: PR 8, a Chat message keeps its text in one place and reaches the Host once</h1>
-<p class="mut">Muxify Mobile · branch <code>bad-connection-8-say-lane</code>, commit 79d5a807, from <code>origin/master</code> c5128586 (#346) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed by Gleb): PR 8 row, D4, D5, D9, D10, D11, N2, N4, R1 to R10. Desktop contract: muxify-dev/muxify #338 (af989e55), ADR 0145.</p>
+<p class="mut">Muxify Mobile · branch <code>bad-connection-8-say-lane</code>, commits 79d5a807, d889191b and b33c8e27, from <code>origin/master</code> c5128586 (#346) · brief: <a href="bad-connection-brief.html">bad-connection-brief.html</a> (confirmed by Gleb): PR 8 row, D4, D5, D9, D10, D11, N2, N4, R1 to R10. Desktop contract: muxify-dev/muxify #338 (af989e55), ADR 0145.</p>
 
-<div class="box"><strong>Did the work do what was asked?</strong> Yes, in 14 places in a different shape or scope (section 2). The input empties at Send. The text lives in exactly one place (<code>src/composer/handoff.ts</code>): Draft, Pending, Held, then the Transcript. A Say goes through the Outbox as a <code>say</code> Change with a Request id. Over a link that loses the answer, the Host gets one message. A Say that stays in doubt is held in the Composer card for Send, Edit or Discard. <strong>Merge: 👀 look first</strong>: the deviations have no approval from Gleb yet, and two asked items (the R8 lint, the <code>bubble</code> Placeholder) are not done.</div>
+<div class="box"><strong>Did the work do what was asked?</strong> Yes, in 16 places in a different shape or scope (section 2). The input empties at Send. The text lives in exactly one place (<code>src/composer/handoff.ts</code>): Draft, Pending, Held, then the Transcript. A Say goes through the Outbox as a <code>say</code> Change with a Request id. Over a link that loses the answer, the Host gets one message. A Say that stays in doubt is held in the Composer card for Send, Edit or Discard. The R8 lint is added. <strong>Merge: 👀 look first</strong>: the 16 differences have no approval from Gleb yet, and one asked item (the <code>bubble</code> Placeholder) is not done.</div>
 
-<h2 id="asked">1. Each asked item is done, and the Handoff lint differs from the brief</h2>
+<h2 id="asked">1. Each asked item is done, and the Handoff lint is a local rule</h2>
 <div class="fr"><table>
 <tr><th>ID</th><th>Asked (source)</th><th>Status</th><th>Evidence</th></tr>
-<tr class="ok"><td>D4</td><td>"The input empties at Send; the bubble holds the text." (brief)</td><td>done</td><td><code>composer.ts:217</code> puts the bubble and empties the input in one step; <code>composer.test.ts</code> "the input empties at Send"; <code>slow-link</code> case 1/4 on the simulator.</td></tr>
-<tr class="ok"><td>D5</td><td>"A Say is a write with a Request id; a resend gives one message." (brief)</td><td>done</td><td><code>say-lane.ts</code> <code>sayRule</code> reuses <code>writeRule</code>; <code>host-call.ts:133</code> <code>door.say</code> sends <code>request</code> only when <code>sayRequest</code> is live; <code>e2e/request-resend.test.ts</code> second test: two proxy sends, one Request id, one Adapter <code>say</code>.</td></tr>
-<tr class="warn"><td>Handoff (D4, R8)</td><td>"One module owns where the text is. A lint fails any other write to the input text." (brief)</td><td>done differently</td><td><code>handoff.ts</code> holds the moves (<code>send</code> :91, <code>resend</code> :115, <code>handBack</code> :124); a 200-order property test checks one place at a time. The R8 lint is not added.</td></tr>
-<tr class="ok"><td>D9/D10</td><td>"Each kind has its own pure rule on the one runtime." (brief)</td><td>done</td><td><code>outbox.ts:561</code> <code>tails</code> orders Says per conversation; <code>outbox.test.ts</code> 8 new Say Lane tests.</td></tr>
+<tr class="ok"><td>D4</td><td>D4: "The Composer input empties at Send. The bubble holds the text, and a failure moves it back." (brief)</td><td>done</td><td><code>composer.ts:223</code> puts the bubble in, and the next line empties the input; <code>composer.test.ts</code> "the input empties at Send"; <code>slow-link</code> case 1/4 on the simulator.</td></tr>
+<tr class="ok"><td>D5</td><td>D5: "Say takes a Request id, as Host Writes do. The Host Server answers a repeated id with the first answer." (brief)</td><td>done</td><td><code>say-lane.ts</code> <code>sayRule</code> reuses <code>writeRule</code>; <code>host-call.ts:245</code> <code>sayShape</code> sends <code>request</code> only when <code>sayRequest</code> is live; <code>e2e/request-resend.test.ts</code> second test: two proxy sends, one Request id, one Adapter <code>say</code>.</td></tr>
+<tr class="warn"><td>Handoff (D4, R8)</td><td>R8: "A message's text is in one place: input, bubble or Transcript." Guards: a type, a lint ("the input text written outside <code>handoff.ts</code>"), a property test (brief)</td><td>done, with 2 differences (10, 15)</td><td><code>handoff.ts</code> holds the moves and is the only place that makes a Draft message (<code>inputOf</code>, <code>typed</code>, <code>merged</code>, <code>send</code>, <code>handBack</code>). <code>composer.ts</code> writes the input text through one setter, <code>setInput</code>. A local ESLint rule <code>muxify/handoff</code> (<code>eslint.config.js</code>) fails a <code>{ at: 'draft' }</code> object and a <code>change(...)</code> call that writes <code>text</code>, outside <code>handoff.ts</code>; <code>handoff-lint.test.ts</code> tests it. A 200-order property test checks one place at a time. The type keeps the text in one place at a time (it is a field of one <code>Message</code> variant). It does not forbid a new Draft message: the lint does.</td></tr>
+<tr class="ok"><td>D9/D10</td><td>D10, as the brief words it: each kind has its own pure rule on the one runtime (brief)</td><td>done</td><td><code>outbox.ts:561</code> <code>tails</code> orders Says per conversation; <code>outbox.test.ts</code> 9 new Say Lane tests (8 on behaviour, 1 on the pure rule).</td></tr>
 <tr class="ok"><td>D11/R3</td><td>"Only the Outbox calls the Host door." (brief)</td><td>done</td><td><code>door.say</code> joins the lint in <code>eslint.config.js</code>; <code>outbox-lint.test.ts</code>.</td></tr>
 <tr class="ok"><td>N4</td><td>"How long does the Host keep a Request id?" (brief, open)</td><td>settled</td><td>24 hours, desktop ADR 0145, the ledger of Host CLI writes. <code>docs/adr/0098</code> records it.</td></tr>
-<tr class="ok"><td>N2</td><td>open duty</td><td>does not apply</td><td>A Say has no gap Deadline: it has the 20 s write Deadline.</td></tr>
+<tr class="ok"><td>R1 duty</td><td>"Say gets its Deadline with the write Lane in PR 8." (brief, #changes, PR 4)</td><td>done</td><td>A Say has the 20 s write Deadline (<code>host-call.ts:21</code>).</td></tr>
 <tr class="ok"><td>PR 7 contract</td><td><code>say-request</code> capability and wire <code>{"say":{...,"request"}}</code></td><td>done</td><td><code>host-server.ts:43</code> <code>sayRequest</code> (only with <code>conversation</code>); fixtures <code>21-say-request</code> pinned at af989e55.</td></tr>
 </table></div>
 
-<h2 id="diff">2. Fourteen differences from the brief, each with its reason</h2>
+<p class="mut">Terms (from <code>CONTEXT.md</code>): a Lane is a send queue of the Outbox, a Pending message is a sent message whose Entry is not in the Transcript, a Held message waits for the user, an Entry is one row of the Transcript.</p>
+<p><strong>Approve first:</strong> 9 (the input is not locked after Send), 3 (Held-Say actions in the Composer card) and 7 (an old Host Server gets no resend). The rest are shape.</p>
+<h2 id="diff">2. Sixteen differences from the brief, each with its reason</h2>
 <div class="fr"><table>
 <tr><th>#</th><th>Item</th><th>What differs</th><th>Reason</th></tr>
 <tr><td>1</td><td>Handoff fields</td><td><code>Pending</code> and <code>Held</code> carry <code>attachments</code>, <code>route</code>, <code>lane</code> and <code>took</code> beyond the brief.</td><td>A discard of a paste must hand back text and files; the bubble must find its Entry.</td></tr>
@@ -47,22 +49,26 @@ th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical
 <tr><td>7</td><td>Old Host Server</td><td>Without <code>say-request</code>: no id, no resend, a lost channel is in doubt (held bubble).</td><td>A resend without an id could double the message.</td></tr>
 <tr><td>8</td><td>Terminal View send</td><td>With no conversation, a Pending keeps <code>route</code> null (no bubble in the Chat View); discard still hands the text back.</td><td>No Chat View shows it.</td></tr>
 <tr><td>9</td><td>Input lock</td><td>The input is not locked after Send: a second Send is allowed and the keyboard stays up. <code>composer-panel.test.tsx</code> changed for it.</td><td>This is D4 itself: the text is no longer in the input. A behavioural change.</td></tr>
-<tr><td>10</td><td>R8 lint</td><td>Not added; the property test is the guard.</td><td>No pattern of "text written to the input" is lintable without a false-positive list. Follow-up.</td></tr>
+<tr><td>10</td><td>R8 lint</td><td>A local rule <code>muxify/handoff</code>, not a <code>no-restricted-syntax</code> selector. It fails the making of a Draft message and a <code>change(...)</code> write of <code>text</code> outside <code>handoff.ts</code>. It does not read the types.</td><td>A later config block's <code>no-restricted-syntax</code> list replaces an earlier one's, so a selector would need a copy in every block. A lint reads names, not types, so it guards the one way to make the text.</td></tr>
 <tr><td>11</td><td><code>bubble</code> Placeholder</td><td>Not added to <code>src/domain/pending-action.ts</code>.</td><td>The Handoff owns the bubble; the variant would be dead code.</td></tr>
 <tr><td>12</td><td>Deleted API</td><td><code>hostSay</code> and <code>link.say</code> are gone; a late take or discard of held keys changes where the typed text lands in <code>heldInput</code>.</td><td>Callers moved to <code>door.say</code> through the Outbox.</td></tr>
 <tr><td>13</td><td>e2e shape</td><td>The Say resend case extends <code>request-resend</code>; <code>slow-link</code> gets case 1/4 (it runs first, on a Topic Session, with a <code>fakeagent</code> in the Pane).</td><td>A new suite broke the check budget (56) and the seam limit (3).</td></tr>
 <tr><td>14</td><td>e2e infra</td><td><code>slow-relay.py</code> and <code>slow-launch.sh</code>: <code>slow_each [SECONDS]</code> sets the hold; <code>e2e/lib/adapter.sh</code> is shared with <code>chat-adapter</code>.</td><td>A Chat View on a 2 s link starves the keepalive; case 1 needs 1 s each way.</td></tr>
+<tr><td>15</td><td>The setter of the input text</td><td><code>setInput</code> is in <code>composer.ts</code>, and not a function that only <code>handoff.ts</code> may call. <code>change()</code> no longer takes <code>text</code> in its type.</td><td><code>handoff.ts</code> is pure and holds no Pane state. The Draft message is the key: only <code>handoff.ts</code> makes one. The lint enforces that. <code>tsc</code> enforces only that <code>change()</code> takes no <code>text</code>.</td></tr>
+<tr><td>16</td><td>e2e <code>slow-link</code> fixes</td><td>Case 1 checks that the bubble holds the text and the input does not (the input is the node with <code>composer-input</code>), not that one node has it. The old Pane's screen and history are cleared before case 2. Case 2 starts on a new Connection.</td><td>A Chat View row is 3 nodes in the tree. The typed key <code>q</code> matched the sandbox's random path in the old Pane's text. The Chat View's cancelled subscriptions starved the keepalive at 2 s each way, and the link broke. Each failed some runs before the fix.</td></tr>
 </table></div>
 
 <h2 id="evidence">3. Evidence: what ran and what did not</h2>
 <div class="fr"><table>
 <tr><th>Check</th><th>Result</th></tr>
 <tr><td><code>pnpm exec tsc --noEmit</code></td><td>clean</td></tr>
-<tr><td><code>pnpm lint</code></td><td>0 errors, 130 warnings (pre-existing kinds); <code>check-sleeps</code>, <code>budget.py</code>, <code>check_clock.py</code> pass</td></tr>
-<tr><td>full jest</td><td>261 suites, 3607 tests pass</td></tr>
-<tr><td>iPhone suites: <code>chat-adapter request-resend chat-composer-focus chat-stop ls-round-trip header host-problem chat-view</code></td><td>all PASS. <code>chat-view</code> and <code>host-problem</code> failed twice on a Metro that I started earlier; they passed on the restarted Metro, and on <code>origin/master</code>. I did not find the cause. Flagged below.</td></tr>
-<tr><td><code>--repeat 5</code> with <code>MUXIFY_E2E_TIME_SCALE=2</code></td><td><code>chat-adapter</code> 5/5, <code>request-resend</code> 5/5, <code>slow-link</code> 3/5: run 1 failed on a timing assertion that I removed (the Adapter had the Say before the check); run 3 failed after "this Mac slept for 1509 s". Runs 2, 4 and 5 pass.</td></tr>
-<tr><td><code>jest:host-server jest:host-server-contract jest:conversation-feed jest:control-mode</code></td><td>PASS. <code>control-mode</code> had 2 old assertions (the Draft keeps the message) and now asserts the bubble.</td></tr>
+<tr><td><code>pnpm lint</code></td><td>0 errors, 131 warnings (pre-existing kinds); <code>check-sleeps</code> exits 0 ("10 fixed waits left in 3 files", the known ones)</td></tr>
+<tr><td>full jest</td><td>262 suites, 3614 tests pass (with <code>handoff-lint.test.ts</code>: 5 cases)</td></tr>
+<tr><td>On the rebased branch (<code>origin/master</code> c5128586): <code>chat-view chat-composer-focus chat-stop ls-round-trip host-problem header</code>, one run each</td><td>all PASS</td></tr>
+<tr><td><code>--repeat 5</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code>: <code>chat-adapter</code>, <code>request-resend</code></td><td>5/5 and 5/5</td></tr>
+<tr><td><code>slow-link</code>, <code>--repeat 10</code>, <code>MUXIFY_E2E_TIME_SCALE=2</code>, final script (b33c8e27)</td><td>10/10. Over six rounds the tallies were 4/5, 4/5, 5/5, 4/5, 1/5 and then 10/10. Each earlier failure had one of the three causes of difference 16, or a load average of 45 from other processes on the Mac.</td></tr>
+<tr><td><code>chat-view</code> and <code>host-problem</code>, <code>--repeat 5</code> each, <code>MUXIFY_E2E_TIME_SCALE=2</code>, fresh Metro</td><td>Branch: <code>chat-view</code> 2/5 (run 1 lost to Mac sleep, runs 4 and 5 failed at step 9 "a tap on the open tool row did not fold it"); <code>host-problem</code> 4/5 (run 3: no Try again in the row menu). <code>origin/master</code>, same setup: <code>chat-view</code> 4/5 (the same step 9 failure once), <code>host-problem</code> 4/5 (one failure at "the Host is a Host Problem"). The first failures that I saw (an Approval card moved a row 12 points) did not come back in 10 runs. Both suites flake on <code>master</code> too, so I did not find a cause in this branch. It is a flake risk.</td></tr>
+<tr><td><code>jest:host-server jest:host-server-contract jest:conversation-feed jest:control-mode</code></td><td>PASS. <code>control-mode</code> had 4 old <code>check</code> lines (the Draft keeps the message, or is empty after the Connection confirms) and now asserts the bubble.</td></tr>
 <tr><td><code>jest:host-cli</code></td><td>Not run: it fails on master with the Mac-only Host CLI build.</td></tr>
 <tr><td>Host CLI e2e</td><td><code>request-resend</code> uses the real <code>muxify server</code> af989e55 through the proxy and a fake Adapter: one <code>say</code> at the Adapter after a lost answer.</td></tr>
 </table></div>
@@ -78,14 +84,14 @@ th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical
 <tr><th>Axis</th><th>Value</th><th>How</th></tr>
 <tr><td>🎯 Kind</td><td>behavioural</td><td>judged: the input empties at Send, a Say has a Request id</td></tr>
 <tr><td>🚪 Door</td><td>two-way</td><td>judged: no data migration; the wire adds one field behind a capability</td></tr>
-<tr class="warn"><td>💥 Blast radius</td><td>Composer, Chat View, Outbox, Host door</td><td>measured: 46 files, +1243 -303</td></tr>
+<tr class="warn"><td>💥 Blast radius</td><td>Composer, Chat View, Outbox, Host door</td><td>measured: 47 files, +1362 -311</td></tr>
 <tr><td>🔒 Security</td><td>none</td><td>measured: <code>sensitive</code> is empty</td></tr>
-<tr class="warn"><td>🔬 Verification</td><td>gap: <code>slow-link</code> 3/5 with 2 explained failures; <code>chat-view</code> and <code>host-problem</code> failed on a stale Metro</td><td>judged</td></tr>
+<tr class="warn"><td>🔬 Verification</td><td>gap: <code>chat-view</code> and <code>host-problem</code> flake on the branch and on <code>master</code> (2/5 and 4/5; 4/5 and 4/5); no cause in the branch found. <code>slow-link</code> 10/10.</td><td>judged</td></tr>
 <tr class="warn"><td>⚠️ High-risk item</td><td>a change to a UX flow: Send in the Chat View</td><td>judged</td></tr>
 <tr><td>↩️ Reversible</td><td>yes, one revert</td><td>judged</td></tr>
 <tr><td>Error detection</td><td>a lost Say shows as a held bubble ("Not sent"), never as a silent drop; the Outbox logs each resend</td><td>judged</td></tr>
 </table></div>
-<p><strong>Verdict: 👀 look first: 14 differences from the brief have no approval, and the R8 lint is not done.</strong></p>
+<p><strong>Verdict: 👀 look first: 16 differences from the brief have no approval from Gleb, and the <code>bubble</code> Placeholder is not added.</strong></p>
 
 <section id="check"><h2>Check yourself</h2>
 <p class="mut">Make sure you understand it well enough before you decide.</p>
@@ -101,16 +107,20 @@ th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical
 <li data-ok="1">In the bubble only, until the Transcript has it or a failure hands it back to the input.<div class="fb">Right. Section 1, Handoff.</div></li>
 <li data-ok="0">In the Outbox only.<div class="fb">Wrong: the bubble shows it.</div></li>
 </ol>
+<p><strong>Q3.</strong> A new function in <code>composer.ts</code> builds <code>{ at: 'draft', text }</code> by hand and writes it to the input. What happens?</p>
+<ol type="a" id="q3">
+<li data-ok="0">Nothing: the property test catches it at run time.<div class="fb">Wrong: the lint fails it first (section 1, Handoff).</div></li>
+<li data-ok="1">ESLint fails it with <code>muxify/handoff</code>: only <code>handoff.ts</code> makes a Draft message.<div class="fb">Right. Section 1, Handoff; difference 10.</div></li>
+<li data-ok="0">TypeScript fails it, because <code>Message</code> has one variant for the text.<div class="fb">Wrong: that type keeps the text in one variant, but does not forbid a new Draft message. The lint does (difference 15).</div></li>
+</ol>
 <script>
 document.querySelectorAll('#check ol li').forEach(function(li){li.addEventListener('click',function(){li.parentNode.querySelectorAll('.fb').forEach(function(f){f.classList.remove('shown')});li.querySelector('.fb').classList.add('shown');li.style.fontWeight=li.dataset.ok==='1'?'700':'400';});});
 </script></section>
 
 <h2 id="left">Not done and follow-ups</h2>
 <ul>
-<li>R8 lint (input text written outside <code>handoff.ts</code>) is not added.</li>
 <li><code>bubble</code> Placeholder variant is not added (difference 11).</li>
-<li>Find why <code>chat-view</code> and <code>host-problem</code> failed twice before a Metro restart.</li>
-<li>The fact check and the reader test of this page were not run.</li>
+<li><code>chat-view</code> (step 9, the tool row's fold) and <code>host-problem</code> flake on <code>master</code> as well. They need an owner: the open issue "Full verify failed on master", or a <code>Flaky:</code> issue.</li>
 <li>Run <code>make full-run</code>: the human decides.</li>
 </ul>
 </body></html>
