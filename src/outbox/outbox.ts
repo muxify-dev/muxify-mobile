@@ -559,13 +559,30 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
   let current = host;
   /** The end of the newest Say of each conversation: the next Say of it waits for this. */
   const tails = new Map<string, Promise<unknown>>();
+  /**
+   * While an Attach's link is lost, a Say waits here, in its Lane, and goes when a try works (R10).
+   * Null while the link is up, or no Attach has lost one. An Attach that ends opens it too: the Say then goes by itself.
+   */
+  let linkOpens: Promise<void> | null = null;
+  let openLink = () => {};
+  const shutLink = () => {
+    if (linkOpens !== null) return;
+    linkOpens = new Promise<void>((resolve) => {
+      openLink = () => {
+        linkOpens = null;
+        resolve();
+      };
+    });
+  };
 
   function start(change: WriteChange | SayChange): { id: EntryId; done: Promise<unknown> } {
     const id = `${change.kind}:${requestOf(change)}` as EntryId;
     // Both sends go to the Host record that the caller gave when it put the change.
     const host = current;
     const rule = change.kind === 'say' ? sayRule : writeRule;
-    const after = change.kind === 'say' ? (tails.get(change.target) ?? Promise.resolve()) : null;
+    const turn = change.kind === 'say' ? (tails.get(change.target) ?? null) : null;
+    const link = change.kind === 'say' ? linkOpens : null;
+    const after = turn === null && link === null ? null : Promise.all([turn, link]);
     entries.set(id, after === null ? { kind: 'sent', at: clock.now(), tries: 1 } : { kind: 'waiting' });
     const done = new Promise<unknown>((resolve, reject) => {
       let entry: SayEntry = after === null ? FIRST_SEND : QUEUED;
@@ -624,7 +641,24 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
     send: (change) => start(change).done,
     view: (id) => entries.get(id) ?? { kind: 'dropped', reason: 'no such Entry' },
     onChange: (id, listener) => entries.listen(id, listener),
-    attach: (options) => createLanes(options),
+    attach: (options) => {
+      const lanes = createLanes(options);
+      return {
+        ...lanes,
+        connected: (next) => {
+          lanes.connected(next);
+          openLink();
+        },
+        lost: () => {
+          lanes.lost();
+          shutLink();
+        },
+        close: () => {
+          openLink();
+          return lanes.close();
+        },
+      };
+    },
     refresh: (next) => {
       current = next;
     },

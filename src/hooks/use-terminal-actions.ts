@@ -5,6 +5,7 @@ import { confirmRunLines } from '@/lib/confirm-run-lines';
 import { describeError } from '@/lib/describe-error';
 import { shellWord } from '@/lib/shell-word';
 import type { Placeholder } from '@/domain/pending-action';
+import { takesKeys } from '@/domain/typing';
 import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
@@ -126,7 +127,7 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
     }
     const destination = () => {
       const live = attach.state();
-      return holder.current() === attach && live.typing.kind === 'open' && paneId !== undefined &&
+      return holder.current() === attach && takesKeys(live.typing) && paneId !== undefined &&
         live.topology.activePane?.id === paneId ? attach : null;
     };
     const paste = () => void pasteInto(destination, raise, async () => ({ kind: 'text', text: shellWord(path) }), paste);

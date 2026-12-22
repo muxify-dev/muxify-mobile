@@ -56,3 +56,28 @@ export function sameTyping(a: Typing, b: Typing): boolean {
   if (a.kind === 'stopped' && b.kind === 'stopped') return a.reason === b.reason;
   return true;
 }
+
+/**
+ * Where the keys of the user go (R10): `now` into the Pane, `wait` into the
+ * Pane's key Lane, which holds them while the link is lost and sends them when
+ * a try works, or `none` because there is nothing to type into or the Host
+ * refused. A lost link (`reconnecting`, `restoring`) is `wait`: the Link Watch
+ * tries it again, and the content stays usable meanwhile.
+ */
+export type KeyFlow = 'now' | 'wait' | 'none';
+
+export function keyFlow(typing: Typing): KeyFlow {
+  switch (typing.kind) {
+    case 'open':
+      return 'now';
+    case 'waiting':
+      return typing.for === 'reconnecting' || typing.for === 'restoring' ? 'wait' : 'none';
+    case 'stopped':
+      return 'none';
+  }
+}
+
+/** Whether a control that types may be on: the keys reach the Pane now, or wait for the link in its Lane. */
+export function takesKeys(typing: Typing): boolean {
+  return keyFlow(typing) !== 'none';
+}

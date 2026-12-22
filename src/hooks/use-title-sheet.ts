@@ -13,6 +13,7 @@ import { actionsFor } from '@/domain/cover';
 import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
+import { linkNotice } from '@/tmux/link-watch';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
@@ -462,9 +463,15 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
 
   // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
   // The Events of the sheet's picks and of the drawer's moves go to the layer that shows while they stand.
-  const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices, ...tabsFailure.notices];
+  // A read that met a lost link says nothing: the Link Watch's Wait stands for it (R9), as for a failed Topic read.
+  const linkLost = state != null && state.link.kind !== 'up';
+  const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices, ...(linkLost ? [] : tabsFailure.notices)];
   const [toSheet, toScreen] = titleSheet.open && titleSheet.via === 'sheet' ? [raised, []] : [[], raised];
-  const sheetNotices = noticesOf(...toSheet, titleSheetScreenNotice(notice, {
+  // The sheet has a layer of its own, so a lost link's Wait with Try now shows here too, from the same Link Watch (R9).
+  const linkWait = titleSheet.open && titleSheet.via === 'sheet' && state && attach
+    ? linkNotice(state.link, systemClock.now(), false, { host: attach.hostName, onTryNow: tryHostAgain })
+    : null;
+  const sheetNotices = noticesOf(...toSheet, linkWait, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,

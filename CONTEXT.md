@@ -379,7 +379,9 @@ The one rule for a link that is lost (`src/tmux/link-watch.ts`). It holds no clo
 Home's hold give it each end of a try and the time, and it answers when to try next and what the user sees. A Link is
 `up`, `suspect` (lost for less than the Grace Time), `down` (lost longer) or `refused` (a retry cannot help). Only
 `refused` is a Blocker; `down` shows a small Wait "Reconnecting to <Host>" with Try now; a short drop shows nothing.
-A Wait shows at once, inside the Grace Time, when an action of the user waits for the link.
+A Wait shows at once, inside the Grace Time, when an action of the user waits for the link, such as keys typed.
+While a link is `suspect` or `down`, the content stays usable: no dim, no lock, nothing blocked that the Outbox can
+hold. You can read, scroll, go back and type; keys and a Chat Say wait in their Lanes (ADR 0060, R10).
 _Avoid_: reconnect rule, retry logic
 
 **Grace Time**:
@@ -1515,6 +1517,9 @@ in the active Pane, after Muxify has painted that Pane, and where the program
 in it shows one. The keyboard goes down when Typing stops and comes back when
 it opens, if the Keyboard Intent is up. A Pane's first paint is not part of
 Typing: before it, the Connection is up and tmux takes keys.
+While the Link Watch tries a lost link (waiting for reconnecting or restoring), the keys still go: they wait in the
+Pane's key Lane and reach the Pane when a try works (`keyFlow`, R10). Only what needs an answer from tmux (a split, a
+Pane pick) is off until Typing is open.
 _Avoid_: connected (which is one phase of the Attach), input enabled, ready
 
 **Keyboard Intent**:
@@ -1577,7 +1582,8 @@ changed key, and always Go Home, which goes back to Home and scrolls to the
 header of that Host's section (ADR 0078). Choose a Session reads the Topic of the
 Session that ended: when that Topic is Empty, it opens Add a Session for it, as
 the Topic's card on Home does. Else it opens the Title Sheet with
-the Host's Sessions only. A Session switch dims and says nothing:
+the Host's Sessions only. A lost link that the Link Watch tries again is no failure of the Cover: the content stays
+undimmed and unlocked, and the Link Watch's Wait says it. A Session switch dims and says nothing:
 the Title Sheet shows it. No Surface shows before its Pane is painted, so an
 empty Surface is never on screen.
 _Avoid_: overlay, loading screen, error screen, Reconnect Screen (the old name)
