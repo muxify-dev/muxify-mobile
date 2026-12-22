@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Button, Picker } from '@expo/ui/swift-ui';
+import { Button, Picker, ScrollView } from '@expo/ui/swift-ui';
 
 import { CHROME } from '@/constants/app-theme';
 import Home from '@/app/index';
@@ -208,6 +208,16 @@ describe('a Session that opens from a tap', () => {
 });
 
 describe('the Home view', () => {
+  it.each(['board', 'sessions'] as const)('scrolls the view control before the first row of %s', async (homeTab) => {
+    mockSettings = { homeTab };
+    await mount();
+
+    const list = shownRoot().findByType(ScrollView);
+    const controls = list.findAll((node) => node.type === Picker || node.type === Button);
+    expect(controls.map(labelOf)[0]).toBe('Home view');
+    expect(controls.map(labelOf)).toContain(homeTab === 'board' ? 'Topic Fix login' : 'Session api');
+  });
+
   it('opens on the Board, and keeps Sessions for every Host on a tap and on ⌥⌘T', async () => {
     await mount();
 
