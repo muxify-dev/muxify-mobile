@@ -66,6 +66,14 @@ shown() {
 import json, os, sys
 print(sum(1 for n in json.load(sys.stdin)['data']['nodes'] if os.environ['LABEL'] in (n.get('label'), n.get('identifier')) and n['type'] not in ('Key', 'Button')))"
 }
+# Some node outside the Composer's input has the label $1, and the input has not.
+held_outside_input() {
+  agent-device snapshot --json 2>/dev/null | TEXT="$1" python3 -c "
+import json, os, sys
+nodes = json.load(sys.stdin)['data']['nodes']
+has = lambda n: os.environ['TEXT'] in ((n.get('label') or '') + (n.get('value') or ''))
+sys.exit(0 if any(has(n) for n in nodes if n.get('identifier') != 'composer-input') and not any(has(n) for n in nodes if n.get('identifier') == 'composer-input') else 1)"
+}
 shown_is() { [ "$(shown "$1")" = "$2" ]; }
 # At least as many Placeholder Panes on screen as the $1 taps less the Panes that tmux has made since the first.
 at_least_placeholders() {
@@ -143,8 +151,9 @@ TEXT="SLOW-SAY $$"
 agent-device fill 'id="composer-input"' "$TEXT" >/dev/null 2>&1 || fail "could not type into the Composer"
 press_send() { agent-device press 'label="Send"' --settle >"$ROOT/press.out" 2>&1; }
 wait_until 10 "a press on Send" press_send || fail "could not press Send: $(cat "$ROOT/press.out")"
-# Exactly one view holds the text: the bubble (and then the Transcript's row), and not the input as well.
-wait_until 3 "the bubble with the text" shown_is "$TEXT" 1 || fail "the bubble does not hold the text, or the input still does: $(shown "$TEXT") views have it"
+# The bubble (and then the Transcript's row) holds the text, and the input does not. A row is several nodes in the tree, so
+# the count of nodes says nothing: the input is the node with the id composer-input.
+wait_until 3 "the bubble with the text" held_outside_input "$TEXT" || fail "the bubble does not hold the text, or the input still does: $(shown "$TEXT") nodes have it"
 wait_until 60 "the Say at the Adapter" said "$TEXT" || fail "the Adapter got no Say: $(cat "$REQUESTS" 2>/dev/null)"
 [ "$(grep -cF -- "$TEXT" "$REQUESTS")" = 1 ] || fail "the Adapter got the Say more than once: $(cat "$REQUESTS")"
 echo "     the input was empty, the bubble held the text, and the Adapter got one Say"
@@ -152,6 +161,9 @@ echo "     the input was empty, the bubble held the text, and the Adapter got on
 # The Pane is a shell again, and the phone goes back to the Terminal View for the Splits.
 on_host "tmux send-keys -t '$CHAT_PANE' C-c"
 on_host "tmux set -p -u -t '$CHAT_PANE' @muxify_agent; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_conversation; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_adapter; tmux set -p -u -t '$CHAT_PANE' @muxify_agent_status"
+# Case 2 looks for the typed key in the old Pane's text. The command line of case 1 has the sandbox's path, a random
+# string that can have that letter in it, so the screen and the history of the Pane start clean.
+wait_until 10 "the Pane's screen without fakeagent" bash -c "tmux send-keys -t '$CHAT_PANE' C-l; tmux clear-history -t '$CHAT_PANE'; ! tmux capture-pane -p -t '$CHAT_PANE' | grep -q fakeagent" || fail "the old Pane still shows the fakeagent command"
 wait_until 40 "the Terminal View for the shell" bash -c "agent-device is exists 'id=\"surface-area\"' >/dev/null 2>&1" || fail "the Pane did not go back to the Terminal View"
 for _ in 1 2 3; do
   keyboard_up && break

@@ -11,6 +11,9 @@
  *               held  ▼   │ resend
  *                    held ──handBack──▶ draft   (also from pending, when the send failed before the Host)
  *
+ * It is the only place that makes a Draft message, so the only place that chooses the input's text (R8): the
+ * Composer writes the input's text from a Draft message alone, and `eslint.config.js` fails any other maker.
+ *
  * Pure: no clock, no I/O. The Composer holds the Messages, and the Outbox's
  * say Lane or a Pane's key Lane sends them.
  */
@@ -86,6 +89,20 @@ export type Message = DraftMessage | Pending | Held | InTranscript;
 export type Bubble = Pending | Held;
 
 export const EMPTY_DRAFT: DraftMessage = { at: 'draft', text: '', attachments: [] };
+
+/** The input as the Handoff sees it. The Composer keeps its Draft's text and Attachments as a Draft message. */
+export const inputOf = (input: { readonly text: string; readonly attachments: readonly Attachment[] }): DraftMessage =>
+  ({ at: 'draft', text: input.text, attachments: input.attachments });
+
+/** The user typed: the input has `text` now. */
+export const typed = (draft: DraftMessage, text: string): DraftMessage => ({ ...draft, text });
+
+/** Another Pane's input moves in, after the text this one has. */
+export const merged = (into: DraftMessage, from: DraftMessage): DraftMessage => ({
+  at: 'draft',
+  text: [into.text, from.text].filter(Boolean).join('\n'),
+  attachments: [...into.attachments, ...from.attachments],
+});
 
 /** The input empties at Send (D4): the text and the Attachments are the bubble's now. */
 export function send(draft: DraftMessage, id: MessageId, lane: Lane, route: Route | null, now: number): Pending {
