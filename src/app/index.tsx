@@ -321,21 +321,17 @@ export default function HomeScreen() {
                   tab={view}
                   enabled={goTo.mode === null}
                   onSwitch={(next) => update({ homeTab: next })}
-                  header={(shown) => (
-                    <TabPicker
-                      label="Home view"
-                      tabs={HOME_VIEWS}
-                      shown={shown}
-                      onSelect={(next) => update({ homeTab: next })}
-                      modifiers={[...swiftUIColors, noTopInset]}
-                    />
-                  )}
-                  headerTop={barHeight}
-                  renderTab={(each, { headerHeight: pickerHeight, scrolls }) => {
+                  renderTab={(each, shown) => {
                     const scroll = (
-                      <ScrollView modifiers={[underBar, ...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame, ...(scrolls ? [scrolls] : [])] : []), refreshable(refresh)]}>
+                      <ScrollView modifiers={[underBar, ...(each === view ? [scrollPosition(scrolledTo, { anchor: 'top' }), listTouch.scrollPhase, scrollFrame] : []), refreshable(refresh)]}>
+                        <TabPicker
+                          label="Home view"
+                          tabs={HOME_VIEWS}
+                          shown={shown}
+                          onSelect={(next) => update({ homeTab: next })}
+                        />
                         {/* Each row is a direct child with an id: the anchor and "scroll to a Host" land on them. */}
-                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout(), padding({ top: pickerHeight })]}>
+                        <LazyVStack spacing={0} alignment="leading" modifiers={[scrollTargetLayout()]}>
                           {/* The view on its way in says nothing of its own: the one on show says it. */}
                           {each === 'board' ? (
                             <HomeBoard

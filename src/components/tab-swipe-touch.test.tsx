@@ -8,7 +8,7 @@ import { RowHoldProvider, useHeldRows, useListTouch, useRowHold } from '@/hooks/
 
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
-jest.mock('@expo/ui/swift-ui/modifiers', () => ({ onScrollPhaseChange: () => ({}), useScrollGeometryChange: () => null }));
+jest.mock('@expo/ui/swift-ui/modifiers', () => ({ onScrollPhaseChange: () => ({}) }));
 jest.mock('expo-libghostty', () => ({ swipeTick: () => {} }));
 jest.mock('expo', () => ({
   ...jest.requireActual('expo'),
@@ -60,7 +60,7 @@ function Harness() {
   return (
     <RowHoldProvider value={hold}>
       <View testID="list" {...touch.handlers}>
-        <TabSwipe tabs={['board', 'sessions']} tab={tab} enabled onSwitch={setTab} header={() => null} headerTop={0} renderTab={(each) => <Slot tab={each} shown={tab} sessions={sessions} />} />
+        <TabSwipe tabs={['board', 'sessions']} tab={tab} enabled onSwitch={setTab} renderTab={(each) => <Slot tab={each} shown={tab} sessions={sessions} />} />
       </View>
     </RowHoldProvider>
   );
