@@ -15,6 +15,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   sessionName: 'work',
   sessionId: null,
   topic: null,
+  arrived: true,
   fingerprint: 'SHA256:abc',
   keyChanged: false,
   topology: {

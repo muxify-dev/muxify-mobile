@@ -38,6 +38,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     fingerprint: '',
     keyChanged: false,
     topology: EMPTY_TOPOLOGY,
+    arrived: false,
     sessions: null,
     previews: new Map(),
     trouble: null,

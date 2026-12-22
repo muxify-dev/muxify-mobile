@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:swipe
-# e2e proves: `src/hooks/use-pane-swipe.ts` `src/tmux/pane-swipe.ts` `src/tmux/pane-swipe-state.ts` `src/tmux/pane-layout.ts` `src/components/layout-map.tsx` `src/components/trackpad-scroll.tsx` `src/lib/pan-axis.ts` `src/navigation/back-swipe.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `modules/trackpad-scroll/*` `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/lib/options-table.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts`
+# e2e proves: `src/hooks/use-pane-swipe.ts` `src/tmux/pane-swipe.ts` `src/tmux/pane-swipe-state.ts` `src/tmux/pane-layout.ts` `src/components/layout-map.tsx` `src/hooks/use-pane-switch-flash.ts` `src/components/trackpad-scroll.tsx` `src/lib/pan-axis.ts` `src/navigation/back-swipe.ts` `src/lib/mouse-wheel.ts` `src/lib/trackpad-gesture.ts` `modules/trackpad-scroll/*` `src/components/picker-sheet.tsx` `src/components/options-sheet.tsx` `src/lib/options-table.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts`
 #
 # Pane swipes and the Layout map on the Terminal Screen.
 #
@@ -22,6 +22,9 @@
 #      active Pane and from another one, and the Window stays as it is
 #   8  a press that drifts a little, sideways or down, opens a Selection and
 #      is neither a swipe nor a scroll (ADR 0035)
+#   9  with "Hide the Panes picker" on, there is no Layout map at the Attach, a
+#      swipe shows it for a moment with the new Pane, and a tap where it is
+#      opens no Panes picker (ADR 0100)
 #
 # The Surface renders with Metal, so what it shows is never in the
 # accessibility tree. Each check reads the Host instead: the active Pane and
@@ -72,6 +75,15 @@ for n in json.load(sys.stdin)['data']['nodes']:
 "
 }
 map_is() { [ "$(map_label)" = "$1" ]; }
+# The middle of the Layout map, as `x y` in points.
+map_middle() {
+  agent-device snapshot --json 2>/dev/null | python3 -c "
+import json, sys
+for n in json.load(sys.stdin)['data']['nodes']:
+    if (n.get('label') or '').startswith('Layout map'):
+        r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
+"
+}
 
 # A one-finger drag on the Surface: where it starts, how far it goes, how long.
 # A drag while the screen still moves to another Pane can be lost, so the
@@ -116,14 +128,14 @@ cells_reported() {
   cat "$DATA/muxify-logs/$launch"-* | grep -oE '"text":"cell [0-9.x]+ points"' | sort -u
 }
 
-echo "1/8  a Window with one Pane shows no Layout map"
+echo "1/9  a Window with one Pane shows no Layout map"
 attach_to_bash
 [ -z "$(map_label)" ] || fail "one Pane, and there is a Layout map: $(map_label)"
 swipe_left
 keeps_window "0 0" "a swipe with one Pane"
 echo "     no map, and a swipe goes nowhere"
 
-echo "2/8  a swipe goes to the next or the previous Pane, and keeps the Zoom"
+echo "2/9  a swipe goes to the next or the previous Pane, and keeps the Zoom"
 # Before the Attach, which then zooms the Window, as it does on a phone.
 # Each new Pane runs the sandbox's own plain bash, not the user's shell.
 on_host "tmux send-keys -t '$WINDOW.0' 'seq 1 300' Enter; \
@@ -156,7 +168,7 @@ wait_until 8 "the map on Pane 1" map_is "Layout map, Pane 1 of 3" \
 [ "$(no_windows)" = "$BLANK" ] || fail "after the swipes, the app's log says the Topology has no Windows"
 echo "     0 → 1 → 2 → 0, then back 0 → 2 → 1 → 0, zoomed throughout, and the Topology kept its Windows"
 
-echo "3/8  the Layout map names the active Pane and opens the Panes picker"
+echo "3/9  the Layout map names the active Pane and opens the Panes picker"
 [ "$(map_label)" = "Layout map, Pane 1 of 3" ] || fail "the map says '$(map_label)' on Pane 1 of 3"
 swipe_right
 wait_until 8 "the map on Pane 0" map_is "Layout map, Pane 0 of 3" || fail "the map says '$(map_label)' on Pane 0 of 3"
@@ -167,8 +179,11 @@ agent-device press 'role=button label="Close Panes"' >/dev/null 2>&1
 agent-device wait absent 'role=button label="Close Panes"' 5000 >/dev/null 2>&1 \
   || fail "the Panes picker did not close"
 echo "     it follows the swipe, and a tap opens the picker"
+# Step 9 taps here, where the map shows under the trial too.
+MAP_AT=$(map_middle)
+[ -n "$MAP_AT" ] || fail "the snapshot gives no place for the Layout map"
 
-echo "4/8  a drag changes the Pane past a quarter of the width, or on a flick"
+echo "4/9  a drag changes the Pane past a quarter of the width, or on a flick"
 # Slow, so that the speed of the finger makes no swipe of it, and fast enough
 # to leave the long press's 20 points before 0.35 s, so it is no Selection.
 drag 300 400 -80 0 1000
@@ -188,7 +203,7 @@ keeps_window "0 1" "a diagonal drag"
 jump_to_latest
 echo "     the short slow drag and the diagonal one left Pane 0, the others did not"
 
-echo "5/8  a vertical drag moves the Scrollback, and a swipe moves none"
+echo "5/9  a vertical drag moves the Scrollback, and a swipe moves none"
 scrolled_back && fail "the Pane is in its Scrollback before the drag"
 drag 200 300 0 200
 agent-device wait 'id="scroll-position"' 5000 >/dev/null 2>&1 || fail "a vertical drag did not move the Scrollback"
@@ -201,7 +216,7 @@ scrolled_back && fail "a swipe moved the Scrollback"
 swipe_right
 echo "     the pill came up for the drag only"
 
-echo "6/8  a program that listens for the mouse: a swipe is the Pane's, a drag is the wheel"
+echo "6/9  a program that listens for the mouse: a swipe is the Pane's, a drag is the wheel"
 # `cat -v` echoes the SGR of every mouse event it is sent. See regressions.sh.
 # On the alternate screen, as a full-screen program is: there a drag is the
 # program's to scroll, and on the normal screen it is the Scrollback.
@@ -242,7 +257,7 @@ on_host "printf '\\033[?1006l\\033[?1000l\\033[?1049l' >\"\$(tmux display-messag
 wait_until 5 "the Pane to stop asking for the mouse" mouse_flag_is 0 || fail "the Pane still asks for the mouse"
 echo "     the swipes sent the program nothing, the drag sent it the wheel"
 
-echo "7/8  a Window that is not zoomed keeps its split across a swipe"
+echo "7/9  a Window that is not zoomed keeps its split across a swipe"
 # Two Panes side by side, so each one is a known half of the Surface.
 on_host "tmux kill-pane -t '$WINDOW.2'; tmux select-pane -t '$WINDOW.0'"
 # The app zooms the Window again after the split changed.
@@ -265,7 +280,7 @@ expect_window "0 0" "a swipe on the other Pane of a split"
   || fail "the Surfaces drew more than one cell size: $(cells_reported | tr '\n' ' ')"
 echo "     0 → 1 → 0, never zoomed, and every Surface drew the same cell"
 
-echo "8/8  a press that drifts a little opens a Selection, not a swipe or a scroll"
+echo "8/9  a press that drifts a little opens a Selection, not a swipe or a scroll"
 # Rows of text wide enough that the press and its drift both land on a word.
 # C-c first: bash drops what the wheel of step 6 left on its line.
 on_host "tmux send-keys -t '$WINDOW.0' C-c 'clear; seq -f \"selectable-text-%g\" 1 300' Enter"
@@ -287,8 +302,39 @@ scrolled_back && fail "a press that drifted down moved the Scrollback"
 close_selection
 echo "     both presses opened a Selection, and no Pane or Scrollback moved"
 
+echo "9/9  under the trial, the Layout map only flashes after a switch"
+# The app holds its settings in memory, so it is stopped before the file changes.
+agent-device close >/dev/null 2>&1
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+python3 -I - "$DATA/muxify-settings.json" <<'PY' || fail "could not turn on Hide the Panes picker"
+import json, sys
+path = sys.argv[1]
+settings = json.load(open(path))
+settings["hidePanesPicker"] = True
+json.dump(settings, open(path, "w"))
+PY
+on_host "tmux split-window -v -t '$WINDOW.1'; tmux select-pane -t '$WINDOW.0'"
+attach_to_bash
+expect_window "0 1" "after the Attach under the trial"
+[ -z "$(map_label)" ] || fail "under the trial, there is a Layout map at the Attach: $(map_label)"
+swipe_left
+# It shows for 1.5 s, so the wait starts at once. The kept map is a button, and
+# the flashed one is not.
+agent-device wait 'role=other label="Layout map, Pane 1 of 3"' 5000 >/dev/null 2>&1 \
+  || fail "under the trial, a swipe did not show the Layout map on Pane 1 of 3"
+# Unquoted on purpose: x and y are two arguments.
+agent-device press $MAP_AT >/dev/null 2>&1
+agent-device wait absent 'label="Layout map, Pane 1 of 3"' 5000 >/dev/null 2>&1 \
+  || fail "the flashed Layout map did not go away"
+# absence: no Panes picker comes from the tap on the flashed map
+sleep 1
+agent-device is exists 'role=button label="Close Panes"' >/dev/null 2>&1 \
+  && fail "a tap on the flashed Layout map opened the Panes picker"
+expect_window "1 1" "after the tap on the flashed map"
+echo "     no map at the Attach, the swipe showed it, it went away, and the tap opened nothing"
+
 echo
 echo "PASS: a swipe left or right on the Surface goes to the next or the previous"
 echo "      Pane and keeps the Zoom, a vertical drag stays the Scrollback or the"
 echo "      wheel, and the Layout map shows the active Pane and opens the Panes"
-echo "      picker."
+echo "      picker, or under the trial only flashes after a switch."

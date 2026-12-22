@@ -30,7 +30,7 @@ import type { AgentStart } from '@/chat/agent-start';
 import type { EntryThread } from '@/chat/conversation';
 import { threadRoute } from '@/navigation/chat-thread-route';
 import { EdgeGrip } from '@/components/edge-grip';
-import { LayoutMap } from '@/components/layout-map';
+import { LayoutMap, type LayoutMapPresentation } from '@/components/layout-map';
 import { OptionsSheet } from '@/components/options-sheet';
 import { ComposerPanel } from '@/composer/composer-panel';
 import type { ComposerInputRef } from '@/composer/native-input';
@@ -55,6 +55,7 @@ import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
+import { usePaneSwitchFlash } from '@/hooks/use-pane-switch-flash';
 import { usePaneView } from '@/hooks/use-pane-view';
 import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
@@ -275,6 +276,8 @@ export default function TerminalScreen() {
   const topology = state?.topology;
   const visibleGrid = state?.grid ?? null;
   const activePaneId = topology?.activePane?.id ?? '';
+  const layoutMap: LayoutMapPresentation = hidePanesPicker ? 'flash' : 'kept';
+  const switchFlashed = usePaneSwitchFlash(activePaneId, topology?.panes.length ?? 0, state?.arrived ?? false);
   /** Whether keys reach the active Pane. Every control that sends keys reads this. */
   const open = state !== undefined && state !== null && takesKeys(state.typing);
   /** The link is up: what needs an answer from tmux (a verb, a Pane pick, a held key's Send) is off while a lost link is tried again. */
@@ -1695,12 +1698,12 @@ export default function TerminalScreen() {
           ) : null}
 
           {/* Last, so it is over the mouse layer and a tap on it is the map's. */}
-          {!hidePanesPicker && !chatShown && (state?.topology.panes.length ?? 0) > 1 ? (
+          {!chatShown && (topology?.panes.length ?? 0) > 1 ? (
             <LayoutMap
-              panes={state?.topology.panes ?? []}
+              panes={topology?.panes ?? []}
               appearance={appearance}
               palette={sheetPalette}
-              onPress={openPanes}
+              {...(layoutMap === 'kept' ? { onPress: openPanes } : { shown: switchFlashed })}
             />
           ) : null}
 

@@ -6,7 +6,7 @@ Suites: `pane-swipes` `back-swipe` `edge-drawer` `quick-actions`
 
 ## Sub-features
 
-- `pane-swipes` swipes between Panes and shows the Layout Map only for a Window with more than one Pane (`pane-swipes`).
+- `pane-swipes` swipes between Panes and shows the Layout Map only for a Window with more than one Pane; under the trial "Hide the Panes picker" the map only flashes after a switch and takes no tap (`pane-swipes`).
 - `back-swipe` goes back only from the left edge (`back-swipe`).
 - `edge-drawer` opens the Grip, its Fan and the Edge Drawer on the Terminal Screen and the Web View (`edge-drawer`).
 - `quick-actions` runs the Quick actions grid, with Zoom Pane and New Window (`quick-actions`).
