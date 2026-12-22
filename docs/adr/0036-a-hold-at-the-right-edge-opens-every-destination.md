@@ -61,7 +61,9 @@ Gleb chose each part on the planning page of 26 Nov 2026:
   hides every way into the Panes picker: the Layout Map, the Panes key and
   Options › Panes. Zoom and Split keep their own items in Options. Whether
   to retire them is decided after use. At first it hid the title tap too;
-  after use Gleb kept the title tap at all times.
+  after use Gleb kept the title tap at all times. **[Changed by ADR 0100:
+  the trial still removes the Layout Map's tap, but the map shows for a
+  moment after each Pane switch.]**
 
 The drawer is the Title Sheet's second presentation in `useTitleSheet`, not
 a second chooser. The two share the picks, the revision that a late answer

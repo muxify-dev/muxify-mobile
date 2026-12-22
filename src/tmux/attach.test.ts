@@ -769,6 +769,20 @@ describe('the keyboard the user wants', () => {
     });
   });
 
+  it('says it has not arrived from a break until the Topology is read again', async () => {
+    const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
+    await connected(kit);
+    expect(kit.attach.state().arrived).toBe(true);
+
+    kit.hosts[0].drop();
+    await settle();
+    expect(kit.attach.state().arrived).toBe(false);
+    kit.hosts[1].accept();
+    await settle();
+
+    expect(kit.attach.state().arrived).toBe(true);
+  });
+
   it('keeps the intent through a break and a reconnect', async () => {
     const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
     await connected(kit);

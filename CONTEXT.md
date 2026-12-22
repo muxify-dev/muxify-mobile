@@ -902,8 +902,11 @@ _Avoid_: page, slide (that is the keyboard's), flick
 The small diagram in the top right of the Surface area: the Window's Layout,
 with the active Pane in the accent colour. It shows which Pane the zoomed
 Window is on, and it follows a Pane Swipe. A tap opens the Panes picker. A
-Window with one Pane has no map. The trial setting "Hide the Panes picker"
-hides the map (see Edge Drawer).
+Window with one Pane has no map. Under the trial setting "Hide the Panes
+picker" the map only shows for a moment after each Pane switch: a change of
+the active Pane by any route, but not the Pane that an Attach or a reconnect
+arrives on. It goes 1.5 seconds after the last switch, and it takes no tap
+(see ADR 0100).
 _Avoid_: minimap, Pane indicator, thumbnail
 
 **Grip**:
@@ -1056,8 +1059,10 @@ Topic has no live Session, so it is not in the drawer: the Title Sheet or
 Home opens it.
 
 The trial setting "Hide the Panes picker", off by default, hides every way
-into the Panes picker: the Layout Map, the Panes key and Options › Panes. So
-the Grip is the way to a Pane. The Header title's tap stays at all times.
+into the Panes picker: the Layout Map's tap, the Panes key and Options ›
+Panes. So the Grip is the way to a Pane. The Layout Map does not go: it shows
+for a moment after each Pane switch, with no tap. The Header title's tap stays
+at all times.
 Zoom and Split keep their own items in Options. Whether to retire them is
 decided after use. See ADR 0036.
 _Avoid_: switcher overlay, quick switcher, sidebar

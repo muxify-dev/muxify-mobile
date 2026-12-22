@@ -187,6 +187,12 @@ export interface AttachState {
    */
   keyChanged: boolean;
   topology: Topology;
+  /**
+   * Whether this Connection has read its Topology and gone to the Place. Until
+   * then the active Pane can still move as part of the attach or the reconnect,
+   * not as a switch.
+   */
+  arrived: boolean;
   /** The Host's Sessions as of the last `%sessions-changed`, or null unread. */
   sessions: Session[] | null;
   /** Captured Pane text by target, filled in behind an already-open sheet. */
@@ -622,6 +628,7 @@ export function openAttach(options: AttachOptions): Attach {
     fingerprint: '',
     keyChanged: false,
     topology: EMPTY_TOPOLOGY,
+    arrived: false,
     sessions: null,
     previews: new Map(),
     trouble: null,
@@ -1576,6 +1583,7 @@ export function openAttach(options: AttachOptions): Attach {
       reportColours();
       readScreens();
       await restorePlace(mine);
+      if (!stale(mine)) change({ arrived: true });
     } catch (error) {
       if (stale(mine)) return;
       // Connected is published before the open has read the Topology. A link
@@ -1743,7 +1751,7 @@ export function openAttach(options: AttachOptions): Attach {
     say(`replacing the Connection (generation ${generation})`);
     void teardown();
     connection = null;
-    change({ phase, step: 'connecting' });
+    change({ phase, step: 'connecting', arrived: false });
     followTopic();
     void connect();
   }
