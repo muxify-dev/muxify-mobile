@@ -1,4 +1,5 @@
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
+import { retries } from '@/tmux/link-watch';
 import type { TopicView } from '@/topics/topic-detail';
 
 import { hostProblemWords } from './cover';
@@ -23,7 +24,8 @@ export interface ActError {
  *
  * An act the user started in the sheet comes first, because it answers the
  * last tap. Then the Host Problem, which also stands for every read that met
- * it. Last a Topic read that the Host refused.
+ * it, when the Host refused: a lost link that a retry can mend is the Link
+ * Watch's Wait, not a Blocker (R9, R10). Last a Topic read that the Host refused.
  */
 export function titleSheetNotice({
   actionError,
@@ -37,6 +39,8 @@ export function titleSheetNotice({
   topic: TopicView | undefined;
 }): TitleSheetNotice | null {
   if (actionError !== undefined) return { kind: 'act', text: actionError.message, at: actionError.at };
+  // The Wait of the Link Watch stands for every read that met a lost link, so a Topic read that failed with it says nothing.
+  if (problem !== null && retries(problem)) return null;
   if (problem !== null) {
     const { title, detail } = hostProblemWords(problem, hostName);
     return { kind: 'read', text: detail === null ? title : `${title}. ${detail}`, retry: 'host' };

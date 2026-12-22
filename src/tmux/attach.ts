@@ -5,7 +5,7 @@ import { type AttachmentFile, type ComposerDestination, type Upload } from '@/co
 import type { Clock, Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
-import { sameTyping, typingOf, type Typing } from '@/domain/typing';
+import { keyFlow, sameTyping, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import { EXEC_DEADLINE_MS } from '@/ssh/host-connections';
 import type { KeyVerdict } from '@/ssh/host-key';
@@ -553,7 +553,9 @@ export function openAttach(options: AttachOptions): Attach {
     },
     say: (message, request, onEnd) => {
       say(`saying a message to the Agent of ${paneId} (${message.text.length} characters)`);
-      openDelivery('').check();
+      // A lost link that the Link Watch tries again is no reason to refuse: the Say waits in its Lane for it (R10).
+      if (keyFlow(state.typing) === 'now') openDelivery('').check();
+      else if (keyFlow(state.typing) === 'none') throw new Error('The Connection changed.');
       if (!options.sayDoor) throw new Error('This Connection cannot send to the Agent');
       // The say Lane of the Host's Outbox keeps it from here: it outlives this Attach, and the background does not cancel it.
       const entry = outboxOf(host).put({

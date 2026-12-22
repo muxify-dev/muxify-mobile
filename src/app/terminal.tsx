@@ -49,6 +49,7 @@ import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
+import { takesKeys } from '@/domain/typing';
 import { linkNotice } from '@/tmux/link-watch';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
@@ -275,7 +276,9 @@ export default function TerminalScreen() {
   const visibleGrid = state?.grid ?? null;
   const activePaneId = topology?.activePane?.id ?? '';
   /** Whether keys reach the active Pane. Every control that sends keys reads this. */
-  const open = state?.typing.kind === 'open';
+  const open = state !== undefined && state !== null && takesKeys(state.typing);
+  /** The link is up: what needs an answer from tmux (a verb, a Pane pick, a held key's Send) is off while a lost link is tried again. */
+  const linkUp = state?.typing.kind === 'open';
   /** The same, where the Surface's input callback can read it without rebuilding. */
   const typingOpen = useRef(false);
   typingOpen.current = open;
@@ -862,7 +865,7 @@ export default function TerminalScreen() {
       if (!attach) return;
       const destination = () => {
         const live = attach.state();
-        return holder.current() === attach && live.typing.kind === 'open' &&
+        return holder.current() === attach && takesKeys(live.typing) &&
           live.topology.activePane?.id === paneId ? attach : null;
       };
       const read = async (): Promise<Paste> => {
@@ -1042,7 +1045,7 @@ export default function TerminalScreen() {
       kind: inputNotice.kind,
       copy,
       at: inputNotice.at,
-      sendDisabled: !open,
+      sendDisabled: !linkUp,
       onDiscard: () => attach.heldInput(paneId, 'discard'),
       onSend: () => attach.heldInput(paneId, 'send'),
       onCompose: () => {
@@ -1053,7 +1056,7 @@ export default function TerminalScreen() {
       },
       onClose: () => attach.discardedInput(paneId, 'dismiss'),
     });
-  }, [inputNotice, attach, activePaneId, open]);
+  }, [inputNotice, attach, activePaneId, linkUp]);
 
   /** One symbol of a pair key, into the active Pane with whatever is armed. */
   const pressSymbol = useCallback((symbol: string) => pressKeys(activePaneId, [symbol]), [activePaneId, pressKeys]);
@@ -1154,7 +1157,7 @@ export default function TerminalScreen() {
     if (!attach || !paneActions || composerShown || sheetOpen || !navigation.isFocused()) return;
     const hasTarget = () => {
       const live = attach.state();
-      return holder.current() === attach && live.typing.kind === 'open' &&
+      return holder.current() === attach && takesKeys(live.typing) &&
         live.sessionName === sessionName && live.topology.activePane?.id === activePaneId;
     };
     if (!hasTarget()) return;
@@ -1217,19 +1220,19 @@ export default function TerminalScreen() {
         attach?.setZoom(true);
       }),
     ...chatViewOption(paneView.view, chooseView),
-    action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !open }),
+    action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !linkUp }),
     // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
     ...(state?.topic && chooser.topicWindows ? [action('new-window-in', 'New Window in…', 'plus.rectangle.on.folder', () => {
       if (!hostId || !state.topic) return;
       router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id, newWindow: '1', fromAttach: '1',
         ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
     })] : []),
-    action('split-right', 'Split →', 'rectangle.split.2x1', () => runVerb('split-right'), { disabled: !open }),
-    action('split-down', 'Split ↓', 'rectangle.split.1x2', () => runVerb('split-down'), { disabled: !open }),
+    action('split-right', 'Split →', 'rectangle.split.2x1', () => runVerb('split-right'), { disabled: !linkUp }),
+    action('split-down', 'Split ↓', 'rectangle.split.1x2', () => runVerb('split-down'), { disabled: !linkUp }),
     action('copy-pane', 'Copy Pane text', 'doc.on.clipboard', copyPaneText, { disabled: !activePaneId }),
   ], [
     action, composerOpen, chatShown, toggleComposer, activePaneId, toggleKeyboard, state?.zoomed, state?.topic, attach,
-    paneView.view, chooseView, runVerb, open, chooser.topicWindows, hostId, router, topic, copyPaneText,
+    paneView.view, chooseView, runVerb, linkUp, chooser.topicWindows, hostId, router, topic, copyPaneText,
   ]);
 
   /**
@@ -1388,7 +1391,7 @@ export default function TerminalScreen() {
   const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, chatShown ? start : null, toTerminal);
   // Stop sends Esc into the Pane through its Lane, from the Scrollback too: the Chat View shows none.
   const pressIntoPane = useCallback((key: string) => attach?.view(activePaneId).pressNow(key), [attach, activePaneId]);
-  const stop = useStop(chatKey, chatShown && feed ? feed.conversation : null, open, pressIntoPane);
+  const stop = useStop(chatKey, chatShown && feed ? feed.conversation : null, linkUp, pressIntoPane);
   // VoiceOver says each new Approval of the Pane once, in whichever view shows.
   const announced = useRef(new Set<string>());
   const openApprovals = feed?.conversation.approvals;
@@ -1438,7 +1441,9 @@ export default function TerminalScreen() {
     onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
   });
   // Something the user did that waits for the link: a Split or New Window, a Go to, a Settle, or keys typed into a new Pane.
-  const actionWaits = making.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0;
+  const actionWaits = making.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0 ||
+    // Keys typed into the active Pane wait in its Lane while the link is lost (R10).
+    (state?.input.some((one) => one.kind === 'waiting' && one.paneId === activePaneId) ?? false);
   const notices = noticesOf(
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     state && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
@@ -1760,7 +1765,7 @@ export default function TerminalScreen() {
           keyboardVisible={plan.keyboardShown}
           keysDisabled={!open || composerOpen || sheetOpen || !screenFocused}
           // One Pane is when you reach for Split, so never disabled while keys go through.
-          panesDisabled={!open}
+          panesDisabled={!linkUp}
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 

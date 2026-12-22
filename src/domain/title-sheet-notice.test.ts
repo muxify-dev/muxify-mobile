@@ -1,11 +1,17 @@
 import { titleSheetNotice, titleSheetScreenNotice } from './title-sheet-notice';
 
 const unreachable = { kind: 'host-unreachable', detail: 'The Host did not answer in time.' } as const;
+const refused = { kind: 'authentication', detail: 'No key matched.' } as const;
 
 describe('the Title Sheet notice', () => {
-  it('is the Host Problem alone when the Topic read met it too, with one Try again for every read', () => {
+  it('is the Host Problem alone when the Host refused and the Topic read met it too, with one Try again for every read', () => {
+    expect(titleSheetNotice({ actionError: undefined, problem: refused, hostName: 'mac', topic: { kind: 'failed', error: 'Topics are unavailable on this Host: no Host Server runs on its Connection.', last: null } }))
+      .toEqual({ kind: 'read', text: 'mac did not accept the Identity. No key matched.', retry: 'host' });
+  });
+
+  it('is nothing for a lost link that a retry can mend: that is the Link Watch\'s Wait, and no Blocker (R10)', () => {
     expect(titleSheetNotice({ actionError: undefined, problem: unreachable, hostName: 'mac', topic: { kind: 'failed', error: 'Topics are unavailable on this Host: no Host Server runs on its Connection.', last: null } }))
-      .toEqual({ kind: 'read', text: 'Could not reach mac. The Host did not answer in time.', retry: 'host' });
+      .toBeNull();
   });
 
   it('answers the last tap first, with nothing to try again', () => {

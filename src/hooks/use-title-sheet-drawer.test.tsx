@@ -74,7 +74,7 @@ function fakeAttach() {
   const logs = { id: '@2', index: 2, name: 'logs', active: false, paneCount: 1, zoomed: false, command: 'tail' };
   const pane = (index: number, active: boolean) => ({ index, id: `%${index}`, command: active ? 'nvim' : 'zsh', active, path: '/gs' });
   const state = {
-    sessionName: 'gs-server', topic: null, typing: { kind: 'open' },
+    sessionName: 'gs-server', topic: null, typing: { kind: 'open' }, link: { kind: 'up' },
     topology: { windows: [editor, logs], activeWindow: editor, panes: [pane(0, true), pane(1, false)] },
     sessions: [{ name: 'gs-server', windowCount: 2 }, { name: 'dotfiles', windowCount: 1 }],
     previews: new Map(),

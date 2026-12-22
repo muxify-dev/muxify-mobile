@@ -139,7 +139,7 @@ function fakeAttach(sessions: { name: string; windowCount: number }[] = []): Att
       activeWindow: { id: '@2', index: 1, name: 'claude', active: true, paneCount: 1, command: 'claude' },
       panes: [],
     },
-    sessions, previews: new Map(), typing: { kind: 'open' },
+    sessions, previews: new Map(), typing: { kind: 'open' }, link: { kind: 'up' },
   } as unknown as AttachState;
   const settle = (read: TopicRead) => {
     state = { ...state, topic: { id: state.topic!.id, view: settledTopic(state.topic!.view, read) } };

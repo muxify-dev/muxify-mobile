@@ -74,7 +74,7 @@ const playPlace: Place = {
 function fakeAttach(typing: AttachState['typing'], topicAfter: AttachState['topic'] = null) {
   const switches: SessionDestination[] = [];
   let state = {
-    sessionName: 'work', topic: null, typing,
+    sessionName: 'work', topic: null, typing, link: { kind: 'up' },
     topology: { windows: [], activeWindow: null, panes: [] },
     sessions: [{ name: 'work', windowCount: 1 }, { name: 'play', windowCount: 2 }],
     previews: new Map(),

@@ -533,6 +533,57 @@ describe('the say Lane, with a break at each point', () => {
     expect(sends).toHaveLength(3);
   });
 
+  describe('while an Attach\'s link is lost (R10)', () => {
+    const attached = (outbox: ReturnType<typeof createOutbox>) => {
+      const lanes = outbox.attach({ now: () => 0, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} });
+      const mark = { serverPid: 1, panePid: 2, program: 'zsh', ack: null, refusesCopies: true } as const;
+      const link = { deliver: async () => mark, readMark: async () => mark, burn: async () => 'gone', verbServer: async () => ({ guarded: true, serverPid: 7 }), runVerb: () => new Promise<VerbAnswer>(() => {}), readOp: () => new Promise(() => {}) } as unknown as OutboxLink;
+      return { lanes, link };
+    };
+
+    it('holds a Say in its Lane, and sends it with its Request id when a try works', async () => {
+      const { door, sends } = fakeDoor();
+      const outbox = createOutbox(HOST);
+      const { lanes, link } = attached(outbox);
+      lanes.connected(link);
+      lanes.lost();
+      const sent = outbox.send(say(door, 's1'));
+      await turn();
+      expect(sends).toHaveLength(0);
+      expect(outbox.view('say:s1' as EntryId)).toEqual({ kind: 'waiting' });
+      lanes.connected(link);
+      await turn();
+      expect(sends).toHaveLength(1);
+      sends[0]!.resolve({ index: 3 });
+      await expect(sent).resolves.toEqual({ index: 3 });
+    });
+
+    it('sends a held Say by itself when the Attach ends, so it is never stuck', async () => {
+      const { door, sends } = fakeDoor();
+      const outbox = createOutbox(HOST);
+      const { lanes, link } = attached(outbox);
+      lanes.connected(link);
+      lanes.lost();
+      void outbox.send(say(door, 's1')).catch(() => {});
+      await turn();
+      expect(sends).toHaveLength(0);
+      lanes.close();
+      await turn();
+      expect(sends).toHaveLength(1);
+    });
+
+    it('does not hold a write: a Host Write goes to the door at once', async () => {
+      const { door, sends } = fakeDoor();
+      const outbox = createOutbox(HOST);
+      const { lanes, link } = attached(outbox);
+      lanes.connected(link);
+      lanes.lost();
+      void outbox.send(write(door)).catch(() => {});
+      await turn();
+      expect(sends).toHaveLength(1);
+    });
+  });
+
   it('as a pure rule: queued until its turn, then a write\'s rule; a link event changes nothing', () => {
     const ctx: LaneContext = { now: 0, ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 };
     expect(sayRule.afterBreak).toBe('send-again');
