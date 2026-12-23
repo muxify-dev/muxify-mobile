@@ -34,7 +34,7 @@ const endedTurn: EndedTurnSpan = { turn: 1, started: turnEnd - 33_000, ended: tu
 
 /** One Entry or more of each role, so that the rows have all 11 kinds. */
 const entries: Entry[] = [
-  entry(0, { role: 'user', text: 'Look at https://example.com please' }),
+  entry(0, { role: 'user', text: 'Look at https://example.com and http://localhost:3000 please' }),
   entry(1, { text: '# Plan\n\n**Bold** and `code`, with [a link](https://x.dev).\n\n- one\n- two\n\n```ts\nlet a = 1;\n```' }),
   entry(2, { role: 'tool_call', tool: 'Bash', call: 'c1', text: '{"command":"ls"}' }),
   entry(3, { role: 'tool_result', call: 'c1', text: 'a\nb' }),
@@ -79,7 +79,8 @@ describe('the first batch to a native list', () => {
 
   it('carries every word that a cell draws', () => {
     const rows = first.batch!.rows;
-    expect(rows[0]).toMatchObject({ kind: 'user', text: [{ text: 'Look at ' }, { text: 'https://example.com', link: 'https://example.com' }, { text: ' please' }] });
+    expect(rows[0]).toMatchObject({ kind: 'user', text: [{ text: 'Look at ' }, { text: 'https://example.com', link: 'https://example.com' }, { text: ' and ' },
+      { text: 'http://localhost:3000', link: 'http://localhost:3000', local: true }, { text: ' please' }] });
     expect(rows[2]).toMatchObject({ kind: 'toolGroup', title: 'Used 2 tools', detail: 'Bash · Read', open: true });
     expect(rows[3]).toMatchObject({ kind: 'tool', name: 'Bash', summary: 'ls', size: '3 B', open: true, nested: true, result: { text: [{ text: 'a\nb' }] } });
     expect(rows[4]).not.toHaveProperty('result');
@@ -144,7 +145,7 @@ describe('a later batch', () => {
 
 /** Each event type once. The Record makes the compiler fail when the union gains a type this list lacks. */
 const EVENT_TYPES: Record<ChatListEvent['type'], true> = {
-  toggle: true, openThread: true, link: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, scroll: true,
+  toggle: true, openThread: true, link: true, linkAction: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, scroll: true,
   dragBegin: true, dragEnd: true, momentumBegin: true, momentumEnd: true, content: true, viewport: true, rowHeight: true, visible: true,
   anchorHeld: true, swipe: true,
 };
@@ -153,6 +154,7 @@ const events: ChatListEvent[] = [
   { type: 'toggle', key: 'group 2' },
   { type: 'openThread', key: 'entry 6' },
   { type: 'link', url: 'https://example.com' },
+  { type: 'linkAction', url: 'https://example.com', action: 'copy' },
   { type: 'showAll', entry: 11 },
   { type: 'topReached' },
   { type: 'atBottom', atBottom: false },

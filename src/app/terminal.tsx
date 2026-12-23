@@ -72,7 +72,9 @@ import { MENU_ITEM } from '@/topics/session-action';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
+import { runLinkAction } from '@/browser/link-actions';
 import { linkOpen } from '@/browser/link-rule';
+import type { LinkAction } from '@/chat/chat-list-contract';
 import type { TabToOpen } from '@/domain/window-pages';
 import {
   topicSeedParam,
@@ -1422,6 +1424,11 @@ export default function TerminalScreen() {
     if (open.kind === 'phoneTab') openPhoneTab(open.url);
     else if (open.kind === 'system') void Linking.openURL(open.url).catch(() => undefined);
   }, [openPhoneTab]);
+  /** An item of a Chat View link's menu, other than Open (ADR 0100). */
+  const chatLinkAction = useCallback((url: string, action: LinkAction) => {
+    say(`link menu: ${action} ${url}`);
+    runLinkAction(url, action, raise);
+  }, [raise]);
 
   const place = {
     hostName: attach?.hostName ?? opening.hostName,
@@ -1668,6 +1675,7 @@ export default function TerminalScreen() {
                 read={readEntries}
                 onOpenThread={openThread}
                 onLink={openChatLink}
+                onLinkAction={chatLinkAction}
                 approvals={approvals}
               />
             </TrackpadSwipe>

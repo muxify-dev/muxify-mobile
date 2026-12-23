@@ -1,6 +1,13 @@
 import { marked, type Token, type Tokens } from 'marked';
 
+import { safariCanOpen } from '@/browser/link-actions';
+
 import type { Block, Mark, Span } from './chat-list-contract';
+
+/** The link fields of a span: the link, and `local` when Safari cannot open it, so its menu has Open in Safari off. */
+export function linkFields(url: string): Pick<Span, 'link' | 'local'> {
+  return safariCanOpen(url) ? { link: url } : { link: url, local: true };
+}
 
 /**
  * An assistant text as the block model of the Row Contract (D1 of ADR 0072).
@@ -107,7 +114,7 @@ function withMark(style: Style, mark: Mark): Style {
 function span(text: string, { marks, link }: Style): Span {
   const out: Span = { text };
   if (marks.length > 0) out.marks = [...marks];
-  if (link !== undefined) out.link = link;
+  if (link !== undefined) Object.assign(out, linkFields(link));
   return out;
 }
 

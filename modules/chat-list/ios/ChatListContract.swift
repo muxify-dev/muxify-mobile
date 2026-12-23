@@ -25,20 +25,24 @@ struct Span: Decodable, Equatable {
   let text: String
   let marks: [Mark]
   let link: String?
+  /// A link to a Host-only address: its menu has Open in Safari off.
+  let local: Bool
 
-  init(text: String, marks: [Mark] = [], link: String? = nil) {
+  init(text: String, marks: [Mark] = [], link: String? = nil, local: Bool = false) {
     self.text = text
     self.marks = marks
     self.link = link
+    self.local = local
   }
 
-  private enum Keys: String, CodingKey { case text, marks, link }
+  private enum Keys: String, CodingKey { case text, marks, link, local }
 
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Keys.self)
     text = try c.decode(String.self, forKey: .text)
     marks = try c.decodeIfPresent([Mark].self, forKey: .marks) ?? []
     link = try c.decodeIfPresent(String.self, forKey: .link)
+    local = try c.decodeIfPresent(Bool.self, forKey: .local) ?? false
   }
 }
 
@@ -273,10 +277,13 @@ struct SavedPlace: Encodable, Equatable {
 /// What the native list sends to JS. Offsets are `contentOffset.y`, points from the top of the content.
 enum ChatListEvent: Encodable, Equatable {
   enum SwipePhase: String, Encodable { case began, moved, ended, cancelled }
+  /// An item of a link's menu, other than Open: Open sends `link`, as a tap does.
+  enum LinkAction: String, Encodable { case copy, share, safari }
 
   case toggle(key: String)
   case openThread(key: String)
   case link(url: String)
+  case linkAction(url: String, action: LinkAction)
   case showAll(entry: Int)
   case topReached
   case atBottom(Bool)
@@ -295,7 +302,7 @@ enum ChatListEvent: Encodable, Equatable {
   case swipe(phase: SwipePhase, dx: Double, velocity: Double)
 
   private enum Keys: String, CodingKey {
-    case type, key, url, entry, atBottom, place, offset, content, viewport, velocity, height, keys, anchor, by, phase, dx
+    case type, key, url, action, entry, atBottom, place, offset, content, viewport, velocity, height, keys, anchor, by, phase, dx
   }
 
   func encode(to encoder: Encoder) throws {
@@ -307,6 +314,8 @@ enum ChatListEvent: Encodable, Equatable {
       try c.encode("openThread", forKey: .type); try c.encode(key, forKey: .key)
     case .link(let url):
       try c.encode("link", forKey: .type); try c.encode(url, forKey: .url)
+    case .linkAction(let url, let action):
+      try c.encode("linkAction", forKey: .type); try c.encode(url, forKey: .url); try c.encode(action, forKey: .action)
     case .showAll(let entry):
       try c.encode("showAll", forKey: .type); try c.encode(entry, forKey: .entry)
     case .topReached:
