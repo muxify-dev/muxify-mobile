@@ -8,7 +8,7 @@ A long press on a link in the Chat View did nothing: no selection, no menu, and 
 
 ## Decision
 
-- **A long press on a link opens its link menu, with no preview.** `RowText` returns `UITextItem.MenuConfiguration(menu:)` for a link. The menu has the link as its title and the items of the Web View's Page Options: **Open**, **Copy Link**, **Share…** and **Open in Safari**. A Markdown link and a bare URL get the same menu.
+- **A long press on a link opens its link menu, with no preview.** `RowText` returns `UITextItem.MenuConfiguration(preview: nil, menu:)` for a link: `init(menu:)` keeps the default preview, which loads the page. The menu has the link as its title and the items of the Web View's Page Options: **Open**, **Copy Link**, **Share…** and **Open in Safari**. A Markdown link and a bare URL get the same menu.
 - **JS does each item.** Open sends the `link` event, as a tap does, so it goes through the Link Rule (a Phone Tab for an http or https link). The other items send the new Row Contract event `linkAction { url, action }`, with `action` `copy`, `share` or `safari`. JS runs them with `runLinkAction` in `src/browser/link-actions.ts`, the same actions as Page Options: Copy Link ends as the Note "Link copied", and a failure as an Event.
 - **Open in Safari is off for a Host-only address.** The encoder sets `local: true` on a link Span when `safariCanOpen` is false, and native turns the item off. Native keeps no copy of the reachability rule.
 - **A selection over a link starts on a word next to it.** A long press on a link does not select. A handle drags over the link, and Copy copies its text.
