@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief · PR 3: Copy Message and Select Text in the Chat View</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+  pre.code { font-size: 12.5px; line-height: 1.45; padding: 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+  pre.code .add { background: color-mix(in oklab, #16a34a 18%, transparent); display: block; }
+  pre.code .del { background: color-mix(in oklab, #dc2626 16%, transparent); display: block; }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>chat-copy-message</code>, commit 45679941 on 23060bbc · 2026-12-23 · against the <a class="link" href="mobile-link-and-text-copy-brief.html">brief</a>, PR 3 and flow D3</p>
+  <h1 class="text-3xl font-bold">Debrief: the edit menu of a selection in a Chat message has Copy Message and Select Text</h1>
+  <div class="alert alert-soft alert-info"><div>
+    <p><b>Did the work do what was asked?</b> Yes. In a user, Agent, command or command output row, the edit menu of a selection has Copy Message and Select Text. Copy Message puts the whole Entry text, with its Markdown marks, on the clipboard and shows the Note "Message copied". Select Text opens the whole Entry as simple text in a sheet. The simulator proves both on a message of two blocks.</p>
+    <p class="mt-2"><b>Differences:</b> three, each an <code>agent</code> line in the brief's <code>#changes</code>, with no approval from you yet. (1) Select Text opens the existing Show all sheet, not a new route <code>select-text.tsx</code>. (2) The two items come right after Copy, not at the end of the menu. (3) <code>entry-text.ts</code> has other function signatures.</p>
+    <p class="mt-2"><b>Verdict:</b> 👀 look first: Select Text uses the Show all sheet, not the brief's new route.</p>
+  </div></div>
+</header>
+
+<section id="s1" class="space-y-3">
+  <h2 class="text-xl font-bold">1 · Each asked item is done; two are done differently</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:640px">
+    <thead><tr><th>ID</th><th>Asked</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D3</td><td>"the edit menu of a selection in an Entry adds Copy Message (the Entry as Markdown, then a Note) and Select Text (a sheet with the Entry as simple text in one text view)" (brief)</td><td>✓ done, Select Text differently (section 2)</td><td><code>modules/chat-list/ios/ChatRowCell.swift:213-222</code>; <code>src/components/chat-view.tsx:321</code>; <code>src/chat/entry-text.ts:47-61</code></td></tr>
+      <tr><td>A3</td><td>"The rows do not change: the selection in place (ADR 0052) and one text view for each block" (brief)</td><td>✓ done</td><td>no change to the row views; <code>RowText</code> only adds menu items</td></tr>
+      <tr><td>B1</td><td>"<code>textView(_:editMenuForTextIn:suggestedActions:)</code> … suggestedActions + Copy Message + Select Text" (brief, PR 3 block)</td><td>≠ done differently: the items come after the first system group (section 2)</td><td><code>ChatRowCell.swift:220</code></td></tr>
+      <tr><td>B2</td><td>"<code>case entryAction(key: String, action: EntryAction)</code>" in Swift and TS (brief, PR 3 block)</td><td>✓ done</td><td><code>src/chat/chat-list-contract.ts:106,119</code>; <code>ChatListContract.swift</code>; <code>ChatListView.swift:309</code></td></tr>
+      <tr><td>B3</td><td>"<code>src/chat/entry-text.ts</code> with <code>entryMarkdown(state, key): string | null</code>" (brief, PR 3 block)</td><td>≠ done differently: <code>messageEntry</code>, <code>copyMessage</code>, <code>messageGone</code> (section 2)</td><td><code>src/chat/entry-text.ts:16,38,47</code></td></tr>
+      <tr><td>B4</td><td>"a new route <code>src/app/select-text.tsx</code> (formSheet)" (brief, PR 3 block)</td><td>≠ done differently: the Show all sheet (section 2)</td><td><code>chat-view.tsx:321</code> calls <code>whole.open(entry)</code></td></tr>
+      <tr><td>B5</td><td>"no Entry for the key (the rows changed): a Log line, and the Note 'The message is gone'" (brief, flow D3)</td><td>✓ done</td><td><code>entry-text.ts:38-41</code></td></tr>
+      <tr><td>B6</td><td>"Which rows get Copy Message: user, assistant, command and command output" (brief, Not decided)</td><td>✓ done</td><td><code>ChatListContract.swift:200</code> (<code>isMessage</code>)</td></tr>
+      <tr><td>B7</td><td>"Markdown marks: keep them, as Copy Message does" (brief, Not decided)</td><td>✓ done</td><td>both copy <code>entry.text</code>, the Markdown source</td></tr>
+      <tr><td>B8</td><td>"A message over 256 KB: Copy Message reads the whole Entry from the Host first. Select Text opens the Show all screen." (brief, Not decided)</td><td>✓ done</td><td><code>entry-text.ts:27-35</code> (<code>wholeText</code>); the sheet reads a cut Entry whole</td></tr>
+      <tr><td>B9</td><td>"an ADR next to ADR 0052" (brief) and "<code>e2e/chat-view.sh</code>: Copy Message → the whole Entry; Select Text opens the sheet" (brief, section 4)</td><td>✓ done</td><td><code>docs/adr/0101-…md</code>; <code>CONTEXT.md:1208</code>; <code>e2e/chat-view.sh:802-826</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s2" class="space-y-3">
+  <h2 class="text-xl font-bold">2 · Select Text reuses the Show all sheet, because that sheet already is the "simple text" sheet that D3 asks for</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:640px">
+    <thead><tr><th>Item</th><th>Brief</th><th>Code</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>B4</td><td>a new route <code>select-text.tsx</code></td><td><code>whole.open(entry)</code>: the Show all sheet (ADR 0050)</td><td>The sheet already shows one Entry as selectable text in a read-only text view, reads a cut Entry whole, says when it is over 8 MiB, and has Copy and Done. A new route would copy all of that. Limit: the sheet cuts a text into pieces of 64 KB, so in a message over 64 KB a selection does not cross a piece.</td></tr>
+      <tr><td>B1</td><td>Copy | Look Up | Translate + Copy Message + Select Text</td><td>Copy | Copy Message | Select Text | Look Up | Translate</td><td>The first e2e run failed with "the edit menu has no Copy Message: Copy, Look Up, Translate": the iPhone menu pages its items, and the items at the end were behind "Next Page".</td></tr>
+      <tr><td>B3</td><td><code>entryMarkdown(state, key): string | null</code></td><td><code>messageEntry(entries, key): Entry | null</code>, <code>copyMessage(entry, from, raise)</code>, <code>messageGone(key, raise)</code></td><td>A cut Entry needs its index and its <code>clipped</code> value for the whole read, so the lookup gives the Entry. <code>ChatView</code> gets a <code>raise</code> prop from both screens for the Notes.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre class="code">edit menu item  → RowText (only when isMessage) → entryAction {key, action}
+  ChatView: messageEntry(entries, key)
+    null            → messageGone  → Log line + Note "The message is gone"
+    action 'copy'   → copyMessage  → wholeText (Host read when cut) → Clipboard → Note "Message copied"
+                                     failure → Log line + Event "Could not copy the message"
+    action 'select' → whole.open(entry) → Show all sheet</pre>
+  <p class="text-sm">The rest of the flow is as in the brief.</p>
+</section>
+
+<section id="s3" class="space-y-3">
+  <h2 class="text-xl font-bold">3 · Unit tests, the Swift contract tests and the chat-view e2e suite pass</h2>
+  <ul class="list-disc pl-5 space-y-1">
+    <li><code>pnpm test</code>: 266 suites, 3670 tests pass. Five new tests in <code>chat-view.test.tsx</code>: copy, a cut Entry read whole first, a failed read, Select Text opens the sheet, and a gone Entry.</li>
+    <li><code>pnpm typecheck</code> passes. <code>pnpm lint</code>: 0 errors.</li>
+    <li><code>pnpm test:chat-list</code>: all passed, with the new <code>entryAction</code> fixture.</li>
+    <li>e2e <code>chat-view</code> on the iPhone 17 simulator, run 20261223T112453Z: PASS. The step prints "ok: Copy Message copied both blocks of the message" and "ok: Select Text opened the whole message in the sheet". Run 20261223T112057Z failed at a later step, "a tap on the open tool row did not fold it", with a row selected by a tap that became a long press; the next run passed.</li>
+    <li>Before merge, on the branch rebased onto <code>origin/master</code>: chat-view 5 of 5 PASS at time scale 2 (run 20261223T113804Z). header, edit-topic, host-problem, regressions, chat-adapter, sub-agents, ls-round-trip and slow-link PASS (run 20261223T112940Z). chat-approvals failed there once, "the card has no option allow", at a load of about 29; it passed alone (run 20261223T115849Z). The Approval cards are not in the diff.</li>
+  </ul>
+</section>
+
+<section id="s4" class="space-y-3">
+  <h2 class="text-xl font-bold">4 · Two small parts no item named, each needed by the asked ones</h2>
+  <ul class="list-disc pl-5 space-y-1">
+    <li>The <code>raise</code> prop of <code>ChatView</code>, passed by <code>terminal.tsx:1679</code> and <code>chat-thread.tsx:117</code>, for the Notes and the Event.</li>
+    <li>The e2e check for the old action sheet of ADR 0050 now looks for its Cancel, because the new edit menu item is also labelled "Select Text".</li>
+  </ul>
+</section>
+
+<section id="s5" class="space-y-3">
+  <h2 class="text-xl font-bold">5 · The change is behavioural and two-way, but three differences from the brief wait for your approval</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Axis or signal</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Size</td><td>16 files, +261 −24</td><td>measured</td></tr>
+      <tr><td>Sensitive paths</td><td>none</td><td>measured</td></tr>
+      <tr><td>Checks</td><td>no PR yet when measured</td><td>measured</td></tr>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, with no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>Chat View edit menu: a new Row Contract event, and a required <code>raise</code> prop</td><td>judged</td></tr>
+      <tr><td>🔒 Security</td><td>none: the items copy only text that the row already shows</td><td>judged</td></tr>
+      <tr><td>🔬 Verification</td><td>verified: unit tests for each path, device evidence for Copy Message and Select Text</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>a UX flow: the edit menu of a selection. Not red: it is the flow D3 asks for, and the device proves it</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>A failed copy gives a Log line and an Event; a gone Entry a Log line and a Note. The diff swallows no error.</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes: a revert undoes all of it. No data, no setting.</td><td>judged</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>Verdict: 👀 look first: Select Text uses the Show all sheet, not the brief's new route.</b> No axis is red. B1, B3 and B4 are done differently, and only an <code>agent</code> line approves each.</p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+  <div class="check-q space-y-1" data-q="Q1">
+    <p><b>Q1.</b> The user picks Copy Message on an Agent message that the Host cut at 4 KiB. What goes on the clipboard?</p>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="copyMessage reads a cut Entry whole first."> <span>The first 4 KiB that the row holds.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-right="true" data-why="wholeText reads the Entry with whole: true when clipped is not null, then copies its text."> <span>The whole Entry, read from the Host first.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="A selection stays in one block; Copy Message takes the Entry, not the block."> <span>Only the text of the block that has the selection.</span></label>
+    <p class="feedback text-sm" data-section="s2"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q2">
+    <p><b>Q2.</b> What does Select Text open?</p>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="The brief sketched this route; the code does not have it."> <span>A new formSheet route, <code>select-text.tsx</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-right="true" data-why="ChatView calls whole.open(entry), the sheet of Show all."> <span>The Show all sheet, with the whole Entry.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="ADR 0052 replaced that action sheet, and it is not back."> <span>The old action sheet of ADR 0050.</span></label>
+    <p class="feedback text-sm" data-section="s2"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q3">
+    <p><b>Q3.</b> Does a long press in a tool result row show Copy Message?</p>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="Only message rows get onEntryAction."> <span>Yes, every row with text has it.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-right="true" data-why="isMessage is true only for user, assistant, command and command output rows."> <span>No, a tool row keeps the system menu.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="The items show for any selection in a message, not only a long press on a word."> <span>Only when the selection covers the whole row.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+</section>
+
+<section class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and next</h2>
+  <p>Your approval of the three <code>agent</code> lines in the brief's <code>#changes</code> (B1, B3, B4). After it, the PR can merge. A message over 64 KB in the Select Text sheet keeps the 64 KB pieces of Show all. The fact check and the reader test of this page ran in the same agent, not in fresh subagents.</p>
+</section>
+
+</main>
+<script>
+  document.querySelectorAll('.check-q').forEach((q) => {
+    q.addEventListener('change', (e) => {
+      const input = e.target;
+      const right = input.dataset.right === 'true';
+      const fb = q.querySelector('.feedback');
+      fb.textContent = (right ? '✓ Right. ' : '✗ Not this one. ') + input.dataset.why;
+      q.classList.add('answered');
+    });
+  });
+</script>
+</body>
+</html>
