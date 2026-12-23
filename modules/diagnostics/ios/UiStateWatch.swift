@@ -12,12 +12,18 @@ import UIKit
 /// the answer to `Documents/muxify-ui-state`: `quiet <ms>` or
 /// `busy <ms> <what moves>`, with the epoch time of the change. It writes the
 /// file itself, so a late JS thread cannot hold the answer back.
-/// `e2e/lib/agent-device.sh` reads it before each press.
+/// `e2e/lib/agent-device.sh` reads it before each press. While the screen is
+/// still, it also keeps `Documents/muxify-edge-pop` up to date: see
+/// `EdgePopReport`.
 ///
 /// The sandbox makes the file before the app starts. With no file the watch
 /// does not start, so a run by hand and a Release build pay nothing.
 final class UiStateWatch {
   private let file: URL
+  private let edgePopFile: URL
+  /// What `edgePopFile` says, and when it was last read from the screen.
+  private var edgePopWritten: String?
+  private var edgePopReadAt: CFTimeInterval = 0
   private var link: CADisplayLink?
   private var observers: [NSObjectProtocol] = []
   /// Set from a keyboard frame change until its animation has ended.
@@ -30,7 +36,10 @@ final class UiStateWatch {
   /// What the file says moves; "" for quiet, nil before the first write.
   private var written: String?
 
-  private init(file: URL) { self.file = file }
+  private init(file: URL) {
+    self.file = file
+    edgePopFile = file.deletingLastPathComponent().appendingPathComponent("muxify-edge-pop")
+  }
 
   /// The watch, when the sandbox asked for one.
   static func make() -> UiStateWatch? {
@@ -75,12 +84,28 @@ final class UiStateWatch {
 
   @objc private func frame() {
     let moving = whatMoves() ?? ""
-    if moving.isEmpty { keyboardChanges = 0 }
+    if moving.isEmpty {
+      keyboardChanges = 0
+      reportEdgePop()
+    }
     guard moving != written else { return }
     written = moving
     let ms = Int64(Date().timeIntervalSince1970 * 1000)
     let line = moving.isEmpty ? "quiet \(ms)\n" : "busy \(ms) \(moving)\n"
     try? line.data(using: .utf8)?.write(to: file, options: .atomic)
+  }
+
+  /// The edge pop report, read from the screen at most four times a second.
+  private func reportEdgePop() {
+    let now = CACurrentMediaTime()
+    guard now - edgePopReadAt >= 0.25 else { return }
+    edgePopReadAt = now
+    let report = EdgePopReport.lines(in: UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows))
+    guard report != edgePopWritten else { return }
+    edgePopWritten = report
+    try? report.data(using: .utf8)?.write(to: edgePopFile, options: .atomic)
   }
 
   /// What still moves, or nil when nothing does.

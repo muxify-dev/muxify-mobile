@@ -202,7 +202,7 @@ cleanup() {
   for file in "$RECORDS" "$SETTINGS"; do
     [ -f "$ROOT/saved/${file##*/}" ] && cp "$ROOT/saved/${file##*/}" "$file"
   done
-  rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-ui-state"
+  rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-ui-state" "$DOCUMENTS/muxify-edge-pop"
   [ -s "$ROOT/ui-notes" ] && sed 's/^/sandbox: /' "$ROOT/ui-notes"
   for name in "${GO_TO_CACHES[@]}"; do
     if [ -f "$ROOT/saved/$name" ]; then

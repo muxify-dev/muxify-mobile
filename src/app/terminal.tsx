@@ -87,7 +87,6 @@ import { describeError } from '@/lib/describe-error';
 import { directoryName } from '@/lib/paths';
 import { coast, createVelocityTracker, isFlick } from '@/lib/inertia';
 import { panAxis, swipeOf, type PanAxis } from '@/lib/pan-axis';
-import { BACK_EDGE, startsAtBackEdge } from '@/navigation/back-swipe';
 import { useBackSwipe } from '@/navigation/use-back-swipe';
 import {
   anyArmed,
@@ -1952,8 +1951,6 @@ function PaneSurfaceView({
   const own = useRef<Grid>({ cols: slot.pane.width, rows: slot.rows });
   /** Where a touch on an inactive Pane started, so a drag is not a tap. */
   const from = useRef({ x: 0, y: 0 });
-  /** How far from the screen's left edge it started. See startsAtBackEdge. */
-  const fromEdge = useRef(0);
   /** How fast that touch is going sideways, which can make a short drag a swipe. */
   const sideways = useRef(createVelocityTracker());
   const paneId = slot.pane.id;
@@ -2032,8 +2029,6 @@ function PaneSurfaceView({
         // which says how far it has gone and ticks at its commit point.
         // Needs the local patch.
         ownsScrollGesture
-        // A drag right from the edge band is the back swipe's, not a Pane Swipe.
-        backEdge={BACK_EDGE}
         // With no other Pane to go to, a sideways drag is a scroll, and does
         // not tick for a swipe that cannot happen.
         swipes={swipe.swipes}
@@ -2092,7 +2087,6 @@ function PaneSurfaceView({
           onStartShouldSetResponder={() => true}
           onResponderGrant={({ nativeEvent }: GestureResponderEvent) => {
             from.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
-            fromEdge.current = nativeEvent.pageX;
             sideways.current.clear();
             sideways.current.add(nativeEvent.locationX, systemClock.now());
           }}
@@ -2100,11 +2094,7 @@ function PaneSurfaceView({
             const dx = nativeEvent.locationX - from.current.x;
             const dy = nativeEvent.locationY - from.current.y;
             sideways.current.add(nativeEvent.locationX, systemClock.now());
-            if (
-              Math.hypot(dx, dy) > TAP_SLOP &&
-              panAxis(dx, dy) === 'horizontal' &&
-              !startsAtBackEdge(fromEdge.current, dx)
-            ) {
+            if (Math.hypot(dx, dy) > TAP_SLOP && panAxis(dx, dy) === 'horizontal') {
               swipe.drag(dx, width, true);
             }
           }}
@@ -2119,9 +2109,7 @@ function PaneSurfaceView({
               return;
             }
             const direction =
-              panAxis(dx, dy) === 'horizontal' && !startsAtBackEdge(fromEdge.current, dx)
-                ? swipeOf(dx, width, sideways.current.velocity(systemClock.now()))
-                : null;
+              panAxis(dx, dy) === 'horizontal' ? swipeOf(dx, width, sideways.current.velocity(systemClock.now())) : null;
             if (direction) swipe.swipe(direction);
             else swipe.cancel();
           }}
@@ -2203,14 +2191,8 @@ function MouseLayer({
   const downAt = useRef(0);
   const origin = useRef({ x: 0, y: 0 });
   const previous = useRef(0);
-  /**
-   * What the drag is for, or null while the touch could still be a tap. A
-   * drag right from the edge band is the back swipe's, and this layer lets it
-   * go by.
-   */
-  const axis = useRef<PanAxis | 'back' | null>(null);
-  /** How far from the screen's left edge the finger landed. */
-  const originEdge = useRef(0);
+  /** What the drag is for, or null while the touch could still be a tap. */
+  const axis = useRef<PanAxis | null>(null);
   /**
    * Where a horizontal drag began: where the finger left the tap slop, which
    * is where the Surface's own gesture counts from. The Pane does not jump.
@@ -2316,7 +2298,6 @@ function MouseLayer({
         // catching a scroll view does.
         stopCoasting();
         origin.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
-        originEdge.current = nativeEvent.pageX;
         previous.current = nativeEvent.locationY;
         axis.current = null;
         carried.current = 0;
@@ -2349,8 +2330,6 @@ function MouseLayer({
             const way = panAxis(dx, dy);
             if (way !== 'horizontal') {
               axis.current = way;
-            } else if (startsAtBackEdge(originEdge.current, dx)) {
-              axis.current = 'back';
             } else {
               // With no other Pane to go to, a sideways drag is the wheel, as
               // on the Surface.
@@ -2373,7 +2352,7 @@ function MouseLayer({
         }
         // Still a press: the program gets no wheel yet. The drift is spent
         // once the drag turns out to be a scroll.
-        if (axis.current === null || axis.current === 'back') return;
+        if (axis.current === null) return;
         if (axis.current === 'horizontal') {
           sideways.current.add(nativeEvent.locationX, systemClock.now());
           swipe.drag(nativeEvent.locationX - swipeFrom.current, size.current.width, true);
@@ -2398,7 +2377,6 @@ function MouseLayer({
           onPressEnd({ x: nativeEvent.locationX, y: nativeEvent.locationY });
           return;
         }
-        if (axis.current === 'back') return;
         if (axis.current === 'horizontal') {
           const direction = swipeOf(
             nativeEvent.locationX - swipeFrom.current,

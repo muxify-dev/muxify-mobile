@@ -1,20 +1,21 @@
 #!/bin/bash
 # e2e: gesture:swipe
-# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts` `src/components/tab-swipe.tsx` `src/lib/tab-swipe.ts` `modules/tab-swipe/*`
+# e2e proves: `src/navigation/back-swipe.ts` `src/navigation/use-back-swipe.ts` `src/lib/pan-axis.ts` `src/hooks/use-pane-swipe.ts` `src/components/tab-swipe.tsx` `src/lib/tab-swipe.ts` `modules/tab-swipe/*` `modules/diagnostics/ios/EdgePopReport.swift`
 #
 # The back swipe: only the left edge goes back. See ADR 0034 and ADR 0080.
 #
 # The back swipe is UIKit's edge pop, and no synthetic drag starts it, so no
 # step here sees the edge go back: a check by hand on a phone does. The
-# steps prove the rest of the rule: the layers give the edge band away, and a
-# drag from the middle never goes back, with the content pop off.
+# steps prove the rest of the rule: each Pane Swipe waits for the edge pop
+# (ADR 0102), read from the app's edge pop report, and a drag from the middle
+# never goes back, with the content pop off.
 #
 # What this proves, against the sandbox's Session 0:
 #
-#   1  on the Terminal Screen, a drag right from the left edge changes no Pane
-#   2  in a Pane whose program listens for the mouse, a drag from the edge
-#      changes no Pane, and the program gets nothing
-#   3  on Home, which is the root, no drag right goes anywhere: from the
+#   1  on the Terminal Screen with two Panes, the Surface's pan waits for the
+#      edge pop, and no named recognizer races it
+#   2  in a Pane whose program listens for the mouse, the same holds
+#   3  on Home, which is the root, no drag right goes back: from the
 #      left edge or the middle, on the list or on the view control. A tap
 #      on ＋ still works after them. A sideways drag on the Board | Sessions
 #      control or on the bar at the bottom changes the view, and one on the
@@ -24,8 +25,9 @@
 #      scroll to take the drag. A page wider than the screen scrolls
 #      sideways
 #
-# A drag right from outside the edge band is a Pane Swipe: pane-swipes.sh
-# proves it. The stack rule on Settings is in src/navigation/back-swipe.test.ts.
+# A drag right that the edge pop does not take is a Pane Swipe: pane-swipes.sh
+# proves it. chat-view.sh reads the same report for the Chat View. The stack
+# rule on Settings is in src/navigation/back-swipe.test.ts.
 #
 # The Surface renders with Metal, so what it shows is never in the
 # accessibility tree. Which screen is on top comes from the Header, and the
@@ -76,6 +78,14 @@ drag() {
 }
 
 on_terminal() { agent-device is exists 'label="Open Terminal chooser"' >/dev/null 2>&1; }
+# The app's edge pop report (modules/diagnostics/ios/EdgePopReport.swift): a
+# line per named recognizer on screen, "<view type> in <id> waits|races".
+EDGE_POP="${MUXIFY_E2E_UI_STATE%/*}/muxify-edge-pop"
+edge_pop_waits() { grep -q "^$1 in .* waits\$" "$EDGE_POP" 2>/dev/null && ! grep -q ' races$' "$EDGE_POP"; }
+expect_edge_pop_waits() {
+  wait_until 5 "$1 to wait for the edge pop" edge_pop_waits "$1" \
+    || fail "$2: the edge pop report says '$(tr '\n' ';' <"$EDGE_POP" 2>/dev/null)'"
+}
 # For a drag that must not go back: nothing shows that the drag is over.
 stays() {
   # absence: no pop comes from the drag
@@ -96,16 +106,13 @@ on_host "tmux send-keys -t '$PANE' 'echo hello world' Enter; \
     tmux split-window -h -t '$PANE'; \
     tmux select-pane -t '$PANE'"
 
-echo "1/4  on the Terminal Screen, a drag from the left edge changes no Pane"
+echo "1/4  on the Terminal Screen, the Pane Swipe waits for the edge pop"
 attach_from_sessions_tab
 expect_window "0 1" "after the Attach"
-drag 2 400 220 0
-# absence: a Pane Swipe that the drag began would be over in this time
-sleep 1.5
-window_is "0 1" || fail "a drag from the left edge: the Window is at '$(window_now)', not '0 1'"
-echo "     the Pane did not change"
+expect_edge_pop_waits UITerminalView "on the Terminal Screen"
+echo "     the Surface's pan waits for the edge pop"
 
-echo "2/4  in a Pane that listens for the mouse, a drag from the edge sends nothing"
+echo "2/4  in a Pane that listens for the mouse, the Pane Swipe still waits for the edge pop"
 # `cat -v` echoes the SGR of every mouse event it is sent. See pane-swipes.sh.
 # The Terminal Screen of step 1 stays, and the Pane asks for the mouse live,
 # as in pane-swipes.sh step 6.
@@ -115,15 +122,10 @@ wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start"
 on_host "tmux send-keys -t '$PANE' 'x'"
 wait_until 5 "the Pane to ask for the mouse" mouse_flag_is 1 || fail "the Pane never asked for the mouse"
 agent-device wait 'id="mouse-layer"' 5000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
-drag 2 400 220 0
-# absence: the mouse events of the drag would be echoed in this time
-sleep 1.5
-window_is "0 1" || fail "a drag from the edge on the mouse layer: the Window is at '$(window_now)', not '0 1'"
-[ "$(on_host "tmux capture-pane -p -t '$PANE'" | grep -c '\[<')" = 0 ] \
-  || fail "the program got mouse events from a drag at the edge"
-echo "     the Pane did not change, and the program got nothing"
+expect_edge_pop_waits UITerminalView "with the mouse layer up"
+echo "     the Surface's pan waits for the edge pop"
 
-echo "3/4  on Home, no drag right goes anywhere"
+echo "3/4  on Home, no drag right goes back"
 # The centre of the first node of type $1, as "x y". The type, not the label:
 # the XCTest snapshot gives a container the label of its first child, so the
 # label "Go to" is on three containers before the field.
@@ -149,7 +151,7 @@ agent-device press 'role=button label="New"' >/dev/null 2>&1
 agent-device wait 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "a tap on ＋ did not open its menu"
 agent-device press 200 450 >/dev/null 2>&1
 agent-device wait absent 'label="New Topic"' 3000 >/dev/null 2>&1 || fail "the ＋ menu did not close"
-echo "     on Home no drag went anywhere, and ＋ took its tap"
+echo "     on Home no drag went back, and ＋ took its tap"
 # Home's own tab swipe: the control and the bar change its view, the list does not.
 read -r _ BAR_Y < <(centre SearchField)
 [ -n "${BAR_Y:-}" ] || fail "no Go to field on Home"
