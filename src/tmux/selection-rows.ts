@@ -10,6 +10,8 @@
  * Pure. Captures in, rows out.
  */
 
+import { webLinkRuns } from '@/browser/link-rule';
+
 /** One row of a Pane, as the Selection Layer shows and copies it. */
 export interface SelectionRow {
   /**
@@ -27,6 +29,19 @@ export interface SelectionRow {
   cells?: number[];
   /** Whether tmux wrapped this row onto the next one, so a copy joins them. */
   wraps: boolean;
+  /**
+   * The http and https URLs in the row, in UTF-16 units of `text`, as the
+   * Link Rule finds them. A URL that tmux wrapped has a piece on each of its
+   * rows, with the same `url`. Absent when the row has none.
+   */
+  links?: SelectionLink[];
+}
+
+/** A piece of a URL in one row: units `from` up to, not with, `to`. */
+export interface SelectionLink {
+  from: number;
+  to: number;
+  url: string;
 }
 
 /** The rows of one capture, and which of them the Surface's first row is. */
@@ -57,7 +72,39 @@ export function selectionRows(
 ): SelectionRow[] {
   const plain = painted.map((row) => row.replace(SEQUENCES, ''));
   const wraps = wrappedRows(plain, joined);
-  return plain.map((text, at) => rowOf(top + at, text, wraps[at], cols));
+  return withLinks(plain.map((text, at) => rowOf(top + at, text, wraps[at], cols)));
+}
+
+/**
+ * The rows with their URLs. Rows that tmux wrapped are one line of text, so a
+ * URL wider than the Pane is found whole, as a tap finds it (`linkInRows`).
+ */
+function withLinks(rows: SelectionRow[]): SelectionRow[] {
+  let first = 0;
+  while (first < rows.length) {
+    let last = first;
+    while (last < rows.length - 1 && rows[last].wraps) last += 1;
+    const group = rows.slice(first, last + 1);
+    let at = 0;
+    for (const run of webLinkRuns(group.map((row) => row.text).join(''))) {
+      if (run.url !== null) addLink(group, at, at + run.text.length, run.url);
+      at += run.text.length;
+    }
+    first = last + 1;
+  }
+  return rows;
+}
+
+/** Puts a piece of the URL at `from`..`to` of a line on each row it covers. */
+function addLink(group: SelectionRow[], from: number, to: number, url: string): void {
+  let start = 0;
+  for (const row of group) {
+    const end = start + row.text.length;
+    if (from < end && to > start) {
+      (row.links ??= []).push({ from: Math.max(from, start) - start, to: Math.min(to, end) - start, url });
+    }
+    start = end;
+  }
 }
 
 /**

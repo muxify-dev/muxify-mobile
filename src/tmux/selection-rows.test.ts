@@ -34,6 +34,25 @@ describe('selectionRows', () => {
     expect(rows.map((row) => row.wraps)).toEqual([false, false, false]);
   });
 
+  it('marks each http or https URL of a row, without the full stop after it', () => {
+    const rows = selectionRows(
+      ['see https://example.com/path.', 'no link here'],
+      ['see https://example.com/path.', 'no link here'],
+      0,
+      80,
+    );
+    expect(rows[0].links).toEqual([{ from: 4, to: 28, url: 'https://example.com/path' }]);
+    expect(rows[1]).not.toHaveProperty('links');
+  });
+
+  it('gives a URL that tmux wrapped a piece on each of its rows, with the whole URL', () => {
+    const rows = selectionRows(['go https://', 'ex.com/a b'], ['go https://ex.com/a b'], 0, 11);
+    expect(rows.map((row) => row.links)).toEqual([
+      [{ from: 3, to: 11, url: 'https://ex.com/a' }],
+      [{ from: 0, to: 8, url: 'https://ex.com/a' }],
+    ]);
+  });
+
   it('maps each UTF-16 unit to its cell where a character is not one cell', () => {
     const [wide] = selectionRows(['a日b'], ['a日b'], 0, 80);
     expect(wide).toEqual({ line: 0, text: 'a日b', cells: [0, 1, 3, 4], wraps: false });

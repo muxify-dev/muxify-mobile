@@ -107,3 +107,15 @@ the user drags the Pane through its Scrollback.
   mouse layer's, so it gives each move of the finger to the Selection Layer,
   and stays until the finger lifts. The program in the Pane gets no mouse
   event for it.
+
+## Later: a long press on a link selects the whole link
+
+The iOS word breaks cut a URL at each `:`, `/` and `.`, so a long press on a
+link selected `example` or `com`. The rows that `selectionRows` gives now
+carry the links that the Link Rule finds in them (`webLinkRuns`), found over
+the rows that tmux wrapped joined, so a long URL is one link across its rows.
+The Selection Layer asks for a link under the finger before it asks for a
+word. While the Selection lies in one link, the edit menu adds Open Link and
+Copy Link after Copy, and Open Link goes by the Link Rule, as a tap does. An
+OSC 8 link whose text is not a URL is not found: `selectionRows` keeps the
+text of a row and drops its link marks.

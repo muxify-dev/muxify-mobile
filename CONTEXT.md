@@ -809,7 +809,10 @@ The iOS text selection on a Pane: a long press selects the word under the
 finger, and the handles, the loupe and the system menu with Copy and Paste are
 the system's own. A long press on a mark in no word, such as the bullet that
 starts an agent's line at the left edge, selects the next word on its row:
-the mark alone is too small to see. It is how text leaves a Pane for another app. A Selection
+the mark alone is too small to see. A long press on a link selects the whole
+link, also where tmux wrapped it over two rows, and while the Selection lies in
+one link its menu adds Open Link, which goes by the Link Rule, and Copy Link.
+It is how text leaves a Pane for another app. A Selection
 holds its Pane frozen: the Pane's output is dropped and its picture stays
 still until the Selection ends, and then the Pane is painted as it is now. A
 vertical drag still moves a frozen Pane through its Scrollback, and a handle

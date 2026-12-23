@@ -72,7 +72,7 @@ import { MENU_ITEM } from '@/topics/session-action';
 import { TOPIC_ACTION_ICON, TOPIC_ACTION_LABEL, type CardAction } from '@/topics/topic-action';
 import { fieldsParam } from '@/topics/topic-edit';
 import { phoneTabRoute, placeTabRoute } from '@/browser/place-tab-route';
-import { runLinkAction } from '@/browser/link-actions';
+import { copyLink, runLinkAction } from '@/browser/link-actions';
 import { linkOpen } from '@/browser/link-rule';
 import type { LinkAction } from '@/chat/chat-list-contract';
 import type { TabToOpen } from '@/domain/window-pages';
@@ -600,6 +600,12 @@ export default function TerminalScreen() {
     const open = linkOpen(url, 'terminal');
     if (open.kind === 'phoneTab') openPhoneTab(open.url);
   }, [openPhoneTab]);
+
+  /** Open Link or Copy Link, from the edit menu of a Selection that lies in one link. */
+  const takeSelectionLink = useCallback((url: string, action: 'open' | 'copy') => {
+    if (action === 'open') openTerminalLink(url);
+    else copyLink(url, raise);
+  }, [openTerminalLink, raise]);
 
   /**
    * A tap at one cell of the active Pane, while something wants the mouse.
@@ -1596,6 +1602,7 @@ export default function TerminalScreen() {
                 onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
                 onKeyboardTaken={keyboardTaken}
                 onLinkTap={openTerminalLink}
+                onSelectionLink={takeSelectionLink}
               />
             ))}
 
@@ -1868,6 +1875,7 @@ function PaneSurfaceView({
   onKeyboardTap,
   onKeyboardTaken,
   onLinkTap,
+  onSelectionLink,
 }: {
   slot: PaneSlot;
   /** The Surface's iPad shortcut bar is on. See keyboardPlan. */
@@ -1907,6 +1915,8 @@ function PaneSurfaceView({
   onKeyboardTaken: (paneId: string, taken: boolean) => void;
   /** A tap on the Surface landed on an http or https link, and was no tap for the keyboard. */
   onLinkTap: (url: string) => void;
+  /** Open Link or Copy Link was chosen for the whole link that the Selection lies in. */
+  onSelectionLink: (url: string, action: 'open' | 'copy') => void;
 }) {
   /**
    * The grid this Surface last reported, or null before it has.
@@ -2028,6 +2038,7 @@ function PaneSurfaceView({
         // A tap on a link, which the local patch finds with ghostty's own link
         // finding before the tap can raise the keyboard.
         onLinkTap={({ nativeEvent }) => onLinkTap(nativeEvent.url)}
+        onSelectionLink={({ nativeEvent }) => onSelectionLink(nativeEvent.url, nativeEvent.action)}
       />
 
       {/* The seam, and only the seam. A rectangle per Pane drew a rule along
