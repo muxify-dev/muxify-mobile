@@ -24,6 +24,8 @@
 #      row that was on screen
 #   9  a long press at the left edge, on the bullet that starts an agent's
 #      line, selects the word after the bullet
+#  10  a long press on a URL selects the whole URL, and Copy Link in the
+#      menu gives it too
 #
 # For a program that runs each line of a paste, the phone asks first: Jest
 # proves it in src/tmux/attach.test.ts and src/lib/confirm-run-lines.test.ts.
@@ -221,7 +223,7 @@ tap_outside() {
   wait_until 8 "the edit menu to close" menu_closed 2>/dev/null
 }
 
-echo "1/9  a long press on a word selects it, and Copy takes it and ends the Selection"
+echo "1/10  a long press on a word selects it, and Copy takes it and ends the Selection"
 attach_at_surface_grid
 measure
 show "echo hello world; echo second line here" "second line here"
@@ -237,14 +239,14 @@ sleep 1
 keyboard_up && fail "the keyboard came up after a Selection that began with it down"
 echo "     hello is on the clipboard, the menu has gone, and the keyboard is still down"
 
-echo "2/9  a handle dragged along the row makes the Selection longer"
+echo "2/10  a handle dragged along the row makes the Selection longer"
 long_press 1 0
 drag_end_handle 5 0 "$(across 5.6)" 0
 copy || fail "no menu after the handle drag"
 [ "$(clipboard)" = "hello world" ] || fail "Copy after the drag gave '$(clipboard)'"
 echo "     hello world"
 
-echo "3/9  a Selection across a row that tmux wrapped copies as one line"
+echo "3/10  a Selection across a row that tmux wrapped copies as one line"
 # AAAA, a space, and enough B to fill the three rows after the first one.
 show "printf 'AAAA %s\\\\n' \$(printf 'B%.0s' \$(seq $((COLS * 4 - 5))))" "$(printf 'B%.0s' $(seq "$COLS"))"
 long_press 1 0
@@ -257,7 +259,7 @@ echo "$COPIED" | grep -Eq '^AAAA B+$' || fail "the wrapped row copied as '$COPIE
 [ "${#COPIED}" -gt "$COLS" ] || fail "the Selection did not reach the second row: '$COPIED'"
 echo "     ${#COPIED} characters across $COLS columns, and no line break"
 
-echo "4/9  the keyboard goes down for a Selection and comes back after it"
+echo "4/10  the keyboard goes down for a Selection and comes back after it"
 show "echo hello world" "hello world"
 for _ in 1 2 3; do
   keyboard_up && break
@@ -278,7 +280,7 @@ wait_until 8 "the keyboard to come back" keyboard_up \
 agent-device wait stable 500 8000 >/dev/null 2>&1
 echo "     down, a tap outside, up again"
 
-echo "5/9  a long press on no text offers Paste, and two lines run neither"
+echo "5/10  a long press on no text offers Paste, and two lines run neither"
 show "true"
 agent-device clipboard write $'echo one\necho two' >/dev/null 2>&1
 long_press 20 12
@@ -291,7 +293,7 @@ agent-device is exists 'label="Allow Paste"' >/dev/null 2>&1 && fail "iOS asked 
 [ "$(pane)" = $'$ echo one\necho two' ] || fail "the paste left this in the Pane: $(pane)"
 echo "     both lines are on the prompt, neither ran, and iOS asked nothing"
 
-echo "6/9  a program that listens for the mouse: a long press selects and sends no click"
+echo "6/10  a program that listens for the mouse: a long press selects and sends no click"
 # \`cat -v\` echoes the SGR of every mouse event it is sent. See regressions.sh.
 type_command "echo hello world; printf '\\\\033[?1000h\\\\033[?1006h'; cat -v"
 wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start: $(pane)"
@@ -312,7 +314,7 @@ wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop c
 on_host "tmux send-keys -t '$PANE' \"printf '\\\\033[?1006l\\\\033[?1000l'; clear\" Enter"
 echo "     hello is on the clipboard, and the program got nothing"
 
-echo "7/9  no Pane Swipe under a Selection, and a change of Pane ends it"
+echo "7/10  no Pane Swipe under a Selection, and a change of Pane ends it"
 show "echo hello world" "hello world"
 on_host "tmux split-window -h -t '$PANE'; tmux select-pane -t '$PANE'"
 attach_at_surface_grid
@@ -340,7 +342,7 @@ on_host "tmux kill-pane -t '$WINDOW.1'"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 echo "     the swipe waited for the Selection to end"
 
-echo "8/9  a Selection goes into the Scrollback, by a drag and by a handle at the edge"
+echo "8/10  a Selection goes into the Scrollback, by a drag and by a handle at the edge"
 measure
 show "seq 1000 1300" 1300
 # The number in the first row. 1300 is on the row above the prompt.
@@ -391,7 +393,7 @@ echo "     $FIRST to $LAST: $((TOP - FIRST)) lines above the first row that was 
 # escape found: user
 # escape layer: e2e
 # escape state: fixed
-echo "9/9  a long press at the left edge on a bullet selects the word after it"
+echo "9/10  a long press at the left edge on a bullet selects the word after it"
 # Check 8 left the Pane up in its Scrollback.
 agent-device press 'label="Jump to latest"' >/dev/null 2>&1
 agent-device wait absent 'id="scroll-position"' 8000 >/dev/null 2>&1 \
@@ -405,6 +407,24 @@ wait_until 8 "the edit menu" menu_up 2>/dev/null || fail "no menu after a long p
 copy || fail "no Copy after a long press at the left edge"
 [ "$(clipboard)" = "hello" ] || fail "a long press on the bullet selected '$(clipboard)', not the word after it"
 echo "     hello is on the clipboard"
+
+echo "10/10  a long press on a URL selects the whole URL, and Copy Link gives it"
+LINK="https://example.com/docs/a-b?x=1"
+show "echo 'see $LINK.'" "see $LINK."
+agent-device clipboard write "nothing yet" >/dev/null 2>&1
+# Inside "example": the iOS word breaks would take that word alone.
+long_press 10 0 || fail "no menu after a long press on the URL"
+menu_has "Copy Link" || fail "the menu on a URL is '$(menu_items)', with no Copy Link"
+menu_has "Open Link" || fail "the menu on a URL is '$(menu_items)', with no Open Link"
+copy || fail "no Copy after a long press on the URL"
+[ "$(clipboard)" = "$LINK" ] || fail "a long press on the URL selected '$(clipboard)', not the whole URL"
+agent-device clipboard write "nothing yet" >/dev/null 2>&1
+long_press 30 0 || fail "no menu after a second long press on the URL"
+menu_tap "Copy Link" || fail "no Copy Link in the menu: '$(menu_items)'"
+wait_until 5 "the link on the clipboard" clipboard_differs "nothing yet" 2>/dev/null
+[ "$(clipboard)" = "$LINK" ] || fail "Copy Link gave '$(clipboard)'"
+agent-device wait 'label="Link copied"' 5000 >/dev/null 2>&1 || fail "no Note after Copy Link"
+echo "     $LINK, from Copy and from Copy Link"
 
 echo
 echo "PASS: a long press selects text on the Surface, the handles and the edges"

@@ -1,5 +1,5 @@
 diff --git a/build/ExpoLibghostty.types.d.ts b/build/ExpoLibghostty.types.d.ts
-index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa7083112b74ab6 100644
+index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841d805722d 100644
 --- a/build/ExpoLibghostty.types.d.ts
 +++ b/build/ExpoLibghostty.types.d.ts
 @@ -10,6 +10,26 @@ export type TerminalResizeEvent = {
@@ -29,7 +29,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
  };
  export type TerminalViewRef = {
      /** Feed base64-encoded PTY output into the terminal grid. */
-@@ -18,7 +38,57 @@ export type TerminalViewRef = {
+@@ -18,7 +38,65 @@ export type TerminalViewRef = {
      writeText(text: string): Promise<void>;
      /** Mark the underlying PTY as exited. */
      finish(exitCode: number): Promise<void>;
@@ -64,7 +64,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
 +     * only.
 +     */
 +    linkAt(x: number, y: number): Promise<string | null>;
-+};
+ };
 +/** The modifiers held with a key. `cmd` is ghostty's `super`. */
 +export type TerminalKeyModifiers = { ctrl: boolean; alt: boolean; cmd: boolean };
 +/** One row of terminal text for the Selection Layer. */
@@ -79,7 +79,15 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
 +    cells?: number[];
 +    /** Whether the row runs on into the next one, so a copy joins the two. */
 +    wraps: boolean;
- };
++    /**
++     * The links in the row, in UTF-16 units of `text`, `to` past the last unit.
++     * A link that runs on into the next row has a piece on each row, with the
++     * same `url`. A long press on a link selects the whole link.
++     */
++    links?: TerminalSelectionLink[];
++};
++/** A piece of a link in one row of terminal text. */
++export type TerminalSelectionLink = { from: number; to: number; url: string };
 +/** A place on the view, in points from its top left. */
 +export type TerminalPoint = { x: number; y: number };
 +/** What the user chose to paste: text, or an image saved to a file. */
@@ -87,7 +95,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
  export type TerminalTheme = {
      /**
       * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -42,8 +112,8 @@ export type TerminalViewProps = {
+@@ -42,8 +120,8 @@ export type TerminalViewProps = {
      /**
       * Base font size in density-independent units (default 14, clamped to
       * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -98,7 +106,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
       */
      fontSize?: number;
      /**
-@@ -52,10 +122,119 @@ export type TerminalViewProps = {
+@@ -52,10 +130,124 @@ export type TerminalViewProps = {
       * pass undefined fields to keep ghostty's defaults.
       */
      theme?: TerminalTheme;
@@ -192,6 +200,11 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..4f840ccaa60a6aaadf6bde1e3fa70831
 +     */
 +    onSelectionEnd?: (event: { nativeEvent: Record<string, never> }) => void;
 +    /**
++     * Open Link or Copy Link was chosen in the edit menu of a Selection that
++     * lies in one link. `url` is the whole link. The Selection ends.
++     */
++    onSelectionLink?: (event: { nativeEvent: { url: string; action: 'open' | 'copy' } }) => void;
++    /**
 +     * A selection handle is held at the top or bottom edge. Sent again and
 +     * again while it stays there: move the picture one line that way and call
 +     * `showSelection`.
@@ -283,7 +296,7 @@ index 0000000000000000000000000000000000000000..666b1d18e7ee1502bab7cd85be5d0d3d
 +    void native?.swipeTick?.();
 +}
 diff --git a/ios/ExpoLibghosttyModule.swift b/ios/ExpoLibghosttyModule.swift
-index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca95a74879 100644
+index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717b997501d 100644
 --- a/ios/ExpoLibghosttyModule.swift
 +++ b/ios/ExpoLibghosttyModule.swift
 @@ -1,14 +1,25 @@
@@ -305,7 +318,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca
 +      Events(
 +        "onInput", "onResize", "onScroll", "onSwipe", "onSwipeProgress", "onSwipeCancel",
 +        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap", "onKeyboardTaken",
-+        "onLinkTap"
++        "onLinkTap", "onSelectionLink"
 +      )
  
 -      // Base font size in points (default 14). Changing it after mount
@@ -407,7 +420,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca
      }
    }
  }
-@@ -46,6 +133,53 @@ internal final class InvalidBase64Exception: Exception {
+@@ -46,6 +133,62 @@ internal final class InvalidBase64Exception: Exception {
    }
  }
  
@@ -450,6 +463,15 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca
 +  @Field var cells: [Int]?
 +  /// Whether the row runs on into the next one.
 +  @Field var wraps: Bool = false
++  /// The links in the row, in UTF-16 units of `text`.
++  @Field var links: [SelectionLinkRecord]?
++}
++
++/// A piece of a link in one row, `to` past its last unit.
++internal struct SelectionLinkRecord: Record {
++  @Field var from: Int = 0
++  @Field var to: Int = 0
++  @Field var url: String = ""
 +}
 +
 +/// Where a long press landed, in points from the view's top left.
@@ -462,7 +484,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..6b4dff1e48703e3b288fc554ff50a3ca
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255ba798014 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978cd9283065 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
 @@ -4,29 +4,96 @@ import GhosttyTerminal
@@ -577,7 +599,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -39,11 +106,86 @@ class ExpoLibghosttyView: ExpoView {
+@@ -39,11 +106,87 @@ class ExpoLibghosttyView: ExpoView {
          }
        }
      }
@@ -607,6 +629,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
 +  /// that had the keyboard must stay in the window: see `keyboard`.
 +  let onKeyboardTaken = EventDispatcher()
 +  let onLinkTap = EventDispatcher()
++  let onSelectionLink = EventDispatcher()
 +
 +  /// Take the one-finger pan for this view: a vertical pan as a scroll, in
 +  /// points, and a horizontal pan as a swipe that says how far it has gone.
@@ -664,7 +687,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
  
    required init(appContext: AppContext? = nil) {
      super.init(appContext: appContext)
-@@ -51,13 +193,27 @@ class ExpoLibghosttyView: ExpoView {
+@@ -51,13 +194,27 @@ class ExpoLibghosttyView: ExpoView {
  
      let session = InMemoryTerminalSession(
        write: { [weak self] data in
@@ -694,7 +717,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
        }
      )
      self.session = session
-@@ -66,21 +222,347 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +223,356 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -769,6 +792,9 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
 +      #endif
 +    }
 +    selectionLayer.onEnd = { [weak self] in self?.onSelectionEnd([:]) }
++    selectionLayer.onLink = { [weak self] url, action in
++      self?.onSelectionLink(["url": url, "action": action])
++    }
 +    selectionLayer.onEdge = { [weak self] edge in
 +      self?.onSelectionEdge(["direction": edge < 0 ? "up" : "down"])
 +    }
@@ -793,7 +819,13 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
 +  func showSelection(rows: [SelectionRowRecord], top: Int, press: SelectionPressRecord?) {
 +    selectionLayer.show(
 +      rows: rows.map { row in
-+        (row.line, TerminalSelectionRow(text: row.text as NSString, cells: row.cells, wraps: row.wraps))
++        (
++          row.line,
++          TerminalSelectionRow(
++            text: row.text as NSString, cells: row.cells, wraps: row.wraps,
++            links: (row.links ?? []).map { TerminalSelectionLink(from: $0.from, to: $0.to, url: $0.url) }
++          )
++        )
 +      },
 +      top: top,
 +      pressed: press.map { CGPoint(x: $0.x, y: $0.y) }
@@ -1045,10 +1077,10 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..6a371f80e5d46c63b23afdf53cae9255
  }
 diff --git a/ios/TerminalSelectionLayer.swift b/ios/TerminalSelectionLayer.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b691563d3a
+index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0ca8873fde
 --- /dev/null
 +++ b/ios/TerminalSelectionLayer.swift
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,967 @@
 +import UIKit
 +import UIKit.UIGestureRecognizerSubclass
 +
@@ -1075,6 +1107,9 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +  let cells: [Int]?
 +  /// Whether the row runs on into the next one, so a copy joins the two.
 +  let wraps: Bool
++  /// The links in the row, as the host found them. A link that runs on into
++  /// the next row has a piece on each row, with the same URL.
++  var links: [TerminalSelectionLink] = []
 +
 +  static let empty = TerminalSelectionRow(text: "", cells: nil, wraps: false)
 +
@@ -1100,6 +1135,13 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +    guard let cells else { return max(0, min(cell, length)) }
 +    return min(cells.firstIndex { $0 >= cell } ?? length, length)
 +  }
++}
++
++/// A piece of a link in one row: UTF-16 units `from` up to `to`.
++struct TerminalSelectionLink {
++  let from: Int
++  let to: Int
++  let url: String
 +}
 +
 +/// A place in the document: a line of the host's, and a UTF-16 unit in it.
@@ -1198,6 +1240,9 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +  var onPaste: (() -> Void)?
 +  /// A handle is held at the top (-1) or bottom (1) edge: one more line, please.
 +  var onEdge: ((Int) -> Void)?
++  /// Open Link ("open") or Copy Link ("copy") was chosen for the whole link
++  /// that the selection lies in. The selection ends after it.
++  var onLink: ((String, String) -> Void)?
 +
 +  /// One cell of the terminal, in points.
 +  var cell = CGSize(width: 8, height: 16)
@@ -1470,6 +1515,7 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +  /// a finger at the screen's edge, gives the next word on its row: the mark
 +  /// alone is a selection too small to see. With no word after it, the mark.
 +  private func word(at hit: TerminalSelectionPosition) -> TerminalSelectionRange {
++    if let link = link(at: hit) { return link.range }
 +    let text = row(hit.line).text
 +    var found = text.rangeOfComposedCharacterSequence(at: hit.unit)
 +    text.enumerateSubstrings(
@@ -1490,6 +1536,71 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +      TerminalSelectionPosition(line: hit.line, unit: found.location),
 +      TerminalSelectionPosition(line: hit.line, unit: NSMaxRange(found))
 +    )
++  }
++
++  /// The whole link a character is in, across the rows it wraps over. The
++  /// iOS word breaks cut a URL at each `:`, `/` and `.`, so a long press on
++  /// a link takes the link and not one of those pieces.
++  private func link(at hit: TerminalSelectionPosition) -> (range: TerminalSelectionRange, url: String)? {
++    guard let piece = row(hit.line).links.first(where: { $0.from <= hit.unit && hit.unit < $0.to })
++    else { return nil }
++    var start = TerminalSelectionPosition(line: hit.line, unit: piece.from)
++    var startPiece = piece
++    while startPiece.from == 0, let above = rows[start.line - 1], above.wraps,
++      let before = above.links.last, before.to == above.length, before.url == piece.url
++    {
++      start = TerminalSelectionPosition(line: start.line - 1, unit: before.from)
++      startPiece = before
++    }
++    var end = TerminalSelectionPosition(line: hit.line, unit: piece.to)
++    while let here = rows[end.line], here.wraps, end.unit == here.length,
++      let below = rows[end.line + 1], let after = below.links.first, after.from == 0, after.url == piece.url
++    {
++      end = TerminalSelectionPosition(line: end.line + 1, unit: after.to)
++    }
++    return (TerminalSelectionRange(start, end), piece.url)
++  }
++
++  /// The URL of the link that holds the whole selection, or nil.
++  private var selectedLink: String? {
++    guard let selection, !selection.isEmpty, let found = link(at: selection.from),
++      !(selection.to < found.range.from), !(found.range.to < selection.to)
++    else { return nil }
++    return found.url
++  }
++
++  /// The edit menu, with Copy Link and Open Link right after Copy while the
++  /// selection lies in one link. The iPhone shows about three items and puts
++  /// the rest behind its next page, so after Paste they would be hidden.
++  private func editMenu(from actions: [UIMenuElement]) -> UIMenu {
++    let menu = withoutAutoFill(actions)
++    guard let url = selectedLink else { return menu }
++    let send = { [weak self] (action: String) in
++      self?.onLink?(url, action)
++      self?.end()
++    }
++    let links: [UIMenuElement] = [
++      UIAction(title: "Copy Link", image: UIImage(systemName: "link")) { _ in send("copy") },
++      UIAction(title: "Open Link", image: UIImage(systemName: "safari")) { _ in send("open") },
++    ]
++    return afterCopy(menu, links) ?? menu.replacingChildren(links + menu.children)
++  }
++
++  /// The menu with `links` put after its Copy command, in the group that
++  /// holds Copy, or nil when the menu has no Copy.
++  private func afterCopy(_ menu: UIMenu, _ links: [UIMenuElement]) -> UIMenu? {
++    var children = menu.children
++    for (at, child) in children.enumerated() {
++      if let command = child as? UICommand, command.action == #selector(UIResponderStandardEditActions.copy(_:)) {
++        children.insert(contentsOf: links, at: at + 1)
++        return menu.replacingChildren(children)
++      }
++      if let group = child as? UIMenu, let changed = afterCopy(group, links) {
++        children[at] = changed
++        return menu.replacingChildren(children)
++      }
++    }
++    return nil
 +  }
 +
 +  /// The character under a point, or nil over a space or past a row's end.
@@ -1683,11 +1794,11 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +    menuFor configuration: UIEditMenuConfiguration,
 +    suggestedActions: [UIMenuElement]
 +  ) -> UIMenu? {
-+    withoutAutoFill(suggestedActions)
++    editMenu(from: suggestedActions)
 +  }
 +
 +  func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-+    withoutAutoFill(suggestedActions)
++    editMenu(from: suggestedActions)
 +  }
 +
 +  func editMenuInteraction(
@@ -3090,7 +3201,7 @@ index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7
          pendingImmediateTick = true
          lastTickTimestamp = 0
 diff --git a/src/ExpoLibghostty.types.ts b/src/ExpoLibghostty.types.ts
-index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1f52eff46 100644
+index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07d7540787 100644
 --- a/src/ExpoLibghostty.types.ts
 +++ b/src/ExpoLibghostty.types.ts
 @@ -12,8 +12,28 @@ export type TerminalResizeEvent = {
@@ -3122,7 +3233,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1
  export type TerminalViewRef = {
    /** Feed base64-encoded PTY output into the terminal grid. */
    write(base64: string): Promise<void>;
-@@ -21,8 +41,54 @@ export type TerminalViewRef = {
+@@ -21,8 +41,63 @@ export type TerminalViewRef = {
    writeText(text: string): Promise<void>;
    /** Mark the underlying PTY as exited. */
    finish(exitCode: number): Promise<void>;
@@ -3166,8 +3277,17 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1
 +  cells?: number[];
 +  /** Whether the row runs on into the next one, so a copy joins the two. */
 +  wraps: boolean;
++  /**
++   * The links in the row, in UTF-16 units of `text`, `to` past the last unit.
++   * A link that runs on into the next row has a piece on each row, with the
++   * same `url`. A long press on a link selects the whole link.
++   */
++  links?: TerminalSelectionLink[];
  };
  
++/** A piece of a link in one row of terminal text. */
++export type TerminalSelectionLink = { from: number; to: number; url: string };
++
 +/** A place on the view, in points from its top left. */
 +export type TerminalPoint = { x: number; y: number };
 +
@@ -3177,7 +3297,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1
  export type TerminalTheme = {
    /**
     * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -47,8 +113,8 @@ export type TerminalViewProps = {
+@@ -47,8 +122,8 @@ export type TerminalViewProps = {
    /**
     * Base font size in density-independent units (default 14, clamped to
     * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -3188,7 +3308,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1
     */
    fontSize?: number;
    /**
-@@ -57,8 +123,101 @@ export type TerminalViewProps = {
+@@ -57,8 +132,106 @@ export type TerminalViewProps = {
     * pass undefined fields to keep ghostty's defaults.
     */
    theme?: TerminalTheme;
@@ -3269,6 +3389,11 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..224b11677542ac838d3b61ceec8e2fe1
 +   * go, and the picture under the layer may move again.
 +   */
 +  onSelectionEnd?: (event: { nativeEvent: Record<string, never> }) => void;
++  /**
++   * Open Link or Copy Link was chosen in the edit menu of a Selection that
++   * lies in one link. `url` is the whole link. The Selection ends.
++   */
++  onSelectionLink?: (event: { nativeEvent: { url: string; action: 'open' | 'copy' } }) => void;
 +  /**
 +   * A selection handle is held at the top or bottom edge. Sent again and
 +   * again while it stays there: move the picture one line that way and call
