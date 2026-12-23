@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `src/browser/link-actions.ts` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `src/browser/link-actions.ts` `src/chat/entry-text.ts` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -729,7 +729,7 @@ echo "== 6  select and copy text, and open a markdown link"
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 open_ship
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View on the second visit"
-append_assistant "Amber violet"
+append_assistant $'Amber violet\n\nSecond block of the message'
 append_assistant "[Open test Settings](app-settings:)"
 until_true 'shows "Open test Settings"' 10 || fail "the labeled link did not appear"
 # Where to press on the two paragraphs, on a new snapshot: sets word_x, word_y, link_x and link_y.
@@ -751,20 +751,31 @@ PY
 }
 paragraph_points || fail "the two selectable paragraphs are not visible"
 agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the paragraph"
-native_copy_point() {
+# The middle of the edit menu item labelled $1, on a new snapshot, or nothing when the menu does not show it.
+menu_item_point() {
   snap
-  python3 - "$SNAPSHOT" <<'PY'
+  python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
 
 for node in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    if node.get("label") == "Copy" and (node.get("type") == "MenuItem" or node.get("role") == "_UIEditMenuListViewCell"):
+    if node.get("label") == sys.argv[2] and (node.get("type") == "MenuItem" or node.get("role") == "_UIEditMenuListViewCell"):
         rect = node["rect"]
         print(round(rect["x"] + rect["width"] / 2), round(rect["y"] + rect["height"] / 2))
         break
 PY
 }
+native_copy_point() { menu_item_point Copy; }
+# The labels of the edit menu items on the last snapshot, for a failure message.
+menu_labels() {
+  python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+print(", ".join(n.get("label") or "?" for n in nodes if n.get("type") == "MenuItem" or n.get("role") == "_UIEditMenuListViewCell"))
+PY
+}
 until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the system Copy menu did not open"
-exists 'label="Select Text"' && fail "the old text selection action sheet opened"
+# The edit menu of a message adds Copy Message and Select Text (ADR 0101). The old action sheet of ADR 0050 is not back.
+exists 'label="Cancel"' && fail "the old text selection action sheet opened"
 # A row that comes while a text shows a selection leaves the selection as it is.
 append_assistant "SUITE-WHILE-SELECTED a row that comes"
 until_true 'shows "SUITE-WHILE-SELECTED a row that comes"' 10 || fail "the row that came while a text was selected does not show"
@@ -787,6 +798,32 @@ printf "before Copy" | xcrun simctl pbcopy "$DEVICE" || fail "the simulator past
 agent-device press "$copy_x" "$copy_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press system Copy"
 until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = Amber ]' 8 || fail "Copy did not give the selected word"
 echo "ok: the system Copy menu copied Amber"
+
+# Copy Message copies the whole message, with both blocks, and says so (ADR 0101).
+# A press on an item of the edit menu, after a long press on the word: sets nothing, fails the suite when the item does not show.
+press_menu_item() {
+  agent-device longpress "$word_x" "$word_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not select the word for $1"
+  until_true '[ -n "$(native_copy_point)" ]' 8 || fail "the edit menu did not open for $1"
+  local point
+  point=$(menu_item_point "$1")
+  [ -n "$point" ] || fail "the edit menu has no $1: $(menu_labels)"
+  read -r item_x item_y <<<"$point"
+  agent-device press "$item_x" "$item_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press $1"
+}
+printf "before Copy Message" | xcrun simctl pbcopy "$DEVICE"
+press_menu_item "Copy Message"
+expected_message=$(printf 'Amber violet\n\nSecond block of the message')
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = "$expected_message" ]' 8 || fail "Copy Message did not give the whole message: $(xcrun simctl pbpaste "$DEVICE")"
+until_true 'shows "Message copied"' 5 || fail "Copy Message did not show its Note"
+echo "ok: Copy Message copied both blocks of the message"
+
+# Select Text opens the whole message in the Show all sheet, and Done closes it.
+press_menu_item "Select Text"
+until_true 'exists "id=\"whole-entry-sheet\""' 8 || fail "Select Text did not open the Show all sheet"
+shows "Second block of the message" || fail "the sheet of Select Text does not show the whole message"
+agent-device press 'label="Done"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press Done in the sheet"
+until_true '! exists "id=\"whole-entry-sheet\""' 8 || fail "Done did not close the sheet of Select Text"
+echo "ok: Select Text opened the whole message in the sheet"
 
 settings_started() {
   xcrun simctl spawn "$DEVICE" launchctl list | awk '$1 ~ /^[0-9]+$/ && $3 ~ /^UIKitApplication:com\.apple\.Preferences(\[|$)/ { found=1 } END { exit !found }'

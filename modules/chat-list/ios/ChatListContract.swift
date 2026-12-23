@@ -195,6 +195,16 @@ enum RowContent: Decodable, Equatable {
   }
 }
 
+extension RowContent {
+  /// A message: a bubble, the Agent's text, a command or its output. Its edit menu has Copy Message and Select Text.
+  var isMessage: Bool {
+    switch self {
+    case .user, .assistant, .command, .commandOutput: return true
+    default: return false
+    }
+  }
+}
+
 /// A row's place in the order. `rev` changes each time the row's content changes.
 struct RowStamp: Decodable, Hashable {
   let key: String
@@ -279,11 +289,14 @@ enum ChatListEvent: Encodable, Equatable {
   enum SwipePhase: String, Encodable { case began, moved, ended, cancelled }
   /// An item of a link's menu, other than Open: Open sends `link`, as a tap does.
   enum LinkAction: String, Encodable { case copy, share, safari }
+  /// An item that the edit menu of a selection in a message adds: Copy Message, or Select Text (ADR 0101).
+  enum EntryAction: String, Encodable { case copy, select }
 
   case toggle(key: String)
   case openThread(key: String)
   case link(url: String)
   case linkAction(url: String, action: LinkAction)
+  case entryAction(key: String, action: EntryAction)
   case showAll(entry: Int)
   case topReached
   case atBottom(Bool)
@@ -316,6 +329,8 @@ enum ChatListEvent: Encodable, Equatable {
       try c.encode("link", forKey: .type); try c.encode(url, forKey: .url)
     case .linkAction(let url, let action):
       try c.encode("linkAction", forKey: .type); try c.encode(url, forKey: .url); try c.encode(action, forKey: .action)
+    case .entryAction(let key, let action):
+      try c.encode("entryAction", forKey: .type); try c.encode(key, forKey: .key); try c.encode(action, forKey: .action)
     case .showAll(let entry):
       try c.encode("showAll", forKey: .type); try c.encode(entry, forKey: .entry)
     case .topReached:

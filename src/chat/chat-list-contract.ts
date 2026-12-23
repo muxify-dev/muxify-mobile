@@ -100,19 +100,23 @@ export interface SavedPlace {
   points: number;
 }
 
+/** What the link menu of the Chat View asks JS to do with a link. */
+export type LinkAction = 'copy' | 'share' | 'safari';
+/** An item that the edit menu of a selection in a message adds: Copy Message, or Select Text (ADR 0101). */
+export type EntryAction = 'copy' | 'select';
+
 /**
  * What the native list sends back. Offsets are UIKit's `contentOffset.y`: points
  * from the top of the content. The scroll events feed the Scroll log (`scroll-watch.ts`).
  */
-/** What the link menu of the Chat View asks JS to do with a link. */
-export type LinkAction = 'copy' | 'share' | 'safari';
-
 export type ChatListEvent =
   | { type: 'toggle'; key: string }
   | { type: 'openThread'; key: string }
   | { type: 'link'; url: string }
   /** An item of a link's menu, other than Open: Open sends `link`, as a tap does. */
   | { type: 'linkAction'; url: string; action: LinkAction }
+  /** On a message row only: a user or Agent message, a command or its output. */
+  | { type: 'entryAction'; key: string; action: EntryAction }
   | { type: 'showAll'; entry: number }
   /** The oldest row came into view: JS asks the Host for the page before it. */
   | { type: 'topReached' }

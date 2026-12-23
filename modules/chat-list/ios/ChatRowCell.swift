@@ -1,13 +1,17 @@
 import UIKit
 
 /// One row of the native Chat View list. It draws the `RowDrawing` that the layout measured, sends a tap on
-/// one of its targets to `onAction`, a tap on a link to `onLink`, and an item of a link's menu to `onLinkAction`.
+/// one of its targets to `onAction`, a tap on a link to `onLink`, an item of a link's menu to `onLinkAction`, and
+/// Copy Message or Select Text from the edit menu of a selection to `onEntryAction`, on a message row only.
 final class ChatRowCell: UICollectionViewCell {
   static let reuse = "row"
 
   var onAction: ((RowAction) -> Void)?
   var onLink: ((String) -> Void)?
   var onLinkAction: ((String, ChatListEvent.LinkAction) -> Void)?
+  var onEntryAction: ((ChatListEvent.EntryAction) -> Void)? {
+    didSet { for text in texts.all { text.onEntryAction = onEntryAction } }
+  }
 
   // The views of each kind. A drawing takes them in order, and the cell makes more when a drawing needs them.
   private var texts = Pool<RowText>(make: { makeRowText(RowText.self) })
@@ -69,6 +73,7 @@ final class ChatRowCell: UICollectionViewCell {
       view.attributedText = text
       view.onLink = { [weak self] link in self?.onLink?(link) }
       view.onLinkAction = { [weak self] link, action in self?.onLinkAction?(link, action) }
+      view.onEntryAction = onEntryAction
       view.show(tap) { [weak self] action in self?.onAction?(action) }
       return view
     case .label(let words, let style, let lines):
@@ -111,11 +116,14 @@ final class ChatRowCell: UICollectionViewCell {
 }
 
 /// A row's text view. A tap on a link sends the link as JS sent it, and JS opens it (ADR 0061). A long press on
-/// a link opens its link menu, with no preview (ADR 0100). With a tap target, a single tap that selects nothing
-/// acts on the row.
+/// a link opens its link menu, with no preview (ADR 0100). In a message, the edit menu of a selection adds Copy
+/// Message and Select Text, which act on the whole Entry (ADR 0101). With a tap target, a single tap that selects
+/// nothing acts on the row.
 final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate {
   var onLink: ((String) -> Void)?
   var onLinkAction: ((String, ChatListEvent.LinkAction) -> Void)?
+  /// Set on the text of a message row: its edit menu then has the actions on the whole Entry.
+  var onEntryAction: ((ChatListEvent.EntryAction) -> Void)?
   private var target: Target?
   private var onAction: ((RowAction) -> Void)?
   private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -197,6 +205,20 @@ final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate
       UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.onLinkAction?(link, .share) },
       safari,
     ])
+  }
+
+  /// The two items on the whole Entry, right after the system group that has Copy: a selection stays in one block
+  /// (ADR 0072, stage 3), and these take the whole message. The edit menu pages its items, so a place at the end
+  /// would put them behind "Next Page" on an iPhone.
+  func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+    guard let onEntryAction else { return nil }
+    let message = UIMenu(options: .displayInline, children: [
+      UIAction(title: "Copy Message", image: UIImage(systemName: "doc.on.doc")) { _ in onEntryAction(.copy) },
+      UIAction(title: "Select Text", image: UIImage(systemName: "selection.pin.in.out")) { _ in onEntryAction(.select) },
+    ])
+    var children = suggestedActions
+    children.insert(message, at: min(1, children.count))
+    return UIMenu(children: children)
   }
 
   func textView(_ textView: UITextView, shouldInteractWith URL: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool {

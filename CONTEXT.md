@@ -1205,6 +1205,14 @@ selection over a link starts on a word next to it. The Terminal View and the
 Approval cards have no Link Menu. See ADR 0100.
 _Avoid_: context menu, link preview
 
+**Copy Message**:
+An item that the edit menu of a selection in a message adds, right after Copy: it copies the whole Entry text with its Markdown marks, then shows the
+Note "Message copied". A cut Entry is read whole first. Next to it, **Select
+Text** opens the whole Entry in the Show all sheet, where a selection can cross
+blocks. Only a user bubble, an Agent message, a command and its output have
+them. See ADR 0101.
+_Avoid_: copy all, copy block
+
 **Phone Tab**:
 A page that the phone opened from a tap on a link in a Pane's Terminal View or
 Chat View, kept by the phone for that Pane's Window. The Host does not know it, so the Host's Tabs never

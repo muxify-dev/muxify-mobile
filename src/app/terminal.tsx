@@ -1676,6 +1676,7 @@ export default function TerminalScreen() {
                 onOpenThread={openThread}
                 onLink={openChatLink}
                 onLinkAction={chatLinkAction}
+                raise={raise}
                 approvals={approvals}
               />
             </TrackpadSwipe>

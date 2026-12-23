@@ -17,6 +17,11 @@
     "action": "copy"
   },
   {
+    "type": "entryAction",
+    "key": "entry 4",
+    "action": "select"
+  },
+  {
     "type": "showAll",
     "entry": 11
   },

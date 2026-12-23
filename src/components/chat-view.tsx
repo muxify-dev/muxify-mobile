@@ -8,6 +8,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
 import type { ChatListEvent, LinkAction, SavedPlace } from '@/chat/chat-list-contract';
+import { copyMessage, messageEntry, messageGone } from '@/chat/entry-text';
 import { activeCounts, chatRows, flattenGroups, groupToolRows, sheetRows, type ChatRow } from '@/chat/chat-rows';
 import type { BackgroundTask, ConversationEntries, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
@@ -22,6 +23,7 @@ import { createScrollWatch } from '@/diagnostics/scroll-watch';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import { useFailureEvent } from '@/hooks/use-failure-event';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
+import type { Raise } from '@/hooks/use-raised-notices';
 import { swipeOf } from '@/lib/pan-axis';
 import { systemClock } from '@/lib/clock';
 
@@ -73,6 +75,8 @@ export interface ChatViewProps {
   onLink: (url: string) => void;
   /** An item of a link's menu other than Open, which a long press on a link opens (ADR 0100). */
   onLinkAction: (url: string, action: LinkAction) => void;
+  /** Where Copy Message says that it copied, or why it could not: the screen's Notes and Events (ADR 0101). */
+  raise: Pick<Raise, 'tell' | 'fail'>;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
 }
@@ -158,7 +162,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * "Nothing said yet", so a card that comes does not move the rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, barHeight, shown, read, onOpenThread, onLink, onLinkAction,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, barHeight, shown, read, onOpenThread, onLink, onLinkAction, raise,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -313,6 +317,14 @@ export function ChatView({
       case 'linkAction':
         onLinkAction(event.url, event.action);
         return;
+      // The edit menu of a selection in a message: the whole Entry, copied or in the Show all sheet to select in.
+      case 'entryAction': {
+        const entry = messageEntry(conversation.entries, event.key);
+        if (entry === null) messageGone(event.key, raise);
+        else if (event.action === 'copy') copyMessage(entry, { conversation: conversation.id, read }, raise);
+        else whole.open(entry);
+        return;
+      }
       // An older page comes above the Anchor Row, and native holds it still (rule 3).
       case 'topReached':
         older.more();

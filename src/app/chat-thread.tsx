@@ -114,6 +114,7 @@ export default function ChatThreadScreen() {
             onOpenThread={openThread}
             onLink={openLink}
             onLinkAction={linkAction}
+            raise={raise}
           />
         )}
       </NoticeLayer>

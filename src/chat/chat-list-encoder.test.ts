@@ -145,7 +145,7 @@ describe('a later batch', () => {
 
 /** Each event type once. The Record makes the compiler fail when the union gains a type this list lacks. */
 const EVENT_TYPES: Record<ChatListEvent['type'], true> = {
-  toggle: true, openThread: true, link: true, linkAction: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, scroll: true,
+  toggle: true, openThread: true, link: true, linkAction: true, entryAction: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, scroll: true,
   dragBegin: true, dragEnd: true, momentumBegin: true, momentumEnd: true, content: true, viewport: true, rowHeight: true, visible: true,
   anchorHeld: true, swipe: true,
 };
@@ -155,6 +155,7 @@ const events: ChatListEvent[] = [
   { type: 'openThread', key: 'entry 6' },
   { type: 'link', url: 'https://example.com' },
   { type: 'linkAction', url: 'https://example.com', action: 'copy' },
+  { type: 'entryAction', key: 'entry 4', action: 'select' },
   { type: 'showAll', entry: 11 },
   { type: 'topReached' },
   { type: 'atBottom', atBottom: false },
