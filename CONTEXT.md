@@ -1196,6 +1196,15 @@ Close Page, has **Copy Link** (the address the page has now, then a Note),
 Safari cannot reach the Host's loopback.
 _Avoid_: browser (that is the Host's), in-app browser, preview
 
+**Link Menu**:
+The menu that a long press on a link in the Chat View opens, with the link as
+its title and no preview: **Open** (the Link Rule, as a tap), **Copy Link**,
+**Share…** and **Open in Safari**, the items of Page Options, with Open in
+Safari off for a Host-only address. A long press on a link does not select; a
+selection over a link starts on a word next to it. The Terminal View and the
+Approval cards have no Link Menu. See ADR 0100.
+_Avoid_: context menu, link preview
+
 **Phone Tab**:
 A page that the phone opened from a tap on a link in a Pane's Terminal View or
 Chat View, kept by the phone for that Pane's Window. The Host does not know it, so the Host's Tabs never

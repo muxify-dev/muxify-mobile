@@ -28,7 +28,8 @@ do {
     "entry 11", "pending p1",
   ])
   check("a user row keeps its link run", first[0].content == .user(TextContent(text: [
-    Span(text: "Look at "), Span(text: "https://example.com", link: "https://example.com"), Span(text: " please"),
+    Span(text: "Look at "), Span(text: "https://example.com", link: "https://example.com"), Span(text: " and "),
+    Span(text: "http://localhost:3000", link: "http://localhost:3000", local: true), Span(text: " please"),
   ], showAll: nil)))
   if case .assistant(let a) = first[1].content {
     check("an assistant row is its blocks", a.blocks == [
@@ -88,6 +89,7 @@ do {
     .toggle(key: "group 2"),
     .openThread(key: "entry 6"),
     .link(url: "https://example.com"),
+    .linkAction(url: "https://example.com", action: .copy),
     .showAll(entry: 11),
     .topReached,
     .atBottom(false),

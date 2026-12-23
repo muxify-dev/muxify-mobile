@@ -13,11 +13,16 @@ export const ROW_CONTRACT_VERSION = 1;
 
 export type Mark = 'bold' | 'italic' | 'code' | 'strike';
 
-/** A run of text with one style. `link` makes the run a link that sends the `link` event. */
+/**
+ * A run of text with one style. `link` makes the run a link: a tap sends the
+ * `link` event, and a long press opens its link menu. `local` marks a link to a
+ * Host-only address, whose menu has Open in Safari off.
+ */
 export interface Span {
   text: string;
   marks?: Mark[];
   link?: string;
+  local?: true;
 }
 
 export type Align = 'left' | 'center' | 'right';
@@ -99,10 +104,15 @@ export interface SavedPlace {
  * What the native list sends back. Offsets are UIKit's `contentOffset.y`: points
  * from the top of the content. The scroll events feed the Scroll log (`scroll-watch.ts`).
  */
+/** What the link menu of the Chat View asks JS to do with a link. */
+export type LinkAction = 'copy' | 'share' | 'safari';
+
 export type ChatListEvent =
   | { type: 'toggle'; key: string }
   | { type: 'openThread'; key: string }
   | { type: 'link'; url: string }
+  /** An item of a link's menu, other than Open: Open sends `link`, as a tap does. */
+  | { type: 'linkAction'; url: string; action: LinkAction }
   | { type: 'showAll'; entry: number }
   /** The oldest row came into view: JS asks the Host for the page before it. */
   | { type: 'topReached' }

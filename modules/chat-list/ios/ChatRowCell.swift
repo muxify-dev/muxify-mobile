@@ -1,12 +1,13 @@
 import UIKit
 
 /// One row of the native Chat View list. It draws the `RowDrawing` that the layout measured, sends a tap on
-/// one of its targets to `onAction`, and a tap on a link to `onLink`.
+/// one of its targets to `onAction`, a tap on a link to `onLink`, and an item of a link's menu to `onLinkAction`.
 final class ChatRowCell: UICollectionViewCell {
   static let reuse = "row"
 
   var onAction: ((RowAction) -> Void)?
   var onLink: ((String) -> Void)?
+  var onLinkAction: ((String, ChatListEvent.LinkAction) -> Void)?
 
   // The views of each kind. A drawing takes them in order, and the cell makes more when a drawing needs them.
   private var texts = Pool<RowText>(make: { makeRowText(RowText.self) })
@@ -67,6 +68,7 @@ final class ChatRowCell: UICollectionViewCell {
       let view = texts.take(in: contentView)
       view.attributedText = text
       view.onLink = { [weak self] link in self?.onLink?(link) }
+      view.onLinkAction = { [weak self] link, action in self?.onLinkAction?(link, action) }
       view.show(tap) { [weak self] action in self?.onAction?(action) }
       return view
     case .label(let words, let style, let lines):
@@ -108,11 +110,12 @@ final class ChatRowCell: UICollectionViewCell {
   }
 }
 
-/// A row's text view. A tap on a link sends the link as JS sent it, and JS opens it (ADR 0061). The long press
-/// on a link selects, as on any other word, and shows no preview. With a tap target, a single tap that selects
-/// nothing acts on the row.
+/// A row's text view. A tap on a link sends the link as JS sent it, and JS opens it (ADR 0061). A long press on
+/// a link opens its link menu, with no preview (ADR 0100). With a tap target, a single tap that selects nothing
+/// acts on the row.
 final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate {
   var onLink: ((String) -> Void)?
+  var onLinkAction: ((String, ChatListEvent.LinkAction) -> Void)?
   private var target: Target?
   private var onAction: ((RowAction) -> Void)?
   private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -177,7 +180,23 @@ final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate
 
   @available(iOS 17.0, *)
   func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
-    nil
+    guard case .link = textItem.content, let link = link(at: textItem.range) else { return nil }
+    let local = attributedText.attribute(.chatLinkLocal, at: textItem.range.location, effectiveRange: nil) as? Bool ?? false
+    // `init(menu:)` keeps the default preview, which loads the page: a nil preview shows the menu alone.
+    return UITextItem.MenuConfiguration(preview: nil, menu: linkMenu(link, local: local))
+  }
+
+  /// The items of the Web View's Page Options, for one link. Each one is JS's to do: Open goes through the Link
+  /// Rule as a tap does, and the others through the link actions that Page Options uses.
+  private func linkMenu(_ link: String, local: Bool) -> UIMenu {
+    let safari = UIAction(title: "Open in Safari", image: UIImage(systemName: "safari")) { [weak self] _ in self?.onLinkAction?(link, .safari) }
+    if local { safari.attributes = .disabled }
+    return UIMenu(title: link, children: [
+      UIAction(title: "Open", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.onLink?(link) },
+      UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.onLinkAction?(link, .copy) },
+      UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.onLinkAction?(link, .share) },
+      safari,
+    ])
   }
 
   func textView(_ textView: UITextView, shouldInteractWith URL: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool {

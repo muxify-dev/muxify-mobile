@@ -12,6 +12,11 @@
     "url": "https://example.com"
   },
   {
+    "type": "linkAction",
+    "url": "https://example.com",
+    "action": "copy"
+  },
+  {
     "type": "showAll",
     "entry": 11
   },

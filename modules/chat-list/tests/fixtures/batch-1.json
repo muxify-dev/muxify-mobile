@@ -68,6 +68,14 @@
           "link": "https://example.com"
         },
         {
+          "text": " and "
+        },
+        {
+          "text": "http://localhost:3000",
+          "link": "http://localhost:3000",
+          "local": true
+        },
+        {
           "text": " please"
         }
       ]

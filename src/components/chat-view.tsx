@@ -7,7 +7,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { slowStartIn, slowStartLine, startingLine, type AgentStart } from '@/chat/agent-start';
 import type { ApprovalAnswers } from '@/chat/answer';
-import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
+import type { ChatListEvent, LinkAction, SavedPlace } from '@/chat/chat-list-contract';
 import { activeCounts, chatRows, flattenGroups, groupToolRows, sheetRows, type ChatRow } from '@/chat/chat-rows';
 import type { BackgroundTask, ConversationEntries, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
@@ -71,6 +71,8 @@ export interface ChatViewProps {
   onOpenThread: (thread: EntryThread) => void;
   /** Opens a link that the user tapped in an Entry's text, as a Phone Tab (ADR 0061). */
   onLink: (url: string) => void;
+  /** An item of a link's menu other than Open, which a long press on a link opens (ADR 0100). */
+  onLinkAction: (url: string, action: LinkAction) => void;
   /** How the Pane's Approval cards answer, and the switch to its Terminal View, which a slow start offers too. Null on a thread screen, which shows no cards. */
   approvals?: { answers: ApprovalAnswers; onToTerminal: () => void; onSheet: (open: boolean) => void } | null;
 }
@@ -156,7 +158,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * "Nothing said yet", so a card that comes does not move the rows.
  */
 export function ChatView({
-  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, barHeight, shown, read, onOpenThread, onLink,
+  scrollKey, conversation: held, pending = NO_PENDING, chat, statusSince, start = null, appearance, swipe, width, barHeight, shown, read, onOpenThread, onLink, onLinkAction,
   approvals = null,
 }: ChatViewProps) {
   const conversation = held ?? emptyConversation;
@@ -307,6 +309,9 @@ export function ChatView({
       }
       case 'link':
         onLink(event.url);
+        return;
+      case 'linkAction':
+        onLinkAction(event.url, event.action);
         return;
       // An older page comes above the Anchor Row, and native holds it still (rule 3).
       case 'topReached':

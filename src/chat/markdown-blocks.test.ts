@@ -30,6 +30,17 @@ describe('the block model of an assistant text', () => {
     }]);
   });
 
+  it('marks a link to a Host-only address as local, so its menu has Open in Safari off', () => {
+    expect(markdownBlocks('[app](http://localhost:3000) and [docs](https://x.dev)')).toEqual([{
+      kind: 'paragraph',
+      spans: [
+        { text: 'app', link: 'http://localhost:3000', local: true },
+        { text: ' and ' },
+        { text: 'docs', link: 'https://x.dev' },
+      ],
+    }]);
+  });
+
   it('keeps a list item as its own blocks, and the number of the first item', () => {
     expect(markdownBlocks('3. three\n4. four\n   - inner')).toEqual([{
       kind: 'list', ordered: true, start: 3, items: [

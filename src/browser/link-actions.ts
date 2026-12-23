@@ -4,6 +4,7 @@ import { Linking, Share } from 'react-native';
 import { reachability } from '@/browser/tabs';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
+import type { LinkAction } from '@/chat/chat-list-contract';
 import type { Raise } from '@/hooks/use-raised-notices';
 import { describeError } from '@/lib/describe-error';
 
@@ -31,6 +32,13 @@ export function shareLink(url: string): void {
 
 export function openInSafari(url: string, raise: Pick<Raise, 'fail'>): void {
   Linking.openURL(url).catch((error: unknown) => raise.fail({ title: 'Could not open Safari', reason: describeError(error) }));
+}
+
+/** Runs one item of a link's menu, other than Open, which goes through the Link Rule. */
+export function runLinkAction(url: string, action: LinkAction, raise: Pick<Raise, 'tell' | 'fail'>): void {
+  if (action === 'copy') copyLink(url, raise);
+  else if (action === 'share') shareLink(url);
+  else openInSafari(url, raise);
 }
 
 /**

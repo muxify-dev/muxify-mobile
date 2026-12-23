@@ -130,9 +130,11 @@ struct TextStyle {
   var align: NSTextAlignment = .natural
 }
 
-/// The attribute of a link run: the link as JS sent it. A tap sends it in the `link` event.
+/// The attributes of a link run. `chatLink` is the link as JS sent it: a tap sends it in the `link` event.
+/// `chatLinkLocal` is set on a link to a Host-only address, whose menu has Open in Safari off.
 extension NSAttributedString.Key {
   static let chatLink = NSAttributedString.Key("muxifyChatLink")
+  static let chatLinkLocal = NSAttributedString.Key("muxifyChatLinkLocal")
 }
 
 struct Placed {
@@ -442,6 +444,7 @@ enum RowLook {
       if span.marks.contains(.strike) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if let link = span.link {
         attributes[.chatLink] = link
+        if span.local { attributes[.chatLinkLocal] = true }
         // UIKit finds and opens a run by `.link`. The cell sends the tap to JS, which opens the link with
         // the handler of ADR 0061, so a URL that Foundation cannot read still opens.
         attributes[.link] = URL(string: link) ?? URL(string: "muxify-link:")!

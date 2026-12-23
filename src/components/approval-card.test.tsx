@@ -66,7 +66,7 @@ function Screen({ approvals, conversation = state(approvals) }: { approvals: App
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} appearance="dark"
-      chat={chat} swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} approvals={props}
+      chat={chat} swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} approvals={props}
     />
   );
 }

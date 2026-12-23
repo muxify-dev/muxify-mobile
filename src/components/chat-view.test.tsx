@@ -2,7 +2,7 @@ import React, { useEffect, useState, type ComponentProps } from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 
-import type { RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
+import type { LinkAction, RowBatch, RowStamp, WireRow } from '@/chat/chat-list-contract';
 import type { BackgroundTask, ConversationEntries, Entry, Subagent } from '@/chat/conversation';
 import { emptyConversation, withOlderEntries, type ConversationState } from '@/chat/conversation-store';
 import { entryReader } from '@/ssh/entry-reader';
@@ -102,7 +102,7 @@ const mount = (
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} appearance="dark"
-      swipe={swipe} width={400} barHeight={0} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} {...extra}
+      swipe={swipe} width={400} barHeight={0} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} {...extra}
     />,
   );
 });
@@ -315,7 +315,7 @@ describe('the Chat View', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={conversation([])} statusSince={null} appearance="dark"
-          swipe={null} width={400} barHeight={100} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+          swipe={null} width={400} barHeight={100} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
         />,
       );
     });
@@ -380,7 +380,7 @@ describe('the Chat View', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={more} statusSince={systemClock.now()} appearance="dark"
-          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
         />,
       ));
       expect(said()).toContain('Used 3 tools, now using Edit');
@@ -394,7 +394,7 @@ describe('the Chat View', () => {
     const again = (state: ConversationState) => act(async () => renderer.update(
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
       />,
     ));
     await mount(two);
@@ -442,7 +442,7 @@ describe('the Chat View reads from the Host', () => {
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
         swipe={null} width={400} barHeight={0} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
-        onOpenThread={(thread) => opened.push(thread)} onLink={() => {}}
+        onOpenThread={(thread) => opened.push(thread)} onLink={() => {}} onLinkAction={() => {}}
       />
     );
   }
@@ -688,7 +688,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}} onLinkAction={() => {}}
         />,
       );
     });
@@ -791,7 +791,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
         />,
       ));
       expect(byTestID('chat-status')[0]!.props.accessibilityRole).toBeUndefined();
@@ -816,7 +816,7 @@ describe("the Chat View's Pending Messages", () => {
     return (
       <Chat
         scrollKey="pending" conversation={state} pending={pending} statusSince={null} appearance="dark"
-        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
       />
     );
   }
@@ -844,12 +844,12 @@ describe("the Chat View's Pending Messages", () => {
 });
 
 describe('a link in the text of an Entry', () => {
-  const mountWithLinks = async (state: ConversationState, onLink: (url: string) => void) => {
+  const mountWithLinks = async (state: ConversationState, onLink: (url: string) => void, onLinkAction: (url: string, action: LinkAction) => void = () => {}) => {
     await act(async () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={null} appearance="dark"
-          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={onLink}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={onLink} onLinkAction={onLinkAction}
         />,
       );
     });
@@ -864,6 +864,20 @@ describe('a link in the text of an Entry', () => {
     await tapLinks();
     expect(opened).toEqual(['http://localhost:5173/app']);
     expect(said()).toBe('Open http://localhost:5173/app. Thanks');
+  });
+
+  it('gives an item of a link menu to onLinkAction, and opens nothing', async () => {
+    const opened: string[] = [];
+    const acted: string[] = [];
+    await mountWithLinks(
+      conversation([entry(0, { role: 'user', text: 'See https://example.com' })]),
+      (url) => opened.push(url),
+      (url, action) => acted.push(`${action} ${url}`),
+    );
+    await fromNative({ type: 'linkAction', url: 'https://example.com', action: 'copy' });
+    await fromNative({ type: 'linkAction', url: 'https://example.com', action: 'safari' });
+    expect(acted).toEqual(['copy https://example.com', 'safari https://example.com']);
+    expect(opened).toEqual([]);
   });
 
   it('opens a URL that a command printed', async () => {

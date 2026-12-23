@@ -5,7 +5,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
+import { runLinkAction } from '@/browser/link-actions';
 import { linkOpen } from '@/browser/link-rule';
+import type { LinkAction } from '@/chat/chat-list-contract';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
 import { CHAT_TITLE, HeaderTitleButton } from '@/components/terminal-header';
@@ -16,6 +18,7 @@ import { useConversation } from '@/hooks/use-conversation';
 import { openThreadPhoneTab, readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticesOf } from '@/domain/screen-notice';
+import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useSettings } from '@/settings/settings-context';
 
 const say = speakingAs(deviceLog(), 'chat');
@@ -33,6 +36,7 @@ export default function ChatThreadScreen() {
   const params = useMemo(() => readThreadParams(raw), [raw]);
   const { appearance } = useSettings();
   const router = useRouter();
+  const { raise, notices: raisedNotices } = useRaisedNotices('thread-link');
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const barHeight = useHeaderHeight();
@@ -71,6 +75,11 @@ export default function ChatThreadScreen() {
       void Linking.openURL(open.url).catch(() => undefined);
     }
   }, [hostId, router, window]);
+  /** An item of a link's menu, other than Open (ADR 0100). */
+  const linkAction = useCallback((url: string, action: LinkAction) => {
+    say(`link menu: ${action} ${url}`);
+    runLinkAction(url, action, raise);
+  }, [raise]);
 
   return (
     <HeaderBand color={CHAT_COLOURS.background}>
@@ -78,7 +87,7 @@ export default function ChatThreadScreen() {
       <HeaderTitleButton title={title} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <NoticeLayer
-        notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : chat.notices}
+        notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : [...chat.notices, ...raisedNotices]}
         dimColor={CHAT_COLOURS.background}
         style={{ backgroundColor: CHAT_COLOURS.background }}
         testID="chat-thread">
@@ -104,6 +113,7 @@ export default function ChatThreadScreen() {
             read={read}
             onOpenThread={openThread}
             onLink={openLink}
+            onLinkAction={linkAction}
           />
         )}
       </NoticeLayer>

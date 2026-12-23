@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `src/browser/link-actions.ts` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -30,8 +30,10 @@
 #      drag lines and the scroll that the Send asked for, and no row text
 #   6  a long press on a word opens the system Copy menu, which stays when a
 #      row comes, a drag sideways then is no Pane Swipe, a markdown link
-#      opens its app, and a code block's Copy button puts its code, with no
-#      fence, on the clipboard
+#      opens its app, a long press on a link opens its Link Menu and no
+#      selection, Copy Link puts the URL on the clipboard with the Note "Link
+#      copied", and a code block's Copy button puts its code, with no fence,
+#      on the clipboard
 #   6b scrolled up, left with Back and opened again, the Chat View shows the
 #      rows it showed, and the Scroll log has no jump with no cause
 #   7  on a screen wider than the reading column (the phone on its side), a
@@ -797,6 +799,69 @@ xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return t
 echo "ok: the labeled link opened iOS Settings"
 
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after iOS Settings"
+
+# A long press on a link opens its Link Menu, and selects nothing (ADR 0100).
+append_assistant "Read [the docs](https://example.com/docs) first"
+until_true 'shows "Read the docs first"' 10 || fail "the paragraph with the docs link did not appear"
+wait_until 10 "the Chat View to stop moving after the link row" settled
+snap
+read -r menu_link_x menu_link_y <<<"$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+node = next(n for n in nodes if n.get("type") == "TextView" and "Read the docs first" in (n.get("value"), n.get("label")))
+rect = node["rect"]
+# "Read " is about 40 points wide at the body size: 65 points in is on "the docs".
+print(round(rect["x"] + 65), round(rect["y"] + min(10, rect["height"] / 2)))
+PY
+)" || fail "the paragraph with the docs link is not visible"
+agent-device longpress "$menu_link_x" "$menu_link_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the docs link"
+# The centre of a Link Menu item, from a new snapshot, or nothing.
+menu_item_point() {
+  snap
+  python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+
+for node in json.load(open(sys.argv[1]))["data"]["nodes"]:
+    if node.get("label") == sys.argv[2] and node.get("rect"):
+        rect = node["rect"]
+        print(round(rect["x"] + rect["width"] / 2), round(rect["y"] + rect["height"] / 2))
+        break
+PY
+}
+until_true '[ -n "$(menu_item_point "Copy Link")" ]' 8 || fail "a long press on a link opened no Link Menu"
+[ -n "$(menu_item_point "Open in Safari")" ] || fail "the Link Menu has no Open in Safari"
+exists 'label="Open in Safari" enabled=true' || fail "Open in Safari is off for a web link"
+exists 'label="Hide preview"' && fail "the Link Menu shows a preview of the page"
+[ -z "$(native_copy_point)" ] || fail "a long press on a link also selected text"
+read -r copy_link_x copy_link_y <<<"$(menu_item_point "Copy Link")"
+printf "before Copy Link" | xcrun simctl pbcopy "$DEVICE" || fail "the simulator pasteboard is not available"
+agent-device press "$copy_link_x" "$copy_link_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press Copy Link"
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = https://example.com/docs ]' 8 || fail "Copy Link did not put the URL on the clipboard: $(xcrun simctl pbpaste "$DEVICE")"
+until_true 'shows "Link copied"' 5 || fail "Copy Link showed no Note"
+echo "ok: a long press on a link opened its Link Menu, and Copy Link copied the URL"
+
+# A link to a Host-only address keeps Open in Safari off: Safari cannot reach it.
+append_assistant "Read [the app](http://localhost:3000/) first"
+until_true 'shows "Read the app first"' 10 || fail "the paragraph with the localhost link did not appear"
+wait_until 10 "the Chat View to stop moving after the localhost row" settled
+snap
+read -r local_link_x local_link_y <<<"$(python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+node = next(n for n in nodes if n.get("type") == "TextView" and "Read the app first" in (n.get("value"), n.get("label")))
+rect = node["rect"]
+print(round(rect["x"] + 65), round(rect["y"] + min(10, rect["height"] / 2)))
+PY
+)" || fail "the paragraph with the localhost link is not visible"
+agent-device longpress "$local_link_x" "$local_link_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the localhost link"
+until_true '[ -n "$(menu_item_point "Copy Link")" ]' 8 || fail "a long press on the localhost link opened no Link Menu"
+exists 'label="Open in Safari" enabled=false' || fail "Open in Safari is on for a Host-only link"
+read -r copy_link_x copy_link_y <<<"$(menu_item_point "Copy Link")"
+agent-device press "$copy_link_x" "$copy_link_y" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press Copy Link"
+until_true '[ "$(xcrun simctl pbpaste "$DEVICE")" = http://localhost:3000/ ]' 8 || fail "Copy Link did not copy the localhost URL: $(xcrun simctl pbpaste "$DEVICE")"
+echo "ok: the Link Menu of a Host-only link has Open in Safari off"
 CODE=$'make build\nmake test'
 append_assistant "$(printf 'The fix:\n\n```sh\n%s\n```' "$CODE")"
 until_true 'exists "id=\"code-block-copy\""' 10 || fail "the code block has no Copy button"

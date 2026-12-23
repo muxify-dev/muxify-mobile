@@ -305,6 +305,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       }
     }
     cell.onLink = { [weak self] url in self?.emit(.link(url: url)) }
+    cell.onLinkAction = { [weak self] url, action in self?.emit(.linkAction(url: url, action: action)) }
     return cell
   }
 

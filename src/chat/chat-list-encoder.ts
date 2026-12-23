@@ -6,7 +6,7 @@ import {
   turnLine, type ChatRow,
 } from './chat-rows';
 import type { Entry } from './conversation';
-import { markdownBlocks } from './markdown-blocks';
+import { linkFields, markdownBlocks } from './markdown-blocks';
 
 /** What a cell draws for a row: every word of it, made in JS (D4 of ADR 0072). */
 export function rowContent(row: ChatRow, open: boolean): RowContent {
@@ -70,7 +70,7 @@ export function rowContent(row: ChatRow, open: boolean): RowContent {
 
 /** Plain Entry text with its bare http and https URLs as links, as `LinkedText` draws it. */
 function linkSpans(text: string): Span[] {
-  return webLinkRuns(text).map(({ text: run, url }) => (url === null ? { text: run } : { text: run, link: url }));
+  return webLinkRuns(text).map(({ text: run, url }) => (url === null ? { text: run } : { text: run, ...linkFields(url) }));
 }
 
 function showAllOf(entry: Entry): { showAll?: ShowAll } {
