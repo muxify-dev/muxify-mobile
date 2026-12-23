@@ -35,6 +35,9 @@ jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(text) }));
 const copied: string[] = [];
 const mockCopy = (text: string) => { copied.push(text); return Promise.resolve(true); };
+/** The Notes and the Event titles that the view raised on its screen. */
+const told: string[] = [];
+const RAISE = { tell: (title: string) => { told.push(title); }, fail: ({ title }: { title: string }) => { told.push(title); } };
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({
     palette: jest.requireActual('@/constants/app-theme').CHROME, appearance: 'dark',
@@ -102,7 +105,7 @@ const mount = (
   renderer = create(
     <Chat
       scrollKey="k" conversation={state} statusSince={statusSince} appearance="dark"
-      swipe={swipe} width={400} barHeight={0} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} {...extra}
+      swipe={swipe} width={400} barHeight={0} shown={shown} read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE} {...extra}
     />,
   );
 });
@@ -163,6 +166,7 @@ beforeEach(() => {
   deviceScrollLog().set(false);
   recordedWithTag.length = 0;
   copied.length = 0;
+  told.length = 0;
   mockBatches.length = 0;
   mockToBottom.length = 0;
   mockKeysSaid.length = 0;
@@ -315,7 +319,7 @@ describe('the Chat View', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={conversation([])} statusSince={null} appearance="dark"
-          swipe={null} width={400} barHeight={100} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
+          swipe={null} width={400} barHeight={100} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
         />,
       );
     });
@@ -380,7 +384,7 @@ describe('the Chat View', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={more} statusSince={systemClock.now()} appearance="dark"
-          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
         />,
       ));
       expect(said()).toContain('Used 3 tools, now using Edit');
@@ -394,7 +398,7 @@ describe('the Chat View', () => {
     const again = (state: ConversationState) => act(async () => renderer.update(
       <Chat
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
       />,
     ));
     await mount(two);
@@ -442,7 +446,7 @@ describe('the Chat View reads from the Host', () => {
         scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
         swipe={null} width={400} barHeight={0} shown read={entryReader(fake.server)}
         onOlder={(id, older) => setState((was) => withOlderEntries(was, id, older))}
-        onOpenThread={(thread) => opened.push(thread)} onLink={() => {}} onLinkAction={() => {}}
+        onOpenThread={(thread) => opened.push(thread)} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
       />
     );
   }
@@ -628,6 +632,47 @@ describe('the Chat View reads from the Host', () => {
     expect(texts()).toContain('Too long to show on the phone · 9.0 MB in all. Open the Terminal View for the rest.');
   });
 
+  it('copies a whole message from Copy Message, with a Note', async () => {
+    await mountScreen(conversation([entry(0, { role: 'user', text: 'Read the log' }), entry(1, { text: '## Plan\n\n- one\n- two' })]));
+    await fromNative({ type: 'entryAction', key: 'entry 1', action: 'copy' });
+    expect(copied).toEqual(['## Plan\n\n- one\n- two']);
+    expect(told).toEqual(['Message copied']);
+  });
+
+  it('reads a cut message whole before Copy Message copies it', async () => {
+    const fake = await mountScreen(long);
+    fake.on.conversation_entries = () => ({ entries: [{ ...entry(1), text: `${SENTINEL} whole text` }] });
+    await fromNative({ type: 'entryAction', key: 'entry 1', action: 'copy' });
+    expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', index: 1, whole: true } }]);
+    expect(copied).toEqual([`${SENTINEL} whole text`]);
+    expect(told).toEqual(['Message copied']);
+    expect(recorded.join('\n')).not.toContain(SENTINEL);
+  });
+
+  it('says why Copy Message failed when the whole read fails, and copies nothing', async () => {
+    const fake = await mountScreen(long);
+    fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such Entry'); };
+    await fromNative({ type: 'entryAction', key: 'entry 1', action: 'copy' });
+    expect(copied).toEqual([]);
+    expect(told).toEqual(['Could not copy the message']);
+  });
+
+  it('opens the whole message in the Show all sheet from Select Text', async () => {
+    await mountScreen(conversation([entry(0, { role: 'command_output', text: 'line one\nline two' })]));
+    await fromNative({ type: 'entryAction', key: 'entry 0', action: 'select' });
+    expect(byTestID('whole-entry-sheet')).toHaveLength(1);
+    expect(sheetText()).toBe('line one\nline two');
+  });
+
+  it('says that a message is gone when its row is no longer held', async () => {
+    await mountScreen(conversation([entry(0, { role: 'user', text: 'hi' })]));
+    await fromNative({ type: 'entryAction', key: 'entry 7', action: 'copy' });
+    await fromNative({ type: 'entryAction', key: 'entry 7', action: 'select' });
+    expect(copied).toEqual([]);
+    expect(byTestID('whole-entry-sheet')).toHaveLength(0);
+    expect(told).toEqual(['The message is gone', 'The message is gone']);
+  });
+
   it("opens a sub-agent's chat from its row", async () => {
     const thread = { id: 'sub-1', kind: 'claude', title: 'Find the flaky test' };
     await mountScreen(conversation([
@@ -688,7 +733,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}} onLinkAction={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={(t) => opened.push(t)} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
         />,
       );
     });
@@ -791,7 +836,7 @@ describe('the sub-agents that work, as the Host lists them', () => {
       await act(async () => renderer.update(
         <Chat
           scrollKey="k" conversation={{ ...held, tasks: [] }} statusSince={systemClock.now()} appearance="dark"
-          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
+          swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
         />,
       ));
       expect(byTestID('chat-status')[0]!.props.accessibilityRole).toBeUndefined();
@@ -816,7 +861,7 @@ describe("the Chat View's Pending Messages", () => {
     return (
       <Chat
         scrollKey="pending" conversation={state} pending={pending} statusSince={null} appearance="dark"
-        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}}
+        swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={RAISE}
       />
     );
   }
@@ -849,7 +894,7 @@ describe('a link in the text of an Entry', () => {
       renderer = create(
         <Chat
           scrollKey="k" conversation={state} statusSince={null} appearance="dark"
-          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={onLink} onLinkAction={onLinkAction}
+          swipe={swipe} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={onLink} onLinkAction={onLinkAction} raise={RAISE}
         />,
       );
     });

@@ -90,6 +90,7 @@ do {
     .openThread(key: "entry 6"),
     .link(url: "https://example.com"),
     .linkAction(url: "https://example.com", action: .copy),
+    .entryAction(key: "entry 4", action: .select),
     .showAll(entry: 11),
     .topReached,
     .atBottom(false),

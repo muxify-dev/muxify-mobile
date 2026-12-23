@@ -51,6 +51,7 @@ const state = (approvals: Approval[]): ConversationState => ({
 });
 
 const LEAVE = { label: 'Show Terminal', onPress: () => {} };
+const NO_RAISE = { tell: () => {}, fail: () => {} };
 let renderer: ReactTestRenderer;
 let fake: ReturnType<typeof fakeHostServer>;
 let toTerminal: jest.Mock;
@@ -66,7 +67,7 @@ function Screen({ approvals, conversation = state(approvals) }: { approvals: App
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} appearance="dark"
-      chat={chat} swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} approvals={props}
+      chat={chat} swipe={null} width={400} barHeight={0} shown read={null} onOpenThread={() => {}} onLink={() => {}} onLinkAction={() => {}} raise={NO_RAISE} approvals={props}
     />
   );
 }
