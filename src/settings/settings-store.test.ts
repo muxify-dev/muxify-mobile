@@ -25,6 +25,7 @@ const CHANGED: Settings = {
   hidePanesPicker: true,
   openInChatView: true,
   scrollLogging: true,
+  pressHaptic: true,
   quickActions: {
     ctrl: [null, 'interrupt-twice', null, 'suspend'],
     cmd: ['paste', null, 'copy-pane', null],

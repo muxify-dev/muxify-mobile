@@ -72,6 +72,12 @@ export interface Settings {
    * the lines fill the Log (ADR 0058).
    */
   scrollLogging: boolean;
+  /**
+   * Whether a long press in the Terminal View plays a haptic as it takes, at
+   * 0.35 s, before tmux sends the rows. A diagnostic for a press that seems to
+   * do nothing, so it is off by default.
+   */
+  pressHaptic: boolean;
   chooserListPreferences?: Readonly<Record<string, ChooserLists>>;
   /** The Keyboard Shortcuts the user changed. The rest keep their defaults. */
   keyboardShortcuts?: KeyboardShortcuts;
@@ -173,6 +179,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hidePanesPicker: false,
   openInChatView: false,
   scrollLogging: false,
+  pressHaptic: false,
 };
 
 /** Keeps a font size inside what the Surface will accept. */
@@ -254,6 +261,7 @@ export function parseSettings(raw: unknown): Settings {
   const reconnect = record.reconnectOnStart;
   const hide = record.hidePanesPicker;
   const scrollLogging = record.scrollLogging;
+  const pressHaptic = record.pressHaptic;
   // A file from before the setting had this name keeps the user's choice: on, the Chat View was the Agent's view.
   const openInChatView = record.openInChatView ?? record.chatView;
 
@@ -285,5 +293,6 @@ export function parseSettings(raw: unknown): Settings {
     hidePanesPicker: typeof hide === 'boolean' ? hide : DEFAULT_SETTINGS.hidePanesPicker,
     openInChatView: typeof openInChatView === 'boolean' ? openInChatView : DEFAULT_SETTINGS.openInChatView,
     scrollLogging: typeof scrollLogging === 'boolean' ? scrollLogging : DEFAULT_SETTINGS.scrollLogging,
+    pressHaptic: typeof pressHaptic === 'boolean' ? pressHaptic : DEFAULT_SETTINGS.pressHaptic,
   };
 }

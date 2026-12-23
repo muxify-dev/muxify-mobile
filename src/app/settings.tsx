@@ -86,6 +86,8 @@ export default function SettingsScreen() {
             <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               Scroll logging puts the scroll positions and row keys of the Chat View and the
               Scrollback in the Log, never any text. It is off by default because it fills the Log.
+              Long press haptic taps once when a long press in the Terminal View takes, before
+              the text comes.
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -94,6 +96,12 @@ export default function SettingsScreen() {
             label="Scroll logging"
             isOn={value.scrollLogging}
             onIsOnChange={(on) => update({ scrollLogging: on })}
+            modifiers={[tint(palette.controlAccent)]}
+          />
+          <Toggle
+            label="Long press haptic"
+            isOn={value.pressHaptic}
+            onIsOnChange={(on) => update({ pressHaptic: on })}
             modifiers={[tint(palette.controlAccent)]}
           />
         </Section>

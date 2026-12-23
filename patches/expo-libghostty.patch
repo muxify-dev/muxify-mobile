@@ -1,5 +1,5 @@
 diff --git a/build/ExpoLibghostty.types.d.ts b/build/ExpoLibghostty.types.d.ts
-index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841d805722d 100644
+index 0969f137ea5482158fb577ef3eee6c9192b1da2e..931c49b75bcb9fc0d81e527a531108a9256861f8 100644
 --- a/build/ExpoLibghostty.types.d.ts
 +++ b/build/ExpoLibghostty.types.d.ts
 @@ -10,6 +10,26 @@ export type TerminalResizeEvent = {
@@ -29,7 +29,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
  };
  export type TerminalViewRef = {
      /** Feed base64-encoded PTY output into the terminal grid. */
-@@ -18,7 +38,65 @@ export type TerminalViewRef = {
+@@ -18,7 +38,67 @@ export type TerminalViewRef = {
      writeText(text: string): Promise<void>;
      /** Mark the underlying PTY as exited. */
      finish(exitCode: number): Promise<void>;
@@ -64,10 +64,12 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
 +     * only.
 +     */
 +    linkAt(x: number, y: number): Promise<string | null>;
- };
++};
 +/** The modifiers held with a key. `cmd` is ghostty's `super`. */
 +export type TerminalKeyModifiers = { ctrl: boolean; alt: boolean; cmd: boolean };
 +/** One row of terminal text for the Selection Layer. */
++/** Where a long press on the Surface got to. See `onSelectionTrace`. */
++export type SelectionTraceOutcome = 'began' | 'drifted' | 'lifted' | 'noText';
 +export type TerminalSelectionRow = {
 +    /** The caller's number for the row. Rows are told apart and ordered by it. */
 +    line: number;
@@ -85,7 +87,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
 +     * same `url`. A long press on a link selects the whole link.
 +     */
 +    links?: TerminalSelectionLink[];
-+};
+ };
 +/** A piece of a link in one row of terminal text. */
 +export type TerminalSelectionLink = { from: number; to: number; url: string };
 +/** A place on the view, in points from its top left. */
@@ -95,7 +97,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
  export type TerminalTheme = {
      /**
       * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -42,8 +120,8 @@ export type TerminalViewProps = {
+@@ -42,8 +122,8 @@ export type TerminalViewProps = {
      /**
       * Base font size in density-independent units (default 14, clamped to
       * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -106,7 +108,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
       */
      fontSize?: number;
      /**
-@@ -52,10 +130,124 @@ export type TerminalViewProps = {
+@@ -52,10 +132,132 @@ export type TerminalViewProps = {
       * pass undefined fields to keep ghostty's defaults.
       */
      theme?: TerminalTheme;
@@ -115,6 +117,8 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
 +     * Defaults to true. App-wide on iOS, like the theme. iOS only.
 +     */
 +    ligatures?: boolean;
++    /** A haptic as a long press begins. A diagnostic; off by default. */
++    pressHaptic?: boolean;
 +    /**
 +     * Whether to show the library's own accessory bar (ctrl, esc, tab, arrows)
 +     * above the system keyboard. Defaults to true. iOS only.
@@ -204,6 +208,12 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..780ae201a21e14f6911981d3c1c23841
 +     * lies in one link. `url` is the whole link. The Selection ends.
 +     */
 +    onSelectionLink?: (event: { nativeEvent: { url: string; action: 'open' | 'copy' } }) => void;
++    /**
++     * Where a long press got to, for a Log: `began`, `noText` (no text under
++     * it, so Paste is offered), or, for a finger held long enough to be meant
++     * as a press that did not become one, `drifted` or `lifted`.
++     */
++    onSelectionTrace?: (event: { nativeEvent: { outcome: SelectionTraceOutcome } }) => void;
 +    /**
 +     * A selection handle is held at the top or bottom edge. Sent again and
 +     * again while it stays there: move the picture one line that way and call
@@ -296,7 +306,7 @@ index 0000000000000000000000000000000000000000..666b1d18e7ee1502bab7cd85be5d0d3d
 +    void native?.swipeTick?.();
 +}
 diff --git a/ios/ExpoLibghosttyModule.swift b/ios/ExpoLibghosttyModule.swift
-index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717b997501d 100644
+index 2f32970ab6b560820b12b8e17842ed05471ba8ec..71dc554ca0dc943eb102730e5cb99313f6272bcd 100644
 --- a/ios/ExpoLibghosttyModule.swift
 +++ b/ios/ExpoLibghosttyModule.swift
 @@ -1,14 +1,25 @@
@@ -318,7 +328,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
 +      Events(
 +        "onInput", "onResize", "onScroll", "onSwipe", "onSwipeProgress", "onSwipeCancel",
 +        "onSelectionPress", "onSelectionEnd", "onSelectionEdge", "onPaste", "onKeyboardTap", "onKeyboardTaken",
-+        "onLinkTap", "onSelectionLink"
++        "onLinkTap", "onSelectionLink", "onSelectionTrace"
 +      )
  
 -      // Base font size in points (default 14). Changing it after mount
@@ -328,7 +338,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
        Prop("fontSize") { (view: ExpoLibghosttyView, size: Float?) in
          view.fontSize = size
        }
-@@ -16,7 +27,19 @@ public class ExpoLibghosttyModule: Module {
+@@ -16,7 +27,25 @@ public class ExpoLibghosttyModule: Module {
        // Theme colors (ghostty config syntax); nil clears to the defaults.
        // App-wide on iOS: applied through the shared controller's config.
        Prop("theme") { (view: ExpoLibghosttyView, theme: TerminalThemeRecord?) in
@@ -339,6 +349,12 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
 +      // Whether the font may join characters such as >= into one glyph.
 +      // Defaults to true, which is ghostty's own behaviour. App-wide on iOS,
 +      // like the theme.
++      // A haptic as a long press begins, so a person feels that the press
++      // took before the rows come. A diagnostic; off by default.
++      Prop("pressHaptic") { (view: ExpoLibghosttyView, on: Bool?) in
++        view.pressHaptic = on ?? false
++      }
++
 +      Prop("ligatures") { (view: ExpoLibghosttyView, on: Bool?) in
 +        view.ligatures = on ?? true
 +      }
@@ -349,7 +365,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
        }
  
        // PTY output bytes (base64) → terminal grid.
-@@ -36,6 +59,70 @@ public class ExpoLibghosttyModule: Module {
+@@ -36,6 +65,70 @@ public class ExpoLibghosttyModule: Module {
        AsyncFunction("finish") { (view: ExpoLibghosttyView, exitCode: UInt32) in
          view.finish(exitCode: exitCode)
        }.runOnQueue(.main)
@@ -420,7 +436,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
      }
    }
  }
-@@ -46,6 +133,62 @@ internal final class InvalidBase64Exception: Exception {
+@@ -46,6 +139,62 @@ internal final class InvalidBase64Exception: Exception {
    }
  }
  
@@ -484,10 +500,10 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..02648d89b15ed527c4c404dedddaa717
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978cd9283065 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..4e13e9d68349f4ee9836d10953c36c08c006d44c 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
-@@ -4,29 +4,96 @@ import GhosttyTerminal
+@@ -4,29 +4,100 @@ import GhosttyTerminal
  // Ghostty-backed terminal view. The JS side owns transport and session
  // lifecycle; this view only renders bytes pushed via `write` and reports
  // user input / grid resizes back through events.
@@ -574,6 +590,10 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
 +
 +  /// Whether the font may join characters such as `>=` into one glyph.
 +  var ligatures = true
++  /// A haptic as a long press begins: a diagnostic switch of the app.
++  var pressHaptic = false {
++    didSet { selectionLayer.pressHaptic = pressHaptic }
++  }
 +
 +  /// Builds the one ghostty config every terminal view shares, from the
 +  /// font size, the theme and the ligature choice, and hands it to the
@@ -599,7 +619,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -39,11 +106,87 @@ class ExpoLibghosttyView: ExpoView {
+@@ -39,11 +110,88 @@ class ExpoLibghosttyView: ExpoView {
          }
        }
      }
@@ -630,6 +650,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
 +  let onKeyboardTaken = EventDispatcher()
 +  let onLinkTap = EventDispatcher()
 +  let onSelectionLink = EventDispatcher()
++  let onSelectionTrace = EventDispatcher()
 +
 +  /// Take the one-finger pan for this view: a vertical pan as a scroll, in
 +  /// points, and a horizontal pan as a swipe that says how far it has gone.
@@ -687,7 +708,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
  
    required init(appContext: AppContext? = nil) {
      super.init(appContext: appContext)
-@@ -51,13 +194,27 @@ class ExpoLibghosttyView: ExpoView {
+@@ -51,13 +199,27 @@ class ExpoLibghosttyView: ExpoView {
  
      let session = InMemoryTerminalSession(
        write: { [weak self] data in
@@ -717,7 +738,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
        }
      )
      self.session = session
-@@ -66,21 +223,356 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +228,357 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -792,6 +813,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
 +      #endif
 +    }
 +    selectionLayer.onEnd = { [weak self] in self?.onSelectionEnd([:]) }
++    selectionLayer.onTrace = { [weak self] outcome in self?.onSelectionTrace(["outcome": outcome]) }
 +    selectionLayer.onLink = { [weak self] url, action in
 +      self?.onSelectionLink(["url": url, "action": action])
 +    }
@@ -1077,10 +1099,10 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..9b162db9c0d7a475cfa31eacf9c6978c
  }
 diff --git a/ios/TerminalSelectionLayer.swift b/ios/TerminalSelectionLayer.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0ca8873fde
+index 0000000000000000000000000000000000000000..281c60713534a0e620600681e309def03e439032
 --- /dev/null
 +++ b/ios/TerminalSelectionLayer.swift
-@@ -0,0 +1,967 @@
+@@ -0,0 +1,1011 @@
 +import UIKit
 +import UIKit.UIGestureRecognizerSubclass
 +
@@ -1202,6 +1224,8 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +  private(set) var touch = 0
 +  var onBegin: (() -> Void)?
 +  var onMove: (() -> Void)?
++  /// The touch lifted (true) or was taken away (false).
++  var onEnd: ((Bool) -> Void)?
 +
 +  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
 +    isDown = true
@@ -1217,11 +1241,13 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +
 +  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
 +    isDown = false
++    onEnd?(true)
 +    state = .failed
 +  }
 +
 +  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
 +    isDown = false
++    onEnd?(false)
 +    state = .failed
 +  }
 +
@@ -1243,6 +1269,12 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +  /// Open Link ("open") or Copy Link ("copy") was chosen for the whole link
 +  /// that the selection lies in. The selection ends after it.
 +  var onLink: ((String, String) -> Void)?
++  /// Where a long press got to, for the host's Log: `began`, `noText`, or,
++  /// for a finger that was down long enough to be meant as a press but did not
++  /// become one, `drifted` or `lifted`.
++  var onTrace: ((String) -> Void)?
++  /// Whether the press plays a haptic as it begins: a diagnostic, off by default.
++  var pressHaptic = false
 +
 +  /// One cell of the terminal, in points.
 +  var cell = CGSize(width: 8, height: 16)
@@ -1267,6 +1299,12 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +  /// wait for this one to fail.
 +  let press = UILongPressGestureRecognizer()
 +  private let tracker = TouchTracker()
++  /// When and where the finger now down landed, and whether its long press began.
++  private var touchDown: (at: CFTimeInterval, point: CGPoint)?
++  private var pressBegan = false
++  /// A finger down this long was meant as a press: its end is traced even
++  /// when the long press did not begin. A shorter touch is a tap or a scroll.
++  private static let meantAsPress: CFTimeInterval = 0.2
 +
 +  /// The touch that is dragging a handle, or nil. UIKit does not say that a
 +  /// handle is held, nor where: it sets the selection once, when the finger
@@ -1309,7 +1347,13 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +    tracker.delaysTouchesEnded = false
 +    // UIKit says nothing while a handle is dragged, so the finger is
 +    // followed here for the scroll at the edges.
-+    tracker.onBegin = { [weak self] in self?.noteHandleTouch() }
++    tracker.onBegin = { [weak self] in
++      guard let self else { return }
++      self.touchDown = (CACurrentMediaTime(), self.tracker.location)
++      self.pressBegan = false
++      self.noteHandleTouch()
++    }
++    tracker.onEnd = { [weak self] lifted in self?.traceTouchEnd(lifted: lifted) }
 +    tracker.onMove = { [weak self] in
 +      self?.followEdgeDrag()
 +      self?.startEdgeScrollIfNeeded()
@@ -1399,10 +1443,31 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +
 +  // MARK: - Starting
 +
++  /// A touch that was down long enough to be meant as a press, and whose long
++  /// press did not begin: past the drift the press allows, or lifted early.
++  /// A touch the system took (a call, a system gesture) says nothing: other
++  /// recognizers do not cancel this one, so that is rare and not the press.
++  private func traceTouchEnd(lifted: Bool) {
++    defer { touchDown = nil }
++    guard let down = touchDown, !pressBegan,
++      CACurrentMediaTime() - down.at >= Self.meantAsPress
++    else { return }
++    let end = tracker.location
++    let drift = hypot(end.x - down.point.x, end.y - down.point.y)
++    if drift > press.allowableMovement {
++      onTrace?("drifted")
++    } else if lifted {
++      onTrace?("lifted")
++    }
++  }
++
 +  @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
 +    let point = recognizer.location(in: self)
 +    switch recognizer.state {
 +    case .began:
++      pressBegan = true
++      if pressHaptic { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
++      onTrace?("began")
 +      pressWord = nil
 +      if hasRows {
 +        begin(at: point)
@@ -1486,6 +1551,7 @@ index 0000000000000000000000000000000000000000..22d93c17e4f578b9f599524ba57e5c0c
 +  /// Selects the word at a point, or offers Paste where there is no text.
 +  private func begin(at point: CGPoint) {
 +    guard let hit = character(at: point) else {
++      onTrace?("noText")
 +      // Nothing to select here. With no selection open the rows are not
 +      // needed either: Paste alone needs none. The keyboard's owner can
 +      // take Paste itself, so the keyboard stays up if it is up.
@@ -3201,7 +3267,7 @@ index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7
          pendingImmediateTick = true
          lastTickTimestamp = 0
 diff --git a/src/ExpoLibghostty.types.ts b/src/ExpoLibghostty.types.ts
-index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07d7540787 100644
+index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..fc9d583a1a80a23dc4dd702a11abce51cb875f52 100644
 --- a/src/ExpoLibghostty.types.ts
 +++ b/src/ExpoLibghostty.types.ts
 @@ -12,8 +12,28 @@ export type TerminalResizeEvent = {
@@ -3233,7 +3299,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
  export type TerminalViewRef = {
    /** Feed base64-encoded PTY output into the terminal grid. */
    write(base64: string): Promise<void>;
-@@ -21,8 +41,63 @@ export type TerminalViewRef = {
+@@ -21,8 +41,65 @@ export type TerminalViewRef = {
    writeText(text: string): Promise<void>;
    /** Mark the underlying PTY as exited. */
    finish(exitCode: number): Promise<void>;
@@ -3260,12 +3326,14 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
 +   * Any other name rejects. iOS only.
 +   */
 +  pressKey(key: string, modifiers: TerminalKeyModifiers): Promise<void>;
-+};
-+
+ };
+ 
 +/** The modifiers held with a key. `cmd` is ghostty's `super`. */
 +export type TerminalKeyModifiers = { ctrl: boolean; alt: boolean; cmd: boolean };
 +
 +/** One row of terminal text for the Selection Layer. */
++/** Where a long press on the Surface got to. See `onSelectionTrace`. */
++export type SelectionTraceOutcome = 'began' | 'drifted' | 'lifted' | 'noText';
 +export type TerminalSelectionRow = {
 +  /** The caller's number for the row. Rows are told apart and ordered by it. */
 +  line: number;
@@ -3283,8 +3351,8 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
 +   * same `url`. A long press on a link selects the whole link.
 +   */
 +  links?: TerminalSelectionLink[];
- };
- 
++};
++
 +/** A piece of a link in one row of terminal text. */
 +export type TerminalSelectionLink = { from: number; to: number; url: string };
 +
@@ -3297,7 +3365,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
  export type TerminalTheme = {
    /**
     * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -47,8 +122,8 @@ export type TerminalViewProps = {
+@@ -47,8 +124,8 @@ export type TerminalViewProps = {
    /**
     * Base font size in density-independent units (default 14, clamped to
     * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -3308,7 +3376,7 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
     */
    fontSize?: number;
    /**
-@@ -57,8 +132,106 @@ export type TerminalViewProps = {
+@@ -57,8 +134,114 @@ export type TerminalViewProps = {
     * pass undefined fields to keep ghostty's defaults.
     */
    theme?: TerminalTheme;
@@ -3317,6 +3385,8 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
 +   * Defaults to true. App-wide on iOS, like the theme. iOS only.
 +   */
 +  ligatures?: boolean;
++  /** A haptic as a long press begins. A diagnostic; off by default. */
++  pressHaptic?: boolean;
    /** User keyboard/IME input to forward to the PTY. */
    onInput?: (event: { nativeEvent: TerminalInputEvent }) => void;
 +  /**
@@ -3394,6 +3464,12 @@ index cbd0ab4128aa22b18c65f633dd81cbd0d737f51b..1de652474a3f531c02bdf74a1cc30b07
 +   * lies in one link. `url` is the whole link. The Selection ends.
 +   */
 +  onSelectionLink?: (event: { nativeEvent: { url: string; action: 'open' | 'copy' } }) => void;
++  /**
++   * Where a long press got to, for a Log: `began`, `noText` (no text under
++   * it, so Paste is offered), or, for a finger held long enough to be meant
++   * as a press that did not become one, `drifted` or `lifted`.
++   */
++  onSelectionTrace?: (event: { nativeEvent: { outcome: SelectionTraceOutcome } }) => void;
 +  /**
 +   * A selection handle is held at the top or bottom edge. Sent again and
 +   * again while it stays there: move the picture one line that way and call

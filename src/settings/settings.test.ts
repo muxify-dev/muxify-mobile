@@ -40,6 +40,7 @@ describe('parseSettings', () => {
         hidePanesPicker: true,
         openInChatView: true,
         scrollLogging: true,
+        pressHaptic: true,
       }),
     ).toEqual({
       fontSize: 14,
@@ -52,6 +53,7 @@ describe('parseSettings', () => {
       hidePanesPicker: true,
       openInChatView: true,
       scrollLogging: true,
+      pressHaptic: true,
     });
   });
 
@@ -136,6 +138,7 @@ describe('parseSettings', () => {
         hidePanesPicker: 'yes',
         openInChatView: 'yes',
         scrollLogging: 'yes',
+        pressHaptic: 1,
       }),
     ).toEqual({
       fontSize: 13,
@@ -148,7 +151,15 @@ describe('parseSettings', () => {
       hidePanesPicker: false,
       openInChatView: false,
       scrollLogging: false,
+      pressHaptic: false,
     });
+  });
+
+  it('keeps the Long press haptic off until the user turns it on', () => {
+    expect(DEFAULT_SETTINGS.pressHaptic).toBe(false);
+    expect(parseSettings({}).pressHaptic).toBe(false);
+    expect(parseSettings({ pressHaptic: true }).pressHaptic).toBe(true);
+    expect(parseSettings({ pressHaptic: 'on' }).pressHaptic).toBe(false);
   });
 
   it('keeps Scroll logging off until the user turns it on', () => {

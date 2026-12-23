@@ -55,6 +55,7 @@ import { ended as writeEnded, IDLE, send, type HostWrite } from '@/domain/host-w
 import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from './link-watch';
 import {
   createPaneView,
+  SelectionCaptureFailed,
   type PaneSurface,
   type PaneView,
   type ScrollPosition,
@@ -109,6 +110,9 @@ export type LifecyclePhase = 'active' | 'inactive' | 'background';
  * A Pane view's read while no Connection is there. The status Banner already
  * says that, so it is not a line of trouble.
  */
+/** What the person reads when the tmux read for a Selection fails. */
+export const SELECTION_READ_FAILED = 'Could not read the Pane to select text';
+
 class NoConnection extends Error {
   constructor() {
     super('the Connection has gone');
@@ -138,6 +142,11 @@ const UNREAD_PANE: PaneFacts = { scrolled: null, mouseTracking: false, rowInSigh
 export interface Trouble {
   text: string;
   at: number;
+  /**
+   * The words report a lost action and go by themselves, as a Note: a failed
+   * read for a Selection. Closing one does not keep the same words away.
+   */
+  note?: boolean;
 }
 
 /** Everything the Terminal Screen, the Host Screen and the Hosts list draw. */
@@ -703,7 +712,11 @@ export function openAttach(options: AttachOptions): Attach {
   /** The trouble the user closed. Background reads fail again and again with the same words, which must not bring it back. */
   let closedTrouble: string | null = null;
 
-  function raiseTrouble(text: string): void {
+  function raiseTrouble(text: string, note = false): void {
+    if (note) {
+      change({ trouble: { text, at: clock.now(), note } });
+      return;
+    }
     if (text === state.trouble?.text || text === closedTrouble) return;
     closedTrouble = null;
     change({ trouble: { text, at: clock.now() } });
@@ -901,7 +914,15 @@ export function openAttach(options: AttachOptions): Attach {
           if (!stale(mine)) change(paintedChange(paneId, true));
         },
         onError: (error) => {
-          if (!stale(mine) && !(error instanceof NoConnection)) raiseTrouble(describeError(error));
+          if (stale(mine)) return;
+          // A failed read for a Selection is told even with no Connection: the
+          // Banner says the link is down, but not that the long press is lost.
+          if (error instanceof SelectionCaptureFailed) {
+            say(`pane ${paneId}: the Selection read failed: ${describeError(error.reason)}`);
+            raiseTrouble(SELECTION_READ_FAILED, true);
+          } else if (!(error instanceof NoConnection)) {
+            raiseTrouble(describeError(error));
+          }
         },
       },
       { clock, log, scrollLog: options.scrollLog },
@@ -2138,7 +2159,7 @@ export function openAttach(options: AttachOptions): Attach {
     refreshSessions,
 
     dismissTrouble(): void {
-      closedTrouble = state.trouble?.text ?? null;
+      if (!state.trouble?.note) closedTrouble = state.trouble?.text ?? null;
       change({ trouble: null });
     },
 

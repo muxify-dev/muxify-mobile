@@ -298,7 +298,8 @@ export function hostWriteNotice(
  * The words tmux gave for a command that failed with nobody waiting on it: an
  * Event in a mono face with ✕. The Connection is fine, so nothing is blocked.
  */
-export function troubleNotice(trouble: { text: string; at: number } | null, onClose: () => void): ScreenNotice | null {
+export function troubleNotice(trouble: { text: string; at: number; note?: boolean } | null, onClose: () => void): ScreenNotice | null {
+  if (trouble?.note) return { kind: 'note', key: `pane-trouble-note-${trouble.at}`, title: trouble.text, at: trouble.at, onGone: onClose };
   return trouble && { kind: 'event', key: 'pane-trouble', title: trouble.text, code: true, at: trouble.at, close: { by: 'x', onClose, actions: [] } };
 }
 

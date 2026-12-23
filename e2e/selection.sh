@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: gesture:selection
-# e2e proves: `src/tmux/selection-rows.ts` `src/lib/trackpad-gesture.ts` `src/lib/confirm-run-lines.ts` `patches/expo-libghostty.patch`
+# e2e proves: `src/tmux/selection-rows.ts` `src/lib/trackpad-gesture.ts` `src/lib/confirm-run-lines.ts` `patches/expo-libghostty.patch` `src/lib/long-press-trace.ts`
 #
 # The Selection on the Terminal Screen: a long press selects text the iOS way,
 # and the system menu copies it and pastes into the Pane.
@@ -8,7 +8,8 @@
 # What this proves, against the sandbox's Session 0:
 #
 #   1  a long press on a word selects it, and Copy puts it on the clipboard
-#      and ends the Selection, with the keyboard left down
+#      and ends the Selection, with the keyboard left down; the Log says
+#      where the press ended and how long the rows took
 #   2  a handle dragged along the row makes the Selection longer
 #   3  a Selection across a row that tmux wrapped copies as one line
 #   4  the keyboard goes down for a Selection, and a tap outside ends the
@@ -16,7 +17,8 @@
 #   5  a long press where there is no text offers Paste alone, and a paste of
 #      two lines runs neither
 #   6  in a Pane whose program listens for the mouse, a long press starts a
-#      Selection and the program gets no click
+#      Selection and the program gets no click, and the Log has the press of
+#      the mouse layer
 #   7  a Pane Swipe is refused while a Selection is open, and a change of
 #      Pane from the Host ends the Selection
 #   8  a vertical drag moves a Pane with a Selection through its Scrollback,
@@ -64,6 +66,8 @@ launch_log() {
   [ -n "$newest" ] || return 0
   ls "$LOGS/$(basename "$newest" | cut -d. -f1)".*.jsonl | sort -t. -k2 -n | xargs cat
 }
+# Holds when the Log of this launch has a line that matches the ERE $1.
+logged() { launch_log | grep -qE "$1"; }
 # The grid the Surface last reported, and the Window's size, each as `colsxrows`.
 surface() {
   launch_log | grep -oE 'Surface for %[0-9]+ reported [0-9]+x[0-9]+' | tail -1 | grep -oE '[0-9]+x[0-9]+$'
@@ -238,7 +242,13 @@ copy
 # absence: the keyboard stays down after a Selection that began with it down
 sleep 1
 keyboard_up && fail "the keyboard came up after a Selection that began with it down"
-echo "     hello is on the clipboard, the menu has gone, and the keyboard is still down"
+# The Log lines of D4: the Surface's press, the Selection it asked for, and the rows.
+wait_until 5 "the Surface's press in the Log" logged '"text":"%[0-9]+: long press began on the Surface"' \
+  || fail "the Log has no press of the Surface: $(launch_log | grep -E 'long press|Selection' | tail -5)"
+logged '"text":"Selection asked for at [0-9]+,[0-9]+"' || fail "the Log has no Selection asked for"
+logged '"text":"painted [0-9]+ lines for the Selection, [0-9]+ back, [0-9]+ ms after the press"' \
+  || fail "the Log has no time from the press to the rows: $(launch_log | grep 'for the Selection' | tail -3)"
+echo "     hello is on the clipboard, the menu has gone, the keyboard is still down, and the Log has the press"
 
 echo "2/10  a handle dragged along the row makes the Selection longer"
 long_press 1 0
@@ -308,6 +318,8 @@ agent-device is exists 'id="mouse-layer"' >/dev/null 2>&1 && fail "the mouse lay
 copy
 [ "$(clipboard)" = "hello" ] || fail "Copy on the mouse layer gave '$(clipboard)'"
 [ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from the long press"
+logged '"text":"%[0-9]+: long press began on the mouse layer after [0-9]+ ms"' \
+  || fail "the Log has no press of the mouse layer: $(launch_log | grep 'long press' | tail -5)"
 agent-device wait 'id="mouse-layer"' 8000 >/dev/null 2>&1 || fail "no mouse layer after the Selection"
 # The shell, not cat -v, must read the command that turns the mouse off.
 on_host "tmux send-keys -t '$PANE' C-c"
