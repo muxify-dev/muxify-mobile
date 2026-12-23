@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief · PR 5: a long press on a link in a Pane selects the whole link</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+  pre.code { font-size: 12.5px; line-height: 1.45; padding: 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+  pre.code .add { background: color-mix(in oklab, #16a34a 18%, transparent); display: block; }
+  pre.code .del { background: color-mix(in oklab, #dc2626 16%, transparent); display: block; }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>terminal-whole-link</code> on <code>origin/master</code> 23060bbc · 2026-12-23 · against the <a class="link" href="mobile-link-and-text-copy-brief.html">brief</a>, PR 5 and flow D2</p>
+  <h1 class="text-3xl font-bold">Debrief: a long press on a link in a Pane selects the whole link, and its menu has Copy Link and Open Link</h1>
+  <div class="alert alert-soft alert-info"><div>
+    <p><b>Did the work do what was asked?</b> Yes. Before, a long press on <code>https://example.com/docs/a-b?x=1</code> selected only a piece of it, such as <code>example.com</code>. Now it selects the whole URL. That is also true where tmux wrapped the URL over two rows, and over the Mouse Layer. While the Selection lies in one link, the edit menu has Copy Link and Open Link. Open Link goes by the Link Rule to a Phone Tab. Copy Link copies the URL and shows the Note "Link copied".</p>
+    <p class="mt-2"><b>Difference:</b> one detail of the menu. The brief says the menu "adds" the two actions. In the first build they came after Paste, and the iPhone hid Copy Link behind "Next Page". So the code puts them right after Copy. The brief's <code>#changes</code> has the line.</p>
+    <p class="mt-2"><b>Verdict:</b> ✅ rather safe (<a class="link" href="#s5">section 5</a>).</p>
+  </div></div>
+</header>
+
+<section id="s1" class="space-y-3">
+  <h2 class="text-xl font-bold">1 · Each asked item is done, at the line shown</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:640px">
+    <thead><tr><th>ID</th><th>What was asked (quoted)</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D2</td><td>"a long press on a link in a Pane selects the whole link, and the edit menu adds Open Link and Copy Link"</td><td>✓ done (menu order: <a class="link" href="#s2">section 2</a>)</td><td><code>TerminalSelectionLayer.swift:435</code>, <code>:492</code></td></tr>
+      <tr><td>A2</td><td>"A link in a Pane is what URL_SHAPE finds, as for a tap. It works in a plain Pane and over the Mouse Layer."</td><td>✓ done</td><td><code>src/tmux/selection-rows.ts:89</code> (<code>webLinkRuns</code>); the Mouse Layer's <code>followSelectionPress</code> ends in the same <code>word(at:)</code></td></tr>
+      <tr><td>B1</td><td>"<code>links?: { from: number; to: number; url: string }[]</code> // UTF-16 units of text, found with webLinkRuns"</td><td>✓ done</td><td><code>src/tmux/selection-rows.ts:37</code>, <code>:82</code>, <code>:99</code></td></tr>
+      <tr><td>B2</td><td>"TerminalSelectionRow (TS and Swift) gets the same links"</td><td>✓ done</td><td><code>patches/expo-libghostty.patch</code>: <code>TerminalSelectionLayer.swift:29</code>, <code>:58</code>; <code>ExpoLibghosttyModule.swift:176</code>, <code>:180</code>; <code>ExpoLibghostty.types.ts</code></td></tr>
+      <tr><td>B3</td><td>"<code>private func word(at:)</code> // asks link(at:) first"</td><td>✓ done</td><td><code>TerminalSelectionLayer.swift:435</code>, <code>link(at:)</code> at <code>:461</code></td></tr>
+      <tr><td>B4</td><td>"<code>onSelectionLink?: (e: { nativeEvent: { url: string; action: 'open' | 'copy' } }) =&gt; void</code>"</td><td>✓ done</td><td><code>ExpoLibghosttyModule.swift:18</code>, <code>ExpoLibghosttyView.swift:135</code>, <code>:298</code></td></tr>
+      <tr><td>B5</td><td>"src/app/terminal.tsx: open → openTerminalLink; copy → copyLink"</td><td>✓ done</td><td><code>src/app/terminal.tsx:605</code>, <code>:1605</code>, <code>:2040</code></td></tr>
+      <tr><td>N1</td><td>"Open Link and Copy Link only when the selection is inside one link. They act on the whole link."</td><td>✓ done</td><td><code>selectedLink</code>, <code>TerminalSelectionLayer.swift:482</code></td></tr>
+      <tr><td>N2</td><td>"One link over the two rows, as linkInRows does for a tap."</td><td>✓ done</td><td><code>selection-rows.ts:82</code> joins the wrapped rows; <code>link(at:)</code> joins the pieces</td></tr>
+      <tr><td>P5</td><td>"<code>e2e/selection.sh</code>: long press on a URL → Copy gives the whole URL"</td><td>✓ done</td><td><code>e2e/selection.sh</code>, check 10/10</td></tr>
+      <tr><td>A6</td><td>The fork brief: "CONTEXT.md 'Selection' and an ADR 0014 'Later' note"</td><td>✓ done</td><td><code>CONTEXT.md</code> Selection; <code>docs/adr/0014-…md</code>, last section</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>B1–B5 are the lines of the brief's "PR 5 (D2)" code block. N1 and N2 are its "Not decided" rows, and the code follows the recommendation of each. P5 is the brief's proof for PR 5.</p>
+</section>
+
+<section id="s2" class="space-y-3">
+  <h2 class="text-xl font-bold">2 · Copy Link and Open Link come right after Copy, because the iPhone shows only three items</h2>
+  <p>The first build added the two actions after the iOS group. The e2e step then read the menu as <code>Copy | Paste | Open Link</code>, and the tree had <code>Next Page</code> with Copy Link behind it. The same thing happened to PR 3. Now <code>afterCopy</code> finds the Copy command in the iOS menu and puts the two actions after it (<code>TerminalSelectionLayer.swift:508</code>):</p>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <div class="rounded-box border border-base-content/10 p-3"><p class="text-sm font-bold">First build ✗</p><p><code>Copy</code> · <code>Paste</code> · <code>Open Link</code> · <i>Next Page ▸</i> <code>Copy Link</code></p></div>
+    <div class="rounded-box border border-base-content/10 p-3"><p class="text-sm font-bold">Now ✓</p><p><code>Copy</code> · <b><code>Copy Link</code></b> · <b><code>Open Link</code></b> · <i>Next Page ▸</i> <code>Paste</code> …</p></div>
+  </div>
+  <p>The brief does not fix the place of the two actions. The <code>agent</code> line in its <code>#changes</code> records this place. When a menu has no Copy, the two actions go first. Both menus use it: the one after the long press (<code>editMenuInteraction(_:menuFor:suggestedActions:)</code>) and the one after a handle drag (<code>editMenu(for:suggestedActions:)</code>).</p>
+</section>
+
+<section id="s3" class="space-y-3">
+  <h2 class="text-xl font-bold">3 · Unit tests, the type check and the selection suite pass; the proving suites run</h2>
+  <ul class="list-disc pl-6 space-y-1">
+    <li><code>pnpm test</code>: 266 suites, 3667 tests pass. Two new tests in <code>selection-rows.test.ts</code>: a URL on one row, without the full stop after it; a URL that tmux wrapped, with one piece on each row.</li>
+    <li><code>pnpm typecheck</code> passes. <code>pnpm lint</code>: 0 errors.</li>
+    <li>The Swift compiles: <code>scripts/build-app.sh</code> built and installed the Debug app with the patch.</li>
+    <li><code>jest:control-mode</code>: it failed first while the native build ran, in tests of zoom, the Session list and a Composer send. Alone, it passed (run 20261223T122029Z).</li>
+    <li><code>selection</code> on the iPhone: PASS, run 20261223T122717Z. Check 10/10 printed <code>https://example.com/docs/a-b?x=1, from Copy and from Copy Link</code>.</li>
+    <li id="runs">The pre-merge suites and <code>selection</code> 5 times with <code>MUXIFY_E2E_TIME_SCALE=2</code>: run 20261223T122943Z: <code>host-problem</code>, <code>header</code>, <code>ls-round-trip</code>, <code>edit-topic</code>, <code>slow-link</code> and <code>regressions</code> PASS. In that run, <code>selection</code> failed in the new wrapped-URL part of check 10: the "Link copied" Note was still over the first rows and took the long press. Check 10 now waits for the Note to go. Then <code>selection</code> passed (run 20261223T125053Z), and passed 5 of 5 times with <code>MUXIFY_E2E_TIME_SCALE=2</code> (run 20261223T125301Z).</li>
+  </ul>
+</section>
+
+<section id="s4" class="space-y-3">
+  <h2 class="text-xl font-bold">4 · Three effects that no item named, each from the asked ones</h2>
+  <ul class="list-disc pl-6 space-y-1">
+    <li><b>A drag also takes a whole link.</b> The finger that made the Selection can move on, and the Selection then runs by whole words (ADR 0014). That code also calls <code>word(at:)</code>, so it now runs to the end of a link, not to a piece of it.</li>
+    <li><b>Check 10 also proves a wrapped URL over the Mouse Layer.</b> It prints a URL wider than the Pane under <code>cat -v</code> with the mouse on. A long press on its second row copies the whole URL, and the program gets no click.</li>
+    <li><b>The lockfile.</b> <code>pnpm patch-commit</code> changes the patch hash of <code>expo-libghostty</code> in <code>pnpm-lock.yaml</code>. It also added a "deprecated" note to <code>fontfaceobserver</code>, which I removed. No dependency version changes.</li>
+  </ul>
+  <p>Not taken: links from OSC 8 marks. <code>selectionRows</code> keeps only the text of a row, so a link whose text is not a URL is not found. The ADR note says so.</p>
+</section>
+
+<section id="s5" class="space-y-3">
+  <h2 class="text-xl font-bold">5 · The change is behavioural, two-way, and reaches only the Selection in a Pane</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Axis or signal</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Size</td><td>8 files, +274 −37 for the first commit; the second commit adds 17 lines to check 10</td><td>measured</td></tr>
+      <tr><td>Sensitive paths</td><td><code>pnpm-lock.yaml</code> (dependency): only the patch hash changes</td><td>measured</td></tr>
+      <tr><td>Checks</td><td>no PR yet when measured</td><td>measured</td></tr>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, with no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>the Selection in a Pane: each Selection row gets an optional <code>links</code>, and the Surface a new event</td><td>judged</td></tr>
+      <tr><td>🔒 Security</td><td>none: Open Link goes by the Link Rule, as a tap; Copy Link copies the URL that the Pane shows</td><td>judged</td></tr>
+      <tr><td>🔬 Verification</td><td>verified: unit tests for the link pieces; on the device, check 10 proves the whole URL, Copy Link with its Note, Open Link in the menu, and a wrapped URL over the Mouse Layer. Open Link's tap on the device is not run: it calls <code>openTerminalLink</code>, as a tap on a link does, which <code>e2e/open-links.sh</code> proves. CI runs on the PR.</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>a UX flow: the long press in a Pane. Not red: it is the flow D2 asks for, and the device proves it</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>A failed copy gives a Log line and an Event through <code>copyLink</code>, as in Page Options. The diff swallows no error.</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes: a revert undoes all of it, with the next native build. No data, no setting.</td><td>judged</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p id="verdict"><b>Verdict: ✅ rather safe.</b> No axis is red, and every asked item is done. The place of the two actions is a detail the brief does not fix (<a class="link" href="#s2">section 2</a>).<b></b></p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+  <div class="check-q space-y-1" data-q="Q1">
+    <p><b>Q1.</b> Who finds the links in a Pane's rows for a Selection?</p>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="The Layer only reads the links that each row brings."> <span>The Selection Layer in Swift, from the row's text.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-right="true" data-why="selectionRows runs webLinkRuns over the joined wrapped rows and gives each row its pieces in links."> <span><code>selectionRows</code> in JS, with <code>webLinkRuns</code>, before the rows go to the Surface.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="That is how a tap finds a link; a Selection uses the rows from tmux."> <span>ghostty's own link finding, as for a tap.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q2">
+    <p><b>Q2.</b> The user selects <code>see https://a.com</code>, the URL and the word before it. What does the menu show?</p>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="The actions show only when the selection lies inside one link."> <span>Copy Link and Open Link for <code>https://a.com</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-right="true" data-why="selectedLink is nil when the selection runs out of the link, so the menu is the iOS one."> <span>The iOS menu only, with no Copy Link or Open Link.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="Nothing makes the selection smaller."> <span>The selection shrinks to the link.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q3">
+    <p><b>Q3.</b> Why are Copy Link and Open Link right after Copy?</p>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="The brief does not fix the place."> <span>The brief puts them there.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-right="true" data-why="The iPhone shows about three items; after Paste, Copy Link went behind Next Page."> <span>The iPhone shows about three items, and at the end Copy Link was behind "Next Page".</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="iOS keeps the order the menu gives it."> <span>iOS sorts custom actions after Copy.</span></label>
+    <p class="feedback text-sm" data-section="s2"></p>
+  </div>
+</section>
+
+<section class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and next</h2>
+  <p>Nothing of PR 5 is left. A finding outside this PR: a Note is a Banner over the first rows of the Pane, and for its 4 s a long press on those rows does nothing. The glossary says "the content under it works", which is true only outside the Banner. PR 4 (D4: the Log line, the Note and the haptic switch) is the last PR of the brief. PR 3 waits for Gleb. The fact check and the reader test of this page were done without subagents: the fork that made it may not start one.</p>
+</section>
+
+</main>
+<script>
+  document.querySelectorAll('.check-q').forEach((q) => {
+    q.addEventListener('change', (e) => {
+      const input = e.target;
+      const right = input.dataset.right === 'true';
+      const fb = q.querySelector('.feedback');
+      fb.textContent = (right ? '✓ Right. ' : '✗ Not this one. ') + input.dataset.why;
+      q.classList.add('answered');
+    });
+  });
+</script>
+</body>
+</html>
