@@ -25,7 +25,8 @@
 #   9  a long press at the left edge, on the bullet that starts an agent's
 #      line, selects the word after the bullet
 #  10  a long press on a URL selects the whole URL, and Copy Link in the
-#      menu gives it too
+#      menu gives it too; a URL that tmux wrapped, over the mouse layer,
+#      is selected whole from its second row
 #
 # For a program that runs each line of a paste, the phone asks first: Jest
 # proves it in src/tmux/attach.test.ts and src/lib/confirm-run-lines.test.ts.
@@ -424,7 +425,24 @@ menu_tap "Copy Link" || fail "no Copy Link in the menu: '$(menu_items)'"
 wait_until 5 "the link on the clipboard" clipboard_differs "nothing yet" 2>/dev/null
 [ "$(clipboard)" = "$LINK" ] || fail "Copy Link gave '$(clipboard)'"
 agent-device wait 'label="Link copied"' 5000 >/dev/null 2>&1 || fail "no Note after Copy Link"
-echo "     $LINK, from Copy and from Copy Link"
+# The Note is a Banner over the first rows: the next press is on them.
+agent-device wait absent 'label="Link copied"' 8000 >/dev/null 2>&1 || fail "the Note after Copy Link did not go"
+# A URL wider than the Pane, under a program that listens for the mouse: the
+# press is on its second row, over the mouse layer.
+WIDE="https://example.com/$(printf 'w%.0s' $(seq "$COLS"))"
+type_command "echo '$WIDE'; printf '\\033[?1000h\\033[?1006h'; cat -v"
+wait_until 5 "cat to run in the Pane" runs cat || fail "cat -v did not start: $(pane)"
+on_host "tmux send-keys -t '$PANE' 'x'"
+agent-device wait 'id="mouse-layer"' 8000 >/dev/null 2>&1 || fail "no mouse layer over the Pane"
+agent-device clipboard write "nothing yet" >/dev/null 2>&1
+long_press 5 1 || fail "no menu after a long press on the wrapped URL"
+copy || fail "no Copy after a long press on the wrapped URL"
+[ "$(clipboard)" = "$WIDE" ] || fail "a long press on the second row of a wrapped URL selected '$(clipboard)'"
+[ "$(pane | grep -c '\[<')" = 0 ] || fail "the program got a click from the long press"
+on_host "tmux send-keys -t '$PANE' C-c"
+wait_until 5 "the shell in the foreground" runs bash || fail "C-c did not stop cat -v"
+on_host "tmux send-keys -t '$PANE' \"printf '\\\\033[?1006l\\\\033[?1000l'; clear\" Enter"
+echo "     $LINK, from Copy and from Copy Link, and a URL of ${#WIDE} characters over two rows"
 
 echo
 echo "PASS: a long press selects text on the Surface, the handles and the edges"
