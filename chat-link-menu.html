@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief · PR 2: the Link Menu in the Chat View</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+  pre.code { font-size: 12.5px; line-height: 1.45; padding: 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+  pre.code .add { background: color-mix(in oklab, #16a34a 18%, transparent); display: block; }
+  pre.code .del { background: color-mix(in oklab, #dc2626 16%, transparent); display: block; }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>chat-link-menu</code>, commits 71a4b7fa and 02c90b73 on 107cbe23 · 2026-12-23 · against the <a class="link" href="mobile-link-and-text-copy-brief.html">brief</a>, PR 2 and flow D1</p>
+  <h1 class="text-3xl font-bold">Debrief: a long press on a link in the Chat View opens the Link Menu, with no preview and no selection</h1>
+  <div class="alert alert-soft alert-info"><div>
+    <p><b>Did the work do what was asked?</b> Yes. A long press on a link in a Chat View row opens a menu with Open, Copy Link, Share… and Open in Safari. Open goes through the Link Rule. The other items go to JS as the new Row Contract event <code>linkAction</code>. Open in Safari is off when the link's Span has <code>local</code>. The simulator proves the menu, the absence of a selection, Copy Link and the off item.</p>
+    <p class="mt-2"><b>Difference:</b> one line of the brief's flow D1. The flow says <code>MenuConfiguration(menu:)</code>, but that call shows a page preview, and D1 says "no preview". The code uses <code>preview: nil</code>. The brief's <code>#changes</code> has the line.</p>
+    <p class="mt-2"><b>Verdict:</b> ✅ rather safe.</p>
+  </div></div>
+</header>
+
+<section id="s1" class="space-y-3">
+  <h2 class="text-xl font-bold">1 · Each asked item is done, at the line shown</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:640px">
+    <thead><tr><th>ID</th><th>Asked</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>"a long press on a link in the Chat View opens a link menu with no preview" (brief)</td><td>✓ done</td><td><code>modules/chat-list/ios/ChatRowCell.swift:182-187</code></td></tr>
+      <tr><td>A1</td><td>"Open (the Link Rule), Copy Link with a Note, Share…, Open in Safari. Open in Safari is off for a Host-only address." (brief)</td><td>✓ done</td><td><code>ChatRowCell.swift:191-200</code>; Open calls <code>onLink</code>, as a tap does</td></tr>
+      <tr><td>A3</td><td>"the <code>linkAction</code> event on both sides of the Row Contract" (request)</td><td>✓ done</td><td><code>src/chat/chat-list-contract.ts:108,115</code>; <code>ChatListContract.swift:286,317</code>; <code>ChatListView.swift:308</code></td></tr>
+      <tr><td>A4</td><td>"<code>Span.local</code>", set "from <code>safariCanOpen</code>" (request, brief point 1 of "Not decided")</td><td>✓ done</td><td><code>chat-list-contract.ts:25</code>; <code>src/chat/markdown-blocks.ts:8,117</code>; <code>chat-list-encoder.ts:73</code>; <code>ChatListContract.swift:29</code>; <code>ChatRowLook.swift:447</code></td></tr>
+      <tr><td>A5</td><td>"the <code>chat-view.tsx</code> prop <code>onLinkAction</code>, and the wiring in <code>terminal.tsx</code> and <code>chat-thread.tsx</code>" (request)</td><td>✓ done</td><td><code>src/components/chat-view.tsx:75,314</code>; <code>src/app/terminal.tsx:1428,1678</code>; <code>src/app/chat-thread.tsx:79,116</code>; <code>src/browser/link-actions.ts:38</code></td></tr>
+      <tr><td>A6</td><td>"A long press on a link must not also start a selection; check that on the simulator." (request)</td><td>✓ done</td><td><code>e2e/chat-view.sh:836</code>: no Copy handle after the press</td></tr>
+      <tr><td>A7</td><td>"a new ADR that replaces the long press part of ADR 0061 and ADR 0072 for the Chat View, and the link menu in CONTEXT.md" (request)</td><td>✓ done</td><td><code>docs/adr/0100-…md</code>; notes in 0061:14 and 0072:40; <code>CONTEXT.md:1199</code></td></tr>
+      <tr><td>A8</td><td>"an e2e step in <code>e2e/chat-view.sh</code>" (request)</td><td>✓ done</td><td><code>e2e/chat-view.sh:803-864</code></td></tr>
+      <tr><td>A9</td><td>"Approval cards are left out." (request, brief point 2 of "Not decided")</td><td>✓ done</td><td>no change in <code>approval-card.tsx</code>; its test only gets the new required prop</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="text-sm">The abstractions and the flow are as in the brief, with the one difference in section 2.</p>
+</section>
+
+<section id="s2" class="space-y-3">
+  <h2 class="text-xl font-bold">2 · The menu has no preview because the code gives a nil preview, not the call the brief sketched</h2>
+  <p>The first device run of the new step failed: the menu showed the right items, and above them a Safari preview of the page, with "Hide preview". <code>init(menu:)</code> keeps the default preview. A preview loads the page, which D1 rules out and which a Host-only address cannot do.</p>
+  <pre class="code"><span class="del">return UITextItem.MenuConfiguration(menu: linkMenu(link, local: local))</span>
+<span class="add">// `init(menu:)` keeps the default preview, which loads the page: a nil preview shows the menu alone.</span>
+<span class="add">return UITextItem.MenuConfiguration(preview: nil, menu: linkMenu(link, local: local))</span></pre>
+  <p class="text-sm">The e2e step now fails when "Hide preview" shows (<code>e2e/chat-view.sh:835</code>). ADR 0100 and the brief's <code>#changes</code> (line of 2026-12-23, <code>agent</code>) say the same. D1 itself is done as asked; only the sketch of the call changed.</p>
+</section>
+
+<section id="s3" class="space-y-3">
+  <h2 class="text-xl font-bold">3 · Unit tests, the Swift contract tests and five e2e suites pass on the rebased branch</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:520px">
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>pnpm jest</code></td><td>✓ 3657 tests pass. New: a Host-only link gets <code>local</code> (<code>markdown-blocks.test.ts:33</code>); the encoder writes <code>local: true</code>; a <code>linkAction</code> event goes to <code>onLinkAction</code> and opens nothing (<code>chat-view.test.tsx:869</code>).</td></tr>
+      <tr><td><code>pnpm typecheck</code></td><td>✓ passes</td></tr>
+      <tr><td><code>pnpm lint</code></td><td>✓ 0 errors (135 old warnings)</td></tr>
+      <tr><td><code>scripts/test-chat-list.sh</code> (Swift)</td><td>✓ all passed: the Span with <code>local</code> decodes, and <code>linkAction</code> encodes as the fixture says</td></tr>
+      <tr><td>e2e 20261223T085721Z (before the rebase)</td><td>✓ chat-view 5 of 5 with <code>MUXIFY_E2E_TIME_SCALE=2</code></td></tr>
+      <tr><td>e2e 20261223T092406Z (rebased)</td><td>✓ chat-view, ls-round-trip (smoke), chat-approvals, sub-agents</td></tr>
+      <tr><td>e2e 20261223T101512Z (rebased, final step)</td><td>✓ chat-view, with "Open in Safari" on for <code>https://example.com/docs</code> and off for <code>http://localhost:3000/</code>, and Copy Link of both</td></tr>
+      <tr><td>e2e 20261223T082720Z (before the preview fix)</td><td>✓ header, edit-topic, host-problem, regressions, slow-link, browser-tabs, chat-adapter; these suites do not open a link menu</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="text-sm">Not proved on the device: Share… (the iOS share sheet) and Open in Safari when on. Both call the PR 1 functions that Page Options uses, and the unit test proves the event reaches <code>onLinkAction</code>.</p>
+</section>
+
+<section id="s4" class="space-y-3">
+  <h2 class="text-xl font-bold">4 · Three small parts no item named, each needed by the asked ones</h2>
+  <ul class="list-disc pl-5 space-y-1">
+    <li><code>runLinkAction</code> in <code>link-actions.ts:38</code>: one switch from <code>LinkAction</code> to the PR 1 functions, so <code>terminal.tsx</code> and <code>chat-thread.tsx</code> do not each have one.</li>
+    <li><code>chat-thread.tsx:39,90</code>: the thread screen gets its own raised notices (<code>useRaisedNotices('thread-link')</code>), so "Link copied" and a failure show there too.</li>
+    <li>The Row Contract fixtures <code>batch-1.json</code> and <code>events.json</code> are written again, and <code>approval-card.test.tsx</code> gets the new required prop.</li>
+  </ul>
+  <p class="text-sm">Options not taken: the long press selects the link (no Open or Share, and the iOS word breaks cut a URL); Swift copies the link itself (a second copy of the Note and the failure Event). ADR 0100 lists them. Glossary: the new term <b>Link Menu</b>.</p>
+</section>
+
+<section id="s5" class="space-y-3">
+  <h2 class="text-xl font-bold">5 · The change is behavioural, two-way, and reaches only links in the Chat View</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Axis or signal</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Size</td><td>23 files, +254 −37</td><td>measured</td></tr>
+      <tr><td>Sensitive paths</td><td>none</td><td>measured</td></tr>
+      <tr><td>Checks</td><td>no PR yet when measured</td><td>measured</td></tr>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, with no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>Chat View links: the Row Contract changes on both sides, with an optional field and a new event</td><td>judged</td></tr>
+      <tr><td>🔒 Security</td><td>none: the menu copies or shares only the URL the row shows</td><td>judged</td></tr>
+      <tr><td>🔬 Verification</td><td>verified: unit, Swift and device evidence for the menu, no preview, no selection, Copy Link and the off item</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>a UX flow: the long press in the Chat View. Not red: it is the flow D1 asks for, and the device proves it</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>A failed copy gives a Log line and an Event, a failed Safari open an Event, as in Page Options. A failed share writes a Log line only, as in Page Options. The diff swallows no new error.</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes: a revert undoes all of it. No data, no setting.</td><td>judged</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>Verdict: ✅ rather safe.</b> No axis is red, and every asked item is done.</p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+  <div class="check-q space-y-1" data-q="Q1">
+    <p><b>Q1.</b> The user picks Copy Link in the Link Menu. What puts the URL on the clipboard?</p>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="Native only sends the event; the copy is JS's, as in Page Options."> <span><code>RowText</code> in Swift, with <code>UIPasteboard</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-right="true" data-why="RowText sends linkAction {url, action: 'copy'}; runLinkAction calls copyLink, which shows the Note."> <span><code>copyLink</code> in JS, after a <code>linkAction</code> event, through <code>runLinkAction</code>.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q1" data-why="Open goes through the link event; Copy Link has its own event."> <span>The <code>link</code> event, as a tap.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q2">
+    <p><b>Q2.</b> How does native know to turn Open in Safari off for <code>http://localhost:3000/</code>?</p>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="Native keeps no copy of the reachability rule."> <span>Swift checks the host name of the URL.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-why="Nothing fails: the item is off before the user picks it."> <span>Safari fails, and JS then shows an Event.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q2" data-right="true" data-why="linkFields sets local: true from safariCanOpen; ChatRowLook marks the text, and linkMenu sets .disabled."> <span>JS sets <code>local: true</code> on the link's Span, and native reads it.</span></label>
+    <p class="feedback text-sm" data-section="s1"></p>
+  </div>
+  <div class="check-q space-y-1" data-q="Q3">
+    <p><b>Q3.</b> Why does the menu show no page preview?</p>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-right="true" data-why="init(menu:) keeps the default preview; the code passes preview: nil."> <span>The code gives <code>preview: nil</code>; the call the brief sketched shows one.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="It is not the default: the default shows a preview."> <span>iOS shows no preview for a link in a text view.</span></label>
+    <label class="flex gap-2"><input type="radio" name="Q3" data-why="The flag only turns Open in Safari off."> <span>Only a Host-only link has no preview, from <code>local</code>.</span></label>
+    <p class="feedback text-sm" data-section="s2"></p>
+  </div>
+</section>
+
+<section class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and next</h2>
+  <p>Nothing of PR 2 is left. PR 3 (Copy Message and Select Text) changes <code>ChatRowCell.swift</code> and the Row Contract too, and rebases on this PR. Its step in <code>e2e/chat-view.sh</code> must change the old check that "Select Text" is not in the edit menu.</p>
+</section>
+
+</main>
+<script>
+  document.querySelectorAll('.check-q').forEach((q) => {
+    q.addEventListener('change', (e) => {
+      const input = e.target;
+      const right = input.dataset.right === 'true';
+      const fb = q.querySelector('.feedback');
+      fb.textContent = (right ? '✓ Right. ' : '✗ Not this one. ') + input.dataset.why;
+      q.classList.add('answered');
+    });
+  });
+</script>
+</body>
+</html>
