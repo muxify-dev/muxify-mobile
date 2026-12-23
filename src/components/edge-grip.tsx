@@ -225,14 +225,23 @@ export function EdgeGrip({
         const { dx, dy } = dragOf(result.from, to);
         const direction =
           lifted && panAxis(dx, dy) === 'horizontal' ? swipeOf(dx, swipe.width, sideways.current.velocity(systemClock.now())) : null;
-        if (direction) swipe.swipe.swipe(direction);
-        else swipe.swipe.cancel();
+        if (direction) {
+          swipe.swipe.swipe(direction);
+        } else {
+          swipe.swipe.cancel();
+          // A press near the right edge that became the Grip's drag: the
+          // Pane under it got no long press.
+          say(`the Grip drag ended with no swipe${lifted ? '' : ', taken away'}`);
+        }
         return;
       }
       case 'tile':
         runTile(result.tile);
         return;
       case 'nothing':
+        // A hold on the Grip that ran nothing: a long press meant for the
+        // Pane under it would end here.
+        say(`the Grip ${was.phase === 'waiting' ? 'press' : `hold in the ${was.phase}`} ended with nothing run${lifted ? '' : ', taken away'}`);
         return;
     }
   };

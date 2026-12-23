@@ -112,7 +112,9 @@ import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type Pan
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
 import type { Grid, Pane } from '@/tmux/tmux-client';
+import * as Haptics from 'expo-haptics';
 import { systemClock, type Timer } from '@/lib/clock';
+import { pressTraceLine, type PressOutcome } from '@/lib/long-press-trace';
 
 /**
  * The screen's own voice in the Log.
@@ -124,6 +126,12 @@ import { systemClock, type Timer } from '@/lib/clock';
  * it was told, and this one says what was drawn.
  */
 const say = speakingAs(deviceLog(), 'screen');
+
+/** Puts where a long press ended in the Log, unless the touch was too short to be one. */
+function tracePress(paneId: string, source: 'mouse layer' | 'Surface', outcome: PressOutcome, heldMs?: number): void {
+  const line = pressTraceLine(source, outcome, heldMs);
+  if (line !== null) say(`${paneId}: ${line}`);
+}
 
 /**
  * How much Scrollback a finger moves, against how far it travels.
@@ -663,7 +671,14 @@ export default function TerminalScreen() {
    */
   const beginSelection = useCallback(
     (paneId: string, press: SurfacePoint) => {
-      if (!attach || frozenView.current !== null) return;
+      if (!attach) {
+        say(`long press on ${paneId} with no Attach: no Selection`);
+        return;
+      }
+      if (frozenView.current !== null) {
+        say(`long press on ${paneId} while the Selection of ${frozenView.current.paneId()} is still held: no Selection`);
+        return;
+      }
       const view = attach.view(paneId);
       if (!view.beginSelection(press)) return;
       frozenView.current = view;
@@ -1584,6 +1599,7 @@ export default function TerminalScreen() {
                 keyboardAsked={keyboardAsked}
                 font={fontSize}
                 ligatures={settings.ligatures}
+                pressHaptic={settings.pressHaptic}
                 terminal={terminal}
                 ansi={ansi}
                 onRef={adoptPaneSurface}
@@ -1638,6 +1654,8 @@ export default function TerminalScreen() {
                 }}
                 onScroll={(lines) => handleScrollLines(lines, mouseGrid)}
                 swipe={swipe}
+                pressHaptic={settings.pressHaptic}
+                onTrace={(outcome, heldMs) => tracePress(activePaneId, 'mouse layer', outcome, heldMs)}
               />
             ) : null}
 
@@ -1857,6 +1875,7 @@ function PaneSurfaceView({
   painted,
   font,
   ligatures,
+  pressHaptic,
   terminal,
   ansi,
   onRef,
@@ -1888,6 +1907,8 @@ function PaneSurfaceView({
   painted: boolean;
   font: number;
   ligatures: boolean;
+  /** A haptic as a long press on the Surface takes: a Diagnostics switch. */
+  pressHaptic: boolean;
   terminal: TerminalPalette;
   ansi: readonly string[] | undefined;
   /** The Surface arriving or going, with the grid it has reported if any. */
@@ -1979,6 +2000,7 @@ function PaneSurfaceView({
         style={styles.surface}
         fontSize={font}
         ligatures={ligatures}
+        pressHaptic={pressHaptic}
         // The library's own bar of ctrl/esc/tab/arrows above the keyboard,
         // and the iPad's undo, redo and Paste bar, both turned off by a local
         // patch. The Key Row stands in their place; see ADR 0003.
@@ -2039,6 +2061,10 @@ function PaneSurfaceView({
         // finding before the tap can raise the keyboard.
         onLinkTap={({ nativeEvent }) => onLinkTap(nativeEvent.url)}
         onSelectionLink={({ nativeEvent }) => onSelectionLink(nativeEvent.url, nativeEvent.action)}
+        // Where each long press on the Surface ended, for the Log (D4). The
+        // Surface times the hold itself, so it says how long only by its
+        // outcome.
+        onSelectionTrace={({ nativeEvent }) => tracePress(paneId, 'Surface', nativeEvent.outcome)}
       />
 
       {/* The seam, and only the seam. A rectangle per Pane drew a rule along
@@ -2150,6 +2176,8 @@ function MouseLayer({
   onPressEnd,
   onScroll,
   swipe,
+  pressHaptic,
+  onTrace,
 }: {
   box: PaneBox;
   grid: Grid;
@@ -2165,8 +2193,14 @@ function MouseLayer({
   onPressEnd: (point: SurfacePoint) => void;
   onScroll: (lines: number) => void;
   swipe: PaneSwipe;
+  /** A haptic as the long press takes: a Diagnostics switch. */
+  pressHaptic: boolean;
+  /** Where a touch held long enough to be a press ended, and how long it was down. */
+  onTrace: (outcome: PressOutcome, heldMs: number) => void;
 }) {
   const size = useRef({ width: 0, height: 0 });
+  /** When the finger landed, for the Log line of a press that did not take. */
+  const downAt = useRef(0);
   const origin = useRef({ x: 0, y: 0 });
   const previous = useRef(0);
   /**
@@ -2295,9 +2329,12 @@ function MouseLayer({
         lastPoint.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
         held.current = false;
         stopHolding();
+        downAt.current = systemClock.now();
         holding.current = systemClock.after(LONG_PRESS_MS, () => {
           holding.current = null;
           held.current = true;
+          if (pressHaptic) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+          onTrace('began', systemClock.now() - downAt.current);
           onLongPress(lastPoint.current);
         });
       }}
@@ -2320,7 +2357,10 @@ function MouseLayer({
               axis.current = swipe.swipes ? 'horizontal' : 'vertical';
             }
           }
-          if (axis.current !== null) stopHolding();
+          if (axis.current !== null && holding.current !== null) {
+            stopHolding();
+            onTrace('drifted', systemClock.now() - downAt.current);
+          }
           if (axis.current === 'horizontal') {
             swipeFrom.current = nativeEvent.locationX;
             sideways.current.clear();
@@ -2351,6 +2391,7 @@ function MouseLayer({
       }}
       onResponderRelease={({ nativeEvent }: GestureResponderEvent) => {
         const { width, height } = size.current;
+        if (holding.current !== null) onTrace('lifted', systemClock.now() - downAt.current);
         stopHolding();
         if (held.current) {
           held.current = false;
@@ -2389,6 +2430,7 @@ function MouseLayer({
       }}
       onResponderTerminate={() => {
         stopCoasting();
+        if (holding.current !== null) onTrace('cancelled', systemClock.now() - downAt.current);
         stopHolding();
         if (held.current) {
           held.current = false;

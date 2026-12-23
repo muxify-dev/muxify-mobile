@@ -295,5 +295,10 @@ describe("tmux's words for a command that failed", () => {
 
   it('shows nothing when there is no trouble', () => {
     expect(troubleNotice(null, noop)).toBeNull();
+    // A lost Selection reports and goes by itself, as a Note.
+    expect(troubleNotice({ text: 'Could not read the Pane to select text', at: 5, note: true }, noop)).toMatchObject({
+      kind: 'note',
+      title: 'Could not read the Pane to select text',
+    });
   });
 });

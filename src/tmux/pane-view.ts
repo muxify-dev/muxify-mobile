@@ -13,6 +13,17 @@ import type { SelectionRows } from './selection-rows';
 import type { Grid, PaneState, SelectionCapture } from './tmux-client';
 
 /**
+ * The tmux read that a Selection needs failed, so the Selection ended before
+ * it opened. The caller tells the person, whatever the cause: with no word
+ * the long press looks as if it did nothing.
+ */
+export class SelectionCaptureFailed extends Error {
+  constructor(readonly reason: unknown) {
+    super('could not read the Pane for the Selection');
+  }
+}
+
+/**
  * The slice of TmuxClient one Pane's view needs.
  *
  * Narrow on purpose: this is the whole of what showing a Pane involves, and
@@ -378,10 +389,12 @@ export function createPaneView(
    *
    * `press` is the long press that has not reached the Selection Layer yet.
    * `known` is the run of lines the Layer has the text of, and how long the
-   * Scrollback was when the last of them was read.
+   * Scrollback was when the last of them was read. `askedAt` is when the long
+   * press asked for it, for the Log.
    */
   let selection: {
     press: SurfacePoint | null;
+    askedAt: number;
     known: { first: number; last: number; history: number } | null;
   } | null = null;
 
@@ -529,7 +542,7 @@ export function createPaneView(
       shot = await reader.captureSelection(paneId, start, end);
     } catch (error) {
       if (selection === held) endSelection();
-      throw error;
+      throw new SelectionCaptureFailed(error);
     }
     if (disposed || mine !== generation || selection !== held) return;
 
@@ -550,7 +563,8 @@ export function createPaneView(
     const press = held.press;
     held.press = null;
     surface?.showSelection({ top: shot.top + skipped, rows: captured }, press);
-    say(`painted ${captured.length} lines for the Selection, ${back} back`);
+    const first = press !== null;
+    say(`painted ${captured.length} lines for the Selection, ${back} back${first ? `, ${Math.round(clock.now() - held.askedAt)} ms after the press` : ''}`);
     announce();
   }
 
@@ -866,9 +880,14 @@ export function createPaneView(
     scrolledBack: () => back > 0,
 
     beginSelection(press: SurfacePoint): boolean {
-      if (disposed || selection || surface === null || grid === null) return false;
+      const refused = disposed ? 'the view is gone' : selection ? 'a Selection is already open'
+        : surface === null ? 'no Surface' : grid === null ? 'no grid yet' : null;
+      if (refused !== null) {
+        say(`Selection refused at ${Math.round(press.x)},${Math.round(press.y)}: ${refused}`);
+        return false;
+      }
       say(`Selection asked for at ${Math.round(press.x)},${Math.round(press.y)}`);
-      selection = { press, known: null };
+      selection = { press, askedAt: clock.now(), known: null };
       schedule();
       return true;
     },

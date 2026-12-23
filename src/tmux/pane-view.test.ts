@@ -1,10 +1,11 @@
-import { createLog } from '@/diagnostics/log';
+import { createLog, type Log } from '@/diagnostics/log';
 import { createScrollLog, type ScrollLog } from '@/diagnostics/scroll-log';
 import { createTestClock } from '@/lib/test-clock';
 
 import {
   createPaneView,
   OUTPUT_SETTLE_MS,
+  SelectionCaptureFailed,
   type PaneReader,
   type PaneSurface,
   type SurfacePoint,
@@ -164,7 +165,7 @@ function fakeSurface() {
  * A view as the Attach makes it. `shown` is what the Attach tells it first:
  * true for the active Pane while Typing is open, which is most of these tests.
  */
-function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true, scrollLog?: ScrollLog) {
+function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true, scrollLog?: ScrollLog, log?: Log) {
   const positions: (ScrollPosition | null)[] = [];
   const errors: unknown[] = [];
   const mouse: boolean[] = [];
@@ -186,7 +187,7 @@ function viewOn(host: ReturnType<typeof fakePane>, paneId = '%0', shown = true, 
       onAlternate: (active) => alternate.push(active),
       onPainted: () => paints.push(clock.now()),
     },
-    { clock, scrollLog },
+    { clock, scrollLog, log },
   );
   view.setCursor(shown);
 
@@ -1383,8 +1384,30 @@ describe('a Selection on a Pane', () => {
 
     expect(kit.screen.selections).toEqual(['ended']);
     expect(kit.errors).toHaveLength(1);
+    // Its own kind, so the Screen tells the person the long press is lost.
+    expect(kit.errors[0]).toBeInstanceOf(SelectionCaptureFailed);
+    expect((kit.errors[0] as SelectionCaptureFailed).reason).toEqual(new Error('tmux refused it'));
     kit.view.receive(bytes('live again'));
     expect(shown(kit.written)).toContain('live again');
+  });
+
+  it('says in the Log why it refuses a Selection, and how long the rows took after the press', async () => {
+    const book = createLog();
+    const lines = () => book.entries().filter((entry) => entry.tag === 'pane %0').map((entry) => entry.text);
+    const host = shellWithHistory();
+    const kit = viewOn(host, '%0', true, undefined, book);
+
+    expect(kit.view.beginSelection(PRESS)).toBe(false);
+    await paints(kit, SMALL);
+    expect(kit.view.beginSelection(PRESS)).toBe(true);
+    expect(kit.view.beginSelection(PRESS)).toBe(false);
+    await settle();
+
+    const said = lines().filter((line) => line.includes('Selection'));
+    expect(said[0]).toBe('Selection refused at 40,12: no Surface');
+    expect(said[1]).toBe('Selection asked for at 40,12');
+    expect(said[2]).toBe('Selection refused at 40,12: a Selection is already open');
+    expect(said[3]).toBe('painted 3 lines for the Selection, 0 back, 0 ms after the press');
   });
 });
 

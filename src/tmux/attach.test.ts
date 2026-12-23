@@ -14,6 +14,7 @@ import { fakeHostServer } from '@/test-support/fake-host-server';
 
 import {
   openAttach,
+  SELECTION_READ_FAILED,
   type Attach,
   type AttachOptions,
   type AttachState,
@@ -2776,6 +2777,43 @@ describe('the Panes on screen', () => {
 
     expect(kit.attach.state().phase.kind).toBe('connected');
     expect(kit.attach.state().trouble).toBeNull();
+  });
+
+  it('tells the person that a long press could not read the Pane, also while the Connection is gone', async () => {
+    const kit = attachOn({ hosts: [fakeHost()] });
+    await connected(kit);
+    kit.attach.surfaceForPane('%0', fakeSurface());
+    kit.attach.paneGridReported('%0', GRID);
+    kit.clock.advance(1000);
+    await settle();
+    kit.hosts[0].exit('server exited unexpectedly');
+    await settle();
+
+    expect(kit.attach.view('%0').beginSelection({ x: 10, y: 5 })).toBe(true);
+    await settle();
+
+    expect(kit.attach.state().trouble).toMatchObject({ text: SELECTION_READ_FAILED, note: true });
+  });
+
+  it('tells the person that a long press could not read the Pane when tmux refuses the read', async () => {
+    const host = fakeHost();
+    const kit = attachOn({ hosts: [host] });
+    await connected(kit);
+    kit.attach.surfaceForPane('%0', fakeSurface());
+    kit.attach.paneGridReported('%0', GRID);
+    kit.clock.advance(1000);
+    await settle();
+    host.refuseCommand('capture-pane');
+
+    kit.attach.view('%0').beginSelection({ x: 10, y: 5 });
+    await settle();
+    expect(kit.attach.state().trouble).toMatchObject({ text: SELECTION_READ_FAILED, note: true });
+
+    // The Note went: a second failed press tells it again.
+    kit.attach.dismissTrouble();
+    kit.attach.view('%0').beginSelection({ x: 10, y: 5 });
+    await settle();
+    expect(kit.attach.state().trouble).toMatchObject({ text: SELECTION_READ_FAILED, note: true });
   });
 
   it('starts a new Connection with no line of trouble from the one before', async () => {
