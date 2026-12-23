@@ -1937,6 +1937,20 @@ index 0000000000000000000000000000000000000000..e5b8d4d42fafec19d082fa4de3c324b6
 +  func insertText(_ text: String) {}
 +  func deleteBackward() {}
 +}
+diff --git a/ios/vendor/GhosttyTerminal/Controller/TerminalController+Surface.swift b/ios/vendor/GhosttyTerminal/Controller/TerminalController+Surface.swift
+index d356bc2211b7e4cec06466028fd7e88850e423ae..7a5b5618ced79ebb5e96f1982ad1747b4b512890 100644
+--- a/ios/vendor/GhosttyTerminal/Controller/TerminalController+Surface.swift
++++ b/ios/vendor/GhosttyTerminal/Controller/TerminalController+Surface.swift
+@@ -103,6 +103,9 @@ extension TerminalController {
+         platformSetup: (inout ghostty_surface_config_s) -> Void
+     ) -> ghostty_surface_t? {
+         platformSetup(&config)
++        #if canImport(UIKit)
++            IOSurfaceLayerDisplayOnMain.install()
++        #endif
+         guard let surface = ghostty_surface_new(app, &config) else {
+             return nil
+         }
 diff --git a/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalHardwareKeyRouter.swift b/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalHardwareKeyRouter.swift
 index 727f71041296a83fa2edcdd2a1f75b4841e6f200..f15edc080936e1fffab7a3db430cdc477a04aed8 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalHardwareKeyRouter.swift
@@ -1962,6 +1976,76 @@ index 727f71041296a83fa2edcdd2a1f75b4841e6f200..f15edc080936e1fffab7a3db430cdc47
      private static let ghosttyKeyToAppKitCode: [UInt32: UInt16] = {
          var result: [UInt32: UInt16] = [:]
          for (code, key) in appKitMap {
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/IOSurfaceLayerDisplayOnMain.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/IOSurfaceLayerDisplayOnMain.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..94a1022c14038ac26a3cfcf92e258d2d4d02b1b7
+--- /dev/null
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/IOSurfaceLayerDisplayOnMain.swift
+@@ -0,0 +1,64 @@
++//
++//  IOSurfaceLayerDisplayOnMain.swift
++//  libghostty-spm
++//
++//  Muxify: works around muxify-mobile#237 until libghostty-spm is fixed.
++//
++
++#if canImport(UIKit)
++    import Foundation
++    import ObjectiveC
++    import QuartzCore
++
++    /// Keeps libghostty's renderer thread from opening a Core Animation
++    /// transaction, which iOS would commit when that thread exits.
++    ///
++    /// libghostty-spm's patch 0005 sends `setNeedsDisplay` to the surface's
++    /// `IOSurfaceLayer` from `Metal.loopEnter`, on the renderer thread. That
++    /// opens an implicit transaction on a thread with no run loop, so nothing
++    /// commits it until `ghostty_surface_free` joins the thread. The commit at
++    /// thread exit lays out every UIKit view that waits for layout, on the
++    /// renderer thread, and Auto Layout aborts the app when one does, such as
++    /// the keyboard window.
++    ///
++    /// `install()` swizzles `-[CALayer setNeedsDisplay]` once. On the main
++    /// thread, and for every other class, the call runs as before. An
++    /// `IOSurfaceLayer` off the main thread gets the call on the main queue,
++    /// which still kicks its first frame.
++    enum IOSurfaceLayerDisplayOnMain {
++        /// Call before the first `ghostty_surface_new`: libghostty makes the
++        /// `IOSurfaceLayer` class and starts the renderer in that one call.
++        static func install() {
++            _ = installed
++        }
++
++        private static let installed: Void = {
++            guard
++                let original = class_getInstanceMethod(
++                    CALayer.self, #selector(CALayer.setNeedsDisplay as (CALayer) -> () -> Void)
++                ),
++                let replacement = class_getInstanceMethod(
++                    CALayer.self, #selector(CALayer.muxify_setNeedsDisplay)
++                )
++            else { return }
++            method_exchangeImplementations(original, replacement)
++        }()
++
++    }
++
++    extension CALayer {
++        /// After the exchange, `muxify_setNeedsDisplay()` calls the original.
++        @objc dynamic fileprivate func muxify_setNeedsDisplay() {
++            guard !Thread.isMainThread,
++                  String(cString: class_getName(object_getClass(self))) == "IOSurfaceLayer"
++            else {
++                muxify_setNeedsDisplay()
++                return
++            }
++            nonisolated(unsafe) let layer = self
++            DispatchQueue.main.async {
++                layer.setNeedsDisplay()
++            }
++        }
++    }
++#endif
 diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift
 index 62a3ec9fb3355358f15ed8e3e81c7e1248260af8..7566929554c7570eb8227808b7e9c361b2feaeea 100644
 --- a/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift
@@ -2951,7 +3035,7 @@ index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..b431713c6e347119a567319b80ac5953
              setupApplicationLifecycleObservers()
              syncApplicationActiveState()
 diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
-index 076d21f7f260368282a2d64b1effbb8ab5088acb..819b08c4f19ae4a8017d3dba8bd46894ad7e1414 100644
+index 076d21f7f260368282a2d64b1effbb8ab5088acb..8dd00ad970f6967c1deffef2d2035658c9cd033b 100644
 --- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
 +++ b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
 @@ -7,6 +7,7 @@
@@ -2962,21 +3046,6 @@ index 076d21f7f260368282a2d64b1effbb8ab5088acb..819b08c4f19ae4a8017d3dba8bd46894
  
  /// Thread-safe wrapper around `ghostty_surface_t`.
  ///
-@@ -399,6 +400,14 @@ public final class TerminalSurface {
-         TerminalDebugLog.log(.lifecycle, "surface free")
-         hasBeenFreed = true
-         surface = nil
-+        // Stopgap for muxify-mobile#237; remove it when libghostty is fixed.
-+        // ghostty_surface_free waits for the renderer thread to exit, and at
-+        // exit iOS commits the implicit CATransaction the renderer left. That
-+        // commit lays out any view that waits for layout, such as the keyboard
-+        // window, on the renderer thread, and Auto Layout aborts the app.
-+        // Flushing here does that layout on the main thread first, and the
-+        // main thread then waits in the free, so no new layout can wait.
-+        CATransaction.flush()
-         ghostty_surface_free(s)
-     }
- 
 diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift
 index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7553e65fd 100644
 --- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift

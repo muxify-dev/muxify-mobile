@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@expo/ui': 5575558481f34054d2a64031e6b4ed4dbbe9c05d41ffa510c35bc7a7b4ac8bbf
-  expo-libghostty: 16370f0d2ef914b9b51b6e77b03a2cc2d14d51250f06598e0019d1d2647b8daf
+  expo-libghostty: cab357f5520202e18a6455ba82ea6ce55a15a616ca44c785fd23e6793ced465f
   react-native-screens: 775dac47b324d7e53d318b84bdb08c29a7e9a55b049aca7a8e1929fce2ff319f
   react-native-webview: a854fc6525a5be3061fa90f58ab363025a888718b1cf9421b6632bb7ccd3d366
 
@@ -61,7 +61,7 @@ importers:
         version: 57.0.19(expo@57.0.23)
       expo-libghostty:
         specifier: 0.8.1
-        version: 0.8.1(patch_hash=16370f0d2ef914b9b51b6e77b03a2cc2d14d51250f06598e0019d1d2647b8daf)(expo@57.0.23)(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/jest-preset@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
+        version: 0.8.1(patch_hash=cab357f5520202e18a6455ba82ea6ce55a15a616ca44c785fd23e6793ced465f)(expo@57.0.23)(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/jest-preset@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
       expo-linking:
         specifier: 57.0.10
         version: 57.0.10(expo@57.0.23)(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/jest-preset@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)
@@ -7813,7 +7813,7 @@ snapshots:
       expo: 57.0.23(a282b3c71b4aac0af7f46b4424b2471e)
       react: 19.2.3
 
-  expo-libghostty@0.8.1(patch_hash=16370f0d2ef914b9b51b6e77b03a2cc2d14d51250f06598e0019d1d2647b8daf)(expo@57.0.23)(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/jest-preset@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3):
+  expo-libghostty@0.8.1(patch_hash=cab357f5520202e18a6455ba82ea6ce55a15a616ca44c785fd23e6793ced465f)(expo@57.0.23)(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/jest-preset@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3):
     dependencies:
       expo: 57.0.23(a282b3c71b4aac0af7f46b4424b2471e)
       react: 19.2.3
