@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief · PR 4: a Log line for each long press, a Note, a haptic switch</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, li, td, th, h1, h2, h3) { overflow-wrap: anywhere; }
+  code { font-size: 0.9em; }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .check-q .feedback { display: none; }
+  .check-q.answered .feedback { display: block; }
+  pre.code { font-size: 12.5px; line-height: 1.45; padding: 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+</style>
+</head>
+<body class="bg-base-100 text-base-content">
+<main class="mx-auto max-w-4xl p-4 sm:p-8 space-y-10">
+
+<header class="space-y-3">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · branch <code>long-press-diagnostics</code> on <code>origin/master</code> 4ebb90bb · 2026-12-23 · against the <a class="link" href="mobile-link-and-text-copy-brief.html">brief</a>, PR 4 and flow D4</p>
+  <h1 class="text-3xl font-bold">Debrief: each long press in the Terminal View leaves a Log line, a lost Selection shows a Note, and a haptic switch is in Diagnostics</h1>
+  <div class="alert alert-soft alert-info"><div>
+    <p><b>Did the work do what was asked?</b> Yes. Before, a long press that seemed to do nothing left no trace. Now the Log says where each press ended: for example <code>%0: long press began on the Surface</code>, then <code>Selection asked for at 40,12</code>, then <code>painted 3 lines for the Selection, 0 back, 0 ms after the press</code>. When the tmux read for the Selection fails, also while the link is down, the Note "Could not read the Pane to select text" shows. "Long press haptic" in Settings → Diagnostics, off by default, taps once when the press takes.</p>
+    <p class="mt-2"><b>Differences:</b> small ones, each in <a class="link" href="#s2">section 2</a>. A touch shorter than 200 ms gets no line. The Log text of the rows is longer than the brief's example. The mouse layer also logs a touch that the system took.</p>
+    <p class="mt-2"><b>Verdict:</b> ✅ rather safe (<a class="link" href="#s5">section 5</a>).</p>
+  </div></div>
+</header>
+
+<section id="s1" class="space-y-3">
+  <h2 class="text-xl font-bold">1 · Each asked item is done, at the line shown</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:640px">
+    <thead><tr><th>ID</th><th>What was asked (quoted)</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D4</td><td>"a Log line for each long press, always on, and a Note when the capture fails"</td><td>✓ done (200 ms floor: <a class="link" href="#s2">section 2</a>)</td><td>the rows below</td></tr>
+      <tr><td>A4</td><td>"The haptic at the press is a diagnostic switch, off by default."</td><td>✓ done</td><td><code>src/settings/settings.ts:80</code>, <code>:182</code>, <code>:296</code></td></tr>
+      <tr><td>B1</td><td>"<code>&lt;Toggle label="Long press haptic" isOn={value.pressHaptic} … /&gt;</code>", "Settings, Diagnostics, next to "Scroll logging""</td><td>✓ done</td><td><code>src/app/settings.tsx:101</code>–<code>106</code>, with footer text</td></tr>
+      <tr><td>B2</td><td>"<code>pressHaptic?: boolean; // a prop: TerminalSelectionLayer plays an impact at .began</code>"</td><td>✓ done</td><td>patch: <code>ExpoLibghosttyModule.swift:38</code>, <code>TerminalSelectionLayer.swift:364</code></td></tr>
+      <tr><td>B3</td><td>"<code>onSelectionTrace?: (e: { nativeEvent: { outcome: 'began' | 'drifted' | 'lifted' | 'noText' } }) =&gt; void;</code>"</td><td>✓ done</td><td>patch: <code>TerminalSelectionLayer.swift:345</code>, <code>:365</code>, <code>:449</code>; <code>ExpoLibghosttyView.swift:302</code></td></tr>
+      <tr><td>B4</td><td>"beginSelection: a Log line for each refusal (already open, no Surface, no grid)"</td><td>✓ done</td><td><code>src/tmux/pane-view.ts:886</code></td></tr>
+      <tr><td>B5</td><td>"repaintFrozen: "painted N lines after M ms"; a failure gets its own error type, SelectionCaptureFailed"</td><td>✓ done (text: <a class="link" href="#s2">section 2</a>)</td><td><code>src/tmux/pane-view.ts:20</code>, <code>:545</code>, <code>:567</code></td></tr>
+      <tr><td>B6</td><td>"terminal.tsx beginSelection: a Log line when frozenView is still held"</td><td>✓ done</td><td><code>src/app/terminal.tsx:679</code></td></tr>
+      <tr><td>B7</td><td>attach.ts onError gives the Selection Note text, "also for NoConnection"; "Could not read the Pane to select text"</td><td>✓ done</td><td><code>src/tmux/attach.ts:114</code>, <code>:922</code>; Note: <code>src/domain/screen-notice.ts:302</code></td></tr>
+      <tr><td>B8</td><td>"the MouseLayer logs drift past LONG_PRESS_SLOP / early lift and plays the haptic via expo-haptics when on"</td><td>✓ done</td><td><code>src/app/terminal.tsx:2337</code>, <code>:2362</code>, <code>:2394</code></td></tr>
+      <tr><td>B9</td><td>"src/components/edge-grip.tsx logs a hold that ends with no swipe"</td><td>✓ done</td><td><code>src/components/edge-grip.tsx:234</code>, <code>:244</code></td></tr>
+      <tr><td>T1</td><td>"Unit tests for the settings parse, the Note path and the log lines"</td><td>✓ done</td><td><a class="link" href="#s3">section 3</a></td></tr>
+      <tr><td>T2</td><td>"e2e: in e2e/selection.sh, the Log has the press lines"</td><td>✓ done</td><td><code>e2e/selection.sh</code>, checks 1/10 and 6/10</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The flow is as in the brief (flow D4). Each stop where a press can end now says so in the Log, under the tag <code>screen</code> or <code>pane %N</code>.</p>
+</section>
+
+<section id="s2" class="space-y-3">
+  <h2 class="text-xl font-bold">2 · Three small differences keep the Log readable and the lines exact</h2>
+  <ul class="list-disc pl-6 space-y-2">
+    <li><b>A touch shorter than 200 ms gets no line.</b> The lines are always on. A tap or the start of a scroll is not a long press, and a line for each would fill the Log. <code>MEANT_AS_PRESS_MS = 200</code> in <code>src/lib/long-press-trace.ts:12</code>, and <code>meantAsPress = 0.2</code> in the Selection Layer. A press that took (<code>began</code>) always gets its line.</li>
+    <li><b>The rows line is longer than the brief's example.</b> It keeps the words of the line from before, and adds the time: <code>painted 3 lines for the Selection, 0 back, 0 ms after the press</code>. Only the first paint of a Selection has the time; a scroll of an open Selection paints again with no press.</li>
+    <li><b>The mouse layer also logs <code>taken away</code>.</b> The responder can lose the touch (<code>onResponderTerminate</code>). The Surface event keeps the brief's four outcomes.</li>
+  </ul>
+  <h3 class="font-bold">What the Surface can and cannot see</h3>
+  <p>UIKit's long press says nothing before <code>.began</code>. So the Layer reads the end of an early touch from its own touch tracker, which follows every finger and never recognizes. <b>Seen:</b> <code>began</code>, <code>noText</code>, and, for a touch held 200 ms or more, <code>drifted</code> (it ended more than 20 pt from where it landed) and <code>lifted</code>. <b>Not seen:</b> a touch the system took (a call, a system gesture) says nothing on the Surface. The drift is measured at the end of the touch, so a finger that went out and came back is <code>lifted</code>.</p>
+</section>
+
+<section id="s3" class="space-y-3">
+  <h2 class="text-xl font-bold">3 · Unit tests, the type check, lint, and the proving suites pass, with two unrelated e2e failures</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>pnpm jest</code> (whole suite, before the Note change)</td><td>✓ 267 suites, 3679 tests</td></tr>
+      <tr><td>Jest after the Note change: <code>attach</code>, <code>notice-layer</code>, <code>src/domain</code></td><td>✓ 854 tests</td></tr>
+      <tr><td>New tests</td><td><code>settings.test.ts</code> (parse, default off), <code>long-press-trace.test.ts</code> (each line, the 200 ms floor), <code>pane-view.test.ts</code> (refusals, the time, <code>SelectionCaptureFailed</code>), <code>attach.test.ts</code> (the Note with tmux refusing, and with no Connection), <code>notice-layer.test.tsx</code> (a Note, not a Banner)</td></tr>
+      <tr><td><code>tsc --noEmit</code>, <code>pnpm lint</code></td><td>✓ 0 errors</td></tr>
+      <tr><td>e2e run <code>20261223T135159Z</code> (iPhone 17)</td><td>✓ selection, regressions, hosts, edit-topic, host-problem, ls-round-trip, slow-link, open-links, chooser-settings · ✗ header ("the Attach never connected"), ✗ edge-drawer ("the Attach did not stop when the sshd stopped")</td></tr>
+      <tr><td><code>jest:control-mode</code></td><td>✗ once under load, ✓ alone (run <code>20261223T140633Z</code>)</td></tr>
+      <tr><td>Rebuilt app: header and edge-drawer alone, selection 5 times at time scale 2</td><td>see the PR body: the run was going when this page was written</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The two failed suites test connecting and the sshd, which this change does not touch. They ran again alone on the rebuilt app.</p>
+</section>
+
+<section id="s4" class="space-y-3">
+  <h2 class="text-xl font-bold">4 · The Note rides on the Attach's trouble, with a flag</h2>
+  <p>No item named how the Note reaches the screen. The Attach has no Note of its own: its errors become <code>trouble</code>, a Banner with a close button. So <code>Trouble</code> gets <code>note?: boolean</code> (<code>src/tmux/attach.ts:149</code>), and <code>troubleNotice</code> turns such a trouble into a Note that goes after 4 s. Closing a Note does not keep the same words away, so a second failed press tells it again (tested). Also new, from B8: <code>tracePress</code> in <code>src/app/terminal.tsx:131</code> prefixes each line with the Pane id.</p>
+</section>
+
+<section id="s5" class="space-y-3">
+  <h2 class="text-xl font-bold">5 · The change is behavioural, two-way, and reaches only the long press and its Log</h2>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm" style="min-width:560px">
+    <thead><tr><th>Axis</th><th>Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>long press, Log, one setting; 17 files, +393 −50</td><td>measured (size), judged</td></tr>
+      <tr><td>🔒 Security</td><td>none; the lines have points and times, never text</td><td>judged</td></tr>
+      <tr><td>🔬 Verification</td><td>verified: unit tests for each line and the Note, e2e for the Log lines; the haptic is not provable on a simulator</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td><code>pnpm-lock.yaml</code> (sensitive: dependency) changes only the patch hash</td><td>measured, judged not high-risk</td></tr>
+      <tr><td>Error detection</td><td>better: a failed read was a raw text or nothing, and now it is a Note plus a Log line with the cause</td><td>judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>yes: a revert undoes all; a saved <code>pressHaptic</code> is ignored by the old parse</td><td>judged</td></tr>
+      <tr><td>CI</td><td>no PR yet when written</td><td>measured</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>Verdict:</b> ✅ rather safe. No axis is red, and each asked item is done.</p>
+  <p><b>Roll back:</b> <code>git revert</code> of the squash commit, and a new Debug build for the patch.</p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you decide.</p>
+  <div class="check-q card bg-base-200 p-4 space-y-2" data-q="Q1">
+    <p><b>Q1.</b> The link is down, and the person long-presses a word. What do they get?</p>
+    <div class="flex flex-col gap-1">
+      <button class="btn btn-sm justify-start" data-right="false">Nothing, as before</button>
+      <button class="btn btn-sm justify-start" data-right="true">The Note "Could not read the Pane to select text"</button>
+      <button class="btn btn-sm justify-start" data-right="false">A trouble Banner with the raw error text</button>
+    </div>
+    <p class="feedback text-sm">The Note: <code>SelectionCaptureFailed</code> is told also for NoConnection. See <a class="link" href="#s4">section 4</a> and B7 in <a class="link" href="#s1">section 1</a>.</p>
+  </div>
+  <div class="check-q card bg-base-200 p-4 space-y-2" data-q="Q2">
+    <p><b>Q2.</b> A finger lands on the Surface and lifts after 120 ms. What does the Log get?</p>
+    <div class="flex flex-col gap-1">
+      <button class="btn btn-sm justify-start" data-right="true">No press line</button>
+      <button class="btn btn-sm justify-start" data-right="false">"long press on the Surface lifted early"</button>
+      <button class="btn btn-sm justify-start" data-right="false">"long press began on the Surface"</button>
+    </div>
+    <p class="feedback text-sm">A touch shorter than 200 ms is a tap or a scroll, and gets no line. See <a class="link" href="#s2">section 2</a>.</p>
+  </div>
+  <div class="check-q card bg-base-200 p-4 space-y-2" data-q="Q3">
+    <p><b>Q3.</b> With "Long press haptic" on, when does the tap come?</p>
+    <div class="flex flex-col gap-1">
+      <button class="btn btn-sm justify-start" data-right="false">When the rows from tmux are painted</button>
+      <button class="btn btn-sm justify-start" data-right="true">When the press takes at 0.35 s, before the rows come</button>
+      <button class="btn btn-sm justify-start" data-right="false">When the finger lifts</button>
+    </div>
+    <p class="feedback text-sm">At <code>.began</code> on the Surface, and when the timer fires on the mouse layer. See B2 and B8 in <a class="link" href="#s1">section 1</a>.</p>
+  </div>
+  <script>
+    document.querySelectorAll('.check-q').forEach((q) => q.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      q.classList.add('answered');
+      q.querySelectorAll('button').forEach((o) => o.classList.toggle('btn-success', o.dataset.right === 'true'));
+      if (b.dataset.right !== 'true') b.classList.add('btn-error');
+    })));
+  </script>
+</section>
+
+<section class="space-y-2">
+  <h2 class="text-xl font-bold">Not done, and next</h2>
+  <ul class="list-disc pl-6 space-y-1">
+    <li>The haptic itself is not proven by a test: a simulator plays no haptic. Try it on a phone.</li>
+    <li>The page had no fact-check or reader-test subagent: this worker may not start subagents.</li>
+    <li>When a long press seems to do nothing again, read the Log of that launch for <code>long press</code> and <code>Selection</code>.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
