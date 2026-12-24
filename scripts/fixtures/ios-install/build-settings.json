@@ -1,0 +1,20 @@
+[
+  {
+    "target": "Pods-muxify",
+    "buildSettings": {
+      "WRAPPER_EXTENSION": "framework",
+      "PRODUCT_BUNDLE_IDENTIFIER": "org.cocoapods.Pods",
+      "TARGET_BUILD_DIR": "/x",
+      "WRAPPER_NAME": "Pods.framework"
+    }
+  },
+  {
+    "target": "muxify",
+    "buildSettings": {
+      "WRAPPER_EXTENSION": "app",
+      "PRODUCT_BUNDLE_IDENTIFIER": "dev.example.app",
+      "TARGET_BUILD_DIR": "/repo/build/ios-install/Build/Products/Release-iphoneos",
+      "WRAPPER_NAME": "muxify.app"
+    }
+  }
+]

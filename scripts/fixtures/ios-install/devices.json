@@ -1,0 +1,81 @@
+{
+  "info": {
+    "outcome": "success"
+  },
+  "result": {
+    "devices": [
+      {
+        "deviceProperties": {
+          "name": "iPhone 17",
+          "developerModeStatus": "enabled"
+        },
+        "hardwareProperties": {
+          "udid": "SIM-0001",
+          "reality": "simulated",
+          "platform": "iOS",
+          "deviceType": "iPhone",
+          "marketingName": "iPhone 17"
+        },
+        "connectionProperties": {
+          "transportType": "sameMachine",
+          "pairingState": "paired",
+          "tunnelState": "disconnected"
+        }
+      },
+      {
+        "deviceProperties": {
+          "name": "Sam’s iPhone",
+          "developerModeStatus": "enabled"
+        },
+        "hardwareProperties": {
+          "udid": "00008150-000A000000000001",
+          "reality": "physical",
+          "platform": "iOS",
+          "deviceType": "iPhone",
+          "marketingName": "iPhone 17"
+        },
+        "connectionProperties": {
+          "transportType": "wired",
+          "pairingState": "paired",
+          "tunnelState": "disconnected"
+        }
+      },
+      {
+        "deviceProperties": {
+          "name": "Sam's iPad mini",
+          "developerModeStatus": "enabled"
+        },
+        "hardwareProperties": {
+          "udid": "00008132-000B000000000002",
+          "reality": "physical",
+          "platform": "iOS",
+          "deviceType": "iPad",
+          "marketingName": "iPad mini (A17 Pro)"
+        },
+        "connectionProperties": {
+          "transportType": "localNetwork",
+          "pairingState": "paired",
+          "tunnelState": "disconnected"
+        }
+      },
+      {
+        "deviceProperties": {
+          "name": "Sam's iPad",
+          "developerModeStatus": "enabled"
+        },
+        "hardwareProperties": {
+          "udid": "00008132-000C000000000003",
+          "reality": "physical",
+          "platform": "iOS",
+          "deviceType": "iPad",
+          "marketingName": "iPad Pro 11-inch (M4)"
+        },
+        "connectionProperties": {
+          "transportType": null,
+          "pairingState": "paired",
+          "tunnelState": "disconnected"
+        }
+      }
+    ]
+  }
+}

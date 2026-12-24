@@ -1,8 +1,10 @@
-# Only the full run of master is a make target here. The pnpm scripts in package.json stay the task runner for
-# everything else (build, test, lint, e2e), and `make` is not needed for them.
+# Only the full run of master and the install on a device are make targets here. The pnpm scripts in package.json
+# stay the task runner for everything else (build, test, lint, e2e), and `make` is not needed for them.
 #
 #   make full-run         the full run of master by hand: every e2e suite and the tailnet test (scripts/full-run.sh)
 #   make full-run-status  how old the last full run is, and whether to propose `make full-run` to the human
+#   make install          a Release build on your iPhone or iPad: it lists the paired devices and asks
+#                         (DEVICE=<id, name or all>, CONFIG=Debug, LAUNCH=0, TEAM=<team id>; scripts/ios-install)
 
 .PHONY: full-run full-run-status
 
@@ -16,3 +18,10 @@ full-run:
 # It informs and always exits 0.
 full-run-status:
 	@python3 -I scripts/full_run_status.py
+
+# ios/ is not in git: a fresh clone makes it with expo prebuild, as the ios job of CI does. pod install builds the
+# tailnet module, which needs Go.
+IOS_WORKSPACE := ios/muxify.xcworkspace
+IOS_SCHEME    := muxify
+IOS_PREPARE   := pnpm install --frozen-lockfile && { [ -d ios ] || pnpm exec expo prebuild -p ios --no-install; } && cd ios && pod install
+include scripts/ios-install.mk

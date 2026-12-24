@@ -27,6 +27,9 @@ expo-env.d.ts
 # e2e/run.sh evidence: one folder per run
 /build/e2e/
 
+# make install: the Release build for a device
+/build/ios-install/
+
 # debug
 npm-debug.*
 pnpm-debug.*
