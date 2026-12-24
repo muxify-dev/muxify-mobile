@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: each Pane Swipe waits for the Back Swipe</title>
+<script>
+  const q = matchMedia('(prefers-color-scheme: dark)');
+  const set = () => document.documentElement.dataset.theme = q.matches ? 'dark' : 'light';
+  set(); q.addEventListener('change', set);
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, h1, h2, h3, li, td, th, .badge) { overflow-wrap: anywhere; }
+  body { background: var(--color-base-100); color: var(--color-base-content); }
+  .alert-soft, .badge-soft { color: var(--color-base-content); }
+  .frame { overflow-x: auto; }
+  .frame > table { min-width: 640px; }
+  .frame table td:first-child, .frame table th:first-child { min-width: 90px; }
+  code { font-size: .9em; }
+  .opt[data-state="right"] { outline: 2px solid #2e9d5b; }
+  .opt[data-state="wrong"] { outline: 2px solid #c0392b; }
+  .fb { display: none; }
+  .fb.show { display: block; }
+</style>
+</head>
+<body>
+<main class="max-w-3xl mx-auto p-4 sm:p-8 space-y-10">
+
+<header class="space-y-4">
+  <p class="text-sm opacity-80">Debrief · Muxify Mobile · 2026-12-23, updated 2026-12-24 · branch <code>muxify-mobile-pane-swipe</code>, commit <code>d289815c</code> on <code>origin/master</code> 5c34e59b · <a class="link" href="back-swipe-vs-pane-swipe-brief.html">brief</a> · <a class="link" href="back-swipe-vs-pane-swipe.html">planning page</a></p>
+  <h1 class="text-2xl sm:text-3xl font-bold">Debrief: each Pane Swipe now waits for the Back Swipe, as the brief says, and you checked the edge by hand</h1>
+  <div class="card card-border bg-base-200"><div class="card-body gap-2">
+    <p><b>Did the work do what was asked?</b> Yes. The three native Pane Swipe recognizers have the wait name, and the patched stack makes them wait for the edge pop. The 24-point band is gone from every layer, and a Debug report gives the wiring to the suites. One difference: the Chat View's report check is in <code>chat-view.sh</code>, not <code>back-swipe.sh</code>. It is logged in the brief's Changes.</p>
+    <p><b>Verdict: ✅ rather safe, after one more <code>chat-view</code> ×5.</b> On 2026-12-24 you checked the edge by hand on the Release build and said "it works, do all the checks and merge". That closes D2 and N2, and it approves the D2 difference. The second <code>chat-view</code> ×5 failed 2 of 5 at the Link Menu step, while the load of the Mac was 250–870 from processes that are not of this work. A long press does not move, so the changed pan cannot reach that step.</p>
+  </div></div>
+</header>
+
+<section id="s1" class="space-y-3">
+  <h2 class="text-xl font-bold">1. Every agreed item is done, and one is done in a different suite</h2>
+  <div class="frame"><table class="table table-sm">
+    <thead><tr><th>ID</th><th>As agreed (brief)</th><th>Status</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>"UIKit decides. Every Pane Swipe layer waits for the edge pop, and the band goes."</td><td>✅ done</td><td>The stack's rule: <code>patches/react-native-screens.patch:42</code>. The names: <code>patches/expo-libghostty.patch:812</code>, <code>ChatListView.swift:121</code> and <code>TabSwipeModule.swift:46</code>. The band checks are gone: <code>expo-libghostty.patch:2442</code>, <code>ChatListView.swift:460</code> and <code>TabSwipeModule.swift:195</code>. <code>BACK_EDGE</code> and <code>startsAtBackEdge</code> are gone from <code>back-swipe.ts</code>, <code>terminal.tsx</code> and <code>tab-swipe.tsx</code>.</td></tr>
+      <tr><td>D2</td><td>"The suites check the wiring with a Debug report, read by back-swipe.sh. A check by hand on a phone covers the edge."</td><td>↔️ done differently (logged, approved 2026-12-24)</td><td>The report: <code>EdgePopReport.swift</code>, written from <code>UiStateWatch.swift:89–110</code>. Read at <code>back-swipe.sh:112</code> and <code>:125</code>, and in the Chat View at <code>chat-view.sh:614</code>. You did the check by hand on 2026-12-24: "it works".</td></tr>
+      <tr><td>A1</td><td>"One behavioural PR."</td><td>✅ done</td><td>One commit, <code>d289815c</code>.</td></tr>
+      <tr><td>A2</td><td>"A new ADR replaces … ADR 0080. The Back Swipe and Pane Swipe entries of CONTEXT.md change."</td><td>✅ done</td><td><code>docs/adr/0102-each-pane-swipe-waits-for-the-edge-pop.md</code>, a pointer in ADR 0080, and the two <code>CONTEXT.md</code> entries.</td></tr>
+      <tr><td>A3</td><td>"The trackpad still never goes back."</td><td>✅ done</td><td><code>RNSTakeNoScroll</code> stays in the patch. The trackpad module is not changed.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The abstractions and the flows are as in the brief. The one difference is D2: a Chat View needs the Host CLI with the <code>conversation</code> capability and the fake Agent that <code>chat-view.sh</code> already sets up, so the check went into that suite's step 2. It is in the brief's <code>#changes</code> as an <b>agent</b> change.</p>
+</section>
+
+<section id="s2" class="space-y-3">
+  <h2 class="text-xl font-bold">2. The suites, Jest, the types and lint pass. One repeat run failed under a load that is not of this work</h2>
+  <div class="frame"><table class="table table-sm">
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>e2e run <code>20261223T151314Z</code>, iPhone 17</td><td>12 of 13 PASS: <code>chat-view</code>, <code>back-swipe</code>, <code>ls-round-trip</code>, <code>pane-swipes</code>, <code>host-problem</code>, <code>regressions</code>, <code>header</code>, <code>selection</code>, <code>slow-link</code>, <code>sub-agents</code>, <code>connect-log</code> and <code>chat-approvals</code>. <code>edit-topic</code> FAIL: at its step 2 the app was on Settings, not Home, before any gesture.</td></tr>
+      <tr><td>e2e run <code>20261223T153917Z</code> (<code>--failed</code>)</td><td><code>edit-topic</code> PASS. The first fail came before any gesture, with the app on Settings. My guess, not shown by the logs: a suite that ran before it left the app there.</td></tr>
+      <tr><td>Repeat ×5, <code>MUXIFY_E2E_TIME_SCALE=2</code>: <code>back-swipe</code>, <code>chat-view</code></td><td><code>back-swipe</code>: 5 of 5 PASS (<code>20261223T154104Z</code>). <code>chat-view</code>, first time: 4 of 5 (run 5 failed to fold a tool row in time, during the Release build for the phone). Second time (<code>20261223T233340Z</code>, after a new Host CLI ad0f6790): 3 of 5. Runs 1 and 3 failed with "a long press on a link opened no Link Menu" (<code>chat-view.sh:875</code>, 8 s wait), at a load of 250–870.</td></tr>
+      <tr><td>Check by hand, Release build on your iPhone and iPad</td><td>You said "it works" (2026-12-24).</td></tr>
+      <tr><td><code>pnpm exec jest</code></td><td>267 suites, 3677 tests pass.</td></tr>
+      <tr><td><code>tsc --noEmit</code>, <code>pnpm lint</code></td><td>Pass. Lint gives 0 errors.</td></tr>
+      <tr><td>Native build</td><td><code>scripts/build-app.sh</code>: Build Succeeded, 0 errors.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="text-sm">Evidence: <code>build/e2e/runs/</code> in the worktree.</p>
+</section>
+
+<section id="s3" class="space-y-3">
+  <h2 class="text-xl font-bold">3. The diff does three small things that no item named, each to support the report</h2>
+  <ul class="list-disc pl-5">
+    <li><code>e2e/sandbox.sh</code> removes <code>muxify-edge-pop</code> with <code>muxify-ui-state</code> when a sandbox ends.</li>
+    <li><code>pnpm-lock.yaml</code> changes only hashes: the two patch hashes, and the peer hash of <code>expo-router</code> that pnpm derives from them. No dependency is added or changes its version.</li>
+    <li>On Home, step 3 of <code>back-swipe.sh</code> now says "no drag right goes back". Before, it said "goes anywhere". Without the band, a drag from x = 2 on the view control is the tab swipe's, because Home is the root and has no back.</li>
+  </ul>
+</section>
+
+<section id="s4" class="space-y-3">
+  <h2 class="text-xl font-bold">4. Rather safe: the edge is checked by hand, and only a clean repeat run is left</h2>
+  <div class="frame"><table class="table table-sm">
+    <thead><tr><th>Axis</th><th>Value</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>🧱 Kind</td><td>🎯 behavioural, with no tidying</td><td>judged</td></tr>
+      <tr><td>🚪 Door</td><td>two-way</td><td>judged</td></tr>
+      <tr><td>💥 Blast radius</td><td>Gestures: the Back Swipe and the Pane Swipe on every pushed screen. 17 files, +272 / −207.</td><td>measured size, judged scope</td></tr>
+      <tr><td>🔒 Security</td><td>none</td><td>measured: no auth, secrets or payments paths</td></tr>
+      <tr><td>🔬 Verification</td><td>The edge: checked by hand. <b>Gap:</b> <code>chat-view</code> ×5 is not yet 5 of 5. Both failures are at steps that no changed line reaches, under a load that is not of this work. PR CI: see the PR.</td><td>judged</td></tr>
+      <tr><td>⚠️ High-risk item</td><td>A UX flow: the Back Swipe. <code>pnpm-lock.yaml</code> (dependency) changes only hashes, no version.</td><td>measured path, judged</td></tr>
+      <tr><td>↩️ Reversible</td><td>Yes: a revert brings back the band and the old patches.</td><td>judged</td></tr>
+      <tr><td>Error detection</td><td>A lost name or a lost patch shows as <code>races</code> or as a missing line in the report, and fails <code>back-swipe.sh</code> or <code>chat-view.sh</code>. The report swallows its write error (<code>try?</code>), as <code>UiStateWatch</code> does. The suite then fails on a missing line.</td><td>judged</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Verdict: ✅ rather safe, when <code>chat-view</code> ×5 passes 5 of 5 on a quiet Mac and CI is green.</b></p>
+</section>
+
+<section id="check" class="space-y-4">
+  <h2 class="text-xl font-bold">Check yourself</h2>
+  <p>Make sure you understand it well enough before you merge.</p>
+  <div class="q space-y-2" data-q="Q1">
+    <p><b>Q1.</b> A later upgrade of react-native-screens drops the patched line. What shows it?</p>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="true" data-why="Yes: the report asks the stack's delegate, which then says no, so the line says races and the step fails.">back-swipe.sh fails: the report says races</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: the Jest tests do not see native gesture wiring.">A Jest test fails</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: the e2e suites read the report, and the report shows it.">Nothing, until a user sees it</button>
+    <p class="fb text-sm"></p>
+    <p class="fb-sec hidden text-sm">Taught in <a class="link" href="#s4">section 4</a>, Error detection.</p>
+  </div>
+  <div class="q space-y-2" data-q="Q2">
+    <p><b>Q2.</b> Why could no suite check the edge, so that it needed your hand?</p>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: edit-topic passed when run again, and its fail came before any gesture.">edit-topic cannot open a Pane</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="true" data-why="Yes: no synthetic touch starts the edge pop, so only a real finger checks that the edge goes back.">No synthetic touch starts the edge pop</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: the change is behavioural only.">The change mixes a refactor and a fix</button>
+    <p class="fb text-sm"></p>
+    <p class="fb-sec hidden text-sm">Taught in <a class="link" href="#s4">section 4</a>.</p>
+  </div>
+  <div class="q space-y-2" data-q="Q3">
+    <p><b>Q3.</b> Where is the Chat View's report check?</p>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: that was the plan, but a Chat View needs the setup of chat-view.sh.">back-swipe.sh</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="true" data-why="Yes: step 2, before the Pane Swipe left.">chat-view.sh step 2</button>
+    <button class="opt btn btn-sm btn-outline w-full justify-start" data-right="false" data-why="No: it is an e2e check.">A Jest test of chat-list</button>
+    <p class="fb text-sm"></p>
+    <p class="fb-sec hidden text-sm">Taught in <a class="link" href="#s1">section 1</a>.</p>
+  </div>
+</section>
+
+<section id="not-done" class="space-y-3">
+  <h2 class="text-xl font-bold">Not done, and the follow-ups</h2>
+  <ul class="list-disc pl-5">
+    <li><b><code>chat-view</code> ×5 on a quiet Mac</b>: the PR body gives its result.</li>
+    <li><b>A follow-up to propose:</b> <code>edit-topic</code> once started on Settings, not Home. The cause is not found; my guess is the state that an earlier suite left. A finding for the e2e harness, not for this PR.</li>
+  </ul>
+</section>
+
+<script>
+  document.querySelectorAll('#check .q').forEach(q => {
+    q.querySelectorAll('.opt').forEach(btn => btn.addEventListener('click', () => {
+      q.querySelectorAll('.opt').forEach(b => b.removeAttribute('data-state'));
+      const right = btn.dataset.right === 'true';
+      btn.dataset.state = right ? 'right' : 'wrong';
+      const fb = q.querySelector('.fb'); fb.textContent = btn.dataset.why; fb.classList.add('show');
+      q.querySelector('.fb-sec').classList.remove('hidden');
+      q.querySelector('.miss')?.remove();
+      if (!right && window.lavish) {
+        const b = document.createElement('button');
+        b.className = 'miss btn btn-xs btn-ghost'; b.type = 'button';
+        b.textContent = 'Tell the agent this section did not teach it';
+        b.onclick = () => { window.lavish.queuePrompt(q.dataset.q + ': the section did not teach this', { queueKey: 'check-' + q.dataset.q }); b.textContent = 'Queued'; };
+        q.append(b);
+      }
+    }));
+  });
+</script>
+</main>
+</body>
+</html>
