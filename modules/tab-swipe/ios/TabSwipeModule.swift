@@ -9,9 +9,6 @@ public class TabSwipeModule: Module {
       Prop("enabled") { (view: TabSwipeView, enabled: Bool) in
         view.enabled = enabled
       }
-      Prop("backEdge") { (view: TabSwipeView, edge: Double) in
-        view.backEdge = CGFloat(edge)
-      }
     }
   }
 }
@@ -24,8 +21,8 @@ public class TabSwipeModule: Module {
 /// iOS 26, as a floating bar). So the drag sits on the navigation
 /// controller's view and takes only the touches that land on the control or on
 /// that bar, while this screen is on top. Elsewhere on the screen, a drag is
-/// the list's. The stack's back swipe begins only at the left edge, where
-/// this drag fails (see `SidewaysDrag`).
+/// the list's. The drag waits for the stack's back swipe to fail, so a drag
+/// that UIKit takes at the left edge goes back (ADR 0102).
 ///
 /// A two-finger trackpad scroll over the same places changes the tab too, as
 /// a finger does. No scroll goes back (ADR 0063), so the scroll has no band.
@@ -38,10 +35,6 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
       scroll.isEnabled = enabled
     }
   }
-  var backEdge: CGFloat = 0 {
-    didSet { drag.backEdge = backEdge }
-  }
-
   private lazy var drag = SidewaysDrag(target: self, action: #selector(handleDrag))
   private lazy var scroll = UIPanGestureRecognizer(target: self, action: #selector(handleScroll))
   private weak var navigation: UINavigationController?
@@ -49,6 +42,8 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     drag.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+    // The stack makes a recognizer with this name wait for its edge pop.
+    drag.name = "muxify.waitsForEdgePop"
     drag.delegate = self
     drag.isEnabled = false
     scroll.allowedScrollTypesMask = .continuous
@@ -153,15 +148,13 @@ internal final class TabSwipeView: ExpoView, UIGestureRecognizerDelegate {
 /// taps, so this is a gesture of its own kind. It decides the axis once,
 /// when the finger leaves the tap slop, from the travel so far. The numbers
 /// are the Pane Swipe's: `TAP_SLOP` in terminal.tsx, and `panAxis` and
-/// `HORIZONTAL_PAN_RATIO` in pan-axis.ts. A drag right that landed in the
-/// back edge band fails, because it is the stack's back swipe.
+/// `HORIZONTAL_PAN_RATIO` in pan-axis.ts.
 internal final class SidewaysDrag: UIGestureRecognizer {
   private static let tapSlop: CGFloat = 10
   static let horizontalPanRatio: CGFloat = 1.5
   /// A finger that rests this long before it lifts has no speed.
   private static let restBeforeLift: TimeInterval = 0.1
 
-  var backEdge: CGFloat = 0
   /// How far the finger is sideways from where it landed, in points.
   private(set) var translation: CGFloat = 0
   /// How fast it goes sideways, in points a second.
@@ -199,8 +192,7 @@ internal final class SidewaysDrag: UIGestureRecognizer {
     case .possible:
       guard hypot(translation, dy) > Self.tapSlop else { return }
       let sideways = abs(translation) > abs(dy) * Self.horizontalPanRatio
-      let backSwipe = translation > 0 && landed.x < backEdge
-      state = sideways && !backSwipe ? .began : .failed
+      state = sideways ? .began : .failed
     case .began, .changed:
       state = .changed
     default:

@@ -94,8 +94,6 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   private static let scrollEventEvery: CFTimeInterval = 0.032
   /// The ratio of `src/lib/pan-axis.ts`: a drag is horizontal when it starts this many times further sideways.
   private static let horizontalPanRatio: CGFloat = 1.5
-  /// The Back Swipe's band at the left edge (`BACK_EDGE` of `src/navigation/back-swipe.ts`).
-  private static let backEdge: CGFloat = 24
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -118,6 +116,9 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
     // A single-finger pan that UIKit starts after its own slop of about 10 points. The list's scroll
     // waits for it to fail, so a drag is the Pane Swipe's or the list's, never both.
     swipePan.maximumNumberOfTouches = 1
+    // The stack makes a recognizer with this name wait for its edge pop, so a drag that UIKit takes at
+    // the left edge is the Back Swipe (ADR 0102).
+    swipePan.name = "muxify.waitsForEdgePop"
     swipePan.delegate = self
     swipePan.isEnabled = false
     addGestureRecognizer(swipePan)
@@ -448,17 +449,15 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
 
   // MARK: Pane Swipe
 
-  /// D5: native decides the axis. The pan starts only for a drag that goes sideways, not from the Back
-  /// Swipe's band, and not while a text shows a selection: then a drag of its handles changes the range.
+  /// D5: native decides the axis. The pan starts only for a drag that goes sideways, and not while a text
+  /// shows a selection: then a drag of its handles changes the range.
   /// UIKit asks it as the pan's delegate (the selector of `UIView`'s own method, which UIKit does not ask
   /// here): without the delegate, a vertical drag started the Pane Swipe and the list did not scroll.
   override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard gestureRecognizer === swipePan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
     guard swipes, selectedText == nil else { return false }
     let moved = swipePan.translation(in: self)
-    let startX = swipePan.location(in: self).x - moved.x
-    guard abs(moved.x) > abs(moved.y) * Self.horizontalPanRatio else { return false }
-    return !(startX < Self.backEdge && moved.x > 0)
+    return abs(moved.x) > abs(moved.y) * Self.horizontalPanRatio
   }
 
   // MARK: Selection

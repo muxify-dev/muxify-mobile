@@ -7,7 +7,6 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTim
 import { systemClock, type Timer } from '@/lib/clock';
 import { isPastCommit, swipeOf } from '@/lib/pan-axis';
 import { neighbourTab, tabSwipeOffset } from '@/lib/tab-swipe';
-import { BACK_EDGE } from '@/navigation/back-swipe';
 
 type TabSwipeEvent = {
   phase: 'began' | 'changed' | 'ended' | 'cancelled';
@@ -19,7 +18,6 @@ type TabSwipeEvent = {
 
 type NativeProps = ViewProps & {
   enabled: boolean;
-  backEdge: number;
   onTabSwipe(event: NativeSyntheticEvent<TabSwipeEvent>): void;
 };
 
@@ -140,7 +138,7 @@ export function TabSwipe<T extends string>({
   const shown = shownToward ?? tab;
 
   return (
-    <NativeTabSwipe style={styles.fill} enabled={enabled && tabs.length > 1} backEdge={BACK_EDGE} onTabSwipe={onTabSwipe}>
+    <NativeTabSwipe style={styles.fill} enabled={enabled && tabs.length > 1} onTabSwipe={onTabSwipe}>
       <View style={styles.window} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
         <Animated.View style={[styles.fill, strip]}>
           <View style={styles.fill}>{renderTab(leaving ?? tab, shown)}</View>

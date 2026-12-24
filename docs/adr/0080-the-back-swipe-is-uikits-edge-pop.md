@@ -6,6 +6,9 @@ pop and the patch that limited it. The rule of ADR 0034 still applies: only
 the left edge goes back, on every screen, and a drag in the content is the
 content's. ADR 0063 still applies: the trackpad does not go back.
 
+[ADR 0102](0102-each-pane-swipe-waits-for-the-edge-pop.md) replaces "The layers
+keep yielding in the 24-point band": each Pane Swipe waits for the edge pop.
+
 ## Problem
 
 ADR 0034 made the iOS 26 content pop the back swipe, and limited it to the

@@ -15,8 +15,10 @@
 #
 #   1  Ship opens in the Chat View: the last fixture text is on screen and the
 #      Header offers the Terminal View
-#   2  a Pane Swipe left shows Pane B in its Terminal View with no view icon.
-#      On return to Pane A, its Status counts from the Transcript.
+#   2  the Chat View's Pane Swipe waits for the Back Swipe (the app's edge pop
+#      report, as in back-swipe.sh). A Pane Swipe left shows Pane B in its
+#      Terminal View with no view icon. On return to Pane A, its Status counts
+#      from the Transcript.
 #   3  a user line and an assistant line that the suite appends show within 3 s,
 #      and the view stays at the bottom
 #   4  the Composer docked under the Chat View sends its text into Pane A with
@@ -608,6 +610,10 @@ fi
 
 echo "== 2  Pane Swipe and the held Pane's Status"
 until_true 'shows "Claude Code · working · "' 5 || fail "Pane A does not show working before the swipe"
+# modules/diagnostics/ios/EdgePopReport.swift: the Chat View's pan waits for the edge pop (ADR 0102).
+EDGE_POP="${MUXIFY_E2E_UI_STATE%/*}/muxify-edge-pop"
+until_true 'grep -q "^ChatListView in .* waits$" "$EDGE_POP" 2>/dev/null && ! grep -q " races$" "$EDGE_POP"' 5 \
+  || fail "the Chat View's Pane Swipe does not wait for the Back Swipe: $(tr '\n' ';' <"$EDGE_POP" 2>/dev/null)"
 drag 320 400 -220 0
 until_true '[ "$(window_now)" = "1 1" ]' 5 || fail "a swipe left did not reach Pane B: $(window_now)"
 until_true '! exists "id=\"chat-view\"" && exists "role=\"text-view\" editable=true"' 5 || fail "Pane B shows a Chat View"

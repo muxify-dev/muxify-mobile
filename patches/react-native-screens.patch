@@ -1,8 +1,8 @@
 diff --git a/ios/RNSScreenStack.mm b/ios/RNSScreenStack.mm
-index 192f5d2c77192f323844b0d11ee179081891e7a4..734eb7fe3da6004595b248760e56825ef73cd04e 100644
+index 192f5d2c77192f323844b0d11ee179081891e7a4..61e00e9b552b6ecbb5d2b84ba75e8b89edd78e0c 100644
 --- a/ios/RNSScreenStack.mm
 +++ b/ios/RNSScreenStack.mm
-@@ -167,11 +167,19 @@ @implementation RNSPanGestureRecognizer
+@@ -167,6 +167,14 @@ @implementation RNSPanGestureRecognizer
  @end
  #endif
  
@@ -17,11 +17,6 @@ index 192f5d2c77192f323844b0d11ee179081891e7a4..734eb7fe3da6004595b248760e56825e
  @implementation RNSScreenStackView {
    UINavigationController *_controller;
    NSMutableArray<RNSScreenView *> *_reactSubviews;
-   BOOL _invalidated;
-   BOOL _isFullWidthSwipingWithPanGesture; // used only for content swipe with RNSPanGestureRecognizer
-   RNSPercentDrivenInteractiveTransition *_interactionController;
-   __weak RNSScreenStackManager *_manager;
-   BOOL _updateScheduled;
 @@ -319,9 +327,11 @@ - (void)reactAddControllerToClosestParent:(UIViewController *)controller
          [self addSubview:controller.view];
  #if !TARGET_OS_TV
@@ -34,3 +29,17 @@ index 192f5d2c77192f323844b0d11ee179081891e7a4..734eb7fe3da6004595b248760e56825e
          }
  #endif // Check for iOS >= 26.0
  #endif
+@@ -1192,8 +1202,11 @@ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+   }
+ #endif // check for iOS >= 26
+ 
+-  // edge swipe to dismiss should take precedence over scrolling (both horizontally and vertically)
+-  return isEdgeSwipeGestureRecognizer && [self isScrollViewPanGestureRecognizer:otherGestureRecognizer];
++  // edge swipe to dismiss should take precedence over scrolling (both horizontally and vertically),
++  // and over each Pane Swipe of the app, which names its recognizer so (ADR 0102)
++  return isEdgeSwipeGestureRecognizer &&
++      ([self isScrollViewPanGestureRecognizer:otherGestureRecognizer] ||
++       [otherGestureRecognizer.name isEqualToString:@"muxify.waitsForEdgePop"]);
+ }
+ 
+ #endif // !TARGET_OS_TV

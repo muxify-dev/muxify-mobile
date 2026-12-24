@@ -842,16 +842,18 @@ A drag right that takes a pushed screen off and shows the one under it. Only
 the left edge goes back, on every screen: a drag right that starts at the
 left edge of the screen. A drag right from anywhere else is the content's. It
 scrolls a page, changes the Pane on the Terminal Screen, opens a swipe action
-or does nothing. It never goes back. Each layer with its own sideways drag
-gives a drag right that starts in the edge band, the 24 points at the left
-edge, to the Back Swipe. On Home, no drag right goes back: Home is the root
+or does nothing. It never goes back. UIKit alone decides where the left edge
+is: its edge zone is about 40 points on an iPhone and 13 on an iPad. Each
+layer with its own sideways drag waits for the Back Swipe, and gets the drag
+when UIKit lets it go (ADR 0102). On Home, no drag right goes back: Home is the root
 (ADR 0078). The Terminal Screen has
 no Back Swipe while a Selection is open, because a handle can be at the
 edge. Only a finger makes a Back Swipe. A two-finger scroll on a trackpad
 never goes back: it is the content's sideways drag, wherever the pointer is.
 With a pointer or a keyboard, Back is Back in the Header or ⌘[. Back in the
 Header always works. The Back Swipe is UIKit's edge pop, so only a real
-finger starts it, and no e2e drag can. See ADR 0034, ADR 0063 and ADR 0080.
+finger starts it, and no e2e drag can. See ADR 0034, ADR 0063, ADR 0080 and
+ADR 0102.
 _Avoid_: swipe back, edge swipe, pop gesture
 
 **Pane Swipe**:
@@ -877,13 +879,14 @@ Swipe: a sideways drag there gives no tick and is a vertical drag. Every other
 drag is vertical and moves the Scrollback, or is the wheel for a program that
 listens for the mouse. That program gets nothing from a horizontal drag. While
 a Selection is open a horizontal drag is for its handles and changes no Pane.
-A drag right that starts in the edge band is the Back Swipe, not a swipe
-right. A drag that starts on the Grip is still a Pane Swipe.
+A drag right that UIKit takes at the left edge is the Back Swipe, not a swipe
+right: the Pane Swipe waits for it (ADR 0102). A drag that starts on the Grip
+is still a Pane Swipe.
 
 On iPad, a continuous two-finger scroll on a physical trackpad uses the same
 axis lock and Pane Swipe thresholds. A horizontal gesture cycles from the
-active Pane, also when the pointer is above an inactive Pane or in the edge
-band: no scroll is a Back Swipe (ADR 0063). In the Chat View a horizontal
+active Pane, also when the pointer is above an inactive Pane or at the left
+edge: no scroll is a Back Swipe (ADR 0063). In the Chat View a horizontal
 gesture is the Pane Swipe too, and a vertical one scrolls the conversation.
 ⇧⌘] and ⇧⌘[ go to the next and previous Pane in the same order. A vertical
 gesture in the Terminal View scrolls the Pane under the
