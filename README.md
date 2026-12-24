@@ -25,6 +25,18 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Install on your iPhone or iPad
+
+Pair the device with your Mac once: connect it with a cable and trust the Mac. Then run:
+
+```bash
+make install
+```
+
+It lists the paired iPhones and iPads, asks which one, builds Release, installs the app and opens it. `make install DEVICE=<id, name or all>` does not ask. `CONFIG=Debug` builds Debug, which needs Metro (`pnpm start`), and `LAUNCH=0` does not open the app. The first run makes `ios/` with `expo prebuild`, and `pod install` needs Go.
+
+To sign with your own Apple team, add `TEAM=<your team id>`. If the build says the bundle identifier is not available, set your own `ios.bundleIdentifier` in `app.json`, and run `pnpm exec expo prebuild -p ios --clean`.
+
 ## Get a fresh project
 
 When you're ready, run:
