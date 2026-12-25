@@ -160,6 +160,8 @@ wait_until 5 "the records to change" disabled_is "False"
 [ "$(disabled_flag)" = "False" ] || fail "the On switch and Save did not turn Dev Host on in the records"
 agent-device wait 'label="Add Host"' 8000 >/dev/null 2>&1 || fail "Save did not go back to the Hosts page"
 back_home
+# A Host that connects changes the Hosts menu, and iOS can then close the open menu. Its Session shows once it is connected.
+agent-device wait 'role=button label="Session 0, on Dev Host"' 25000 >/dev/null 2>&1 || fail "Dev Host did not connect after Save"
 agent-device press 'role=button label="Hosts"' --settle >/dev/null 2>&1
 agent-device wait 'role=button label="Dev Host"' 15000 >/dev/null 2>&1 || fail "the Hosts menu of Home does not have Dev Host turned on again"
 agent-device back >/dev/null 2>&1
