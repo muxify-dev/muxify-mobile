@@ -137,7 +137,7 @@ muxify topic move --topic T05 --before T03 --json >/dev/null || fail "no move of
 wait_until 20 "the line of the waiting change" line_shows || fail "no Show for the change of T05"
 agent-device press 'role=button label="Settings"' >/dev/null 2>&1
 agent-device wait 'role=button label="Logs"' 8000 >/dev/null 2>&1 || fail "Settings did not open"
-agent-device back >/dev/null 2>&1
+agent-device press 'id="BackButton"' >/dev/null 2>&1
 agent-device wait 'label="Home view"' 8000 >/dev/null 2>&1 || fail "Home did not come back"
 wait_until 15 "the order that waited, with no line" screen_starts "T05 T03 T01" || fail "Home shows '$(order_on_screen)' after a visit to Settings"
 no_line || fail "the line stays after Home was left"

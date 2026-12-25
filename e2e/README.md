@@ -205,6 +205,10 @@ rules for every e2e seam and a table of the seams.
   An `.ad` suite runs through `agent-device test` and does not get this wait.
 - **Wait for the selector you press.** A menu item is first a cell and only
   later a button: wait for `role=button label="X"` before you press it.
+- **Leave a screen with `press 'id="BackButton"'`.** `agent-device back` taps
+  the same button through XCTest, which first waits for the app to be idle.
+  That wait at times never ends, and `back` fails after 30 s without the tap.
+  Keep `back` only where it closes a menu.
 - **Press by role when a label has two elements.** "close" and "New" are an
   `[other]` and a `[button]`; a bare `label=` gets AMBIGUOUS_MATCH.
 - **No deadline under 2 seconds.** A snapshot alone can take 1.5 s.

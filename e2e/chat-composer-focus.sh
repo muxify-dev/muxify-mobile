@@ -136,7 +136,7 @@ show "$KEYBOARD" 10000 || fail "no keyboard after the second tap"
 echo "== 6  a new Agent with an empty conversation opens with the keyboard in the Composer"
 # The Intent is down for Ship's conversation (1) and up for Fresh's empty one, whatever the Intent was before:
 # a Session that the user opens settles its own.
-agent-device back "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'id="BackButton"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'label="Topic Fresh"' 15000 || fail "no way back to the Topics"
 press 'label="Topic Fresh"'
 show 'id="composer-input"' 20000 || fail "Fresh has no docked Composer"

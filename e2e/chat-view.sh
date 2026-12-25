@@ -933,7 +933,7 @@ wait_until 10 "the Chat View to stop moving after the drags" settled || fail "th
 read_places=$(places)
 echo "$read_places" | grep -qx 40 && fail "the drags up did not take the newest row off the screen: rows $(echo $read_places)"
 [ -n "$read_places" ] || fail "no SUITE-PLACE row on screen after the drags up"
-agent-device back "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'id="BackButton"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Back did not show the Topics"
 STEP_START_MS=$(now_ms)
 agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1

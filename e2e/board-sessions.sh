@@ -225,7 +225,7 @@ home_after_launch() {
   home_on_top && return 0
   if agent-device is exists 'id="pane-command"' >/dev/null 2>&1; then
     agent-device wait stable 500 8000 >/dev/null 2>&1
-    agent-device back >/dev/null 2>&1
+    agent-device press 'id="BackButton"' >/dev/null 2>&1
   fi
   return 1
 }
@@ -426,7 +426,7 @@ moved_to() { [ "$(moved_topic)" = "$1" ]; }
 wait_until 10 "bsmove in the Topic Moved" moved_to Moved 2>/dev/null || fail "the Mac has bsmove in '$(moved_topic)', not in Moved"
 agent-device wait 'id="topic-title"' 15000 >/dev/null || fail "the Terminal does not show the Topic bsmove moved into"
 echo "ok: bsmove is in the new Topic Moved, and the Terminal shows the Topic"
-agent-device back >/dev/null 2>&1
+agent-device press 'id="BackButton"' >/dev/null 2>&1
 
 echo "== Unbench or Bench in each Session menu"
 # Where the Mac has the Session $1: pinned, last-above (the Bench line),
