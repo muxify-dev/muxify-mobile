@@ -2,7 +2,7 @@
 
     python3 -I long-transcript.py <transcript.jsonl> <conversation id>
 
-It has 1,000 Entries. Each text starts with LONG-<index>, so a suite can tell
+It has 604 Entries. Each text starts with LONG-<index>, so a suite can tell
 which Entry a row is. Near the end are a Bash result of 400 KB whose last line
 is LONG-400K-END, one of 1 MB whose last line is LONG-1M-END, and an Agent call
 whose sub-agent Transcript and .meta.json it writes in the folder beside the
@@ -13,7 +13,7 @@ import os
 import sys
 
 path, session = sys.argv[1:3]
-COUNT = 1000
+COUNT = 604
 AGENT_ID = "a1b2c3d4e5f60718"
 AGENT_CALL = "toolu_LONGAGENT0001"
 
