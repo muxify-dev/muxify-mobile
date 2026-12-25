@@ -141,14 +141,16 @@ print("\n".join(label for _, label in sorted(rows)))
 PY
 }
 
+# Scrolls the list to its end $1, top or bottom, with one drag: the list is less than one drag taller than the
+# screen, and agent-device's scroll bottom takes 6 s.
 scroll_to() {
   if [ "$1" = top ]; then
     agent-device gesture pan 200 300 0 400 300 >/dev/null 2>&1
-    # The list reads from its top once it stops scrolling.
-    agent-device wait stable 500 8000 >/dev/null 2>&1
   else
-    agent-device scroll bottom --settle >/dev/null 2>&1
+    agent-device gesture pan 200 700 0 -400 300 >/dev/null 2>&1
   fi
+  # The list goes on to move after the drag.
+  agent-device wait stable 500 8000 >/dev/null 2>&1
 }
 
 # Scrolls the node labelled $1 into sight: it is in the list's top or its bottom.
