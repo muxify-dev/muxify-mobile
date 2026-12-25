@@ -98,6 +98,15 @@ swipe_right() { drag 80 "${1:-400}" 220 0; }
 
 expect_window() {
   wait_until 8 "the Window at $1" window_is "$1" || fail "$2: the Window is at '$(window_now)', not '$1'"
+  # tmux has the Pane before the app has painted it, and until then the app takes no other swipe.
+  case $1 in *" 1") wait_until 8 "only the new Pane on screen" new_pane_alone || fail "$2: the app did not show only the new Pane" ;; esac
+}
+# Whether the app's log says that it shows tmux's active Pane and no other: the Pane that a swipe leaves is gone.
+new_pane_alone() {
+  local pane newest
+  pane=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
+  newest=$(ls -t "$DATA"/muxify-logs/* 2>/dev/null | head -1)
+  grep -hoE '"on screen: [^"]*"' "$newest" 2>/dev/null | tail -1 | grep -qE "^\"on screen: $pane\* [^|]*\"\$"
 }
 # For a drag that must change no Pane: nothing shows that the drag is over.
 keeps_window() {
