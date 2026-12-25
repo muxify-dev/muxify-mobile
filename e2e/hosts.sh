@@ -50,9 +50,9 @@ open_hosts() {
 
 # From the Hosts page back to Home.
 back_home() {
-  agent-device back >/dev/null 2>&1
+  agent-device press 'id="BackButton"' >/dev/null 2>&1
   agent-device wait 'role=button label="Logs"' 8000 >/dev/null 2>&1 || fail "Back from the Hosts page did not show Settings"
-  agent-device back >/dev/null 2>&1
+  agent-device press 'id="BackButton"' >/dev/null 2>&1
   agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home did not come back"
 }
 
