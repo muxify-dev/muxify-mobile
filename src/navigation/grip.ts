@@ -338,6 +338,18 @@ export function drawerBottom(anchorY: number, floorY: number): number {
   return Math.min(anchorY + DRAWER_ROW_REACH, floorY);
 }
 
+/**
+ * Whether the drawer's measures are those of its final layout. The panel first
+ * lays out with no rows, then as tall as its column, and last as tall as its
+ * rows. So its list then has the height of its content, or it fills the
+ * column from the top and its content is taller.
+ */
+export function drawerLaidOut(sizes: { panelTop: number; listHeight: number; contentHeight: number }): boolean {
+  const { panelTop, listHeight, contentHeight } = sizes;
+  if (listHeight <= 0 || contentHeight <= 0) return false;
+  return Math.abs(contentHeight - listHeight) <= 1 || (contentHeight > listHeight && panelTop <= 1);
+}
+
 /** Whether a held finger at `point` is in the Lift Lane. */
 export function inLiftLane(point: Point, drawer: DrawerFrame): boolean {
   return !outsidePanel(point, drawer) && point.x >= drawer.right - drawer.lane;
