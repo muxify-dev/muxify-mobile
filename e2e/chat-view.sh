@@ -308,27 +308,34 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
         print(text.replace(" ", "_"), int(r["y"])); break
 PY
 }
-# The centre of the head of Probe's tool row on the last snapshot, as `x y`: the button "Bash make build …".
-tool_head() {
-  python3 - "$SNAPSHOT" <<'PY'
-import json, sys
-for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    r = n.get("rect") or {}
-    if str(n.get("label") or "").startswith("Bash make build") and r:
-        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); sys.exit(0)
-sys.exit(1)
-PY
-}
+# The centre of the head of Probe's tool row on the last snapshot, as `x y`.
+tool_head() { tool_row centre; }
 # How far the head of Probe's tool row is from the text before it and from the answer after it, as `above under`.
-card_gaps() {
-  python3 - "$SNAPSHOT" <<'PY'
+card_gaps() { tool_row gaps; }
+# When agent-device reads the tree through XCTest, a whole row has the label of what is in it, and the middle of an
+# open card is its result. So the head is the card's first wide button, and a text is the smallest element that has it.
+tool_row() {  # $1 = centre | gaps
+  python3 - "$SNAPSHOT" "$1" <<'PY'
 import json, sys
-nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
-def rect(prefix):
-    return next((n["rect"] for n in nodes if str(n.get("label") or n.get("value") or "").startswith(prefix) and n.get("rect")), None)
-head, before, after = rect("Bash make build"), rect("PROBE-TURN-1 "), rect("PROBE-TURN-4 ")
-if head and before and after:
-    print(round(head["y"] - before["y"] - before["height"]), round(after["y"] - head["y"] - head["height"]))
+nodes = [n for n in json.load(open(sys.argv[1]))["data"]["nodes"] if n.get("rect")]
+def rects(prefix):
+    return [n["rect"] for n in nodes if str(n.get("label") or n.get("value") or "").startswith(prefix)]
+def text(prefix):
+    return min(rects(prefix), key=lambda r: r["height"], default=None)
+card = next(iter(rects("Bash make build")), None)
+if card is None:
+    sys.exit(1)
+buttons = [n["rect"] for n in nodes if n.get("type") == "Button" and n["rect"]["width"] > card["width"] / 2
+           and card["y"] - 1 <= n["rect"]["y"] < card["y"] + card["height"]]
+head = min(buttons, key=lambda r: r["y"], default=None)
+if head is None:
+    sys.exit(1)
+if sys.argv[2] == "centre":
+    print(int(head["x"] + head["width"] / 2), int(head["y"] + head["height"] / 2))
+else:
+    before, after = text("PROBE-TURN-1 "), text("PROBE-TURN-4 ")
+    if before and after:
+        print(round(head["y"] - before["y"] - before["height"]), round(after["y"] - head["y"] - head["height"]))
 PY
 }
 # Holds when the keyboard is down and the screen does not move.
