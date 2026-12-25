@@ -15,6 +15,7 @@ final class CommandKeysTests: XCTestCase {
 
   override func setUp() {
     continueAfterFailure = false
+    skipAnimationsEndedNotice()
   }
 
   func testChordsFromAHardwareKeyboard() throws {
@@ -68,13 +69,13 @@ final class CommandKeysTests: XCTestCase {
     host("typed")
     focusPane()
     hardware(XCUIKeyboardKey.leftArrow.rawValue)
-    app.typeText("X")
+    type("X")
     host("x-at-line-start")
 
     // A key that types nothing goes to the Pane without ⌘ too.
     host("typed")
     bare(XCUIKeyboardKey.leftArrow.rawValue)
-    app.typeText("X")
+    type("X")
     host("x-before-last")
     host("typed")
     bare(XCUIKeyboardKey.upArrow.rawValue)
@@ -88,8 +89,33 @@ final class CommandKeysTests: XCTestCase {
   /// of a launch at times never reaches the app: 5 of 40 runs lost it, and 0 of 70 runs with them (#188).
   private func warmUpKeyboard() {
     for _ in 0..<2 {
+      waitUntilStill()
       app.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
       sleep(2)
+    }
+  }
+
+  /// Stops XCUITest's wait for UIKit's notice that all animations ended, which it makes before and after each event. At
+  /// times the notice never comes after the software keyboard moved, although nothing moves: then each event waits 60 s,
+  /// and a pass took 752 s. XCUITest still waits for the main run loop, and `waitUntilStill` for the screen.
+  private func skipAnimationsEndedNotice() {
+    guard let process = NSClassFromString("XCUIApplicationProcess"),
+      let supported = class_getInstanceMethod(process, NSSelectorFromString("_supportsAnimationsIdleNotifications"))
+    else { return }
+    let no: @convention(block) (NSObject) -> Bool = { _ in false }
+    method_setImplementation(supported, imp_implementationWithBlock(no))
+  }
+
+  /// Waits until the app's UiStateWatch has said for 200 ms that nothing moves, at most 10 s, as e2e/lib/agent-device.sh
+  /// does before each call.
+  private func waitUntilStill() {
+    let file = ProcessInfo.processInfo.environment["MUXIFY_UI_STATE"] ?? ""
+    let deadline = Date().addingTimeInterval(10)
+    while Date() < deadline {
+      let words = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(whereSeparator: \.isWhitespace)
+      guard words.count > 1, let since = Double(words[1]) else { return }
+      if words[0] == "quiet", Date().timeIntervalSince1970 * 1000 - since >= 200 { return }
+      usleep(50_000)
     }
   }
 
@@ -127,6 +153,7 @@ final class CommandKeysTests: XCTestCase {
   /// Counts each press in `presses`, so that the shell can tell a press that
   /// never got to the app from a chord that did the wrong thing.
   private func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags) {
+    waitUntilStill()
     app.typeKey(key, modifierFlags: modifiers)
     presses += 1
     sleep(1)
@@ -134,15 +161,22 @@ final class CommandKeysTests: XCTestCase {
 
   /// Settings takes the focus, and `typeText` needs the Pane to have it.
   private func focusPane() {
+    waitUntilStill()
     if app.keyboards.count == 0 {
       app.buttons.matching(NSPredicate(format: "label == 'Keyboard'")).firstMatch.tap()
       XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the Keyboard button raised no keyboard")
     }
   }
 
+  private func type(_ text: String) {
+    waitUntilStill()
+    app.typeText(text)
+  }
+
   private func bare(_ key: String) { press(key, []) }
 
   private func back() {
+    waitUntilStill()
     app.navigationBars.buttons.element(boundBy: 0).tap()
     sleep(1)
   }
@@ -155,9 +189,11 @@ final class CommandKeysTests: XCTestCase {
       app.swipeUp()
     }
     XCTAssert(row.waitForExistence(timeout: 5), "no Keyboard Shortcuts in Settings")
+    waitUntilStill()
     row.tap()
     let splitRight = app.buttons["Split right, ⌘D"]
     XCTAssert(splitRight.waitForExistence(timeout: 10), "no Split right, ⌘D")
+    waitUntilStill()
     splitRight.tap()
     sleep(1)
     // ⌘, is Open Settings everywhere, so the recorder only gets it if the

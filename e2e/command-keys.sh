@@ -170,7 +170,7 @@ answer() {
 xcui_build "$HERE/command-keys/CommandKeysTests.swift" command-keys "$KEYS"
 
 echo "Pressing the chords"
-TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" xcui_test -only-testing AgentDeviceRunnerUITests/CommandKeysTests &
+TEST_RUNNER_MUXIFY_KEYS_DIR="$KEYS" TEST_RUNNER_MUXIFY_UI_STATE="${MUXIFY_E2E_UI_STATE:-}" xcui_test -only-testing AgentDeviceRunnerUITests/CommandKeysTests &
 TEST=$!
 answer "$TEST"
 if wait "$TEST"; then
