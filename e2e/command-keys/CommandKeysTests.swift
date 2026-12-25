@@ -38,6 +38,7 @@ final class CommandKeysTests: XCTestCase {
   }
 
   private func hardwareKeyboard() {
+    warmUpKeyboard()
     host("fresh")
     hardware("d")
     host("two-panes")
@@ -81,6 +82,15 @@ final class CommandKeysTests: XCTestCase {
 
     hardware("[")
     XCTAssert(app.descendants(matching: .any)["Session 0"].waitForExistence(timeout: 10), "⌘[ did not go back to the Host Screen")
+  }
+
+  /// Two keys that do nothing at an empty prompt, before the first chord that a step checks. Without them the second key
+  /// of a launch at times never reaches the app: 5 of 40 runs lost it, and 0 of 70 runs with them (#188).
+  private func warmUpKeyboard() {
+    for _ in 0..<2 {
+      app.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
+      sleep(2)
+    }
   }
 
   private var steps: Int {
