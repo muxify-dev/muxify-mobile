@@ -102,7 +102,7 @@ for n in json.load(sys.stdin)["data"]["nodes"]:
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.
 edge() { awk -F'[=,]' -v label="$3" -v which="$2" '$1 == label { print (which == "top" ? $2 : $3) }' <<<"$1"; }
-LAYOUT=(bar "Home view" "Topic One")
+LAYOUT=(bar "Home view" Unbenched "Topic One")
 # While Home moves, the tree gives the view control and the header the height of the screen, from y 0.
 home_still() { [ "$(edge "$(rects "Home view")" top "Home view")" -gt 0 ] 2>/dev/null; }
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -112,11 +112,16 @@ layout_is_first() { [ "$(rects "${LAYOUT[@]}")" = "$first" ]; }
 bar=$(edge "$first" bottom bar)
 control=$(edge "$first" top "Home view")
 under_control=$(edge "$first" bottom "Home view")
+title=$(edge "$first" top Unbenched)
+under_title=$(edge "$first" bottom Unbenched)
 first_row=$(edge "$first" top "Topic One")
-[ -n "$bar" ] && [ -n "$control" ] && [ -n "$first_row" ] || fail "no bar, view control or first card on Home: $first"
+[ -n "$bar" ] && [ -n "$control" ] && [ -n "$title" ] && [ -n "$first_row" ] || fail "no bar, view control, group title or first card on Home: $first"
 [ "$control" -ge "$bar" ] || fail "the view control (top $control) is under the navigation bar (bottom $bar)"
-[ "$first_row" -ge "$under_control" ] && [ "$((first_row - under_control))" -le 48 ] \
-  || fail "the first card (top $first_row) is not right under the view control (bottom $under_control)"
+# No gap is as tall as a row (44 pt), so nothing that left the list kept its place.
+[ "$title" -ge "$under_control" ] && [ "$((title - under_control))" -lt 44 ] \
+  || fail "the group title (top $title) is not right under the view control (bottom $under_control)"
+[ "$first_row" -ge "$under_title" ] && [ "$((first_row - under_title))" -lt 44 ] \
+  || fail "the first card (top $first_row) is not right under the group title (bottom $under_title)"
 for k in 1 2; do
   open_go_to "time $k"
   on_screen "Back" && fail "the navigation bar shows while Go to has the keys (time $k)"
