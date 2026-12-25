@@ -79,5 +79,9 @@ PY
 slow_each() { echo "${1:-}" >"$ROOT/slow-each"; }
 fast_each() { rm -f "$ROOT/slow-each"; }
 
+# Nothing passes the slow relay between hold_link and release_link. A write of the app has a Deadline of 20 s.
+hold_link() { : >"$ROOT/hold-link"; }
+release_link() { rm -f "$ROOT/hold-link"; }
+
 # The number of Connections the slow relay has taken: one line each in relay.log.
 relayed() { cat "$ROOT/relay.log" 2>/dev/null | grep -c '^relayed'; }

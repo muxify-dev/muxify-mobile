@@ -189,24 +189,22 @@ agent-device wait absent 'label="tail"' 10000 >/dev/null || fail "the Title Shee
 echo "ok: Close Window"
 
 echo "== Leaving a sheet while its write runs"
-# Over a slow link, a write takes seconds. The sheet stays open while it runs,
+# The link holds the write until the sheet is gone. The sheet stays open while it runs,
 # yet Cancel and a swipe down leave it, and the end comes on Home as an Event.
 DATA=$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
-# Each chunk waits 1 s: a write takes about 2 s, so Cancel lands while it runs, well inside its Deadline.
-export MUXIFY_E2E_SLOW_EACH_SECONDS=1.0
 slow_link
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Dev Host on Home after the relaunch"
 agent-device press 'label="Sessions"' >/dev/null 2>&1 || fail "no Sessions view on Home"
 agent-device wait stable 500 8000 >/dev/null 2>&1
-slow_each
-# Types $2 into the name sheet's field $1 and saves, and leaves the sheet open for the caller to leave.
+# Types $2 into the name sheet's field $1 and saves over a held link, and leaves the sheet open for the caller to leave.
 save_without_waiting() {
   agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   agent-device wait stable 500 8000 >/dev/null
+  hold_link
   agent-device press 'label="Save"' >/dev/null || fail "no Save on the name sheet"
 }
 
@@ -216,21 +214,21 @@ menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "
 save_without_waiting "Session name" "left-a"
 agent-device press 'role=button label="Cancel"' >/dev/null || fail "Cancel does not work while the write runs"
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "Cancel did not leave the sheet while the write runs"
+release_link
 agent-device wait 'label="Renamed to left-a"' 40000 >/dev/null || fail "Home shows no Event for the rename after Cancel"
 wait_until 20 "tmux Session left-a" has_session left-a || fail "tmux has no Session left-a"
-# The slow link also holds the push that renames the row, so the row keeps its old name here.
-agent-device wait stable 500 8000 >/dev/null 2>&1
+# Home keeps its list still while it is on screen (ADR 0083), so the row keeps its old name here.
 echo "ok: Cancel leaves a sheet whose write runs"
 
 menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
 save_without_waiting "Session name" "left-b"
 agent-device swipe 200 200 200 700 >/dev/null 2>&1
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
+release_link
 # The newest Event shows first, over the one of the first rename.
 agent-device wait 'label="Renamed to left-b"' 40000 >/dev/null || fail "Home shows no Event for the rename after the swipe"
 wait_until 20 "tmux Session left-b" has_session left-b || fail "tmux has no Session left-b"
 echo "ok: a swipe down leaves a sheet whose write runs"
-fast_each
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

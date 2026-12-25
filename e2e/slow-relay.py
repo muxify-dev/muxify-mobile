@@ -15,6 +15,10 @@ suite can see what the app shows while it waits. Chunks wait together, so the
 link has a latency and keeps its throughput. A suite makes the file after
 the app has connected, so the sign-in stays fast.
 
+While <run directory>/hold-link exists, no chunk goes on in either direction. A
+suite makes the file before a write and removes it once it saw what the app
+shows while the write runs, so the write cannot end first on a slow Mac.
+
 It writes nothing outside the run directory, and it stops by itself once the
 run directory is gone, which is the last thing the sandbox does.
 """
@@ -28,6 +32,7 @@ import time
 root, target_port, delay = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
 each = float(os.environ.get("MUXIFY_E2E_SLOW_EACH_SECONDS", "1.5"))
 slow_each = os.path.join(root, "slow-each")
+hold_link = os.path.join(root, "hold-link")
 
 
 def held_each():
@@ -68,6 +73,8 @@ def pipe(source, sink, hold):
                 pause = due - time.time()
                 if pause > 0:
                     time.sleep(pause)
+                while os.path.exists(hold_link):
+                    time.sleep(0.05)
                 sink.sendall(data)
         except OSError:
             pass
