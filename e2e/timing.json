@@ -1,7 +1,7 @@
 {
  "add-session": 59,
  "back-swipe": 279,
- "board-sessions": 528,
+ "board-sessions": 284,
  "browser-tabs": 131,
  "chat-adapter": 50,
  "chat-composer-focus": 81,
@@ -39,7 +39,7 @@
  "session-window-actions": 126,
  "split-focus": 59,
  "sub-agents": 47,
- "topic-actions": 506,
+ "topic-actions": 224,
  "topic-place": 183,
  "unread-on-visit": 54,
  "wake-topic": 35
