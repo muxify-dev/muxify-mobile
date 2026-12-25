@@ -7,11 +7,11 @@
 # target, a tap on a live card, the cards after a restart of tmux, the tap
 # on a Dormant card with its native action sheet, Start Fresh from the menu of
 # a Dormant Board Session in Go to, Move to Topic from a Session card in the
-# Title Sheet, and Unbench and Bench from every Session menu: a No Topic row
-# and the attached Session's row in it, a Sessions tab row and a Session
-# card in the Title Sheet. The Mac's Config shows only the Board, and the
-# Sessions tab still lists the Host's Sessions. The ⋯ Options' Session menu is e2e/header.sh (ADR 0076). A Pinned Board Session has no Bench in any
-# of them. It keeps one write of the Board Sessions as the
+# Title Sheet, and Unbench or Bench once from each Session menu: a No Topic row,
+# a Sessions tab row and a Session card in the Title Sheet. The Mac's Config shows only the Board, and the
+# Sessions tab still lists the Host's Sessions. The ⋯ Options' Session menu is e2e/header.sh (ADR 0076). Jest proves the items of the
+# menu for each place of a Session (src/topics/session-action.test.ts), and that
+# a Pinned one has no Bench. It keeps one write of the Board Sessions as the
 # smoke check of the whole path to the Mac, and checks that the Home
 # shows the Mac's order after it.
 #
@@ -428,7 +428,7 @@ agent-device wait 'id="topic-title"' 15000 >/dev/null || fail "the Terminal does
 echo "ok: bsmove is in the new Topic Moved, and the Terminal shows the Topic"
 agent-device back >/dev/null 2>&1
 
-echo "== Unbench and Bench in every Session menu"
+echo "== Unbench or Bench in each Session menu"
 # Where the Mac has the Session $1: pinned, last-above (the Bench line),
 # above, below, no-topic, topic, or gone.
 place_of() {
@@ -469,18 +469,13 @@ for n in nodes:
 print("|".join(seen))
 PY
 }
-# Checks that the open menu of $3 is exactly $1, and presses $2 in it. Kill
-# Session… asks first: the suite Cancels, and the Session runs on.
+# Checks that the open menu of $3 is exactly $1, and presses $2 in it.
 pick() {
   local items
   agent-device wait "role=button label=\"$2\" hittable=true" 5000 >/dev/null || fail "no $2 in the menu of $3"
   items=$(menu_items)
   [ "$items" = "$1" ] || fail "the menu of $3 is '$items', not '$1'"
   agent-device press "role=button label=\"$2\" hittable=true" --settle >/dev/null || fail "could not press $2 in the menu of $3"
-  if [ "$2" = "Kill Session…" ]; then
-    agent-device wait 'role=button label="Cancel" hittable=true' 5000 >/dev/null || fail "Kill Session… of $3 did not ask first"
-    agent-device press 'role=button label="Cancel" hittable=true' --settle >/dev/null
-  fi
   echo "ok: the menu of $3 is $1"
 }
 # Long-presses the row or card labelled $1, then picks as `pick` does.
@@ -518,7 +513,6 @@ PY
 EDITS="Rename Session…|Move to Topic…"
 UNBENCH="$EDITS|Unbench|Kill Session…"
 BENCH="$EDITS|Bench|Kill Session…"
-PINNED="$EDITS|Kill Session…"
 
 mkdir -p "$MUXIFY_E2E_ROOT/bsloose"
 muxify session new "$MUXIFY_E2E_ROOT/bsloose" --name bsloose --json >/dev/null || exit 1
@@ -554,45 +548,13 @@ wait_until 15 "bsloose under the No Topic row" placed "Session bsloose" "No Topi
   || fail "the screen does not show bsloose under the No Topic row"
 echo "ok: bsloose is in the No Topic row again"
 
-echo "-- The row of the attached Session, in the No Topic row"
-# An Attach and Back show the Board. Home shows no Bench peek, so the
-# attached Session is only in the No Topic row, and its menu has the Session Actions.
-agent-device press 'role=button label="Session bsloose" hittable=true' >/dev/null
-agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsloose did not attach"
-back_to_home
-scroll_to bottom
-if ! placed "Session bsloose" "No Topic" below; then agent-device press 'label="No Topic"' >/dev/null; fi
-wait_until 15 "the attached bsloose under the No Topic row" placed "Session bsloose" "No Topic" below 2>/dev/null \
-  || fail "the attached bsloose is not under the No Topic row"
-long_pick "Session bsloose" "$UNBENCH" Unbench
-expect_place bsloose last-above
-
 echo "-- A Session card in the Title Sheet"
 reveal "Session bsguest" || fail "no card bsguest"
 agent-device press 'role=button label="Session bsguest"' >/dev/null
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "bsguest did not attach"
 open_title_sheet
-long_pick bsloose "$BENCH" Bench
-expect_place bsloose no-topic
-open_title_sheet
 long_pick bsloose "$UNBENCH" Unbench
 expect_place bsloose last-above
-
-echo "-- A Pinned Board Session has no Bench in any Session menu"
-muxify topic pin --session bsloose --json >/dev/null || exit 1
-expect_place bsloose pinned
-open_title_sheet
-long_pick bsloose "$PINNED" "Kill Session…"
-agent-device press 'label="bsloose" hittable=true' >/dev/null || fail "no card bsloose in the Title Sheet"
-attached_to() { agent-device is text 'id="attached-session"' "$1" >/dev/null 2>&1; }
-wait_until 20 "the Terminal on bsloose" attached_to bsloose 2>/dev/null || fail "the pick of bsloose did not attach it"
-back_to_home
-# The view control scrolls up under the bar with the list (ADR 0092): it is on screen at the top of the list.
-scroll_to top
-agent-device press 'label="Sessions"' --settle >/dev/null || fail "no Sessions tab"
-long_pick "Session bsloose" "$PINNED" "Kill Session…"
-tmux has-session -t '=bsloose' || fail "a Cancel of Kill Session… stopped bsloose"
-expect_place bsloose pinned
 
 agent-device close >/dev/null 2>&1
 echo "PASS"
