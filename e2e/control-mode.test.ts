@@ -200,6 +200,9 @@ function recordingSurface() {
   };
 }
 
+/** The Attaches of the test that runs now. One that outlives its test zooms the Window against the next test's Attach. */
+const opened: Attach[] = [];
+
 function attachTo(options: { sessionName?: string; record?: Host; colours?: PaneColours; tap?: LinkTap } = {}) {
   const children: ChildProcess[] = [];
   const record = options.record ?? host();
@@ -223,6 +226,7 @@ function attachTo(options: { sessionName?: string; record?: Host; colours?: Pane
       };
     },
   });
+  opened.push(attach);
 
   attach.subscribe((state) => {
     if (phases[phases.length - 1]?.kind !== state.phase.kind) phases.push(state.phase);
@@ -276,6 +280,10 @@ describe('the Attach, against a real tmux', () => {
     }
   });
 
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((attach) => attach.close()));
+  });
+
   it('attaches in order, paints, types, scrolls and borrows nothing', async () => {
     // Every later reading is compared against this. `window-size` is a Window option: plain `show-options` does not
     // list it, and setting it would squeeze the Mac's Window to the phone's width.
@@ -284,6 +292,8 @@ describe('the Attach, against a real tmux', () => {
 
     const { attach, wrote } = attachTo();
     await reaches(attach, 'connected');
+    // `connected` comes before the reads that follow it, and the Sessions are the last of them.
+    await until('the Sessions of the Host', () => attach.state().sessions !== null);
 
     const state = attach.state();
     expect(state.sessionName).toBe(SESSION);
