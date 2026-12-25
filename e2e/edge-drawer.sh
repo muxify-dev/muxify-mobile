@@ -223,12 +223,12 @@ pick_in_go_to() {
 }
 
 # One slow straight slide of the finger, from $1,$2 to $3,$4, at SPEED points a second.
-# At least 1.5 seconds: a shorter one is not slow enough for the Fan to open in it.
+# At least $5 ms, or 1.5 seconds: a shorter one is not slow enough for the Fan to open in it.
 slide() {
   local ms
   # A hold while a push, a pop, a sheet or the drawer still moves can be lost.
   agent-device wait stable 500 8000 >/dev/null 2>&1
-  ms=$(python3 -c "import math; print(max(1500, int(math.hypot($3 - $1, $4 - $2) / $SPEED * 1000)))")
+  ms=$(python3 -c "import math; print(max(${5:-1500}, int(math.hypot($3 - $1, $4 - $2) / $SPEED * 1000)))")
   agent-device gesture pan "$1" "$2" "$((${3%.*} - ${1%.*}))" "$((${4%.*} - ${2%.*}))" "$ms" >/dev/null 2>&1
 }
 
@@ -244,21 +244,23 @@ print(int(sx + k * (lx - sx)), int(sy + k * (ly - sy)))
 }
 
 # Holds the Grip, slides on past Destinations, and lifts in the Lift Lane: the drawer opens and closes.
+# The slide takes at least $1 ms. The last quarter of it is what the drawer gets to lay out.
 slide_up() {
   local x y
   refresh_grip
   read -r x y <<<"$(bend 1.35)"
-  slide "$((GX + 20))" "$((GY + 20))" "$x" "$y"
+  slide "$((GX + 20))" "$((GY + 20))" "$x" "$y" "$1"
 }
 
 # A hold, a slide to Destinations and a lift there, which picks nothing, make the drawer
 # write where it opened and where its rows are. It goes again while its rows are not yet
 # those of what tmux has now: see rows_current.
 probe() {
-  local before
-  for _ in 1 2 3; do
+  local before ms
+  # A busy Mac can lay the drawer out late, so each next slide is slower. agent-device lifts after 6 seconds.
+  for ms in 1500 3500 5500; do
     before=$(rows_said)
-    slide_up
+    slide_up "$ms"
     # The drawer writes its rows one after the other.
     wait_until 5 "the drawer's rows in the app's log" rows_over "$before" 2>/dev/null \
       && wait_until 3 "the rows of what tmux has now" rows_current 2>/dev/null && return 0

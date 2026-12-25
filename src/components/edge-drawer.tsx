@@ -10,7 +10,7 @@ import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
 import {
-  autoScrollSpeed, backToFan, drawerBottom, GRIP_SLOP, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
+  autoScrollSpeed, backToFan, drawerBottom, drawerLaidOut, GRIP_SLOP, inLiftLane, liftGrip, LIFT_LANE, WIDE_DRAWER_SCREEN, type DrawerFrame, type ListWindow, type Point,
 } from '@/navigation/grip';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -215,6 +215,17 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
     }
   }, [frame]);
 
+  /** Says where the rows are once the drawer has its final layout, which a busy device can give late. */
+  const sayOnceLaidOut = useCallback((at: Point) => {
+    const look = () => {
+      if (heldAt.current !== at) return;
+      const { panel, listHeight, contentHeight } = measured.current;
+      if (panel && drawerLaidOut({ panelTop: panel.top, listHeight, contentHeight })) sayWhereRowsAre(at);
+      else systemClock.after(LOOK_AGAIN_MS, look);
+    };
+    systemClock.after(LAID_OUT_MS, look);
+  }, [sayWhereRowsAre]);
+
   /** The held finger is no longer the drawer's. */
   const letGo = () => {
     heldAt.current = null;
@@ -229,7 +240,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
       finger.current = at;
       setHold({ lit: null });
       opening(at);
-      systemClock.after(LAID_OUT_MS, () => { if (heldAt.current === at) sayWhereRowsAre(at); });
+      sayOnceLaidOut(at);
     },
     /** 'fan' when the finger went down past the panel: the drawer closes, and the Grip opens its Fan again. */
     onHeldMove: (to: Point): 'drawer' | 'fan' => {
@@ -541,8 +552,9 @@ function drawerWidth(screen: number): number {
 
 /** How far the floating panel sits in from the screen's edges. */
 const PANEL_MARGIN = 8;
-/** How long after a hold the drawer has laid out, and says where its rows are. */
+/** How long the drawer gets to lay out before it says where its rows are, and how long to each next look while it has not. */
 const LAID_OUT_MS = 300;
+const LOOK_AGAIN_MS = 100;
 
 const say = speakingAs(deviceLog(), 'screen');
 const SCRIM = 'rgba(0, 0, 0, 0.15)';

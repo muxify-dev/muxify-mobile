@@ -1,5 +1,5 @@
 import {
-  AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, dragGrip, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS, GRIP_SHOW_MS,
+  AUTOSCROLL_EDGE, AUTOSCROLL_MAX, autoScrollSpeed, DRAWER_ROW_REACH, drawerBottom, drawerLaidOut, dragGrip, endGrip, FAN_DEAD_RADIUS, FAN_RADIUS, FAN_SLOT_SIZE, fanSlotCentre, GRIP_BUTTON, gripCentre, GRIP_HOLD_MS, GRIP_SHOW_MS,
   backToFan, GRID_TILES, gripShown, heldWhenTurnedOff, quickGridFrame, quickTileAt, QUICK_CELL, QUICK_GAP, type Frame, type GridTile, type QuickGrid, holdGrip, liftGrip, lightsSlot, moveGrip, returnToFan, slotAt, type ActionSlot, type DrawerFrame, type FanSlot, type GripTouch, type Point,
 } from './grip';
 
@@ -296,6 +296,26 @@ describe('gripShown', () => {
   it('shows the Grip on an iPad either way', () => {
     expect(gripShown({ width: 834, height: 1194 })).toBe(true);
     expect(gripShown({ width: 1194, height: 834 })).toBe(true);
+  });
+});
+
+describe('drawerLaidOut', () => {
+  it('is not laid out while the list has no height or no rows yet', () => {
+    expect(drawerLaidOut({ panelTop: 300, listHeight: 0, contentHeight: 250 })).toBe(false);
+    expect(drawerLaidOut({ panelTop: 0, listHeight: 300, contentHeight: 0 })).toBe(false);
+  });
+
+  it('is not laid out while the panel fills its column with only a few rows', () => {
+    expect(drawerLaidOut({ panelTop: 0, listHeight: 310, contentHeight: 250 })).toBe(false);
+  });
+
+  it('is laid out when the list is as tall as its rows', () => {
+    expect(drawerLaidOut({ panelTop: 60, listHeight: 250, contentHeight: 250.3 })).toBe(true);
+  });
+
+  it('is laid out when the rows need more than the full column', () => {
+    expect(drawerLaidOut({ panelTop: 0, listHeight: 310, contentHeight: 900 })).toBe(true);
+    expect(drawerLaidOut({ panelTop: 200, listHeight: 110, contentHeight: 900 })).toBe(false);
   });
 });
 
