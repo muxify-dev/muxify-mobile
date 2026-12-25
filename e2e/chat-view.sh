@@ -312,11 +312,18 @@ PY
 tool_head() {
   python3 - "$SNAPSHOT" <<'PY'
 import json, sys
-for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    r = n.get("rect") or {}
-    if str(n.get("label") or "").startswith("Bash make build") and r:
-        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2)); sys.exit(0)
-sys.exit(1)
+nodes = [n for n in json.load(open(sys.argv[1]))["data"]["nodes"] if n.get("rect")]
+row = next((n["rect"] for n in nodes if str(n.get("label") or "").startswith("Bash make build")), None)
+if row is None:
+    sys.exit(1)
+# When agent-device reads the tree through XCTest, the whole card has the head's label too, and the middle of an
+# open card is its result. The head is the card's first button in both trees.
+inside = [n["rect"] for n in nodes if n.get("type") == "Button" and row["y"] - 1 <= n["rect"]["y"] < row["y"] + row["height"]
+          and n["rect"]["width"] > row["width"] / 2]
+head = min(inside, key=lambda rect: rect["y"], default=None)
+if head is None:
+    sys.exit(1)
+print(int(head["x"] + head["width"] / 2), int(head["y"] + head["height"] / 2))
 PY
 }
 # How far the head of Probe's tool row is from the text before it and from the answer after it, as `above under`.
