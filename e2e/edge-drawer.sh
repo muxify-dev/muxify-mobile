@@ -469,14 +469,15 @@ agent-device wait 'label="Open Terminal chooser" enabled=true' 10000 >/dev/null 
 expect_now "0.0" "a Window pick on the Web View"
 agent-device wait 'role="text-view" editable=true' 10000 >/dev/null 2>&1 \
   || fail "a Window pick on the Web View did not leave the Surface ready for input"
-# The sandbox's sshd and its connections stop, so the link cannot come back: Typing stops.
-stops() { grep -rhF '"text":"phase disconnected: ' "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
+# The sandbox's sshd and its connections stop, so the link cannot come back. The app goes on trying, so the sign of the
+# loss is the end of the Connection, not the phase `disconnected`, which comes only when the tries end.
+stops() { grep -rhF '"text":"Connection ended: ' "$DATA/muxify-logs" 2>/dev/null | wc -l | tr -d ' '; }
 stopped_over() { [ "$(stops)" -gt "$1" ]; }
 STOPS=$(stops)
 SSHD=$(cat "$MUXIFY_E2E_ROOT/sshd.pid")
 pkill -P "$SSHD"
 kill "$SSHD"
-wait_until 20 "the Attach to stop on the lost link" stopped_over "$STOPS" || fail "the Attach did not stop when the sshd stopped"
+wait_until 20 "the Connection to end on the lost link" stopped_over "$STOPS" || fail "the Connection did not end when the sshd stopped"
 OPENED=$(said "the Fan opened")
 agent-device longpress 'role=button label="Grip actions"' 900 >/dev/null 2>&1
 said_more "the Fan opened" "$OPENED" || fail "after the lost link, the hold on the Grip did not open the Fan"
