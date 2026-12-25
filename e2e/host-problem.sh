@@ -80,8 +80,8 @@ start_sshd() {
 echo "1/5  Home with Dev Host unreachable"
 stop_sshd
 ad close >/dev/null 2>&1
-ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open: no Home view control"
+said=$(ad open "$APP" --platform ios --relaunch 2>&1) || fail "the app did not open: $said"
+said=$(ad wait 'label="Home view"' 25000 2>&1) || fail "Home did not open, no Home view control: $said"
 ad wait 'label="Host status"' 20000 >/dev/null 2>&1 || fail "Home never showed the status button"
 ad press 'label="Host status"' --settle >/dev/null 2>&1
 ad wait 'label="Could not reach Dev Host · Try again"' 10000 >/dev/null 2>&1 || fail "the status button does not list 'Could not reach Dev Host' with Try again"

@@ -202,9 +202,22 @@ ordered=()
 while read -r suite; do ordered+=("$suite"); done < <(python3 -I "$HERE/budget.py" order "$SEED" "${selected[@]}")
 selected=("${ordered[@]}")
 
+# Stops an agent-device daemon whose start folder is gone, such as the worktree of a Topic that ended. It can start no
+# program: the first call that needs the runner waits 45 s and says "xcodebuild not found in PATH", and the next `open`
+# is aborted. agent-device replaces it only after that, so the first suite of the run fails. The next call starts a new one.
+stop_daemon_without_folder() {
+  local pid folder
+  pid=$(agent-device daemon status --json 2>/dev/null |
+    python3 -I -c 'import json, sys; print((json.load(sys.stdin).get("data") or {}).get("pid") or "")' 2>/dev/null)
+  [ -n "$pid" ] || return 0
+  folder=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  [ -z "$folder" ] || [ -d "$folder" ] || agent-device daemon stop >/dev/null 2>&1
+}
+
 # The simulator as a suite expects to find it.
 reset_simulator() {
   [ -n "$DEVICE" ] || return 0
+  stop_daemon_without_folder
   # Every agent-device session on this simulator, this repo's or one that
   # another workspace left: `scripts/ios-sim run` gave the simulator to this run, and
   # any session still on it makes each `open` fail with DEVICE_IN_USE.
