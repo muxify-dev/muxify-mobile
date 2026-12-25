@@ -121,6 +121,7 @@ for n in json.load(sys.stdin)['data']['nodes']:
 }
 
 # The labels of the edit menu's items, in order, or nothing when no menu is up.
+# An item is a MenuItem in the tree that agent-device reads through XCTest, and has the role alone in its usual one.
 # Holds when the edit menu reads $1. The menu draws a moment after the long press ends.
 menu_is() { [ "$(menu_items)" = "$1" ]; }
 menu_items() {
@@ -128,7 +129,7 @@ menu_items() {
 import json, sys
 seen = []
 for n in json.load(sys.stdin)['data']['nodes']:
-    if n.get('role') == '_UIEditMenuListViewCell' and n.get('label') and n['label'] not in seen:
+    if (n.get('type') == 'MenuItem' or n.get('role') == '_UIEditMenuListViewCell') and n.get('label') and n['label'] not in seen:
         seen.append(n['label'])
 print(' | '.join(seen))
 "
@@ -143,7 +144,7 @@ menu_item_at() {
   tree "
 import json, os, sys
 for n in json.load(sys.stdin)['data']['nodes']:
-    if n.get('role') == '_UIEditMenuListViewCell' and n.get('label') == os.environ['WANT']:
+    if (n.get('type') == 'MenuItem' or n.get('role') == '_UIEditMenuListViewCell') and n.get('label') == os.environ['WANT']:
         r = n['rect']; print(round(r['x'] + r['width'] / 2), round(r['y'] + r['height'] / 2)); break
 " "$1"
 }
