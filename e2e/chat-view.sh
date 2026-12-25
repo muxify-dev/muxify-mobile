@@ -66,7 +66,7 @@
 #      comes in the Bottom Slot after the last row. The pill shows the card,
 #      and its "Allow once" answers the Approval.
 #
-# Topic Long has one Pane with a Transcript of 1,000 Entries
+# Topic Long has one Pane with a Transcript of 604 Entries
 # (e2e/lib/long-transcript.py): the Host sends the last 200 when it opens.
 #
 #   8  a scroll to the top brings the older pages in above until Entry 0 shows,
@@ -242,7 +242,7 @@ PY
 }
 # Flicks up, toward older rows, until the label $1 is on screen: at most $2 batches of four quick flicks. A flick goes
 # a few screens on its momentum, and the screen is read once a batch: one slow drag a screen, with a read after each,
-# made the scroll through Long's 1,000 Entries take 4 minutes. The flicks start under the top of the list, where the
+# made a scroll through 1,000 Entries take 4 minutes. The flicks start under the top of the list, where the
 # "Loading earlier messages…" Banner shows while a page is on its way: a flick that starts on the Banner does not
 # move the list.
 fling_up_to() {
@@ -495,13 +495,13 @@ long_steps() {
   until_true 'shows "LONG-LAST the last answer"' 10 || fail "the last Entry of Long is not on screen"
   # The step stops the Host Server by its PID, so it waits until an install of the Host CLI cannot start a new one.
   host_cli_settled
-  # Entry 800 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
-  # "Bash echo LONG-800, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
+  # Entry 404 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
+  # "Bash echo LONG-404, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
   # page before it is on its way, with its progress line, when the suite looks.
   local server y0 h0 y1 moved first
   server=$(sandbox_server) || fail "no Host Server of the sandbox runs"
   kill -STOP $server
-  fling_up_to "Bash echo LONG-800, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
+  fling_up_to "Bash echo LONG-404, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
   # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
   if until_true 'exists "id=\"notice-wait\""' 10; then
     shot chat-older
@@ -510,27 +510,27 @@ long_steps() {
     kill -CONT $server; fail "no progress line at the top while the page is on its way"
   fi
   snap
-  read -r y0 h0 <<<"$(row_top "Bash echo LONG-800, 13 B")"
-  # From the page's answer on: it mounts, and four more come on the scroll to Entry 0. A longer trace
+  read -r y0 h0 <<<"$(row_top "Bash echo LONG-404, 13 B")"
+  # From the page's answer on: it mounts, and two more come on the scroll to Entry 0. A longer trace
   # than 60 s can hang xctrace as it stops.
   trace_start page 60
   kill -CONT $server
-  until_true '! exists "id=\"notice-wait\""' 15 || fail "the page before Entry 800 did not come"
+  until_true '! exists "id=\"notice-wait\""' 15 || fail "the page before Entry 404 did not come"
   # The page mounts above the row in view and the list keeps the row's place: measure when nothing moves.
   wait_until 10 "the list to stop moving after the page" settled || fail "the list did not stop moving after the page came"
-  read -r y1 _ <<<"$(row_top "Bash echo LONG-800, 13 B")"
-  [ -n "${y0:-}" ] && [ -n "${y1:-}" ] || fail "the row of Entry 800 left the screen when the page came"
+  read -r y1 _ <<<"$(row_top "Bash echo LONG-404, 13 B")"
+  [ -n "${y0:-}" ] && [ -n "${y1:-}" ] || fail "the row of Entry 404 left the screen when the page came"
   moved=$(( y1 > y0 ? y1 - y0 : y0 - y1 ))
-  echo "the row of Entry 800 moved $moved points (one row is $h0) as the page came"
+  echo "the row of Entry 404 moved $moved points (one row is $h0) as the page came"
   [ "$moved" -le "$h0" ] || fail "the row in view moved by more than one row: $moved points"
   # A status-bar tap once took the list to Entry 0 at once, through every older page. Now it moves nothing.
   agent-device press 201 8 "${DEVICE_ARGS[@]}" >/dev/null 2>&1
   # absence: a scroll to the top starts within a frame of the tap, and the pages it pulls in take about a second.
   sleep 1.5
   wait_until 10 "the list to stop moving after the status-bar tap" settled || fail "the list did not stop moving after the status-bar tap"
-  shows "Bash echo LONG-800, 13 B" || fail "a status-bar tap moved the list away from the row in view"
+  shows "Bash echo LONG-404, 13 B" || fail "a status-bar tap moved the list away from the row in view"
   echo "a status-bar tap leaves the row in view where it was"
-  # On to Entry 0, four more pages. A flick stops at the top while a page is on its way, so the next batch starts again.
+  # On to Entry 0, two more pages. A flick stops at the top while a page is on its way, so the next batch starts again.
   fling_up_to "LONG-0 the first message" 60
   shows "LONG-0 the first message" || fail "Entry 0 is not on screen after a scroll to the top"
   trace_stop

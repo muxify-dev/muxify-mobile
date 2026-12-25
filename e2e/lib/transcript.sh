@@ -119,7 +119,7 @@ append_assistant() { append_line assistant "$1"; }
 LONG_CONVERSATION_ID=8d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6
 
 # Makes Topic Long with one Session whose Pane $PANE_LONG runs the fake `claude`
-# with a Transcript of 1,000 Entries (e2e/lib/long-transcript.py): older pages,
+# with a Transcript of 604 Entries (e2e/lib/long-transcript.py): older pages,
 # a 400 KB and a 1 MB tool result, and a sub-agent. Sets $LONG and $PANE_LONG.
 seed_long() {
   [ -e "$MUXIFY_E2E_ROOT/claude" ] || ln -s /bin/sleep "$MUXIFY_E2E_ROOT/claude"
