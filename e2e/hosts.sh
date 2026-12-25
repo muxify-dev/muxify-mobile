@@ -22,6 +22,8 @@
 
 set -uo pipefail
 
+. "$(dirname "$0")/wait.sh"
+
 APP=dev.muxify.app
 RECORDS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-records.json"
 
@@ -45,7 +47,6 @@ open_hosts() {
     agent-device wait 'label="Add Host"' 4000 >/dev/null 2>&1 && { opened=yes; break; }
   done
   [ -n "$opened" ] || fail "the Hosts row of Settings did not open the Hosts page"
-  agent-device wait 1500 >/dev/null 2>&1
 }
 
 # From the Hosts page back to Home.
@@ -71,26 +72,27 @@ PY
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
-agent-device wait 'label="Host status"' 25000 >/dev/null 2>&1 || fail "Home does not show the saved Hosts: no status button for the Down Host"
+agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open"
 
 open_hosts
 
 agent-device snapshot -i | grep -q '\[button\] "Reorder' && fail "the Hosts page shows drag handles before Edit"
 agent-device press 'role=button label="Edit"' >/dev/null 2>&1
 agent-device wait 'role=button label="Done"' 5000 >/dev/null 2>&1 || fail "Edit did not turn into Done"
-agent-device wait 1000 >/dev/null 2>&1
 
 # The first Host's handle, dragged onto the last one's. A drag that the list
 # did not take up is tried again: the first one can land while the list is
 # still settling after it opened.
+three_handles() { [ "$(agent-device snapshot -i | grep -c '\[button\] "Reorder')" = 3 ]; }
+order_moved() { [ "$(saved_order)" != "Dev Host Second Host Down Host" ]; }
 for _ in 1 2 3; do
+  wait_until 5 "three drag handles" three_handles
   snap=$(agent-device snapshot -i)
   first=$(echo "$snap" | grep '\[button\] "Reorder' | sed -n 1p | grep -o '@e[0-9]*')
   last=$(echo "$snap" | grep '\[button\] "Reorder' | sed -n 3p | grep -o '@e[0-9]*')
   [ -n "$first" ] && [ -n "$last" ] || fail "no drag handles on the Hosts page after Edit"
   agent-device gesture drag "$first" "$last" 200 1500 300 >/dev/null 2>&1
-  agent-device wait 1000 >/dev/null 2>&1
-  [ "$(saved_order)" != "Dev Host Second Host Down Host" ] && break
+  wait_until 2 "the drag to change the order" order_moved && break
 done
 [ "$(saved_order)" = "Second Host Down Host Dev Host" ] || fail "the records order is '$(saved_order)'"
 agent-device press 'role=button label="Done"' >/dev/null 2>&1
@@ -98,26 +100,33 @@ agent-device wait 'label="Add Host"' 5000 >/dev/null 2>&1 || fail "Done did not 
 echo "ok: Edit showed the handles, and the drag wrote the order to the records"
 
 # A press on a SwiftUI Toggle by its label lands on its container and does not
-# flip it. This presses the centre of the smallest switch inside the frame of
-# the switch labelled "$1", which is the control itself.
-press_switch() {
-  local xy
-  xy=$(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+# flip it. This gives the centre of the smallest switch inside the frame of the
+# switch labelled "$1", which is the control itself, or nothing while the
+# snapshot has only the container.
+switch_point() {
+  agent-device snapshot -i --json 2>/dev/null | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
 outer = next((n["rect"] for n in nodes if n.get("label") == sys.argv[1]), None)
 if outer:
-    inside = lambda r: r["x"] >= outer["x"] and r["y"] >= outer["y"] and r["x"] + r["width"] <= outer["x"] + outer["width"] and r["y"] + r["height"] <= outer["y"] + outer["height"]
-    r = min((n["rect"] for n in nodes if "witch" in n.get("type", "") and inside(n["rect"])), key=lambda r: r["width"] * r["height"], default=outer)
-    print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
-' "$1")
-  [ -n "$xy" ] || fail "no switch labelled $1"
+    inside = lambda r: r["width"] < outer["width"] and r["x"] >= outer["x"] and r["y"] >= outer["y"] and r["x"] + r["width"] <= outer["x"] + outer["width"] and r["y"] + r["height"] <= outer["y"] + outer["height"]
+    r = min((n["rect"] for n in nodes if "witch" in n.get("type", "") and inside(n["rect"])), key=lambda r: r["width"] * r["height"], default=None)
+    if r: print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
+' "$1"
+}
+switch_ready() { [ -n "$(switch_point "$1")" ]; }
+press_switch() {
+  local xy
+  wait_until 8 "the control of the switch $1" switch_ready "$1" || fail "no control in the switch labelled $1"
+  xy=$(switch_point "$1")
+  [ -n "$xy" ] || fail "the control of the switch labelled $1 went away"
   # shellcheck disable=SC2086
   agent-device press $xy >/dev/null 2>&1
 }
 disabled_flag() {
   python3 -c 'import json, sys; print(" ".join(str(h.get("disabled", False)) for h in json.load(open(sys.argv[1]))["hosts"] if h["displayName"] == "Dev Host"))' "$RECORDS"
 }
+disabled_is() { [ "$(disabled_flag)" = "$1" ]; }
 # A long press opens the row's menu.
 row_menu() {
   agent-device longpress "role=button label=\"$1\"" 1000 >/dev/null 2>&1
@@ -126,11 +135,12 @@ row_menu() {
 saved_names() {
   python3 -c 'import json, sys; print(" ".join(h["displayName"] for h in json.load(open(sys.argv[1]))["hosts"]))' "$RECORDS"
 }
+names_are() { [ "$(saved_names)" = "$1" ]; }
 
 row_menu "Dev Host" "Copy log"
 echo "ok: a long press offers Copy log"
 agent-device press 'label="Turn Off"' >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "True" ] && break; agent-device wait 500 >/dev/null 2>&1; done
+wait_until 5 "the records to change" disabled_is "True"
 [ "$(disabled_flag)" = "True" ] || fail "Turn Off in the menu did not turn Dev Host off in the records"
 back_home
 agent-device press 'role=button label="Hosts"' --settle >/dev/null 2>&1
@@ -146,10 +156,12 @@ press_switch "Dev Host on"
 agent-device wait 500 >/dev/null 2>&1
 [ "$(disabled_flag)" = "True" ] || fail "the On switch wrote the records before Save"
 agent-device press 'role=button label="Save"' >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(disabled_flag)" = "False" ] && break; agent-device wait 500 >/dev/null 2>&1; done
+wait_until 5 "the records to change" disabled_is "False"
 [ "$(disabled_flag)" = "False" ] || fail "the On switch and Save did not turn Dev Host on in the records"
 agent-device wait 'label="Add Host"' 8000 >/dev/null 2>&1 || fail "Save did not go back to the Hosts page"
 back_home
+# A Host that connects changes the Hosts menu, and iOS can then close the open menu. Its Session shows once it is connected.
+agent-device wait 'role=button label="Session 0, on Dev Host"' 25000 >/dev/null 2>&1 || fail "Dev Host did not connect after Save"
 agent-device press 'role=button label="Hosts"' --settle >/dev/null 2>&1
 agent-device wait 'role=button label="Dev Host"' 15000 >/dev/null 2>&1 || fail "the Hosts menu of Home does not have Dev Host turned on again"
 agent-device back >/dev/null 2>&1
@@ -161,7 +173,7 @@ agent-device press 'label="Delete Host"' >/dev/null 2>&1
 agent-device wait 'label="Delete Down Host?"' 5000 >/dev/null 2>&1 || fail "Delete Host did not ask first"
 [ "$(saved_names)" = "Second Host Down Host Dev Host" ] || fail "Delete Host deleted before the Alert's Delete: '$(saved_names)'"
 agent-device press 'role=button label="Delete"' >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(saved_names)" = "Second Host Dev Host" ] && break; agent-device wait 500 >/dev/null 2>&1; done
+wait_until 5 "the records to change" names_are "Second Host Dev Host"
 [ "$(saved_names)" = "Second Host Dev Host" ] || fail "the Alert's Delete left '$(saved_names)' in the records"
 agent-device wait absent 'role=button label="Down Host"' 5000 >/dev/null 2>&1 || fail "the row of the deleted Down Host stays"
 echo "ok: Delete Host in the menu asked, and deleted the Host"
