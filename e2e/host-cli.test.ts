@@ -59,6 +59,7 @@ import { checkHostCli } from './lib/host-server-sandbox';
 
 const ASSETS = process.env.MUXIFY_HOST_CLI_DIR ?? resolve(__dirname, '../../muxify-shell/build/host-cli');
 const ARCHS = ['arm64', 'amd64'] as const;
+type Arch = (typeof ARCHS)[number];
 /** This run's machines are named `muxify-mobile-e2e-<run>-<arch>`. */
 const RUN = randomUUID().slice(0, 8);
 /** How long the Host Server may take to answer, a restart included. */
@@ -171,6 +172,26 @@ function servedBuilds(): { root: string; oldLine: string; newLine: string } {
   return { root, oldLine, newLine };
 }
 
+const machineOf = (arch: Arch) => `muxify-mobile-e2e-${RUN}-${arch}`;
+
+/** Creates the machine of one architecture and installs what the tests need on it. */
+async function prepareMachine(arch: Arch): Promise<void> {
+  const machine = machineOf(arch);
+  await must('orb', ['create', '--arch', arch, 'ubuntu', machine]);
+  await must('orb', [
+    '-m',
+    machine,
+    '-u',
+    'root',
+    'sh',
+    '-c',
+    'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq tmux git curl >/dev/null',
+  ]);
+}
+
+/** The machines in creation, all at the same time: the creation takes most of this suite's time. */
+const prepared = new Map<Arch, Promise<void>>();
+
 let http: ChildProcess | undefined;
 let served = '';
 let oldBase = '';
@@ -181,6 +202,12 @@ let newLine = '';
 
 beforeAll(async () => {
   if (skipped) return;
+  for (const arch of ARCHS) {
+    const machine = prepareMachine(arch);
+    // The describe of this architecture waits for it, and fails with its error.
+    machine.catch(() => {});
+    prepared.set(arch, machine);
+  }
   const builds = servedBuilds();
   served = builds.root;
   ({ oldLine, newLine } = builds);
@@ -248,8 +275,7 @@ function frames(text: string): Record<string, unknown>[] {
 }
 
 (skipped ? describe.skip : describe).each(ARCHS)('the Host CLI install and Host Server on a throwaway %s machine', (arch) => {
-  const machine = `muxify-mobile-e2e-${RUN}-${arch}`;
-  let created = false;
+  const machine = machineOf(arch);
   let home = '';
   const channels: ServerChannelRecord[] = [];
 
@@ -339,18 +365,7 @@ function frames(text: string): Record<string, unknown>[] {
   }
 
   beforeAll(async () => {
-    if ((await machines()).includes(machine)) throw new Error(`OrbStack machine ${machine} already exists`);
-    created = true;
-    await must('orb', ['create', '--arch', arch, 'ubuntu', machine]);
-    await must('orb', [
-      '-m',
-      machine,
-      '-u',
-      'root',
-      'sh',
-      '-c',
-      'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq tmux git curl >/dev/null',
-    ]);
+    await prepared.get(arch);
     const made = await must('ssh', ['-F', SSH_CONFIG, '-o', 'BatchMode=yes', `${machine}@orb`, 'mktemp -d /tmp/muxify-e2e.XXXXXX']);
     home = made.trim();
     expect(home).toMatch(/^\/tmp\/muxify-e2e\./);
@@ -366,7 +381,9 @@ function frames(text: string): Record<string, unknown>[] {
         if (socket.exitCode === 0 && socket.stdout.trim().startsWith(`${home}/`)) await exec('tmux kill-server');
       }
     } finally {
-      if (created) await must('orb', ['delete', '-f', machine]);
+      // A machine whose creation failed can still be there, and one that is still in creation must end first.
+      await prepared.get(arch)?.catch(() => {});
+      if ((await machines()).includes(machine)) await must('orb', ['delete', '-f', machine]);
     }
     expect(await machines()).not.toContain(machine);
   }, MACHINE_TIMEOUT_MS);
