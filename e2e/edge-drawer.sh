@@ -419,8 +419,10 @@ stored-tabs "$SESSION:0" || fail "could not clear the Tabs of Window 0"
 echo "      two Mac rows, the shown Tab first, and All tabs last; the lift picked nothing"
 
 echo "6/8  a Phone Tab of another Window: its Window first, then the Web View"
-# The app keeps its records in memory, so the Phone Tab goes in while it is closed.
+# The Phone Tab goes in while the app does not run. `close` alone leaves it running, and a Listing that it
+# saves at that moment writes the records back without the Phone Tab.
 agent-device close >/dev/null 2>&1
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 WINDOW_1=$(on_host "tmux display-message -p -t '$SESSION:1' '#{window_id}'")
 python3 - "$DATA/muxify-records.json" "$SESSION" "$WINDOW_1" "$TAB_URL" "$PAGE_TITLE" <<'PY'
 import datetime, json, sys
