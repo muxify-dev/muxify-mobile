@@ -100,20 +100,26 @@ agent-device wait 'label="Add Host"' 5000 >/dev/null 2>&1 || fail "Done did not 
 echo "ok: Edit showed the handles, and the drag wrote the order to the records"
 
 # A press on a SwiftUI Toggle by its label lands on its container and does not
-# flip it. This presses the centre of the smallest switch inside the frame of
-# the switch labelled "$1", which is the control itself.
-press_switch() {
-  local xy
-  xy=$(agent-device snapshot -i --json 2>/dev/null | python3 -c '
+# flip it. This gives the centre of the smallest switch inside the frame of the
+# switch labelled "$1", which is the control itself, or nothing while the
+# snapshot has only the container.
+switch_point() {
+  agent-device snapshot -i --json 2>/dev/null | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
 outer = next((n["rect"] for n in nodes if n.get("label") == sys.argv[1]), None)
 if outer:
-    inside = lambda r: r["x"] >= outer["x"] and r["y"] >= outer["y"] and r["x"] + r["width"] <= outer["x"] + outer["width"] and r["y"] + r["height"] <= outer["y"] + outer["height"]
-    r = min((n["rect"] for n in nodes if "witch" in n.get("type", "") and inside(n["rect"])), key=lambda r: r["width"] * r["height"], default=outer)
-    print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
-' "$1")
-  [ -n "$xy" ] || fail "no switch labelled $1"
+    inside = lambda r: r["width"] < outer["width"] and r["x"] >= outer["x"] and r["y"] >= outer["y"] and r["x"] + r["width"] <= outer["x"] + outer["width"] and r["y"] + r["height"] <= outer["y"] + outer["height"]
+    r = min((n["rect"] for n in nodes if "witch" in n.get("type", "") and inside(n["rect"])), key=lambda r: r["width"] * r["height"], default=None)
+    if r: print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
+' "$1"
+}
+switch_ready() { [ -n "$(switch_point "$1")" ]; }
+press_switch() {
+  local xy
+  wait_until 8 "the control of the switch $1" switch_ready "$1" || fail "no control in the switch labelled $1"
+  xy=$(switch_point "$1")
+  [ -n "$xy" ] || fail "the control of the switch labelled $1 went away"
   # shellcheck disable=SC2086
   agent-device press $xy >/dev/null 2>&1
 }
