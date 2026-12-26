@@ -129,7 +129,7 @@ open_title_sheet() {
 open_topic() {
   agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
   agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "Home does not list $1"
-  agent-device press "label=\"Topic $1\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Topic $1\"" >/dev/null 2>&1
   agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "$1 did not attach"
 }
 
@@ -226,7 +226,7 @@ agent-device press 'label="Topics"' >/dev/null 2>&1
 agent-device wait "label=\"Topic $OTHER\"" 15000 >/dev/null 2>&1 || fail "the Web View's Title Sheet does not list the Topics"
 # A press on a list that still changes lands nowhere.
 agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press "label=\"Topic $OTHER\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Topic $OTHER\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic pick did not go to the Terminal Screen"
 agent-device is text 'id="topic-title"' "$OTHER" >/dev/null 2>&1 || fail "the Topic pick did not open $OTHER"
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Topic pick"
@@ -254,7 +254,7 @@ agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&
 agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1
 agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "Home does not list $TOPIC"
-agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Topic $TOPIC\"" >/dev/null 2>&1
 fresh_page "the Topic opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
 

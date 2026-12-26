@@ -521,7 +521,7 @@ back_to_home
 
 echo "-- A No Topic row of the Board tab"
 reveal "No Topic" || fail "no No Topic row"
-agent-device press 'label="No Topic"' >/dev/null
+agent-device press 'role=button label="No Topic"' >/dev/null
 reveal "Session bsloose" || fail "the No Topic row does not list bsloose"
 long_pick "Session bsloose" "$UNBENCH" Unbench
 expect_place bsloose last-above
@@ -541,7 +541,7 @@ agent-device press 'label="Board"' --settle >/dev/null || fail "no Board tab"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 scroll_to bottom
 if ! reveal "Session bsloose"; then
-  agent-device press 'label="No Topic"' >/dev/null
+  agent-device press 'role=button label="No Topic"' >/dev/null
   reveal "Session bsloose" || fail "the No Topic row does not list bsloose again"
 fi
 wait_until 15 "bsloose under the No Topic row" placed "Session bsloose" "No Topic" below 2>/dev/null \

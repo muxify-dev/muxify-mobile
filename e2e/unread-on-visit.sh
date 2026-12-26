@@ -128,7 +128,7 @@ wait_until 30 "the cards' marks" cards_show done unread \
 echo "ok: Ship shows its done Agent, and Dock its Unread"
 
 echo "== the Terminal Screen shows Ship's Pane"
-agent-device press 'label="Topic Ship"' >/dev/null 2>&1
+agent-device press 'role=button label="Topic Ship"' >/dev/null 2>&1
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Ship did not attach"
 wait_until 10 "no mark of Ship on the Mac" mac_mark_is Ship none || fail "the Mac still has Ship $(mac_mark Ship)"
 [ "$(agent_mark Dock)" = done ] || fail "the visit of Ship changed Dock's Agent to $(agent_mark Dock)"
@@ -138,7 +138,7 @@ wait_until 30 "no mark on Ship's card" card_mark_is Ship none || fail "Ship's ca
 echo "ok: Ship's Agent is read, and its card has no mark"
 
 echo "== the Attach switches to Dock's Session"
-agent-device press 'label="Topic Ship"' >/dev/null 2>&1
+agent-device press 'role=button label="Topic Ship"' >/dev/null 2>&1
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Ship did not attach again"
 # A press on the Header while the push still moves is lost.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -153,7 +153,7 @@ agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="Topics"' >/dev/null 2>&1
 agent-device wait 'label="Topic Dock"' 15000 >/dev/null 2>&1 || fail "the Title Sheet does not list Dock"
 agent-device wait stable 500 8000 >/dev/null 2>&1
-agent-device press 'label="Topic Dock"' >/dev/null 2>&1
+agent-device press 'role=button label="Topic Dock"' >/dev/null 2>&1
 wait_until 10 "no mark of Dock's Agent on the Mac" agent_mark_is Dock none || fail "the Mac still has Dock's Agent $(agent_mark Dock)"
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Dock did not attach"
 [ "$(mac_mark Dock)" = unread ] || fail "the visit of Dock cleared its own Unread: the Mac has $(mac_mark Dock)"

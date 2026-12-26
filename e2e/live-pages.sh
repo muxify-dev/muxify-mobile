@@ -104,7 +104,7 @@ open_title_sheet() {
 open_topic() {
   agent-device wait 'label="Home view"' 15000 >/dev/null 2>&1 || fail "Home is not on top"
   agent-device wait "label=\"Topic $1\"" 15000 >/dev/null 2>&1 || fail "Home does not list $1"
-  agent-device press "label=\"Topic $1\"" >/dev/null 2>&1
+  agent-device press "role=button label=\"Topic $1\"" >/dev/null 2>&1
   agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "$1 did not attach"
 }
 

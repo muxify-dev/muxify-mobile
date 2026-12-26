@@ -91,7 +91,7 @@ agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 show 'label="Home view"' 25000 || fail "no Dev Host"
 show 'label="Topic Ship"' || fail "no Topic Ship on Home"
-press 'label="Topic Ship"'
+press 'role=button label="Topic Ship"'
 show 'id="composer-input"' 20000 || fail "Ship has no docked Composer"
 echo "== 1  the Chat View opens with no keyboard, unless a physical keyboard is in use"
 # The simulator reports the Mac's keyboard as a physical keyboard at launch, and
@@ -138,7 +138,7 @@ echo "== 6  a new Agent with an empty conversation opens with the keyboard in th
 # a Session that the user opens settles its own.
 agent-device press 'id="BackButton"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'label="Topic Fresh"' 15000 || fail "no way back to the Topics"
-press 'label="Topic Fresh"'
+press 'role=button label="Topic Fresh"'
 show 'id="composer-input"' 20000 || fail "Fresh has no docked Composer"
 show "$KEYBOARD" 15000 || fail "a new Agent with an empty conversation opened with no keyboard"
 agent-device type "new" "${DEVICE_ARGS[@]}" >/dev/null 2>&1

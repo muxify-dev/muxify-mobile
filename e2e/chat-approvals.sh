@@ -267,7 +267,7 @@ seed_ship || fail "could not seed Ship"
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
 agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Ship on Home"
-agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'role=button label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 
 if [ "$BASELINE" = 1 ]; then

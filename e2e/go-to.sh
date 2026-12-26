@@ -73,7 +73,7 @@ agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topics on Hom
 bar_on_screen || fail "no bar on Home"
 
 echo "== The bar"
-agent-device press 'label="Topic One"' >/dev/null
+agent-device press 'role=button label="Topic One"' >/dev/null
 agent-device wait 'id="header-title"' 8000 >/dev/null || fail "the Topic Screen did not open"
 # Home stays in the tree until the push ends.
 agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -145,7 +145,7 @@ echo "ok: the Host's header comes back right under the view control after Go to,
 echo "== Cancel Move on Home"
 # A move on Home shows its Cancel in the header of the Host's section.
 agent-device wait 'role=button label="Topic One"' 8000 >/dev/null || fail "Home did not show Topic One"
-agent-device longpress 'label="Topic One"' 1000 --settle >/dev/null
+agent-device longpress 'role=button label="Topic One"' 1000 --settle >/dev/null
 agent-device press 'role=button label="Move…"' >/dev/null || fail "no Move… in the menu of One on Home"
 agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of One did not start on Home"
 agent-device wait stable 500 8000 >/dev/null 2>&1

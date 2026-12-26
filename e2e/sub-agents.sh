@@ -128,7 +128,7 @@ agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Dev Host"
 agent-device wait 'label="Topic Crew"' 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic Crew on Home"
-agent-device press 'label="Topic Crew"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'role=button label="Topic Crew"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 echo "== 1  the Status row counts the sub-agents that work"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Crew has no Chat View"

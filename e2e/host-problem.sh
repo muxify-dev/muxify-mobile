@@ -136,7 +136,7 @@ back_to_home
 ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
 # The row's own menu begins with the state and has Try again (ADR 0087).
-ad longpress 'label="Session 0"' 1000 --settle >/dev/null 2>&1
+ad longpress 'role=button label="Session 0"' 1000 --settle >/dev/null 2>&1
 ad wait 'label="Try again"' 8000 >/dev/null 2>&1 || fail "the menu of a row under a Host Problem has no Try again"
 ad press 'label="Try again"' --settle >/dev/null 2>&1
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
