@@ -215,8 +215,11 @@ rules for every e2e seam and a table of the seams.
   the same button through XCTest, which first waits for the app to be idle.
   That wait at times never ends, and `back` fails after 30 s without the tap.
   Keep `back` only where it closes a menu.
-- **Press by role when a label has two elements.** "close" and "New" are an
-  `[other]` and a `[button]`; a bare `label=` gets AMBIGUOUS_MATCH.
+- **Press by role and label.** A container can have the label of the button in
+  it: "New" is an `[other]` and a `[button]`. `agent-device` shows both only
+  when it reads the tree through XCTest, which it does after an error, so a
+  bare `label=` passes on most days and then gets AMBIGUOUS_MATCH.
+  `e2e/test_replays.py` checks this in the `.ad` files.
 - **No deadline under 2 seconds.** A snapshot alone can take 1.5 s.
   `MUXIFY_E2E_TIME_SCALE` multiplies the `wait_until` deadlines and the time a
   suite may take.
