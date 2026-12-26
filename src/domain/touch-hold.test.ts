@@ -331,7 +331,7 @@ describe('rowHold order wait', () => {
     const clock = createTestClock();
     const lines: string[] = [];
     const viewport = {
-      onScreen: new Set(onScreen),
+      onScreen: new Set(onScreen) as ReadonlySet<string> | null,
       asked: 0,
       probe(done: (ids: ReadonlySet<string> | null) => void) {
         viewport.asked += 1;
@@ -411,6 +411,29 @@ describe('rowHold order wait', () => {
     send(['b:2', 'a:1']);
     send(['b:3', 'a:3']);
     expect(viewport.asked).toBe(1);
+  });
+
+  it('asks once for changes that come one after the other while the list stands still', () => {
+    const { send, drawn, hold, viewport } = setup(['a:1', 'b:1', 'c:1'], ['b', 'c']);
+    send(['x:1', 'a:1', 'b:1', 'c:1']);
+    send(['x:1', 'y:1', 'a:1', 'b:1', 'c:1']);
+    expect(viewport.asked).toBe(1);
+    expect(hold.waiting()).toEqual({ hosts: ['h'], count: 2 });
+    expect(drawn('x:1', 'y:1', 'a:1', 'b:1', 'c:1')).toBe('a1 b1 c1');
+  });
+
+  it('shows a change when no row answered, and asks again for the next one', () => {
+    const { send, drawn, hold, clock, viewport } = setup(['a:1', 'b:1', 'c:1'], ['a', 'b', 'c']);
+    const { onScreen } = viewport;
+    viewport.onScreen = null;
+    send(['b:1', 'a:1', 'c:1']);
+    clock.advance(SETTLE_MS);
+    expect(viewport.asked).toBe(1);
+    expect(drawn('b:1', 'a:1', 'c:1')).toBe('b1 a1 c1');
+    viewport.onScreen = onScreen;
+    send(['c:1', 'b:1', 'a:1']);
+    expect(viewport.asked).toBe(2);
+    expect(hold.waiting()).not.toBeNull();
   });
 
   it('does not ask for a change that no card makes', () => {

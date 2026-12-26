@@ -75,7 +75,8 @@ nothing that they read, and it needs no care.
   bridge event for each row for each frame. Instead `viewportProbe` (`src/domain/viewport-probe.ts`) asks once, when a
   change could wait, when a touch ends, and when the app scrolls the list (Go Home, Go to): the rows add `onGeometryChange` only while it asks, send their frame, and the
   probe ends when no frame has come for 80 ms, or at 1.5 s. The scroll view tells its frame (`onGeometryChange`) all the
-  time, which changes with the layout and not with a scroll. When no row answers, nothing is known and the change applies.
+  time, which changes with the layout and not with a scroll. One answer serves every later change until the list scrolls,
+  draws other rows or gets another frame. When no row answers, nothing is known and the change applies.
   The `onAppear` and `onDisappear` modifiers say nothing of the screen: the lazy stack realizes every row it holds.
 - **The App Log says it** with the tag `touch-hold`: "N rows are on screen (T ms)", "1 change of <Host> wait behind
   Show", and "the move shows after T ms (Show | Home is not on screen | settled)".

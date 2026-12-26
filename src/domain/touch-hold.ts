@@ -86,7 +86,7 @@ export interface RowHold<T extends HeldRow> {
   refreshed(hostId: string): void;
   /** A finger is on the list, or a scroll that it started still runs. */
   touching(down: boolean): void;
-  /** The list was scrolled by the app (Go Home, Go to): the rows on screen are asked again, as after a touch. */
+  /** The list was scrolled by the app (Go Home, Go to), or its frame changed: the rows on screen are asked again, as after a touch. */
   scrolled(): void;
   /** What the scope's rows draw: the newest rows in the order that is on screen. It is `newest` before the first report of the scope. It keeps its identity until what is drawn changes, so it is a store snapshot. */
   view(hostId: string, scope: string, newest: readonly T[]): readonly T[];
@@ -180,12 +180,12 @@ export function rowHold<T extends HeldRow>(
   /** For each Host, until when a Listing that arrives is the result of the user's own write. */
   const ownUntil = new Map<string, number>();
   const inWindow = (hostId: string) => clock.now() < (ownUntil.get(hostId) ?? Number.NEGATIVE_INFINITY);
-  /** The rows on screen that the last probe found, the change it was made for, and whether one runs. */
+  /** The rows on screen that the last probe found, the screen or the change that its answer is good for, and whether one runs. */
   let onScreen: ReadonlySet<string> | null = null;
   let probedFor: string | null = null;
   let probing = false;
   let starting = false;
-  /** Goes up when a touch or a slide ends, or when the app scrolls: the list may have scrolled, so the rows on screen are asked again. */
+  /** Goes up when a touch or a slide ends, when the app scrolls, or when the list's frame changes: other rows may be on screen, so they are asked again. */
   let epoch = 0;
   const listeners = new Set<() => void>();
 
@@ -259,8 +259,9 @@ export function rowHold<T extends HeldRow>(
   /**
    * Whether the change that is pending must wait for Show: a Waiting, null when
    * it may show, or 'asking' while the rows on screen are not known yet. The
-   * rows on screen are asked only for a change that could wait, once for each
-   * change and each touch that ends.
+   * rows on screen are asked only for a change that could wait. One answer
+   * serves every later change until the list scrolls or draws other rows; when
+   * no row answered, only the change that asked shows, and the next one asks.
    */
   const orderWaits = (): Waiting | null | 'asking' => {
     if (rules === undefined) return null;
@@ -272,8 +273,10 @@ export function rowHold<T extends HeldRow>(
     const before = rowsOf((entry) => entry.shown);
     const after = rowsOf((entry) => entry.newest);
     if (orderWait(before, after, new Set(before.map((row) => row.id))).kind === 'apply') return null;
-    const change = `${epoch}\n${shownKeys().join('\n')}\n--\n${newestKeys().join('\n')}`;
-    if (probedFor !== change) {
+    const screen = `${epoch}\n${shownKeys().join('\n')}`;
+    const change = `${screen}\n--\n${newestKeys().join('\n')}`;
+    const answered = () => probedFor === screen || probedFor === change;
+    if (!answered()) {
       if (!probing) {
         probing = true;
         starting = true;
@@ -282,13 +285,13 @@ export function rowHold<T extends HeldRow>(
           probing = false;
           say(`Touch hold: ${ids === null ? 'no row said where it is' : `${ids.size} rows are on screen`} (${clock.now() - askedAt} ms)`);
           onScreen = ids;
-          probedFor = change;
+          probedFor = ids === null ? change : screen;
           // An answer that comes at once is read by the call that asked.
           if (!starting) settle();
         });
         starting = false;
       }
-      if (probedFor !== change) return 'asking';
+      if (!answered()) return 'asking';
     }
     const verdict = orderWait(before, after, onScreen ?? new Set());
     return verdict.kind === 'wait' ? { hosts: verdict.hosts, count: verdict.count } : null;

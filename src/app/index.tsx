@@ -181,7 +181,10 @@ export default function HomeScreen() {
   const barHeight = useHeaderHeight();
   // The part of the scroll view's frame below the bar, which the order wait compares the rows' frames to (ADR 0083).
   const scrollFrame = useMemo(
-    () => onGeometryChange(({ y, height }) => rowHold.viewport?.container({ y: y + barHeight, height: height - barHeight })),
+    () => onGeometryChange(({ y, height }) => {
+      rowHold.viewport?.container({ y: y + barHeight, height: height - barHeight });
+      rowHold.scrolled();
+    }),
     [rowHold, barHeight],
   );
   // Leaving a view applies what waits: it is drawn fresh when the user comes back.
