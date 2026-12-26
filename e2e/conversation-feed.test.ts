@@ -81,11 +81,17 @@ let channelBytes = 0;
  */
 let linkBitsPerSecond: number | null = null;
 let linkFreeAt = 0;
+/** Settles when each chunk sent so far has arrived. Chunks arrive in the order sent, also when the speed changes. */
+let link: Promise<void> = Promise.resolve();
 function overTheLink(chunk: Buffer, deliver: () => void) {
-  if (linkBitsPerSecond === null) return deliver();
-  const now = performance.now();
-  linkFreeAt = Math.max(linkFreeAt, now) + (chunk.byteLength * 8 * 1000) / linkBitsPerSecond;
-  setTimeout(deliver, linkFreeAt - now);
+  const cost = linkBitsPerSecond === null ? 0 : (chunk.byteLength * 8 * 1000) / linkBitsPerSecond;
+  linkFreeAt = Math.max(linkFreeAt, performance.now()) + cost;
+  const arrives = linkFreeAt;
+  link = link.then(async () => {
+    const left = arrives - performance.now();
+    if (left > 0) await new Promise((done) => setTimeout(done, left));
+    deliver();
+  });
 }
 
 const openChannel: OpenServerChannel = (command, events) => {
@@ -97,7 +103,7 @@ const openChannel: OpenServerChannel = (command, events) => {
     overTheLink(chunk, () => events.onData(bytes(chunk)));
   });
   child.stderr.on('data', (chunk: Buffer) => events.onStderr(bytes(chunk)));
-  child.on('close', (code) => events.onClosed(code ?? undefined));
+  child.on('close', (code) => void link.then(() => events.onClosed(code ?? undefined)));
   child.stdin.on('error', () => {});
   return Promise.resolve({
     write: (chunk) => {
@@ -326,8 +332,9 @@ describe('the conversation feed against a real muxify server', () => {
     // The time from the subscribe to the whole first batch in the store, over a link of each speed. 10 Mbit/s is an
     // average mobile link and has the limit; 1 Mbit/s, a weak one, is printed only.
     const firstOpen = async (bitsPerSecond: number) => {
+      // What an earlier open left on the link is not part of this one.
+      await link;
       linkBitsPerSecond = bitsPerSecond;
-      linkFreeAt = 0;
       const startBytes = channelBytes;
       const start = performance.now();
       const opened = feedOf(server, bigPane);
