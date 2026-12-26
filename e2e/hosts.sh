@@ -102,9 +102,10 @@ echo "ok: Edit showed the handles, and the drag wrote the order to the records"
 # A press on a SwiftUI Toggle by its label lands on its container and does not
 # flip it. This gives the centre of the smallest switch inside the frame of the
 # switch labelled "$1", which is the control itself, or nothing while the
-# snapshot has only the container.
+# snapshot has only the container. It reads the whole tree: the interactive one
+# leaves the control out when agent-device reads the screen through XCTest.
 switch_point() {
-  agent-device snapshot -i --json 2>/dev/null | python3 -c '
+  agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
 outer = next((n["rect"] for n in nodes if n.get("label") == sys.argv[1]), None)
@@ -114,12 +115,12 @@ if outer:
     if r: print(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] / 2))
 ' "$1"
 }
-switch_ready() { [ -n "$(switch_point "$1")" ]; }
+# Keeps the point it found: the next snapshot can have only the container again.
+switch_ready() { switch_point "$1" >"$MUXIFY_E2E_ROOT/switch-point"; [ -s "$MUXIFY_E2E_ROOT/switch-point" ]; }
 press_switch() {
   local xy
   wait_until 8 "the control of the switch $1" switch_ready "$1" || fail "no control in the switch labelled $1"
-  xy=$(switch_point "$1")
-  [ -n "$xy" ] || fail "the control of the switch labelled $1 went away"
+  xy=$(cat "$MUXIFY_E2E_ROOT/switch-point")
   # shellcheck disable=SC2086
   agent-device press $xy >/dev/null 2>&1
 }

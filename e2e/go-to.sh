@@ -85,19 +85,21 @@ agent-device wait 'label="Home view"' 5000 >/dev/null || fail "no view control a
 echo "ok: the bar is not on the Topic Screen, and takes a tap after it"
 
 echo "== The view control and Go to"
-# The top and the bottom of the first node labelled $1, $2…, as "label=top,bottom"
-# lines, and of the navigation bar as "bar=top,bottom". The bar is found by its
-# type: when agent-device reads the tree through XCTest, a container as tall as
-# the screen comes first with the bar's label "Back".
+# The top and the bottom of the least tall node labelled $1, $2…, as "label=top,bottom"
+# lines, and of the navigation bar as "bar=top,bottom". When agent-device reads
+# the tree through XCTest, a container as tall as the screen can have the label
+# of a node in it: the least tall node is the node itself. The bar is found by
+# its type for the same reason.
 rects() {
   agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
-wanted, seen = sys.argv[1:], set()
+found = {}
 for n in json.load(sys.stdin)["data"]["nodes"]:
     label, r = ("bar" if n.get("type") == "NavigationBar" else n.get("label")), n.get("rect")
-    if label in wanted and label not in seen and r:
-        seen.add(label)
-        print("%s=%d,%d" % (label, round(r["y"]), round(r["y"] + r["height"])))
+    if label in sys.argv[1:] and r and (label not in found or r["height"] < found[label]["height"]):
+        found[label] = r
+for label, r in found.items():
+    print("%s=%d,%d" % (label, round(r["y"]), round(r["y"] + r["height"])))
 ' "$@"
 }
 # The top or the bottom ($2) of the node labelled $3 in the rects $1.

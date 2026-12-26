@@ -154,7 +154,7 @@ done
 keyboard_up || fail "the Keyboard button did not raise the keyboard"
 
 echo "1/5  a tap on a pair types its main symbol"
-agent-device press 'label="minus underscore"' >/dev/null 2>&1
+press_at 'minus underscore'
 wait_until 5 "- on the prompt" on_prompt -
 [ "$(typed_line)" = '$ -' ] || fail "a tap on - _ typed: $(typed_line)"
 echo "     - is on the prompt"

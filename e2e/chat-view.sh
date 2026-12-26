@@ -296,15 +296,17 @@ probe_row() {
 import json, re, sys
 top, bottom, name = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 row = re.compile(r"PROBE-ROW-\d+ a row to read|PROBE-TURN-1 I read the build log\.")
+rows = {}
 for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
-    r = n.get("rect") or {}
+    r = n.get("rect")
     text = next((n[k] for k in ("label", "value", "text") if row.fullmatch(str(n.get(k) or ""))), None)
-    if text is None or not r:
-        continue
-    if name:
-        if text == name:
-            print(int(r["y"])); break
-    elif r["y"] >= top and r["y"] + r["height"] <= bottom:
+    # In a tree that agent-device reads through XCTest, the cell round a text has its label too: the text is the least tall.
+    if text and r and (text not in rows or r["height"] < rows[text]["height"]):
+        rows[text] = r
+if name in rows:
+    print(int(rows[name]["y"]))
+for text, r in rows.items() if not name else ():
+    if r["y"] >= top and r["y"] + r["height"] <= bottom:
         print(text.replace(" ", "_"), int(r["y"])); break
 PY
 }

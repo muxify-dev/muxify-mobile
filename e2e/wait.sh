@@ -50,7 +50,7 @@ decimal_ms() {
 
 # Applies the order changes that wait, with Show in the status button's menu (ADR 0088): a suite whose Host changes the Board while the app shows it
 # (ADR 0083) sees the change. It does nothing and returns 1 when the bar has no status button or its menu has no Show.
-# It opens the menu and presses the item "Show N changes from <Host>" at the middle of its frame.
+# It opens the menu and presses the item "Show N changes from <Host>".
 press_show() {
   local at
   agent-device is exists 'label="Host status"' >/dev/null 2>&1 || return 1
@@ -64,7 +64,8 @@ except Exception:
 for n in nodes:
     if re.fullmatch(r"Show \d+ changes? from .+", n.get("label") or ""):
         r = n["rect"]
-        print(int(r["x"] + r["width"] / 2), int(r["y"] + r["height"] / 2))
+        # Show is the first item. When agent-device reads the tree through XCTest, the whole menu has its label and frame.
+        print(int(r["x"] + r["width"] / 2), int(r["y"] + min(r["height"] / 2, 36)))
         sys.exit(0)
 sys.exit(1)') || { agent-device press 'label="Host status"' --settle >/dev/null 2>&1; return 1; }
   # shellcheck disable=SC2086
