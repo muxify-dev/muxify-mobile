@@ -57,6 +57,14 @@ describe('viewportProbe', () => {
     expect(probe.probing()).toBe(false);
   });
 
+  it('says whether the frame of the scroll view is another one', () => {
+    const { probe } = setup();
+    expect(probe.container({ y: 0, height: 100 })).toBe(true);
+    expect(probe.container({ y: 0, height: 100 })).toBe(false);
+    expect(probe.container({ y: 0, height: 60 })).toBe(true);
+    expect(probe.container({ y: 40, height: 60 })).toBe(true);
+  });
+
   it('ignores a frame when no probe runs, and tells its listeners when it starts and ends', () => {
     const { clock, probe, ask } = setup();
     const heard = jest.fn();
