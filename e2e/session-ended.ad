@@ -16,7 +16,7 @@ is "visible" "id=\"go-home\""
 is "absent" "id=\"reconnect\""
 press "id=\"choose-session\""
 wait "label=\"e2e-reconnect\"" 15000
-press "label=\"e2e-reconnect\""
+press "label=\"e2e-reconnect\" role=button"
 # The ended Session's pane stays under the cover until the new Attach, so wait
 # for the new Session's name, not for a pane.
 wait "id=\"attached-session\" label=\"e2e-reconnect\"" 20000

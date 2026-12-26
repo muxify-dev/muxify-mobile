@@ -5,16 +5,16 @@ wait "label=\"Home view\"" 15000
 wait stable 500 10000
 
 wait "label=\"Topic e2e Add Session\"" 15000
-press "label=\"Topic e2e Add Session\""
+press "label=\"Topic e2e Add Session\" role=button"
 wait "label=\"Search folders\"" 15000
 fill "role=text-field" "/tmp/muxify e2e missing"
-press "label=\"Use /tmp/muxify e2e missing\""
-press "label=\"Create and open\""
+press "label=\"Use /tmp/muxify e2e missing\" role=button"
+press "label=\"Create and open\" role=button"
 wait "text" "No launch directory is available" 15000
 is "visible" "role=text-field"
 fill "role=text-field" "/tmp/muxify e2e add"
-press "label=\"Use /tmp/muxify e2e add\""
-press "label=\"Create and open\""
+press "label=\"Use /tmp/muxify e2e add\" role=button"
+press "label=\"Create and open\" role=button"
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "muxifye2eadd/e2e-add-session"
 # The open moves the keyboard after the Header shows the program: a menu that
@@ -22,14 +22,14 @@ is "text" "id=\"attached-session\"" "muxifye2eadd/e2e-add-session"
 # chose the keyboard, and the screen stands still once the keyboard moved.
 wait "label=\"Keyboard\" role=button" 15000
 wait stable 500 10000
-press "label=\"Options\""
+press "label=\"Options\" role=button"
 # This Host declares topic-windows, so ⋯ offers New Window in… in its Window submenu, in place of Add a Session….
 wait "label=\"Window\" role=button" 8000
 press "label=\"Window\" role=button"
 wait "label=\"New Window in…\" role=button" 8000
 press "label=\"New Window in…\" role=button"
 wait "label=\"Search folders\"" 8000
-press "label=\"Cancel\""
+press "label=\"Cancel\" role=button"
 wait "id=\"pane-command\"" 8000
 
 close

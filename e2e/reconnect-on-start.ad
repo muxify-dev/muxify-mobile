@@ -24,7 +24,7 @@ is "text" "id=\"attached-session\"" "e2e-reconnect"
 open "dev.muxify.app" --relaunch
 snapshot
 wait "id=\"connection-screen\"" 15000
-is "visible" "label=\"Go Home\""
+is "visible" "label=\"Go Home\" role=button"
 wait "id=\"pane-command\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
 # The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.
