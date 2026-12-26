@@ -56,7 +56,7 @@ STUBS = {
         left=$(cat "$TMP/other-metro"); [ "$left" -gt 0 ] || exit 0
         [ "$1" = -a ] && { echo n/somewhere/else; exit 0; }
         echo $((left - 1)) >"$TMP/other-metro"; echo 4242''',
-    'npx': 'echo "npx $* in $PWD" >>"$TMP/calls.txt"; exec sleep 30',
+    'npx': 'echo "npx $* in $PWD" >>"$TMP/calls.txt"; echo "$EXPO_PUBLIC_MUXIFY_CLI_BASE_URL" >"$TMP/metro-base"; exec sleep 30',
     'curl': 'echo packager-status:running',
     'gh': '''
         echo "gh $*" >>"$TMP/calls.txt"
@@ -71,6 +71,7 @@ STUBS = {
 # own and fails when $TMP/jest-fails exists. The jest group waits while $TMP/jest-hold exists.
 RUN_SH = '''#!/bin/bash
 echo "e2e/run.sh $* (device ${SIMULATOR_UDID:-none}, TMUX ${TMUX:-none})" >>"$TMP/calls.txt"
+echo "${EXPO_PUBLIC_MUXIFY_CLI_BASE_URL:-none}" >"$TMP/suite-base"
 if [ "$1" = --list ]; then printf '%s\\n' header jest:composer jest:control-mode; exit 0; fi
 while [ -e "$TMP/jest-hold" ]; do sleep 0.1; done
 mkdir -p build/e2e/runs/jest0001; echo 3 >build/e2e/runs/jest0001/seed
@@ -79,6 +80,15 @@ if [ -e "$TMP/jest-fails" ]; then
   echo '[{"suite": "jest:composer", "verdict": "FAIL"}]' >build/e2e/runs/jest0001/results.json; exit 1
 fi
 echo '[{"suite": "jest:composer", "verdict": "PASS"}]' >build/e2e/runs/jest0001/results.json
+'''
+
+# The e2e/host_cli.py of the checkout under test: the Host CLI is too old when $TMP/host-cli-old exists.
+HOST_CLI = '''import os, pathlib, sys
+tmp = pathlib.Path(os.environ['TMP'])
+with open(tmp/'calls.txt', 'a') as calls:
+    print('host_cli.py', *sys.argv[1:], os.environ.get('EXPO_PUBLIC_MUXIFY_CLI_BASE_URL', 'cli-latest'), file=calls)
+if (tmp/'host-cli-old').exists():
+    sys.exit('host_cli: older than cli-latest')
 '''
 
 
@@ -103,6 +113,7 @@ class FullRunTest(unittest.TestCase):
         (self.checkout/'scripts/ios-sim').chmod(0o755)
         (self.checkout/'e2e').mkdir()
         (self.checkout/'e2e/run.sh').write_text(RUN_SH)
+        (self.checkout/'e2e/host_cli.py').write_text(HOST_CLI)
         subprocess.run(git + ['-C', str(self.checkout), 'add', '-A'], check=True)
         subprocess.run(git + ['-C', str(self.checkout), 'commit', '-qm', 'First'], check=True)
         subprocess.run(['git', '-C', str(self.checkout), 'push', '-q', 'origin', 'HEAD:master'], check=True)
@@ -135,6 +146,22 @@ class FullRunTest(unittest.TestCase):
         self.assertFalse(any(call.startswith('build-app') for call in calls))
         self.assertTrue(any(call.startswith('gh issue close 12 --comment The full run on') for call in calls))
         self.assertFalse((self.tmp/'state/lock').exists())
+
+    def test_the_app_and_the_suites_take_the_host_cli_that_was_checked_at_the_start_not_a_later_release(self):
+        result = self.run_script_with(EXPO_PUBLIC_MUXIFY_CLI_BASE_URL='file:///old/')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([call for call in self.calls() if call.startswith('host_cli.py')],
+                         ['host_cli.py check %s --published cli-latest' % self.tmp])
+        base = 'file://%s/' % self.tmp
+        self.assertEqual((self.tmp/'metro-base').read_text().strip(), base)
+        self.assertEqual((self.tmp/'suite-base').read_text().strip(), base)
+
+    def test_a_host_cli_older_than_the_published_one_stops_the_run_before_any_suite(self):
+        (self.tmp/'host-cli-old').touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('older than cli-latest', result.stderr)
+        self.assertFalse(any(call.startswith(('e2e/run.sh', 'ios-sim', 'npx', 'gh')) for call in self.calls()))
 
     def test_a_failure_opens_the_issue_with_the_failed_checks_and_the_seed(self):
         (self.tmp/'e2e-fails').touch()

@@ -53,6 +53,9 @@
 # (default 12600) it gives up and exits with 75: no full run now. After a native change on master, it builds the Debug app again
 # on each simulator before its suites (e2e/native_build.py, scripts/build-app.sh).
 #
+# The Host CLI must be as new as the one on cli-latest when the run starts. From then on the app installs it from
+# MUXIFY_HOST_CLI_DIR, not from cli-latest, so a release that comes during the run does not change what the suites test.
+#
 #   MUXIFY_FULL_RUN_REPO  the checkout whose origin it runs (default: the one
 #                         that has this script)
 #   MUXIFY_FULL_RUN_DIR   its lock, worktree and logs
@@ -178,9 +181,12 @@ prepare() {
   git -C "$HERE" worktree prune
   [ -d "$TREE" ] || git -C "$HERE" worktree add -q --detach "$TREE" origin/master || return 1
   git -C "$TREE" checkout -q --detach origin/master && (cd "$TREE" && pnpm install --frozen-lockfile >/dev/null) || return 1
+  env -u EXPO_PUBLIC_MUXIFY_CLI_BASE_URL python3 -I "$TREE/e2e/host_cli.py" check "$MUXIFY_HOST_CLI_DIR" --published || return 1
   # Another Metro can have started while the worktree was prepared.
   wait_for_port || return $?
   [ -z "$(metro_pid)" ] || return 0
+  # The app gets this address from Metro, and e2e/host_cli.py from the environment of the suites.
+  export EXPO_PUBLIC_MUXIFY_CLI_BASE_URL="file://$MUXIFY_HOST_CLI_DIR/"
   (cd "$TREE" && exec npx expo start --port 8081 >"$STATE/metro.log" 2>&1) &
   metro=$!
   for _ in $(seq 120); do

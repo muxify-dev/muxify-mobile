@@ -60,6 +60,12 @@ the app's tests are written against (`e2e/host_cli.py`). An older Host Server
 fails suites far from the cause: a missing menu item, a Chat View that never
 comes. After a pull of the desktop repo, build the Host CLI again.
 
+A suite also does not start when a newer Host CLI is on `cli-latest`, because
+the app would install that one during the suite. `make full-run` checks this
+once, when it starts. Then the app and the suites take the Host CLI from
+`MUXIFY_HOST_CLI_DIR` until the run ends, so a release during the run does not
+fail it.
+
 On Linux, the Jest suites of a real Host Server run the Linux binary,
 `muxify-linux-<arch>`, and need no Mac binary. The desktop CI runs
 `pnpm e2e:host-server-contract` that way on each push to its master, against
