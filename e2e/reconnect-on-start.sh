@@ -11,7 +11,7 @@
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
 set -uo pipefail
-. "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/slow-launch.sh"
 
 APP=dev.muxify.app
 device=()
@@ -20,6 +20,13 @@ DOCUMENTS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP
 SETTINGS="$DOCUMENTS/muxify-settings.json"
 RECORDS="$DOCUMENTS/muxify-records.json"
 SESSION=e2e-reconnect
+# For slow-launch.sh.
+ROOT=$MUXIFY_E2E_ROOT
+DATA=$DOCUMENTS
+MUXIFY_E2E_SLOW_LINK_SECONDS=0
+
+fail() { echo "FAIL: $1"; exit 1; }
+trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 
 tmux new-session -d -s "$SESSION" || exit 1
 
@@ -37,6 +44,22 @@ PY
 
 set_key "$SETTINGS" reconnectOnStart true
 agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
+
+# A relaunch shows "Trying to reconnect" with Go Home, and ends on that Session, Connected. Back from there to Home,
+# Jest proves (src/navigation/reconnect-back-journey.test.tsx). The app connects in about 2 s, and agent-device can
+# need 10 s for its first look, so the link is held until the Connection Screen was seen.
+xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
+slow_link
+hold_link
+agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null || fail "the app did not start again"
+agent-device wait 'id="connection-screen"' 30000 >/dev/null || fail "no Connection Screen on a cold start"
+agent-device is visible 'role=button label="Go Home"' >/dev/null || fail "the Connection Screen has no Go Home"
+release_link
+agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the cold start did not attach"
+agent-device is text 'id="attached-session"' "$SESSION" >/dev/null || fail "the cold start is not on $SESSION"
+# The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.
+agent-device wait absent 'id="connection-screen"' 5000 >/dev/null || fail "the Connection Screen stays over the Session"
+agent-device close >/dev/null 2>&1
 
 # Jest proves the rest, with the whole app: a cold start with the switch off
 # opens Home (src/navigation/reconnect-off-journey.test.tsx), a Last Place
