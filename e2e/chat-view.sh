@@ -867,7 +867,10 @@ rect = node["rect"]
 print(round(rect["x"] + 65), round(rect["y"] + min(10, rect["height"] / 2)))
 PY
 )" || fail "the paragraph with the docs link is not visible"
-agent-device longpress "$menu_link_x" "$menu_link_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the docs link"
+# iOS opens the Link Menu after about 0.5 s of hold, and a lift before that is a tap, which opens the page. On a
+# loaded Mac the app can see a hold of 0.8 s as a shorter one.
+LINK_HOLD_MS=2000
+agent-device longpress "$menu_link_x" "$menu_link_y" "$LINK_HOLD_MS" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the docs link"
 # The centre of a Link Menu item, from a new snapshot, or nothing.
 menu_item_point() {
   snap
@@ -907,7 +910,7 @@ rect = node["rect"]
 print(round(rect["x"] + 65), round(rect["y"] + min(10, rect["height"] / 2)))
 PY
 )" || fail "the paragraph with the localhost link is not visible"
-agent-device longpress "$local_link_x" "$local_link_y" 800 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the localhost link"
+agent-device longpress "$local_link_x" "$local_link_y" "$LINK_HOLD_MS" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not long press the localhost link"
 until_true '[ -n "$(menu_item_point "Copy Link")" ]' 8 || fail "a long press on the localhost link opened no Link Menu"
 exists 'label="Open in Safari" enabled=false' || fail "Open in Safari is on for a Host-only link"
 read -r copy_link_x copy_link_y <<<"$(menu_item_point "Copy Link")"
