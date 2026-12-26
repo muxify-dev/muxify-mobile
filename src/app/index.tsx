@@ -182,8 +182,7 @@ export default function HomeScreen() {
   // The part of the scroll view's frame below the bar, which the order wait compares the rows' frames to (ADR 0083).
   const scrollFrame = useMemo(
     () => onGeometryChange(({ y, height }) => {
-      rowHold.viewport?.container({ y: y + barHeight, height: height - barHeight });
-      rowHold.scrolled();
+      if (rowHold.viewport?.container({ y: y + barHeight, height: height - barHeight })) rowHold.scrolled();
     }),
     [rowHold, barHeight],
   );

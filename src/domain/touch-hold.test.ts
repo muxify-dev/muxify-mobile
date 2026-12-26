@@ -338,7 +338,7 @@ describe('rowHold order wait', () => {
         done(viewport.onScreen);
       },
       frame: () => {},
-      container: () => {},
+      container: () => false,
       cancel: () => {},
       probing: () => false,
       subscribe: () => () => {},
