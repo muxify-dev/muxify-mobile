@@ -48,7 +48,10 @@ esac
 exists() { agent-device is exists "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 gone() { ! exists "$1"; }
 show() { agent-device wait "$1" "${2:-15000}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
-press() { agent-device press "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
+press() {
+  local output
+  output=$(agent-device press "$@" "${DEVICE_ARGS[@]}" 2>&1) || fail "could not press $1: $output"
+}
 # The software keyboard shows when its space key does.
 KEYBOARD='label="space"'
 # Holds when the docked Composer's field holds $1, on a new snapshot.
@@ -66,11 +69,12 @@ keyboard_down() {
   grip_slot_11 "${DEVICE_ARGS[@]}"
   wait_until 10 "the keyboard to go" gone "$KEYBOARD" || fail "the keyboard stayed after the Keyboard of the Grip"
 }
-# Shows the Terminal View, then the Chat View again.
+# Shows the Terminal View, then the Chat View again. The header moves its buttons on the switch, and agent-device does
+# not press a button that moves, so the first press settles.
 there_and_back() {
-  press 'label="Terminal View"'
+  press 'role=button label="Terminal View"' --settle
   show 'role="text-view" editable=true' || fail "no Terminal View"
-  press 'label="Chat View"'
+  press 'role=button label="Chat View"'
   show 'id="chat-view"' || fail "no Chat View after the switch back"
 }
 
@@ -111,12 +115,12 @@ press 'id="composer-input"'
 show "$KEYBOARD" 10000 || fail "no keyboard after a tap on the Composer"
 
 echo "== 3  the views keep the keyboard, and the Composer has the cursor"
-press 'label="Terminal View"'
+press 'role=button label="Terminal View"'
 show 'role="text-view" editable=true' || fail "no Terminal View"
 # absence: the keyboard must not drop on the switch
 sleep 2
 exists "$KEYBOARD" || fail "the Terminal View lost the keyboard"
-press 'label="Chat View"'
+press 'role=button label="Chat View"'
 show 'id="chat-view"' || fail "no Chat View after the switch back"
 show "$KEYBOARD" 10000 || fail "the Chat View lost the keyboard"
 agent-device type "zz" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
