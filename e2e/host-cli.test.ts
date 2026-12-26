@@ -12,9 +12,9 @@
  * MUXIFY_HOST_CLI_DIR names another build/host-cli folder.
  *
  * For each architecture, arm64 and then amd64 through Rosetta, it creates a
- * uniquely named Ubuntu machine with tmux, git and curl. It never uses or
- * changes a machine it did not create, and deletes its own afterwards, also
- * when a step fails.
+ * uniquely named machine with tmux, git and curl: Ubuntu on arm64, Alpine on
+ * amd64. It never uses or changes a machine it did not create, and deletes its
+ * own afterwards, also when a step fails.
  *
  * It serves two builds of the Host CLI over HTTP from this Mac, which the
  * machine reaches at `host.orb.internal`: `new/` is
@@ -64,7 +64,7 @@ type Arch = (typeof ARCHS)[number];
 const RUN = randomUUID().slice(0, 8);
 /** How long the Host Server may take to answer, a restart included. */
 const SERVER_TIMEOUT_MS = 60_000;
-/** A machine with apt-get, through Rosetta for amd64, takes minutes. */
+/** The creation of a machine and the install of its packages take minutes on a loaded Mac. */
 const MACHINE_TIMEOUT_MS = 15 * 60_000;
 const SSH_CONFIG = join(homedir(), '.orbstack/ssh/config');
 
@@ -174,19 +174,25 @@ function servedBuilds(): { root: string; oldLine: string; newLine: string } {
 
 const machineOf = (arch: Arch) => `muxify-mobile-e2e-${RUN}-${arch}`;
 
+/**
+ * The system of each machine, and how it gets what the tests need. OrbStack deletes a new machine that has no network
+ * 30 s after its start. Through Rosetta, Ubuntu took 21 s on a loaded Mac and at times more than 30 s; Alpine took 7 s.
+ */
+const SYSTEMS: Record<Arch, { distro: string; install: string }> = {
+  arm64: {
+    distro: 'ubuntu',
+    install:
+      'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq tmux git curl >/dev/null',
+  },
+  amd64: { distro: 'alpine', install: 'apk add -q tmux git curl' },
+};
+
 /** Creates the machine of one architecture and installs what the tests need on it. */
 async function prepareMachine(arch: Arch): Promise<void> {
   const machine = machineOf(arch);
-  await must('orb', ['create', '--arch', arch, 'ubuntu', machine]);
-  await must('orb', [
-    '-m',
-    machine,
-    '-u',
-    'root',
-    'sh',
-    '-c',
-    'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq tmux git curl >/dev/null',
-  ]);
+  const { distro, install } = SYSTEMS[arch];
+  await must('orb', ['create', '--arch', arch, distro, machine]);
+  await must('orb', ['-m', machine, '-u', 'root', 'sh', '-c', install]);
 }
 
 /** The machines in creation, all at the same time: the creation takes most of this suite's time. */
