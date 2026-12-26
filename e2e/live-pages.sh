@@ -129,8 +129,6 @@ load_id() {
 type_draft() {
   agent-device fill 'label="Draft field"' "$1" >/dev/null 2>&1 || fail "could not type into the page's form"
   agent-device wait "text=\"typed: $1\"" 8000 >/dev/null 2>&1 || fail "the page did not take the text $1"
-  # Down with the keyboard, so the Header is in reach again.
-  agent-device keyboard dismiss >/dev/null 2>&1
 }
 
 has_draft() {
