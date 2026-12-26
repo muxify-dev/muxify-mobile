@@ -175,7 +175,7 @@ open_ship() {
   agent-device wait 'label="Home view"' 25000 "${DEVICE_ARGS[@]}" >/dev/null || { shot no-dev-host; fail "no Dev Host"; }
   agent-device wait "label=\"Topic $topic\"" 15000 "${DEVICE_ARGS[@]}" >/dev/null || fail "no Topic $topic on Home"
   [ "$topic" != Ship ] || trace_start open
-  agent-device press "label=\"Topic $topic\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device press "role=button label=\"Topic $topic\"" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 }
 
 TRACE_PID=
@@ -948,7 +948,7 @@ echo "$read_places" | grep -qx 40 && fail "the drags up did not take the newest 
 agent-device press 'id="BackButton"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'label="Topic Ship"' 15000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "Back did not show the Topics"
 STEP_START_MS=$(now_ms)
-agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'role=button label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View when Ship opened again"
 # Holds when the rows on screen are the ones the user left: the newest row is still off the screen, and at most two of
 # the rows the user left are not on it. The list may go back a point or two off, so a row at an edge can come or go.

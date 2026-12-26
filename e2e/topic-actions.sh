@@ -208,7 +208,7 @@ PY
 menu() {
   local items
   reveal "Topic $1" || fail "no card $1"
-  agent-device longpress "label=\"Topic $1\"" 1000 >/dev/null
+  agent-device longpress "role=button label=\"Topic $1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
   items=$(menu_buttons "Bench|Unbench|Move|Move…|Move Up|Move Down|Move Bench Line Above|Move Bench Line Below|Pin|Unpin|Mark as Read|Mark as Unread|Edit Topic…|Add a Session…|New Window in…|Settle…|Forget…")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
@@ -230,7 +230,7 @@ echo "== Move"
 # Picks card $1 with Move… in its menu, then taps the target labelled $2.
 move() {
   reveal "Topic $1" || fail "no card $1"
-  agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
+  agent-device longpress "role=button label=\"Topic $1\"" 1000 --settle >/dev/null
   agent-device press 'role=button label="Move…"' --settle >/dev/null || fail "no Move… in the menu of $1"
   agent-device wait 'label="Cancel Move"' 5000 >/dev/null || fail "the move of $1 did not start"
   reveal "$2" || fail "no target $2 for $1"
@@ -255,7 +255,7 @@ echo "== Settle"
 # Long-presses card $1, picks Settle…, then presses $2 in the alert.
 settle() {
   reveal "Topic $1" || fail "no card $1"
-  agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
+  agent-device longpress "role=button label=\"Topic $1\"" 1000 --settle >/dev/null
   agent-device press 'role=button label="Settle…"' --settle >/dev/null || fail "no Settle… in the menu of $1"
   agent-device press "role=button label=\"$2\"" --settle >/dev/null || fail "no $2 in the Settle alert of $1"
 }
@@ -276,7 +276,7 @@ echo "== Forget"
 # Long-presses card $1, picks Forget…, then presses $2 in the alert.
 forget() {
   reveal "Topic $1" || fail "no card $1"
-  agent-device longpress "label=\"Topic $1\"" 1000 --settle >/dev/null
+  agent-device longpress "role=button label=\"Topic $1\"" 1000 --settle >/dev/null
   agent-device press 'role=button label="Forget…"' --settle >/dev/null || fail "no Forget… in the menu of $1"
   agent-device press "role=button label=\"$2\"" --settle >/dev/null || fail "no $2 in the Forget alert of $1"
 }

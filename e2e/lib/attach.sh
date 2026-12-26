@@ -69,7 +69,7 @@ session_open() {  # <session> [agent-device flags...]
   agent-device wait "label=\"Session $session\"" "$(attach_ms 15)" "$@" >/dev/null 2>&1
   APP=${APP:-dev.muxify.app}
   DEVICE=${DEVICE:-${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}}
-  agent-device press "label=\"Session $session\"" "$@" >/dev/null 2>&1
+  agent-device press "role=button label=\"Session $session\"" "$@" >/dev/null 2>&1
   agent-device wait 'id="pane-command"' "$(attach_ms 20)" "$@" >/dev/null 2>&1 \
     || fail "the header never showed a program, so the Attach never connected"
   wait_until 10 "the open to settle" open_settled "$ATTACH_SINCE" \

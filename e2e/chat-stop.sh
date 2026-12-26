@@ -72,7 +72,7 @@ OPENED=$(now_ms)
 agent-device open "$APP" --platform ios "${DEVICE_ARGS[@]}" --relaunch >/dev/null 2>&1
 show 'label="Home view"' 25000 || fail "no Dev Host"
 show 'label="Topic Ship"' || fail "no Topic Ship on Home"
-agent-device press 'label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+agent-device press 'role=button label="Topic Ship"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 show 'id="chat-view"' 20000 || fail "Ship has no Chat View"
 # The Composer moves up and back with the keyboard of the open: a tap on Stop then lands where Stop was.
 wait_until 10 "the open to settle, the keyboard up and down again" open_settled "$OPENED" \

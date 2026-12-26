@@ -176,7 +176,7 @@ echo "4/4  ⋯ on a Topic's Session: the Topic's section first, under its title,
 bash "$(dirname "$0")/topics-tab.sh" || fail "Home does not open on the Board view"
 HOME_VIEW=Board host_screen_open "${device[@]}"
 agent-device wait "label=\"Topic $TOPIC\"" 15000 >/dev/null 2>&1 || fail "no card of $TOPIC on Home"
-agent-device press "label=\"Topic $TOPIC\"" >/dev/null 2>&1
+agent-device press "role=button label=\"Topic $TOPIC\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "$TOPIC did not attach"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 open_options "Settle…"
