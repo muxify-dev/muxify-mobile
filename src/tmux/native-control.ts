@@ -31,3 +31,12 @@ export function createPaneLink(): PaneLink {
 export function stepLane(request: string): string {
   return requireNativeModule<{ stepLane(input: string): string }>('PaneCore').stepLane(request);
 }
+
+export interface PaneSize {
+  step(request: string): string;
+}
+
+export function createPaneSize(): PaneSize {
+  const { PaneSize: Size } = requireNativeModule<{ PaneSize: new () => PaneSize }>('PaneCore');
+  return new Size();
+}

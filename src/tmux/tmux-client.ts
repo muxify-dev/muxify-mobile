@@ -460,6 +460,13 @@ export class TmuxClient {
    * The first half of a resync: `%output` carries only what happens next, so
    * without this an Attach shows an empty screen until something moves.
    */
+  async captureNative(paneId: string, tag: number, grid: Grid, cursor: boolean) {
+    if (!this.runner.captureNative) throw new Error('No native screen reader');
+    const read = paneStateCommand(paneId);
+    const reply = await this.runner.captureNative(paneId, tag, grid.cols, grid.rows, cursor, read);
+    return this.parsePaneState(read, reply);
+  }
+
   async captureScreen(paneId: string, captured: () => void) {
     const read = paneStateCommand(paneId);
     const [state, screen] = await this.runner.readPair(read, capturePaneCommand(paneId), captured);

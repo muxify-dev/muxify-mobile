@@ -1,4 +1,5 @@
-import { sameGrid, type Grid } from './tmux-client';
+import { createPaneSize } from '@/tmux/native-control';
+import type { Grid } from './tmux-client';
 
 /** Pushes one size to the remote Session. Resolves when the Host has it. */
 export type ApplyGrid = (grid: Grid) => Promise<void>;
@@ -37,45 +38,16 @@ export interface ResizeScheduler {
  * `force` flag, which is the whole of what `reset()` used to be.
  */
 export function createResizeScheduler(apply: ApplyGrid): ResizeScheduler {
-  let inFlight = false;
-  let applied: Grid | null = null;
-  let pending: Grid | null = null;
+  const sizing = createPaneSize();
 
-  function run(grid: Grid): void {
-    inFlight = true;
-
-    const settle = (landed: boolean) => {
-      inFlight = false;
-      // Only a resize that actually happened counts as applied. Recording it
-      // up front was a quiet way to lose one: a size that failed to send was
-      // remembered as if it had, so the next request for the same size was
-      // skipped as redundant and the Surface stayed a different shape from the
-      // Window until something else moved.
-      if (landed) applied = grid;
-      const next = pending;
-      pending = null;
-      // A burst that ends where it started needs no second round trip.
-      if (next && !sameGrid(next, applied)) run(next);
-    };
-
-    // A failed resize must not wedge the scheduler: the Session is still
-    // usable, and the next size should still get its chance. It is not retried
-    // here either — a Host that is refusing will refuse in a loop.
-    apply(grid).then(
-      () => settle(true),
-      () => settle(false),
+  function step(event: { event: 'request'; grid: Grid; force: boolean } | { event: 'settle'; landed: boolean }): void {
+    const next = JSON.parse(sizing.step(JSON.stringify(event))) as Grid | null;
+    if (!next) return;
+    apply(next).then(
+      () => step({ event: 'settle', landed: true }),
+      () => step({ event: 'settle', landed: false }),
     );
   }
 
-  return {
-    request(grid: Grid, force = false): void {
-      if (force) applied = null;
-      if (inFlight) {
-        pending = grid;
-        return;
-      }
-      if (sameGrid(grid, applied)) return;
-      run(grid);
-    },
-  };
+  return { request: (grid, force = false) => step({ event: 'request', grid, force }) };
 }

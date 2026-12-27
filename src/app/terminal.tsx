@@ -1840,6 +1840,7 @@ interface ScreenSurface extends PaneSurface {
 
 function surfaceFor(ref: TerminalViewRef): ScreenSurface {
   return {
+    nativeTag: () => ref.nativeTag(),
     write: (bytes) => void ref.write(bytesToBase64(bytes)),
     showSelection: (rows, press) => void ref.showSelection(rows.rows, rows.top, press),
     endSelection: () => void ref.endSelection(),

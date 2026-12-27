@@ -1,8 +1,39 @@
+import ExpoLibghostty
 import ExpoModulesCore
 import Foundation
 
 private final class ControlParser: SharedObject {
-  var stream = ControlStream()
+  lazy var stream = SurfaceStream { [weak self] destination, bytes, screen in
+    DispatchQueue.main.async { [weak self, weak destination] in
+      guard let self, let destination else { return }
+      let accepted = PaneSurfaceBridge.write(
+        context: self.appContext, tag: destination.tag, bytes: bytes, isScreen: screen,
+        columns: destination.columns, rows: destination.rows
+      )
+      if screen { self.draws[destination.tag] = accepted ? Draw(destination) : nil }
+    }
+  }
+
+  private final class Draw {
+    weak var destination: SurfaceStream.Destination?
+    init(_ destination: SurfaceStream.Destination) { self.destination = destination }
+  }
+
+  @MainActor private var draws: [Int: Draw] = [:]
+
+  @MainActor func drawn(tag: Int, promise: Promise) {
+    guard let draw = draws.removeValue(forKey: tag), draw.destination != nil else {
+      promise.resolve(false)
+      return
+    }
+    PaneSurfaceBridge.drawn(context: appContext, tag: tag) { ready in
+      promise.resolve(ready && draw.destination != nil)
+    }
+  }
+}
+
+private final class PaneSize: SharedObject {
+  var stream = SizeStream()
 }
 
 private final class PaneKeys: SharedObject {
@@ -26,6 +57,12 @@ public final class PaneCoreModule: Module {
         return try next.stream.step(from: source, request: request)
       }
     }
+    Class(PaneSize.self) {
+      Constructor { PaneSize() }
+      Function("step") { (size: PaneSize, request: String) throws -> String in
+        try size.stream.step(request)
+      }
+    }
     Class(PaneKeys.self) {
       Constructor { PaneKeys() }
       Function("step") { (keys: PaneKeys, request: String) throws -> String in
@@ -34,6 +71,16 @@ public final class PaneCoreModule: Module {
     }
     Class(ControlParser.self) {
       Constructor { ControlParser() }
+      Function("capture") { (parser: ControlParser, pane: String, tag: Int, columns: Int, rows: Int,
+                              cursor: Bool, stateCommand: String) throws -> String in
+        try parser.stream.capture(pane, tag: tag, columns: columns, rows: rows, cursor: cursor, stateCommand: stateCommand)
+      }
+      Function("surface") { (parser: ControlParser, pane: String, tag: Int, live: Bool, cursor: Bool) in
+        parser.stream.surface(pane, tag: tag, live: live, cursor: cursor)
+      }
+      AsyncFunction("drawn") { (parser: ControlParser, tag: Int, promise: Promise) in
+        MainActor.assumeIsolated { parser.drawn(tag: tag, promise: promise) }
+      }.runOnQueue(.main)
       Function("push") { (parser: ControlParser, bytes: Data) in
         parser.stream.push(bytes)
       }

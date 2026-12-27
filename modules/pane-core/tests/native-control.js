@@ -28,3 +28,8 @@ exports.createPaneLink = () => {
 };
 
 exports.stepLane = native.stepLane;
+
+exports.createPaneSize = () => {
+  const size = native.create();
+  return { step: (request) => native.step(size, 'size:' + request) };
+};

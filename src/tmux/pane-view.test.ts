@@ -1,3 +1,4 @@
+import { SurfaceChanged } from './control-protocol';
 import { createLog, type Log } from '@/diagnostics/log';
 import { createScrollLog, type ScrollLog } from '@/diagnostics/scroll-log';
 import { createTestClock } from '@/lib/test-clock';
@@ -1563,5 +1564,110 @@ describe('Scroll logging in the Scrollback', () => {
     kit.view.jumpToLatest();
 
     expect(lines()).toEqual([]);
+  });
+});
+
+describe('a Pane drawn by the shared core', () => {
+  function nativePane() {
+    const host = fakePane();
+    const kit = viewOn(host);
+    const capture = jest.fn(async (_id: string, _tag: number, _grid: Grid, _cursor: boolean) => paneState());
+    const bind = jest.fn();
+    host.reader.captureNative = capture;
+    host.reader.nativeSurface = bind;
+    kit.screen.surface.nativeTag = () => 42;
+    return { ...kit, host, capture, bind };
+  }
+
+  it('lets Swift draw the live screen and updates the state after output without moving bytes through the view', async () => {
+    const kit = nativePane();
+    await paints(kit);
+    expect(kit.capture).toHaveBeenCalledWith('%0', 42, GRID, true);
+    expect(kit.host.asked).toEqual([]);
+    expect(kit.paints).toHaveLength(1);
+    kit.view.activity();
+    kit.tick(OUTPUT_SETTLE_MS);
+    await settle();
+    expect(kit.host.asked).toEqual(['state %0']);
+    kit.view.setCursor(false);
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 42, true, false);
+    expect(kit.written).toEqual([]);
+  });
+
+  it('freezes native output for Scrollback, Selection and suspension, then detaches on disposal', async () => {
+    const kit = nativePane();
+    await paints(kit);
+    kit.view.scroll(3, GRID);
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 42, false, false);
+    await settle();
+    expect(shown(kit.written)).toContain('old');
+    kit.view.jumpToLatest();
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(2);
+    kit.view.beginSelection({ x: 1, y: 1 });
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 42, false, false);
+    await settle();
+    kit.view.endSelection();
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(3);
+    kit.view.setPaused(true);
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 42, false, false);
+    kit.view.setPaused(false);
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(4);
+    kit.view.dispose();
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 0, false, false);
+  });
+
+  it('ignores a draw that a newer grid replaced and coalesces the waiting sizes', async () => {
+    const kit = nativePane();
+    let finish!: () => void;
+    kit.capture.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(paneState()); }));
+    await paints(kit);
+    kit.view.reportGrid({ cols: 40, rows: 24 });
+    kit.view.reportGrid({ cols: 37, rows: 22 });
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 42, false, false);
+    finish();
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(2);
+    expect(kit.capture).toHaveBeenLastCalledWith('%0', 42, { cols: 37, rows: 22 }, true);
+    expect(kit.paints).toHaveLength(1);
+  });
+
+  it('keeps the resize warning off the Pane when the new grid follows the failed draw', async () => {
+    const kit = nativePane();
+    kit.capture.mockRejectedValueOnce(new SurfaceChanged());
+    await paints(kit);
+    kit.tick(3);
+    kit.view.reportGrid({ cols: 38, rows: 29 });
+    await settle();
+    kit.tick(1000);
+    expect(kit.paints).toHaveLength(1);
+    expect(kit.capture).toHaveBeenCalledTimes(2);
+    expect(kit.errors).toEqual([]);
+  });
+
+  it('reports a Surface that still cannot draw after the retry', async () => {
+    const kit = nativePane();
+    kit.capture.mockRejectedValue(new SurfaceChanged());
+    await paints(kit);
+    expect(kit.errors).toEqual([]);
+    kit.tick(1000);
+    await settle();
+    expect(kit.errors).toEqual([expect.any(SurfaceChanged)]);
+  });
+
+  it('retries at the time the core gives and stops when the Surface leaves', async () => {
+    const kit = nativePane();
+    kit.capture.mockRejectedValue({ retryAfterMs: 2000 });
+    await paints(kit);
+    kit.tick(1999);
+    expect(kit.capture).toHaveBeenCalledTimes(1);
+    kit.tick(1);
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(2);
+    kit.view.setSurface(null);
+    expect(kit.bind).toHaveBeenLastCalledWith('%0', 0, false, false);
+    expect(kit.clock.pending()).toBe(0);
   });
 });

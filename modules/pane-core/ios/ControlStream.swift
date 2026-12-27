@@ -9,7 +9,7 @@ struct ControlStream {
     parser.feedRecords(bytes).compactMap(Self.event)
   }
 
-  private static func event(_ record: ControlRecord) -> [String: Any]? {
+  static func event(_ record: ControlRecord) -> [String: Any]? {
     switch record {
     case let .reply(number, ok, mine, lines):
       return ["kind": "reply", "id": number, "ok": ok, "mine": mine, "lines": lines]
