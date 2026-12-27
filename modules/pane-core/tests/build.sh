@@ -12,7 +12,10 @@ done
 flags=()
 if [[ $(uname) == Darwin ]]; then flags=(-Xlinker -undefined -Xlinker dynamic_lookup); fi
 swiftc -emit-library -I "$out" -I tests -Xcc "-I$include" "${flags[@]}" \
-  "$out/PaneCore.o" "$out/TmuxPanes.o" ios/SizeStream.swift ios/ControlStream.swift ios/KeyStream.swift ios/LinkStream.swift ios/LaneBridge.swift tests/NodeParser.swift -o "$out/parser.node"
+  "$out/PaneCore.o" "$out/TmuxPanes.o" ios/SwitchStream.swift ios/SizeStream.swift ios/ControlStream.swift ios/KeyStream.swift ios/LinkStream.swift ios/LaneBridge.swift tests/NodeParser.swift -o "$out/parser.node"
 swiftc -I "$out" "$out/PaneCore.o" "$out/TmuxPanes.o" ios/ControlStream.swift ios/SurfaceStream.swift \
   tests/SurfaceStreamTests.swift -o "$out/check-surface"
 "$out/check-surface"
+swiftc -I "$out" "$out/PaneCore.o" "$out/TmuxPanes.o" ios/SwitchStream.swift \
+  tests/SwitchStreamTests.swift -o "$out/check-switch"
+"$out/check-switch"

@@ -1,4 +1,4 @@
-import { Button, GlassEffectContainer, Host, Image, ProgressView, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, GlassEffectContainer, Host, Image, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonStyle,
@@ -21,8 +21,7 @@ export interface UnavailableAction {
 }
 
 interface UnavailableViewProps {
-  /** A spinner while the screen waits, or the symbol of the kind of failure. */
-  lead: { kind: 'wait' } | { kind: 'failure'; symbol: SFSymbol };
+  lead: { kind: 'wait'; content: ReactNode } | { kind: 'failure'; symbol: SFSymbol };
   title: string;
   /** A line under the title in the footnote style, as the Session and Host. */
   subtitle?: string | null;
@@ -41,7 +40,7 @@ interface UnavailableViewProps {
  * Apple's loading and error layout, with buttons: `ContentUnavailableView`
  * takes only strings, so the same look is built from a stack.
  *
- * Everything is centred. A wait has a `ProgressView` above the title, and its
+ * Everything is centred. A wait has the animation above the title, and its
  * buttons stay at the bottom of the screen. A failure has a large symbol
  * above the title and its buttons under the words, the first one prominent.
  * The content scrolls when it is taller than the screen, as at the larger
@@ -66,12 +65,11 @@ export function UnavailableView({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} testID={testID}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: failed ? insets.bottom + 24 : 24 }]}>
+        {lead.kind === 'wait' ? <View style={styles.animation}>{lead.content}</View> : null}
         <Host matchContents={{ vertical: true }} colorScheme={appearance} seedColor={accent} style={styles.host}>
           <VStack spacing={24}>
             <VStack spacing={8}>
-              {lead.kind === 'wait' ? (
-                <ProgressView modifiers={[controlSize('large')]} />
-              ) : (
+              {lead.kind === 'failure' && (
                 <Image
                   systemName={lead.symbol}
                   modifiers={[font({ textStyle: 'largeTitle' }), imageScale('large'), foregroundStyle({ type: 'hierarchical', style: 'secondary' })]}
@@ -149,6 +147,7 @@ function Actions({
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32 },
+  animation: { height: 195, marginBottom: 8 },
   host: { alignSelf: 'stretch' },
   bottom: { marginHorizontal: 32 },
 });

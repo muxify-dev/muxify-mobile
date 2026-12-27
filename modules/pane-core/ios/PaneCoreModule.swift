@@ -32,6 +32,14 @@ private final class ControlParser: SharedObject {
   }
 }
 
+private final class SwitchObject: SharedObject {
+  var stream = SwitchStream()
+}
+
+private final class AnimationObject: SharedObject {
+  let animation = SwitchAnimation()
+}
+
 private final class PaneSize: SharedObject {
   var stream = SizeStream()
 }
@@ -55,6 +63,18 @@ public final class PaneCoreModule: Module {
       Function("step") { (next: PaneLink, previous: PaneLink, request: String) throws -> String in
         let source = previous.stream
         return try next.stream.step(from: source, request: request)
+      }
+    }
+    Class("PaneSwitch", SwitchObject.self) {
+      Constructor { SwitchObject() }
+      Function("step") { (object: SwitchObject, request: String) throws -> String in
+        try object.stream.step(request)
+      }
+    }
+    Class("LoadingAnimation", AnimationObject.self) {
+      Constructor { AnimationObject() }
+      Function("frame") { (object: AnimationObject, elapsedMs: Double, columns: Int, rows: Int, reduceMotion: Bool) in
+        object.animation.frame(elapsedMs, columns, rows, reduceMotion)
       }
     }
     Class(PaneSize.self) {

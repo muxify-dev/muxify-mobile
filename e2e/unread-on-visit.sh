@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:unread
-# e2e proves: `src/topics/unread-on-visit.ts` `src/topics/visit.ts` `src/components/topic-marks.tsx`
+# e2e proves: `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts` `src/components/pane-loading.tsx` `src/topics/unread-on-visit.ts` `src/topics/visit.ts` `src/components/topic-marks.tsx`
 #
 # Unread on visit, against a sandboxed Muxify on this Mac, the dev Host (see
 # e2e/sandbox.sh). Two Topics, Ship and Dock, each have a Session with a done
@@ -137,6 +137,17 @@ wait_until 30 "no mark on Ship's card" card_mark_is Ship none || fail "Ship's ca
 [ "$(card_mark Dock)" = unread ] || fail "Dock's card shows $(card_mark Dock) with no visit"
 echo "ok: Ship's Agent is read, and its card has no mark"
 
+switch_drawn() {
+  local logs newest
+  logs="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents/muxify-logs"
+  newest=$(ls -t "$logs"/*.jsonl 2>/dev/null | head -1)
+  [ -n "$newest" ] || return 1
+  awk '/Session switch picture dim/ {dim=1}
+       /Session switch picture loading/ && dim {loading=1}
+       /Session switch picture idle/ && loading {drawn=1}
+       END {exit !drawn}' "$logs/$(basename "$newest" | cut -d. -f1)".*.jsonl
+}
+
 echo "== the Attach switches to Dock's Session"
 agent-device press 'role=button label="Topic Ship"' >/dev/null 2>&1
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Ship did not attach again"
@@ -156,6 +167,7 @@ agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'role=button label="Topic Dock"' >/dev/null 2>&1
 wait_until 10 "no mark of Dock's Agent on the Mac" agent_mark_is Dock none || fail "the Mac still has Dock's Agent $(agent_mark Dock)"
 agent-device wait 'id="topic-title"' 20000 >/dev/null 2>&1 || fail "Dock did not attach"
+wait_until 10 "the switch from dimmed Ship through loading to Dock" switch_drawn || fail "the switch did not show all three pictures"
 [ "$(mac_mark Dock)" = unread ] || fail "the visit of Dock cleared its own Unread: the Mac has $(mac_mark Dock)"
 back_to_home
 wait_until 30 "Dock's card Unread" card_mark_is Dock unread || fail "Dock's card shows $(card_mark Dock), not its Unread"

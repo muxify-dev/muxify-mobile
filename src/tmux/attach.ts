@@ -1010,6 +1010,11 @@ export function openAttach(options: AttachOptions): Attach {
     return pendingSwitch !== null && holdsItsTarget(actionOf<void>(pendingSwitch.write, `switch:${pendingSwitch.destination.sessionName}`, { kind: 'applied' }));
   }
 
+  function clearStaleSessionTopology(error: unknown) {
+    change({ topology: EMPTY_TOPOLOGY });
+    raiseTrouble(describeError(error));
+  }
+
   function currentSessionTarget(): string {
     return currentSessionId ?? state.sessionName;
   }
@@ -2037,7 +2042,9 @@ export function openAttach(options: AttachOptions): Attach {
         topology?.attachedTo(currentSessionTarget());
         sizing.sessionSwitched();
         try { await settleAfterVerb(mine); }
-        catch (error) { if (!stale(mine)) raiseTrouble(describeError(error)); }
+        catch (error) {
+          if (!stale(mine)) clearStaleSessionTopology(error);
+        }
         if (stale(mine) || client !== current) throw new Error('The Attach changed before the Session opened.');
         if (completedAt !== sessionRevision) {
           throw new Error('The Host changed Session before the requested Session opened.');

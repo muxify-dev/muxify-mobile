@@ -4,6 +4,8 @@ import NodeAPI
 private final class Parser {
   var stream = ControlStream()
   var size = SizeStream()
+  var paneSwitch = SwitchStream()
+  lazy var animation = SwitchAnimation()
   var keys = KeyStream()
   var link = LinkStream()
 }
@@ -82,6 +84,17 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
         }
         let previous = Unmanaged<Parser>.fromOpaque(source).takeUnretainedValue().link
         json = try parser.link.step(from: previous, request: request)
+      } else if request.hasPrefix("switch:") {
+        json = try parser.paneSwitch.step(String(request.dropFirst(7)))
+      } else if request.hasPrefix("frame:") {
+        struct Frame: Decodable {
+          let elapsedMs: Double
+          let columns: Int
+          let rows: Int
+          let reduceMotion: Bool
+        }
+        let frame = try JSONDecoder().decode(Frame.self, from: Data(request.dropFirst(6).utf8))
+        json = parser.animation.frame(frame.elapsedMs, frame.columns, frame.rows, frame.reduceMotion)
       } else if request.hasPrefix("size:") {
         json = try parser.size.step(String(request.dropFirst(5)))
       } else {

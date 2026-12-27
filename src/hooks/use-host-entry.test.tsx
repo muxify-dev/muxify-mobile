@@ -8,6 +8,7 @@ import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { sendCardOrder } from '@/topics/act-on-card';
 import type { Host, Records } from '@/storage/records';
 import { AttachProvider, useAttachHolder } from '@/tmux/attach-context';
+import { sessionSwitch } from '@/tmux/session-switch';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import type { BoardSessionRow } from '@/domain/host-screen';
 import type { BoardSessionId, TopicId, SessionId } from '@/topics/environment';
@@ -109,6 +110,20 @@ it('does not deliver a Topic read after the originating screen loses focus', asy
   expect(mockLoad).not.toHaveBeenCalled();
   expect(mockOpenAttach).not.toHaveBeenCalled();
   expect(mockEntered).not.toHaveBeenCalled();
+});
+
+it('drops early keys if the screen leaves before the Topic read finishes', async () => {
+  let answer!: (value: TopicRead) => void;
+  mockReadTopic.mockImplementation(() => new Promise<TopicRead>((resolve) => { answer = resolve; }));
+  await mount(true);
+  const move = sessionSwitch(holder);
+  const token = move.pick();
+  await act(async () => { actions.openTopic({ ...topic, sessions: [] }, undefined, token); });
+  expect(move.input({ kind: 'bytes', bytes: Uint8Array.of(97) })).toBe(true);
+  await act(async () => { mockBlur?.(); });
+  expect(move.snapshot()).toMatchObject({ phase: 'idle', lost: { count: 1 } });
+  await act(async () => { answer({ kind: 'shown', topic }); });
+  expect(mockOpenAttach).not.toHaveBeenCalled();
 });
 
 it.each(['topic', 'session'] as const)('checks focus after the Host lookup for a %s entry', async (kind) => {

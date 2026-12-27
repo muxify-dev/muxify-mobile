@@ -3363,6 +3363,7 @@ describe('the current Topic belongs to the Attach', () => {
     expect(kit.attach.state().sessionName).toBe('play');
     expect(kit.attach.state().topic?.id).toBe('b');
     expect(kit.attach.state().trouble).not.toBeNull();
+    expect(kit.attach.state().topology.activePane).toBeUndefined();
   });
 
   it('reconnects and persists the latest destination', async () => {

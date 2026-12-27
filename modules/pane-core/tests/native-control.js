@@ -33,3 +33,16 @@ exports.createPaneSize = () => {
   const size = native.create();
   return { step: (request) => native.step(size, 'size:' + request) };
 };
+
+exports.createPaneSwitch = () => {
+  const machine = native.create();
+  return { step: (request) => native.step(machine, 'switch:' + request) };
+};
+
+exports.createLoadingAnimation = () => {
+  const animation = native.create();
+  return {
+    frame: (elapsedMs, columns, rows, reduceMotion) =>
+      native.step(animation, 'frame:' + JSON.stringify({ elapsedMs, columns, rows, reduceMotion })),
+  };
+};

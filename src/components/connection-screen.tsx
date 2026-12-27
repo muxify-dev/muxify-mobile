@@ -2,12 +2,14 @@ import { HStack, Image, Text, VStack } from '@expo/ui/swift-ui';
 import { accessibilityElement, accessibilityLabel, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { PaneLoading, usePaneLoading, type PaneAnimation } from '@/components/pane-loading';
 import { UnavailableView } from '@/components/unavailable-view';
 import type { Appearance } from '@/constants/app-theme';
 import { actionLabel, type Cover, type CoverAction, type Place, type StepMark, type Stop } from '@/domain/cover';
 import { reconnectStepLabel } from '@/domain/reconnect';
 
 interface ConnectionScreenProps {
+  animation?: PaneAnimation | null;
   cover: Extract<Cover, { kind: 'connection-screen' }>;
   /** The Session and Host it is for, or null when there is no Host to name. */
   place: Place | null;
@@ -20,7 +22,7 @@ interface ConnectionScreenProps {
  * The Cover while nothing has been painted: a first connect, a cold-start
  * reconnect, a failure before the first paint, and a Host that is not saved.
  *
- * Apple's loading and error layout (ADR 0093). A wait is a spinner, the title
+ * Apple's loading and error layout (ADR 0093). A wait shows the M, the title
  * and every step, the ones done ticked and the current one marked. A failure
  * is a symbol for its kind of Stop, its title and reason, and the steps up to
  * the one that failed. Drawn over the Terminal Screen rather than pushed as its
@@ -29,12 +31,16 @@ interface ConnectionScreenProps {
  * there at every step. A failure stays, with its reason and the actions for
  * it: nothing here tries again by itself.
  */
-export function ConnectionScreen({ cover, place, palette, appearance, onAction }: ConnectionScreenProps) {
+export function ConnectionScreen({ cover, place, palette, appearance, onAction, animation }: ConnectionScreenProps) {
   const { failure } = cover;
+  const own = usePaneLoading(!failure && !animation);
   const steps = failure ? cover.steps?.filter((mark) => mark.state !== 'waiting') : cover.steps;
   return (
     <UnavailableView
-      lead={failure ? { kind: 'failure', symbol: STOP_SYMBOLS[failure.stop] } : { kind: 'wait' }}
+      lead={failure ? { kind: 'failure', symbol: STOP_SYMBOLS[failure.stop] } : {
+        kind: 'wait',
+        content: <PaneLoading animation={animation ?? own} color={palette.controlAccent} />,
+      }}
       title={failure ? failure.title : cover.title}
       subtitle={place ? `${place.session} on ${place.hostName}` : null}
       description={failure?.reason}

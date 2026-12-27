@@ -5,11 +5,13 @@ import type { HostStore } from '@/storage/store';
 
 import type { Attach, LifecyclePhase, SessionDestination } from './attach';
 import type { PaneColours } from './commands';
+import { sessionSwitch } from '@/tmux/session-switch';
 
 export interface AttachOrigin {
   attach: Attach | null;
   sessionName: string | null;
   topicId: string | null;
+  switchToken?: symbol;
 }
 
 export function captureAttachOrigin(attach: Attach | null): AttachOrigin {
@@ -102,6 +104,7 @@ export function createAttachHolder(
   async function disconnect(): Promise<void> {
     if (disconnecting) return disconnecting;
     revision += 1;
+    sessionSwitch(holder).cancel();
     const attached = current;
     const closing = pendingClose;
     if (!attached && !closing) return;
@@ -119,13 +122,14 @@ export function createAttachHolder(
     try { await disconnecting; } finally { disconnecting = null; }
   }
 
-  return {
+  const holder: AttachHolder = {
     current: () => current,
 
     async open(request: AttachRequest): Promise<Attach> {
       if (opening || disconnecting) throw new Error('A Session is already being opened or disconnected.');
       opening = true;
       const mine = revision;
+      let token = request.origin?.switchToken;
       try {
         if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
         const origin = request.origin;
@@ -135,6 +139,20 @@ export function createAttachHolder(
           throw new Error('The attached Session or Topic changed. Open the Session from Home.');
         }
         const attached = current;
+        if (attached && (token || attached.hostId !== request.host.id || state?.sessionName !== request.destination.sessionName)) {
+          const transition = sessionSwitch(holder);
+          if (token && !transition.owns(token)) throw new Error('This Session request is no longer current.');
+          if (!token) transition.pick();
+          token = transition.claim();
+        }
+        const confirm = (target: Attach) => {
+          if (!token) return;
+          if (current !== target || mine !== revision || (request.isCurrent && !request.isCurrent())) {
+            sessionSwitch(holder).cancel(token);
+          } else {
+            sessionSwitch(holder).confirm(token, target, request.destination.sessionName);
+          }
+        };
         if (attached && attached.hostId === request.host.id && attached.state().phase.kind !== 'closed' &&
             (attached.state().phase.kind === 'connected' || attached.state().sessionName === request.destination.sessionName)) {
           await attached.switchSession(request.destination);
@@ -143,6 +161,7 @@ export function createAttachHolder(
           if (attached.state().phase.kind === 'disconnected') attached.reconnect();
           // A new open of the Session: the Intent of the Session before it is not this one's.
           attached.setKeyboard(request.keyboard ?? DEFAULT_INTENT);
+          confirm(attached);
           return attached;
         }
 
@@ -165,7 +184,11 @@ export function createAttachHolder(
         const next = open({ host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
         current = next;
         publish();
+        confirm(next);
         return next;
+      } catch (error) {
+        if (token) sessionSwitch(holder).cancel(token);
+        throw error;
       } finally { opening = false; }
     },
 
@@ -193,4 +216,5 @@ export function createAttachHolder(
       current?.coloursChanged(next);
     },
   };
+  return holder;
 }
