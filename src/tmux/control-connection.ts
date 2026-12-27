@@ -109,22 +109,22 @@ export interface ControlConnection extends CommandRunner {
   isOpen(): boolean;
   /**
    * Calls `fire` once the channel has brought nothing for `ms`, counted from
-   * now. Every chunk that comes up the channel starts the count again, so a
+   * the start of the wait. Every chunk starts the full count again, so a
    * slow link busy with Pane output never fires. Answers a function that
    * stops it.
    */
-  whenQuiet(ms: number, fire: () => void): () => void;
+  whenQuiet(ms: number, fire: () => void, since?: number): () => void;
   close(): Promise<void>;
 }
 
 /**
- * Hears when the channel has brought nothing for `afterMs` while a command
+ * Hears when the channel has brought nothing for `afterMs` while an attach or command
  * waits for its reply. The library's flags do not change when a link dies
  * without a close, so this silence is the sign the Attach acts on.
  */
 export interface SilenceWatch {
   afterMs: number;
-  silent: () => void;
+  silent: (current: ControlConnection) => void;
 }
 
 /** A command that has been written and is waiting for its reply. */
@@ -222,24 +222,23 @@ export async function openControlConnection(
     rewatch();
   }
 
-  /** Watches for silence while a command waits, and stops when nothing does. */
+  /** Watches a pending attach or command until tmux answers. */
   function rewatch(): void {
     const watch = options.watch;
     if (!watch) return;
-    if (closed !== null || pending.length === 0) {
+    if (closed !== null || (ready && pending.length === 0)) {
       unwatch?.();
       unwatch = null;
     } else if (unwatch === null) {
       unwatch = whenQuiet(watch.afterMs, () => {
         unwatch = null;
-        watch.silent();
+        watch.silent(connection);
       });
     }
   }
 
-  function whenQuiet(ms: number, fire: () => void): () => void {
-    const from = clock.now();
-    let timer = clock.after(ms, check);
+  function whenQuiet(ms: number, fire: () => void, from = clock.now()): () => void {
+    let timer = clock.after(Math.max(0, from + ms - clock.now()), check);
     function check(): void {
       const quiet = clock.now() - Math.max(from, heardAt);
       if (quiet >= ms) fire();
@@ -484,6 +483,7 @@ export async function openControlConnection(
   // The attach's own reply may already have arrived and set `ready`; nothing is
   // written until both that and the channel exist, which is what flush checks.
   flush();
+  rewatch();
 
   return connected;
 }

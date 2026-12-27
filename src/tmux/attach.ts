@@ -7,7 +7,6 @@ import { describeError } from '@/lib/describe-error';
 import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
 import { keyFlow, sameTyping, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
-import { EXEC_DEADLINE_MS } from '@/ssh/host-connections';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { placeOwner, sameOwner, type Host, type Place, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
@@ -52,7 +51,7 @@ import {
 } from './disconnect-reason';
 import { actionOf, holds as holdsItsTarget } from '@/domain/pending-action';
 import { ended as writeEnded, IDLE, send, type HostWrite } from '@/domain/host-write';
-import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from './link-watch';
+import { ASK_MS, REPORT_MS, replaceAfter, graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from './link-watch';
 import {
   createPaneView,
   SelectionCaptureFailed,
@@ -130,7 +129,8 @@ export type AttachPhase =
   | { kind: 'closed' };
 
 /** What a probe found the Connection to be. See askTmux. */
-type Probed = 'open' | 'silent' | 'closed';
+type Probed = 'cancelled' | 'open' | 'silent' | 'busy' | 'closed';
+const BUSY = 'Waiting for tmux to answer.';
 
 /** The parts of the state that belong to the active Pane. See paneFacts. */
 type PaneFacts = Pick<AttachState, 'scrolled' | 'mouseTracking' | 'rowInSight' | 'alternate'>;
@@ -515,8 +515,9 @@ export function openAttach(options: AttachOptions): Attach {
 
   let connection: HostConnection | null = null;
   let control: ControlConnection | null = null;
-  /** The probe in flight, which a second suspicion waits for. See askTmux. */
-  let probe: { control: ControlConnection; link: Promise<Probed> } | null = null;
+  /** A foreground check replaces a probe that started before suspension. */
+  let probe: { control: ControlConnection; stop: () => void } | null = null;
+  let failedAttachments = 0;
   let client: TmuxClient | null = null;
   let topology: TopologyStore | null = null;
   let currentSessionId: string | null = null;
@@ -1411,8 +1412,8 @@ export function openAttach(options: AttachOptions): Attach {
           log,
           clock,
           watch: {
-            afterMs: EXEC_DEADLINE_MS,
-            silent: () => checkLink(mine, `a command waited ${EXEC_DEADLINE_MS / 1000} s with no reply`),
+            afterMs: ASK_MS,
+            silent: (current) => checkLink(mine, `a command waited ${ASK_MS / 1000} s with no reply`, current, ASK_MS),
           },
         },
         {
@@ -1561,6 +1562,7 @@ export function openAttach(options: AttachOptions): Attach {
       // A Connection that reached here has cleared whatever ended the last one: the link is up.
       stopWatching();
       everConnected = true;
+      failedAttachments = 0;
       link = UP;
       change({ phase: { kind: 'connected' }, link: UP, ...noTrouble() });
 
@@ -1623,11 +1625,18 @@ export function openAttach(options: AttachOptions): Attach {
    * published, so a subscriber that reacts by reconnecting cannot find a
    * half-open Connection underneath.
    */
-  function ended(mine: number, reason: DisconnectReason, after: 'restoring' | 'reconnecting' = 'reconnecting'): void {
+  function ended(
+    mine: number,
+    reason: DisconnectReason,
+    after: 'restoring' | 'reconnecting' = 'reconnecting',
+    keepSSH = false,
+  ): void {
     if (stale(mine)) return;
+    // Closing a pending attach also rejects its open promise. Count the loss once.
+    generation += 1;
     // Not awaited: a Connection that has already ended has nothing to wait
     // for, and a reconnect must not be held up by a socket that will not shut.
-    void teardown();
+    void teardown(keepSSH);
     stopWatching();
     // The Link Watch decides: a retry in silence, a Wait, or the end of the tries with the reason (R9).
     // A Connection that never opened has no link to watch.
@@ -1669,13 +1678,16 @@ export function openAttach(options: AttachOptions): Attach {
    * the next one is opened, and a Host with two Clients sizing it is exactly
    * what holding one Attach at a time is meant to prevent.
    */
-  function teardown(): Promise<void> {
+  function teardown(keepSSH = false): Promise<void> {
+    probe?.stop();
+    probe = null;
     composer.interrupt();
     // Before the Control Connection closes, so an answer that the close fails
     // is already an answer from a Connection that ended.
     lanes.lost();
     const closingControl = control;
     const closingConnection = connection;
+    connection = null;
     control = null;
     client = null;
     coloured = new Set();
@@ -1687,74 +1699,75 @@ export function openAttach(options: AttachOptions): Attach {
     // Errors on the way out go nowhere on purpose: this Connection is already
     // over, and a Host that will not be said goodbye to politely is a Host the
     // socket drops anyway.
-    // A close on purpose gives the Connection back for the screens to use. Any
-    // other end is a loss or a replacement, and the next Connection must be new.
-    const onPurpose = closed;
+    // A busy tmux needs a fresh Client. Other screens can keep the live SSH Connection.
+    const release = closed || keepSSH;
     return (async () => {
       try {
         await closingControl?.close();
       } finally {
-        await (onPurpose || !closingConnection?.discard
+        await (release || !closingConnection?.discard
           ? closingConnection?.close()
           : closingConnection.discard());
       }
     })().catch(() => {});
   }
 
-  /**
-   * Something found the Connection slow. tmux says whether it is alive.
-   *
-   * The library's flags stay true on a link that died without a close, so
-   * they decide only when they say it is closed. See askTmux.
-   */
-  function checkLink(mine: number, sign: string): void {
-    if (stale(mine) || state.phase.kind !== 'connected') return;
-    void askTmux(sign).then((probed) => {
-      if (probed === 'open' || stale(mine) || state.phase.kind !== 'connected') return;
+  function checkLink(mine: number, sign: string, current = control, waited = 0): void {
+    if (stale(mine) || suspended || !current || probe?.control === current) return;
+    void askTmux(sign, current, waited).then((probed) => {
+      if (probed === 'open' || probed === 'cancelled' || stale(mine) || suspended || state.phase.kind === 'disconnected') return;
+      if (probed === 'busy' && state.phase.kind !== 'connected') failedAttachments += 1;
+      if (current !== control) void current.close().catch(() => {});
       ended(mine, {
         kind: 'transport-lost',
-        detail: probed === 'silent' ? 'tmux did not answer on this Connection' : 'The Connection to the Host was closed',
-      });
+        detail: probed === 'closed' ? 'The Connection to the Host was closed' : 'tmux did not answer on this Connection',
+      }, 'reconnecting', probed === 'busy');
     });
   }
 
-  /**
-   * Sends tmux a command that changes nothing, and answers what became of it.
-   *
-   * `open` when the reply came, an `%error` included. `silent` when the
-   * channel brought nothing at all for EXEC_DEADLINE_MS: a slow link still
-   * carries Pane output ahead of the reply, and each chunk of it starts the
-   * deadline again. `closed` when the channel is gone, at once and with
-   * nothing sent when the library already says so. One probe at a time: a
-   * second caller gets the answer of the probe in flight.
-   */
-  function askTmux(sign: string): Promise<Probed> {
-    const current = control;
+  /** An independent SSH channel separates a busy tmux from a lost link. A foreground check allows eight seconds of silence. */
+  function askTmux(sign: string, current: ControlConnection | null, waited: number, foreground = false): Promise<Probed> {
     if (!current?.isOpen()) return Promise.resolve('closed');
-    if (probe?.control === current) return probe.link;
+    probe?.stop();
     say(`${sign}; asking tmux`);
     const started = clock.now();
+    let stop = () => {};
     const asked = new Promise<Probed>((resolve) => {
       let answered = false;
+      let sshAlive = false;
       const answer = (found: Probed) => {
         if (answered) return;
         answered = true;
         unwatch();
-        if (found === 'open') say(`tmux answered in ${clock.now() - started} ms; the link is open`);
-        else if (found === 'silent') say(`tmux did not answer in ${EXEC_DEADLINE_MS / 1000} s; the link is dead`);
-        // A close this Attach made, or one a newer Connection replaced, is not news.
-        else if (control === current && state.phase.kind === 'connected') say('the channel closed while asking tmux');
+        if (found === 'open') {
+          if (state.trouble?.text === BUSY) change(noTrouble());
+          say(`tmux answered in ${clock.now() - started} ms; the link is open`);
+        } else if (found === 'silent') say(`tmux did not answer in ${ASK_MS / 1000} s; the link is dead`);
+        else if (found === 'closed' && control === current && state.phase.kind === 'connected') say('the channel closed while asking tmux');
         resolve(found);
       };
-      const unwatch = current.whenQuiet(EXEC_DEADLINE_MS, () => answer('silent'));
+      stop = () => answer('cancelled');
+      const since = started - waited;
+      const report = foreground || !waited ? ASK_MS : REPORT_MS;
+      let unwatch = current.whenQuiet(report, () => {
+        if (foreground || !sshAlive) return answer('silent');
+        unwatch = current.whenQuiet(replaceAfter(failedAttachments), () => answer('busy'), since);
+        raiseTrouble(BUSY);
+      }, since);
+      if (!foreground) {
+        void connection?.transport.exec('true').then(
+          (result) => { sshAlive = result.exitCode !== -1; },
+          () => {},
+        );
+      }
       current.run(['display-message', '-p', '']).then(
         () => answer('open'),
         () => answer('closed'),
       );
     });
-    probe = { control: current, link: asked };
+    probe = { control: current, stop };
     void asked.then(() => {
-      if (probe?.link === asked) probe = null;
+      if (probe?.stop === stop) probe = null;
     });
     return asked;
   }
@@ -1765,7 +1778,7 @@ export function openAttach(options: AttachOptions): Attach {
     say(`replacing the Connection (generation ${generation})`);
     void teardown();
     connection = null;
-    change({ phase, step: 'connecting', arrived: false });
+    change({ phase, step: 'connecting', arrived: false, link });
     followTopic();
     void connect();
   }
@@ -2172,7 +2185,7 @@ export function openAttach(options: AttachOptions): Attach {
       const waitingForTry = phase.kind === 'reconnecting' && (nextTryAt(link) ?? 0) > clock.now();
       if (phase.kind !== 'disconnected' && !waitingForTry) return;
       say('reconnect asked for by the user');
-      // The user asking: the Grace Time and the waits start over. The Link Watch stops a loop, not a person.
+      // Keep the notice visible while a manual try runs.
       link = retryNow(link, clock.now());
       stopWatching();
       replace({ kind: 'reconnecting' });
@@ -2286,6 +2299,7 @@ export function openAttach(options: AttachOptions): Attach {
         // check is what answers it. See ADR 0007.
         say('app in the background; suspended');
         suspended = true;
+        probe?.stop();
         composer.interrupt();
         for (const view of views.values()) view.setPaused(true);
         return;
@@ -2303,7 +2317,7 @@ export function openAttach(options: AttachOptions): Attach {
         // It died while nobody was looking. Coming back is the opportunity: a try at once, with the waits started over.
         if (!retries(lost)) return;
         say('app active again; trying the link at once');
-        link = retryNow(link.kind === 'up' ? onEnd(link, lost, clock.now()) : link, clock.now());
+        link = onEnd(UP, lost, clock.now());
         everConnected = true;
         stopWatching();
         replace({ kind: 'restoring' });
@@ -2314,8 +2328,9 @@ export function openAttach(options: AttachOptions): Attach {
       // after a suspension is a Surface that may be talking to nothing, and
       // only a reply can say which.
       const mine = generation;
-      void askTmux('back from the background').then((link) => {
+      void askTmux('back from the background', control, 0, true).then((link) => {
         if (stale(mine) || state.phase.kind !== 'connected') return;
+        if (link === 'cancelled') return;
         if (link === 'open') {
           say('the link survived the background');
           // Whatever another screen wrote meanwhile is not the phone's look.

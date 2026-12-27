@@ -49,7 +49,8 @@ the Terminal Screen, going Home and backgrounding Muxify all leave it up.
 Muxify holds at most one per Host, and the Attach and the screens share it:
 the Attach's Control Connection and each screen read are channels on it. It
 ends when the transport is lost, when its keepalive goes unanswered for about
-15 s, when tmux does not answer the Attach's probe within 8 s, a minute
+15 s, when a foreground check gets no answer in 8 s, when a busy tmux
+stays silent past the limit in ADR 0028, a minute
 after the last screen read once no Attach holds it, or, when the app comes back
 from the background with no Attach on it, when its Host Server does not answer
 a ping within 8 s. A Connection that passes the ping stays, and its Listing
@@ -375,7 +376,7 @@ answered is not a Host Problem: the screen that asked shows it.
 _Avoid_: connection error, offline, unreachable (which is one kind of it)
 
 **Link Watch**:
-The one rule for a link that is lost (`src/tmux/link-watch.ts`). It holds no clock and does no I/O: the Attach and
+The shared Swift rule for a lost link (`LinkWatch.swift`, through `src/tmux/link-watch.ts`). It holds no clock and does no I/O: the Attach and
 Home's hold give it each end of a try and the time, and it answers when to try next and what the user sees. A Link is
 `up`, `suspect` (lost for less than the Grace Time), `down` (lost longer) or `refused` (a retry cannot help). Only
 `refused` is a Blocker; `down` shows a small Wait "Reconnecting to <Host>" with Try now; a short drop shows nothing.

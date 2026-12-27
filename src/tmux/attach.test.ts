@@ -2139,6 +2139,75 @@ describe('the Connection it shares with the screens', () => {
     expect(kit.hosts[0].commands.filter((line) => line === "'display-message' '-p' ''")).toHaveLength(1);
   });
 
+  it('gives a busy tmux 60 seconds when SSH still answers', async () => {
+    const host = fakeHost();
+    host.transport.exec = jest.fn(async () => ({ stdout: '', stderr: '', exitCode: 0 }));
+    const kit = attachOn({ hosts: [host, fakeHost()] });
+    await connected(kit);
+    host.mute();
+    kit.attach.refreshSessions();
+    await settle();
+    kit.clock.advance(8000);
+    await settle();
+    kit.clock.advance(8000);
+    await settle();
+    expect(kit.letGo).toEqual([]);
+    expect(kit.attach.state().trouble?.text).toContain('tmux');
+    kit.clock.advance(43999);
+    await settle();
+    expect(kit.letGo).toEqual([]);
+    kit.clock.advance(1);
+    await settle();
+    expect(kit.letGo).toEqual(['close']);
+    expect(kit.opened).toHaveLength(2);
+  });
+
+  it('clears the wait when a busy tmux answers without a replacement', async () => {
+    const host = fakeHost();
+    host.transport.exec = async () => ({ stdout: '', stderr: '', exitCode: 0 });
+    const kit = attachOn({ hosts: [host] });
+    await connected(kit);
+    host.hold('list-sessions');
+    kit.attach.refreshSessions();
+    await settle();
+    kit.clock.advance(8000);
+    await settle();
+    kit.clock.advance(8000);
+    await settle();
+    expect(kit.attach.state().trouble?.text).toContain('tmux');
+    host.notify('%output %0 more');
+    kit.clock.advance(45_000);
+    await settle();
+    expect(kit.letGo).toEqual([]);
+    host.release();
+    await settle();
+    expect(kit.attach.state().trouble).toBeNull();
+    kit.clock.advance(60_000);
+    await settle();
+    expect(kit.letGo).toEqual([]);
+  });
+
+  it('asks again on return even if a busy tmux was already under watch', async () => {
+    const host = fakeHost();
+    host.transport.exec = async () => ({ stdout: '', stderr: '', exitCode: 0 });
+    const kit = attachOn({ hosts: [host, fakeHost()] });
+    await connected(kit);
+    host.mute();
+    kit.attach.refreshSessions();
+    await settle();
+    kit.clock.advance(8000);
+    await settle();
+    kit.attach.lifecycleChanged('background');
+    kit.attach.lifecycleChanged('active');
+    await settle();
+    kit.clock.advance(7999);
+    await settle();
+    expect(kit.letGo).toEqual([]);
+    kit.clock.advance(1);
+    await settle();
+    expect(kit.opened).toHaveLength(2);
+  });
+
   it('asks tmux when a command waits past the deadline with no reply', async () => {
     const kit = attachOn({ hosts: [fakeHost(), fakeHost()] });
     await connected(kit);
@@ -2377,6 +2446,30 @@ describe('the Link Watch in the Attach', () => {
       await settle();
     }
   }
+
+  it('allows 60, 120 and 240 seconds for successive silent attachments on a live SSH link', async () => {
+    const hosts = Array.from({ length: 5 }, () => fakeHost());
+    for (const host of hosts) host.transport.exec = async () => ({ stdout: '', stderr: '', exitCode: 0 });
+    const kit = attachOn({ hosts });
+    await connected(kit);
+    hosts[0].drop();
+    await settle();
+    for (const [index, limit] of [60_000, 120_000, 240_000].entries()) {
+      await pass(kit, 8000);
+      kit.clock.advance(limit - 8001);
+      await settle();
+      expect(kit.opened).toHaveLength(index + 2);
+      expect(hosts[index + 1].channelOpen).toBe(true);
+      kit.clock.advance(1);
+      await settle();
+      expect(hosts[index + 1].channelOpen).toBe(false);
+      await pass(kit, [1000, 2000, 5000][index]);
+      expect(kit.opened).toHaveLength(index + 3);
+    }
+    hosts[4].accept();
+    await settle();
+    expect(kit.attach.state().phase.kind).toBe('connected');
+  });
 
   it('tries at once, then after 1, 2 and 5 s, and shows nothing while the link is only suspect', async () => {
     const { kit } = await lost();
@@ -3885,7 +3978,11 @@ describe('typed keys and a Connection that breaks', () => {
     hosts[0].drop();
     await settle();
     type(kit, 'abc');
-    kit.clock.advance(31_000);
+    // SSH answers while the new Client waits for the attach reply.
+    hosts[1].transport.exec = async () => ({ stdout: '', stderr: '', exitCode: 0 });
+    kit.clock.advance(8000);
+    await settle();
+    kit.clock.advance(23_000);
     kit.attach.reconnect();
     await settle();
     kit.hosts[kit.opened.length - 1].accept();
