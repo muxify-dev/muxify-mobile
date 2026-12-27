@@ -7,7 +7,10 @@
  * request again, once. With no answer to that either, the write is in doubt.
  * Pure: the Outbox sends and feeds the answers back in.
  */
-import type { EntryState, LaneRule } from './entry';
+import { stepLane } from '@/tmux/native-control';
+
+import type { SayEntry, SayEvent } from './say-lane';
+import type { EntryState, LaneRule, LinkEvent } from './entry';
 
 export type WriteEntry =
   /** The request is out. `tries`: 1 for the first send, 2 for the one after a break. */
@@ -40,41 +43,51 @@ export const FIRST_SEND: WriteEntry = { phase: 'sending', tries: 1 };
 
 const NO_ANSWER = 'The Host Server ended before it answered.';
 
-export function stepWrite(entry: WriteEntry, event: WriteEvent): { entry: WriteEntry; effects: WriteEffect[] } {
-  if (entry.phase === 'ended') return late(entry, event);
-  const end = (settled: WriteEnd) => ({ entry: { phase: 'ended', end: settled } as const, effects: [{ kind: 'settled', end: settled } as const] });
-  switch (event.kind) {
+type Decision =
+  | { kind: 'same' | 'answered' | 'thrown' }
+  | { kind: 'send'; tries: 1 | 2 }
+  | { kind: 'in-doubt'; why: 'failure' | 'channelEnded' | 'deadline' };
+
+// Host answers and errors can be class instances. Send their kinds and apply the decision to the original objects.
+export function stepRequest(lane: 'write' | 'say', entry: SayEntry, event: SayEvent | LinkEvent): {
+  state: SayEntry; effects: WriteEffect[];
+} {
+  const phase = entry.phase === 'queued' ? 'queued' : entry.phase === 'ended' ? entry.end.kind :
+    entry.tries === 1 ? 'first' : 'second';
+  const decision: Decision = JSON.parse(stepLane(JSON.stringify({ lane, phase, event: event.kind })));
+  const settle = (end: WriteEnd) => ({
+    state: { phase: 'ended', end } as const, effects: [{ kind: 'settled', end } as const],
+  });
+  switch (decision.kind) {
+    case 'same': return { state: entry, effects: [] };
+    case 'send':
+      return { state: { phase: 'sending', tries: decision.tries }, effects: [{ kind: 'send', again: decision.tries === 2 }] };
     case 'answered':
-      return end({ kind: 'answered', value: event.value });
-    case 'deadline':
-      return end({ kind: 'in-doubt', cause: new Error(NO_ANSWER_IN_TIME) });
-    case 'channel-ended':
-      return entry.tries === 1
-        ? { entry: { phase: 'sending', tries: 2 }, effects: [{ kind: 'send', again: true }] }
-        : end({ kind: 'in-doubt', cause: new Error(NO_ANSWER) });
-    case 'failed':
-      // A failure before the first request went out reached nothing. After the second, the first may have.
-      return entry.tries === 1 ? end({ kind: 'thrown', error: event.error }) : end({ kind: 'in-doubt', cause: event.error });
+      if (event.kind === 'answered') return settle({ kind: 'answered', value: event.value });
+      break;
+    case 'thrown':
+      if (event.kind === 'failed') return settle({ kind: 'thrown', error: event.error });
+      break;
+    case 'in-doubt':
+      if (decision.why === 'failure') {
+        if (event.kind === 'failed') return settle({ kind: 'in-doubt', cause: event.error });
+        break;
+      }
+      return settle({ kind: 'in-doubt', cause: new Error(decision.why === 'deadline' ? NO_ANSWER_IN_TIME : NO_ANSWER) });
   }
+  throw new Error('The Host Write decision does not match the event');
 }
 
-/**
- * What an end after the end means. A write in doubt still hears the Host: a
- * late answer makes it done (R2), and a late refusal means the Host made
- * nothing. Any other end after an end changes nothing.
- */
-function late(entry: Extract<WriteEntry, { phase: 'ended' }>, event: WriteEvent): { entry: WriteEntry; effects: WriteEffect[] } {
-  if (entry.end.kind !== 'in-doubt') return { entry, effects: [] };
-  const settled: WriteEnd | null =
-    event.kind === 'answered' ? { kind: 'answered', value: event.value } : event.kind === 'failed' ? { kind: 'thrown', error: event.error } : null;
-  return settled ? { entry: { phase: 'ended', end: settled }, effects: [{ kind: 'settled', end: settled }] } : { entry, effects: [] };
+export function stepWrite(entry: WriteEntry, event: WriteEvent | LinkEvent): { entry: WriteEntry; effects: WriteEffect[] } {
+  const next = stepRequest('write', entry, event);
+  if (next.state.phase === 'queued') throw new Error('Only a Say can wait for a turn');
+  return { entry: next.state, effects: next.effects };
 }
 
 export const writeRule: LaneRule<WriteEntry, WriteEvent, WriteEffect> = {
   afterBreak: 'send-again',
   step: (entry, event) => {
     // The Host door reports the end of a write's channel as its own answer, so a link event adds nothing.
-    if (event.kind === 'connected' || event.kind === 'lost') return { state: entry, effects: [] };
     const next = stepWrite(entry, event);
     return { state: next.entry, effects: next.effects };
   },

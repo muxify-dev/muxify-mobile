@@ -1,9 +1,11 @@
+import { stepLane } from '@/tmux/native-control';
+
 import type { EntryState, LaneRule } from './entry';
 
 /** The number of one Session verb. One count for each Attach, which only grows. */
 export type Op = number & { readonly __brand: 'Op' };
 
-/** A change to a Session, not input to a Pane, so it is not on a Lane. */
+/** A split or New Window uses the verb Lane of its Session. */
 export type Verb =
   | { readonly kind: 'split'; readonly direction: 'right' | 'down' }
   | { readonly kind: 'new-window' };
@@ -100,124 +102,32 @@ function label(sent: SentVerb): string {
   return `Op ${sent.op} (${describeVerb(sent.verb)} in ${sent.session})`;
 }
 
-/**
- * A verb that tmux ran, as the read says. Which Pane it made is what the line
- * recorded; a line that could not record it (tmux below 3.2) was read right
- * after the verb, when the active Pane is the one it made.
- */
-function ranOutcome(sent: SentVerb, answer: Extract<VerbAnswer, { kind: 'read' }>): Outcome {
-  const paneId = answer.madePane ?? (sent.guarded ? null : answer.activePane);
-  return paneId === null ? { kind: 'dropped', reason: 'tmux ran it but did not say which Pane it made' } : { kind: 'made', paneId };
+function report(phase: GuardPhase, event: GuardEvent, effects: GuardEffect[]): string | null {
+  if (phase.kind === 'idle' || !effects.length) return null;
+  const name = label(phase.sent);
+  const first = effects[0];
+  if (first.kind === 'send') return `${name} did not run before the break; sending it again`;
+  if (first.kind === 'doubt') return `${name} has no answer in time: in doubt`;
+  if (first.kind !== 'settled') return null;
+  const result = first.outcome;
+  if (result.kind === 'waits') return `${name} waits for the Connection to learn if tmux ran it`;
+  if (result.kind === 'refused') return `${name} refused: ${result.error}`;
+  if (phase.kind === 'checking' && event.kind === 'answered' && event.answer.kind === 'read' &&
+      event.answer.serverPid === phase.sent.serverPid) {
+    return `${name} ran before the break${result.kind === 'dropped' ? `, but ${result.reason}` : ''}`;
+  }
+  if (result.kind !== 'dropped') return null;
+  return phase.kind === 'sending' && event.kind === 'answered'
+    ? `${name} ${result.reason}`
+    : `${name} dropped: ${result.reason}`;
 }
 
-/** The rules of the guard. Pure: the runner below does what the effects ask. */
 export function step(guard: Guard, event: GuardEvent): { guard: Guard; effects: GuardEffect[] } {
-  const { phase } = guard;
-  const idle = (...effects: GuardEffect[]) => ({ guard: { ...guard, phase: { kind: 'idle' } as const }, effects });
-  const same = { guard, effects: [] };
-
-  switch (event.kind) {
-    case 'tapped': {
-      if (phase.kind !== 'idle') return same;
-      const { verb, session, guarded, serverPid } = event;
-      const sent: SentVerb = { op: guard.nextOp, verb, session, guarded, serverPid };
-      return {
-        guard: { nextOp: (guard.nextOp + 1) as Op, phase: { kind: 'sending', sent, again: false } },
-        effects: [{ kind: 'send', sent }],
-      };
-    }
-
-    case 'answered': {
-      const { answer } = event;
-      if (phase.kind === 'sending') {
-        const { sent } = phase;
-        if (answer.kind === 'read' && answer.held >= sent.op) {
-          const ran = ranOutcome(sent, answer);
-          return idle(...(ran.kind === 'dropped' ? [{ kind: 'say' as const, line: `${label(sent)} ${ran.reason}` }] : []), {
-            kind: 'settled',
-            op: sent.op,
-            outcome: ran,
-          });
-        }
-        const error =
-          answer.kind === 'gone' ? 'the Session is gone' : (answer.error ?? 'tmux did not run it');
-        return idle(
-          { kind: 'say', line: `${label(sent)} refused: ${error}` },
-          { kind: 'settled', op: sent.op, outcome: { kind: 'refused', error } },
-        );
-      }
-      if (phase.kind === 'checking') {
-        const { sent } = phase;
-        if (answer.kind === 'read' && answer.serverPid !== sent.serverPid) {
-          const reason = 'the tmux server started again';
-          return idle(
-            { kind: 'say', line: `${label(sent)} dropped: ${reason}` },
-            { kind: 'settled', op: sent.op, outcome: { kind: 'dropped', reason } },
-          );
-        }
-        if (answer.kind === 'read' && answer.held < sent.op) {
-          return {
-            guard: { ...guard, phase: { kind: 'sending', sent, again: true } },
-            effects: [
-              { kind: 'say', line: `${label(sent)} did not run before the break; sending it again` },
-              { kind: 'send', sent },
-            ],
-          };
-        }
-        if (answer.kind === 'read') {
-          const ran = ranOutcome(sent, answer);
-          return idle(
-            { kind: 'say', line: `${label(sent)} ran before the break${ran.kind === 'dropped' ? `, but ${ran.reason}` : ''}` },
-            { kind: 'settled', op: sent.op, outcome: ran },
-          );
-        }
-        const reason = answer.kind === 'gone' ? 'the Session is gone' : `the Session's Op did not read: ${answer.error}`;
-        return idle(
-          { kind: 'say', line: `${label(sent)} dropped: ${reason}` },
-          { kind: 'settled', op: sent.op, outcome: { kind: 'dropped', reason } },
-        );
-      }
-      return same;
-    }
-
-    case 'lost': {
-      if (phase.kind === 'checking') return { guard: { ...guard, phase: { kind: 'kept', sent: phase.sent } }, effects: [] };
-      if (phase.kind !== 'sending') return same;
-      const { sent } = phase;
-      if (!sent.guarded) {
-        const reason = 'tmux is older than 3.2 and cannot refuse a copy, so it is not sent again';
-        return idle(
-          { kind: 'say', line: `${label(sent)} dropped: ${reason}` },
-          { kind: 'settled', op: sent.op, outcome: { kind: 'dropped', reason } },
-        );
-      }
-      return {
-        guard: { ...guard, phase: { kind: 'kept', sent } },
-        effects: [
-          { kind: 'say', line: `${label(sent)} waits for the Connection to learn if tmux ran it` },
-          { kind: 'settled', op: sent.op, outcome: { kind: 'waits' } },
-        ],
-      };
-    }
-
-    case 'deadline': {
-      if (phase.kind !== 'sending' || phase.sent.op !== event.op || phase.doubt) return same;
-      const reason = 'tmux did not answer in time';
-      return {
-        guard: { ...guard, phase: { ...phase, doubt: true } },
-        effects: [
-          { kind: 'say', line: `${label(phase.sent)} has no answer in time: in doubt` },
-          { kind: 'doubt', op: phase.sent.op, reason },
-          { kind: 'settled', op: phase.sent.op, outcome: { kind: 'waits' } },
-        ],
-      };
-    }
-
-    case 'connected': {
-      if (phase.kind !== 'kept') return same;
-      return { guard: { ...guard, phase: { kind: 'checking', sent: phase.sent } }, effects: [{ kind: 'read', sent: phase.sent }] };
-    }
-  }
+  const { phase, nextOp, effects }: Guard & { effects: GuardEffect[] } =
+    JSON.parse(stepLane(JSON.stringify({ lane: 'split', ...guard, event })));
+  const line = report(guard.phase, event, effects);
+  if (line) effects.unshift({ kind: 'say', line });
+  return { guard: { phase, nextOp }, effects };
 }
 
 /**

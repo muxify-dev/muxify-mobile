@@ -26,3 +26,5 @@ exports.createPaneLink = () => {
   const handle = native.create();
   return { handle, step: (previous, request) => native.step(handle, request, previous.handle) };
 };
+
+exports.stepLane = native.stepLane;
