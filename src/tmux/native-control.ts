@@ -27,3 +27,7 @@ export function createPaneLink(): PaneLink {
   const { PaneLink: Watch } = requireNativeModule<{ PaneLink: new () => PaneLink }>('PaneCore');
   return new Watch();
 }
+
+export function stepLane(request: string): string {
+  return requireNativeModule<{ stepLane(input: string): string }>('PaneCore').stepLane(request);
+}

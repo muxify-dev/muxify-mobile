@@ -16,6 +16,9 @@ private final class PaneLink: SharedObject {
 public final class PaneCoreModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PaneCore")
+    Function("stepLane") { (request: String) throws -> String in
+      try LaneBridge.step(request)
+    }
     Class(PaneLink.self) {
       Constructor { PaneLink() }
       Function("step") { (next: PaneLink, previous: PaneLink, request: String) throws -> String in

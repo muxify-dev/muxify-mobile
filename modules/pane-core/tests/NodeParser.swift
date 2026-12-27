@@ -93,5 +93,28 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
     }
   }, nil, &step)
   napi_set_named_property(env, exports, "step", step)
+  var lane: napi_value?
+  napi_create_function(env, "stepLane", 8, { env, info in
+    var count = 1
+    var argument: napi_value?
+    napi_get_cb_info(env, info, &count, &argument, nil, nil)
+    var length = 0
+    guard count == 1, napi_get_value_string_utf8(env, argument, nil, 0, &length) == napi_ok else {
+      napi_throw_type_error(env, nil, "Expected a Lane event")
+      return nil
+    }
+    var bytes = [CChar](repeating: 0, count: length + 1)
+    napi_get_value_string_utf8(env, argument, &bytes, bytes.count, nil)
+    do {
+      let json = try LaneBridge.step(String(cString: bytes))
+      var result: napi_value?
+      _ = json.withCString { napi_create_string_utf8(env, $0, json.utf8.count, &result) }
+      return result
+    } catch {
+      napi_throw_error(env, nil, "Invalid Lane event")
+      return nil
+    }
+  }, nil, &lane)
+  napi_set_named_property(env, exports, "stepLane", lane)
   return exports
 }
