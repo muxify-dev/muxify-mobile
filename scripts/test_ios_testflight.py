@@ -4,6 +4,7 @@ Each test runs the real script in a small git repository with a fake xcodebuild 
 call to a log and makes an archive with the numbers it got, so a test asserts what would go to Apple.
 """
 
+import datetime
 import os
 import pathlib
 import plistlib
@@ -83,6 +84,8 @@ class IosTestflightTest(unittest.TestCase):
         for part in ('-project app/My App.xcodeproj', '-scheme app', '-configuration Release',
                      '-destination generic/platform=iOS', 'MARKETING_VERSION=0.0.1', 'CURRENT_PROJECT_VERSION=2'):
             self.assertIn(part, archive)
+        ends = datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=90)
+        self.assertIn(f'TESTFLIGHT_ENDS={ends}', archive)
         self.assertNotIn('DEVELOPMENT_TEAM', archive)
         self.assertIn('-allowProvisioningUpdates', export)
         self.assertEqual(self.options(), {'method': 'app-store-connect', 'destination': 'upload', 'uploadSymbols': True,

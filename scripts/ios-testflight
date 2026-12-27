@@ -8,6 +8,8 @@
 #   make testflight VERSION=0.0.1 UPLOAD=0    archive and keep the .ipa in build/ios-testflight/, upload nothing
 #
 # The build number is the commit count, so it grows with every release and names one commit. That needs a clean tree.
+# The build setting TESTFLIGHT_ENDS holds the day when Apple stops the build, such as 2027-03-27. An app that wants to
+# warn before that day puts $(TESTFLIGHT_ENDS) into its Info.plist. In a build from Xcode it is empty.
 # The upload uses the account of Xcode > Settings > Accounts. The app needs a record in App Store Connect first.
 #
 # Settings: the ones of scripts/ios-install: IOS_PROJECT or IOS_WORKSPACE, IOS_SCHEME, and IOS_PREPARE.
@@ -109,7 +111,7 @@ main() {
   local container=(-project "$IOS_PROJECT")
   [ -n "$IOS_WORKSPACE" ] && container=(-workspace "$IOS_WORKSPACE")
   # A setting on the command line applies to every target, so the extensions get the numbers of the app.
-  local settings=("MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$BUILD")
+  local settings=("MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$BUILD" "TESTFLIGHT_ENDS=$(date -u -v+90d +%F)")
   [ -n "$TEAM" ] && settings+=("DEVELOPMENT_TEAM=$TEAM")
   say "Archiving $IOS_SCHEME $VERSION ($BUILD)..."
   xcodebuild "${container[@]}" -scheme "$IOS_SCHEME" -configuration Release -destination generic/platform=iOS \
