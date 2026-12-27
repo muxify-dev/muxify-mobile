@@ -780,6 +780,8 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
   });
 
   it('types safe input once and counts dropped keys', async () => {
+    // The first mark must name the same program as the mark after the break.
+    await until('cat to own the Pane', () => tmux(['display-message', '-p', '-t', TYPED, '#{pane_current_command}']).trim() === 'cat');
     const tap: LinkTap = { lines: [], deaf: false, gate: Promise.resolve() };
     const { attach, children } = attachTo({ sessionName: TYPED, tap });
     const paneId = await activePane(attach);
@@ -796,12 +798,9 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       return open;
     };
 
-    // The Pane on screen, as it is before the user types: its mark is read.
     attach.view(paneId);
-    await wait(400);
-
-    // tmux takes the line and the link dies before the reply.
-    tap.deaf = true;
+    // Allow every setup reply through. Lose the reply to the first Batch.
+    tap.deafFrom = "'if-shell'";
     type('abc');
     await until('abc in the Pane', () => screen() === 'abc');
     let reopen = await breakLink();
