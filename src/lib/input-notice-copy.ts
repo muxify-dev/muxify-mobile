@@ -6,7 +6,7 @@ const PREVIEW_LENGTH = 120;
 
 const HELD: Record<HoldReason, string> = {
   'risky-keys': 'it has Enter or a control key',
-  stale: 'it was typed more than 30 seconds ago',
+  stale: 'it was typed at least 30 seconds ago',
   'program-changed': 'the Pane runs another program now',
   'unsure-delivered': 'a part of it can be in the Pane already',
   unwitnessed: 'the Pane was not read before the break',
@@ -25,13 +25,12 @@ const DISCARDED: Record<DiscardReason, string> = {
 export const whyDiscarded = (reason: DiscardReason) => DISCARDED[reason];
 
 export interface InputNoticeCopy {
-  /** The keys, as typed. */
+  /** The message preview or the loss count. */
   preview: string;
   /** One line that says what became of them, and why. */
   reason: string;
   /**
-   * The Move to Composer button, which names the keys that a Draft cannot
-   * hold. Null when there is no button.
+   * The action to edit or move a Composer message, if available.
    */
   compose: string | null;
 }
@@ -49,48 +48,30 @@ export function inputNoticeCopy(
   notice: Exclude<InputNotice, { kind: 'waiting' }>,
   activePaneId: string,
 ): InputNoticeCopy {
+  if (notice.kind === 'lost') {
+    const words: string[] = [];
+    if (notice.count === 1) words.push('1 key was not sent. Type it again.');
+    if (notice.count > 1) words.push(`${notice.count} keys were not sent. Type them again.`);
+    if (notice.paste) words.push('A paste was not sent. Paste it again.');
+    return { preview: words.join(' '), reason: notice.paneId === activePaneId ? '' : 'Typed in another Pane.', compose: null };
+  }
   const characters = [...notice.preview];
   const preview =
     characters.length > PREVIEW_LENGTH ? `${characters.slice(0, PREVIEW_LENGTH).join('')}…` : notice.preview;
   const elsewhere = notice.paneId !== activePaneId;
-  if (notice.message) {
-    const where = elsewhere ? 'For another Pane. ' : '';
-    if (notice.kind === 'discarded') {
-      // The Draft of another Pane can be of a Pane that is gone, which the user cannot open.
-      return elsewhere
-        ? { preview, reason: `${where}Message not sent: ${DISCARDED[notice.reason]}.`, compose: 'Move to Composer' }
-        : { preview, reason: `Message not sent: ${DISCARDED[notice.reason]}. The Composer keeps it.`, compose: null };
-    }
-    const reason = `${where}Message not sent: ${heldReasons(notice)}.`;
-    return { preview, reason, compose: composeLabel('Edit in Composer', notice) };
-  }
-  const where = elsewhere ? 'Typed in another Pane. ' : '';
+  const where = elsewhere ? 'For another Pane. ' : '';
   if (notice.kind === 'discarded') {
-    const reason = `${where}Discarded: ${DISCARDED[notice.reason]}.`;
-    return { preview, reason, compose: null };
+    return elsewhere
+      ? { preview, reason: `${where}Message not sent: ${DISCARDED[notice.reason]}.`, compose: 'Move to Composer' }
+      : { preview, reason: `Message not sent: ${DISCARDED[notice.reason]}. The Composer keeps it.`, compose: null };
   }
-  return {
-    preview,
-    reason: `${where}Not sent: ${heldReasons(notice)}.`,
-    compose: notice.draft.text === '' ? null : composeLabel('Move to Composer', notice),
-  };
+  return { preview, reason: `${where}Message not sent: ${heldReasons(notice)}.`, compose: 'Edit in Composer' };
 }
 
 const heldReasons = (notice: Extract<InputNotice, { kind: 'held' }>) =>
   notice.reasons.map((reason) => HELD[reason]).join(', ');
 
-function composeLabel(action: string, notice: Extract<InputNotice, { kind: 'held' }>): string {
-  const { dropped } = notice.draft;
-  return dropped.length === 0 ? action : `${action}, without ${dropped.join(' ')}`;
-}
-
-/**
- * Typed keys that did not reach their Pane, as a candidate notice. Held keys
- * wait for the user's answer, so they are an Event that one of its actions
- * closes: Discard, Move to Composer or Send. Discarded keys are news: an Event
- * with Move to Composer where the keys can still go there, and ✕. `at` is the
- * time of the keys, which orders the Event against a newer one.
- */
+/** Only Composer messages have actions. A loss notice can only close. */
 export function heldKeysNotice({
   key,
   kind,
@@ -103,7 +84,7 @@ export function heldKeysNotice({
   onClose,
 }: {
   key: string;
-  kind: 'held' | 'discarded';
+  kind: 'held' | 'discarded' | 'lost';
   copy: InputNoticeCopy;
   at: number;
   onDiscard: () => void;
@@ -113,11 +94,11 @@ export function heldKeysNotice({
   sendDisabled: boolean;
   onClose: () => void;
 }): ScreenNotice {
-  const base = { kind: 'event', key, title: copy.preview, code: true, reason: copy.reason, at } as const;
+  const base = { kind: 'event', key, title: copy.preview, code: kind !== 'lost', reason: copy.reason || undefined, at } as const;
   const compose: NoticeAction | null = copy.compose === null
     ? null
     : { id: 'compose', label: copy.compose, prominent: false, onPress: onCompose, testID: 'input-compose' };
-  if (kind === 'discarded') {
+  if (kind !== 'held') {
     return { ...base, close: { by: 'x', onClose, actions: compose === null ? [] : [compose] } };
   }
   const discard: NoticeAction = { id: 'discard', label: 'Discard', prominent: false, onPress: onDiscard, testID: 'input-discard' };

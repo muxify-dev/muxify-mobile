@@ -1,5 +1,5 @@
 // e2e: seam:tmux-control
-// e2e proves: `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json`
+// e2e proves: `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
 /**
  * The Attach module, against a real tmux on this machine.
  *
@@ -33,6 +33,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { bubbleText } from '@/composer/handoff';
+import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import { openAttach, type Attach, type AttachPhase, type HostConnection } from '@/tmux/attach';
 import {
   claimWindowCommand,
@@ -57,6 +58,12 @@ const GRID = { cols: 40, rows: 20 };
 const SURFACE = { width: 400, height: 400 };
 
 function tmux(args: string[]): string {
+  if (['kill-server', 'kill-session', 'kill-window', 'kill-pane', 'respawn-pane'].includes(args[0])) {
+    const folder = process.env.TMUX_TMPDIR;
+    if (!folder || process.env.TMUX || process.env.TMUX_PANE) throw new Error('run through e2e/sandbox.sh');
+    const socket = tmux(['display-message', '-p', '#{socket_path}']).trim();
+    if (!socket.startsWith(`${realpathSync(folder)}/`)) throw new Error('not the test server');
+  }
   // stderr piped rather than inherited: killing a server that is not there is
   // the normal case, and its complaint is not this check's output.
   return execFileSync('tmux', ['-L', SOCKET, ...args], {
@@ -772,7 +779,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     }
   });
 
-  it('types each key once, holds the risky ones, and tells of the ones it threw away', async () => {
+  it('types safe input once and counts dropped keys', async () => {
     const tap: LinkTap = { lines: [], deaf: false, gate: Promise.resolve() };
     const { attach, children } = attachTo({ sessionName: TYPED, tap });
     const paneId = await activePane(attach);
@@ -815,22 +822,22 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     late.kill();
     expect(screen()).toBe('abcdef');
 
-    // Enter typed while the link is down waits for the user.
     reopen = await breakLink();
     type('x');
     attach.view(paneId).press('Enter');
     reopen();
     await reaches(attach, 'connected');
-    await until('a held notice', () => attach.state().input.length > 0);
-    expect(attach.state().input).toMatchObject([
-      { kind: 'held', paneId, preview: 'x⏎', reasons: ['risky-keys'] },
+    await until('a count', () => attach.state().input.some((notice) => notice.kind === 'lost'));
+    expect(attach.state().input).toEqual([
+      { kind: 'lost', paneId, count: 2, paste: false, at: expect.any(Number) },
     ]);
+    expect(attach.heldInput(paneId, 'send')).toBe(false);
+    expect(attach.heldInput(paneId, 'compose')).toBe(false);
     expect(screen()).toBe('abcdef');
-    attach.heldInput(paneId, 'send');
-    // The terminal shows the line as typed, and `cat` prints it once more.
-    await until('the held keys in the Pane', () => screen() === 'abcdefx\nabcdefx');
-    await wait(700);
-    expect(screen()).toBe('abcdefx\nabcdefx');
+    attach.discardedInput(paneId, 'dismiss');
+    type('y');
+    attach.view(paneId).press('Enter');
+    await until('only fresh input reaches the Pane', () => screen() === 'abcdefy\nabcdefy');
     expect(attach.state().input).toEqual([]);
 
     // The server goes, and another starts with a new Pane under the same id.
@@ -844,7 +851,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     await reaches(attach, 'connected');
     await until('a discarded notice', () => attach.state().input.length > 0);
     expect(attach.state().input).toEqual([
-      { kind: 'discarded', paneId, preview: 'zzz', at: expect.any(Number), reason: 'server-restarted', message: false },
+      { kind: 'lost', paneId, count: 3, at: expect.any(Number), paste: false },
     ]);
     await wait(700);
     expect(screen()).toBe('');
@@ -1125,7 +1132,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       await attach.close();
     }, 60000);
 
-    it('sends a plain paste again after a break, and the Pane shows it once', async () => {
+    it('drops a plain paste after a break and confirms a paste whose reply was lost', async () => {
       ownServer();
       const pane = await catPane();
       const { attach, paneId, screen, tap } = pane;
@@ -1140,31 +1147,37 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       const reopen = await pane.breakLink();
       reopen();
       await reaches(attach, 'connected');
-      await until('the second paste in the Pane', () => screen() === 'one two');
-      await wait(900);
-      check('a plain paste is sent again without a question', attach.state().input, []);
-      check('a plain paste sent again shows once', screen(), 'one two');
+      await until('a paste notice', () => attach.state().input.some((notice) => notice.kind === 'lost'));
+      check('the notice has no paste contents', attach.state().input, [
+        { kind: 'lost', paneId, count: 0, paste: true, at: expect.any(Number) },
+      ]);
+      const notice = shownInputNotice(attach.state().input, paneId);
+      check('the card asks for a fresh paste', notice && inputNoticeCopy(notice, paneId), {
+        preview: 'A paste was not sent. Paste it again.', reason: '', compose: null,
+      });
+      check('the missed paste stays out of the Pane', screen(), 'one');
+      attach.discardedInput(paneId, 'dismiss');
 
       // tmux takes the line of a paste, and the link dies before the reply.
       tap.deafFrom = "'if-shell'";
-      await attach.paste({ kind: 'text', text: ' three' }, () => Promise.resolve(true));
-      await until('the third paste in the Pane', () => screen() === 'one two three');
+      await attach.paste({ kind: 'text', text: 'three' }, () => Promise.resolve(true));
+      await until('the third paste in the Pane', () => screen() === 'one three');
       const again = await pane.breakLink();
       again();
       await reaches(attach, 'connected');
       await wait(900);
-      check('a paste whose reply was lost is confirmed, not sent again', screen(), 'one two three');
+      check('a paste whose reply was lost is confirmed, not sent again', screen(), 'one three');
       check('nothing waits after the reconnect', attach.state().input, []);
 
       await pane.replayLate();
-      check('late copies of every paste line type nothing', screen(), 'one two three');
+      check('late copies of every paste line type nothing', screen(), 'one three');
 
       await attach.close();
     }, 60000);
   });
 
   describe('a clear, across a break', () => {
-    it('clears after the keys that wait before it, once when its reply was lost, and leaves no Scrollback', async () => {
+    it('drops a clear while offline and confirms a live clear after the reply was lost', async () => {
       ownServer();
       const pane = await catPane("PS1='$ ' bash --norc --noprofile");
       const { attach, paneId, screen, tap } = pane;
@@ -1177,21 +1190,20 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       await until('the prompt', () => screen() === '$');
       await fill();
 
-      // Keys typed during the break, then a clear: all held, and sent in order.
       let reopen = await pane.breakLink();
       attach.view(paneId).type(new TextEncoder().encode('echo kept\r'));
       attach.clearPane();
       reopen();
       await reaches(attach, 'connected');
-      await until('a held notice', () => attach.state().input.length > 0);
-      check('a clear typed during a break is held behind the keys before it', attach.state().input, [
-        expect.objectContaining({ kind: 'held', paneId, preview: 'echo kept⏎Clear', reasons: ['risky-keys'] }),
+      await until('a count', () => attach.state().input.some((notice) => notice.kind === 'lost'));
+      check('the queue includes the clear', attach.state().input, [
+        expect.objectContaining({ kind: 'lost', paneId, count: 11, paste: false }),
       ]);
-      attach.heldInput(paneId, 'send');
-      await until('the cleared screen', () => screen() === '$');
-      await wait(900);
-      check('the clear ran after the command typed before it', screen(), '$');
-      check('the Scrollback is empty after the clear', history(), 0);
+      check('the clear did not run', history() > 0, true);
+      attach.discardedInput(paneId, 'dismiss');
+      attach.clearPane();
+      await until('the cleared screen', () => screen() === '$' && history() === 0);
+      check('the Scrollback is empty after a fresh clear', history(), 0);
 
       // tmux runs the clear line, and the link dies before the reply.
       await fill();

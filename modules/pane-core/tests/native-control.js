@@ -16,3 +16,8 @@ exports.createControlParser = () => {
     },
   };
 };
+
+exports.createPaneKeys = () => {
+  const keys = native.create();
+  return { step: (request) => native.step(keys, request) };
+};

@@ -955,7 +955,7 @@ describe('the keyboard the user wants', () => {
       expect(server.typed('%2')).toBe('ab');
     });
 
-    it('holds them as Held keys on the old Pane when tmux refuses the split, and the keyboard stays down', async () => {
+    it('drops them when tmux refuses the split, and the keyboard stays down', async () => {
       const { kit, server, sessions } = await making();
       sessions.refuse('no space for new pane');
       kit.hosts[0].hold('if-shell');
@@ -970,15 +970,15 @@ describe('the keyboard the user wants', () => {
       expect(server.typed('%0')).toBe('');
       expect(kit.attach.state().keyboard).toBe('onOpen');
       expect(kit.attach.state().input).toEqual([
-        expect.objectContaining({ kind: 'held', paneId: '%0', preview: 'ls', reasons: ['verb-refused'] }),
+        expect.objectContaining({ kind: 'lost', paneId: '%0', count: 2 }),
       ]);
 
-      expect(kit.attach.heldInput('%0', 'send')).toBe(true);
+      expect(kit.attach.heldInput('%0', 'send')).toBe(false);
       await settle();
-      expect(server.typed('%0')).toBe('ls');
+      expect(server.typed('%0')).toBe('');
     });
 
-    it('holds them on the old Pane when the verb is dropped across a break', async () => {
+    it('drops them when the verb is dropped across a break', async () => {
       const { kit, server, sessions } = await making();
       kit.hosts[0].hold('if-shell');
       const split = kit.attach.split('right');
@@ -993,7 +993,7 @@ describe('the keyboard the user wants', () => {
 
       expect(server.typed('%0')).toBe('');
       expect(kit.attach.state().input).toEqual([
-        expect.objectContaining({ kind: 'held', paneId: '%0', reasons: expect.arrayContaining(['verb-refused']) }),
+        expect.objectContaining({ kind: 'lost', paneId: '%0', count: 2 }),
       ]);
     });
 
@@ -1914,7 +1914,7 @@ describe('the Key Row’s Shortcuts', () => {
     expect(kit.hosts[0].commands).toEqual([]);
   });
 
-  it('keeps a line pasted with no Connection, and pastes it once after the reconnect', async () => {
+  it('drops an offline paste without showing its text', async () => {
     const { kit, server } = await onServer();
     // The Pane on screen: its mark is read, so the next Connection can tell it is the same Pane.
     kit.attach.view('%0');
@@ -1923,12 +1923,12 @@ describe('the Key Row’s Shortcuts', () => {
     await settle();
 
     await kit.attach.paste({ kind: 'text', text: 'late' }, never);
-    expect(kit.attach.state().input).toEqual([{ kind: 'waiting', paneId: '%0', preview: 'late' }]);
+    expect(kit.attach.state().input).toEqual([{ kind: 'waiting', paneId: '%0' }]);
     kit.hosts[1].accept();
     await settle();
 
-    expect(server.typed()).toBe('late');
-    expect(kit.attach.state().input).toEqual([]);
+    expect(server.typed()).toBe('');
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', paste: true, count: 0 }]);
   });
 
   it('refuses two lines with no Connection, which cannot ask the program how it takes them', async () => {
@@ -3648,7 +3648,7 @@ describe('typed keys and a Connection that breaks', () => {
     expect(server.typed()).toBe('abc');
   });
 
-  it('holds keys that can do harm, and types them once when the user says Send', async () => {
+  it('drops the entire unsafe queue without a preview or a Send action', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].drop();
     await settle();
@@ -3660,37 +3660,25 @@ describe('typed keys and a Connection that breaks', () => {
     expect(server.typed()).toBe('');
     expect(kit.attach.state().input).toEqual([
       {
-        kind: 'held',
-        at: kit.clock.now(),
-        paneId: '%0',
-        preview: 'rm -rf x⏎',
-        reasons: ['risky-keys'],
-        draft: { text: 'rm -rf x\n', dropped: [] },
-        message: false,
+        kind: 'lost', at: kit.clock.now(), paneId: '%0', count: 9, paste: false,
       },
     ]);
-
-    kit.attach.heldInput('%0', 'send');
+    expect(kit.attach.heldInput('%0', 'send')).toBe(false);
     await settle();
-    expect(server.typed()).toBe('rm -rf x<Enter>');
-    expect(kit.attach.state().input).toEqual([]);
+    expect(server.typed()).toBe('');
   });
 
-  it('moves held keys to the Draft of their Pane, and the Pane gets none of them', async () => {
+  it('cannot move dropped keys to the Draft or deliver their late copy', async () => {
     const { kit, server, hosts } = await typing();
     kit.attach.composer.edit('%0', 'echo ');
     hosts[0].hold('if-shell');
     type(kit, 'hi\r');
     await settle();
     await reconnected(kit, 1);
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: 'hi⏎' }]);
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 3 }]);
+    expect(kit.attach.heldInput('%0', 'compose')).toBe(false);
+    expect(kit.attach.composer.draft('%0').text).toBe('echo ');
 
-    expect(kit.attach.heldInput('%0', 'compose')).toBe(true);
-    await settle();
-    expect(kit.attach.composer.draft('%0').text).toBe('echo hi\n');
-    expect(kit.attach.state().input).toEqual([]);
-
-    // The line of the lost Connection arrives after the user took the keys back.
     hosts[0].release();
     type(kit, 'x');
     await settle();
@@ -3702,12 +3690,9 @@ describe('typed keys and a Connection that breaks', () => {
     hosts[0].hold('if-shell');
     kit.attach.view('%0').press('Enter');
     await settle();
-    await reconnected(kit, 1);
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: '⏎' }]);
-
     hosts[1].hold('if-shell');
-    kit.attach.heldInput('%0', 'discard');
-    await settle();
+    await reconnected(kit, 1);
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 1 }]);
     await reconnected(kit, 2);
     hosts[0].release();
     hosts[1].release();
@@ -3715,24 +3700,20 @@ describe('typed keys and a Connection that breaks', () => {
     expect(server.typed()).toBe('');
   });
 
-  it('puts a Composer Send behind held keys, and Move to Composer gives both back as the Draft', async () => {
+  it('lets later typing pass a held Composer message and only returns that message to the Draft', async () => {
     const { kit, server, hosts } = await typing();
-    hosts[0].drop();
-    await settle();
-    type(kit, 'hi\r');
-    kit.hosts[1].accept();
-    await settle();
+    hosts[0].hold('set-buffer');
     kit.attach.composer.edit('%0', 'echo');
     await kit.attach.composer.send('%0');
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: '', phase: { kind: 'idle' } });
-    expect(kit.attach.composer.pending('%0')).toMatchObject([{ at: 'pending', text: 'echo' }]);
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: 'hi⏎echo⏎', message: true }]);
-
-    expect(kit.attach.heldInput('%0', 'compose')).toBe(true);
-    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'hi\necho', phase: { kind: 'idle' } });
-    expect(kit.attach.composer.pending('%0')).toEqual([]);
     await settle();
-    expect(server.typed()).toBe('');
+    await reconnected(kit, 1);
+    type(kit, 'new');
+    await settle();
+    expect(server.typed()).toBe('new');
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: 'echo⏎', message: true }]);
+    expect(kit.attach.heldInput('%0', 'compose')).toBe(true);
+    expect(kit.attach.composer.draft('%0')).toMatchObject({ text: 'echo', phase: { kind: 'idle' } });
+    expect(kit.attach.composer.pending('%0')).toEqual([]);
   });
 
   it('sends a Composer message once when the reply to its line was lost, and clears the Draft when tmux confirms it', async () => {
@@ -3815,7 +3796,7 @@ describe('typed keys and a Connection that breaks', () => {
     expect(kit.attach.state().input).toEqual([]);
   });
 
-  it('keeps a clear asked for with no Connection, and holds it for the user after the reconnect', async () => {
+  it('drops a clear requested offline', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].drop();
     await settle();
@@ -3823,10 +3804,10 @@ describe('typed keys and a Connection that breaks', () => {
     kit.hosts[1].accept();
     await settle();
 
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', preview: 'Clear', reasons: ['risky-keys'] }]);
-    kit.attach.heldInput('%0', 'send');
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 1 }]);
+    expect(kit.attach.heldInput('%0', 'send')).toBe(false);
     await settle();
-    expect(server.typed()).toBe('<C-l><clear-history>');
+    expect(server.typed()).toBe('');
   });
 
   it('keeps the text of a held message in its bubble, and Discard drops it', async () => {
@@ -3869,21 +3850,21 @@ describe('typed keys and a Connection that breaks', () => {
     expect(server.typed()).toBe('deploy<Enter>');
   });
 
-  it('throws held keys away when the user says Discard', async () => {
+  it('dismisses a loss notice and sends fresh keys', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].drop();
     await settle();
     type(kit, '\x03');
     kit.hosts[1].accept();
     await settle();
-    kit.attach.heldInput('%0', 'discard');
+    kit.attach.discardedInput('%0', 'dismiss');
     type(kit, 'x');
     await settle();
     expect(server.typed()).toBe('x');
     expect(kit.attach.state().input).toEqual([]);
   });
 
-  it('holds keys when the Pane runs another program than before the break', async () => {
+  it('drops keys when the Pane runs another program than before the break', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].drop();
     await settle();
@@ -3891,11 +3872,11 @@ describe('typed keys and a Connection that breaks', () => {
     server.runs('vim');
     kit.hosts[1].accept();
     await settle();
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', reasons: ['program-changed'] }]);
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 3 }]);
     expect(server.typed()).toBe('');
   });
 
-  it('holds keys that waited longer than a reconnect takes', async () => {
+  it('drops keys that waited longer than a reconnect takes', async () => {
     const { kit, server, hosts } = await typing();
     hosts[0].drop();
     await settle();
@@ -3905,7 +3886,7 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
     kit.hosts[kit.opened.length - 1].accept();
     await settle();
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'held', reasons: ['stale'] }]);
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 3 }]);
     expect(server.typed()).toBe('');
   });
 
@@ -3919,7 +3900,7 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
 
     expect(kit.attach.state().input).toEqual([
-      { kind: 'discarded', at: kit.clock.now(), paneId: '%0', preview: 'abc', reason: 'server-restarted', message: false },
+      { kind: 'lost', at: kit.clock.now(), paneId: '%0', count: 3, paste: false },
     ]);
     expect(server.typed()).toBe('');
 
@@ -3937,7 +3918,7 @@ describe('typed keys and a Connection that breaks', () => {
     await settle();
     server.respawn();
     await reconnected(kit, 1);
-    expect(kit.attach.state().input).toMatchObject([{ kind: 'discarded', preview: 'abc', reason: 'pane-replaced' }]);
+    expect(kit.attach.state().input).toMatchObject([{ kind: 'lost', count: 3 }]);
 
     hosts[0].release();
     expect(server.typed()).toBe('');
@@ -3962,7 +3943,7 @@ describe('typed keys and a Connection that breaks', () => {
     expect(kit.said().join('\n')).toContain('outbox: %0 dropped 1 scroll or tap events');
   });
 
-  it('says in the Log how many keys a closed Attach still had, and never which', async () => {
+  it('keeps dropped input out of the Log and the notice', async () => {
     const { kit, hosts } = await typing();
     hosts[0].drop();
     await settle();
@@ -3973,8 +3954,8 @@ describe('typed keys and a Connection that breaks', () => {
     await kit.attach.close();
 
     const said = kit.said().join('\n');
-    expect(said).toContain('attach: 2 typed keys had not reached their Pane; discarded with the Attach');
-    expect(said).toContain('outbox: %0 holds 2 keys for the user: risky-keys');
+    expect(said).not.toContain('holds 2 keys');
+    expect(JSON.stringify(kit.attach.state().input)).not.toContain('hunter2');
     expect(said).not.toContain('hunter2');
     expect(said).not.toContain('68 75 6e');
   });
