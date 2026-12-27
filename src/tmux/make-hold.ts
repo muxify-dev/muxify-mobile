@@ -6,8 +6,7 @@
  * does not exist yet, and the Pane that is on screen is the one about to lose
  * the keyboard. A key typed then is for the new Pane. So it waits here, and
  * `stepHold` says where it goes when the verb ends: into the new Pane's Lane,
- * or, when the verb never made a Pane, back onto the Pane it was typed in,
- * as Held keys that the user decides about.
+ * or, when the verb never made a Pane, to a loss notice for the original Pane.
  *
  * No clock, no promise and no tmux words in here: the Attach feeds the events
  * in and runs the effects.

@@ -1654,11 +1654,11 @@ _Avoid_: skeleton, optimistic update
 
 **Outbox**:
 Every Change on its way to the Host, kept until the Host confirms it or the user has seen what became of it. One per
-Host, which lives as long as the app. It outlives each Connection, so a key typed just before or during a break is not
-lost. Every write to a Pane's input goes through it: typed keys, Key Row keys, a paste, a Composer Send and a clear. So
+Host, which lives as long as the app. It outlives each Connection, so it can check which Batches arrived
+before it sends more input. Every write to a Pane's input goes through it: typed keys, Key Row keys, a paste, a Composer Send and a clear. So
 do a split, a New Window and each Host Write. The Lanes of an Attach (the keys and the verbs) close with the Attach, and
 the Outbox discards what they still held with a count in the Log. Only the Outbox calls the Host door's `write` (a lint
-rule). Changes do not survive an app restart. See ADRs 0019, 0021, 0022, 0023 and 0098.
+rule). Changes do not survive an app restart. See ADRs 0019, 0021, 0022, 0023, 0098 and 0104.
 _Avoid_: queue, buffer, pending input
 
 **Lane**:
@@ -1674,18 +1674,17 @@ Seq it took, so the Outbox can ask if a Batch arrived, and tmux refuses a Batch
 that arrives twice.
 _Avoid_: packet, message (which is the Composer's)
 
-**Held keys**:
-Keys from before a reconnect that the Outbox does not send by itself: Enter, a
-control key, a clear, a paste with a newline, a Composer Send, any paste on
-tmux below 3.2, keys older than 30 seconds, or keys for a Pane that runs
-another program now. A card above the Key Row shows them as typed, with Send,
-Move to Composer and Discard; the open Composer shows the same for its Pane.
-Plain text and arrows are sent again without a question. Keys for a Pane that
-is gone are discarded, and the card says so until it is dismissed. A discarded
-Composer message stays in its Draft, and Move to Composer brings it to the
-Pane on screen. Keys that were typed for a new Pane that tmux never made (a
-refused or dropped split or New Window) are held on the Pane they were typed
-in, behind its other keys, with the same card.
+**Dropped input**:
+Keys and plain pastes that the Outbox cannot safely send after a break.
+For example, if Enter waits behind the text of a command, the Outbox drops
+both. The notice gives the number of keys and says if a paste was lost.
+It has no input text and no Send button.
+
+**Held Composer message**:
+A Composer Send that the Outbox cannot confirm or send again on its own.
+The user can send it, edit it in the Composer or discard it. New keys go
+to the Pane while the message waits. If the Pane is gone, the Composer
+keeps the message in its Draft.
 
 **Verb guard**:
 The verb Lane of the Outbox: what makes a split or a New Window happen one time across a break. Each verb

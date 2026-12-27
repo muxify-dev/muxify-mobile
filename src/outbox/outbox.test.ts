@@ -207,17 +207,17 @@ describe('the key Lane, with a break at each point', () => {
   it('asks first after a break', () => expect(keyRule.afterBreak).toBe('ask-first'));
 
   it('typed with no Connection: the key waits, and the new Connection reads the mark before it sends', () => {
-    const typed = run(newLane('%1', false), { kind: 'typed', key });
+    const typed = run(newLane('%1'), { kind: 'typed', key });
     expect(typed.effects).toEqual([]);
     const connected = keyRule.step(typed.state, { kind: 'connected' }, ctx);
     expect(connected.effects).toEqual([{ kind: 'read' }]);
   });
 
   it('written and not confirmed: the break keeps it, and the new Connection reads before it sends the same Seq again', () => {
-    const live = run(newLane('%1', true), { kind: 'answered', result: mark(null) }, { kind: 'typed', key });
+    const live = run(newLane('%1'), { kind: 'connected' }, { kind: 'answered', result: mark(null) }, { kind: 'typed', key });
     expect(live.effects).toMatchObject([{ kind: 'deliver', batch: { seq: 1 } }]);
     const broken = run(live.state, { kind: 'lost' });
-    expect(broken.state.unconfirmed?.seq).toBe(1);
+    expect(broken.state.seq).toBe(1);
     const back = keyRule.step(broken.state, { kind: 'connected' }, ctx);
     expect(back.effects).toEqual([{ kind: 'read' }]);
     const judged = keyRule.step(back.state, { kind: 'answered', result: mark(null) }, ctx);
@@ -225,19 +225,19 @@ describe('the key Lane, with a break at each point', () => {
   });
 
   it('while its mark is read: a second break goes back to waiting and reads again', () => {
-    const checking = run(newLane('%1', false), { kind: 'typed', key }, { kind: 'connected' });
+    const checking = run(newLane('%1'), { kind: 'typed', key }, { kind: 'connected' });
     expect(checking.state.phase.kind).toBe('checking');
     const second = run(checking.state, { kind: 'lost' }, { kind: 'connected' });
     expect(second.effects).toEqual([{ kind: 'read' }]);
-    expect(second.state.waiting).toHaveLength(1);
+    expect(second.state.pending).toBe(1);
   });
 
   it('confirmed before the break: the new Connection finds the Seq on the Pane and does not send it', () => {
-    const live = run(newLane('%1', true), { kind: 'answered', result: mark(null) }, { kind: 'typed', key });
+    const live = run(newLane('%1'), { kind: 'connected' }, { kind: 'answered', result: mark(null) }, { kind: 'typed', key });
     const back = run(live.state, { kind: 'lost' }, { kind: 'connected' });
     const judged = keyRule.step(back.state, { kind: 'answered', result: mark(1) }, ctx);
     expect(judged.effects.filter((effect) => (effect as { kind: string }).kind === 'deliver')).toEqual([]);
-    expect(judged.state.unconfirmed).toBeNull();
+    expect(judged.state.seq).toBeNull();
   });
 });
 
@@ -396,17 +396,17 @@ describe('one Lane for each Target', () => {
     const all = lanes();
     all.connected(
       link({
-        readMark: (paneId) => (paneId === '%slow' ? new Promise(() => {}) : Promise.resolve(mark)),
+        readMark: (paneId) => (paneId === '%91' ? new Promise(() => {}) : Promise.resolve(mark)),
         deliver: async (paneId, batch) => {
           delivered.push(`${paneId}:${batch.seq}`);
           return { ...mark, ack: batch.seq };
         },
       }),
     );
-    const slow = all.put({ kind: 'keys', target: { pane: '%slow' }, key: { kind: 'text', bytes: [97], gesture: false } });
-    all.put({ kind: 'keys', target: { pane: '%quick' }, key: { kind: 'text', bytes: [98], gesture: false } });
+    const slow = all.put({ kind: 'keys', target: { pane: '%91' }, key: { kind: 'text', bytes: [97], gesture: false } });
+    all.put({ kind: 'keys', target: { pane: '%92' }, key: { kind: 'text', bytes: [98], gesture: false } });
     await turn();
-    expect(delivered).toEqual(['%quick:1']);
+    expect(delivered).toEqual(['%92:1']);
     expect(all.view(slow)).toEqual({ kind: 'waiting' });
   });
 

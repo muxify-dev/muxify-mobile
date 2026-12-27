@@ -3,6 +3,7 @@ import NodeAPI
 
 private final class Parser {
   var stream = ControlStream()
+  var keys = KeyStream()
 }
 
 @_cdecl("napi_register_module_v1")
@@ -53,5 +54,31 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
     }
   }, nil, &push)
   napi_set_named_property(env, exports, "push", push)
+  var step: napi_value?
+  napi_create_function(env, "step", 4, { env, info in
+    var count = 2
+    var args = [napi_value?](repeating: nil, count: count)
+    napi_get_cb_info(env, info, &count, &args, nil, nil)
+    var pointer: UnsafeMutableRawPointer?
+    var length = 0
+    guard napi_get_value_external(env, args[0], &pointer) == napi_ok, let pointer,
+          napi_get_value_string_utf8(env, args[1], nil, 0, &length) == napi_ok else {
+      napi_throw_type_error(env, nil, "Expected a Lane and an event")
+      return nil
+    }
+    var bytes = [CChar](repeating: 0, count: length + 1)
+    napi_get_value_string_utf8(env, args[1], &bytes, bytes.count, nil)
+    let parser = Unmanaged<Parser>.fromOpaque(pointer).takeUnretainedValue()
+    do {
+      let json = try parser.keys.step(String(cString: bytes))
+      var result: napi_value?
+      _ = json.withCString { napi_create_string_utf8(env, $0, json.utf8.count, &result) }
+      return result
+    } catch {
+      napi_throw_error(env, nil, "Invalid Pane Lane event")
+      return nil
+    }
+  }, nil, &step)
+  napi_set_named_property(env, exports, "step", step)
   return exports
 }

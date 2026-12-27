@@ -9,3 +9,12 @@ const { ControlParser: Parser } = requireNativeModule<{
 export function createControlParser(): ControlParser {
   return new Parser();
 }
+
+export interface PaneKeys {
+  step(request: string): string;
+}
+
+export function createPaneKeys(): PaneKeys {
+  const { PaneKeys: Keys } = requireNativeModule<{ PaneKeys: new () => PaneKeys }>('PaneCore');
+  return new Keys();
+}

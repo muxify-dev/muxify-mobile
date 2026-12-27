@@ -14,7 +14,7 @@ import type { HostStore } from '@/storage/store';
 import type { SessionId, TopicId } from '@/topics/environment';
 import { lastTopic, loadingTopic, settledTopic, topicStartingFrom, type TopicDetail, type TopicRead, type TopicView } from '@/topics/topic-detail';
 
-import { toDraftText, type InputNotice, type Key } from '@/outbox/key-lane';
+import { type InputNotice, type Key } from '@/outbox/key-lane';
 import type { EntryState, SayDoor } from '@/outbox/entry';
 import { outboxOf, type PaneInput } from '@/outbox/outbox';
 import { parseSaid } from '@/ssh/host-say';
@@ -241,9 +241,8 @@ export interface AttachState {
   /** Whether the active Pane uses the alternate screen. */
   alternate: boolean;
   /**
-   * Typed keys that the user must know about: held for a decision, discarded,
-   * or waiting for a Connection. For every Pane, also one in a Window that is
-   * not on screen, because its keys wait all the same.
+   * Input notices for all Panes, including those in other Windows. Only a
+   * Composer message can wait for the user to decide.
    */
   input: InputNotice[];
 }
@@ -366,11 +365,7 @@ export interface Attach {
   /** The user accepting the key the Host presented: it is remembered, and Typing opens. */
   acceptHostKey(): Promise<void>;
   /**
-   * What the user decided about a Pane's held keys: send them, move their
-   * text to the Pane's Draft, or throw them away. A Composer message among
-   * them is its Draft already: compose keeps that Draft, and discard empties
-   * it. False when nothing was done: the Pane holds no keys, or its Draft is
-   * uploading attachments.
+   * The action on a Composer message held for the Pane.
    */
   heldInput(paneId: string, action: 'send' | 'compose' | 'discard'): boolean;
   /**
@@ -651,8 +646,6 @@ export function openAttach(options: AttachOptions): Attach {
     input: [],
   };
 
-  // The keys, and the splits and New Windows, which change the Session and not
-  // the input of a Pane. Kept across a break: a Lane holds them until tmux confirms them.
   const lanes = outboxOf(host).attach({
     now: () => clock.now(),
     ttlMs: INPUT_TTL_MS,
@@ -2196,21 +2189,10 @@ export function openAttach(options: AttachOptions): Attach {
     heldInput(paneId: string, action: 'send' | 'compose' | 'discard'): boolean {
       if (closed) return false;
       if (action === 'send') return lanes.release(paneId);
-      // The pasted messages that the Composer's bubbles stand for, before the keys are taken and the bubbles go.
-      const sending = composer.pending(paneId).flatMap((one) => (one.at === 'pending' && one.lane.kind === 'paste' ? [one.id] : []));
-      // A Draft that uploads takes no edit, and the keys must not go where
-      // the user cannot see them.
       if (action === 'compose' && composer.draft(paneId).phase.kind === 'uploading') return false;
-      const keys = lanes.take(paneId);
-      if (keys.length === 0) return false;
-      // Taking the keys settles the pasted messages as `taken`: their bubbles go, and their
-      // text is in the keys, which are the user's now. What was typed in the Draft since comes after the last of them.
-      if (action === 'discard') return true;
-      const mine = new Set<string>(sending);
-      const last = keys.findLastIndex((key) => key.kind === 'paste' && key.message !== null && mine.has(key.message));
-      const text = (part: Key[]) => toDraftText(part).text;
-      const { text: draft } = composer.draft(paneId);
-      composer.edit(paneId, text(keys.slice(0, last + 1)) + draft + text(keys.slice(last + 1)));
+      const text = lanes.take(paneId);
+      if (text === null) return false;
+      if (action === 'compose') composer.edit(paneId, text + composer.draft(paneId).text);
       return true;
     },
 

@@ -11,12 +11,9 @@ import type { KeyPress } from '@/tmux/key-press';
 
 import type { Change, EntryId, EntryState, KeysChange, SayChange, VerbChange, WriteChange } from './entry';
 import {
-  confirmedKey,
   keyRule,
-  messageFates,
   newLane,
-  noticeOf,
-  pendingKeys,
+  noticesOf,
   type Batch,
   type DeliverResult,
   type Effect,
@@ -110,16 +107,12 @@ export interface Lanes {
   runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void, onDoubt?: (reason: string) => void): Promise<void>;
   connected(link: OutboxLink): void;
   lost(): void;
-  /**
-   * Keys typed for a Pane that was never made, put behind the keys of the Pane
-   * they were typed in. The user decides about them all: see the `verb-refused` reason.
-   */
+  /** A failed split has no destination for the keys typed during it. */
   park(paneId: string, keys: readonly Typed[]): void;
-  /** Send on a held Lane. False when the Lane is not held. */
+  /** Send or take back the first held Composer message for this Pane. */
   release(paneId: string): boolean;
-  /** Empties a held Lane and answers with its keys. Move to Composer and Discard. */
-  take(paneId: string): Key[];
-  /** Removes a discarded notice. */
+  take(paneId: string): string | null;
+  /** Close the first loss or discard notice for this Pane. */
   dismiss(paneId: string): void;
   /** Ends the Lanes. Answers how many keys they still had, which are discarded. */
   close(): number;
@@ -195,7 +188,7 @@ export function createLanes(options: LanesOptions): Lanes {
   const newId = (kind: string) => `${kind}:${(entryCount += 1)}` as EntryId;
 
   function publish(): void {
-    const notices = [...lanes.values()].flatMap((lane) => noticeOf(lane) ?? []);
+    const notices = [...lanes.values()].flatMap((lane) => noticesOf(lane));
     const next = JSON.stringify(notices);
     if (next === published) return;
     published = next;
@@ -212,29 +205,23 @@ export function createLanes(options: LanesOptions): Lanes {
       nextSeq,
     });
     const after = next.state;
-    if (after.unconfirmed?.seq === nextSeq) nextSeq += 1;
+    if (after.seq === nextSeq) nextSeq += 1;
     lanes.set(paneId, after);
     note(before, after);
-    for (const effect of next.effects) run(paneId, effect as Effect);
+    for (const effect of next.effects) run(paneId, effect);
     publish();
-    for (const { id, fate } of messageFates(before, after)) options.onMessage(paneId, id, fate);
-    const seen = keyRule.view(after, '' as EntryId);
-    if (JSON.stringify(seen) !== JSON.stringify(keyRule.view(before, '' as EntryId))) {
+    for (const { id, fate } of next.fates) options.onMessage(paneId, id, fate);
+    const seen = keyRule.view(after);
+    if (JSON.stringify(seen) !== JSON.stringify(keyRule.view(before))) {
       for (const listener of [...(paneListeners.get(paneId) ?? [])]) listener(seen);
     }
-    if (confirmedKey(before, after)?.kind === 'clear') options.onCleared(paneId);
+    if (next.cleared) options.onCleared(paneId);
   }
 
   function note(before: Lane, after: Lane): void {
-    const count = pendingKeys(after).length;
-    if (after.phase.kind === 'held' && before.phase.kind !== 'held') {
-      say(`${after.paneId} holds ${count} keys for the user: ${after.phase.reasons.join(', ')}`);
-    }
-    if (after.dropped && after.dropped !== before.dropped) {
-      say(`${after.paneId} discarded ${after.dropped.keys.length} keys: ${after.dropped.reason}`);
-    }
-    if (after.phase.kind === 'live' && before.phase.kind === 'checking' && before.phase.crossed && count > 0) {
-      say(`${after.paneId} sends ${count} keys from before this Connection`);
+    if (after.held.length > before.held.length) say(`${after.paneId} holds a Composer message`);
+    if (after.phase.kind === 'live' && before.phase.kind === 'checking' && before.phase.crossed && after.seq !== null) {
+      say(`${after.paneId} resumes input after a break`);
     }
   }
 
@@ -275,8 +262,8 @@ export function createLanes(options: LanesOptions): Lanes {
 
   function ensure(paneId: string): void {
     if (closed || lanes.has(paneId)) return;
-    lanes.set(paneId, newLane(paneId, link !== null));
-    if (link) run(paneId, { kind: 'read' });
+    lanes.set(paneId, newLane(paneId));
+    if (link) apply(paneId, { kind: 'connected' });
   }
 
   // The verb Lane: one unconfirmed verb at a time, whatever the Session.
@@ -427,7 +414,7 @@ export function createLanes(options: LanesOptions): Lanes {
     view(id) {
       if (id.startsWith('keys:')) {
         const lane = lanes.get(paneOfKeysEntry(id));
-        return lane ? keyRule.view(lane, id) : { kind: 'dropped', reason: 'the Lane is closed' };
+        return lane ? keyRule.view(lane) : { kind: 'dropped', reason: 'the Lane is closed' };
       }
       return entries.get(id) ?? { kind: 'dropped', reason: 'no such Entry' };
     },
@@ -480,18 +467,18 @@ export function createLanes(options: LanesOptions): Lanes {
     },
 
     release(paneId: string): boolean {
-      if (closed || lanes.get(paneId)?.phase.kind !== 'held') return false;
-      apply(paneId, { kind: 'released' });
+      const lane = lanes.get(paneId);
+      const message = lane?.held[0];
+      if (closed || !message || lane?.phase.kind !== 'live') return false;
+      apply(paneId, { kind: 'released', id: message.id });
       return true;
     },
 
-    take(paneId: string): Key[] {
-      const lane = lanes.get(paneId);
-      if (closed || lane?.phase.kind !== 'held') return [];
-      const keys = pendingKeys(lane);
-      say(`${paneId} gave its ${keys.length} held keys back to the user`);
-      apply(paneId, { kind: 'taken' });
-      return keys;
+    take(paneId: string): string | null {
+      const message = lanes.get(paneId)?.held[0];
+      if (closed || !message) return null;
+      apply(paneId, { kind: 'taken', id: message.id });
+      return message.text;
     },
 
     dismiss: (paneId) => apply(paneId, { kind: 'dismissed' }),
@@ -502,7 +489,7 @@ export function createLanes(options: LanesOptions): Lanes {
       link = null;
       epoch += 1;
       let count = 0;
-      for (const lane of lanes.values()) count += pendingKeys(lane).length;
+      for (const lane of lanes.values()) count += lane.pending;
       lanes.clear();
       for (const tap of taps.values()) tap.resolve();
       taps.clear();
