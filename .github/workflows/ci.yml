@@ -26,14 +26,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test --ci
-      - run: pnpm lint
-      - run: pnpm test:tools
-      - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
-      - run: bash scripts/sync-protocol-fixtures.sh --check
-      - run: bash scripts/sync-pane-core.sh --check
+      - run: make test
 
   # The `app` job checks only the TypeScript side, so a break in the Swift of
   # modules/ or in the app's native project reaches master unseen. This job
@@ -59,6 +52,7 @@ jobs:
         with:
           go-version-file: modules/tailnet/go/go.mod
           cache-dependency-path: modules/tailnet/go/go.sum
+      - run: make test-swift
       - run: bash scripts/check-ios-build.sh
 
   # The status local/ios of a pull request. Without the macos-ci label it asks
