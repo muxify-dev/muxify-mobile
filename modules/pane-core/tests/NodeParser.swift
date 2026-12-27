@@ -86,6 +86,8 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
         json = try parser.link.step(from: previous, request: request)
       } else if request.hasPrefix("switch:") {
         json = try parser.paneSwitch.step(String(request.dropFirst(7)))
+      } else if request == "firstPassMs" {
+        json = String(parser.animation.firstPassMs)
       } else if request.hasPrefix("frame:") {
         struct Frame: Decodable {
           let elapsedMs: Double

@@ -71,6 +71,7 @@ struct SwitchStream {
 }
 
 struct SwitchAnimation {
+  let firstPassMs = LoadingAnimation.firstPassMilliseconds
   private let animation: LoadingAnimation
 
   init() {
@@ -82,6 +83,6 @@ struct SwitchAnimation {
     let time = Duration.milliseconds(elapsedMs)
     return reduceMotion
       ? LoadingAnimation.still(at: time, columns: columns, rows: rows)
-      : animation.frame(at: time, columns: columns, rows: rows)
+      : animation.presentationFrame(at: time, columns: columns, rows: rows)
   }
 }

@@ -42,6 +42,7 @@ exports.createPaneSwitch = () => {
 exports.createLoadingAnimation = () => {
   const animation = native.create();
   return {
+    firstPassMs: () => Number(native.step(animation, 'firstPassMs')),
     frame: (elapsedMs, columns, rows, reduceMotion) =>
       native.step(animation, 'frame:' + JSON.stringify({ elapsedMs, columns, rows, reduceMotion })),
   };

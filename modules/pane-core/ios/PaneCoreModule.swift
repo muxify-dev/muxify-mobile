@@ -73,6 +73,7 @@ public final class PaneCoreModule: Module {
     }
     Class("LoadingAnimation", AnimationObject.self) {
       Constructor { AnimationObject() }
+      Function("firstPassMs") { (object: AnimationObject) in object.animation.firstPassMs }
       Function("frame") { (object: AnimationObject, elapsedMs: Double, columns: Int, rows: Int, reduceMotion: Bool) in
         object.animation.frame(elapsedMs, columns, rows, reduceMotion)
       }
