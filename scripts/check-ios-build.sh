@@ -5,8 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+command -v pod >/dev/null || { echo "check-ios-build.sh: CocoaPods is missing: brew install cocoapods" >&2; exit 1; }
 work="$(mktemp -d "${TMPDIR:-/tmp}/muxify-ios-build.XXXXXX")"
 cleanup() {
+  cd "$root"
   git -C "$root" worktree remove --force "$work/checkout" || true
   rm -rf "$work"
 }
