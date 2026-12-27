@@ -21,6 +21,8 @@ press "label=\"e2e-reconnect\" role=button"
 # for the new Session's name, not for a pane.
 wait "id=\"attached-session\" label=\"e2e-reconnect\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
+# The new name can appear while the old picture is still dimmed.
+wait absent "id=\"notice-dimmed\"" 5000
 is "absent" "id=\"notice-blocker\""
 is "absent" "id=\"notice-dimmed\""
 
