@@ -30,6 +30,7 @@ jobs:
       - run: pnpm test:tools
       - run: python3 .claude/skills/verify/scripts/pick-suites.py --check
       - run: bash scripts/sync-protocol-fixtures.sh --check
+      - run: bash scripts/sync-pane-core.sh --check
 
   # The `app` job checks only the TypeScript side, so a break in the Swift of
   # modules/ or in the app's native project reaches master unseen. This job

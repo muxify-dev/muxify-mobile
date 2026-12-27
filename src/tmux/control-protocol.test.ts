@@ -5,7 +5,6 @@ import { bytesToUtf8 } from '@/lib/utf8';
 
 import {
   createControlParser,
-  escapeControlOutput,
   type ControlEvent,
 } from './control-protocol';
 
@@ -296,3 +295,15 @@ describe('whose a reply block is', () => {
     expect(whose(parseByByte(input))).toEqual([[7, false], [8, true], [9, true]]);
   });
 });
+
+function escapeControlOutput(bytes: Uint8Array): string {
+  let out = '';
+  for (const byte of bytes) {
+    if (byte < 0x20 || byte === 0x5c) {
+      out += `\\${byte.toString(8).padStart(3, '0')}`;
+    } else {
+      out += String.fromCharCode(byte);
+    }
+  }
+  return out;
+}

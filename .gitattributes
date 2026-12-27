@@ -1,0 +1,2 @@
+# These recordings include terminal padding and arbitrary bytes.
+modules/pane-core/ios/core/Tests/TmuxPanesTests/Fixtures/ControlMode/*.txt binary

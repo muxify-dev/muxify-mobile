@@ -1,0 +1,18 @@
+const { join } = require('node:path');
+
+const native = require(join(process.env.MUXIFY_JEST_PARSER_DIR, 'parser.node'));
+const decode = (text) => Uint8Array.from(Buffer.from(text, 'base64'));
+
+exports.createControlParser = () => {
+  const parser = native.create();
+  return {
+    push(bytes) {
+      const events = JSON.parse(native.push(parser, Buffer.from(bytes)));
+      for (const event of events) {
+        if (event.kind === 'output') event.bytes = decode(event.bytes);
+        if (event.kind === 'reply') event.lines = event.lines.map(decode);
+      }
+      return events;
+    },
+  };
+};
