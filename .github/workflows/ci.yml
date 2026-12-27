@@ -1,5 +1,6 @@
 # The fast layer of the test strategy: it runs on each push and PR, and a red
-# run stops the merge. The e2e suites need a Mac and a simulator, so they stay
+# run stops the merge. GitHub often has no macOS runner, so a pull request gets
+# its iOS build from make local-check on a Mac. The e2e suites need a Mac and a simulator, so they stay
 # local (see .claude/skills/verify/SKILL.md).
 name: CI
 
@@ -7,6 +8,8 @@ on:
   push:
     branches: [master]
   pull_request:
+    # labeled, so that the macos-ci label starts a run.
+    types: [opened, synchronize, reopened, labeled]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -36,7 +39,12 @@ jobs:
   # modules/ or in the app's native project reaches master unseen. This job
   # makes the iOS project as a fresh checkout does and compiles all of it for
   # the simulator. The xcode-27 image matches the Xcode of the builds on the Mac.
+  # It runs on master, for a fork, which cannot post the status local/ios, and
+  # with the macos-ci label.
   ios:
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+      || contains(github.event.pull_request.labels.*.name, 'macos-ci')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -51,14 +59,36 @@ jobs:
         with:
           go-version-file: modules/tailnet/go/go.mod
           cache-dependency-path: modules/tailnet/go/go.sum
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec expo prebuild -p ios --no-install
-      - run: pod install
-        working-directory: ios
-      - run: >-
-          xcodebuild -quiet -workspace ios/muxify.xcworkspace -scheme muxify
-          -configuration Debug -destination 'generic/platform=iOS Simulator'
-          ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - run: bash scripts/check-ios-build.sh
+
+  # The status local/ios of a pull request. Without the macos-ci label it asks
+  # for make local-check: the pending status keeps a pull request that nobody
+  # built on a Mac from looking green. With the label it is the runner's result.
+  ios-status:
+    needs: ios
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      ON_RUNNERS: ${{ contains(github.event.pull_request.labels.*.name, 'macos-ci') }}
+      PASSED: ${{ needs.ios.result == 'success' }}
+    steps:
+      - name: Post the status local/ios
+        run: |
+          post() {
+            gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f context=local/ios -f state="$1" -f description="$2"
+          }
+          if [ "$ON_RUNNERS" = true ]; then
+            if [ "$PASSED" = true ]; then post success 'Passed on a GitHub runner'; else post failure 'Failed on a GitHub runner'; fi
+          elif [ -z "$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses[] | select(.context == "local/ios") | .state')" ]; then
+            post pending 'Run make local-check on a Mac'
+          fi
 
   tailnet:
     runs-on: ubuntu-latest
