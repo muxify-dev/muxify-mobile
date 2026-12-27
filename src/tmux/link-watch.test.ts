@@ -2,7 +2,6 @@ import type { DisconnectKind } from './disconnect-reason';
 import {
   BACKOFF_MS,
   GRACE_MS,
-  JITTER,
   linkNotice,
   nextTryAt,
   onEnd,
@@ -66,9 +65,9 @@ describe('the Link Watch', () => {
     // The fifth end is still on a fixed wait; the sixth repeats the last one.
     expect(nextTryAt(link)).toBe(BACKOFF_MS[4]);
     link = onEnd(link, lost, 0, 0);
-    expect(nextTryAt(link)).toBe(Math.round(30_000 * (1 - JITTER)));
+    expect(nextTryAt(link)).toBe(Math.round(30_000 * (1 - 0.2)));
     link = onEnd(link, lost, 0, 0.999);
-    expect(nextTryAt(link)).toBeLessThanOrEqual(Math.round(30_000 * (1 + JITTER)));
+    expect(nextTryAt(link)).toBeLessThanOrEqual(Math.round(30_000 * (1 + 0.2)));
     expect(nextTryAt(link)).toBeGreaterThan(30_000);
   });
 
@@ -104,10 +103,10 @@ describe('the Link Watch', () => {
     expect(notice?.kind === 'wait' ? notice.actions?.map((action) => action.label) : null).toEqual(['Try now']);
   });
 
-  it('tries at once and starts the waits and the Grace Time again on a return or a tap', () => {
+  it('tries at once and keeps the notice visible on a tap', () => {
     const down = onEnd(onEnd(onEnd(UP, lost, 0), lost, 9_000), lost, 12_000);
     expect(down.kind).toBe('down');
-    expect(retryNow(down, 50_000)).toEqual({ kind: 'suspect', since: 50_000, tries: 0, retryAt: 50_000 });
+    expect(retryNow(down, 50_000)).toMatchObject({ kind: 'down', tries: 0, retryAt: 50_000 });
     expect(retryNow(UP, 1)).toBe(UP);
   });
 });

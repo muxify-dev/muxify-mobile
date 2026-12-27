@@ -18,3 +18,12 @@ export function createPaneKeys(): PaneKeys {
   const { PaneKeys: Keys } = requireNativeModule<{ PaneKeys: new () => PaneKeys }>('PaneCore');
   return new Keys();
 }
+
+export interface PaneLink {
+  step(previous: PaneLink, request: string): string;
+}
+
+export function createPaneLink(): PaneLink {
+  const { PaneLink: Watch } = requireNativeModule<{ PaneLink: new () => PaneLink }>('PaneCore');
+  return new Watch();
+}

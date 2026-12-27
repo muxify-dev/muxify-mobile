@@ -4,6 +4,7 @@ import NodeAPI
 private final class Parser {
   var stream = ControlStream()
   var keys = KeyStream()
+  var link = LinkStream()
 }
 
 @_cdecl("napi_register_module_v1")
@@ -56,7 +57,7 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
   napi_set_named_property(env, exports, "push", push)
   var step: napi_value?
   napi_create_function(env, "step", 4, { env, info in
-    var count = 2
+    var count = 3
     var args = [napi_value?](repeating: nil, count: count)
     napi_get_cb_info(env, info, &count, &args, nil, nil)
     var pointer: UnsafeMutableRawPointer?
@@ -70,7 +71,19 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
     napi_get_value_string_utf8(env, args[1], &bytes, bytes.count, nil)
     let parser = Unmanaged<Parser>.fromOpaque(pointer).takeUnretainedValue()
     do {
-      let json = try parser.keys.step(String(cString: bytes))
+      let request = String(cString: bytes)
+      let json: String
+      if count == 3 {
+        var source: UnsafeMutableRawPointer?
+        guard napi_get_value_external(env, args[2], &source) == napi_ok, let source else {
+          napi_throw_type_error(env, nil, "Expected a Link")
+          return nil
+        }
+        let previous = Unmanaged<Parser>.fromOpaque(source).takeUnretainedValue().link
+        json = try parser.link.step(from: previous, request: request)
+      } else {
+        json = try parser.keys.step(request)
+      }
       var result: napi_value?
       _ = json.withCString { napi_create_string_utf8(env, $0, json.utf8.count, &result) }
       return result

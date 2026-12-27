@@ -14,14 +14,19 @@ import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
 
 import type { DisconnectReason } from './disconnect-reason';
 
-/** How long a lost link stays quiet (D6). */
-export const GRACE_MS = 10_000;
+import { createPaneLink, type PaneLink } from '@/tmux/native-control';
 
-/** The waits before each try, in order: at once, then these; the last one repeats, with jitter (N5). */
-export const BACKOFF_MS = [0, 1_000, 2_000, 5_000, 10_000, 30_000] as const;
+const initial = createPaneLink();
+const limits: { grace: number; ask: number; report: number; replace: number[]; delays: number[] } =
+  JSON.parse(initial.step(initial, JSON.stringify({ event: 'limits' })));
 
-/** The repeating wait varies by up to this much each way, so many phones do not dial a Host together. */
-export const JITTER = 0.2;
+export const GRACE_MS = limits.grace;
+export const BACKOFF_MS = limits.delays;
+export const ASK_MS = limits.ask;
+export const REPORT_MS = limits.report;
+export function replaceAfter(failures: number): number {
+  return limits.replace[Math.min(failures, limits.replace.length - 1)];
+}
 
 export type Link =
   | { kind: 'up' }
@@ -32,40 +37,36 @@ export type Link =
 
 export const UP: Link = { kind: 'up' };
 
-/**
- * Whether a retry could possibly work. A lost transport and a Host that did
- * not answer pass with time. A refused credential, a Host key, a missing
- * tmux, an ended Session and a close the user asked for would be reproduced
- * exactly, and a Muxify that loops against a Host that refuses is worse than
- * one that stops and says why.
- */
-export function retries(reason: DisconnectReason): boolean {
-  return reason.kind === 'transport-lost' || reason.kind === 'host-unreachable';
-}
+// Keep native objects out of the screen state. Each transition copies its predecessor.
+const snapshots = new WeakMap<Link, PaneLink>();
 
-/**
- * The wait before the try that follows `tries` tries. `luck` is a number in
- * [0, 1) that the caller draws, so this stays pure; only the repeating wait uses it.
- */
-function waitAfter(tries: number, luck: number): number {
-  const last = BACKOFF_MS.length - 1;
-  const wait = BACKOFF_MS[Math.min(tries, last)];
-  return tries < last ? wait : Math.round(wait * (1 - JITTER + 2 * JITTER * luck));
-}
-
-/** The Link after a Connection or a try ended with `reason`. */
-export function onEnd(link: Link, reason: DisconnectReason, now: number, luck = 0.5): Link {
-  if (!retries(reason)) return { kind: 'refused', reason };
+function advance(link: Link, event: string, now: number, luck = 0.5, reason?: DisconnectReason): Link {
+  const watch = createPaneLink();
+  const next = JSON.parse(watch.step(snapshots.get(link) ?? initial, JSON.stringify({ event, now, luck })));
   const lost = link.kind === 'suspect' || link.kind === 'down';
-  const since = lost ? link.since : now;
-  const tries = lost ? link.tries + 1 : 0;
-  return { kind: now - since >= GRACE_MS ? 'down' : 'suspect', since, tries, retryAt: now + waitAfter(tries, luck) };
+  let state: Link;
+  if (next.kind === 'refused' && reason) state = { kind: 'refused', reason };
+  else if (next.kind === 'up') return UP;
+  else state = {
+    kind: next.kind,
+    since: lost ? link.since : now,
+    tries: lost && event !== 'try' ? link.tries + 1 : 0,
+    retryAt: next.retryAt,
+  };
+  snapshots.set(state, watch);
+  return state;
 }
 
-/** The user said try now, or the app came back to the foreground: a try at once, and the waits and the Grace Time start over. */
+export function retries(reason: DisconnectReason): boolean {
+  return onEnd(UP, reason, 0).kind !== 'refused';
+}
+
+export function onEnd(link: Link, reason: DisconnectReason, now: number, luck = 0.5): Link {
+  return advance(link, reason.kind, now, luck, reason);
+}
+
 export function retryNow(link: Link, now: number): Link {
-  if (link.kind === 'up') return link;
-  return { kind: 'suspect', since: now, tries: 0, retryAt: now };
+  return advance(link, 'try', now);
 }
 
 /** When the next try is due, or null: the link is up, or only the user can try. */

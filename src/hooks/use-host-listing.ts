@@ -156,7 +156,7 @@ export function useHostListing(hostId: string, held = true) {
         stops.push(() => systemClock.cancel(timer));
         stops.push(connections.subscribeLifecycle((phase) => {
           if (phase !== 'active') return;
-          watching(retryNow(watch.current, systemClock.now()));
+          watching(onEnd(UP, error.reason, systemClock.now()));
           again();
         }));
       }
