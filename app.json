@@ -13,6 +13,8 @@
       "supportsTablet": true,
       "appleTeamId": "R9G7S83AGV",
       "infoPlist": {
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": false,
           "NSAllowsLocalNetworking": true,
