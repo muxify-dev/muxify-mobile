@@ -30,6 +30,9 @@ expo-env.d.ts
 # make install: the Release build for a device
 /build/ios-install/
 
+# make testflight: the App Store build
+/build/ios-testflight/
+
 # debug
 npm-debug.*
 pnpm-debug.*

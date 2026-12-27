@@ -16,6 +16,10 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 `make install DEVICE=<id or name>` builds Release and installs it on a paired iPhone or iPad, then opens the app. Without `DEVICE` it prints the devices and fails. `make` exits 2 for every failure, so read the code of `scripts/ios-install` in its last line, `make: *** [install] Error <code>`: 2 a choice is needed (the message says which), 3 the device is locked or out of reach (ask the human to unlock it), 4 the install or launch failed. `scripts/ios-install --list --json` lists the devices.
 
+## Shared iOS scripts
+
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. So keep each one free of anything about Muxify, and add a line to its test when you change it. The Makefile does not include `ios-testflight.mk` yet: Expo writes the version into `ios/muxify/Info.plist`, so the upload would stop with exit status 4.
+
 ## Before merge
 
 Rebase the branch onto `origin/master`, then run the suites that `pick-suites.py` names for the branch, the proving suites and the smoke suite: the verify skill, step 7. Do not run every suite. `make full-run` (`scripts/full-run.sh`) runs every suite on `master`, on the iPhone and the iPad, and opens the GitHub issue "Full verify failed on master" when a suite fails and closes it when it passes. A FLAKY suite never fails the full run: it gets one issue of its own, `Flaky: <suite>`, with the label `flaky`. Pick one up and fix the flake (`e2e/README.md`, "Flaky issues"). The human starts it by hand. A release waits for a green full run: no release while that issue is open. When that issue is open, read it before you start work.
