@@ -1,10 +1,12 @@
+import { PaneLoading, usePaneLoading } from '@/components/pane-loading';
+import { sessionSwitch } from '@/tmux/session-switch';
 import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
 import { File } from 'expo-file-system';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -194,6 +196,15 @@ export default function TerminalScreen() {
   const { settings, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
   const holder = useAttachHolder();
+  const move = sessionSwitch(holder);
+  const transition = useSyncExternalStore(move.subscribe, move.snapshot);
+  const moving = transition.phase !== 'idle';
+  const dim = transition.phase === 'dim';
+  const loading = transition.phase === 'loading';
+  const animation = usePaneLoading(transition.token ?? false);
+  useEffect(() => {
+    say('Session switch picture ' + transition.phase);
+  }, [transition.phase]);
   const attach = useCurrentAttach();
   const state = useAttachState(attach);
   const hostId = attach?.hostId ?? routeSession.hostId;
@@ -337,7 +348,10 @@ export default function TerminalScreen() {
   // While the view is undecided no Surface shows, so a Pane that opens in the Chat View never flashes its terminal first.
   const painted = paneView.undecided ? NOTHING_PAINTED : state?.painted ?? NOTHING_PAINTED;
   /** Whether the active Pane's Surface may hold the keyboard: keys reach it and it shows something. */
-  const canType = open && painted.has(activePaneId);
+  const canType = !moving && open && painted.has(activePaneId);
+  useLayoutEffect(() => {
+    if (screenFocused && transition.confirmed) move.progress(attach, chatShown);
+  }, [screenFocused, transition, move, attach, state, chatShown]);
   // A Session was just opened: what the first answer of the active Pane's feed says the user does there is what the keyboard follows.
   const settledIntent = openIntent(paneView.feed, paneView.late);
   const keyboardIntent = state?.keyboard;
@@ -365,7 +379,7 @@ export default function TerminalScreen() {
   const inputElsewherePlan = (composerOpen && !chatShown) || otherInput;
   const plan = keyboardPlan(keyboard, state?.keyboard ?? DEFAULT_INTENT, {
     activePaneId: activePaneId === '' ? null : activePaneId,
-    typingOpen: open,
+    typingOpen: open || moving,
     // The Composer that Options opens; the docked one is the Chat View's own.
     inputElsewhere: inputElsewherePlan,
     chatShown,
@@ -801,10 +815,10 @@ export default function TerminalScreen() {
     (paneId: string, ref: TerminalViewRef | null, grid: Grid | null) => {
       const surface = ref === null ? null : surfaceFor(ref);
       if (surface) surfaces.current.set(paneId, surface);
-      else surfaces.current.delete(paneId);
+      else if (holder.current() === attach) surfaces.current.delete(paneId);
       attach?.surfaceForPane(paneId, surface, grid);
     },
-    [attach],
+    [attach, holder],
   );
 
   const reportPaneGrid = useCallback(
@@ -887,7 +901,7 @@ export default function TerminalScreen() {
    */
   const pasteFromSurface = useCallback(
     (paneId: string, pasted: TerminalPasteEvent) => {
-      if (!attach) return;
+      if (!attach || move.snapshot().token) return;
       const destination = () => {
         const live = attach.state();
         return holder.current() === attach && takesKeys(live.typing) &&
@@ -907,7 +921,7 @@ export default function TerminalScreen() {
       const paste = () => void pasteInto(destination, raise, read, pasted.imageUri === undefined ? paste : undefined);
       paste();
     },
-    [attach, holder, raise],
+    [attach, holder, move, raise],
   );
 
   const clearPane = useCallback(() => attach?.clearPane(), [attach]);
@@ -932,10 +946,13 @@ export default function TerminalScreen() {
         const modifiers = index === 0 ? held : NO_MODIFIERS;
         const chord = commandChord(key, modifiers);
         if (chord !== undefined && performChord(chord)) return;
+        if (!modifiers.cmd && move.input({ kind: 'press', press: {
+          key, ctrl: modifiers.ctrl, alt: modifiers.alt, shift: false,
+        } })) return;
         surfaces.current.get(paneId)?.pressKey(key, modifiers);
       });
     },
-    [endSelection],
+    [endSelection, move],
   );
 
   /**
@@ -949,9 +966,9 @@ export default function TerminalScreen() {
     (paneId: string, data: string) => {
       // The keyboard goes down when typing stops, but a hardware keyboard or a
       // key already on its way can still arrive. It has nowhere to go.
-      if (!typingOpen.current) return;
-      const view = attach?.view(paneId);
-      if (!view) return;
+      const holding = move.snapshot().token !== null;
+      if (!holding && (!typingOpen.current || holder.current() !== attach)) return;
+      const view = holding ? null : attach?.view(paneId);
       // `data` is base64. The sibling `text` field must not be used: a
       // multi-byte character split across reads is corrupted by text decoding.
       //
@@ -964,18 +981,18 @@ export default function TerminalScreen() {
       endSelection();
       for (const part of toTypedParts(typed)) {
         if (part.kind === 'press') {
-          view.press(part.press);
+          if (!move.input(part)) view?.press(part.press);
           continue;
         }
         // The system keyboard typed with a modifier armed. Its keys go back
         // into the Surface as key presses, the first with the modifier, so
         // they stay in the order they were typed.
         const keys = anyArmed(armedRef.current) ? typedKeys(part.bytes) : undefined;
-        if (keys === undefined) view.type(part.bytes);
-        else pressKeys(paneId, keys);
+        if (keys !== undefined) pressKeys(paneId, keys);
+        else if (!move.input(part)) view?.type(part.bytes);
       }
     },
-    [attach, endSelection, pressKeys],
+    [attach, endSelection, holder, move, pressKeys],
   );
 
   /**
@@ -1179,6 +1196,13 @@ export default function TerminalScreen() {
   }, [settings.quickActions, settings.keyboardShortcuts]);
 
   const pickQuickAction = (action: QuickAction) => {
+    if (moving) {
+      if (!composerShown && !sheetOpen && navigation.isFocused()) runQuickAction(action, {
+        control: key => move.input({ kind: 'press', press: { key, ctrl: true, alt: false, shift: false } }),
+        paste: () => {}, goTo: () => {}, shortcut: () => {},
+      });
+      return;
+    }
     if (!attach || !paneActions || composerShown || sheetOpen || !navigation.isFocused()) return;
     const hasTarget = () => {
       const live = attach.state();
@@ -1474,7 +1498,14 @@ export default function TerminalScreen() {
   const actionWaits = making.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0 ||
     // Keys typed into the active Pane wait in its Lane while the link is lost (R10).
     (state?.input.some((one) => one.kind === 'waiting' && one.paneId === activePaneId) ?? false);
+  const loss = transition.lost;
+  const switchNotice = loss && heldKeysNotice({
+    key: 'switch-loss', kind: 'lost', at: loss.at, sendDisabled: true,
+    copy: inputNoticeCopy({ kind: 'lost', ...loss, paste: false, paneId: activePaneId }, activePaneId),
+    onDiscard: move.dismiss, onCompose: move.dismiss, onSend: move.dismiss, onClose: move.dismiss,
+  });
   const notices = noticesOf(
+    switchNotice,
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     state && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
     cover.kind !== 'connection-screen' && heldNotice,
@@ -1486,6 +1517,53 @@ export default function TerminalScreen() {
     saveNotice,
     ...(chatLayer?.shown ? chat.notices : []),
   );
+
+  const panes = mountedSlots.map((slot) => (
+    <PaneSurfaceView
+      key={JSON.stringify([attach?.hostId, slot.pane.id])}
+      slot={slot}
+      painted={!moving && painted.has(slot.pane.id)}
+      shortcutBar={plan.shortcutBar}
+      keyboard={surfaceKeyboard(plan.target, slot.pane.id)}
+      keyboardAsked={keyboardAsked}
+      font={fontSize}
+      ligatures={settings.ligatures}
+      pressHaptic={settings.pressHaptic}
+      terminal={terminal}
+      ansi={ansi}
+      onRef={adoptPaneSurface}
+      onPaneResize={reportPaneGrid}
+      onWindowResize={slot.fillsWindow ? reportWindowGrid : undefined}
+      onCell={reportCell}
+      onInput={handlePaneInput}
+      onScroll={handlePaneScroll}
+      swipe={swipe}
+      onSelect={(paneId) => attach?.selectPane(paneId)}
+      selecting={selecting}
+      onSelectionPress={beginSelection}
+      onSelectionEnd={endSelection}
+      onSelectionEdge={scrollSelection}
+      onPaste={pasteFromSurface}
+      onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
+      onKeyboardTaken={keyboardTaken}
+      onLinkTap={openTerminalLink}
+      onSelectionLink={takeSelectionLink}
+    />
+  ));
+  // Keep the original React keys so the old Surfaces keep their pictures during the handover.
+  const [previous, setPrevious] = useState<typeof panes>([]);
+  useLayoutEffect(() => {
+    if (moving || !screenFocused) return;
+    return move.subscribe(() => {
+      if (move.snapshot().phase === 'dim') setPrevious(panes);
+    });
+  });
+  useLayoutEffect(() => {
+    if (!moving && previous.length) setPrevious([]);
+  }, [moving, previous]);
+  const paneLayers = moving && previous.length
+    ? [...previous, ...panes.filter((pane) => !previous.some((old) => old.key === pane.key))]
+    : panes;
 
   return (
     <TerminalHeader
@@ -1513,8 +1591,7 @@ export default function TerminalScreen() {
 
         <NoticeLayer
           notices={notices}
-          // A Session switch has nothing to say here, and the Title Sheet is over it: no key reaches the Pane.
-          locked={cover.kind === 'content' && cover.says.kind === 'none'}
+          locked={dim || (!moving && cover.kind === 'content' && cover.says.kind === 'none')}
           dimColor={chatShown ? CHAT_COLOURS.background : terminal.background}
           style={[
             styles.surfaceArea,
@@ -1588,38 +1665,7 @@ export default function TerminalScreen() {
             selectionPane={frozenView.current?.paneId() ?? null}
             attach={attach}
             swipe={swipe}>
-            {mountedSlots.map((slot) => (
-              <PaneSurfaceView
-                key={slot.pane.id}
-                slot={slot}
-                painted={painted.has(slot.pane.id)}
-                shortcutBar={plan.shortcutBar}
-                keyboard={surfaceKeyboard(plan.target, slot.pane.id)}
-                keyboardAsked={keyboardAsked}
-                font={fontSize}
-                ligatures={settings.ligatures}
-                pressHaptic={settings.pressHaptic}
-                terminal={terminal}
-                ansi={ansi}
-                onRef={adoptPaneSurface}
-                onPaneResize={reportPaneGrid}
-                onWindowResize={slot.fillsWindow ? reportWindowGrid : undefined}
-                onCell={reportCell}
-                onInput={handlePaneInput}
-                onScroll={handlePaneScroll}
-                swipe={swipe}
-                onSelect={(paneId) => attach?.selectPane(paneId)}
-                selecting={selecting}
-                onSelectionPress={beginSelection}
-                onSelectionEnd={endSelection}
-                onSelectionEdge={scrollSelection}
-                onPaste={pasteFromSurface}
-                onKeyboardTap={(focused) => attach?.setKeyboard(focused ? 'up' : 'down')}
-                onKeyboardTaken={keyboardTaken}
-                onLinkTap={openTerminalLink}
-                onSelectionLink={takeSelectionLink}
-              />
-            ))}
+            {paneLayers}
 
             {/* Under the Scrollback chrome, and that ordering is the whole of
                 whether the Jump to latest pill can be pressed. The layer covers
@@ -1659,6 +1705,15 @@ export default function TerminalScreen() {
             ) : null}
 
           </TrackpadScroll>
+          {loading ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: terminal.background }]} testID="switch-loading">
+              {transition.confirmed && slots.length ? slots.map((slot) => (
+                <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
+                  <PaneLoading animation={animation} color={terminal.foreground} />
+                </View>
+              )) : <PaneLoading animation={animation} color={terminal.foreground} />}
+            </View>
+          ) : null}
 
           {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). Touches go through it. */}
           {!chatShown && making.length > 0 ? (
@@ -1799,7 +1854,7 @@ export default function TerminalScreen() {
           onPanes={hidePanesPicker ? undefined : openPanes}
           onKeyboard={toggleKeyboard}
           keyboardVisible={plan.keyboardShown}
-          keysDisabled={!open || composerOpen || sheetOpen || !screenFocused}
+          keysDisabled={(!open && !moving) || composerOpen || sheetOpen || !screenFocused}
           // One Pane is when you reach for Split, so never disabled while keys go through.
           panesDisabled={!linkUp}
           below={plan.clearance.bottom}
@@ -1807,8 +1862,9 @@ export default function TerminalScreen() {
 
         <EdgeDrawer {...switcher.drawer} />
 
-        {cover.kind === 'connection-screen' ? (
+        {cover.kind === 'connection-screen' && (!moving || cover.failure) ? (
           <ConnectionScreen
+            animation={animation}
             cover={cover}
             place={missing === null && place.hostName !== '' ? place : null}
             palette={chrome}

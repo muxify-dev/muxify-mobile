@@ -9,6 +9,8 @@ import type { TestClock } from '@/lib/test-clock';
 import type { Place } from '@/storage/records';
 import type { Attach, AttachState, SessionDestination } from '@/tmux/attach';
 
+import type { AttachHolder } from '@/tmux/attach-holder';
+import { sessionSwitch } from '@/tmux/session-switch';
 import { useTitleSheet } from './use-title-sheet';
 
 /**
@@ -22,6 +24,7 @@ import { useTitleSheet } from './use-title-sheet';
 const mockPlaceFor = jest.fn();
 const mockOpenSession = jest.fn();
 let mockAttach: Attach | null = null;
+const mockHolder = { current: () => mockAttach } as AttachHolder;
 
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -51,7 +54,7 @@ jest.mock('@/hooks/use-host-reading', () => ({
 jest.mock('@/hooks/use-host-entry', () => ({
   useHostEntry: () => ({ openSession: mockOpenSession, openTopic: jest.fn(), busyCard: null, notices: [] }),
 }));
-jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => ({ current: () => mockAttach }) }));
+jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
 const NO_LIVE_PAGES: never[] = [];
 jest.mock('@/browser/live-pages-context', () => ({
@@ -121,7 +124,11 @@ beforeEach(() => {
   mockPlaceFor.mockResolvedValue(playPlace);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  sessionSwitch(mockHolder).cancel();
+  sessionSwitch(mockHolder).dismiss();
+});
 
 it('opens a Session picked from the Sessions list at its Session Place, its Tab included', async () => {
   const { attach, switches } = fakeAttach({ kind: 'open' });
@@ -152,6 +159,37 @@ it('moves the Attach to another Session only after the sheet has left', async ()
 
   await act(async () => { (systemClock as TestClock).advance(450); });
   expect(switches).toEqual([{ sessionName: 'play', topic: null, restore: playPlace }]);
+});
+
+it('holds input while the Title Sheet leaves and until the destination Window is selected', async () => {
+  const { attach } = fakeAttach({ kind: 'open' });
+  let finish!: () => void;
+  attach.selectWindow = () => new Promise((resolve) => {
+    finish = () => {
+      Object.assign(attach.state().topology, { activeWindow: { index: 2 } });
+      resolve();
+    };
+  });
+  await mount(attach);
+  const move = sessionSwitch(mockHolder);
+  await act(async () => { shownRef.current!.onPick({ session: 'play', window: 2 }); });
+  const token = move.snapshot().token;
+  expect(move.snapshot()).toMatchObject({ phase: 'dim', confirmed: false });
+  expect(move.input({ kind: 'bytes', bytes: Uint8Array.of(97) })).toBe(true);
+  await act(async () => { (systemClock as TestClock).advance(450); });
+  expect(move.snapshot()).toMatchObject({ token, confirmed: false });
+  await act(async () => { finish(); });
+  expect(move.snapshot()).toMatchObject({ token, confirmed: true, lost: null });
+});
+
+it('cancels a delayed pick when another Attach takes its place', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'open' });
+  await mount(attach);
+  await act(async () => { shownRef.current!.sessions.onSelect('play'); });
+  mockAttach = null;
+  await act(async () => { (systemClock as TestClock).advance(450); });
+  expect(switches).toEqual([]);
+  expect(sessionSwitch(mockHolder).snapshot().phase).toBe('idle');
 });
 
 it('reads no Place for a pick of the Session held now', async () => {

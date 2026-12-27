@@ -40,3 +40,23 @@ export function createPaneSize(): PaneSize {
   const { PaneSize: Size } = requireNativeModule<{ PaneSize: new () => PaneSize }>('PaneCore');
   return new Size();
 }
+
+export interface PaneSwitch {
+  step(input: string): string;
+}
+
+export function createPaneSwitch(): PaneSwitch {
+  const { PaneSwitch: Switch } = requireNativeModule<{ PaneSwitch: new () => PaneSwitch }>('PaneCore');
+  return new Switch();
+}
+
+export interface LoadingAnimation {
+  frame(elapsedMs: number, columns: number, rows: number, reduceMotion: boolean): string;
+}
+
+export function createLoadingAnimation(): LoadingAnimation {
+  const { LoadingAnimation: Animation } = requireNativeModule<{
+    LoadingAnimation: new () => LoadingAnimation;
+  }>('PaneCore');
+  return new Animation();
+}

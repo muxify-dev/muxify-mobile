@@ -11,6 +11,7 @@ import type { Host, PlaceTab } from '@/storage/records';
 import { findEnabledHost } from '@/storage/records';
 import { useAttachHolder, useOpenSession } from '@/tmux/attach-context';
 import { captureAttachOrigin, type AttachOrigin } from '@/tmux/attach-holder';
+import { sessionSwitch } from '@/tmux/session-switch';
 import { appConnections } from '@/tmux/ssh-connection';
 import { sendCardOrder } from '@/topics/act-on-card';
 import { cardKey } from '@/topics/board-card';
@@ -61,6 +62,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   // What is opening: the card by its `cardKey`, or a plain Session by its name, so the row tapped shows a spinner.
   const [entry, setEntry] = useState<{ card: string | null; session: string | null } | null>(null);
   const running = useRef<symbol | null>(null);
+  const cancelPick = useRef<(() => void) | null>(null);
   // The failure of an entry: an Event on the screen that holds this hook, from `notices`.
   const { raise, notices } = useRaisedNotices('host-entry');
   const focused = useRef(false);
@@ -69,6 +71,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     focused.current = true;
     return () => {
       focused.current = false;
+      cancelPick.current?.();
+      cancelPick.current = null;
       focusRevision.current += 1;
       running.current = null;
       setEntry(null);
@@ -110,18 +114,29 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     card: { key: string; topic: TopicDetail | null } | null,
     work: EntryWork,
     options: RunOptions = {},
+    earlyPick?: symbol,
   ): void {
     const title = card?.topic ? 'Could not open Topic' : 'Could not open Session';
     const againWith = (next: EntryWork) => function again(): void { run(card, next, options); };
     const { feedback, session = null } = options;
-    if (!focused.current) return;
+    if (!focused.current) {
+      if (earlyPick) sessionSwitch(holder).cancel(earlyPick);
+      return;
+    }
+    cancelPick.current?.();
+    const origin = captureAttachOrigin(holder.current());
+    const changesSession = origin.attach && session !== null && session !== origin.sessionName;
+    const token = earlyPick ?? (fromAttach && changesSession ? sessionSwitch(holder).pick() : undefined);
+    if (token) origin.switchToken = token;
+    cancelPick.current = token ? () => sessionSwitch(holder).cancel(token) : null;
     const operation = Symbol();
     const revision = focusRevision.current;
     running.current = operation;
     const isCurrent = () => focused.current && focusRevision.current === revision && running.current === operation && (feedback?.isCurrent() ?? true);
-    const delivery = { origin: captureAttachOrigin(holder.current()), isCurrent };
+    const delivery = { origin, isCurrent };
     setEntry({ card: card?.key ?? null, session });
     void work(delivery, againWith(work)).catch((error) => {
+      if (token) sessionSwitch(holder).cancel(token);
       if (!isCurrent()) return;
       if (feedback) { feedback.onError(error); return; }
       const newest = appConnections().listing(hostId)?.received?.snapshot;
@@ -132,10 +147,11 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       raise.fail({ title, reason: describeError(error), tryAgain: againWith(options.retry ?? work) });
     }).finally(() => {
       if (running.current !== operation) return;
+      cancelPick.current = null;
       running.current = null;
       setEntry(null);
     });
-  }, [holder, hostId, raise]);
+  }, [holder, hostId, raise, fromAttach]);
 
   /** The action sheet of a tap on a Dormant card: Reopen, Start Fresh or Cancel. A screen left meanwhile hears nothing. */
   const askWake = useCallback((title: string, message: string, onWake: (wake: Wake) => void) => {
@@ -149,8 +165,11 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     });
   }, []);
 
-  const openTopic = useCallback((topic: TopicDetail, feedback?: EntryFeedback) => {
-    if (!focused.current) return;
+  const openTopic = useCallback((topic: TopicDetail, feedback?: EntryFeedback, earlyPick?: symbol) => {
+    if (!focused.current) {
+      if (earlyPick) sessionSwitch(holder).cancel(earlyPick);
+      return;
+    }
     if (topic.state === 'empty') {
       // Add a Session is the phone's Empty Topic page: opening it is the Mac's visit to that page.
       markTopicRead(hostId, topic.id);
@@ -178,8 +197,8 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       });
       return;
     }
-    run(card, (delivery) => topic.sessions.length ? attachTopic(topic, delivery) : read(delivery), { feedback });
-  }, [hostId, router, run, attachTopic, readAndAttach, fromAttach, askWake, raise]);
+    run(card, (delivery) => topic.sessions.length ? attachTopic(topic, delivery) : read(delivery), { feedback }, earlyPick);
+  }, [hostId, router, run, attachTopic, readAndAttach, fromAttach, askWake, raise, holder]);
 
   const attachSession = useCallback(async (sessionName: string, delivery: Delivery) => {
     const place = await deviceHostStore().placeFor(hostId, { kind: 'session', session: sessionName });

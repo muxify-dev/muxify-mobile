@@ -7,6 +7,7 @@ import type { TopicId } from '@/topics/environment';
 import type { Attach, AttachState, LifecyclePhase } from './attach';
 import { createAttachHolder, type AttachRequest, type SubscribeKeyboard } from './attach-holder';
 import type { PaneColours } from './commands';
+import { sessionSwitch } from './session-switch';
 import { EMPTY_TOPOLOGY } from './topology';
 
 const host = (id: string): Host => ({
@@ -135,6 +136,72 @@ function holderOn() {
   holder.subscribe((attach) => seen.push(attach ? attach.state().sessionName : null));
   return { holder, log, seen, ends };
 }
+
+describe('a Session pick in the Attach holder', () => {
+  const request = (id: string, sessionName: string): AttachRequest => ({
+    host: host(id), destination: { sessionName, topic: null }, zoomed: true,
+  });
+
+  it('starts no switch on a cold open or another pick of the same Session', async () => {
+    const { holder } = holderOn();
+    const move = sessionSwitch(holder);
+    const first = await holder.open(request('a', 'work'));
+    expect(move.snapshot().phase).toBe('idle');
+    expect(await holder.open(request('a', 'work'))).toBe(first);
+    expect(move.snapshot().phase).toBe('idle');
+  });
+
+  it('keeps the pick from the sheet while changing Session on the same Host', async () => {
+    const { holder } = holderOn();
+    const first = await holder.open(request('a', 'work'));
+    await holder.open(request('a', 'work'));
+    const move = sessionSwitch(holder);
+    const token = move.pick();
+    const origin = { attach: first, sessionName: 'work', topicId: null, switchToken: token };
+    const next = await holder.open({ ...request('a', 'play'), origin });
+    expect(next).toBe(first);
+    expect(move.snapshot()).toMatchObject({ token, confirmed: true });
+    await holder.disconnect();
+    expect(move.snapshot().phase).toBe('idle');
+  });
+
+  it('holds across the gap between Hosts even with the same Session name', async () => {
+    const { holder } = holderOn();
+    await holder.open(request('a', 'work'));
+    const move = sessionSwitch(holder);
+    const opening = holder.open(request('b', 'work'));
+    expect(holder.current()).toBeNull();
+    expect(move.snapshot()).toMatchObject({ phase: 'dim', confirmed: false });
+    expect(move.input({ kind: 'bytes', bytes: Uint8Array.of(97) })).toBe(true);
+    const token = move.snapshot().token;
+    expect((await opening).hostId).toBe('b');
+    expect(move.snapshot()).toMatchObject({ token, confirmed: true, lost: null });
+    await holder.disconnect();
+    expect(move.snapshot().lost?.count).toBe(1);
+  });
+
+  it('will not give an old request the keys for a more recent pick', async () => {
+    const { holder } = holderOn();
+    const first = await holder.open(request('a', 'work'));
+    const move = sessionSwitch(holder);
+    const origin = { attach: first, sessionName: 'work', topicId: null, switchToken: move.pick() };
+    const token = move.pick();
+    await expect(holder.open({ ...request('b', 'play'), origin })).rejects.toThrow('no longer current');
+    expect(holder.current()).toBe(first);
+    expect(move.owns(token)).toBe(true);
+    move.cancel(token);
+  });
+
+  it('cancels the pick and propagates a refusal from the current Attach', async () => {
+    const { holder } = holderOn();
+    const first = await holder.open(request('a', 'work'));
+    await holder.open(request('a', 'work'));
+    const failure = new Error('Session gone');
+    jest.spyOn(first, 'switchSession').mockRejectedValueOnce(failure);
+    await expect(holder.open(request('a', 'play'))).rejects.toBe(failure);
+    expect(sessionSwitch(holder).snapshot().phase).toBe('idle');
+  });
+});
 
 describe('the keyboard of a Pane the phone made', () => {
   const open = { host: host('a'), zoomed: true } as const;
