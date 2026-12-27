@@ -318,15 +318,13 @@ export default function WebViewScreen() {
         {...switcher.grip}
       />
       <EdgeDrawer {...switcher.drawer} />
-      {coldStart && cover.kind === 'connection-screen' ? (
-        <ConnectionScreen
-          cover={cover}
-          place={opening.missing === null && place.hostName !== '' ? place : null}
-          palette={palette}
-          appearance={appearance}
-          onAction={runCoverAction}
-        />
-      ) : null}
+      <ConnectionScreen
+        cover={coldStart && cover.kind === 'connection-screen' ? cover : null}
+        place={opening.missing === null && place.hostName !== '' ? place : null}
+        palette={palette}
+        appearance={appearance}
+        onAction={runCoverAction}
+      />
       <TitleSheet {...chooser.sheet} />
     </HeaderBand>
   );

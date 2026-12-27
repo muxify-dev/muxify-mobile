@@ -1,4 +1,4 @@
-import { PaneLoading, usePaneLoading } from '@/components/pane-loading';
+import { LoadingPass, PaneLoading, usePaneLoading } from '@/components/pane-loading';
 import { sessionSwitch } from '@/tmux/session-switch';
 import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
 import { File } from 'expo-file-system';
@@ -1705,15 +1705,17 @@ export default function TerminalScreen() {
             ) : null}
 
           </TrackpadScroll>
-          {loading ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: terminal.background }]} testID="switch-loading">
-              {transition.confirmed && slots.length ? slots.map((slot) => (
-                <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
-                  <PaneLoading animation={animation} color={terminal.foreground} />
-                </View>
-              )) : <PaneLoading animation={animation} color={terminal.foreground} />}
-            </View>
-          ) : null}
+          <LoadingPass animation={animation} interrupt={dim || cover.kind === 'connection-screen' && !!cover.failure}>
+            {loading ? (
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: terminal.background }]} testID="switch-loading">
+                {transition.confirmed && slots.length ? slots.map((slot) => (
+                  <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
+                    <PaneLoading animation={animation} color={terminal.foreground} />
+                  </View>
+                )) : <PaneLoading animation={animation} color={terminal.foreground} />}
+              </View>
+            ) : null}
+          </LoadingPass>
 
           {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). Touches go through it. */}
           {!chatShown && making.length > 0 ? (
@@ -1862,16 +1864,14 @@ export default function TerminalScreen() {
 
         <EdgeDrawer {...switcher.drawer} />
 
-        {cover.kind === 'connection-screen' && (!moving || cover.failure) ? (
-          <ConnectionScreen
-            animation={animation}
-            cover={cover}
-            place={missing === null && place.hostName !== '' ? place : null}
-            palette={chrome}
-            appearance={appearance}
-            onAction={runCoverAction}
-          />
-        ) : null}
+        <ConnectionScreen
+          interrupt={moving}
+          cover={cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
+          place={missing === null && place.hostName !== '' ? place : null}
+          palette={chrome}
+          appearance={appearance}
+          onAction={runCoverAction}
+        />
       </View>
     </TerminalHeader>
   );

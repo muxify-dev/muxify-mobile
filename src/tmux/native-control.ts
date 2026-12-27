@@ -51,6 +51,7 @@ export function createPaneSwitch(): PaneSwitch {
 }
 
 export interface LoadingAnimation {
+  firstPassMs(): number;
   frame(elapsedMs: number, columns: number, rows: number, reduceMotion: boolean): string;
 }
 
