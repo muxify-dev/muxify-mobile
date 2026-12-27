@@ -1,8 +1,8 @@
 diff --git a/build/ExpoLibghostty.types.d.ts b/build/ExpoLibghostty.types.d.ts
-index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f4641938f661f0ecbee48cb0d127ffc887a76930 100644
+index 0969f137ea5482158fb577ef3eee6c9192b1da2e..109f4838dc446ce9460a5e39745159ce2c411a7c 100644
 --- a/build/ExpoLibghostty.types.d.ts
 +++ b/build/ExpoLibghostty.types.d.ts
-@@ -10,6 +10,26 @@ export type TerminalResizeEvent = {
+@@ -10,15 +10,96 @@ export type TerminalResizeEvent = {
      /** New grid size in cells. */
      cols: number;
      rows: number;
@@ -28,8 +28,10 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f4641938f661f0ecbee48cb0d127ffc8
 +    asked: number;
  };
  export type TerminalViewRef = {
++    nativeTag(): number | null;
      /** Feed base64-encoded PTY output into the terminal grid. */
-@@ -18,7 +38,67 @@ export type TerminalViewRef = {
+     write(base64: string): Promise<void>;
+     /** Feed PTY output as UTF-8 text, for string-based wires. */
      writeText(text: string): Promise<void>;
      /** Mark the underlying PTY as exited. */
      finish(exitCode: number): Promise<void>;
@@ -97,7 +99,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f4641938f661f0ecbee48cb0d127ffc8
  export type TerminalTheme = {
      /**
       * Colors accept ghostty config syntax: 3/6-digit hex (with or without a
-@@ -42,8 +122,8 @@ export type TerminalViewProps = {
+@@ -42,8 +123,8 @@ export type TerminalViewProps = {
      /**
       * Base font size in density-independent units (default 14, clamped to
       * 4–64); pinch-to-zoom steps from this value. Android applies changes
@@ -108,7 +110,7 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f4641938f661f0ecbee48cb0d127ffc8
       */
      fontSize?: number;
      /**
-@@ -52,10 +132,126 @@ export type TerminalViewProps = {
+@@ -52,10 +133,126 @@ export type TerminalViewProps = {
       * pass undefined fields to keep ghostty's defaults.
       */
      theme?: TerminalTheme;
@@ -236,10 +238,21 @@ index 0969f137ea5482158fb577ef3eee6c9192b1da2e..f4641938f661f0ecbee48cb0d127ffc8
      onResize?: (event: {
          nativeEvent: TerminalResizeEvent;
 diff --git a/build/ExpoLibghosttyView.js b/build/ExpoLibghosttyView.js
-index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..1027ab0688886e2d0ea89290efb3374b9c390452 100644
+index e3bf3b8973c565cccfea1982e498d5d23bac1d8c..7df5ccc766b9ce68b40d60e5e1a0df4192a21926 100644
 --- a/build/ExpoLibghosttyView.js
 +++ b/build/ExpoLibghosttyView.js
-@@ -22,6 +22,11 @@ export default function TerminalView({ ref, onResize, ...props }) {
+@@ -1,5 +1,6 @@
+ import { requireNativeView } from 'expo';
+ import * as React from 'react';
++import { findNodeHandle } from 'react-native';
+ import { useImperativeHandle, useRef } from 'react';
+ const NativeView = requireNativeView('ExpoLibghostty');
+ export default function TerminalView({ ref, onResize, ...props }) {
+@@ -19,9 +20,15 @@
+             });
+         };
+         return {
++            nativeTag: () => findNodeHandle(native.current),
              write: whenReady((base64) => native.current.write(base64)),
              writeText: whenReady((text) => native.current.writeText(text)),
              finish: whenReady((exitCode) => native.current.finish(exitCode)),
@@ -488,10 +501,15 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..dfea00fcb8ec081b3d0af7255b4c9293
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da508bef9a3 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a242406e0 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
-@@ -4,29 +4,100 @@ import GhosttyTerminal
+@@ -1,32 +1,113 @@
+ import ExpoModulesCore
+ import GhosttyTerminal
++import PaneCore
+-
++
  // Ghostty-backed terminal view. The JS side owns transport and session
  // lifecycle; this view only renders bytes pushed via `write` and reports
  // user input / grid resizes back through events.
@@ -524,7 +542,17 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +  /// The shortcut bar groups iOS gave each responder, kept while the bar is hidden.
 +  private var hiddenShortcutGroups: [ObjectIdentifier: (leading: [UIBarButtonItemGroup], trailing: [UIBarButtonItemGroup])] = [:]
    private var session: InMemoryTerminalSession?
- 
++  private weak var activeSurface: TerminalSurface?
++  private var pendingDraw: ScreenDraw?
++  private var gridReady = false
++  private var waitingScreen: Data?
++  private var gridTimeout: Task<Void, Never>?
++  private static let resizeLimit = Duration.milliseconds(250)
++  private var picture = PanePicture(limit: resizeLimit)
++  private var cover: CALayer?
++  private var expiry: Task<Void, Never>?
+-
++
 -  /// Base font size in points (nil → ghostty's default, 14). Changing it on a
 -  /// mounted view rebuilds the surface, which resets the grid — set it before
 -  /// mounting. Pinch-to-zoom steps from this value.
@@ -543,7 +571,8 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +    var cellWidth: Double
 +    var cellHeight: Double
    }
- 
+-
++
 -  /// Theme colors, applied through the shared controller's ghostty config —
 -  /// on iOS the theme is app-wide (every terminal view of the controller),
 +  /// Which ghostty surface is under the view. Bumped each time one is built.
@@ -607,7 +636,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -39,11 +110,79 @@ class ExpoLibghosttyView: ExpoView {
+@@ -39,11 +120,79 @@ class ExpoLibghosttyView: ExpoView {
          }
        }
      }
@@ -687,10 +716,19 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
  
    required init(appContext: AppContext? = nil) {
      super.init(appContext: appContext)
-@@ -51,13 +190,27 @@ class ExpoLibghosttyView: ExpoView {
+@@ -51,13 +200,36 @@ class ExpoLibghosttyView: ExpoView {
  
      let session = InMemoryTerminalSession(
        write: { [weak self] data in
++        // A mode 2048 report belongs to this Surface. Never send it to the Pane as a key.
++        if data.starts(with: "\u{1b}[48;".utf8) {
++          let fields = String(decoding: data.dropFirst(5), as: UTF8.self).split(separator: ";")
++          if fields.count == 4, data.last == UInt8(ascii: "t"),
++             let rows = Int(fields[0]), let columns = Int(fields[1]) {
++            DispatchQueue.main.async { [weak self] in self?.terminalSized(columns: columns, rows: rows) }
++          }
++          return
++        }
 +        // Nothing the library writes while the mouse is moved to find a link
 +        // reaches the Pane. See link(at:).
 +        if self?.probingLink == true { return }
@@ -717,7 +755,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
        }
      )
      self.session = session
-@@ -66,21 +219,361 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +238,506 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -867,6 +905,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +  // MARK: - Surface lifecycle
 +
 +  func terminalDidAttachSurface(_ surface: TerminalSurface) {
++    activeSurface = surface
 +    surfaceGeneration += 1
 +    surfaceAttached = true
 +  }
@@ -874,6 +913,12 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +  func terminalDidDetachSurface() {
 +    // Whatever arrives from here on is held, and the next surface to report
 +    // a grid takes it. See write.
++    uncover()
++    picture = PanePicture(limit: Self.resizeLimit)
++    stopWaitingForGrid()
++    activeSurface = nil
++    pendingDraw?.finish(false)
++    pendingDraw = nil
 +    surfaceAttached = false
 +  }
 +
@@ -926,6 +971,10 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +      cellHeight: Double(cellHeightPixels) / divisor
 +    )
 +    if let reported, reported.generation == surfaceGeneration, reported.grid == grid { return }
++    pendingDraw?.finish(false)
++    pendingDraw = nil
++    stopWaitingForGrid()
++    resizePicture(grid)
 +    reported = (surfaceGeneration, grid)
 +    selectionLayer.cell = CGSize(width: grid.cellWidth, height: grid.cellHeight)
 +
@@ -942,6 +991,106 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +    ])
 +  }
 +
++  private func resizePicture(_ grid: Report) {
++    // Ghostty adds a layer alongside the subviews. Its last presentation still
++    // has the old grid when the Surface reports its new size.
++    let renderer = terminalView.layer.sublayers?.first { layer in
++      !terminalView.subviews.contains { $0.layer === layer } && layer.contents != nil
++    }
++    let contents = renderer?.presentation()?.contents ?? renderer?.contents
++    guard case .keep(let limit) = picture.resize(
++      columns: grid.cols, rows: grid.rows, canKeepPicture: contents != nil
++    ) else { return }
++    let snapshot = CALayer()
++    snapshot.frame = bounds
++    snapshot.contentsScale = terminalView.contentScaleFactor
++    snapshot.contentsGravity = .topLeft
++    snapshot.contents = contents
++    layer.addSublayer(snapshot)
++    cover = snapshot
++    terminalView.layer.opacity = 0
++    expiry = Task { [weak self] in
++      do { try await Task.sleep(for: limit) } catch { return }
++      guard let self, picture.expired() else { return }
++      uncover()
++    }
++  }
++
++  private func uncover() {
++    guard let cover else { return }
++    expiry?.cancel()
++    expiry = nil
++    cover.removeFromSuperlayer()
++    self.cover = nil
++    terminalView.layer.opacity = 1
++  }
++
++  fileprivate func writePane(_ bytes: Data, isScreen: Bool, columns: Int, rows: Int) -> Bool {
++    guard isScreen else {
++      write(bytes)
++      return true
++    }
++    guard canDraw, let session, activeSurface != nil,
++          reported?.grid.cols == columns, reported?.grid.rows == rows else { return false }
++    pendingDraw?.finish(false)
++    pendingDraw = ScreenDraw()
++    if gridReady {
++      paint(bytes)
++    } else {
++      waitingScreen = bytes
++      if gridTimeout == nil {
++        // The view can resize before the terminal. CAN ends any partial escape
++        // before the size request. The screen that follows starts with a reset.
++        session.receive("\u{18}\u{1b}[?2048h")
++        gridTimeout = Task { [weak self] in
++          do { try await Task.sleep(for: Self.resizeLimit) } catch { return }
++          guard let self, waitingScreen != nil else { return }
++          stopWaitingForGrid()
++          pendingDraw?.finish(false)
++        }
++      }
++    }
++    return true
++  }
++
++  private func stopWaitingForGrid() {
++    gridReady = false
++    guard waitingScreen != nil else { return }
++    gridTimeout?.cancel()
++    gridTimeout = nil
++    waitingScreen = nil
++    session?.receive("\u{1b}[?2048l")
++  }
++
++  private func terminalSized(columns: Int, rows: Int) {
++    guard let waitingScreen, reported?.grid.cols == columns, reported?.grid.rows == rows else { return }
++    stopWaitingForGrid()
++    gridReady = true
++    paint(waitingScreen)
++  }
++
++  private func paint(_ bytes: Data) {
++    guard let draw = pendingDraw, let session, let activeSurface else { return }
++    let generation = picture.generation
++    session.receive(bytes)
++    session.afterPendingOutput { [weak self, weak activeSurface] in
++      guard let activeSurface, self?.pendingDraw === draw else { return draw.finish(false) }
++      activeSurface.refresh()
++      DispatchQueue.main.async { [weak self] in
++        guard let self, pendingDraw === draw else { return draw.finish(false) }
++        activeSurface.draw()
++        guard picture.didDraw(generation: generation) else { return draw.finish(false) }
++        uncover()
++        draw.finish(true)
++      }
++    }
++  }
++
++  fileprivate func onScreenDrawn(_ completion: @escaping (Bool) -> Void) {
++    guard let pendingDraw else { return completion(false) }
++    pendingDraw.observe(completion)
++  }
++
 +  // MARK: - Output
 +
 +  /// Whether the surface under the view has a grid to lay bytes out on.
@@ -956,11 +1105,16 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
  
    /// Feed PTY output (terminal.output on the wire) into the grid.
    func write(_ data: Data) {
+-    session?.receive(data)
 +    guard canDraw else {
 +      hold(data)
 +      return
 +    }
-     session?.receive(data)
++    if waitingScreen != nil {
++      waitingScreen?.append(data)
++    } else {
++      session?.receive(data)
++    }
    }
  
    /// Feed PTY output as UTF-8 text, for string-based wires.
@@ -1080,6 +1234,36 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..db29adddbccc3815b9604721a2c38da5
 +    #endif
 +  }
  }
++
++@MainActor private final class ScreenDraw {
++  private var result: Bool?
++  private var waiting: [(Bool) -> Void] = []
++
++  func observe(_ completion: @escaping (Bool) -> Void) {
++    if let result { completion(result) } else { waiting.append(completion) }
++  }
++
++  func finish(_ drawn: Bool) {
++    guard result == nil else { return }
++    result = drawn
++    let callbacks = waiting
++    waiting.removeAll()
++    callbacks.forEach { $0(drawn) }
++  }
++}
++
++@MainActor public enum PaneSurfaceBridge {
++  @discardableResult
++  public static func write(context: AppContext?, tag: Int, bytes: Data, isScreen: Bool, columns: Int, rows: Int) -> Bool {
++    guard let view = context?.findView(withTag: tag, ofType: ExpoLibghosttyView.self) else { return false }
++    return view.writePane(bytes, isScreen: isScreen, columns: columns, rows: rows)
++  }
++
++  public static func drawn(context: AppContext?, tag: Int, completion: @escaping (Bool) -> Void) {
++    guard let view = context?.findView(withTag: tag, ofType: ExpoLibghosttyView.self) else { return completion(false) }
++    view.onScreenDrawn(completion)
++  }
++}
 diff --git a/ios/TerminalSelectionLayer.swift b/ios/TerminalSelectionLayer.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..281c60713534a0e620600681e309def03e439032
@@ -3186,7 +3370,7 @@ index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..b1a252f6ce34f2df679565429907af99
              setupApplicationLifecycleObservers()
              syncApplicationActiveState()
 diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
-index 076d21f7f260368282a2d64b1effbb8ab5088acb..8dd00ad970f6967c1deffef2d2035658c9cd033b 100644
+index 076d21f7f260368282a2d64b1effbb8ab5088acb..6a77792a7c5f1180daf28550a2f2a7a00e50cf32 100644
 --- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
 +++ b/ios/vendor/GhosttyTerminal/Surface/TerminalSurface.swift
 @@ -7,6 +7,7 @@
@@ -3197,6 +3381,25 @@ index 076d21f7f260368282a2d64b1effbb8ab5088acb..8dd00ad970f6967c1deffef2d2035658
  
  /// Thread-safe wrapper around `ghostty_surface_t`.
  ///
+@@ -151,13 +152,13 @@
+-
++
+     // MARK: - Rendering
+-
++
+-    func draw() {
++    public func draw() {
+         guard let s = surface else { return }
+         TerminalDebugLog.log(.render, "surface draw")
+         ghostty_surface_draw(s)
+     }
+-
++
+-    func refresh() {
++    public func refresh() {
+         guard let s = surface else { return }
+         TerminalDebugLog.log(.render, "surface refresh")
+         ghostty_surface_refresh(s)
 diff --git a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift b/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift
 index 1fb2cce36487e53aa94bf1b2cd66bd1479329f8a..b5f6dd26d6f808fba90bd7b1447c9de7553e65fd 100644
 --- a/ios/vendor/GhosttyTerminal/Surface/TerminalSurfaceCoordinator.swift
@@ -3519,3 +3722,50 @@ index 0000000000000000000000000000000000000000..ec95f3fda278479e693142d8b37ae2d8
 +export function swipeTick(): void {
 +  void native?.swipeTick?.();
 +}
+diff --git a/ios/ExpoLibghostty.podspec b/ios/ExpoLibghostty.podspec
+index 184f7177fa4f14dc4a4f61e43d0c5ea2ecce4f0b..4fbbcc7c80c0272f5fce583359277ac9a11a0717 100644
+--- a/ios/ExpoLibghostty.podspec
++++ b/ios/ExpoLibghostty.podspec
+@@ -18,6 +18,7 @@
+-
++
+   s.dependency 'ExpoModulesCore'
+   s.dependency 'GhosttyTerminal'
++  s.dependency 'PaneCore'
+-
++
+   # Swift/Objective-C compatibility
+   s.pod_target_xcconfig = {
+diff --git a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
+index 3dd574c4592cebb5f501e7e3be6fd6cb82451938..0822eca27c77623449aac0fb37c2e65bd29d757b 100644
+--- a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
++++ b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
+@@ -257,6 +257,11 @@
+         )
+     }
+-
++
++    /// A screen can draw only after the serial output queue has parsed its last byte.
++    public func afterPendingOutput(_ completion: @escaping @MainActor @Sendable () -> Void) {
++        surfaceAccess.afterPendingOutput(completion)
++    }
++
+     func waitForPendingOutput() {
+         surfaceAccess.waitForPendingOutput()
+     }
+diff --git a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSurfaceAccess.swift b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSurfaceAccess.swift
+index 721087bf2aa7f986b289543b010471e83d19657e..449c61b2530e85523c2a4e808279f187358bdac8 100644
+--- a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSurfaceAccess.swift
++++ b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSurfaceAccess.swift
+@@ -98,6 +98,10 @@
+         return operation(surface)
+     }
+-
++
++    func afterPendingOutput(_ completion: @escaping @MainActor @Sendable () -> Void) {
++        outputQueue.async { DispatchQueue.main.async { completion() } }
++    }
++
+     func waitForPendingOutput() {
+         outputQueue.sync {}
+     }

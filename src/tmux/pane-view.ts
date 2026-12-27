@@ -1,3 +1,4 @@
+import { SurfaceChanged } from './control-protocol';
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import { silentScrollLog, type ScrollLog } from '@/diagnostics/scroll-log';
 import type { Clock, Timer } from '@/lib/clock';
@@ -30,6 +31,8 @@ export class SelectionCaptureFailed extends Error {
  * keeping it small keeps that visible.
  */
 export interface PaneReader {
+  captureNative?(paneId: string, tag: number, grid: Grid, cursor: boolean): Promise<PaneState | undefined>;
+  nativeSurface?(paneId: string, tag: number, live: boolean, cursor: boolean): void;
   paneState(paneId: string): Promise<PaneState | undefined>;
   captureScreen(paneId: string, captured: () => void): Promise<{ state: PaneState | undefined; lines: Uint8Array[] }>;
   captureScrollback(paneId: string, startLine: number, endLine: number): Promise<Uint8Array[]>;
@@ -47,6 +50,7 @@ export interface PaneReader {
  * handling and does not survive text decoding.
  */
 export interface PaneSurface {
+  nativeTag?(): number | null;
   write(bytes: Uint8Array): void;
   /**
    * Gives the Selection Layer the text of these rows, and says which line the
@@ -150,7 +154,9 @@ export interface PaneView {
    * nobody was looking is not worth replaying — the capture is.
    */
   setPaused(paused: boolean): void;
-  /** Bytes tmux pushed for this Pane. */
+  /** Output arrived. Refresh the Pane state without passing the bytes to JavaScript. */
+  activity(): void;
+  /** Bytes tmux pushed for an untagged Surface. */
   receive(bytes: Uint8Array): void;
   /** Bytes the user typed. */
   type(bytes: Uint8Array): void;
@@ -370,6 +376,9 @@ export function createPaneView(
   /** Output held until the screen tells us which bytes it includes. */
   let held: Uint8Array[] | null = null;
 
+  let retry: Timer | null = null;
+  let missedGrid: Grid | null = null;
+
   /** A repaint in flight, and the position asked for behind it. */
   let painting = false;
   let wanted = false;
@@ -395,6 +404,22 @@ export function createPaneView(
     askedAt: number;
     known: { first: number; last: number; history: number } | null;
   } | null = null;
+
+  function direct(): boolean {
+    return !!surface?.nativeTag && !!reader.captureNative;
+  }
+
+  function suspendNative(detach = false): void {
+    clock.cancel(retry);
+    retry = null;
+    if (direct()) reader.nativeSurface?.(paneId, detach ? 0 : (surface?.nativeTag?.() ?? 0), false, false);
+  }
+
+  function activity(): void {
+    if (disposed || paused || selection) return;
+    refreshState();
+    readWhenSettled();
+  }
 
   function report(error: unknown): void {
     if (!disposed) events.onError?.(error);
@@ -566,10 +591,47 @@ export function createPaneView(
     announce();
   }
 
+  function readState(next: PaneState | undefined): void {
+    if (!next) return;
+    learn(next);
+    stateReadAt = clock.now();
+    announceMouse();
+    announceRowInSight();
+    announceAlternate();
+  }
+
+  async function paintNative(view: PaneSurface, size: Grid, capture: NonNullable<PaneReader['captureNative']>): Promise<void> {
+    const current = () => !disposed && !paused && !selection && !back && surface === view && grid === size && !wanted;
+    let next: PaneState | undefined;
+    try {
+      const tag = view.nativeTag?.();
+      if (!tag) throw new SurfaceChanged();
+      next = await capture(paneId, tag, size, cursorWanted);
+    } catch (error) {
+      if (!current()) return;
+      const delay = error && typeof error === 'object' && 'retryAfterMs' in error ? error.retryAfterMs : null;
+      retry = clock.after(typeof delay === 'number' && delay > 0 ? delay : 1000, () => {
+        retry = null;
+        if (current()) armPaint();
+      });
+      if (error instanceof SurfaceChanged && missedGrid !== size) {
+        missedGrid = size;
+        return;
+      }
+      throw error;
+    }
+    if (!current()) return;
+    missedGrid = null;
+    readState(next);
+    painted = true;
+    events.onPainted?.();
+    announce();
+  }
+
   /** Paints whatever the Pane should be showing right now. */
   async function repaint(): Promise<void> {
     const mine = generation;
-    if (surface === null) return;
+    if (surface === null || paused) return;
 
     if (selection) {
       await repaintFrozen(selection);
@@ -588,6 +650,11 @@ export function createPaneView(
       return;
     }
 
+    if (surface.nativeTag && reader.captureNative) {
+      if (grid) await paintNative(surface, grid, reader.captureNative.bind(reader));
+      return;
+    }
+
     // This repaint's own buffer, not merely "the" buffer: two repaints can
     // overlap when a Surface is swapped twice quickly, and the first one
     // finishing must not release the second one's held output.
@@ -602,13 +669,7 @@ export function createPaneView(
         say(`repaint discarded: the Surface changed while the capture was out`);
         return;
       }
-      if (next) {
-        learn(next);
-        stateReadAt = clock.now();
-        announceMouse();
-        announceRowInSight();
-        announceAlternate();
-      }
+      readState(next);
       write(
         paintScreen({
           lines,
@@ -648,6 +709,7 @@ export function createPaneView(
    * slow Host coalesces harder and a fast one barely at all.
    */
   function schedule(): void {
+    if (selection || back || painting || retry !== null) suspendNative();
     if (painting) {
       wanted = true;
       return;
@@ -743,6 +805,7 @@ export function createPaneView(
       // so does the grid it reported. The next Surface reports its own, and
       // is painted then; a grid that arrived before there was any Surface is
       // for the one about to arrive, and is kept.
+      suspendNative(true);
       generation += 1;
       // The Selection was on the Surface that is going.
       selection = null;
@@ -762,7 +825,7 @@ export function createPaneView(
       say('Surface arrived');
       // Straight to the Surface, paused or not: a Surface shows ghostty's own
       // cursor at 1;1 until something says otherwise.
-      next.write(HIDE_CURSOR);
+      if (!direct()) next.write(HIDE_CURSOR);
       armPaint();
     },
 
@@ -781,6 +844,13 @@ export function createPaneView(
     setCursor(shown: boolean): void {
       if (disposed || shown === cursorWanted) return;
       cursorWanted = shown;
+      if (direct()) {
+        const tag = surface?.nativeTag?.();
+        if (tag && grid && !paused && !selection && !back && !wanted && retry === null) {
+          reader.nativeSurface?.(paneId, tag, true, shown && state?.cursorShown !== false);
+        }
+        return;
+      }
       // Not painted yet: the Surface was told to hide it when it arrived, and
       // the first paint shows it if it is wanted by then.
       if (!painted) {
@@ -799,6 +869,7 @@ export function createPaneView(
       paused = next;
       say(next ? 'paused' : 'resumed');
       if (next) {
+        suspendNative();
         clock.cancel(settleTimer);
         settleTimer = null;
         return;
@@ -814,8 +885,10 @@ export function createPaneView(
       armPaint();
     },
 
+    activity,
+
     receive(bytes: Uint8Array): void {
-      if (disposed || paused) return;
+      if (disposed || paused || direct()) return;
       if (held !== null) {
         held.push(bytes);
         return;
@@ -828,8 +901,7 @@ export function createPaneView(
       // writing to its own screen, and no notification says so. Throttled to
       // the same staleness as a drag's, so a chatty Pane costs one command a
       // second and a quiet one costs nothing.
-      refreshState();
-      readWhenSettled();
+      activity();
 
       // Dropped rather than written while the Pane is scrolled away: the
       // Surface is showing the past, and tmux is holding the present.
@@ -947,7 +1019,8 @@ export function createPaneView(
         say('disposed');
         // The Surface keeps this content after the view goes, and nothing
         // that follows can type into it.
-        surface?.write(HIDE_CURSOR);
+        if (direct()) suspendNative(true);
+        else surface?.write(HIDE_CURSOR);
       }
       disposed = true;
       clock.cancel(settleTimer);

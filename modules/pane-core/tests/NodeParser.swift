@@ -3,6 +3,7 @@ import NodeAPI
 
 private final class Parser {
   var stream = ControlStream()
+  var size = SizeStream()
   var keys = KeyStream()
   var link = LinkStream()
 }
@@ -81,6 +82,8 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
         }
         let previous = Unmanaged<Parser>.fromOpaque(source).takeUnretainedValue().link
         json = try parser.link.step(from: previous, request: request)
+      } else if request.hasPrefix("size:") {
+        json = try parser.size.step(String(request.dropFirst(5)))
       } else {
         json = try parser.keys.step(request)
       }

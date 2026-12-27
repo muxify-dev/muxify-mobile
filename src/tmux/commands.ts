@@ -20,6 +20,7 @@
  * Pure string building, no transport.
  */
 
+import { createPaneSize } from '@/tmux/native-control';
 import type { PaneMark, Seq } from '@/outbox/key-lane';
 import type { RenderedPress } from './key-press';
 import { tmuxAtLeast } from './tmux-version';
@@ -374,7 +375,8 @@ export function switchSessionCommand(sessionName: string): TmuxArgv {
  * is not enough to be the latest, though: see claimWindowCommand.
  */
 export function resizeClientCommand(cols: number, rows: number): TmuxArgv {
-  return ['refresh-client', '-C', `${size(cols)}x${size(rows)}`];
+  const grid = { cols: size(cols), rows: size(rows) };
+  return createPaneSize().step(JSON.stringify({ event: 'command', grid })).split(' ');
 }
 
 /** The colours a Pane reports to the programs in it, as `#rrggbb`. */

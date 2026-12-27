@@ -11,7 +11,7 @@ import {
   type TmuxArgv,
   type TmuxCommand,
 } from './commands';
-import { createControlParser, type ControlEvent } from './control-protocol';
+import { createControlParser, SurfaceChanged, type ControlEvent } from './control-protocol';
 import { TmuxError } from './tmux-error';
 import type { ControlChannel, TmuxTransport } from './transport';
 
@@ -23,6 +23,7 @@ import type { ControlChannel, TmuxTransport } from './transport';
  * `text` is there for the many commands whose reply really is text.
  */
 export interface CommandReply {
+  retryAfterMs?: number;
   ok: boolean;
   lines: Uint8Array[];
   readonly text: string[];
@@ -36,6 +37,8 @@ export interface CommandReply {
  * to. See `exec-runner.ts`.
  */
 export interface CommandRunner {
+  captureNative?(pane: string, tag: number, cols: number, rows: number, cursor: boolean, state: TmuxCommand): Promise<CommandReply>;
+  nativeSurface?(pane: string, tag: number, live: boolean, cursor: boolean): void;
   /**
    * Runs one command. Resolves whether or not tmux liked it — a failed command
    * is an answer, and a great many of them ("no server running", "can't find
@@ -277,6 +280,7 @@ export async function openControlConnection(
 
     if (event.kind === 'reply') {
       const reply = replyOf(event.ok, event.lines);
+      if (event.retryAfterMs !== undefined) reply.retryAfterMs = event.retryAfterMs;
 
       if (!ready) {
         // The attach's own reply. An `%error` here means there is nothing to
@@ -326,6 +330,29 @@ export async function openControlConnection(
   }
 
   const connection: ControlConnection = {
+    nativeSurface: parser.surface && ((...args) => parser.surface!(...args)),
+    captureNative: parser.capture && (async (pane, tag, cols, rows, cursor, state) => {
+      if (closed !== null) throw new TmuxError(closed);
+      const line = parser.capture!(pane, tag, cols, rows, cursor, renderControlCommand(argvOf(state)));
+      const reply = await new Promise<CommandReply>((resolve, reject) => {
+        waiting.push({
+          line,
+          what: 'read Pane screen',
+          take(result) {
+            if (!isAnswerTo(state, result)) return false;
+            resolve(result);
+            return true;
+          },
+          fail: reject,
+        });
+        flush();
+      });
+      if (!reply.ok) {
+        throw Object.assign(new TmuxError('Could not read the Pane'), { retryAfterMs: reply.retryAfterMs });
+      }
+      if (!(await parser.drawn!(tag))) throw new SurfaceChanged();
+      return reply;
+    }),
     run(command: TmuxCommand): Promise<CommandReply> {
       return runLines([command]).then((replies) => replies[0]);
     },

@@ -11,7 +11,8 @@ export type ControlEvent =
    * 3.8 writes flags 1 only for a command from the control client's own line
    * (`cmd-queue.c:594`). A `%begin` with no flags field counts as the phone's.
    */
-  | { kind: 'reply'; id: number; ok: boolean; mine: boolean; lines: Uint8Array[] }
+  | { kind: 'reply'; id: number; ok: boolean; mine: boolean; lines: Uint8Array[]; retryAfterMs?: number }
+  | { kind: 'activity' | 'paused'; pane: string }
   /** Bytes a Pane wrote. The only event on the hot path. */
   | { kind: 'output'; pane: string; bytes: Uint8Array }
   | { kind: 'layout-change'; window: string; layout: string; visibleLayout: string; flags: string }
@@ -57,4 +58,14 @@ export type ControlEvent =
 export interface ControlParser {
   /** Reads whatever has arrived, and returns every event it completed. */
   push(bytes: Uint8Array): ControlEvent[];
+  capture?(pane: string, tag: number, cols: number, rows: number, cursor: boolean, stateCommand: string): string;
+  surface?(pane: string, tag: number, live: boolean, cursor: boolean): void;
+  drawn?(tag: number): Promise<boolean>;
+}
+
+/** The Surface or its grid changed before the captured screen could draw. */
+export class SurfaceChanged extends Error {
+  constructor() {
+    super('The Pane is waiting for its Surface');
+  }
 }

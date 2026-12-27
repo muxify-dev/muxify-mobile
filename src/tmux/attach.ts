@@ -883,6 +883,11 @@ export function openAttach(options: AttachOptions): Attach {
       paneId,
       {
         paneState: (id) => reading().then((current) => current.paneState(id)),
+        captureNative: control?.captureNative && (async (id, tag, grid, cursor) => {
+          if (stale(mine) || !client) throw new NoConnection();
+          return client.captureNative(id, tag, grid, cursor);
+        }),
+        nativeSurface: control?.nativeSurface,
         captureScreen: (id, captured) => reading().then((current) => current.captureScreen(id, captured)),
         captureScrollback: (id, start, end) => reading().then((current) => current.captureScrollback(id, start, end)),
         captureSelection: (id, start, end) => reading().then((current) => current.captureSelection(id, start, end)),
@@ -1434,6 +1439,8 @@ export function openAttach(options: AttachOptions): Attach {
           },
           onNotification: (event) => {
             if (stale(mine) || state.phase.kind === 'disconnected') return;
+            if (event.kind === 'activity') return views.get(event.pane)?.activity();
+            if (event.kind === 'paused') return views.get(event.pane)?.resync();
             if (event.kind === 'session-changed') {
               const changed = currentSessionId === null
                 ? event.name !== state.sessionName

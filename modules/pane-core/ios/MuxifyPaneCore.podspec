@@ -9,6 +9,7 @@ Pod::Spec.new do |s|
   s.source = { :git => '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
+  s.dependency 'ExpoLibghostty'
   s.dependency 'PaneCore'
   s.dependency 'TmuxPanes'
   s.source_files = '*.swift'
