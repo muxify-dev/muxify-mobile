@@ -5,7 +5,7 @@ const entry = (index: number, text = `entry ${index}`): Entry => ({
   index, at: null, role: 'assistant', tool: null, text, call: null, threads: [], clipped: null, meta: null, turn: 1, notice: null,
 });
 const head = (over: Partial<Head> = {}): ConversationItem => ({
-  kind: 'head', head: { agent: 'claude', id: 'c1', starting: false, count: 0, status: 'working', now: null, approvals: [], verbs: [], adapterFailure: null, ...over },
+  kind: 'head', head: { agent: 'claude', id: 'c1', starting: false, count: 0, status: 'working', now: null, approvals: [], verbs: [], adapterFailure: null, sendOff: null, ...over },
 });
 const approval = (id: string): Approval => ({
   id, kind: 'tool', title: 't', body: '', call: null, thread: null, terminal: 'live', options: [], questions: [],
@@ -140,5 +140,11 @@ describe('the head of an Agent with its own Chat Adapter', () => {
     const held = [failed].reduce(reduceConversation, emptyConversation);
     expect(held).toMatchObject({ verbs: ['say'], adapterFailure: { reason: 'boom', restarts: true } });
     expect(reduceConversation(held, head({ agent: 'membr', id: 'm-1', verbs: ['say'] }))).toMatchObject({ verbs: ['say'], adapterFailure: null });
+  });
+
+  it('keeps the chat while a head says that Send is off, and lets it go with the next head', () => {
+    const open = reduceConversation(emptyConversation, head({ count: 3, sendOff: 'Claude Code shows its agent list' }));
+    expect(open).toMatchObject({ id: 'c1', count: 3, sendOff: 'Claude Code shows its agent list', adapterFailure: null });
+    expect(reduceConversation(open, head({ count: 3 })).sendOff).toBeNull();
   });
 });

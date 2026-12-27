@@ -42,10 +42,13 @@ export interface SendOff {
 /**
  * Why the Composer cannot send to `conversation` now, or null when it can.
  * While the Agent's Chat Adapter cannot run, nothing reads a Say or answers
- * an Approval, so its reason comes before any Approval's.
+ * an Approval, so its reason comes before any Approval's. While the Pane shows
+ * something else than the conversation, the Host's reason comes first too: a
+ * paste would go to what the Pane shows.
  */
 export function sendOffOf(conversation: ConversationState, graceEnded: boolean, toTerminal: () => void): SendOff | null {
   if (conversation.adapterFailure !== null) return { line: conversation.adapterFailure.reason, toTerminal: null };
+  if (conversation.sendOff !== null) return { line: conversation.sendOff, toTerminal: null };
   return sendOffFor(approvalPlace(conversation, graceEnded), toTerminal);
 }
 

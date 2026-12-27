@@ -25,6 +25,10 @@ describe('stopOffered', () => {
     expect(stopOffered(conversation({ adapterFailure: { reason: 'boom', restarts: true } }))).toBe(false);
   });
 
+  it('is not on offer while the Pane shows something else: Esc would go there', () => {
+    expect(stopOffered(conversation({ sendOff: 'Claude Code shows its agent list' }))).toBe(false);
+  });
+
   it('is not on offer for an Agent that has its own say verb', () => {
     expect(stopOffered(conversation({ verbs: ['say'] }))).toBe(false);
   });
