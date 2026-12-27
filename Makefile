@@ -1,12 +1,14 @@
-# Only the full run of master and the install on a device are make targets here. The pnpm scripts in package.json
+# Only the full run of master, the iOS build check and the install on a device are make targets here. The pnpm scripts in package.json
 # stay the task runner for everything else (build, test, lint, e2e), and `make` is not needed for them.
 #
 #   make full-run         the full run of master by hand: every e2e suite and the tailnet test (scripts/full-run.sh)
 #   make full-run-status  how old the last full run is, and whether to propose `make full-run` to the human
+#   make tools            installs CocoaPods with Homebrew when this Mac has none; local-check and install run it
+#   make local-check      the iOS build check of a pull request, posted to GitHub as the status local/ios
 #   make install          a Release build on your iPhone or iPad: it lists the paired devices and asks
 #                         (DEVICE=<id, name or all>, CONFIG=Debug, LAUNCH=0, TEAM=<team id>; scripts/ios-install)
 
-.PHONY: full-run full-run-status
+.PHONY: full-run full-run-status local-check tools
 
 # Run it as a background task: a run takes more than an hour. It opens the issue "Full verify failed on master" on a
 # failed suite, and exits with 75 when an agent held port 8081 or a simulator until the deadline.
@@ -19,9 +21,18 @@ full-run:
 full-run-status:
 	@python3 -I scripts/full_run_status.py
 
+# What CI's ios job runs on master. It posts the result as the status local/ios of HEAD (scripts/local_check.py), so
+# commit, rebase and push first.
+local-check: tools
+	python3 -I scripts/local_check.py local/ios -- bash scripts/check-ios-build.sh
+
+tools:
+	@command -v pod >/dev/null || brew install cocoapods
+
 # ios/ is not in git: a fresh clone makes it with expo prebuild, as the ios job of CI does. pod install builds the
 # tailnet module, which needs Go.
 IOS_WORKSPACE := ios/muxify.xcworkspace
 IOS_SCHEME    := muxify
 IOS_PREPARE   := pnpm install --frozen-lockfile && { [ -d ios ] || pnpm exec expo prebuild -p ios --no-install; } && cd ios && pod install
 include scripts/ios-install.mk
+install: tools
