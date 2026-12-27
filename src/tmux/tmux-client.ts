@@ -460,9 +460,10 @@ export class TmuxClient {
    * The first half of a resync: `%output` carries only what happens next, so
    * without this an Attach shows an empty screen until something moves.
    */
-  async capturePane(paneId: string): Promise<Uint8Array[]> {
-    const reply = await this.runner.run(capturePaneCommand(paneId));
-    return reply.ok ? reply.lines : [];
+  async captureScreen(paneId: string, captured: () => void) {
+    const read = paneStateCommand(paneId);
+    const [state, screen] = await this.runner.readPair(read, capturePaneCommand(paneId), captured);
+    return { state: this.parsePaneState(read, state), lines: screen?.ok ? screen.lines : [] };
   }
 
   /**
@@ -515,7 +516,10 @@ export class TmuxClient {
    */
   async paneState(paneId: string): Promise<PaneState | undefined> {
     const read = paneStateCommand(paneId);
-    const reply = await this.runner.run(read);
+    return this.parsePaneState(read, await this.runner.run(read));
+  }
+
+  private parsePaneState(read: TmuxRead, reply: CommandReply): PaneState | undefined {
     if (!reply.ok) return undefined;
     const fields = splitFields(readLines(read, reply)[0] ?? '', 9);
     if (!fields) return undefined;

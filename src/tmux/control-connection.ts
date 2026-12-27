@@ -53,6 +53,9 @@ export interface CommandRunner {
    */
   runAll(commands: TmuxCommand[]): Promise<CommandReply[]>;
 
+  /** Two simple reads on one line. Mark the second answer before any later output in the same packet. */
+  readPair(first: TmuxCommand, second: TmuxCommand, captured: () => void): Promise<[CommandReply, CommandReply?]>;
+
   /**
    * Runs several commands as one line, joined with ` ; `, and resolves with
    * every reply block the line produced, in order.
@@ -331,6 +334,36 @@ export async function openControlConnection(
     runAll(commands: TmuxCommand[]): Promise<CommandReply[]> {
       if (commands.length === 0) return Promise.resolve([]);
       return runLines(commands);
+    },
+
+    readPair(first, second, captured) {
+      if (closed !== null) return Promise.reject(new TmuxError(closed));
+      const commands = [argvOf(first), argvOf(second)];
+      return new Promise<[CommandReply, CommandReply?]>((resolve, reject) => {
+        let state: CommandReply | undefined;
+        waiting.push({
+          line: commands.map(renderControlCommand).join(' ; '),
+          what: commands.map(describeCommand).join(' ; '),
+          take(reply) {
+            if (!state) {
+              if (!isAnswerTo(first, reply)) return false;
+              // tmux stops the line when its first command fails.
+              if (!reply.ok) {
+                resolve([reply]);
+                return true;
+              }
+              state = reply;
+              return false;
+            }
+            if (!isAnswerTo(second, reply)) return false;
+            if (reply.ok) captured();
+            resolve([state, reply]);
+            return true;
+          },
+          fail: reject,
+        });
+        flush();
+      });
     },
 
     runChain(commands: TmuxArgv[]): Promise<CommandReply[]> {

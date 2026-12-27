@@ -31,7 +31,7 @@ export class SelectionCaptureFailed extends Error {
  */
 export interface PaneReader {
   paneState(paneId: string): Promise<PaneState | undefined>;
-  capturePane(paneId: string): Promise<Uint8Array[]>;
+  captureScreen(paneId: string, captured: () => void): Promise<{ state: PaneState | undefined; lines: Uint8Array[] }>;
   captureScrollback(paneId: string, startLine: number, endLine: number): Promise<Uint8Array[]>;
   captureSelection(paneId: string, startLine: number, endLine: number): Promise<SelectionCapture>;
 }
@@ -289,11 +289,9 @@ export const OUTPUT_SETTLE_MS = 300;
  * too early. The Surface holds those bytes itself now, so the wait — and the
  * pre-layout grid it was quietly also protecting against — is gone with it.
  *
- * **Attaching shows the Pane as it is.** `%output` carries only what happens
- * next, so the screen already there is read with `capture-pane` and written
- * first. Output arriving while that is in flight is held rather than dropped —
- * and rather than written, which would put the last second of a Pane's life
- * *under* its own repaint.
+ * **Attaching shows the Pane as it is.** tmux reads the cursor and screen on
+ * one command line. The screen includes output before the capture reply.
+ * The Surface gets the screen first and then output after that reply.
  *
  * **Scrolling borrows nothing.** tmux's copy-mode is not involved and the
  * `mouse` option is never set. On the normal screen the Scrollback comes from
@@ -369,7 +367,7 @@ export function createPaneView(
    */
   let wheelCarry = 0;
 
-  /** Output arriving mid-repaint, to be written once the repaint lands. */
+  /** Output held until the screen tells us which bytes it includes. */
   let held: Uint8Array[] | null = null;
 
   /** A repaint in flight, and the position asked for behind it. */
@@ -596,12 +594,10 @@ export function createPaneView(
     const buffer: Uint8Array[] = [];
     held = buffer;
     try {
-      // Both go down the Connection together, so the screen and where its
-      // cursor is cost one round trip rather than two.
-      const [next, lines] = await Promise.all([
-        reader.paneState(paneId),
-        reader.capturePane(paneId),
-      ]);
+      const { state: next, lines } = await reader.captureScreen(paneId, () => {
+        // The screen includes all output up to its reply. Later bytes can arrive before await resumes.
+        buffer.length = 0;
+      });
       if (disposed || mine !== generation) {
         say(`repaint discarded: the Surface changed while the capture was out`);
         return;

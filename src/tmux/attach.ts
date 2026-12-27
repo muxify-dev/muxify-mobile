@@ -882,7 +882,7 @@ export function openAttach(options: AttachOptions): Attach {
       paneId,
       {
         paneState: (id) => reading().then((current) => current.paneState(id)),
-        capturePane: (id) => reading().then((current) => current.capturePane(id)),
+        captureScreen: (id, captured) => reading().then((current) => current.captureScreen(id, captured)),
         captureScrollback: (id, start, end) => reading().then((current) => current.captureScrollback(id, start, end)),
         captureSelection: (id, start, end) => reading().then((current) => current.captureSelection(id, start, end)),
       },

@@ -1,6 +1,6 @@
 import { bytesToUtf8 } from '@/lib/utf8';
 
-import { argvOf, renderControlCommand, type OutboxToken, type TmuxCommand } from './commands';
+import { argvOf, paneStateCommand, renderControlCommand, type OutboxToken, type TmuxCommand } from './commands';
 import type { CommandReply, CommandRunner } from './control-connection';
 import { execCommandRunner } from './exec-runner';
 import type { Batch, Key, MessageId, Seq } from '@/outbox/key-lane';
@@ -25,6 +25,13 @@ function fakeTmux(answers: Record<string, string[] | { error: string[] }>) {
   const runner: CommandRunner = {
     run: (command) => Promise.resolve(reply(command)),
     runAll: (commands) => Promise.resolve(commands.map(reply)),
+    readPair: async (first, second, captured) => {
+      const state = reply(first);
+      if (!state.ok) return [state];
+      const screen = reply(second);
+      if (screen.ok) captured();
+      return [state, screen];
+    },
     runChain: (commands) => Promise.resolve(commands.map(reply)),
   };
 
@@ -317,6 +324,7 @@ describe('typing a Batch', () => {
         asked.push(...commands.map((command) => renderControlCommand(argvOf(command))));
         return Promise.resolve(commands.map(() => (staging ? replyOf(false, staging) : replyOf(true, []))));
       },
+      readPair: () => Promise.reject(new Error('unexpected capture')),
       runChain: (commands) => {
         asked.push(commands.map(renderControlCommand).join(' ; '));
         return Promise.resolve(
@@ -496,19 +504,24 @@ describe('typing a Batch', () => {
 describe('reading a Pane back', () => {
   it('returns the capture as bytes, so escape sequences survive', async () => {
     const { client } = fakeTmux({
+      [renderControlCommand(paneStateCommand('%1').argv)]: ['2\t1\t0\t0\t80\t24\t0\t1\t0'],
       [renderControlCommand(['capture-pane', '-t', '%1', '-p', '-e', '-N'])]: ['[31mred'],
     });
-    const [line] = await client.capturePane('%1');
+    const { state, lines: [line] } = await client.captureScreen('%1', jest.fn());
+    expect(state?.cursorColumn).toBe(2);
     expect([...line.subarray(0, 2)]).toEqual([0x1b, 0x5b]);
   });
 
   it('reads an empty capture from a Pane that has gone, rather than throwing', async () => {
     const { client } = fakeTmux({
+      [renderControlCommand(paneStateCommand('%9').argv)]: ['2\t1\t0\t0\t80\t24\t0\t1\t0'],
       [renderControlCommand(['capture-pane', '-t', '%9', '-p', '-e', '-N'])]: {
         error: ["can't find pane: %9"],
       },
     });
-    expect(await client.capturePane('%9')).toEqual([]);
+    const captured = jest.fn();
+    expect((await client.captureScreen('%9', captured)).lines).toEqual([]);
+    expect(captured).not.toHaveBeenCalled();
   });
 
   it('reads a range for a Selection: the rows to paint, their text, and their lines', async () => {
@@ -597,6 +610,7 @@ describe('previews', () => {
     const runner: CommandRunner = {
       run: () => Promise.reject(new Error('gone')),
       runAll: () => Promise.reject(new Error('gone')),
+      readPair: () => Promise.reject(new Error('gone')),
       runChain: () => Promise.reject(new Error('gone')),
     };
     expect(await new TmuxClient(runner).capturePanes(['work:0'])).toEqual(new Map());
