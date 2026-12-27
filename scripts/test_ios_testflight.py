@@ -41,9 +41,13 @@ info "$app/PlugIns/keyboard.appex" "$version" "${FAKE_EXTENSION_BUILD:-$build}"
 '''
 
 
+# No setting of the person who runs the tests counts, such as a hook or a signature on each tag.
+GIT_ENV = {'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_NAME': 't',
+           'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.com'}
+
+
 def git(folder, *args):
-    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',
-                    '-c', 'core.hooksPath=/dev/null', *args], cwd=folder, check=True, capture_output=True)
+    subprocess.run(['git', *args], cwd=folder, check=True, capture_output=True, env={**os.environ, **GIT_ENV})
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'plutil is a macOS program')
@@ -61,11 +65,16 @@ class IosTestflightTest(unittest.TestCase):
         git(self.repo, 'add', '.')
         git(self.repo, 'commit', '-qm', 'one')
         git(self.repo, 'commit', '-qm', 'two', '--allow-empty')
+        self.origin = self.root/'origin.git'
+        git(self.root, 'init', '-q', '--bare', str(self.origin))
+        git(self.repo, 'remote', 'add', 'origin', str(self.origin))
+        git(self.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
 
     def run_script(self, *args, cwd=None, **settings):
-        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'UPLOAD', 'TEAM', 'IOS_PREPARE')}
-        env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake), VERSION='0.0.1',
+        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'IOS_PREPARE')}
+        env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake),
                    IOS_PROJECT='app/My App.xcodeproj', IOS_WORKSPACE='', IOS_SCHEME='app')
+        env.update(GIT_ENV)
         env.update(settings)
         return subprocess.run([str((cwd or self.repo)/'scripts'/'ios-testflight'), *args], env=env,
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
@@ -107,8 +116,7 @@ class IosTestflightTest(unittest.TestCase):
         self.assertEqual(self.options()['teamID'], 'ABCDE12345')
 
     def test_a_wrong_setting_stops_before_the_build(self):
-        for settings in ({'VERSION': ''}, {'VERSION': '0.01'}, {'VERSION': '0.0.01'}, {'VERSION': '1.0'},
-                         {'VERSION': 'v1.0.0'}, {'UPLOAD': 'no'}, {'IOS_SCHEME': ''}, {'IOS_PROJECT': ''},
+        for settings in ({'VERSION': '0.0.2'}, {'UPLOAD': 'no'}, {'IOS_SCHEME': ''}, {'IOS_PROJECT': ''},
                          {'IOS_WORKSPACE': 'a.xcworkspace'}):
             with self.subTest(settings=settings):
                 self.assertEqual(self.run_script(**settings).returncode, 2)
@@ -138,6 +146,88 @@ class IosTestflightTest(unittest.TestCase):
         self.assertEqual(result.returncode, 4)
         self.assertIn('keyboard.appex is 0.0.1 (1), and not 0.0.1 (2)', result.stderr)
         self.assertEqual(len(self.calls()), 1)
+
+    def commit(self, push=True):
+        git(self.repo, 'commit', '-qm', 'more', '--allow-empty')
+        if push:
+            git(self.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
+
+    def uploaded(self, cwd=None):
+        result = self.run_script(cwd=cwd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stderr.split('Uploaded app ')[1].split('. ')[0]
+
+    def cut(self, **settings):
+        return self.run_script('cut', **settings)
+
+    def closed(self):
+        return subprocess.run(['git', 'tag'], cwd=self.origin, capture_output=True, text=True).stdout.split()
+
+    def test_the_version_stays_until_a_cut_and_only_the_build_number_grows(self):
+        self.assertEqual(self.uploaded(), '0.0.1 (2)')
+        self.commit()
+        self.assertEqual(self.uploaded(), '0.0.1 (3)')
+        result = self.cut()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('The next upload is 0.0.2.', result.stderr)
+        self.assertEqual(self.closed(), ['ios/0.0.1'])
+        self.assertEqual(self.uploaded(), '0.0.2 (3)')
+
+    def test_the_newest_cut_counts_as_numbers_and_other_tags_do_not_count(self):
+        for tag in ('ios/0.0.9', 'ios/0.0.10', 'ios/9.0', 'ios/beta', 'v7.0.0'):
+            git(self.origin, 'tag', tag, 'main')
+        self.assertEqual(self.uploaded(), '0.0.11 (2)')
+
+    def test_next_chooses_the_version_after_the_cut(self):
+        self.assertEqual(self.cut(NEXT='0.1.0').returncode, 0)
+        self.assertEqual(self.uploaded(), '0.1.0 (2)')
+        self.commit()
+        self.assertEqual(self.cut().returncode, 0)
+        self.assertEqual(self.closed(), ['ios/0.0.1', 'ios/0.1.0'])
+        self.assertEqual(self.uploaded(), '0.1.1 (3)')
+
+    def test_a_wrong_next_closes_nothing(self):
+        for value in ('0.1', 'v0.1.0', '0.01.0', '0.0.1', '0.0.0'):
+            with self.subTest(next=value):
+                self.assertEqual(self.cut(NEXT=value).returncode, 2)
+        self.assertEqual(self.closed(), [])
+
+    def test_a_second_cut_at_the_same_commit_needs_next(self):
+        self.cut()
+        self.assertEqual(self.cut().returncode, 3)
+        self.assertEqual(self.closed(), ['ios/0.0.1'])
+        self.assertEqual(self.cut(NEXT='1.0.0').returncode, 0)
+        self.assertEqual(self.uploaded(), '1.0.0 (2)')
+
+    def test_a_commit_that_is_not_on_origin_is_not_sent_with_the_tag(self):
+        self.commit(push=False)
+        result = self.cut()
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('Push it first', result.stderr)
+        self.assertEqual(self.closed(), [])
+
+    def test_only_the_tags_of_origin_count(self):
+        git(self.repo, 'tag', 'ios/5.0.0')
+        git(self.origin, 'tag', 'ios/0.0.3', 'main')
+        self.assertEqual(self.uploaded(), '0.0.4 (2)')
+        git(self.origin, 'tag', '-d', 'ios/0.0.3')
+        self.assertEqual(self.uploaded(), '0.0.1 (2)')
+
+    def test_with_no_origin_nothing_is_built_or_closed(self):
+        self.origin.rename(self.root/'gone.git')
+        self.assertEqual(self.run_script().returncode, 3)
+        self.assertEqual(self.cut().returncode, 3)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_tag_that_origin_refuses_leaves_the_version_open(self):
+        hook = self.origin/'hooks'/'pre-receive'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+        self.assertEqual(self.cut().returncode, 3)
+        hook.unlink()
+        self.assertEqual(self.uploaded(), '0.0.1 (2)')
+        self.assertEqual(self.cut().returncode, 0)
 
     def test_a_failed_archive_or_upload_keeps_its_status(self):
         self.assertEqual(self.run_script(FAKE_ARCHIVE_EXIT='65').returncode, 65)
@@ -174,7 +264,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 1 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 2 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
