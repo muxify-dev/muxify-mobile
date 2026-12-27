@@ -45,7 +45,8 @@ export function execCommandRunner(
       return replies;
     },
     // A shell hands back one stream, so the replies of a line cannot be told
-    // apart here. Only typed input needs a chain, and it has a Control Connection.
+    // apart here. A live screen and typed input use a Control Connection.
+    readPair: () => Promise.reject(new Error('an exec channel does not read a live screen')),
     runChain: () => Promise.reject(new Error('an exec channel does not run a chain')),
   };
 }

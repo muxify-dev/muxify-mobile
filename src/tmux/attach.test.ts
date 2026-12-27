@@ -280,7 +280,9 @@ function fakeHost(server?: ReturnType<typeof fakeServer>, sessions = fakeSession
           for (const line of new TextDecoder().decode(bytes).split('\n')) {
             if (line.trim() === '') continue;
             commands.push(line);
-            answer(line);
+            if (line.includes(" ; 'capture-pane'") && line.includes('<pane-state>')) {
+              for (const command of line.split(' ; ')) answer(command);
+            } else answer(line);
           }
         },
         isOpen: () => channelOpen,
@@ -3034,7 +3036,9 @@ describe('another Client resizing the Window', () => {
     kit.hosts[0].notify(LAPTOP_TOOK_IT);
     await settle();
 
-    expect(kit.hosts[0].verbs().slice(since)).toContain('capture-pane');
+    expect(kit.hosts[0].commands.slice(since)).toEqual(expect.arrayContaining([
+      expect.stringContaining(" ; 'capture-pane'"),
+    ]));
   });
 
   it('takes the Window back when the phone is typed on', async () => {

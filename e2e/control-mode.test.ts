@@ -1,5 +1,5 @@
 // e2e: seam:tmux-control
-// e2e proves: `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
+// e2e proves: `src/tmux/exec-runner.ts` `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
 /**
  * The Attach module, against a real tmux on this machine.
  *
@@ -42,6 +42,8 @@ import {
   resizeClientCommand,
   type PaneColours,
 } from '@/tmux/commands';
+import { execCommandRunner } from '@/tmux/exec-runner';
+import { TmuxClient } from '@/tmux/tmux-client';
 import type { PaneSurface } from '@/tmux/pane-view';
 import type { SelectionRows } from '@/tmux/selection-rows';
 import type { Host, Records } from '@/storage/records';
@@ -132,6 +134,7 @@ function memoryStore(record: Host) {
  * whether tmux's answers still come back, and a wait before the next link.
  */
 interface LinkTap {
+  write?: (lines: string[], send: () => void) => void;
   /** Every line written to tmux, on every link. */
   lines: string[];
   /** While true, what tmux says is dropped: the link took a line and died before the reply. */
@@ -174,7 +177,11 @@ function localTransport(children: ChildProcess[], tap?: LinkTap): TmuxTransport 
           const lines = Buffer.from(bytes).toString('utf8').split('\n').filter((line) => line !== '');
           tap?.lines.push(...lines);
           if (tap?.deafFrom && lines.some((line) => line.startsWith(tap.deafFrom as string))) tap.deaf = true;
-          if (open && !tap?.unsent) child.stdin.write(Buffer.from(bytes));
+          const send = () => {
+            if (open && !tap?.unsent) child.stdin.write(Buffer.from(bytes));
+          };
+          if (tap?.write) tap.write(lines, send);
+          else send();
         },
         // What the foreground check asks. A dead child is a dead channel, and
         // that is the whole of the liveness question on this side of the seam.
@@ -290,6 +297,53 @@ describe('the Attach, against a real tmux', () => {
   afterEach(async () => {
     await Promise.all(opened.splice(0).map((attach) => attach.close()));
   });
+
+  it('lists Sessions over exec but requires a Control Connection for a screen', async () => {
+    const client = new TmuxClient(execCommandRunner({
+      async exec(command) {
+        const line = command.replace(/^tmux /, `tmux -L ${SOCKET} `);
+        return { stdout: execFileSync('/bin/sh', ['-c', line], { encoding: 'utf8' }), stderr: '', exitCode: 0 };
+      },
+      openControl: () => Promise.reject(new Error('unexpected Attach')),
+    }));
+    expect((await client.listSessions()).map((session) => session.name)).toContain(SESSION);
+    const captured = jest.fn();
+    await expect(client.captureScreen('%0', captured)).rejects.toThrow('an exec channel');
+    expect(captured).not.toHaveBeenCalled();
+  });
+
+  it('writes output seen in the capture once and keeps later output', async () => {
+    const sessionName = 'capture-order';
+    const pane = tmux(['new-session', '-P', '-F', '#{pane_id}', '-d', '-s', sessionName, '-x', '40', '-y', '20', 'exec cat']).trim();
+    const tap: LinkTap = { lines: [], deaf: false, gate: Promise.resolve() };
+    const { attach } = attachTo({ sessionName, tap });
+    try {
+      await until('the new Pane', () => attach.state().topology.activePane?.id === pane && attach.state().sessions !== null);
+      const screen = recordingSurface();
+      const received = jest.spyOn(attach.view(pane), 'receive');
+      const queue: (() => void)[] = [];
+      tap.write = (lines, send) => {
+        if (queue.length || lines.some((line) => line.includes("'capture-pane'"))) queue.push(send);
+        else send();
+      };
+      attach.surfaceForPane(pane, screen.surface, GRID);
+      await until('a capture ready to send', () => queue.length > 0);
+      tmux(['send-keys', '-t', pane, '-l', 'BEFORE']);
+      await until('output in the repaint buffer', () =>
+        Buffer.concat(received.mock.calls.map(([bytes]) => Buffer.from(bytes))).includes('BEFORE'));
+      expect(screen.text()).not.toContain('BEFORE');
+      tap.write = undefined;
+      queue.forEach((send) => send());
+      await until('the capture on the Surface', () => screen.text().includes('BEFORE'));
+      tmux(['send-keys', '-t', pane, '-l', 'AFTER']);
+      await until('live output on the Surface', () => screen.text().includes('AFTER'));
+      expect(screen.text().split('BEFORE').length - 1).toBe(1);
+      expect(screen.text().split('AFTER').length - 1).toBe(1);
+    } finally {
+      await attach.close();
+      tmux(['kill-session', '-t', sessionName]);
+    }
+  }, 40000);
 
   it('attaches in order, paints, types, scrolls and borrows nothing', async () => {
     // Every later reading is compared against this. `window-size` is a Window option: plain `show-options` does not

@@ -58,10 +58,12 @@ function fakePane(state: PaneState = paneState()) {
       asked.push(`state ${paneId}`);
       return state;
     },
-    async capturePane(paneId) {
+    async captureScreen(paneId, captured) {
+      asked.push(`state ${paneId}`);
       asked.push(`capture ${paneId}`);
       if (holding) await new Promise<void>((resolve) => waiting.push(resolve));
-      return screen.map(bytes);
+      captured();
+      return { state, lines: screen.map(bytes) };
     },
     async captureScrollback(paneId, start, end) {
       asked.push(`scrollback ${paneId} ${start}..${end}`);
@@ -443,6 +445,22 @@ describe('showing a Pane', () => {
     expect(shown(kit.written)).toBe('after');
   });
 
+  it('does not append bytes already in the capture', async () => {
+    const host = fakePane();
+    const release = host.hold();
+    const kit = viewOn(host);
+    kit.view.setSurface(kit.screen.surface);
+    kit.view.reportGrid(GRID);
+    await settle();
+
+    kit.view.receive(bytes('before'));
+    host.screen = ['before'];
+    release();
+    await settle();
+
+    expect(shown(kit.written).split('before').length - 1).toBe(1);
+  });
+
   it('holds output that arrives mid-repaint, and writes it on top', async () => {
     const host = fakePane();
     host.screen = ['painted'];
@@ -453,14 +471,16 @@ describe('showing a Pane', () => {
     kit.view.reportGrid(GRID);
     await settle();
 
+    release();
+    await Promise.resolve();
     kit.view.receive(bytes('while painting'));
     // Only the hidden cursor every new Surface is given.
     expect(shown(kit.written)).toBe('<ESC>[?25l');
 
-    release();
     await settle();
 
     const text = shown(kit.written);
+    expect(text).toContain('painted');
     expect(text.indexOf('painted')).toBeLessThan(text.indexOf('while painting'));
   });
 

@@ -356,6 +356,34 @@ describe('running a chain', () => {
     ({ connection } = await connected(host));
   });
 
+  it('marks a screen between two outputs in one packet', async () => {
+    const peer = fakeHost();
+    const { connection: link, output } = await connected(peer);
+    const client = new TmuxClient(link);
+    const atCapture: string[] = [];
+    const screen = client.captureScreen('%1', () => atCapture.push(...output.map((each) => each.text)));
+    expect(peer.lastCommand()).toContain(" ; 'capture-pane' '-t' '%1'");
+    peer.say(
+      '%output %1 old\n%begin 1 2 1\n<pane-state>2\t1\t0\t0\t80\t24\t0\t1\t0\n%end 1 2 1\n' +
+      '%begin 1 3 1\nold\n%end 1 3 1\n%output %1 new\n',
+    );
+    expect(atCapture).toEqual(['old']);
+    expect(output.map((each) => each.text)).toEqual(['old', 'new']);
+    expect((await screen).state?.cursorColumn).toBe(2);
+  });
+
+  it.each(['state', 'screen'])('keeps output and the next reply in order if tmux refuses the %s', async (part) => {
+    const captured = jest.fn();
+    const screen = new TmuxClient(connection).captureScreen('%1', captured);
+    const next = connection.run(['list-sessions']);
+    if (part === 'screen') host.reply(2, ['<pane-state>2\t1\t0\t0\t80\t24\t0\t1\t0']);
+    host.refuse(3, 'no pane');
+    host.reply(4, ['work']);
+    expect((await screen).lines).toEqual([]);
+    expect(captured).not.toHaveBeenCalled();
+    expect((await next).text).toEqual(['work']);
+  });
+
   it('writes the commands as one line, with the end marker behind it', async () => {
     void connection.runChain(chain);
     expect(host.lastCommand()).toBe(
