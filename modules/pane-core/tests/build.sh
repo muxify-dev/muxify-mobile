@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$1
+include="$(dirname "$(node -p 'process.execPath')")/../include/node"
+if [[ ! -f $include/node_api.h ]]; then include=/usr/include/node; fi
+for target in PaneCore TmuxPanes; do
+  swiftc -parse-as-library -whole-module-optimization -emit-object -emit-module \
+    -module-name "$target" -package-name MuxifyPanes -I "$out" \
+    -emit-module-path "$out/$target.swiftmodule" -o "$out/$target.o" ios/core/Sources/"$target"/*.swift
+done
+flags=()
+if [[ $(uname) == Darwin ]]; then flags=(-Xlinker -undefined -Xlinker dynamic_lookup); fi
+swiftc -emit-library -I "$out" -I tests -Xcc "-I$include" "${flags[@]}" \
+  "$out/PaneCore.o" "$out/TmuxPanes.o" ios/ControlStream.swift tests/NodeParser.swift -o "$out/parser.node"

@@ -1,0 +1,4 @@
+module NodeAPI [system] {
+  header "NodeAPI.h"
+  export *
+}

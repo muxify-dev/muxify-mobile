@@ -1,5 +1,5 @@
 // e2e: seam:tmux-control
-// e2e proves: `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts`
+// e2e proves: `src/tmux/attach.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json`
 /**
  * The Attach module, against a real tmux on this machine.
  *

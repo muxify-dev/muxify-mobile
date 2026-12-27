@@ -104,6 +104,11 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "globalSetup": "<rootDir>/modules/pane-core/tests/setup.js",
+    "globalTeardown": "<rootDir>/modules/pane-core/tests/teardown.js",
+    "moduleNameMapper": {
+      "^@/tmux/native-control$": "<rootDir>/modules/pane-core/tests/native-control.js"
+    },
     "testTimeout": 15000,
     "testPathIgnorePatterns": [
       "/node_modules/",
