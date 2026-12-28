@@ -38,6 +38,8 @@ export interface TopicWindow {
 export interface TopicSession {
   id: SessionId;
   name: string;
+  /** The Topic push names the folder. A Listing can omit it. */
+  directory?: string;
   /** Null when an old CLI did not include Windows in its Listing. */
   windows: TopicWindow[] | null;
 }
@@ -73,6 +75,7 @@ export function parseTopicDetail(json: unknown): TopicDetail {
       return {
         id: sessionId(session.id, `${at}.id`),
         name: string(session.name, `${at}.name`),
+        directory: typeof session.directory === 'string' ? session.directory : undefined,
         windows: array(session.windows, `${at}.windows`).map((window, w) =>
           parseWindow(window, `${at}.windows[${w}]`, agentPanes),
         ),
@@ -197,6 +200,7 @@ export function topicSeedFromParam(param: string | undefined): TopicDetail | nul
         return {
           id: sessionId(session.id, `seed.sessions[${i}].id`),
           name: string(session.name, `seed.sessions[${i}].name`),
+          directory: typeof session.directory === 'string' ? session.directory : undefined,
           windows: session.windows == null ? null : array(session.windows, `seed.sessions[${i}].windows`).map((value, w) => {
             const at = `seed.sessions[${i}].windows[${w}]`;
             const window = object(value, at);

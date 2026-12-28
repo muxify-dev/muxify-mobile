@@ -341,3 +341,7 @@ export const listingRead: ReadAsk<EnvironmentSnapshot> = readAsk(pushedListing);
 
 /** One Topic as a Host Read of a Pending Action. */
 export const topicRead = (topic: TopicId): ReadAsk<TopicDetail> => readAsk((host, signal) => pushedTopic(host, topic, signal));
+
+/** Check uses the same absolute folder as the new_window command, including for the home row. */
+export const windowFolderRead = (folder: string): ReadAsk<string> =>
+  readAsk(async (host) => ({ kind: 'answered', answer: await onHost(host, folder) }));

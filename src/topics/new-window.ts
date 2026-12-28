@@ -16,6 +16,28 @@ export interface NewWindowSection {
   choices: NewWindowChoice[];
 }
 
+function normalizedFolder(path: string): string {
+  if (!path.startsWith('/')) return path;
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (part === '..') parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  }
+  return '/' + parts.join('/');
+}
+
+/** Desktop opens a typed subfolder in the closest Session Path or Worktree that contains it. */
+export function windowFolder(path: string, choices: readonly SessionPathChoice[]): string {
+  const wanted = normalizedFolder(path);
+  let nearest = '';
+  for (const choice of choices) {
+    const folder = normalizedFolder(choice.directory);
+    if (wanted === folder) return folder;
+    if (folder.length > nearest.length && wanted.startsWith(folder === '/' ? '/' : folder + '/')) nearest = folder;
+  }
+  return nearest || wanted;
+}
+
 /** The home folder as a choice. The Host's home is `~`: `onHost` makes it absolute before a send. */
 const HOME: SessionPathChoice = {
   kind: 'session_path', name: 'home', label: '~', directory: '~', worktree: null, alsoIn: [], inThisTopic: false,
