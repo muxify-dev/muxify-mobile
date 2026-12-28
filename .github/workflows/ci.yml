@@ -57,7 +57,9 @@ jobs:
 
   # The status local/ios of a pull request. Without the macos-ci label it asks
   # for make local-check: the pending status keeps a pull request that nobody
-  # built on a Mac from looking green. With the label it is the runner's result.
+  # built on a Mac from looking green. With the label it is the runner's result,
+  # but a runner that never came (cancelled) gives no result and leaves the
+  # status of make local-check.
   ios-status:
     needs: ios
     if: >-
@@ -70,7 +72,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ github.event.pull_request.head.sha }}
-      ON_RUNNERS: ${{ contains(github.event.pull_request.labels.*.name, 'macos-ci') }}
+      ON_RUNNERS: ${{ contains(github.event.pull_request.labels.*.name, 'macos-ci') && needs.ios.result != 'cancelled' }}
       PASSED: ${{ needs.ios.result == 'success' }}
     steps:
       - name: Post the status local/ios
