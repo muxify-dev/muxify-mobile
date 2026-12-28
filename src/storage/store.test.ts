@@ -1,4 +1,5 @@
 import { matchKey } from '@/browser/match-key';
+import type { TabId } from '@/domain/window-tabs';
 
 import { createHostStore, credentialKey, type JsonFile, type Secrets } from './store';
 
@@ -597,6 +598,7 @@ describe('Places', () => {
 
 describe('Phone Tabs', () => {
   const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
+    id: null,
     hostId: 'host1',
     owner: { kind: 'topic', topicId: 'topic1' },
     window: '@2',
@@ -630,6 +632,30 @@ describe('Phone Tabs', () => {
       await store.rememberPhoneTab(each);
     }
     expect(await store.phoneTabsFor('host1')).toHaveLength(3);
+  });
+
+  it('takes the id of its Tab, keeps it when its page moves, and is the only one with that id', async () => {
+    const storage = fakeStorage();
+    const store = createHostStore(storage.file, storage.secrets);
+    const id = 't1' as TabId;
+    await store.rememberPhoneTab(phoneTab({ owner: { kind: 'session', session: 'work' }, id }));
+    await store.rememberPhoneTab(phoneTab());
+    await store.identifyPhoneTab(phoneTab(), id);
+    await store.rememberPhoneTab(phoneTab({ scrollY: 7 }));
+
+    const relaunched = createHostStore(fakeStorage(storage.written()).file, storage.secrets);
+    expect(await relaunched.phoneTabsFor('host1')).toEqual([phoneTab({ id, scrollY: 7 })]);
+  });
+
+  it('leaves the Place that shows it when it is forgotten, so the Place does not open the closed page', async () => {
+    const store = createHostStore(fakeStorage().file, fakeStorage().secrets);
+    const { url, window, owner } = phoneTab();
+    await store.rememberPhoneTab(phoneTab());
+    await store.rememberPlace({ hostId: 'host1', owner, session: 'work', window: null, pane: null, tab: { url, window, page: url, scrollY: 0 }, at: '2026-11-15T10:00:00.000Z' });
+
+    await store.forgetPhoneTab(phoneTab());
+
+    expect((await store.load()).places).toEqual([expect.objectContaining({ tab: null })]);
   });
 
   it('forgets one at Close Page, and no other', async () => {

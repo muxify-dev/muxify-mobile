@@ -1,3 +1,4 @@
+import type { TabId } from '@/domain/window-tabs';
 import type { LastPlace, PlaceTab } from '@/storage/records';
 
 /**
@@ -15,14 +16,14 @@ export function placeTabRoute(tab: PlaceTab) {
 
 /**
  * The Web View of a link that a tap opened in a Pane, as a Phone Tab of the
- * Pane's Window, or a Mac Tab picked in the Title Sheet. It takes the Terminal
+ * Pane's Window, or a Tab picked in the Title Sheet. It takes the Terminal
  * Screen's place. `at` is where a stored Phone Tab was left, which a new Live
  * Page loads and scrolls to.
  */
-export function phoneTabRoute(url: string, window: string, at?: Pick<PlaceTab, 'page' | 'scrollY'>, title?: string) {
+export function phoneTabRoute(url: string, window: string, { at, title, tab }: { at?: Pick<PlaceTab, 'page' | 'scrollY'>; title?: string; tab?: TabId | null } = {}) {
   return {
     pathname: '/web-view',
-    params: { url, window, ...(at ? { page: at.page, scrollY: String(at.scrollY) } : {}), ...(title ? { title } : {}) },
+    params: { url, window, ...(tab ? { tab } : {}), ...(at ? { page: at.page, scrollY: String(at.scrollY) } : {}), ...(title ? { title } : {}) },
   } as const;
 }
 

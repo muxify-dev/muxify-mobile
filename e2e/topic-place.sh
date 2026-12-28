@@ -22,7 +22,8 @@
 #   6  a Window picked in the Web View's Title Sheet goes to the Terminal
 #      Screen, which gives the tmux Window the phone's size, and the Topic
 #      opened again is on that Window, with no page
-#   7  a Tab that the Host lists no more stays the reopened Topic's page (ADR 0068)
+#   7  a Tab that the Host lists no more takes its page off the phone, and the
+#      reopened Topic is on its Pane (ADR 0107)
 #
 # Steps 4 and 5 run over a slow link (e2e/slow-launch.sh), so that a Terminal
 # Screen mounted under the page would have its grid before the Attach is up,
@@ -299,16 +300,17 @@ agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic ope
 in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
-echo "7/7  a Tab the Host lists no more is still the Topic's page: the Mac closing it does not close the phone's page"
+echo "7/7  a Tab the Host lists no more is not the Topic's page: a close on the Mac closes the phone's page"
 open_title_sheet header-title
 press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
+agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the page stayed on screen after the Host listed its Tab no more"
 back_to_home
 open_topic "$TOPIC"
-# ADR 0068: the page is a Phone Tab of the Window, so the Mac's list does not release it.
-page_on_top "the Topic did not open on its page after the Host listed its Tab no more"
-echo "     the page, though the Host lists no Tab"
+agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic did not open on its Pane"
+agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened the page of a closed Tab"
+echo "     the Pane, on screen and in the Topic opened again"
 
 agent-device close >/dev/null 2>&1
 echo

@@ -1024,16 +1024,14 @@ one list with no header, and each row names its Folder label on its second line.
 Otherwise each Session of the Topic is a header and its rows,
 which have no fill of their own: its Windows in the Title Sheet's order and
 marks, the Panes of the Window on screen under it when it has more than one,
-and the Phone Tabs of each Window after its Panes, in a block with a light
+and the Browser Tabs of each Window that are loaded on the phone after its Panes, in a block with a light
 fill, each with the `iphone` symbol. Right above its last row, in the
-attached Session's card, are up to two Mac rows: the Browser Tabs of the
-Window on screen that are no Phone Tab, the Tab the Mac shows first, each with
-the `laptopcomputer` symbol and "on Mac · <host>" on its second line. A pick of
-one opens its page as a Phone Tab. They come from the push, so the drawer reads
+attached Session's card, are up to two other Browser Tabs of the Window on
+screen, the Tab the Browser shows first, each with the `globe` symbol. They come from the push, so the drawer reads
 nothing from the Host when it opens, and a Host CLI that pushes no Tabs gives
-none. Its last row is All tabs, with "N more on Mac" when the drawer hides
-Mac Tabs: a pick of it closes the drawer and opens the Title Sheet at Phone
-tabs, where Close and every Mac Tab are. All tabs is no Destination
+none. Its last row is All tabs, with "N more" when the drawer hides
+Tabs: a pick of it closes the drawer and opens the Title Sheet at its
+Tabs, where Close and every Tab are. All tabs is no Destination
 (ADR 0079). A lit row has the accent as its fill, as a lit tile
 has. The row that the screen shows has a tint of the
 accent: on the Web View the Tab it shows, on the Terminal Screen the active
@@ -1042,7 +1040,7 @@ and a shown Tab that the drawer does not list leaves every row plain
 (ADR 0038). The
 attached Session's card is last, at the bottom by the Grip, and the list
 opens at its end. A lift on a Session's header goes to that Session. A pick
-of a Phone Tab of another Window goes to that Window first, so the page is in the
+of a Browser Tab of another Window goes to that Window first, so the page is in the
 Place of its own Window. A Pane pick from the Web View goes to the Terminal
 Screen; the Live Page is hidden, not ended.
 
@@ -1075,8 +1073,7 @@ decided after use. See ADR 0036.
 _Avoid_: switcher overlay, quick switcher, sidebar
 
 **Destination**:
-One place the Edge Drawer goes to: a Pane, a Window, a Session, a Phone Tab
-of a Window, or a Mac Tab of the Window on screen, which a pick makes a Phone
+One place the Edge Drawer goes to: a Pane, a Window, a Session or a Browser
 Tab. The All tabs row is no Destination: it opens the Title Sheet (ADR 0079).
 _Avoid_: target, location
 
@@ -1135,14 +1132,12 @@ The current Session uses its live Topology. While the Terminal Screen or the
 Web View shows the Topic, its Host Server pushes the Topic's detail, and the
 chooser draws each push. A Topic that is gone, or a failed push, keeps the
 last answer, says why and offers Retry. A Window pick switches Session when needed and selects that
-Window. Below these rows come two groups of pages. **Phone tabs** holds the
-Phone Tabs of every Window that the list shows, the Window on screen first; a
-row of another Window names it. A swipe left on a row, or its long-press menu,
-has Close, which does what Close Page does. **Opened on Mac** holds the Browser
-Tabs of the Window on screen that are not a Phone Tab. A Phone Tab and a Browser
-Tab are one page when their match keys are equal: then the row is the phone's,
-marked "also opened on Mac". A row shows the title the phone saw last, else the
-Mac's title, else the address (ADR 0068).
+Window. Below these rows comes the group **Tabs**: every Browser Tab of the
+Window on screen, in the Browser's order, and then those of the other Windows
+that are loaded on the phone, each of which names its Window. A row of a loaded
+Tab says "on this phone". Its long-press menu has Close, and it has no swipe
+action. A row shows the Tab's title, else the title the phone saw last, else the
+address (ADR 0107).
 
 Topics shows the Host's Topics with the Bench open. A live Topic opens its
 chosen Session in the current Attach. A Dormant Topic offers the wake choice.
@@ -1152,7 +1147,7 @@ _Avoid_: Windows picker, Windows sheet, Topic sheet
 
 **Browser Tab**:
 One page that is open in a Window's Browser on the Host. Close in the long-press
-menu of its Opened on Mac row closes it for every client of the Host (ADR 0106). The Browser and its
+menu of its row in the Title Sheet closes it for every client of the Host (ADR 0106). The Browser and its
 Tabs are desktop Muxify's, and the phone reads them from the Host Server's
 `browser_tabs` for one Window, named by tmux's id, and pushes them with each
 Window of its `snapshot` and `topic` items (ADR 0050); the phone reads
@@ -1222,22 +1217,18 @@ them. See ADR 0101.
 _Avoid_: copy all, copy block
 
 **Phone Tab**:
-A page that the phone opened from a tap on a link in a Pane's Terminal View or
-Chat View, kept by the phone for that Pane's Window. The Host does not know it, so the Host's Tabs never
-close it. Only an http or https link opens one, at any address: a link at a
+What the phone keeps of a Browser Tab that it loaded: the Tab's id, its Host, owner,
+Window id, the link, the last page, the title and the scroll. It is on disk, so it stays after an app
+restart. A tap on an http or https link in a Pane's Terminal View or Chat View
+makes one, at any address: a link at a
 Host-only address, such as `http://localhost:5173`, loads from the Host (see
-**Web View**). The same link tapped again in
-the same Window shows the page as it was left. Its Live Page key has the id of the
-Window. A pick of a Browser Tab in the Title Sheet or the Edge Drawer opens a
-Phone Tab too, so every page on the phone is one, and the Mac closing its Tab
-does not close it. The phone stores it on disk, so it stays after an app
-restart: its Host, owner, Window id, URL, last page, title and scroll. Close
-Page, a complete Listing that no longer has its Window, and deleting the Host
-end it. The Title Sheet lists it under Phone tabs, and the Edge Drawer under
-its Window, with up to two of the Mac's other Browser Tabs above its last row. When the Window has a Browser
-Tab with the same match key, as the link or as the page it shows now, the row
-is the Phone Tab, marked "also opened on Mac", and that Tab has no row of its
-own. See ADR 0055, ADR 0056, ADR 0061 and ADR 0068.
+**Web View**). The page then becomes the last Browser Tab of the Pane's Window, and until
+the Host answers, the Phone Tab has no id. A pick of a Browser Tab makes one
+too. The same link tapped again in the same Window shows the page as it was
+left. A link followed in the page moves the Browser Tab. These end a Phone Tab: a close of
+its Browser Tab on any client, a complete Listing that no longer has its Window, and
+deleting the Host. On a Host with an older Muxify CLI, the page is the phone's own, and only
+Close Page ends it. See ADR 0055, ADR 0056, ADR 0061 and ADR 0107.
 _Avoid_: local tab, phone page, link (for the record)
 
 **Live Page**:
@@ -1249,12 +1240,12 @@ page waits for the Host's proxy before it loads. It stays loaded while the Web V
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
-in another. Only these release it: Close Page, a Listing that no longer has
+in another. Only these release it: a close of its Browser Tab on any client, a Listing that no longer has
 its Topic (the Topic was settled or forgotten), its Session or its Window, and
 deleting the Host. A Disconnect
 keeps it. Live Pages do not survive an app restart: the Place then loads the
 page again at its address and scroll. A Phone Tab does survive it, as a record,
-and a tap on its row loads the page. See ADR 0033, ADR 0056, ADR 0062 and ADR 0068.
+and a tap on its row loads the page. See ADR 0033, ADR 0056, ADR 0062 and ADR 0107.
 _Avoid_: tab (that is the Host's), cached page, kept page
 
 **Options**:

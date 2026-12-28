@@ -4,6 +4,7 @@
 > The groups, the one-row rule, the marks, the "no title" point and the
 > "Window on screen only" point no longer apply. The record, its lifetime and
 > its prune still apply.
+> The lifetime changed again: a close of the Tab on any client ends a Phone Tab ([ADR 0107](0107-a-page-on-the-phone-is-a-tab-of-its-window.md)).
 
 Decided on 2026-12-05, in Gleb's answers D2, D3, D5 and D9 of the open-links-on-phone work. It finishes [ADR 0055](0055-a-tap-on-a-link-opens-a-phone-tab.md), which left the Phone Tabs and their rows "not stored yet".
 

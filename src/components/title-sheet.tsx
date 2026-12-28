@@ -14,7 +14,6 @@ import {
   RNHostView,
   Section,
   Spacer,
-  SwipeActions,
   Text,
   useNativeState,
   VStack,
@@ -53,8 +52,7 @@ import type { ScreenNotice } from '@/domain/screen-notice';
 
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
 import { titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
-import { phoneDetail, phoneValue, type MacPage, type PhonePage, type WindowPages } from '@/domain/window-pages';
-import { tabAddress } from '@/browser/tabs';
+import { canClose, ON_PHONE, tabDetail, type TabRow } from '@/domain/window-pages';
 import { HostScreenRowView, rowKey, type TopicRow } from './host-screen-row-view';
 import type { HostScreenSection } from '@/domain/host-screen';
 import { SessionPreviews, type PreviewCard } from './picker-sheet';
@@ -81,8 +79,8 @@ export interface TitlePick {
 
 export interface TitleSheetProps {
   isPresented: boolean;
-  /** Where the Windows list starts when the sheet opens: at its top, or at Phone tabs (ADR 0079). */
-  startAt?: 'phone-tabs';
+  /** Where the Windows list starts when the sheet opens: at its top, or at its Tabs (ADR 0079). */
+  startAt?: 'tabs';
   lists: ChooserLists;
   onDismiss: () => void;
   rows: TitleRow[];
@@ -99,14 +97,11 @@ export interface TitleSheetProps {
   onWindowAction?: (row: TitleWindowRow, action: WindowAction) => void;
   /** Whether a pick of this row, or a Window Action on it, runs now: the row shows a spinner. `session` is null for the Session on screen. */
   isRowBusy?: (pick: TitlePick, windowId?: string) => boolean;
-  /** Phone tabs, of every Window the list shows, and Opened on Mac, of the Window on screen. */
-  tabs: WindowPages;
-  onOpenPhone: (page: PhonePage) => void;
-  onOpenMac: (page: MacPage) => void;
-  /** Close Page, for a Phone tabs row. */
-  onClosePhone: (page: PhonePage) => void;
-  /** Closes the page's Tabs on the Host, for an Opened on Mac row. */
-  onCloseMac: (page: MacPage) => void;
+  /** The Tabs of the Window on screen, and those of the others that are loaded on the phone: see sheetTabs. */
+  tabs: readonly TabRow[];
+  onOpenTab: (row: TabRow) => void;
+  /** Closes the Tab on every client. */
+  onCloseTab: (row: TabRow) => void;
   /** Says that changes of the Tabs wait for the Host; null when none does. */
   waiting: string | null;
 }
@@ -126,7 +121,7 @@ const say = speakingAs(deviceLog(), 'screen');
 
 const ROW_HEIGHT = 44;
 const PAGE_ROW_HEIGHT = 56;
-const PHONE_TABS_ID = 'phone-tabs';
+const TABS_ID = 'tabs';
 
 export function TitleSheet({
   isPresented,
@@ -143,10 +138,8 @@ export function TitleSheet({
   onWindowAction,
   isRowBusy = () => false,
   tabs,
-  onOpenPhone,
-  onOpenMac,
-  onClosePhone,
-  onCloseMac,
+  onOpenTab,
+  onCloseTab,
   waiting,
 }: TitleSheetProps) {
   const { appearance, palette: chrome, sheetPalette: palette } = useSettings();
@@ -157,8 +150,8 @@ export function TitleSheet({
   useEffect(() => { setSelectedTab(lists[0]); }, [isPresented, lists]);
   // The native List scrolls to the view whose `id` this state names; null leaves it at its top.
   const scrolledTo = useNativeState<string | null>(null);
-  const startsAtPhoneTabs = isPresented && startAt === 'phone-tabs' && selectedTab === 'windows' && tabs.phone.length > 0;
-  useEffect(() => { scrolledTo.set(startsAtPhoneTabs ? PHONE_TABS_ID : null); }, [scrolledTo, startsAtPhoneTabs]);
+  const startsAtTabs = isPresented && startAt === 'tabs' && selectedTab === 'windows' && tabs.length > 0;
+  useEffect(() => { scrolledTo.set(startsAtTabs ? TABS_ID : null); }, [scrolledTo, startsAtTabs]);
   /**
    * Whether the user pulled the sheet up to the large detent. It goes back as
    * the selection, so a render during the close does not move the sheet to
@@ -270,7 +263,7 @@ export function TitleSheet({
                         <SheetNote palette={palette}>No Windows</SheetNote>
                       ) : null}
 
-                      {topic || rows.length > 0 || tabs.phone.length > 0 || tabs.mac.length > 0 ? (
+                      {topic || rows.length > 0 || tabs.length > 0 ? (
                         <List modifiers={[...SHEET_LIST, scrollPosition(scrolledTo, { anchor: 'top' })]}>
                           <Section modifiers={LIST_ROWS(palette)}>
                             {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
@@ -330,29 +323,21 @@ export function TitleSheet({
                               <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>{waiting}</Text>
                             </Section>
                           )}
-                          {tabs.phone.length > 0 ? (
-                            <Section header={<GroupHeader symbol="iphone" palette={palette}>Phone tabs</GroupHeader>} modifiers={[...LIST_ROWS(palette), id(PHONE_TABS_ID)]}>
-                              {tabs.phone.map((page) => {
-                                const window = windows.find((candidate) => candidate.id === page.phone.window);
+                          {tabs.length > 0 ? (
+                            <Section header={<GroupHeader symbol="square.on.square" palette={palette}>Tabs</GroupHeader>} modifiers={[...LIST_ROWS(palette), id(TABS_ID)]}>
+                              {tabs.map((row) => {
+                                const window = windows.find((candidate) => candidate.id === row.window);
                                 return (
-                                  <PhoneTabRow
-                                    key={`${page.phone.window}:${page.phone.url}`}
-                                    page={page}
+                                  <BrowserTabRow
+                                    key={row.key}
+                                    row={row}
                                     elsewhere={window?.current === false ? window : null}
                                     palette={palette}
-                                    chrome={chrome}
-                                    onPress={() => onOpenPhone(page)}
-                                    onClose={() => onClosePhone(page)}
+                                    onPress={() => onOpenTab(row)}
+                                    onClose={() => onCloseTab(row)}
                                   />
                                 );
                               })}
-                            </Section>
-                          ) : null}
-                          {tabs.mac.length > 0 ? (
-                            <Section header={<GroupHeader symbol="laptopcomputer" palette={palette}>Opened on Mac</GroupHeader>} modifiers={LIST_ROWS(palette)}>
-                              {tabs.mac.map((page) => (
-                                <MacTabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenMac(page)} onClose={() => onCloseMac(page)} />
-                              ))}
                             </Section>
                           ) : null}
                         </List>
@@ -474,7 +459,7 @@ const CARD_ROWS = (palette: SheetPalette) => [
 ];
 
 /** The header of a group of rows; for pages, with the symbol that says where they are open. */
-function GroupHeader({ symbol, palette, children }: { symbol?: 'iphone' | 'laptopcomputer'; palette: SheetPalette; children: string }) {
+function GroupHeader({ symbol, palette, children }: { symbol?: 'square.on.square'; palette: SheetPalette; children: string }) {
   return (
     <HStack spacing={6}>
       {symbol === undefined ? null : <Image systemName={symbol} size={13} color={palette.secondary} />}
@@ -509,71 +494,34 @@ function PageRow({ title, detail, color, value, palette, onPress }: {
 }
 
 /**
- * A page open on the phone. Close is a swipe to the left, which a full swipe
- * does not do by itself (a page closed loses its form text and its scroll), and
- * the row's long-press menu. VoiceOver lists both as the row's actions.
+ * One Browser Tab; the one that the Browser shows is in the accent. Its
+ * long-press menu has Close. A swipe does nothing: a page closed by a slip
+ * loses its form text on every client.
  */
-function PhoneTabRow({ page, elsewhere, palette, chrome, onPress, onClose }: {
-  page: PhonePage;
+function BrowserTabRow({ row, elsewhere, palette, onPress, onClose }: {
+  row: TabRow;
   elsewhere: TitleWindowRow | null;
   palette: SheetPalette;
-  chrome: Appearance;
   onPress: () => void;
   onClose: () => void;
 }) {
-  return (
-    <SwipeActions>
-      <ContextMenu>
-        <ContextMenu.Items>
-          <Button label="Close" systemImage="xmark" role="destructive" onPress={onClose} modifiers={[accessibilityLabel(`Close ${page.title}`)]} />
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <PageRow
-            title={page.title}
-            detail={phoneDetail(page, elsewhere)}
-            color={palette.primary}
-            value={phoneValue(page)}
-            palette={palette}
-            onPress={onPress}
-          />
-        </ContextMenu.Trigger>
-      </ContextMenu>
-      <SwipeActions.Actions allowsFullSwipe={false}>
-        <Button
-          label="Close"
-          systemImage="xmark"
-          role="destructive"
-          onPress={onClose}
-          // Said outright, as on the Hosts screen: the list's own tint paints the role's red over.
-          modifiers={[tint(chrome.destructive), accessibilityLabel(`Close ${page.title}`)]}
-        />
-      </SwipeActions.Actions>
-    </SwipeActions>
-  );
-}
-
-/**
- * A Browser Tab of the Mac that the phone has not opened; the Tab that the
- * Browser shows is in the accent. Its long-press menu has Close, when the Host
- * takes edits of its Tabs.
- */
-function MacTabRow({ page, palette, onPress, onClose }: { page: MacPage; palette: SheetPalette; onPress: () => void; onClose: () => void }) {
-  const row = (
+  const page = (
     <PageRow
-      title={page.title}
-      detail={tabAddress(page.tab)}
-      color={page.tab.active ? palette.accent : palette.primary}
+      title={row.title}
+      detail={tabDetail(row, elsewhere)}
+      color={row.tab?.active ? palette.accent : palette.primary}
+      value={row.phone ? ON_PHONE : undefined}
       palette={palette}
       onPress={onPress}
     />
   );
-  if (page.ids.length === 0) return row;
+  if (!canClose(row)) return page;
   return (
     <ContextMenu>
       <ContextMenu.Items>
-        <Button label="Close" systemImage="xmark" role="destructive" onPress={onClose} modifiers={[accessibilityLabel(`Close ${page.title}`)]} />
+        <Button label="Close" systemImage="xmark" role="destructive" onPress={onClose} modifiers={[accessibilityLabel(`Close ${row.title}`)]} />
       </ContextMenu.Items>
-      <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
+      <ContextMenu.Trigger>{page}</ContextMenu.Trigger>
     </ContextMenu>
   );
 }

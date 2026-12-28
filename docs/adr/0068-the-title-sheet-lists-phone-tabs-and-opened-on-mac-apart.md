@@ -1,5 +1,7 @@
 # The Title Sheet lists Phone tabs and Opened on Mac apart, and a page on the phone is always a Phone Tab
 
+> **Status: replaced by [ADR 0107](0107-a-page-on-the-phone-is-a-tab-of-its-window.md),** except the match key and the titles that the phone sees.
+
 Decided on 2026-12-08, in Gleb's answers D1, D2, D3 and D4 of the phone-and-mac-tabs proposal.
 
 > Changes in part [ADR 0056](0056-the-phone-keeps-its-phone-tabs-and-lists-them-first.md): the points "The rows are in two groups", "A URL is one row", "A row says where its page is open", "A Phone Tab has no title" and "The Title Sheet lists the Window on screen only". The record, its lifetime and its prune stay.

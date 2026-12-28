@@ -38,7 +38,7 @@ it('shows the app background through a page until its first load ends, then draw
   await app.waitFor('Topic e2e Live Topic A');
   await app.idle(1000);
   act(() => {
-    mockPages!.open({ hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 });
+    mockPages!.open({ tab: null, hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 });
   });
   await app.idle(100);
 

@@ -77,9 +77,9 @@ jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession:
 const mockHolder = { current: () => mockAttach };
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
-const NO_LIVE_PAGES: never[] = [];
+const MOCK_LIVE_PAGES = { sync: { onRefusal: () => () => {} } };
 jest.mock('@/browser/live-pages-context', () => ({
-  useLivePages: () => ({ pages: { subscribe: () => () => {}, all: () => NO_LIVE_PAGES } }),
+  useLivePages: () => MOCK_LIVE_PAGES,
 }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
@@ -249,7 +249,7 @@ it('ends the subscription when the screen stops showing the Topic', async () => 
   expect(fake.subscriptions.every((entry) => entry.cancelled)).toBe(true);
 });
 
-it("lists the web Tabs that the Host Server answers for the Window on screen under Opened on Mac, by title or address", async () => {
+it("lists the web Tabs that the Host Server answers for the Window on screen under Tabs, by title or address", async () => {
   fake.tabs = [
     { active: false, id: '00000000-0000-0000-0000-000000000000', title: '', url: 'http://localhost:3000/' },
     { active: true, id: '00000000-0000-0000-0000-000000000001', title: '', url: 'http://mac.tail1234.ts.net:3000/' },
@@ -261,7 +261,7 @@ it("lists the web Tabs that the Host Server answers for the Window on screen und
   await fake.push(topicItem('Ship', 'claude', 'working'));
 
   expect(fake.requests).toEqual([{ browser_tabs: { window: '@2' } }]);
-  expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual(['Opened on Mac']);
+  expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual(['Tabs']);
   expect(labels()).toEqual(expect.arrayContaining(['Tab localhost:3000/', 'Tab mac.tail1234.ts.net:3000/', 'Tab GitHub', 'Tab 192.168.1.10:8080/']));
   expect(labels().filter((label: string | undefined) => label?.startsWith('Tab '))).toHaveLength(4);
 });

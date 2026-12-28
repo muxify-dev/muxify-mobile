@@ -60,7 +60,7 @@ it('gives each Topic its own page of the same Tab, keeps it across a reopen, and
   const open = (topicId: string) => {
     let id = 0;
     act(() => {
-      id = mockPages!.open({ hostId, owner: placeOwner(topicId, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 }).id;
+      id = mockPages!.open({ tab: null, hostId, owner: placeOwner(topicId, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 }).id;
     });
     return id;
   };

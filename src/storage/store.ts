@@ -1,3 +1,4 @@
+import type { TabId } from '@/domain/window-tabs';
 import type { MatchKey } from '@/browser/match-key';
 import { systemClock } from '@/lib/clock';
 import { encodeEnvironment } from '@/topics/environment';
@@ -17,12 +18,14 @@ import {
   parsePhoneTabs,
   parsePlaces,
   type PhoneTab,
+  type PhoneTabKey,
   type Place,
   type PageTitle,
   type PlaceOwner,
   type RecentSession,
   type Records,
   type SavedListing,
+  sameOwner,
   samePhoneTab,
   samePlace,
   withPageTitle,
@@ -101,8 +104,10 @@ export interface HostStore {
   phoneTabsFor(hostId: string): Promise<PhoneTab[]>;
   /** Adds the Phone Tab, or replaces the one with its key and keeps its place in the order. */
   rememberPhoneTab(tab: PhoneTab): Promise<void>;
-  /** Close Page: deletes the Phone Tab with this key. */
-  forgetPhoneTab(key: Pick<PhoneTab, 'hostId' | 'owner' | 'window' | 'url'>): Promise<void>;
+  /** The Window has the Phone Tab as the Tab `id`. An older Phone Tab of that Tab goes: it is one Tab. */
+  identifyPhoneTab(key: PhoneTabKey, id: TabId): Promise<void>;
+  /** The Tab is closed: deletes the Phone Tab with this key, and a Place no longer opens its page. */
+  forgetPhoneTab(key: PhoneTabKey): Promise<void>;
   /**
    * Deletes each Phone Tab of the Host whose Window is not in `had`: the ids
    * of every Window of a Listing that was complete for the Host. The caller
@@ -448,8 +453,22 @@ export function createHostStore(
         await save({
           ...records,
           phoneTabs: known
-            ? records.phoneTabs.map((candidate) => (samePhoneTab(candidate, tab) ? { ...tab, at: candidate.at } : candidate))
+            ? records.phoneTabs.map((candidate) => (samePhoneTab(candidate, tab) ? { ...tab, id: tab.id ?? candidate.id, at: candidate.at } : candidate))
             : [...records.phoneTabs, tab],
+        });
+      });
+    },
+
+    identifyPhoneTab(key, id): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const found = records.phoneTabs.find((candidate) => samePhoneTab(candidate, key));
+        if (!found) return;
+        await save({
+          ...records,
+          phoneTabs: records.phoneTabs
+            .filter((candidate) => candidate === found || candidate.hostId !== key.hostId || candidate.id !== id)
+            .map((candidate) => (candidate === found ? { ...found, id } : candidate)),
         });
       });
     },
@@ -457,9 +476,16 @@ export function createHostStore(
     forgetPhoneTab(key): Promise<void> {
       return exclusive(async () => {
         const records = await load();
-        const phoneTabs = records.phoneTabs.filter((candidate) => !samePhoneTab(candidate, key));
-        if (phoneTabs.length === records.phoneTabs.length) return;
-        await save({ ...records, phoneTabs });
+        const gone = records.phoneTabs.filter((candidate) => samePhoneTab(candidate, key));
+        if (gone.length === 0) return;
+        const phoneTabs = records.phoneTabs.filter((candidate) => !gone.includes(candidate));
+        const places = records.places.map((place) => {
+          const { tab } = place;
+          const closed = tab !== null && gone.some((each) =>
+            each.hostId === place.hostId && sameOwner(each.owner, place.owner) && each.window === tab.window && each.url === tab.url);
+          return closed ? { ...place, tab: null } : place;
+        });
+        await save({ ...records, phoneTabs, places });
       });
     },
 

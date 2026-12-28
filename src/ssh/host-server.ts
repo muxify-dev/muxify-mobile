@@ -40,7 +40,7 @@ export type HostServerState =
   /** No `muxify` on the Host yet: it waits for the Host CLI install. */
   | { kind: 'installing' }
   /** The server answered with every capability the phone uses, on `protocol`, the one both sides speak. */
-  | { kind: 'live'; build: string; protocol: number; goTo?: true; conversation?: true; topicWindows?: true; sayRequest?: true }
+  | { kind: 'live'; build: string; protocol: number; goTo?: true; conversation?: true; topicWindows?: true; sayRequest?: true; editTabs?: true }
   /** No Host Server for the rest of this Connection. */
   | ({ kind: 'sessions-only' } & Unavailable)
   /** Its Connection closed. */
@@ -243,6 +243,7 @@ export function createHostServer(options: HostServerOptions): HostServer {
           ...(hello.capabilities.includes('go-to') ? { goTo: true as const } : {}),
           ...(conversation ? { conversation: true as const } : {}),
           ...(hello.capabilities.includes('topic-windows') ? { topicWindows: true as const } : {}),
+          ...(hello.capabilities.includes('edit-tabs') ? { editTabs: true as const } : {}),
           // `say-request` implies `conversation`: a Host Server that has it takes the Request id of a Say (desktop ADR 0145).
           ...(conversation && hello.capabilities.includes('say-request') ? { sayRequest: true as const } : {}),
         });

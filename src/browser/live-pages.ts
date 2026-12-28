@@ -1,23 +1,11 @@
 import { systemClock, type Clock } from '@/lib/clock';
-import { sameOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
+import type { TabId } from '@/domain/window-tabs';
+import { samePhoneTab, type PhoneTabKey, type PlaceTab } from '@/storage/records';
 
-/**
- * What one Live Page is a page of: a Phone Tab, which belongs to one Window of
- * its owner, a Topic or a Session with no Topic. The Host does not know it.
- */
-export interface PageKey {
-  hostId: string;
-  owner: PlaceOwner;
-  /** The link that the Phone Tab opened from. */
-  url: string;
-  /** The id of the Phone Tab's Window. */
-  window: string;
-}
+/** What one Live Page is a page of: the key of its Phone Tab. */
+export type PageKey = Omit<PhoneTabKey, 'id'> & { tab: TabId | null };
 
-/**
- * One Live Page: the page the phone loaded for one Phone Tab. The `PageKey` is
- * its key.
- */
+/** One Live Page: the page the phone loaded for one Phone Tab. */
 export interface LivePage extends PageKey {
   id: number;
   /** Where the page loads the first time: the link, or the page and offset it was left at. */
@@ -54,6 +42,10 @@ export interface LivePages {
   find(key: PageKey): LivePage | null;
   /** The page for this key, loaded from `start` when there is none. */
   open(key: PageKey, start: LivePage['start']): LivePage;
+  /** The Window has the page's Tab as `tab`. The page stays loaded. */
+  identify(id: number, tab: TabId): void;
+  /** Loads the page's Tab again at `url`, in place of a page that did not load. */
+  restart(id: number, url: string): void;
   close(id: number): void;
   /**
    * Releases the pages of the Host's owners that a Listing received at
@@ -72,7 +64,12 @@ export interface LivePages {
 /** The page for this key among `pages`, or null. */
 export function findLivePage(pages: readonly LivePage[], key: PageKey): LivePage | null {
   return pages.find((page) =>
-    page.hostId === key.hostId && page.url === key.url && page.window === key.window && sameOwner(page.owner, key.owner)) ?? null;
+    samePhoneTab(phoneTabKey(page), phoneTabKey(key))) ?? null;
+}
+
+/** The key of the page's Phone Tab. */
+export function phoneTabKey({ tab, hostId, owner, window, url }: PageKey): PhoneTabKey {
+  return { id: tab, hostId, owner, window, url };
 }
 
 export function createLivePages(clock: Clock = systemClock, say: (line: string) => void = () => {}): LivePages {
@@ -87,6 +84,13 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
     for (const listener of [...listeners]) listener();
   }
 
+  function change(id: number, to: (page: LivePage) => LivePage): void {
+    const next = pages.map((page) => (page.id === id ? to(page) : page));
+    if (next.every((page, index) => page === pages[index])) return;
+    pages = next;
+    for (const listener of [...listeners]) listener();
+  }
+
   return {
     find: (key) => findLivePage(pages, key),
     open(key, start) {
@@ -97,6 +101,15 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
       pages = [...pages, page];
       for (const listener of [...listeners]) listener();
       return page;
+    },
+    identify(id, tab) {
+      change(id, (page) => (page.tab === tab ? page : { ...page, tab }));
+    },
+    restart(id, url) {
+      change(id, (page) => {
+        say(`loading ${url} in place of ${page.start.page}, which did not load`);
+        return { ...page, id: nextId++, start: { page: url, scrollY: 0 }, openedAt: clock.now() };
+      });
     },
     close(id) {
       keep(pages.filter((page) => page.id !== id), 'closed');

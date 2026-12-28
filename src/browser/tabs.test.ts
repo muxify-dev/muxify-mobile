@@ -26,7 +26,7 @@ describe('parsing the Tabs of a Browser', () => {
 
 it('takes the ids and the revision of a push, and none from an older Host', () => {
   const { url, title, active } = TAB;
-  expect(parsePushedTabs([{ ...TAB, id: 'A1' }], 'tabs', 4)).toEqual({ kind: 'pushed', tabs: [{ url, title, active, id: 'A1' }], revision: 4 });
+  expect(parsePushedTabs([{ ...TAB, id: 'A1' }], 'tabs', 4)).toEqual({ kind: 'pushed', tabs: [{ url, title, active, id: 'a1' }], revision: 4 });
   expect(parsePushedTabs([TAB], 'tabs')).toEqual({ kind: 'pushed', tabs: [TAB] });
 });
 

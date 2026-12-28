@@ -1,5 +1,7 @@
 # The Edge Drawer lists only Phone Tabs, and Manage opens the Title Sheet
 
+> **Status: changed in part by [ADR 0107](0107-a-page-on-the-phone-is-a-tab-of-its-window.md):** the drawer lists the Tabs that are loaded on the phone, and up to two others.
+
 Decided on 2026-12-08, in Gleb's answer D5 and section 7 of the phone-and-mac-tabs proposal.
 
 > **Status: superseded in part by [ADR 0079](0079-the-edge-drawer-shows-two-mac-tabs-and-all-tabs.md):** the drawer lists up to two Mac Tabs of the Window on screen, and its last row is All tabs, not Manage.

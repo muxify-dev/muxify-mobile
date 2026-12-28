@@ -1,30 +1,28 @@
 #!/bin/bash
 # e2e: seam:browser-tabs
-# e2e proves: `src/domain/window-pages.ts` `src/browser/match-key.ts` `src/browser/close-phone-tab.ts` `src/hooks/use-open-pages.ts` `src/browser/tabs.ts` `src/storage/device-store.ts`
+# e2e proves: `src/domain/window-pages.ts` `src/browser/match-key.ts` `src/browser/tab-sync.ts` `src/browser/tab-edits.ts` `src/hooks/use-open-pages.ts` `src/browser/tabs.ts` `src/storage/device-store.ts`
 #
-# The Title Sheet lists Phone tabs and Opened on Mac apart, the phone keeps
-# its Phone Tabs and the titles it saw after an app restart, and Close in the
-# sheet closes a Phone Tab (ADR 0056, ADR 0068).
+# A page on the phone is a Tab of its Window (ADR 0107), and the phone keeps
+# its page and the titles it saw after an app restart (ADR 0056).
 #
 # What this proves, against the sandbox's Session 0:
 #
-#   1  a link tapped in the Pane opens a Phone Tab, which the Title Sheet lists
-#      under Phone tabs with its page's title, and the Mac's Tabs under Opened
-#      on Mac, by address
-#   2  after an app restart the Phone Tab row is still there, and a tap on it
-#      loads the page. Its URL is a Mac Tab now too, so its row says "also
-#      opened on Mac". A Mac Tab that the phone opened and closed once has the
-#      title the phone saw
-#   3  Close in the row's long-press menu closes the Phone Tab: its URL is a
-#      Mac Tab again, last in Opened on Mac, with the title the phone saw
+#   1  a link tapped in the Pane becomes the last Tab of the Window on the
+#      Host, which still shows the Tab it showed. The Title Sheet lists it with
+#      the others, in the Browser's order. A link followed on the page moves the
+#      Tab, and Close Page closes a Tab on the Host
+#   2  after an app restart the Tab is still on the phone, and a tap on it
+#      loads the page where it was left
+#   3  Close in the row's long-press menu closes the Tab on the Host, and the
+#      page on screen goes
+#   4  a Tab that another client closes takes its page off the phone
 #
 # Jest proves the rows' logic: the match key, the order, a Phone Tab of
-# another Window, the swipe with no full swipe (src/domain/window-pages.test.ts,
+# another Window (src/domain/window-pages.test.ts,
 # src/components/title-sheet.test.tsx, src/hooks/use-title-sheet-drawer.test.tsx).
 #
-# A row of a page is `Tab <title or address>`. Where the page is open is the
-# row's value: "on this phone", and ", also opened on Mac". No value: a Mac
-# Tab.
+# A row of a page is `Tab <title or address>`. The value of a row whose page is
+# loaded on the phone is "on this phone".
 #
 # The pages are served at this Mac's Tailscale address, as in
 # e2e/browser-tabs.sh: the Mac's Tabs at that address are listed, and a tapped
@@ -116,20 +114,21 @@ $(tab_rows)"
 # Prints the rows when they differ, so wait_until can show them.
 rows_are() { local got; got=$(tab_rows); [ "$got" = "$1" ] || { echo "$got"; return 1; }; }
 
-echo "0/3  pages at this Mac's Tailscale address, two Mac Tabs and a Pane with a link"
+echo "0/4  pages at this Mac's Tailscale address, two Tabs of the Window and a Pane with a link"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
 BASE="http://$ADDRESS:$PORT"
 mkdir -p "$ROOT/www"
-for name in a mac; do
-  printf '<!doctype html><title>E2E %s</title><meta name="viewport" content="width=device-width"><h1>link-%s-marker</h1>\n' "$name" "$name" \
+for name in a b mac; do
+  printf '<!doctype html><title>E2E %s</title><meta name="viewport" content="width=device-width"><h1>link-%s-marker</h1><p><a href="b.html">follow-to-b</a>\n' "$name" "$name" \
     >"$ROOT/www/$name.html"
 done
 python3 -u -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >"$ROOT/www.log" 2>&1 &
 SERVER=$!
 wait_until 5 "the page server answers" curl -s -o /dev/null "$BASE/a.html" || fail "the page server never answered"
 LINK="$BASE/a.html"
+NEXT="$BASE/b.html"
 MAC_TAB="$BASE/mac.html"
 OTHER_TAB=https://example.com/
 on_host "tmux kill-window -a -t '$SESSION:0' 2>/dev/null; true" || fail "could not reach the dev Host"
@@ -138,7 +137,12 @@ on_host "tmux rename-window -t '$SESSION:0' $WINDOW_NAME" || fail "could not nam
 stored-tabs "$WINDOW" 0 "$OTHER_TAB" "$MAC_TAB" || fail "could not store the Tabs of $WINDOW"
 on_host "tmux send-keys -t '$PANE' 'clear; echo $LINK' Enter"
 attach_session "$SESSION" "${device[@]}"
-echo "     serving $BASE, Mac Tabs $OTHER_TAB and $MAC_TAB, a link in the Pane"
+echo "     serving $BASE, the Tabs $OTHER_TAB and $MAC_TAB, a link in the Pane"
+
+# Whether the Window's Tabs on the Host are these, in this order.
+host_tabs() { on_host "tmux show-options -wqv -t '$WINDOW' @muxify_tabs"; }
+host_has() { local got; got=$(host_tabs | tr -s ' \n' ' ' | sed 's/ $//'); [ "$got" = "$*" ] || { echo "$got"; return 1; }; }
+expect_host() { local what=$1; shift; wait_until 15 "$what" host_has "$@" || fail "$what: the Host has $(host_tabs | tr '\n' ' ')"; }
 
 read -r X0 Y0 WIDTH HEIGHT <<<"$(tree "
 import json, sys
@@ -147,64 +151,83 @@ for n in json.load(sys.stdin)['data']['nodes']:
         r = n['rect']; print(r['x'], r['y'], r['width'], r['height']); break
 ")"
 [ -n "${HEIGHT:-}" ] || fail "no Surface area on screen"
-read -r COLS ROWS <<<"$(on_host "tmux display-message -p -t '$PANE' '#{pane_width} #{pane_height}'")"
-# The middle of a cell in the link's row, which is row 0 after `clear`.
-TAP=$(python3 -c "
+# Taps the middle of a cell in the link. A resize of the Pane moves the lines, so the row is read before each tap.
+press_link() {
+  local row cols rows
+  row=$(on_host "tmux capture-pane -p -t '$PANE' | grep -n -m 1 -x -F '$LINK' | cut -d: -f1")
+  [ -n "$row" ] || fail "the link is not on the Pane's screen: $(on_host "tmux capture-pane -p -t '$PANE'" | head -5)"
+  read -r cols rows <<<"$(on_host "tmux display-message -p -t '$PANE' '#{pane_width} #{pane_height}'")"
+  # shellcheck disable=SC2046
+  agent-device press $(python3 -c "
 import sys
 x0, y0, w, h, cols, rows, col, row = map(float, sys.argv[1:])
 print(round(x0 + (col + 0.5) * w / cols), round(y0 + (row + 0.5) * h / rows))
-" "$X0" "$Y0" "$WIDTH" "$HEIGHT" "$COLS" "$ROWS" 10 0)
+" "$X0" "$Y0" "$WIDTH" "$HEIGHT" "$cols" "$rows" 10 "$((row - 1))") >/dev/null 2>&1
+}
 
-echo "1/3  a tapped link is a Phone Tab, under Phone tabs, and the Mac's Tabs under Opened on Mac"
-# shellcheck disable=SC2086
-agent-device press $TAP >/dev/null 2>&1
+echo "1/4  a tapped link is a Tab of the Window, a link on the page moves it, and Close Page closes a Tab"
+SHOWN=$(on_host "tmux show-options -wqv -t '$WINDOW' @muxify_active_tab")
+press_link
 page_on_top "link-a-marker" "a tap on the link did not open its page"
-# The sheet reads the titles the phone saw when it opens, so the page has its title first, as the Header shows it.
 agent-device wait 'text="E2E a"' 15000 >/dev/null 2>&1 || fail "the Header never showed the page's title"
+expect_host "the page of the phone to be the last Tab" "$OTHER_TAB" "$MAC_TAB" "$LINK"
+[ "$(on_host "tmux show-options -wqv -t '$WINDOW' @muxify_active_tab")" = "$SHOWN" ] || fail "a page opened on the phone changed the Tab that the Browser shows"
 open_sheet web-view-title
-expect_rows "Tab E2E a|on this phone
-Tab ${OTHER_TAB#*://}|
-Tab ${MAC_TAB#*://}|" "the Phone Tab is not first with its title, or a Mac Tab says it is open on the phone"
-agent-device is exists 'text="Phone tabs"' >/dev/null 2>&1 || fail "the sheet has no Phone tabs header"
-agent-device is exists 'text="Opened on Mac"' >/dev/null 2>&1 || fail "the sheet has no Opened on Mac header"
-echo "     E2E a under Phone tabs, then the two Mac Tabs under Opened on Mac"
-# The Phone Tab's URL becomes a Mac Tab too, which the rows after the restart show.
-stored-tabs "$WINDOW" 0 "$OTHER_TAB" "$MAC_TAB" "$LINK" || fail "could not store the Tab $LINK"
-# The restart below must open the Terminal, so the Window's Place must have no
-# Tab. Close Page on the Mac Tab, which opened as a Phone Tab, leaves it so,
-# keeps the first Phone Tab, and leaves the title the phone saw.
+expect_rows "Tab ${OTHER_TAB#*://}|
+Tab ${MAC_TAB#*://}|
+Tab E2E a|on this phone" "the sheet does not list the Window's three Tabs in the Browser's order"
+agent-device is exists 'text="Tabs"' >/dev/null 2>&1 || fail "the sheet has no Tabs header"
+echo "     three Tabs in one list, and the Browser shows the Tab it showed"
+close_sheet
+agent-device press 'label="follow-to-b"' >/dev/null 2>&1
+page_on_top "link-b-marker" "the link on the page did not load"
+expect_host "the Tab to move with the page" "$OTHER_TAB" "$MAC_TAB" "$NEXT"
+echo "     a link followed on the phone moved the Tab"
+# The restart below must open the Terminal, so the Window's Place must have no Tab. Close Page leaves it so.
+open_sheet web-view-title
 agent-device press "label=\"Tab ${MAC_TAB#*://}\"" >/dev/null 2>&1
-page_on_top "link-mac-marker" "a tap on the Mac Tab did not open its page"
-agent-device wait 'text="E2E mac"' 15000 >/dev/null 2>&1 || fail "the Header never showed the Mac Tab's title"
+page_on_top "link-mac-marker" "a tap on a Tab that is not on the phone did not open its page"
 agent-device press 'label="Close Page"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not go to the Terminal Screen"
+expect_host "Close Page to close the Tab" "$OTHER_TAB" "$NEXT"
+echo "     Close Page closed the Tab on the Host"
 
-echo "2/3  after an app restart the Phone Tab row is there, and a tap loads the page"
+echo "2/4  after an app restart the Tab is on the phone, and a tap loads the page where it was left"
 attach_session "$SESSION" "${device[@]}"
 open_sheet header-title
-expect_rows "Tab E2E a|on this phone, also opened on Mac
-Tab ${OTHER_TAB#*://}|
-Tab E2E mac|" "the Phone Tab, or a title the phone saw, is not there after the restart"
-agent-device press 'label="Tab E2E a"' >/dev/null 2>&1
-page_on_top "link-a-marker" "a tap on the Phone Tab after the restart did not load its page"
+expect_rows "Tab ${OTHER_TAB#*://}|
+Tab E2E b|on this phone" "the Tab, or its title, is not there after the restart"
+agent-device press 'label="Tab E2E b"' >/dev/null 2>&1
+page_on_top "link-b-marker" "a tap on the Tab after the restart did not load its page"
 echo "     the row stayed, and its page loaded again"
 
-echo "3/3  Close in the sheet closes the Phone Tab: its URL is a Mac Tab again, last in Opened on Mac"
+echo "3/4  Close in the sheet closes the Tab on the Host, and the page on screen goes"
 open_sheet web-view-title
-agent-device longpress 'label="Tab E2E a"' >/dev/null 2>&1
-agent-device wait 'label="Close E2E a"' 8000 >/dev/null 2>&1 || fail "the Phone tabs row has no Close in its long-press menu"
-agent-device press 'label="Close E2E a"' >/dev/null 2>&1
+agent-device longpress 'label="Tab E2E b"' >/dev/null 2>&1
+agent-device wait 'label="Close E2E b"' 8000 >/dev/null 2>&1 || fail "the row has no Close in its long-press menu"
+agent-device press 'label="Close E2E b"' >/dev/null 2>&1
 # The Web View showed the page that closed, so the Terminal Screen takes its place.
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close of the page on screen did not go to the Terminal Screen"
+expect_host "Close to close the Tab" "$OTHER_TAB"
 open_sheet header-title
-expect_rows "Tab ${OTHER_TAB#*://}|
-Tab E2E mac|
-Tab E2E a|" "the Phone Tab is still listed after Close"
-agent-device is exists 'text="Phone tabs"' >/dev/null 2>&1 && fail "Phone tabs still has a header with no rows"
+expect_rows "Tab ${OTHER_TAB#*://}|" "the closed Tab is still listed"
 close_sheet
+echo "     the Tab left the Host, the sheet and the screen"
+
+echo "4/4  a Tab that another client closes takes its page off the phone"
+press_link
+page_on_top "link-a-marker" "a second tap on the link did not open its page"
+expect_host "the page to be a Tab again" "$OTHER_TAB" "$LINK"
+stored-tabs "$WINDOW" 0 "$OTHER_TAB" || fail "could not close the Tab $LINK"
+agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the page stayed on screen after another client closed its Tab"
+open_sheet header-title
+expect_rows "Tab ${OTHER_TAB#*://}|" "the Tab that another client closed is still listed"
+close_sheet
+expect_host "the closed Tab to stay closed" "$OTHER_TAB"
+echo "     the page went, and the phone did not open it again"
 
 agent-device close >/dev/null 2>&1
 echo
-echo "PASS: the Title Sheet lists Phone tabs and Opened on Mac apart, a URL that is also a"
-echo "      Mac Tab once, a Phone Tab and the titles the phone saw stay after an app"
-echo "      restart, and Close in the sheet closes a Phone Tab."
+echo "PASS: a link opened on the phone is a Tab of its Window, a link followed there moves"
+echo "      it, a Tab and its page stay after an app restart, and a close on the phone or"
+echo "      on another client closes the Tab on both."

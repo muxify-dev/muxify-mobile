@@ -1,3 +1,4 @@
+import type { TabId } from '@/domain/window-tabs';
 import type { Clock } from '@/lib/clock';
 import { placeOwner, type PlaceOwner } from '@/storage/records';
 
@@ -8,7 +9,7 @@ const START = { page: URL, scrollY: 0 };
 const TOPIC_A = placeOwner('topic-a', 'main');
 const TOPIC_B = placeOwner('topic-b', 'main');
 const SESSION = placeOwner(null, 'main');
-const key = (hostId: string, owner: PlaceOwner, window = '@1') => ({ hostId, owner, url: URL, window });
+const key = (hostId: string, owner: PlaceOwner, window = '@1') => ({ tab: null, hostId, owner, url: URL, window });
 
 function clockAt(): Clock & { set(ms: number): void } {
   let now = 0;
@@ -118,5 +119,13 @@ describe('Live Pages', () => {
     const first = pages.open(key('host1', TOPIC_A, '@3'), START);
     expect(pages.open(key('host1', TOPIC_A, '@3'), { page: `${URL}other`, scrollY: 9 })).toBe(first);
     expect(pages.all()).toEqual([first]);
+  });
+
+  it('stays loaded when the Window gives its Tab an id, and is found by that id under every owner', () => {
+    const pages = createLivePages();
+    const page = pages.open(key('host1', TOPIC_A), START);
+    pages.identify(page.id, 't1' as TabId);
+    expect(pages.all()).toEqual([{ ...page, tab: 't1' }]);
+    expect(pages.find({ ...key('host1', TOPIC_B), tab: 't1' as TabId })?.id).toBe(page.id);
   });
 });

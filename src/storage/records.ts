@@ -1,3 +1,4 @@
+import { tabId, type TabId } from '@/domain/window-tabs';
 import type { MatchKey } from '@/browser/match-key';
 import type { IdentityKind } from '@/domain/validate-host-draft';
 import { parseEnvironment, type EnvironmentSnapshot } from '@/topics/environment';
@@ -126,16 +127,17 @@ export interface PlaceTab {
 }
 
 /**
- * A page that a tap on a link in a Pane opened on this phone, kept for the
- * Window of that Pane, so the Edge Drawer and the Title Sheet list it under
- * that Window. The Host does not know it. It stays until Close Page, or until
- * a complete Listing no longer has its Window. See ADR 0056.
+ * What the phone remembers of a Browser Tab that is loaded on it: the page it
+ * shows and its scroll. The Tab itself is the Window's, on the Host. The
+ * record goes when the Tab is closed on any client, or its Window is gone.
  *
- * Its key is Host, owner, Window id and URL: the key of its Live Page. The
- * owner is the Topic the Attach held when the link was tapped, else the
- * Session, so the same Window id under another owner is another Phone Tab.
+ * Its key is that of its Live Page: the Tab's id, or while it has none, Host,
+ * owner, Window id and URL. The owner is the Topic the Attach held when the
+ * page opened, else the Session. See ADR 0107.
  */
 export interface PhoneTab {
+  /** Null while the Window does not have the Tab: before the Host takes it, and always on a Host that takes no edits. */
+  id: TabId | null;
   hostId: string;
   owner: PlaceOwner;
   /** tmux's id of the Window (`@12`). */
@@ -151,8 +153,12 @@ export interface PhoneTab {
   at: string;
 }
 
-/** Whether two Phone Tabs are the same page of the same Window: one key. */
-export function samePhoneTab(left: PhoneTab, right: Pick<PhoneTab, 'hostId' | 'owner' | 'window' | 'url'>): boolean {
+/** What tells one Phone Tab, and its Live Page, from the others. */
+export type PhoneTabKey = Pick<PhoneTab, 'id' | 'hostId' | 'owner' | 'window' | 'url'>;
+
+/** Whether two keys are one Phone Tab. One with no id yet is the Tab that its link opened. */
+export function samePhoneTab(left: PhoneTabKey, right: PhoneTabKey): boolean {
+  if (left.id !== null && right.id !== null) return left.hostId === right.hostId && left.id === right.id;
   return left.hostId === right.hostId && left.window === right.window && left.url === right.url && sameOwner(left.owner, right.owner);
 }
 
@@ -246,7 +252,7 @@ export interface SavedListing {
 /**
  * The title that the phone last saw for a page of one Host, by the page's match
  * key. The Mac sends no title for a Tab it did not take from History, so this
- * is the title a row shows for the page, in Phone tabs or in Opened on Mac
+ * is the title a row shows for the page, in the Title Sheet or the Edge Drawer
  * (ADR 0068). A Host keeps its latest PAGE_TITLES_PER_HOST.
  */
 export interface PageTitle {
@@ -326,11 +332,11 @@ export function parseListings(raw: unknown): SavedListing[] {
 
 function parsePhoneTab(raw: unknown): PhoneTab | null {
   if (!isObject(raw)) return null;
-  const { hostId, owner, window, url, page, title, scrollY, at } = raw;
+  const { id, hostId, owner, window, url, page, title, scrollY, at } = raw;
   const whose = parseOwner(owner);
   if (!whose || !isName(hostId) || !isName(window) || !isName(url) || !isName(page) || !isName(at)) return null;
   if (typeof scrollY !== 'number' || !Number.isFinite(scrollY)) return null;
-  return { hostId, owner: whose, window, url, page, title: typeof title === 'string' ? title : '', scrollY, at };
+  return { id: isName(id) ? tabId(id) : null, hostId, owner: whose, window, url, page, title: typeof title === 'string' ? title : '', scrollY, at };
 }
 
 function parsePlace(raw: unknown): Place | null {

@@ -1,10 +1,10 @@
 import type { Pane } from '@/tmux/tmux-client';
 
 import { titleWindows, type TitleRow, type TitleWindowRow } from './title-rows';
-import type { MacPage, PhonePage } from './window-pages';
+import type { TabRow } from './window-pages';
 
-/** How many of the Mac's Tabs the drawer lists (ADR 0079). */
-export const MAC_ROWS = 2;
+/** How many Tabs that are not loaded on the phone the drawer lists (ADR 0079). */
+export const OTHER_ROWS = 2;
 
 /**
  * One row of the Edge Drawer. Each kind but `topic` and `all-tabs` is a
@@ -19,10 +19,10 @@ export type DestinationRow =
   | { kind: 'session'; key: string; name: string; current: boolean }
   | { kind: 'window'; key: string; session: string; window: TitleWindowRow; here: boolean }
   | { kind: 'pane'; key: string; pane: Pane; here: boolean }
-  | { kind: 'tab'; key: string; session: string; window: TitleWindowRow; page: PhonePage; here: boolean }
-  /** A Mac Tab of the Window on screen: a pick opens its page as a Phone Tab of `window`. It is never `here`. */
-  | { kind: 'mac'; key: string; window: string; page: MacPage }
-  /** Opens the Title Sheet at its Phone tabs. `hidden` is the Mac Tabs that the drawer does not list. It is not a place to go to. */
+  | { kind: 'tab'; key: string; session: string; window: TitleWindowRow; tab: TabRow; here: boolean }
+  /** A Tab of the Window on screen that is not loaded on the phone: a pick loads it. It is never `here`. */
+  | { kind: 'other'; key: string; tab: TabRow }
+  /** Opens the Title Sheet at its Tabs. `hidden` is the Tabs of the Window on screen that the drawer does not list. It is not a place to go to. */
   | { kind: 'all-tabs'; key: 'all-tabs'; hidden: number };
 
 /**
@@ -44,22 +44,17 @@ export interface DestinationInput {
   attachedSession: string;
   /** The Panes of the Window on screen. */
   panes: Pane[];
-  /** The Phone Tabs of each Window, by Window id, in row order: see phonePages. A Window with none has none. */
-  pages: ReadonlyMap<string, PhonePage[]>;
-  /**
-   * The Mac Tabs of the Window on screen that are no Phone Tab, in the
-   * Browser's order: see macPages. Empty when the Host pushed no Tabs.
-   */
-  mac: { window: string; pages: MacPage[] } | null;
+  /** The Tabs of each Window, by Window id: see tabRows. A Window with none has none. */
+  tabs: ReadonlyMap<string, TabRow[]>;
   onScreen: OnScreen;
 }
 
 /**
  * The Edge Drawer's rows, in reading order: the Topic the Attach holds, or
  * the attached Session when it holds none, with every Window, the Panes of
- * the Window on screen and the Phone Tabs of each Window. Right above the last
- * row are up to MAC_ROWS Mac Tabs of the Window on screen, and the last row,
- * All tabs, opens the Title Sheet (ADR 0079). Nothing of other Topics or
+ * the Window on screen and the Tabs of each Window that are loaded on the
+ * phone. Right above the last row are up to OTHER_ROWS other Tabs of the
+ * Window on screen, and the last row, All tabs, opens the Title Sheet (ADR 0079). Nothing of other Topics or
  * Sessions: the Host Screen reaches those.
  *
  * One row at most is `here`: the shown Phone Tab on the Web View, else the
@@ -78,34 +73,33 @@ export function destinationRows(input: DestinationInput): DestinationRow[] {
     rows.push({ kind: 'session', key: `session:${row.name}`, name: row.name, current: row.current });
     for (const window of row.windows) pushWindow(rows, input, row.name, window);
   }
-  const { mac } = input;
-  const { shown, hidden } = pickMacPages(mac?.pages ?? []);
-  if (mac) {
-    for (const page of shown) rows.push({ kind: 'mac', key: `mac:${mac.window}:${page.tab.url}`, window: mac.window, page });
-  }
+  const onScreen = titleWindows(input.rows).find((window) => window.current);
+  const { shown, hidden } = pickOthers((onScreen && input.tabs.get(onScreen.id)) ?? []);
+  for (const tab of shown) rows.push({ kind: 'other', key: `other:${tab.key}`, tab });
   rows.push({ kind: 'all-tabs', key: 'all-tabs', hidden });
   return rows;
 }
 
-/** The Mac Tabs the drawer lists: the Tab the Browser shows first, then the Browser's order, MAC_ROWS at most; `hidden` is the rest. */
-export function pickMacPages(pages: readonly MacPage[]): { shown: MacPage[]; hidden: number } {
-  const ordered = [...pages.filter((page) => page.tab.active), ...pages.filter((page) => !page.tab.active)];
-  return { shown: ordered.slice(0, MAC_ROWS), hidden: Math.max(ordered.length - MAC_ROWS, 0) };
+/** The Tabs that are not loaded on the phone: the one that the Browser shows first, then the Browser's order, OTHER_ROWS at most; `hidden` is the rest. */
+function pickOthers(tabs: readonly TabRow[]): { shown: TabRow[]; hidden: number } {
+  const others = tabs.filter((tab) => tab.phone === null);
+  const ordered = [...others.filter((row) => row.tab?.active), ...others.filter((row) => !row.tab?.active)];
+  return { shown: ordered.slice(0, OTHER_ROWS), hidden: Math.max(ordered.length - OTHER_ROWS, 0) };
 }
 
 function pushWindow(rows: DestinationRow[], input: DestinationInput, session: string, window: TitleWindowRow) {
-  const pages = input.pages.get(window.id) ?? [];
+  const loaded = (input.tabs.get(window.id) ?? []).flatMap((tab) => (tab.phone ? [{ tab, url: tab.phone.url }] : []));
   // One Pane is the Window itself: a row for it would go nowhere new.
   const paneRows = window.current && input.panes.length > 1;
   const screen = input.onScreen;
   const terminal = window.current && screen.kind === 'pane';
-  const shown = window.current && screen.kind === 'tab' ? pages.find((page) => page.phone.url === screen.url) : undefined;
+  const shown = window.current && screen.kind === 'tab' ? loaded.find((each) => each.url === screen.url) : undefined;
   rows.push({ kind: 'window', key: `window:${session}:${window.id}`, session, window, here: terminal && !paneRows });
   if (paneRows) {
     for (const pane of input.panes) rows.push({ kind: 'pane', key: `pane:${pane.id}`, pane, here: terminal && pane.active });
   }
-  for (const page of pages) {
-    rows.push({ kind: 'tab', key: `tab:${window.id}:${page.phone.url}`, session, window, page, here: page === shown });
+  for (const each of loaded) {
+    rows.push({ kind: 'tab', key: `tab:${window.id}:${each.url}`, session, window, tab: each.tab, here: each === shown });
   }
 }
 
