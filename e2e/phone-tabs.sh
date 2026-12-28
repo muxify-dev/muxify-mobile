@@ -16,6 +16,8 @@
 #   3  Close in the row's long-press menu closes the Tab on the Host, and the
 #      page on screen goes
 #   4  a Tab that another client closes takes its page off the phone
+#   5  Select closes two Tabs on the Host in one step, and Undo brings both
+#      back there, in their places (ADR 0108)
 #
 # Jest proves the rows' logic: the match key, the order, a Phone Tab of
 # another Window (src/domain/window-pages.test.ts,
@@ -114,7 +116,7 @@ $(tab_rows)"
 # Prints the rows when they differ, so wait_until can show them.
 rows_are() { local got; got=$(tab_rows); [ "$got" = "$1" ] || { echo "$got"; return 1; }; }
 
-echo "0/4  pages at this Mac's Tailscale address, two Tabs of the Window and a Pane with a link"
+echo "0/5  pages at this Mac's Tailscale address, two Tabs of the Window and a Pane with a link"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -165,7 +167,7 @@ print(round(x0 + (col + 0.5) * w / cols), round(y0 + (row + 0.5) * h / rows))
 " "$X0" "$Y0" "$WIDTH" "$HEIGHT" "$cols" "$rows" 10 "$((row - 1))") >/dev/null 2>&1
 }
 
-echo "1/4  a tapped link is a Tab of the Window, a link on the page moves it, and Close Page closes a Tab"
+echo "1/5  a tapped link is a Tab of the Window, a link on the page moves it, and Close Page closes a Tab"
 SHOWN=$(on_host "tmux show-options -wqv -t '$WINDOW' @muxify_active_tab")
 press_link
 page_on_top "link-a-marker" "a tap on the link did not open its page"
@@ -192,7 +194,7 @@ agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page 
 expect_host "Close Page to close the Tab" "$OTHER_TAB" "$NEXT"
 echo "     Close Page closed the Tab on the Host"
 
-echo "2/4  after an app restart the Tab is on the phone, and a tap loads the page where it was left"
+echo "2/5  after an app restart the Tab is on the phone, and a tap loads the page where it was left"
 attach_session "$SESSION" "${device[@]}"
 open_sheet header-title
 expect_rows "Tab ${OTHER_TAB#*://}|
@@ -201,7 +203,7 @@ agent-device press 'label="Tab E2E b"' >/dev/null 2>&1
 page_on_top "link-b-marker" "a tap on the Tab after the restart did not load its page"
 echo "     the row stayed, and its page loaded again"
 
-echo "3/4  Close in the sheet closes the Tab on the Host, and the page on screen goes"
+echo "3/5  Close in the sheet closes the Tab on the Host, and the page on screen goes"
 open_sheet web-view-title
 agent-device longpress 'label="Tab E2E b"' >/dev/null 2>&1
 agent-device wait 'label="Close E2E b"' 8000 >/dev/null 2>&1 || fail "the row has no Close in its long-press menu"
@@ -214,7 +216,7 @@ expect_rows "Tab ${OTHER_TAB#*://}|" "the closed Tab is still listed"
 close_sheet
 echo "     the Tab left the Host, the sheet and the screen"
 
-echo "4/4  a Tab that another client closes takes its page off the phone"
+echo "4/5  a Tab that another client closes takes its page off the phone"
 press_link
 page_on_top "link-a-marker" "a second tap on the link did not open its page"
 expect_host "the page to be a Tab again" "$OTHER_TAB" "$LINK"
@@ -226,8 +228,33 @@ close_sheet
 expect_host "the closed Tab to stay closed" "$OTHER_TAB"
 echo "     the page went, and the phone did not open it again"
 
+echo "5/5  Select closes two Tabs in one step, and Undo brings them back"
+stored-tabs "$WINDOW" 0 "$MAC_TAB" "$OTHER_TAB" "$NEXT" || fail "could not store three Tabs"
+open_sheet header-title
+ALL_ROWS="Tab E2E mac|
+Tab ${OTHER_TAB#*://}|
+Tab E2E b|"
+expect_rows "$ALL_ROWS" "the sheet does not list the three Tabs"
+agent-device press 'label="Select Tabs"' >/dev/null 2>&1
+agent-device wait 'label="Done Selecting"' 8000 >/dev/null 2>&1 || fail "Select did not start"
+agent-device press 'label="Tab E2E mac"' >/dev/null 2>&1
+agent-device press 'label="Tab E2E b"' >/dev/null 2>&1
+expect_rows "Tab E2E mac|selected
+Tab ${OTHER_TAB#*://}|
+Tab E2E b|selected" "the two Tabs are not checked"
+agent-device press 'label="Close 2 Tabs"' >/dev/null 2>&1
+expect_host "Close 2 Tabs to close both" "$OTHER_TAB"
+expect_rows "Tab ${OTHER_TAB#*://}|" "a closed Tab is still listed"
+agent-device wait 'text="Closed 2 Tabs"' 8000 >/dev/null 2>&1 || fail "no Banner says that two Tabs are closed"
+agent-device press 'label="Undo"' >/dev/null 2>&1
+expect_host "Undo to bring both Tabs back to their places" "$MAC_TAB" "$OTHER_TAB" "$NEXT"
+expect_rows "$ALL_ROWS" "Undo did not bring the rows back"
+close_sheet
+echo "     two Tabs closed in one step, and one Undo brought them back"
+
 agent-device close >/dev/null 2>&1
 echo
 echo "PASS: a link opened on the phone is a Tab of its Window, a link followed there moves"
 echo "      it, a Tab and its page stay after an app restart, and a close on the phone or"
-echo "      on another client closes the Tab on both."
+echo "      on another client closes the Tab on both. Select closes many, and Undo brings"
+echo "      them back."

@@ -47,7 +47,10 @@ export interface TabEdits {
   open(window: string, tab: OpenedTab): Promise<TabId>;
   navigate(window: string, tab: TabId, url: string, title: string): Promise<void>;
   retitle(window: string, tab: TabId, url: string, title: string): Promise<void>;
-  close(window: string, tabs: readonly TabId[]): Promise<void>;
+  /** `entry` names this Close, for `reopen`. */
+  close(window: string, tabs: readonly TabId[], entry: ClosedEntryId): Promise<void>;
+  /** Brings back every Tab of the Close `entry`, each at its old place. */
+  reopen(window: string, entry: ClosedEntryId): Promise<void>;
   state(): TabEditsState;
   subscribe(listener: () => void): () => void;
 }
@@ -110,8 +113,11 @@ export function createTabEdits(send: SendTabEdit, clock: Clock = systemClock): T
     async retitle(window, tab, url, title) {
       await make(window, { retitle: { tab, url, title } });
     },
-    async close(window, tabs) {
-      await make(window, { close: { tabs, entry: newRequestId() as string as ClosedEntryId } });
+    async close(window, tabs, entry) {
+      await make(window, { close: { tabs, entry } });
+    },
+    async reopen(window, entry) {
+      await make(window, { reopen: { entry } });
     },
     state: () => state,
     subscribe(listener) {
@@ -121,9 +127,16 @@ export function createTabEdits(send: SendTabEdit, clock: Clock = systemClock): T
   };
 }
 
+export function newClosedEntry(): ClosedEntryId {
+  return newRequestId() as string as ClosedEntryId;
+}
+
 /** The pushed Tabs of each Window with the phone's edits on top. */
 export function tabsWithEdits(pushed: ReadonlyMap<string, BrowserTabs>, { pending, answered }: TabEditsState): ReadonlyMap<string, BrowserTabs> {
   if (pending.length === 0 && answered.size === 0) return pushed;
+  const reopened = new Set(pending.flatMap(({ edit }) => ('reopen' in edit ? [edit.reopen.entry] : [])));
+  // A Close that waits with its own Undo behind it changes nothing in the end.
+  const left = pending.filter(({ edit }) => !('close' in edit && reopened.has(edit.close.entry)));
   return new Map([...pushed].map(([window, list]): [string, BrowserTabs] => {
     if (list.kind === 'unknown') return [window, list];
     const answer = answered.get(window);
@@ -131,7 +144,7 @@ export function tabsWithEdits(pushed: ReadonlyMap<string, BrowserTabs>, { pendin
     const tabs = answer && answer.revision > (list.revision ?? 0)
       ? answer.tabs.map((tab) => ({ ...tab, active: tab.id === active }))
       : list.tabs;
-    return [window, { ...list, tabs: pending.filter((each) => each.window === window).reduce((left, each) => applyTabEdit(left, each.edit, (tab): BrowserTab => ({ ...tab, active: false })), tabs) }];
+    return [window, { ...list, tabs: left.filter((each) => each.window === window).reduce((list, each) => applyTabEdit(list, each.edit, (tab): BrowserTab => ({ ...tab, active: false })), tabs) }];
   }));
 }
 

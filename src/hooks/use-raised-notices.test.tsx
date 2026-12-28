@@ -51,6 +51,16 @@ describe('the Events and Notes that an action raises', () => {
     expect(screen.queryByText('Log copied')).toBeNull();
   });
 
+  it('offers a way back from a done thing one time', () => {
+    const undo = jest.fn();
+    act(() => raise.offer('Closed 3 Tabs', { label: 'Undo', onPress: undo }));
+    act(() => clock.advance(60_000));
+    pressOnBanner('Undo');
+    fadeOut();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Closed 3 Tabs')).toBeNull();
+  });
+
   it('keeps an Event on screen however long it takes, until the user closes it', () => {
     act(() => raise.fail({ title: 'Could not paste', reason: 'No Pane.' }));
     act(() => clock.advance(60_000));

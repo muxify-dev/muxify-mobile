@@ -1,7 +1,7 @@
 import type { TabId } from '@/domain/window-tabs';
 import { HostServerError } from '@/ssh/host-server';
 
-import { createTabEdits, tabsWithEdits } from './tab-edits';
+import { createTabEdits, newClosedEntry, tabsWithEdits } from './tab-edits';
 import type { BrowserTabs } from './tabs';
 
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
@@ -31,14 +31,14 @@ function setUp() {
 
 it('takes a closed Tab off the list at once, and sends one edit that names it', () => {
   const { edits, sends } = setUp();
-  void edits.close('@1', [id('a')]);
+  void edits.close('@1', [id('a')], newClosedEntry());
   expect(names(tabsWithEdits(pushed(1, tab('a', true), tab('b')), edits.state()))).toEqual(['b']);
   expect(sends).toEqual([expect.objectContaining({ window: '@1', edit: { close: { tabs: ['a'], entry: expect.any(String) } } })]);
 });
 
 it('keeps the Tab closed when a push from before the edit comes after the answer', async () => {
   const { edits, sends } = setUp();
-  const closing = edits.close('@1', [id('a')]);
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   sends[0]!.resolve(answer(2, tab('b')));
   await closing;
   expect(names(tabsWithEdits(pushed(1, tab('a', true), tab('b')), edits.state()))).toEqual(['b']);
@@ -46,7 +46,7 @@ it('keeps the Tab closed when a push from before the edit comes after the answer
 
 it('shows what another client did after the edit', async () => {
   const { edits, sends } = setUp();
-  const closing = edits.close('@1', [id('a')]);
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   sends[0]!.resolve(answer(2, tab('b')));
   await closing;
   expect(names(tabsWithEdits(pushed(3, tab('b'), tab('c')), edits.state()))).toEqual(['b', 'c']);
@@ -54,7 +54,7 @@ it('shows what another client did after the edit', async () => {
 
 it('lets the push stand again after 10 s, as for a tmux server that started again', async () => {
   const { edits, sends, pass } = setUp();
-  const closing = edits.close('@1', [id('a')]);
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   sends[0]!.resolve(answer(9, tab('b')));
   await closing;
   pass(10_000);
@@ -63,7 +63,7 @@ it('lets the push stand again after 10 s, as for a tmux server that started agai
 
 it('brings the Tab back when the Host refuses, and gives the reason', async () => {
   const { edits, sends } = setUp();
-  const closing = edits.close('@1', [id('a')]);
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   sends[0]!.reject(new HostServerError('failed', 'The Window is gone.'));
   await expect(closing).rejects.toThrow('The Window is gone.');
   expect(names(tabsWithEdits(pushed(1, tab('a'), tab('b')), edits.state()))).toEqual(['a', 'b']);
@@ -71,8 +71,8 @@ it('brings the Tab back when the Host refuses, and gives the reason', async () =
 
 it('keeps the answer of one edit when another, sent before it, is refused after it', async () => {
   const { edits, sends } = setUp();
-  const refused = edits.close('@2', [id('x')]).catch(() => 'refused');
-  const closing = edits.close('@1', [id('a')]);
+  const refused = edits.close('@2', [id('x')], newClosedEntry()).catch(() => 'refused');
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   sends[1]!.resolve(answer(2, tab('b')));
   await closing;
   sends[0]!.reject(new HostServerError('failed', 'The Window is gone.'));
@@ -82,7 +82,7 @@ it('keeps the answer of one edit when another, sent before it, is refused after 
 
 it('counts an edit as waiting after a second with no answer', async () => {
   const { edits, sends, pass } = setUp();
-  const closing = edits.close('@1', [id('a')]);
+  const closing = edits.close('@1', [id('a')], newClosedEntry());
   expect(edits.state().waiting).toBe(0);
   pass(1000);
   expect(edits.state().waiting).toBe(1);
@@ -93,6 +93,16 @@ it('counts an edit as waiting after a second with no answer', async () => {
 
 it('leaves a Window with unknown Tabs unknown', () => {
   const { edits } = setUp();
-  void edits.close('@1', [id('a')]);
+  void edits.close('@1', [id('a')], newClosedEntry());
   expect(tabsWithEdits(new Map([['@1', { kind: 'unknown' }]]), edits.state()).get('@1')).toEqual({ kind: 'unknown' });
+});
+
+it('shows the Tabs of a Close again when its Undo waits behind it', () => {
+  const { edits, sends } = setUp();
+  const entry = newClosedEntry();
+  void edits.close('@1', [id('a'), id('b')], entry);
+  void edits.close('@1', [id('c')], newClosedEntry());
+  void edits.reopen('@1', entry);
+  expect(names(tabsWithEdits(pushed(1, tab('a', true), tab('b'), tab('c')), edits.state()))).toEqual(['a', 'b']);
+  expect(sends[2]!.edit).toEqual({ reopen: { entry } });
 });

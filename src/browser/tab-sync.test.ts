@@ -16,10 +16,11 @@ const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
   id: null, hostId: 'h', owner: placeOwner('topic', 'main'), window: '@1', url: LINK, page: LINK, title: 'Docs', scrollY: 0, at: OPENED, ...over,
 });
 const tab = (id: TabId, url = LINK, title = 'Docs'): BrowserTab => ({ id, url, title, active: false });
+const toClose = (id: TabId | null, phone: PhoneTab | null, window = '@1') => ({ window, id, phone, title: 'Docs' });
 const settled = async () => { for (let turn = 0; turn < 10; turn += 1) await Promise.resolve(); };
 
 /** A phone with these records, and a Host that pushed these Tabs of Window @1. */
-function setUp(records: PhoneTab[], host: { tabs: BrowserTab[]; takesEdits?: boolean }) {
+function setUp(records: PhoneTab[], host: { tabs: BrowserTab[]; takesEdits?: boolean; reopens?: boolean }) {
   let now = Date.parse(OPENED) + 1000;
   const timers = new Set<{ at: number; run: () => void }>();
   const clock = {
@@ -40,17 +41,19 @@ function setUp(records: PhoneTab[], host: { tabs: BrowserTab[]; takesEdits?: boo
     identifyPhoneTab: async (key: PhoneTabKey, id: TabId) => {
       kept = kept.filter((each) => each.id !== id).map((each) => (samePhoneTab(each, key) ? { ...each, id } : each));
     },
+    rememberPhoneTab: async (record: PhoneTab) => { kept = [...kept, record]; },
     forgetPhoneTab: async (key: PhoneTabKey) => { kept = kept.filter((each) => !samePhoneTab(each, key)); },
   };
 
-  const sends: { edit: Record<string, unknown>; resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
-  const edits = createTabEdits((_window, edit) => new Promise((resolve, reject) => { sends.push({ edit: edit as never, resolve, reject }); }), clock);
+  const sends: { window: string; edit: Record<string, unknown>; resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
+  const edits = createTabEdits((window, edit) => new Promise((resolve, reject) => { sends.push({ window, edit: edit as never, resolve, reject }); }), clock);
   const pages = createLivePages(clock);
   const shown = new Map<number, { page: string; title: string; failed: boolean }>();
   const sync = createTabSync({
     pages, store, clock,
     shows: (id) => shown.get(id) ?? { page: LINK, title: '', failed: false },
     edits: () => edits,
+    reopens: () => host.reopens !== false,
     pushed: (): PushedTabs | null => (host.takesEdits === false ? null
       : { at: list.at, windows: new Map([['@1', { kind: 'pushed', revision: list.revision, tabs: list.tabs }]]) }),
   });
@@ -142,7 +145,7 @@ describe('a close', () => {
   it('on the phone closes the Tab on the Host', async () => {
     const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
     phone.load(phoneTab({ id: T1 }));
-    phone.sync.close(phoneTab({ id: T1 }), 'Docs');
+    phone.sync.close('h', [toClose(T1, phoneTab({ id: T1 }))]);
     await settled();
     expect(phone.pages.all()).toEqual([]);
     expect(phone.records()).toEqual([]);
@@ -152,7 +155,7 @@ describe('a close', () => {
   it('while the Host has not answered the open closes the Tab that the Host gives', async () => {
     const phone = setUp([phoneTab()], { tabs: [] });
     phone.sync.compare('h');
-    phone.sync.close(phoneTab(), 'Docs');
+    phone.sync.close('h', [toClose(null, phoneTab())]);
     await settled();
     await phone.opened(0, T2);
     expect(phone.kinds()).toEqual(['open', 'close', 'close']);
@@ -165,10 +168,61 @@ it('says the reason when the Host refuses a close', async () => {
   const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
   const refusals: TabRefusal[] = [];
   phone.sync.onRefusal((refusal) => refusals.push(refusal));
-  phone.sync.close(phoneTab({ id: T1 }), 'Docs');
+  phone.sync.close('h', [toClose(T1, phoneTab({ id: T1 }))]);
   phone.sends[0]!.reject(new Error('The Window is gone.'));
   await settled();
   expect(refusals).toEqual([{ hostId: 'h', title: 'Could not close Docs', reason: 'The Window is gone.' }]);
+});
+
+describe('a close of many Tabs', () => {
+  const entryOf = (edit: Record<string, unknown>) => (edit.close as { entry: string }).entry;
+
+  it('is one edit for each Window, and its Undo brings back every one', async () => {
+    const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1), tab(T2)] });
+    const undo = phone.sync.close('h', [toClose(T1, phoneTab({ id: T1 })), toClose(T2, null), toClose('t3' as TabId, null, '@2')]);
+    await settled();
+    expect(phone.sends.map(({ window, edit }) => [window, (edit.close as { tabs: TabId[] }).tabs])).toEqual([['@1', [T1, T2]], ['@2', ['t3']]]);
+    expect(phone.records()).toEqual([]);
+    undo!();
+    expect(phone.sends.slice(2).map(({ window, edit }) => [window, edit])).toEqual([
+      ['@1', { reopen: { entry: entryOf(phone.sends[0]!.edit) } }],
+      ['@2', { reopen: { entry: entryOf(phone.sends[1]!.edit) } }],
+    ]);
+  });
+
+  it('has no Undo on a Host that cannot bring Tabs back', () => {
+    const phone = setUp([], { tabs: [tab(T1)], reopens: false });
+    expect(phone.sync.close('h', [toClose(T1, null)])).toBeNull();
+  });
+
+  it('brings back a page that only the phone had', async () => {
+    const phone = setUp([phoneTab()], { tabs: [], takesEdits: false, reopens: false });
+    const undo = phone.sync.close('h', [toClose(null, phoneTab())]);
+    await settled();
+    expect(phone.records()).toEqual([]);
+    undo!();
+    await settled();
+    expect(phone.records()).toEqual([phoneTab()]);
+    expect(phone.sends).toEqual([]);
+  });
+
+  it('keeps the Tab that the Host gives for an open when the Undo came first', async () => {
+    const phone = setUp([phoneTab()], { tabs: [] });
+    phone.sync.compare('h');
+    phone.sync.close('h', [toClose(null, phoneTab())])!();
+    await phone.opened(0, T2);
+    expect(phone.kinds()).toEqual(['open', 'close', 'reopen']);
+  });
+
+  it('says the reason when the Host refuses the Undo', async () => {
+    const phone = setUp([], { tabs: [tab(T1), tab(T2)] });
+    const refusals: TabRefusal[] = [];
+    phone.sync.onRefusal((refusal) => refusals.push(refusal));
+    phone.sync.close('h', [toClose(T1, null), toClose(T2, null)])!();
+    phone.sends[1]!.reject(new Error('The Window is gone.'));
+    await settled();
+    expect(refusals).toEqual([{ hostId: 'h', title: 'Could not bring back 2 Tabs', reason: 'The Window is gone.' }]);
+  });
 });
 
 describe('a loaded page', () => {

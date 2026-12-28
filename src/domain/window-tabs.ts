@@ -29,6 +29,8 @@ export type TabEdit =
   /** Puts Tabs at `at`, else at the end. A Tab whose page the Window shows already is not opened, except with `again`. */
   | { readonly open: { readonly tabs: readonly OpenedTab[]; readonly at?: number; readonly again?: boolean } }
   | { readonly close: { readonly tabs: readonly TabId[]; readonly entry: ClosedEntryId } }
+  /** Brings back every Tab of one Close at its old place. Changes nothing when another client was first. */
+  | { readonly reopen: { readonly entry: ClosedEntryId } }
   | { readonly navigate: { readonly tab: TabId; readonly url: string; readonly title: string } }
   /** The title of a page, only while the Tab still has that page. */
   | { readonly retitle: { readonly tab: TabId; readonly url: string; readonly title: string } };
@@ -40,8 +42,12 @@ interface EditedTab {
   readonly title: string;
 }
 
-/** The Tabs after an edit. An edit of a Tab that is gone changes nothing. */
+/**
+ * The Tabs after an edit. An edit of a Tab that is gone changes nothing. A
+ * `reopen` changes nothing here: only the Host keeps the Tabs of a Close.
+ */
 export function applyTabEdit<T extends EditedTab>(tabs: readonly T[], edit: TabEdit, make: (tab: OpenedTab) => T): T[] {
+  if ('reopen' in edit) return [...tabs];
   if ('close' in edit) return tabs.filter((tab) => tab.id === undefined || !edit.close.tabs.includes(tab.id));
   if ('open' in edit) {
     const after = [...tabs];

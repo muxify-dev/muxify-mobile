@@ -1137,7 +1137,9 @@ Window on screen, in the Browser's order, and then those of the other Windows
 that are loaded on the phone, each of which names its Window. A row of a loaded
 Tab says "on this phone". Its long-press menu has Close, and it has no swipe
 action. A row shows the Tab's title, else the title the phone saw last, else the
-address (ADR 0107).
+address (ADR 0107). **Select** in the group's header checks Tabs, and Close at
+the bottom closes the checked ones in one step. After a Close, an Event
+with Undo brings its Tabs back (ADR 0108).
 
 Topics shows the Host's Topics with the Bench open. A live Topic opens its
 chosen Session in the current Attach. A Dormant Topic offers the wake choice.
@@ -1507,7 +1509,8 @@ _Avoid_: error screen, failure card
 
 **Event**:
 A Screen Notice for something that failed or happened once, while the screen
-can still do its work, such as "Could not open Session". A Banner that stays
+can still do its work, such as "Could not open Session", or "Closed 3 Tabs" with
+Undo, which has a neutral look because nothing failed. A Banner that stays
 until the user closes it with ✕, a swipe up or an action that closes it, or
 until a newer Event of the same source replaces it. Never on a timer. The
 content under it works.

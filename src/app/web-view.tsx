@@ -199,7 +199,7 @@ export default function WebViewScreen() {
   const closePage = useCallback(() => {
     if (!page || !leave()) return;
     const title = view?.title() || page.url;
-    kept.sync.close(phoneTabKey(page), title);
+    kept.sync.close(page.hostId, [{ window: page.window, id: page.tab, phone: phoneTabKey(page), title }]);
   }, [page, view, leave, kept]);
 
   // A page released under this screen, as when its Topic closed on the Mac,

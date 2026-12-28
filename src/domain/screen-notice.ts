@@ -60,7 +60,7 @@ export type ScreenNotice =
       /** The fix runs: a spinner, "Trying again…", and the actions are off until it ends. */
       retrying?: boolean;
     }
-  | { kind: 'event'; key: string; title: string; reason?: string; code?: boolean; at: number; close: EventClose }
+  | { kind: 'event'; key: string; title: string; reason?: string; code?: boolean; done?: boolean; at: number; close: EventClose }
   | { kind: 'note'; key: string; title: string; at: number; onGone: () => void };
 
 export type NoticeKind = ScreenNotice['kind'];
@@ -179,7 +179,7 @@ export function styleOf(notice: ScreenNotice): { leading: 'spinner' | 'info' | '
     case 'blocker':
       return { leading: notice.retrying ? 'spinner' : 'warning', tone: 'warning' };
     case 'event':
-      return { leading: 'warning', tone: 'warning' };
+      return notice.done ? { leading: 'info', tone: 'neutral' } : { leading: 'warning', tone: 'warning' };
     case 'note':
       return { leading: 'info', tone: 'neutral' };
   }

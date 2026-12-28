@@ -1,4 +1,4 @@
-import { tabId, type TabId } from '@/domain/window-tabs';
+import { tabId, type ClosedEntryId, type TabId } from '@/domain/window-tabs';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import type { HostStore } from '@/storage/store';
@@ -7,7 +7,7 @@ import { newRequestId } from '@/topics/request';
 
 import type { LivePage, LivePages } from './live-pages';
 import { matchKey } from './match-key';
-import { tabsWithEdits, type TabEdits } from './tab-edits';
+import { newClosedEntry, tabsWithEdits, type TabEdits } from './tab-edits';
 import { isPageOf, type BrowserTab, type BrowserTabs } from './tabs';
 
 /** The Tabs that a Host pushed last, by Window id. */
@@ -21,10 +21,12 @@ export interface TabSyncOptions {
   pages: LivePages;
   /** What a Live Page shows now. */
   shows(page: number): { page: string; title: string; failed: boolean };
-  store: Pick<HostStore, 'pageRecords' | 'identifyPhoneTab' | 'forgetPhoneTab'>;
+  store: Pick<HostStore, 'pageRecords' | 'rememberPhoneTab' | 'identifyPhoneTab' | 'forgetPhoneTab'>;
   edits(hostId: string): TabEdits;
   /** Null while the Host has no live Host Server, and always for one that takes no edits of its Tabs. */
   pushed(hostId: string): PushedTabs | null;
+  /** Whether the Host can bring closed Tabs back. */
+  reopens(hostId: string): boolean;
   clock?: Clock;
   say?: (line: string) => void;
 }
@@ -34,6 +36,15 @@ export interface TabRefusal {
   readonly hostId: string;
   readonly title: string;
   readonly reason: string;
+}
+
+/** A Tab to close: the Window's Tab, the page that the phone has for it, or both. */
+export interface TabToClose {
+  readonly window: string;
+  /** Null for a page that the Window does not have as a Tab yet. */
+  readonly id: TabId | null;
+  readonly phone: PhoneTabKey | null;
+  readonly title: string;
 }
 
 /**
@@ -50,17 +61,20 @@ export interface TabSync {
   compare(hostId: string): void;
   /** The page of a Live Page moved, or has a new title. */
   moved(page: number): void;
-  /** Closes the Tab, on the phone and on every client. `title` names it in a refusal. */
-  close(key: PhoneTabKey, title: string): void;
+  /**
+   * Closes the Tabs in one step, on the phone and on every client. Answers the
+   * Undo that brings all of them back, or null when the Host cannot do that.
+   */
+  close(hostId: string, tabs: readonly TabToClose[]): (() => void) | null;
   onRefusal(listener: (refusal: TabRefusal) => void): () => void;
 }
 
 /** A page that redirects, or gets its title in parts, is one edit. */
 const SETTLE_MS = 300;
 
-export function createTabSync({ pages, shows, store, edits, pushed, clock = systemClock, say = () => {} }: TabSyncOptions): TabSync {
+export function createTabSync({ pages, shows, store, edits, pushed, reopens, clock = systemClock, say = () => {} }: TabSyncOptions): TabSync {
   /** The `open` edits on their way, with the id that each asks for. */
-  const opening: { key: PhoneTabKey; id: TabId; closed: boolean }[] = [];
+  const opening: { key: PhoneTabKey; id: TabId; closed: ClosedEntryId | null }[] = [];
   /** Not sent again: the Host would refuse them again. */
   let refused: readonly PhoneTabKey[] = [];
   /** When the Host answered an `open`: a push from before it cannot say that the Tab is gone. */
@@ -103,7 +117,7 @@ export function createTabSync({ pages, shows, store, edits, pushed, clock = syst
     const live = pages.find(pageKey(record));
     const now = live ? shows(live.id) : { page: record.page, title: record.title };
     const id = tabId(newRequestId());
-    const entry = { key: record, id, closed: false };
+    const entry: (typeof opening)[number] = { key: record, id, closed: null };
     opening.push(entry);
     if (live) told.set(live.id, { page: now.page, title: now.title });
     say(`opening ${now.page} as a Tab of ${record.window}`);
@@ -112,7 +126,7 @@ export function createTabSync({ pages, shows, store, edits, pushed, clock = syst
         openedAt.set(there, clock.now());
         opening.splice(opening.indexOf(entry), 1);
         // The Window had the page as another Tab, which the close did not name.
-        if (entry.closed && there !== id) edits(record.hostId).close(record.window, [there]).catch(failed('close a Tab'));
+        if (entry.closed && there !== id) edits(record.hostId).close(record.window, [there], entry.closed).catch(failed('close a Tab'));
         else if (!entry.closed) identify(record, there);
       },
       (error: unknown) => {
@@ -186,18 +200,46 @@ export function createTabSync({ pages, shows, store, edits, pushed, clock = syst
         if (tab) tell(page, tab);
       }));
     },
-    close(key, title) {
-      const entry = opening.find(same(key));
-      if (entry) entry.closed = true;
-      const id = key.id ?? entry?.id ?? null;
-      void release(key);
-      if (id !== null) edits(key.hostId).close(key.window, [id]).catch((error: unknown) => refuse(key.hostId, `Could not close ${title}`, describeError(error)));
+    close(hostId, tabs) {
+      const closes: { window: string; entry: ClosedEntryId }[] = [];
+      const own: PhoneTab[] = [];
+      for (const window of new Set(tabs.map((tab) => tab.window))) {
+        const entry = newClosedEntry();
+        const inWindow = tabs.filter((tab) => tab.window === window);
+        const ids = inWindow.flatMap(({ id, phone }) => {
+          const onItsWay = phone ? opening.find(same(phone)) : undefined;
+          if (onItsWay) onItsWay.closed = entry;
+          const known = id ?? phone?.id ?? onItsWay?.id;
+          if (phone) {
+            if (!known) own.push(...records(hostId).filter((record) => samePhoneTab(record, phone)));
+            void release(phone);
+          }
+          return known ? [known] : [];
+        });
+        if (ids.length === 0) continue;
+        closes.push({ window, entry });
+        edits(hostId).close(window, ids, entry).catch((error: unknown) => refuse(hostId, `Could not close ${tabsNamed(inWindow)}`, describeError(error)));
+      }
+      if (closes.length > 0 && !reopens(hostId)) return null;
+      return () => {
+        for (const { window, entry } of closes) {
+          // The Host has the page as another Tab, which the Undo came in time to keep.
+          for (const each of opening) if (each.closed === entry) each.closed = null;
+          edits(hostId).reopen(window, entry).catch((error: unknown) => refuse(hostId, `Could not bring back ${tabsNamed(tabs)}`, describeError(error)));
+        }
+        for (const record of own) store.rememberPhoneTab(record).catch(failed('bring back a Phone Tab'));
+      };
     },
     onRefusal(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
   };
+}
+
+/** One Tab by its title, and more by their number. */
+export function tabsNamed(tabs: readonly { title: string }[]): string {
+  return tabs.length === 1 ? tabs[0]!.title : `${tabs.length} Tabs`;
 }
 
 function pageKey({ id, hostId, owner, window, url }: PhoneTabKey) {

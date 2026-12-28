@@ -9,7 +9,7 @@ Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `
 - `browser-tabs` lists the Tabs that the phone can reach and opens one in the Web View (`browser-tabs`).
 - `live-pages` keeps a page as the user left it, per Topic (`live-pages`).
 - `open-links` opens a link tapped in a Pane on the phone (`open-links`).
-- `phone-tabs` makes a page of the phone a Tab of its Window, keeps it after an app restart, and closes it on both sides (`phone-tabs`).
+- `phone-tabs` makes a page of the phone a Tab of its Window, keeps it after an app restart, and closes it on both sides. Select closes many Tabs in one step, and Undo brings them back (`phone-tabs`).
 - `host-only-link` loads a link at a Host-only address from the Host, through the app's proxy and an SSH channel (`host-only-link`).
 - `topic-place` opens a Topic again at its Window, Pane and Tab (`topic-place`).
 - `session-place` saves the Tab picked in a Session with no Topic, and opens that Session on its page first after a relaunch on a slow link (`session-place`).

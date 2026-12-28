@@ -100,6 +100,7 @@ describe('the words of a Banner', () => {
     expect(styleOf(wait('w'))).toEqual({ leading: 'spinner', tone: 'neutral' });
     expect(styleOf(blocker('b')).tone).toBe('warning');
     expect(styleOf(event('e', 0)).tone).toBe('warning');
+    expect(styleOf({ ...eventOf(event('e', 0)), done: true })).toEqual({ leading: 'info', tone: 'neutral' });
     expect(styleOf(note('n', 0))).toEqual({ leading: 'info', tone: 'neutral' });
   });
 });

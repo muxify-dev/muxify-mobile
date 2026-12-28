@@ -84,6 +84,14 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       }
       return view;
     };
+    // What the Host said last, so an Undo is there while the link is down too.
+    const reopening = new Set<string>();
+    appConnections().subscribeListing((hostId) => {
+      const server = appConnections().listing(hostId)?.server;
+      if (server?.kind !== 'live') return;
+      if (server.reopenTabs) reopening.add(hostId);
+      else reopening.delete(hostId);
+    });
     const sync = createTabSync({
       pages,
       shows(id) {
@@ -93,6 +101,7 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       store: deviceHostStore(),
       edits: tabEditsOf,
       pushed: pushedTabs,
+      reopens: (hostId) => reopening.has(hostId),
       say,
     });
     return { pages, sync, view: viewOf };
