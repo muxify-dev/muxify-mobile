@@ -39,7 +39,7 @@ import { useAttachHolder, useOpenSession } from '@/tmux/attach-context';
 import { appConnections } from '@/tmux/ssh-connection';
 import { captureAttachOrigin } from '@/tmux/attach-holder';
 import { topicSeedFromParam } from '@/topics/topic-detail';
-import { freeSessionName } from '@/topics/add-session';
+import { freeSessionName, sessionStem } from '@/topics/add-session';
 import { topicSessionPaths } from '@/topics/host-session-paths';
 import { local, refuse, then, unsure, value } from '@/topics/ask';
 import { addSession, listingRead, newWindowIn, topicRead, windowFolderRead } from '@/topics/host-writes';
@@ -205,8 +205,13 @@ export default function TopicAddSessionScreen() {
     void check(then(topicRead(topicId as TopicId), (topic, host) => {
       const before = new Set(seed?.sessions.map((session) => session.id));
       const added = topic.sessions.filter((session) => !before.has(session.id));
-      if (windowPick?.newWorktree && (!seed || added.length > 1)) {
-        return unsure('Check the Sessions in the Topic. The new Worktree could not be identified.');
+      if (windowPick?.newWorktree) {
+        const source = folders.data?.find((row) => row.directory === windowPick.folder);
+        const base = added[0]?.newWorktreeBaseName;
+        const known = folders.data?.some((row) => row.directory === added[0]?.directory);
+        if (!seed || added.length !== 1 || !source || !base || known || sessionStem(base) !== sessionStem(source.name)) {
+          return unsure('Check the Sessions in the Topic. The new Worktree could not be identified.');
+        }
       }
       return added.length ? attach(added[0].name) : refuse(`${topic.label} has no new Session on ${host.displayName}. Create and open sends it again.`);
     })).then(opened);

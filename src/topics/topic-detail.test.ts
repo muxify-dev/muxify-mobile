@@ -53,6 +53,7 @@ describe('parsing what `topic show --json` said on the Mac', () => {
           id: '$47' as TopicDetail['sessions'][number]['id'],
           name: 'game_server/main/gs-try-a-verification-skill',
           directory: live.topic.sessions[0].directory,
+          newWorktreeBaseName: live.topic.sessions[0].base_name,
           windows: [{ id: '@61', index: 1, name: 'zsh', mark: 'done', browserTabs: { kind: 'unknown' } }],
         },
       ],

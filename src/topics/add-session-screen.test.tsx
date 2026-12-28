@@ -406,6 +406,7 @@ describe('New Window in…', () => {
   });
 
   it.each([
+    ['one unrelated Session', JSON.stringify(empty), [{ id: '$1', name: 'other' }]],
     ['no earlier list', undefined, [{ id: '$1', name: 'other' }]],
     ['two new Sessions', JSON.stringify(empty), [{ id: '$1', name: 'other' }, { id: '$2', name: 'second' }]],
   ] as const)('does not guess which Session New Worktree made with %s', async (_, seed, sessions) => {
@@ -418,6 +419,25 @@ describe('New Window in…', () => {
     expect(mockDismiss).not.toHaveBeenCalled();
     expect(mockServer.writes()).toHaveLength(2);
     expect(noticeButton(renderer, 'Check')).toBeTruthy();
+  });
+
+  it.each([
+    ['api+2', true],
+    ['other', false],
+  ] as const)('checks the Worktree of the requested Session Path when the new Session has base name %s', async (base, matches) => {
+    await lostPick(JSON.stringify(empty));
+    const add = renderer.root.findAllByType(Button).find((button) => button.props.label === 'New Worktree…')!;
+    await act(async () => { add.props.onPress(); });
+    const directory = '/worktrees/fix-login';
+    mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
+      { id: '$1', name: base + '/fix-login', base_name: base, directory, windows: [],
+        worktree: { path: directory, branch: 'fix-login', base: '6f72982d49f6af9bd1c5bf4b5eb8a925d6652072' } },
+    ] } };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).toHaveBeenCalledTimes(matches ? 1 : 0);
+    expect(mockDismiss).toHaveBeenCalledTimes(matches ? 1 : 0);
+    expect(mockServer.writes()).toHaveLength(2);
+    if (!matches) expect(noticeButton(renderer, 'Check')).toBeTruthy();
   });
 
   it('goes to the new Window of the Session the Topic already shows', async () => {
