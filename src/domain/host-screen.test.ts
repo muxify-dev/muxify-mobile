@@ -398,13 +398,13 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'says the Host CLI is being installed on a Host with none',
       topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING),
-      notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' }],
+      notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true }],
       sections: [],
     },
     {
       name: 'says a Host CLI too old for a Host Server is being updated, with nothing under it',
       topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING),
-      notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' }],
+      notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true }],
       sections: [],
     },
     {
@@ -611,8 +611,8 @@ describe('the Sessions tab of the Host Screen', () => {
   });
 
   it.each<{ name: string; topics: HostTopics; notice: HostScreenNotice }>([
-    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' } },
-    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' } },
+    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true } },
+    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true } },
     {
       name: 'the Host CLI could not be installed',
       topics: withHostCli({ kind: 'absent' }, installDone('failed', 'neither curl nor wget')),

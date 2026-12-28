@@ -114,17 +114,17 @@ export function NoticeLayer({
         testID="notice-top"
         pointerEvents={passesThrough ? 'none' : 'box-none'}>
         <Presence shown={picked !== null}>
-          {picked ? <Notice notice={picked} now={now} appearance={appearance} palette={palette} onSwipe={swipeOf(picked, leave)} /> : null}
+          {picked ? <Notice notice={picked} words={noticeWords(picked, now, timing)} appearance={appearance} palette={palette} onSwipe={swipeOf(picked, leave)} /> : null}
         </Presence>
       </View>
     </View>
   );
 }
 
-function Notice({ notice, now, appearance, palette, onSwipe }: {
-  notice: ScreenNotice; now: number; appearance: 'light' | 'dark'; palette: Appearance; onSwipe: (() => void) | null;
+function Notice({ notice, words, appearance, palette, onSwipe }: {
+  notice: ScreenNotice; words: ReturnType<typeof noticeWords>; appearance: 'light' | 'dark'; palette: Appearance; onSwipe: (() => void) | null;
 }) {
-  const { title, body } = noticeWords(notice, now);
+  const { title, body } = words;
   const swipe = useSwipeUp(onSwipe);
   const { leading, tone } = styleOf(notice);
   const actions = actionsOf(notice);

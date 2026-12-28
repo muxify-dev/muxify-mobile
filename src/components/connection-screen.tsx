@@ -7,6 +7,7 @@ import { UnavailableView } from '@/components/unavailable-view';
 import type { Appearance } from '@/constants/app-theme';
 import { actionLabel, type Cover, type CoverAction, type Place, type StepMark, type Stop } from '@/domain/cover';
 import { reconnectStepLabel } from '@/domain/reconnect';
+import { useWaitNote } from '@/hooks/use-wait-note';
 
 interface ConnectionScreenProps {
   animation: PaneAnimation | null;
@@ -23,7 +24,8 @@ interface ConnectionScreenProps {
  * reconnect, a failure before the first paint, and a Host that is not saved.
  *
  * Apple's loading and error layout (ADR 0093). A wait shows the M, the title
- * and every step, the ones done ticked and the current one marked. A failure
+ * and every step, the ones done ticked and the current one marked, and says
+ * under the title when it takes too long (ADR 0110). A failure
  * is a symbol for its kind of Stop, its title and reason, and the steps up to
  * the one that failed. Drawn over the Terminal Screen rather than pushed as its
  * own, and over the Web View that a cold start opens for a Place with a Tab,
@@ -35,15 +37,17 @@ export function ConnectionScreen({ cover, interrupt, ...props }: Omit<Connection
   cover: ConnectionScreenProps['cover'] | null;
   interrupt?: boolean;
 }) {
-  const animation = usePaneLoading(!!cover && !cover.failure);
+  const waiting = !!cover && !cover.failure;
+  const animation = usePaneLoading(waiting);
+  const note = useWaitNote(waiting);
   return (
     <LoadingPass animation={animation} interrupt={interrupt || !!cover?.failure}>
-      {cover ? <ConnectionContent {...props} cover={cover} animation={animation} /> : null}
+      {cover ? <ConnectionContent {...props} cover={cover} animation={animation} note={note} /> : null}
     </LoadingPass>
   );
 }
 
-function ConnectionContent({ cover, place, palette, appearance, onAction, animation }: ConnectionScreenProps) {
+function ConnectionContent({ cover, place, palette, appearance, onAction, animation, note }: ConnectionScreenProps & { note: string | null }) {
   const { failure } = cover;
   const steps = failure ? cover.steps?.filter((mark) => mark.state !== 'waiting') : cover.steps;
   return (
@@ -55,6 +59,7 @@ function ConnectionContent({ cover, place, palette, appearance, onAction, animat
       title={failure ? failure.title : cover.title}
       subtitle={place ? `${place.session} on ${place.hostName}` : null}
       description={failure?.reason}
+      note={failure ? undefined : note}
       detail={steps && steps.length > 0 ? <Steps steps={steps} palette={palette} /> : null}
       actions={cover.actions.map((action) => ({ label: actionLabel(action), onPress: () => onAction(action) }))}
       background={palette.background}

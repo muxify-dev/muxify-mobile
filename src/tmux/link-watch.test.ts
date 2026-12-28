@@ -98,6 +98,12 @@ describe('the Link Watch', () => {
     expect(linkNotice(UP, 1_000, true, ask)).toBeNull();
   });
 
+  it('counts its Wait from the loss of the link, also after Try now', () => {
+    const down = onEnd(onEnd(UP, lost, 100), lost, 12_000);
+    expect(linkNotice(down, 12_000, false, ask)).toMatchObject({ kind: 'wait', since: 100 });
+    expect(linkNotice(retryNow(down, 15_000), 15_000, false, ask)).toMatchObject({ kind: 'wait', since: 100 });
+  });
+
   it('offers Try now on its Wait', () => {
     const notice = linkNotice(onEnd(UP, lost, 0), GRACE_MS, false, ask);
     expect(notice?.kind === 'wait' ? notice.actions?.map((action) => action.label) : null).toEqual(['Try now']);

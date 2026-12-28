@@ -1495,7 +1495,10 @@ A Screen Notice for work the user waits for: a Banner with a spinner and what
 runs, such as "Reading Dev Host…". It shows 0.5 s after the wait starts, so a
 quick answer shows nothing; a Banner already on screen changes to it at once.
 It goes when the wait ends. No controls. The content under it works. The layer
-that draws it counts the 0.5 s from the first time it saw the wait.
+that draws it counts the 0.5 s from the first time it saw the wait. A Wait that
+does not end says so under its title, in stronger words after 8, 18 and 60 s, and
+the Connection Screen uses the same words. Work that is long when all is well,
+such as an install, says nothing of it. See ADR 0110.
 _Avoid_: loading, progress row
 
 **Blocker**:

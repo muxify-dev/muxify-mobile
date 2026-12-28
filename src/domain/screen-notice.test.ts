@@ -67,7 +67,10 @@ describe('the Banner that a screen shows', () => {
 describe('the next change of the pick', () => {
   it.each([
     ['a Wait that starts now: at 0.5 s', [wait('w')], 1_000, { w: 1_000 }, 1_500],
-    ['a Wait that shows: nothing', [wait('w')], 1_000, { w: 0 }, null],
+    ['a Wait that shows: its first note', [wait('w')], 1_000, { w: 0 }, 8_000],
+    ['a Wait with its last note: nothing', [wait('w')], 60_000, { w: 0 }, null],
+    ['a Wait for work that takes long: nothing', [{ ...wait('w'), takesLong: true }], 1_000, { w: 0 }, null],
+    ['a Wait that began before it showed: its note, from then', [{ ...wait('w'), since: 0 }], 10_000, { w: 9_000 }, 18_000],
     ['a Wait that counts seconds: at 5 s', [wait('w', 0)], 1_000, { w: 0 }, 5_000],
     ['a Wait that counts seconds: each second after 5 s', [wait('w', 0)], 7_200, { w: 0 }, 8_000],
     ['a Note: at 4 s', [note('n', 1_000)], 2_000, {}, 5_000],
@@ -79,7 +82,7 @@ describe('the next change of the pick', () => {
   });
 
   it('does not wait 0.5 s when a Banner is on screen', () => {
-    expect(nextChange([wait('w')], 1_000, timing({ w: 1_000 }, true))).toBeNull();
+    expect(nextChange([wait('w')], 1_000, timing({ w: 1_000 }, true))).toBe(9_000);
   });
 });
 
@@ -88,6 +91,15 @@ describe('the words of a Banner', () => {
     const w = wait('Creating X', 0);
     expect(noticeWords(w, 4_900).title).toBe('Creating X…');
     expect(noticeWords(w, 7_100).title).toBe('Creating X… 7 s');
+  });
+
+  it('says under a Wait that it takes too long, from when the wait began', () => {
+    const at = (notice: ScreenNotice, now: number) => noticeWords(notice, now, timing({ w: 1_000 })).body;
+    expect(at(wait('w'), 8_900)).toBeUndefined();
+    expect(at(wait('w'), 9_000)).toBe('This is taking longer than usual.');
+    expect(at({ ...wait('w'), since: 0 } as ScreenNotice, 8_000)).toBe('This is taking longer than usual.');
+    expect(at(wait('w', 500), 8_500)).toBe('This is taking longer than usual.');
+    expect(at({ ...wait('w'), takesLong: true } as ScreenNotice, 90_000)).toBeUndefined();
   });
 
   it('says Trying again with the reason under it while a Blocker runs its fix', () => {

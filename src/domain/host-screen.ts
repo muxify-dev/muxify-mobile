@@ -59,7 +59,7 @@ export interface SessionRow {
  */
 export type HostScreenNotice =
   /** The first question to the Host is in flight, an old list is updating, or the Host CLI install or update runs. */
-  | { kind: 'wait'; key: string; text: string }
+  | { kind: 'wait'; key: string; text: string; takesLong?: true }
   /**
    * The list on screen, last known to be the Host's `at`, could not be
    * updated, and `message` says why. The list still works, so it is an Event.
@@ -315,9 +315,9 @@ function freshnessNotices(freshness: Freshness): HostScreenNotice[] {
 function topicsStatus(topics: HostTopics, blocks: boolean): { rows: HostScreenRow[]; notices: HostScreenNotice[] } {
   switch (topics.kind) {
     case 'installing':
-      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…' }] };
+      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true }] };
     case 'updating':
-      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…' }] };
+      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true }] };
     case 'failed':
       return { rows: [], notices: [{ kind: 'refused', key: 'host-refused-topics', message: topics.error, blocks }] };
     case 'unavailable':
@@ -546,7 +546,7 @@ export function hostScreenNotice(
 ): ScreenNotice {
   switch (notice.kind) {
     case 'wait':
-      return { kind: 'wait', key: notice.key, title: notice.text };
+      return { kind: 'wait', key: notice.key, title: notice.text, ...(notice.takesLong ? { takesLong: true } : {}) };
     case 'not-updated':
       return {
         kind: 'event',
