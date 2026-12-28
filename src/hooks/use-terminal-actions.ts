@@ -10,6 +10,7 @@ import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
+import { lastTopic } from '@/topics/topic-detail';
 
 import { TargetGone, type Raise } from './use-raised-notices';
 import { usePendingActions } from './use-pending-action';
@@ -71,7 +72,10 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
 
   const origin = attach?.state();
   const sessionName = origin?.sessionName;
-  const sessionId = origin?.sessionId;
+  // Settle renames the Session. The Topic can know its id before tmux reports it.
+  const sessionId = origin?.sessionId ?? (origin?.topic
+    ? lastTopic(origin.topic.view)?.sessions.find((session) => session.name === sessionName)?.id
+    : undefined);
   const topicId = origin?.topic?.id;
   const disconnect = useCallback(() => {
     if (!attach) return;

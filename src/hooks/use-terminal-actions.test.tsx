@@ -29,7 +29,7 @@ const mockPalette = CHROME;
 /** An Attach on Session `work`, with the Panes %1 and %2 of one Window. Each test sets what its verbs do. */
 function fakeAttach() {
   const live = {
-    sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login' },
+    sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login', view: { kind: 'shown', topic: { sessions: [{ id: '$1', name: 'work' }] } } },
     active: '%1', panes: ['%1', '%2'], typing: 'open',
   };
   const attach = {
@@ -197,7 +197,7 @@ describe('Try again on the Terminal menu', () => {
     ['another Attach', () => { attach = fakeAttach(); }],
     ['another Session before tmux names its id', () => { attach.live.sessionName = 'logs'; attach.live.sessionId = null; }],
     ['a replacement Session with the same name', () => { attach.live.sessionId = '$2'; }],
-    ['another Topic', () => { attach.live.topic = { id: 'search' }; }],
+    ['another Topic', () => { attach.live.topic.id = 'search'; }],
   ] as const)('a late Settle leaves %s open', async (_, move) => {
     const done = actions.disconnect;
     move();
@@ -237,6 +237,18 @@ describe('Try again on the Terminal menu', () => {
     await settle();
     expect(holder.disconnect).toHaveBeenCalledTimes(1);
     expect(goHome).not.toHaveBeenCalled();
+  });
+
+  it('recognizes the Session that Settle renames when only the Topic knew its id', async () => {
+    attach.live.sessionId = null;
+    screen.rerender(<Screen />);
+    const done = actions.disconnect;
+    attach.live.sessionId = '$1';
+    attach.live.sessionName = 'short';
+    holder.disconnect.mockImplementationOnce(async () => { holder.current = () => null; });
+    act(done);
+    await settle();
+    expect(goHome).toHaveBeenCalledTimes(1);
   });
 
   it('goes Home when Settle stops the Session before the Host replies', async () => {
