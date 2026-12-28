@@ -431,6 +431,7 @@ describe('the Attach, against a real tmux', () => {
   it('gives a Selection the rows on the Surface, and holds the Pane still for it', async () => {
     const { attach } = attachTo();
     await reaches(attach, 'connected');
+    await until('the Topology', () => attach.state().topology.activePane !== undefined);
     const paneId = attach.state().topology.activePane?.id as string;
     const screen = recordingSurface();
     attach.surfaceForPane(paneId, screen.surface);
