@@ -203,7 +203,7 @@ ordered=()
 while read -r suite; do ordered+=("$suite"); done < <(python3 -I "$HERE/budget.py" order "$SEED" "${selected[@]}")
 selected=("${ordered[@]}")
 
-# Stops an agent-device daemon that lost its files. All checkouts share one daemon, which runs from the checkout that
+# Stops an agent-device daemon that lost its files. Checkouts share a daemon, which runs from the checkout that
 # started it, so it breaks for all of them when that worktree goes, or only its node_modules:
 # - With no start folder it can start no program: the first call that needs the runner waits 45 s and says "xcodebuild
 #   not found in PATH", and the next `open` is aborted.
@@ -228,7 +228,8 @@ reset_simulator() {
   stop_daemon_without_files
   # Every agent-device session on this simulator, this repo's or one that
   # another workspace left: `scripts/ios-sim run` gave the simulator to this run, and
-  # any session still on it makes each `open` fail with DEVICE_IN_USE.
+  # any session still on it makes each `open` fail with DEVICE_IN_USE. Only the
+  # daemon that has a session can close it, and a claim names that daemon's folder.
   { agent-device session list --json 2>/dev/null
     agent-device device status --platform ios --udid "$DEVICE" --json 2>/dev/null
   } | python3 -I -c '
@@ -238,11 +239,12 @@ for document in sys.stdin.read().replace("}\n{", "}\0{").split("\0"):
         continue
     data = json.loads(document).get("data") or {}
     for session in data.get("sessions", []):
-        print(session.get("address") or session.get("name", ""))
+        print(session.get("address") or session.get("name", ""), "", sep="\t")
     for claim in data.get("claims", []):
-        print((claim.get("owner") or {}).get("session", ""))' | sort -u |
-    while read -r session; do
-      [ -n "$session" ] && agent-device close --session "$session" >/dev/null 2>&1
+        owner = claim.get("owner") or {}
+        print(owner.get("session", ""), owner.get("stateDir", ""), sep="\t")' | sort -u |
+    while IFS=$'\t' read -r session folder; do
+      [ -n "$session" ] && agent-device close --session "$session" ${folder:+--state-dir "$folder"} >/dev/null 2>&1
     done
   # A system alert outlives the app: "Open in “muxify”?" after a link, for one.
   # agent-device looks for a system alert on SpringBoard first, whatever app

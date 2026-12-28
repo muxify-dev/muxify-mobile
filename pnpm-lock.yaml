@@ -6,6 +6,7 @@ settings:
 
 patchedDependencies:
   '@expo/ui': 5575558481f34054d2a64031e6b4ed4dbbe9c05d41ffa510c35bc7a7b4ac8bbf
+  agent-device: 3e0661c41ef5abc265c08f2d9efb0366a600cad5bcdd94a903cf3a81bcc7dadf
   expo-libghostty: c6bf2ab092e9ca887b9aa5106353378c1f6b0d547f63b203bf21881e97eb5739
   react-native-screens: 7e01c78d11ce996a9edd98ea67bb45732d2537edcd8da5f28f0875801a3a8c8d
   react-native-webview: a854fc6525a5be3061fa90f58ab363025a888718b1cf9421b6632bb7ccd3d366
@@ -143,7 +144,7 @@ importers:
         version: 19.2.18
       agent-device:
         specifier: 0.21.44
-        version: 0.21.44
+        version: 0.21.44(patch_hash=3e0661c41ef5abc265c08f2d9efb0366a600cad5bcdd94a903cf3a81bcc7dadf)
       eslint:
         specifier: 9.39.5
         version: 9.39.5(supports-color@8.1.1)
@@ -6748,7 +6749,7 @@ snapshots:
 
   agent-cli-detector@0.1.7: {}
 
-  agent-device@0.21.44: {}
+  agent-device@0.21.44(patch_hash=3e0661c41ef5abc265c08f2d9efb0366a600cad5bcdd94a903cf3a81bcc7dadf): {}
 
   ajv@6.15.0:
     dependencies:
