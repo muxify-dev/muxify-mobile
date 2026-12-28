@@ -31,14 +31,14 @@ export type CoverActions = OneTo3<CoverAction>;
  * Go Home is always there. A retry shows only where a retry the user asks
  * for could work, which is wider than the automatic retry (`retries`, the Link Watch):
  * the user can see the network come back, and the app cannot. Edit Host shows
- * where the Host record could be the cause.
+ * only where the Host answered and its record could be the cause; for a Host
+ * that did not answer, Settings has it.
  */
 export function actionsFor(stop: Stop): CoverActions {
   switch (stop) {
     case 'transport-lost':
       return ['reconnect', 'go-home'];
     case 'host-unreachable':
-      return ['try-again', 'edit-host', 'go-home'];
     case 'unknown':
       return ['try-again', 'go-home'];
     case 'authentication':

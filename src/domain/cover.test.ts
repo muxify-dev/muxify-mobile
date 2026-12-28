@@ -53,7 +53,7 @@ describe('coverOf', () => {
     // S3, S4, S10: the link drops while working.
     ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'content, the Link Watch says'],
     ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'content, the Link Watch says'],
-    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, Blocker Could not reach dev-box [try-again, edit-host, go-home]'],
+    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, Blocker Could not reach dev-box [try-again, go-home]'],
     // S5: a first connect that fails.
     ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting @signing-in failed: dev-box did not accept the Identity [edit-host, go-home]'],
     // S7: the Session ends.
@@ -79,7 +79,7 @@ describe('coverOf', () => {
     ['found, painted', { kind: 'found' }, attach({ kind: 'open' }, true), 'none'],
     ['the Session gone', { kind: 'failed', step: 'looking-for-session', reason: null }, null, 'screen Trying to reconnect @looking-for-session failed: api is no longer on dev-box [choose-session, go-home]'],
     ['the key changed', { kind: 'failed', step: 'checking-host-key', fingerprint: 'SHA256:x' }, null, 'screen Trying to reconnect @checking-host-key failed: dev-box presented a different host key [accept-key, go-home]'],
-    ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect @connecting failed: Could not reach dev-box [try-again, edit-host, go-home]'],
+    ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect @connecting failed: Could not reach dev-box [try-again, go-home]'],
     ['the Attach failing after the visit', { kind: 'found' }, attach({ kind: 'stopped', reason: reason('session-ended') }, false), 'screen Trying to reconnect @attaching failed: api has ended [choose-session, go-home]'],
     ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'content, the Link Watch says'],
   ])('is right on a cold start, %s', (_, lookup, current, expected) => {
@@ -90,7 +90,7 @@ describe('coverOf', () => {
 describe('actionsFor', () => {
   it.each<[Stop, CoverAction[]]>([
     ['transport-lost', ['reconnect', 'go-home']],
-    ['host-unreachable', ['try-again', 'edit-host', 'go-home']],
+    ['host-unreachable', ['try-again', 'go-home']],
     ['unknown', ['try-again', 'go-home']],
     ['authentication', ['edit-host', 'go-home']],
     ['tmux-unavailable', ['edit-host', 'go-home']],
@@ -122,7 +122,7 @@ describe('coverNotice, the Cover over painted content as a candidate notice', ()
     const blocked: ScreenNotice | null = notice(painted({ kind: 'stopped', reason: reason('host-unreachable', 'Timed out') }));
     expect(blocked).toMatchObject({ kind: 'blocker', title: 'Could not reach dev-box', reason: 'Timed out' });
     if (blocked?.kind !== 'blocker') throw new Error('expected a Blocker');
-    expect(blocked.actions.map((a) => [a.label, a.prominent])).toEqual([['Try again', undefined], ['Edit Host', false], ['Go Home', false]]);
+    expect(blocked.actions.map((a) => [a.label, a.prominent])).toEqual([['Try again', undefined], ['Go Home', false]]);
   });
 
   it('says nothing for a Session switch or the Connection Screen', () => {

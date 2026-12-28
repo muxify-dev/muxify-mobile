@@ -1602,9 +1602,9 @@ before the Attach has painted anything. With nothing painted yet, it is the
 Connection Screen: the steps of the connect,
 the failure if there is one, and Go Home. With content painted, it is a Wait
 for a wait, and a Blocker over that content, dimmed, for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
-where a retry by the user could work, Edit Host where the Host record could be
-the cause, Choose a Session for a Session that ended, Accept new key for a
-changed key, and always Go Home, which goes back to Home and scrolls to the
+where a retry by the user could work, Edit Host where the Host answered and its
+record could be the cause (a refused Identity, no tmux), Choose a Session for a
+Session that ended, Accept new key for a changed key, and always Go Home, which goes back to Home and scrolls to the
 header of that Host's section (ADR 0078). Choose a Session reads the Topic of the
 Session that ended: when that Topic is Empty, it opens Add a Session for it, as
 the Topic's card on Home does. Else it opens the Title Sheet with
