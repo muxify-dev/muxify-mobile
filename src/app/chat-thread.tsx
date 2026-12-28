@@ -18,6 +18,7 @@ import { useConversation } from '@/hooks/use-conversation';
 import { openThreadPhoneTab, readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
 import { NoticeLayer } from '@/components/notice-layer';
 import { noticesOf } from '@/domain/screen-notice';
+import { useHostName } from '@/hooks/use-host-name';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useSettings } from '@/settings/settings-context';
 
@@ -59,6 +60,7 @@ export default function ChatThreadScreen() {
   // A sub-agent that this one started opens with the Pane's conversation as its parent too, as the Host finds it from there.
   const parent = params?.target.thread.parent ?? null;
   const title = params?.title ?? null;
+  const hostName = useHostName(hostId);
   const window = params?.window ?? null;
   const openThread = useCallback((next: EntryThread) => {
     if (hostId === undefined || parent === null) return;
@@ -84,7 +86,7 @@ export default function ChatThreadScreen() {
   return (
     <HeaderBand color={CHAT_COLOURS.background}>
       <Stack.Screen options={{ headerTintColor: CHAT_COLOURS.label }} />
-      <HeaderTitleButton title={title} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
+      <HeaderTitleButton title={title} hostName={hostName} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <NoticeLayer
         notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : [...chat.notices, ...raisedNotices]}

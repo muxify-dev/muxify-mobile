@@ -20,6 +20,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
+import { HostLine } from '@/components/host-line';
 import { SectionHeader } from '@/components/section-header';
 import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
@@ -27,6 +28,7 @@ import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, hostReadNotice, noticesOf } from '@/domain/screen-notice';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
+import { useHostName } from '@/hooks/use-host-name';
 import { useHostRead } from '@/hooks/use-host-read';
 import { readFailed } from '@/ssh/host-call';
 import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
@@ -59,6 +61,7 @@ export default function TopicAddSessionScreen() {
     hostId: string; topicId: string; seed?: string; fromAttach?: string; created?: string; newWindow?: string;
   }>();
   const windowMode = newWindow === '1';
+  const hostName = useHostName(hostId);
   const seed = useMemo(() => { const value = topicSeedFromParam(seedParam); return value?.id === topicId ? value : null; }, [seedParam, topicId]);
   const holder = useAttachHolder();
   const openSession = useOpenSession();
@@ -214,6 +217,7 @@ export default function TopicAddSessionScreen() {
                 background(palette.background),
                 tint(palette.controlAccent),
               ]}>
+              <HostLine hostName={hostName} palette={palette} />
               {created === '1' && <Section modifiers={[listRowBackground(palette.rowSurface)]}>
                 <Text>{seed ? `${seed.label} was created.` : 'The Topic was created.'}</Text>
                 <Text>Choose a folder to add a Session, or add one later.</Text>

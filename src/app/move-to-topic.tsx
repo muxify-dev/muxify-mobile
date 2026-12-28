@@ -18,11 +18,13 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
+import { HostLine } from '@/components/host-line';
 import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
+import { useHostName } from '@/hooks/use-host-name';
 import { topicsReadNotice, useHostListing, useLiveListing } from '@/hooks/use-host-listing';
 import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
@@ -52,6 +54,7 @@ export default function MoveToTopicScreen() {
   // does, so the Listing comes even when no Connection was up, and a Host
   // that cannot be reached says why, with Try again.
   const listing = useHostListing(hostId);
+  const hostName = useHostName(hostId);
   const snapshot = useLiveListing(hostId)?.received?.snapshot ?? null;
   const hostWrite = useHostWrite(hostId);
   const { state, check, start } = hostWrite;
@@ -137,6 +140,7 @@ export default function MoveToTopicScreen() {
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
             <Form modifiers={form}>
+              <HostLine hostName={hostName} palette={palette} />
               {naming ? (
                 <Section
                   header={<SectionHeader palette={palette}>Title</SectionHeader>}

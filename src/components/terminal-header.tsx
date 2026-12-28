@@ -40,6 +40,8 @@ export type OptionsItem =
   | { kind: 'divider'; id: string; title?: string };
 
 export interface TerminalHeaderProps {
+  /** Starts the title's second line. Undefined while one Host is shown (ADR 0111). */
+  hostName?: string;
   /** Null before anything is attached: the header then has no title to show. */
   title: HeaderTitle | null;
   /** The Theme's terminal colours: the header sits on the terminal background. */
@@ -68,6 +70,7 @@ export interface TerminalHeaderProps {
 
 /** The Header, and the content area below it. */
 export function TerminalHeader({
+  hostName,
   title,
   terminal,
   chrome,
@@ -85,7 +88,7 @@ export function TerminalHeader({
   return (
     <HeaderBand color={band}>
       <Stack.Screen options={{ headerTintColor: tint }} />
-      <HeaderTitleButton title={title} colors={titleColours} onTitle={onTitle} />
+      <HeaderTitleButton title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />
       <Stack.Toolbar placement="right">
         {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
         {view === null ? null : (
@@ -119,8 +122,9 @@ export const CHAT_TITLE: TitleColors = { foreground: CHAT_COLOURS.label, dim: CH
  * the Web View's, so that the way to the Title Sheet is the same on both.
  * `detailTestID` names the dim line's first part: the Pane's program, the Web View's page, or a sub-agent's Topic.
  */
-export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
+export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
   title: HeaderTitle | null;
+  hostName?: string;
   colors: TitleColors;
   /** With none, the title only names the place, as on a sub-agent's chat: no chevron, no tap. */
   onTitle?: () => void;
@@ -138,14 +142,15 @@ export function HeaderTitleButton({ title, colors, onTitle, testID = 'header-tit
         testID={testID}
         disabled={title === null || !opens}
         style={[styles.title, { maxWidth: windowWidth / 2 }]}>
-        {title === null ? null : <TitleLines title={title} terminal={colors} detailTestID={detailTestID} chevron={opens} />}
+        {title === null ? null : <TitleLines title={title} hostName={hostName} terminal={colors} detailTestID={detailTestID} chevron={opens} />}
       </Pressable>
     </Stack.Title>
   );
 }
 
-function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderTitle; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
+function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
   const { name, nameTestID, detail, session } = titleParts(title);
+  const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
   return (
     <>
       <View style={styles.nameRow}>
@@ -160,6 +165,14 @@ function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderT
       {chevron ? <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} /> : null}
       </View>
       <View style={styles.detail}>
+        {hostName === undefined ? null : (
+          <>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
+              {hostName}
+            </Text>
+            {title.doing === undefined && detail === null && session === null ? null : dot}
+          </>
+        )}
         {title.doing === undefined ? null : (
           <>
             <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />
@@ -172,14 +185,14 @@ function TitleLines({ title, terminal, detailTestID, chevron }: { title: HeaderT
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            style={[styles.program, session !== null && styles.topicProgram, { color: terminal.dim }]}
+            style={[styles.program, session !== null && styles.topicProgram, session !== null && hostName !== undefined && styles.programAfterHost, { color: terminal.dim }]}
             testID={detailTestID}>
             {detail}
           </Text>
         )}
         {session === null ? null : (
           <>
-            {title.doing === undefined && detail === null ? null : <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>}
+            {title.doing === undefined && detail === null ? null : dot}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
@@ -274,6 +287,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontWeight: '500',
   },
+  /** In points: a percentage is of a line that is only as wide as its text, so it cuts a name that has room. */
+  hostName: { flexShrink: 0, maxWidth: 124 },
+  programAfterHost: { maxWidth: 64 },
+  dot: { flexShrink: 0 },
   topicProgram: {
     flexShrink: 0,
     maxWidth: '50%',

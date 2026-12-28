@@ -17,8 +17,9 @@ _Avoid_: Server, box, machine, target
 
 **Host name mark**:
 The Host's name, drawn in grey at the end of a card's line or a Session row's line on Home, smaller than the title. It
-shows on every shown Host but the first in the Settings order, and only while more than one Host is shown. VoiceOver and
-the card's menu name the Host on every row then (ADR 0086).
+shows on the rows of every shown Host, and only while more than one Host is shown. VoiceOver and the card's menu name
+the Host then too. The header of a Terminal, a Chat View or a Web View starts its second line with the same name, and
+the Title Sheet, the Edge Drawer, Add a Session and Move to Topic show it (ADR 0111).
 _Avoid_: Host colour, Host tint, Host label
 
 **Disabled Host**:

@@ -47,18 +47,16 @@ function textsOf(host: HostNaming | undefined): unknown[] {
 }
 
 describe('a card names its Host when more than one Host is on', () => {
-  it('ends its accessibility label with ", on {Host name}", whether or not it draws the name', () => {
-    expect(labelsOf({ name: 'Studio Mac', drawn: true })).toContain('Topic Ship, on Studio Mac');
-    expect(labelsOf({ name: 'Studio Mac', drawn: false })).toContain('Topic Ship, on Studio Mac');
+  it('ends its accessibility label with ", on {Host name}"', () => {
+    expect(labelsOf({ name: 'Studio Mac' })).toContain('Topic Ship, on Studio Mac');
   });
 
   it('keeps the plain label when one Host is on', () => {
     expect(labelsOf(undefined)).toEqual(['Topic Ship']);
   });
 
-  it('draws the name at the end of the line when the Host is not the first, and nothing otherwise', () => {
-    expect(textsOf({ name: 'Studio Mac', drawn: true })).toEqual(['Ship', 'Studio Mac']);
-    expect(textsOf({ name: 'Studio Mac', drawn: false })).toEqual(['Ship']);
+  it('draws the name at the end of the line, and nothing when one Host is on', () => {
+    expect(textsOf({ name: 'Studio Mac' })).toEqual(['Ship', 'Studio Mac']);
     expect(textsOf(undefined)).toEqual(['Ship']);
   });
 });
