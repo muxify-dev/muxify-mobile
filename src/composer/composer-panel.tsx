@@ -305,7 +305,7 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
               ) : hasContent && !held ? (
                 <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
               ) : stop?.button ? (
-                <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.controlAccent}
+                <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.destructive}
                   disabled={stop.button === 'stopping'} onPress={stop.onStop} />
               ) : null}
             </View>
