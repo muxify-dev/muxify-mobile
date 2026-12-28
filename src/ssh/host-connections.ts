@@ -86,7 +86,7 @@ export interface ScreenOptions {
   onWaiting?: (since: number) => void;
   /**
    * Asked before the Connection is used, with the verdict of its Host key.
-   * False closes the Connection and fails with HOST_KEY_REJECTED.
+   * A changed key needs an explicit yes. Refusal leaves a live Attach in place.
    */
   onHostKey?: (verdict: KeyVerdict, fingerprint: string) => boolean;
   /**
@@ -587,8 +587,11 @@ export function createHostConnections(options: {
   }
 
   function checkHostKey(entry: Entry, dialed: Dialed, options: ScreenOptions | undefined): void {
-    if (!options?.onHostKey || options.onHostKey(dialed.verdict, dialed.fingerprint)) return;
-    void drop(entry, 'its Host key was refused');
+    const accepted = options?.onHostKey?.(dialed.verdict, dialed.fingerprint) ?? dialed.verdict.kind !== 'changed';
+    if (accepted) return;
+    // A background request must not close the Attach that asks the user about this key.
+    if (options?.onHostKey && entry.attaches === 0) void drop(entry, 'its Host key was refused');
+    else if (entry.idle === null) settle(entry);
     throw Object.assign(new Error('The Host key was rejected.'), { code: 'HOST_KEY_REJECTED' });
   }
 
@@ -722,6 +725,12 @@ export function createHostConnections(options: {
         upload: attachmentUpload(() => entry.server, dialed.upload),
         fingerprint: dialed.fingerprint,
         verdict: dialed.verdict,
+        hostKeyAccepted() {
+          if (released || entry.gone || dialed.verdict.kind !== 'changed') return;
+          dialed.verdict = { kind: 'known' };
+          setProblem(host, null);
+          begin(entry, dialed);
+        },
         close: () => release(false),
         discard: () => release(true),
         suspected(check: () => void): () => void {

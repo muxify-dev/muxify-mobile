@@ -6,7 +6,8 @@ import { type AttachmentFile, type ComposerDestination, type Upload } from '@/co
 import type { Clock, Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
-import { keyFlow, sameTyping, typingOf, type Typing } from '@/domain/typing';
+import { answerAct } from '@/domain/late-run';
+import { keyFlow, sameTyping, takesKeys, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { placeOwner, sameOwner, type Host, type Place, type PlaceOwner, type PlaceTab } from '@/storage/records';
@@ -79,6 +80,8 @@ export interface HostConnection {
   upload?: Upload;
   fingerprint: string;
   verdict: KeyVerdict;
+  /** The Attach saved the new Fingerprint. The shared Connection can start its Host Server now. */
+  hostKeyAccepted?(): void;
   /** Gives the Connection back. Others on the same Host may still use it. */
   close(): Promise<void>;
   /** Closes the Connection for everyone, so the next one is new. Else as close. */
@@ -525,6 +528,10 @@ export function openAttach(options: AttachOptions): Attach {
   let topology: TopologyStore | null = null;
   let currentSessionId: string | null = null;
 
+  function canType(): boolean {
+    return !state.keyChanged && takesKeys(state.typing);
+  }
+
   /**
    * What a paste needs from the Connection in force now, before it goes into
    * the Outbox: an upload to the Host, and what the program in the Pane asked
@@ -538,7 +545,7 @@ export function openAttach(options: AttachOptions): Attach {
     const link = connection;
     if (!current) throw new Error(`The Connection changed.${kept}`);
     const check = () => {
-      if (stale(mine) || suspended || client !== current || state.phase.kind !== 'connected') {
+      if (stale(mine) || suspended || client !== current || state.typing.kind !== 'open') {
         throw new Error(`The Connection changed.${kept}`);
       }
     };
@@ -562,6 +569,7 @@ export function openAttach(options: AttachOptions): Attach {
   const { composer, leave: leaveComposer } = options.composers.join(host.id, (paneId) => ({
     upload: (file, signal, progress) => openDelivery(' Draft kept.').upload(file, signal, progress),
     deliver: (text, id) => {
+      if (!canType()) throw new Error('The Connection changed. Draft kept.');
       say(`sending a message to ${paneId} (${text.length} characters)`);
       lanes.keys(paneId).paste(text, id);
     },
@@ -569,7 +577,7 @@ export function openAttach(options: AttachOptions): Attach {
       say(`saying a message to the Agent of ${paneId} (${message.text.length} characters)`);
       // A lost link that the Link Watch tries again is no reason to refuse: the Say waits in its Lane for it (R10).
       if (keyFlow(state.typing) === 'now') openDelivery('').check();
-      else if (keyFlow(state.typing) === 'none') throw new Error('The Connection changed.');
+      else if (!canType()) throw new Error('The Connection changed.');
       if (!options.sayDoor) throw new Error('This Connection cannot send to the Agent');
       // The say Lane of the Host's Outbox keeps it from here: it outlives this Attach, and the background does not cancel it.
       const entry = outboxOf(host).put({
@@ -698,7 +706,7 @@ export function openAttach(options: AttachOptions): Attach {
     const current = client;
     // Thrown, not shrugged off: the sizing module must not record a size it
     // never sent, or it will skip the next request for the same one.
-    if (!current) throw new Error('no Client to resize');
+    if (!current || state.keyChanged) throw new Error('no Client to resize');
     await current.resizeClient(grid);
   }, { clock, onSettled: (grid) => change({ grid }), log });
 
@@ -899,10 +907,13 @@ export function openAttach(options: AttachOptions): Attach {
       // the Window back from a laptop that resized it, and its colours with it.
       {
         type: (bytes, gesture) => {
+          if (gesture && answerAct('scroll-program', state.typing) !== 'now') return;
+          if (!canType()) return;
           if (sizing.reclaim() || taken) reclaimColours();
           input.type(bytes, gesture);
         },
         press: (key) => {
+          if (!canType()) return;
           if (sizing.reclaim() || taken) reclaimColours();
           input.press(key);
         },
@@ -1201,7 +1212,7 @@ export function openAttach(options: AttachOptions): Attach {
    */
   function followTopic(again = false): void {
     const topic = state.topic;
-    const wanted = !closed && topic !== null && topicShown > 0 && options.followTopic !== undefined &&
+    const wanted = !closed && !state.keyChanged && topic !== null && topicShown > 0 && options.followTopic !== undefined &&
       state.phase.kind === 'connected';
     if (wanted && !again && topicFeed?.id === topic.id && topicFeed.generation === generation) return;
     const held = topicFeed;
@@ -1355,7 +1366,7 @@ export function openAttach(options: AttachOptions): Attach {
     const current = client;
     const wanted = colours;
     const reported = coloured;
-    if (!current || !wanted || suspended) return;
+    if (!current || !wanted || suspended || state.keyChanged) return;
     // A forced write covers the Window shown, which is what a taken mark asks for.
     if (targets !== 'untold') taken = false;
     background(mine, async () => {
@@ -1515,6 +1526,7 @@ export function openAttach(options: AttachOptions): Attach {
       zoomedShape = null;
       let wasZoomed = false;
       const keepZoom = (next: Topology) => {
+        if (state.keyChanged) return;
         const window = next.activeWindow;
         const unzoomed = wasZoomed && !window?.zoomed;
         wasZoomed = window?.zoomed ?? false;
@@ -1592,12 +1604,13 @@ export function openAttach(options: AttachOptions): Attach {
       // Size first when a grid has settled, so the capture that follows is of
       // a Pane the size of the Surface. With none, the first settled grid
       // resizes the Window later, and the resize resyncs every Pane.
-      sizing.attached();
+      if (!state.keyChanged) sizing.attached();
       // Each Pane with keys from before this Connection reads its mark now,
       // and sends, holds or discards them on the answer. A split or New Window
       // that the last Connection lost reads the Session's Op, and is sent again
       // only when tmux did not run it.
-      lanes.connected(client);
+      // A reconnect can find a different Host. Do not replay a Lane until the user accepts its key.
+      if (!state.keyChanged) lanes.connected(client);
       void client.guardsLateLines().then((guarded) => {
         if (!guarded && !stale(mine)) {
           say('this tmux is older than 3.2: a line from a lost Connection that arrives late can type its keys twice');
@@ -1605,15 +1618,17 @@ export function openAttach(options: AttachOptions): Attach {
       });
       // A phone is too narrow for side-by-side Panes, so a split Session
       // arrives with its active Pane filling the Window.
-      await client.setZoom(currentSessionTarget(), state.zoomed);
-      if (stale(mine)) return;
-      say(`Zoom preference ${state.zoomed ? 'on' : 'off'} applied; reading the Topology`);
+      if (!state.keyChanged) {
+        await client.setZoom(currentSessionTarget(), state.zoomed);
+        if (stale(mine)) return;
+        say(`Zoom preference ${state.zoomed ? 'on' : 'off'} applied; reading the Topology`);
+      }
       await topology.refresh();
       if (stale(mine)) return;
       refreshSessions();
       reportColours();
       readScreens();
-      await restorePlace(mine);
+      if (!state.keyChanged) await restorePlace(mine);
       if (!stale(mine)) change({ arrived: true });
     } catch (error) {
       if (stale(mine)) return;
@@ -1875,7 +1890,7 @@ export function openAttach(options: AttachOptions): Attach {
   /** Re-applies the Zoom preference and reads the Topology. Every verb ends here. */
   async function settleAfterVerb(mine: number): Promise<void> {
     const current = client;
-    if (!current || stale(mine)) return;
+    if (!current || stale(mine) || state.keyChanged) return;
     zoomsSettling += 1;
     try {
       // Selecting a Pane drops tmux out of zoom, and moving to another Window
@@ -1894,6 +1909,11 @@ export function openAttach(options: AttachOptions): Attach {
 
   async function runSessionVerb(verb: Verb, onFate?: (fate: VerbFate) => void): Promise<void> {
     const mine = generation;
+    const answer = answerAct(verb.kind, state.typing);
+    if (answer === 'host-key' || answer === 'switching') {
+      onFate?.({ kind: 'dropped', reason: answer === 'host-key' ? 'the Host key changed' : 'the Session is changing' });
+      return;
+    }
     if (!client) {
       onFate?.({ kind: 'dropped', reason: 'there was no Connection' });
       return;
@@ -1990,6 +2010,7 @@ export function openAttach(options: AttachOptions): Attach {
 
     async switchSession(destination: SessionDestination): Promise<void> {
       if (closed) throw new Error('This Attach has ended.');
+      if (state.keyChanged) throw new Error('The Host key changed.');
       if (pendingSwitch) throw new Error('A Session switch is already in progress.');
       const held = destination.sessionName === state.sessionName;
       // The Session held now, in a Topic: the Topic stays, so nothing moves.
@@ -2065,6 +2086,10 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     async selectWindow(index: number): Promise<void> {
+      const answer = answerAct('pick', state.typing);
+      if (answer === 'host-key') throw new Error('The Host key changed.');
+      if (answer === 'switching') throw new Error('A Session switch is already in progress.');
+      if (answer !== 'now') throw new NoConnection();
       const mine = generation;
       const current = client;
       if (!current) return;
@@ -2078,9 +2103,10 @@ export function openAttach(options: AttachOptions): Attach {
       if (!stale(mine)) reportWindowColours();
     },
 
-    selectPane,
+    selectPane: (id) => answerAct('pick', state.typing) === 'now' && selectPane(id),
 
     selectPaneToward(direction: PaneDirection): void {
+      if (answerAct('pick', state.typing) !== 'now') return;
       const mine = generation;
       const current = client;
       if (!current) return;
@@ -2119,6 +2145,7 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     setZoom(on: boolean): void {
+      if (state.keyChanged) return;
       const mine = generation;
       say(`Zoom switch → ${on ? 'on' : 'off'}`);
       change({ zoomed: on });
@@ -2158,6 +2185,7 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     async paste(content: Paste, runLines: () => Promise<boolean>): Promise<void> {
+      if (!canType()) throw new Error('The Connection changed.');
       const pane = state.topology.activePane;
       if (!pane) throw new Error('No active Pane.');
       const text =
@@ -2168,11 +2196,13 @@ export function openAttach(options: AttachOptions): Attach {
         const program = await openDelivery('').paneState(pane.id);
         if (program && !program.bracketedPaste && !(await runLines())) return;
       }
+      if (!canType()) throw new Error('The Connection changed.');
       say(`pasting into ${pane.id} (${text.length} characters)`);
       if (text.length > 0) typedKey({ kind: 'paste', text, message: null }, pane.id);
     },
 
     clearPane(): void {
+      if (!canType()) return;
       const pane = state.topology.activePane;
       if (!pane) return;
       say(`clearing ${pane.id}`);
@@ -2213,12 +2243,26 @@ export function openAttach(options: AttachOptions): Attach {
       const fingerprint = state.fingerprint;
       say('the user accepted the new Host key');
       await store.rememberFingerprint(host.id, fingerprint);
-      if (state.fingerprint === fingerprint) change({ keyChanged: false });
+      if (closed || !state.keyChanged || state.fingerprint !== fingerprint) return;
+      connection?.hostKeyAccepted?.();
+      change({ keyChanged: false });
+      followTopic();
+      if (client && state.phase.kind === 'connected') {
+        const mine = generation;
+        sizing.attached();
+        lanes.connected(client);
+        reportColours();
+        try { await settleAfterVerb(mine); }
+        catch (error) {
+          if (!stale(mine)) raiseTrouble(describeError(error));
+        }
+        if (state.arrived) await restorePlace(mine);
+      }
     },
 
     heldInput(paneId: string, action: 'send' | 'compose' | 'discard'): boolean {
       if (closed) return false;
-      if (action === 'send') return lanes.release(paneId);
+      if (action === 'send') return canType() && lanes.release(paneId);
       if (action === 'compose' && composer.draft(paneId).phase.kind === 'uploading') return false;
       const text = lanes.take(paneId);
       if (text === null) return false;
