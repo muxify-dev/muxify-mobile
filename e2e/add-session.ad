@@ -7,12 +7,18 @@ wait stable 500 10000
 wait "label=\"Topic e2e Add Session\"" 15000
 press "label=\"Topic e2e Add Session\" role=button"
 wait "label=\"Search folders\"" 15000
-fill "role=text-field" "/tmp/muxify e2e missing"
-press "label=\"Use /tmp/muxify e2e missing\" role=button"
+fill "role=text-field" "/tmp/muxify e2e"
+press "label=\"Use /tmp/muxify e2e\" role=button"
 press "label=\"Create and open\" role=button"
 wait "text" "No launch directory is available" 15000
 is "visible" "role=text-field"
-fill "role=text-field" "/tmp/muxify e2e add"
+# The missing folder is the start of the real one, so the second try only adds to the text that the sheet kept. A fill
+# would clear the field first, and on a busy Mac agent-device gives up on that before the app has taken the deletes.
+# The press lands after the short text, which puts the cursor at its end.
+press "role=text-field"
+wait "label=\"space\"" 15000
+wait stable 500 10000
+type " add"
 press "label=\"Use /tmp/muxify e2e add\" role=button"
 press "label=\"Create and open\" role=button"
 wait "id=\"pane-command\"" 20000
