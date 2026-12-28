@@ -37,7 +37,7 @@ The app's saved Dev Host must point at this Mac. When the doctor says it does no
 
 ## Doctor
 
-Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, `agent-device` 0.21 or newer, the Host CLI, the Metro of this checkout, and that no other `e2e/run.sh` of this checkout runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
+Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, the `agent-device` version that `package.json` pins (`e2e/lib/agent-device-path.sh` says why; run it by hand as `pnpm exec agent-device`), the Host CLI, the Metro of this checkout, and that no other `e2e/run.sh` of this checkout runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
 
 ## Drive
 

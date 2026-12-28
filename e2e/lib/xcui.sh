@@ -17,7 +17,7 @@
 # dev.muxify.e2e.<name>. Its log is <log dir>/build.log.
 xcui_build() {
   local agent version runner project
-  agent="$(npm root -g)/agent-device"
+  agent="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/node_modules/agent-device"
   version=$(node -p "require('$agent/package.json').version")
   runner="${TMPDIR:-/tmp}/muxify-xcui-runner-$version"
   project="$runner/apple/runner/AgentDeviceRunner"

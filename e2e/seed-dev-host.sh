@@ -15,6 +15,7 @@ APP=dev.muxify.app
 # Every agent-device command goes to this simulator, also when another one is booted (e2e/run.sh).
 [ -z "${SIMULATOR_UDID:-}" ] || export AGENT_DEVICE_UDID=$SIMULATOR_UDID
 DEVICE=${SIMULATOR_UDID:-booted}
+. "$(dirname "$0")/lib/agent-device-path.sh"
 . "$(dirname "$0")/lib/metro.sh"
 container=$(xcrun simctl get_app_container "$DEVICE" "$APP" data) || exit 1
 use_metro_of "$(dirname "$0")/.." "$DEVICE" "$container" || exit 1
