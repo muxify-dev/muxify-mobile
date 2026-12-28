@@ -130,6 +130,20 @@ export function encodeRows(rows: readonly ChatRow[], open: ReadonlySet<string>, 
   return { batch: { v: ROW_CONTRACT_VERSION, order, rows: changed }, sent: sentNow };
 }
 
+/**
+ * The JSON that native decodes. Swift refuses the whole batch for one lone
+ * surrogate (half an emoji), and the chat then draws no row at all, so each
+ * one goes as U+FFFD.
+ */
+export function batchJSON(batch: RowBatch): string {
+  return JSON.stringify(batch, (_, value: unknown) => (typeof value === 'string' ? wellFormed(value) : value));
+}
+
+/** The text with each lone surrogate as U+FFFD. Matching the pairs first keeps every whole emoji. */
+function wellFormed(text: string): string {
+  return text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (match) => (match.length === 2 ? match : '\uFFFD'));
+}
+
 function sameOrder(a: readonly RowStamp[], b: readonly RowStamp[]): boolean {
   return a.length === b.length && a.every((stamp, i) => stamp.key === b[i].key && stamp.rev === b[i].rev);
 }

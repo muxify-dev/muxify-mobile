@@ -126,6 +126,8 @@ export type ChatListEvent =
   | { type: 'place'; place: SavedPlace }
   /** Native lost its rows (a new view) or got an order with a stamp it does not hold: send every row again. */
   | { type: 'resync' }
+  /** Native could not read a batch, so the list keeps its old rows. A bug of the build; `reason` has no text of the chat. */
+  | { type: 'refused'; reason: string }
   | { type: 'scroll'; offset: number; content: number; viewport: number }
   | { type: 'dragBegin'; offset: number }
   | { type: 'dragEnd'; offset: number; velocity: number }

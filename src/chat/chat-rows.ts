@@ -405,7 +405,9 @@ export function toolSummary(input: string, limit = 120): string {
     // Not JSON: the text is the summary.
   }
   const flat = line.replace(/\s+/g, ' ').trim();
-  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
+  if (flat.length <= limit) return flat;
+  // The cut can fall inside an emoji: half of one is no character, and goes.
+  return `${flat.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
 export const STATUS_WORD: Record<AgentStatus, string> = { working: 'working', blocked: 'blocked', done: 'done', failed: 'failed' };

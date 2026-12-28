@@ -302,6 +302,7 @@ enum ChatListEvent: Encodable, Equatable {
   case atBottom(Bool)
   case place(SavedPlace)
   case resync
+  case refused(reason: String)
   case scroll(offset: Double, content: Double, viewport: Double)
   case dragBegin(offset: Double)
   case dragEnd(offset: Double, velocity: Double)
@@ -315,7 +316,7 @@ enum ChatListEvent: Encodable, Equatable {
   case swipe(phase: SwipePhase, dx: Double, velocity: Double)
 
   private enum Keys: String, CodingKey {
-    case type, key, url, action, entry, atBottom, place, offset, content, viewport, velocity, height, keys, anchor, by, phase, dx
+    case type, key, url, action, entry, atBottom, place, offset, content, viewport, velocity, height, keys, anchor, by, phase, dx, reason
   }
 
   func encode(to encoder: Encoder) throws {
@@ -341,6 +342,8 @@ enum ChatListEvent: Encodable, Equatable {
       try c.encode("place", forKey: .type); try c.encode(place, forKey: .place)
     case .resync:
       try c.encode("resync", forKey: .type)
+    case .refused(let reason):
+      try c.encode("refused", forKey: .type); try c.encode(reason, forKey: .reason)
     case .scroll(let offset, let content, let viewport):
       try c.encode("scroll", forKey: .type); try c.encode(offset, forKey: .offset)
       try c.encode(content, forKey: .content); try c.encode(viewport, forKey: .viewport)

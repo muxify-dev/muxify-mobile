@@ -32,6 +32,7 @@ The Chat View list jumps under the reader while the Agent writes. The Scroll log
   - The contract has a content shape for each of the 11 kinds of `ChatRow` now, so a later stage only draws.
   - The batch has a version, `v`. Native refuses a batch of another version.
   - JS sends the batch as one JSON string. One string crosses the bridge, not a tree of objects, and Swift decodes it with `Decodable`.
+  - Swift refuses the whole batch for one lone surrogate (half an emoji). So `batchJSON` sends each one as U+FFFD. When native refuses a batch, it sends `refused` with the reason, and JS writes it to the App Log. (Added on 2026-12-28.)
   - Native sends these events: `toggle`, `openThread`, `link`, `showAll`, `topReached`, `atBottom`, `place`, `resync`, the scroll events for the Scroll log (`scroll`, `dragBegin`, `dragEnd`, `momentumBegin`, `momentumEnd`, `content`, `viewport`, `rowHeight`, `visible`, `anchorHeld`), and `swipe`. Offsets are UIKit's `contentOffset.y`.
   - Each cell has the `accessibilityIdentifier` of today's testID, so the e2e suites read it through agent-device.
 - **JS parses the Markdown with `marked` (D1)** and maps the tokens to our block model: paragraph, heading, list, quote, code, table and rule, with spans that have the marks bold, italic, code and strike, and a link. The contract does not depend on the token shape of `marked`. The Approval cards keep `ChatMarkdown`.

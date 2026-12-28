@@ -331,6 +331,7 @@ export function ChatView({
         return;
       // `ChatList` answers it.
       case 'resync':
+      case 'refused':
         return;
     }
   };
