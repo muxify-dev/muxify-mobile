@@ -1,6 +1,7 @@
 import { silentLog, speakingAs, type Log } from '@/diagnostics/log';
 import type { ScrollLog } from '@/diagnostics/scroll-log';
-import { createComposer, type Composer } from '@/composer/composer';
+import type { Composer } from '@/composer/composer';
+import type { Composers } from '@/composer/composers';
 import { type AttachmentFile, type ComposerDestination, type Upload } from '@/composer/types';
 import type { Clock, Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
@@ -449,6 +450,8 @@ export interface AttachOptions {
   /** The Host door that the say Lane of the Host's Outbox sends a Say through. Without it, the Attach cannot say to an Agent. */
   sayDoor?: SayDoor;
   store: HostStore;
+  /** Holds the Host's Composer, whose Drafts outlive this Attach. */
+  composers: Composers;
   clock?: Clock;
   /** Where the Attach says what it did. Silent when nobody asked. */
   log?: Log;
@@ -556,7 +559,7 @@ export function openAttach(options: AttachOptions): Attach {
   // The Lane of the Draft's Pane sends the message from Send on: it keeps it
   // through a break, and the guard in tmux refuses a copy. The Draft keeps
   // the text until the Lane settles it.
-  const composer = createComposer((paneId) => ({
+  const { composer, leave: leaveComposer } = options.composers.join(host.id, (paneId) => ({
     upload: (file, signal, progress) => openDelivery(' Draft kept.').upload(file, signal, progress),
     deliver: (text, id) => {
       say(`sending a message to ${paneId} (${text.length} characters)`);
@@ -2369,7 +2372,7 @@ export function openAttach(options: AttachOptions): Attach {
       stopWatching();
       const unsent = lanes.close();
       if (unsent > 0) say(`${unsent} typed keys had not reached their Pane; discarded with the Attach`);
-      composer.dispose();
+      leaveComposer();
       generation += 1;
       followTopic();
       stopHearingHostServer?.();

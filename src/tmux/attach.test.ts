@@ -9,6 +9,7 @@ import type { Host, Place } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
 
 import { attachmentUpload } from '@/ssh/host-upload';
+import { createComposers, type Composers } from '@/composer/composers';
 import type { AttachmentFile, Upload } from '@/composer/types';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 
@@ -469,6 +470,8 @@ function attachOn(
     colours?: PaneColours;
     verdict?: KeyVerdict;
     keyboard?: AttachOptions['keyboard'];
+    host?: Host;
+    composers?: Composers;
   } = {},
 ) {
   const hosts = options.hosts ?? [fakeHost()];
@@ -486,7 +489,8 @@ function attachOn(
 
   let next = 0;
   const attach = openAttach({
-    host: HOST,
+    host: options.host ?? HOST,
+    composers: options.composers ?? createComposers(),
     keyboard: options.keyboard,
     destination: { sessionName: options.sessionName ?? 'work', topic: options.topicId ? { id: options.topicId as TopicId, seed: null } : null,
       restore: options.restore },
@@ -2312,6 +2316,63 @@ function opening(options: { sessionName?: string; topicId?: string; restore?: Pl
     zoomed: true,
   };
 }
+
+describe('a Draft across a switch to another Host', () => {
+  const OTHER: Host = { ...HOST, id: 'host-2', displayName: 'Other' };
+
+  /** The real holder over real Attaches, with the Composers that the app keeps. */
+  function twoHosts() {
+    const composers = createComposers();
+    const kits: ReturnType<typeof attachOn>[] = [];
+    const upload = jest.fn<ReturnType<Upload>, Parameters<Upload>>(() => new Promise(() => {}));
+    const holder = createAttachHolder((request) => {
+      const kit = attachOn({ host: request.host, composers, upload });
+      kits.push(kit);
+      return kit.attach;
+    }, { forgetLastPlace: () => Promise.resolve() });
+    const visit = async (host: Host) => {
+      const attach = await holder.open({ ...opening(), host });
+      await connected(kits.at(-1)!);
+      return attach.composer;
+    };
+    return { holder, visit, upload };
+  }
+
+  it('is still there on the way back, and never shows on the same Pane id of the other Host', async () => {
+    const { visit } = twoHosts();
+    (await visit(HOST)).edit('%0', 'words on A');
+    const other = await visit(OTHER);
+    expect(other.draft('%0').text).toBe('');
+    other.edit('%0', 'words on B');
+    expect((await visit(HOST)).draft('%0').text).toBe('words on A');
+    expect((await visit(OTHER)).draft('%0').text).toBe('words on B');
+  });
+
+  it('is still there after a Disconnect', async () => {
+    const { holder, visit } = twoHosts();
+    (await visit(HOST)).edit('%0', 'words on A');
+    await holder.disconnect();
+    expect((await visit(HOST)).draft('%0').text).toBe('words on A');
+  });
+
+  it('keeps its Attachments, also when their upload was cut by the switch', async () => {
+    const { visit, upload } = twoHosts();
+    const file = { id: 'f1', uri: 'file:///shot.png', name: 'shot.png', size: 3, image: true,
+      open: () => ({ readBytes: () => new Uint8Array(), close: () => {} }), dispose: jest.fn() };
+    const composer = await visit(HOST);
+    composer.edit('%0', 'look');
+    composer.add('%0', file.name, async () => file);
+    await settle();
+    void composer.send('%0');
+    expect(upload).toHaveBeenCalledTimes(1);
+    await visit(OTHER);
+    expect((await visit(HOST)).draft('%0')).toMatchObject({
+      text: 'look', attachments: [{ name: 'shot.png', phase: 'ready' }], phase: { kind: 'idle' },
+      message: 'Send cancelled. Draft kept.',
+    });
+    expect(file.dispose).not.toHaveBeenCalled();
+  });
+});
 
 describe('opening a Session again after it ended', () => {
   it('attaches again to a Session the Host made again with the same name', async () => {
