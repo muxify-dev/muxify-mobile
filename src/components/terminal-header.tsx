@@ -185,7 +185,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            style={[styles.program, session !== null && styles.topicProgram, { color: terminal.dim }]}
+            style={[styles.program, session !== null && styles.topicProgram, session !== null && hostName !== undefined && styles.programAfterHost, { color: terminal.dim }]}
             testID={detailTestID}>
             {detail}
           </Text>
@@ -287,7 +287,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontWeight: '500',
   },
-  hostName: { maxWidth: '40%' },
+  /** In points: a percentage is of a line that is only as wide as its text, so it cuts a name that has room. */
+  hostName: { flexShrink: 0, maxWidth: 112 },
+  programAfterHost: { maxWidth: 64 },
   topicProgram: {
     flexShrink: 0,
     maxWidth: '50%',
