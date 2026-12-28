@@ -30,6 +30,10 @@ xcrun simctl create "iPhone 17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 
 xcrun simctl create "iPad Pro 11-inch (M5)" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB <newest iOS runtime>
 ```
 
+Do you have a tool of your own that reserves a simulator? Use it in place of
+`scripts/ios-sim`: the suites and `scripts/build-app.sh` run on the simulator
+in `SIMULATOR_UDID`.
+
 `xcrun simctl list runtimes` names the runtimes. `scripts/ios-sim cleanup` makes the two
 simulators too, but it deletes every other simulator and every older runtime.
 
