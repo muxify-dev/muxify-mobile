@@ -120,6 +120,10 @@ echo "$PANE" | grep -qE '\$ *$' || fail "shell did not return to a prompt"
 echo "$PANE" | grep -n . | head -4
 
 echo "6/6  the keyboard goes down, Back, and Session 0 opens again on the same Attach"
+# iOS takes the keyboard down for 2 to 3 s after agent-device types. A press in that time aims at the button's place at
+# the bottom of the screen, and lands on the keyboard that has come back.
+wait_until 10 "the software keyboard after the typing" keyboard_up || fail "the keyboard did not come back after the typing"
+agent-device wait stable 500 10000 >/dev/null 2>&1
 # By its label: the snapshot's ref of the button can change with the keyboard up.
 agent-device press 'label="Keyboard"' >/dev/null 2>&1
 wait_until 10 "the software keyboard to go down" keyboard_down \

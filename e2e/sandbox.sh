@@ -99,6 +99,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/lib/agent-device.sh"
+. "$(dirname "$0")/lib/metro.sh"
 
 APP=dev.muxify.app
 
@@ -295,6 +296,7 @@ stop_app || exit 1
 cp "$RECORDS" "$ROOT/saved/" || exit 1
 # An app that was never used has no settings file: no suite ran on this simulator yet.
 if [ -f "$SETTINGS" ]; then cp "$SETTINGS" "$ROOT/saved/"; else touch "$ROOT/saved/${SETTINGS##*/}.absent"; fi || exit 1
+use_metro_of "$(dirname "$0")/.." "${MUXIFY_E2E_DEVICE:-booted}" "$container" || exit 1
 # The saved Dev Host and the sandbox use the same Host id. Give the sandbox
 # empty Go to caches, then return both caches to their state before the run.
 for name in "${GO_TO_CACHES[@]}"; do

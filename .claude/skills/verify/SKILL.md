@@ -30,14 +30,14 @@ The harness launches nothing that you must keep alive. Before each suite, `e2e/r
 Three things must be ready before a run. `scripts/doctor.sh` checks each one:
 
 - **The Debug app is on the simulator.** A change in JavaScript needs no new build: the Debug app loads its JavaScript from Metro, and each suite starts the app again. A native change needs a new build: `modules/`, `patches/`, `app.json`, or a dependency in `package.json`. Build and install it with `scripts/ios-sim run iphone -- bash scripts/build-app.sh`. The script records the build, and `e2e/run.sh` does not start when the app on the simulator is not a build of this checkout's native code (`e2e/native_build.py`). The daily full run builds it again by itself. Read the Expo docs for v57 first (AGENTS.md).
-- **Metro on port 8081 serves this checkout.** A Metro of another checkout or worktree gives the app other code, and the suites then test that code. When no Metro runs, start one from the repo root in its own tmux pane: `npx expo start --port 8081`. Do not stop a Metro that runs.
+- **A Metro serves this checkout.** Start it in its own tmux pane with `bash scripts/metro.sh`. It takes the first free port from 8081, so each checkout has its own, and the suites point the app on their simulator at it. Do not stop a Metro of another checkout.
 - **The Host CLI is built.** The sandbox uses `../muxify-shell/build/host-cli/muxify-darwin-<arch>`, or `MUXIFY_HOST_CLI_DIR`. Build it with `(cd ../muxify-shell && git pull && make host-cli)`. The sandbox refuses a build older than the desktop commit that `src/ssh/__fixtures__/host-server.commit` pins (`e2e/host_cli.py`), and the doctor says so.
 
 The app's saved Dev Host must point at this Mac. When the doctor says it does not, run `scripts/ios-sim run iphone -- bash e2e/seed-dev-host.sh`.
 
 ## Doctor
 
-Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, `agent-device` 0.21 or newer, the Host CLI, the Metro on 8081 and its folder, and that no other `e2e/run.sh` runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
+Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, `agent-device` 0.21 or newer, the Host CLI, the Metro of this checkout, and that no other `e2e/run.sh` of this checkout runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
 
 ## Drive
 

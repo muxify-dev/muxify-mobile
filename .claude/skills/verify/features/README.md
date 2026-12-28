@@ -17,7 +17,7 @@ A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value i
 
 ## Baseline preconditions
 
-- `.claude/skills/verify/scripts/doctor.sh` exits 0: the Debug app is on the iPhone simulator, Metro on 8081 serves this checkout, the Host CLI is built, and the app's saved Dev Host points at this Mac.
+- `.claude/skills/verify/scripts/doctor.sh` exits 0: the Debug app is on the iPhone simulator, a Metro serves this checkout, the Host CLI is built, and the app's saved Dev Host points at this Mac.
 - Every simulator command runs as `scripts/ios-sim run iphone -- <cmd>`.
 - Every suite makes its own sandbox through `e2e/sandbox.sh`: a throwaway tmux server, Config, sshd and `muxify` stub. Use no other tmux server.
 
