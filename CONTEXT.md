@@ -1151,7 +1151,8 @@ to the first enabled list.
 _Avoid_: Windows picker, Windows sheet, Topic sheet
 
 **Browser Tab**:
-One page that is open in a Window's Browser on the Host. The Browser and its
+One page that is open in a Window's Browser on the Host. Close in the long-press
+menu of its Opened on Mac row closes it for every client of the Host (ADR 0106). The Browser and its
 Tabs are desktop Muxify's, and the phone reads them from the Host Server's
 `browser_tabs` for one Window, named by tmux's id, and pushes them with each
 Window of its `snapshot` and `topic` items (ADR 0050); the phone reads
@@ -1658,8 +1659,9 @@ Every Change on its way to the Host, kept until the Host confirms it or the user
 Host, which lives as long as the app. It outlives each Connection, so it can check which Batches arrived
 before it sends more input. Every write to a Pane's input goes through it: typed keys, Key Row keys, a paste, a Composer Send and a clear. So
 do a split, a New Window and each Host Write. The Lanes of an Attach (the keys and the verbs) close with the Attach, and
-the Outbox discards what they still held with a count in the Log. Only the Outbox calls the Host door's `write` (a lint
-rule). Changes do not survive an app restart. See ADRs 0019, 0021, 0022, 0023, 0098 and 0104.
+the Outbox discards what they still held with a count in the Log. An edit of a Window's Browser Tabs waits until the
+Host answers it, however long that takes, and the Title Sheet says how many wait. Only the Outbox calls the Host door's `write` (a lint
+rule). Changes do not survive an app restart. See ADRs 0019, 0021, 0022, 0023, 0098, 0104 and 0106.
 _Avoid_: queue, buffer, pending input
 
 **Lane**:

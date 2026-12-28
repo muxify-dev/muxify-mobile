@@ -7,6 +7,7 @@ import type { ScreenNotice } from '@/domain/screen-notice';
 
 import { NoticeLayer } from './notice-layer';
 import { TitleSheet, type TitleSheetProps } from './title-sheet';
+import type { TabId } from '@/domain/window-tabs';
 import type { TopicId } from '@/topics/environment';
 import type { TopicRow } from './host-screen-row-view';
 
@@ -40,8 +41,8 @@ beforeEach(() => {
     isPresented: true, onDismiss: jest.fn(), notices: [], rows: [
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     ], loading: false, onPick: jest.fn(),
-    tabs: { phone: [], mac: [{ tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, title: 'Preview' }] },
-    onOpenPhone: jest.fn(), onOpenMac: jest.fn(), onClosePhone: jest.fn(),
+    tabs: { phone: [], mac: [{ tab: { url: 'http://host.test.ts.net:8000', title: 'Preview', active: true }, title: 'Preview', ids: [] }] },
+    onOpenPhone: jest.fn(), onOpenMac: jest.fn(), onClosePhone: jest.fn(), onCloseMac: jest.fn(), waiting: null,
     sessions: { cards: [{ id: 'work', title: 'work', detail: 'work · 1 window', preview: ['hello'], current: true }], loading: false, onSelect: jest.fn() },
   };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,7 +82,7 @@ const headers = () => renderer.root.findAllByType('Section' as never).flatMap((n
 it('lists Phone tabs and Opened on Mac apart, each under its header, and says in the value where a page is open', async () => {
   const dev = { phone: phoneTab, title: 'Vite', mac: null };
   const docs = { phone: { ...phoneTab, url: 'https://docs.example.com/', page: 'https://docs.example.com/' }, title: 'Docs', mac: { url: 'https://docs.example.com/', title: 'Docs', active: false } };
-  props.tabs = { phone: [dev, docs], mac: [{ tab: { url: 'https://logs.example.com/', title: 'Logs', active: false }, title: 'Logs' }] };
+  props.tabs = { phone: [dev, docs], mac: [{ tab: { url: 'https://logs.example.com/', title: 'Logs', active: false }, title: 'Logs', ids: [] }] };
   await mount();
   await select('windows');
   const value = (label: string) => button(label)!.props.modifiers.find((modifier: { name: string }) => modifier.name === 'accessibilityValue')?.value;
@@ -127,7 +128,7 @@ it('has no header for a group with no rows', async () => {
   expect(headers()).toEqual([]);
 });
 
-it('closes a Phone tabs row from its swipe and from its long-press menu, and a Mac row has neither', async () => {
+it('closes a Phone tabs row from its swipe and from its long-press menu', async () => {
   const page = { phone: phoneTab, title: 'Vite', mac: null };
   props.tabs = { phone: [page], mac: props.tabs.mac };
   await mount();
@@ -306,4 +307,23 @@ describe('every tab is one List with a row for each thing it lists', () => {
     await act(async () => button('logs')!.props.onPress());
     expect(props.onPick).toHaveBeenCalledWith({ session: 'work', window: 1 });
   });
+});
+
+it('closes an Opened on Mac row from its long-press menu, and has no menu when the Host takes no edits', async () => {
+  const [mac] = props.tabs.mac;
+  const page = { ...mac!, ids: ['t1' as TabId] };
+  props.tabs = { phone: [], mac: [page, { ...mac!, tab: { ...mac!.tab, url: 'https://old.example.com/' } }] };
+  await mount();
+  await select('windows');
+  const closers = renderer.root.findAllByType(Button).filter((node) => node.props.label === 'Close');
+  expect(closers).toHaveLength(1);
+  await act(async () => closers[0]!.props.onPress());
+  expect(props.onCloseMac).toHaveBeenCalledWith(page);
+});
+
+it('says above the Tabs that a change waits for the Host', async () => {
+  props.waiting = '1 change waits for Home';
+  await mount();
+  await select('windows');
+  expect(renderer.root.findAllByType(Text).map((node) => String(node.props.children))).toContain('1 change waits for Home');
 });

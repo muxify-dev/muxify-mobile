@@ -105,6 +105,10 @@ export interface TitleSheetProps {
   onOpenMac: (page: MacPage) => void;
   /** Close Page, for a Phone tabs row. */
   onClosePhone: (page: PhonePage) => void;
+  /** Closes the page's Tabs on the Host, for an Opened on Mac row. */
+  onCloseMac: (page: MacPage) => void;
+  /** Says that changes of the Tabs wait for the Host; null when none does. */
+  waiting: string | null;
 }
 
 export interface SheetTopics {
@@ -142,6 +146,8 @@ export function TitleSheet({
   onOpenPhone,
   onOpenMac,
   onClosePhone,
+  onCloseMac,
+  waiting,
 }: TitleSheetProps) {
   const { appearance, palette: chrome, sheetPalette: palette } = useSettings();
   const screen = useWindowDimensions();
@@ -319,6 +325,11 @@ export function TitleSheet({
                               ),
                             )}
                           </Section>
+                          {waiting === null ? null : (
+                            <Section modifiers={LIST_ROWS(palette)}>
+                              <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>{waiting}</Text>
+                            </Section>
+                          )}
                           {tabs.phone.length > 0 ? (
                             <Section header={<GroupHeader symbol="iphone" palette={palette}>Phone tabs</GroupHeader>} modifiers={[...LIST_ROWS(palette), id(PHONE_TABS_ID)]}>
                               {tabs.phone.map((page) => {
@@ -340,7 +351,7 @@ export function TitleSheet({
                           {tabs.mac.length > 0 ? (
                             <Section header={<GroupHeader symbol="laptopcomputer" palette={palette}>Opened on Mac</GroupHeader>} modifiers={LIST_ROWS(palette)}>
                               {tabs.mac.map((page) => (
-                                <MacTabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenMac(page)} />
+                                <MacTabRow key={page.tab.url} page={page} palette={palette} onPress={() => onOpenMac(page)} onClose={() => onCloseMac(page)} />
                               ))}
                             </Section>
                           ) : null}
@@ -541,9 +552,13 @@ function PhoneTabRow({ page, elsewhere, palette, chrome, onPress, onClose }: {
   );
 }
 
-/** A Browser Tab of the Mac that the phone has not opened; the Tab that the Browser shows is in the accent. */
-function MacTabRow({ page, palette, onPress }: { page: MacPage; palette: SheetPalette; onPress: () => void }) {
-  return (
+/**
+ * A Browser Tab of the Mac that the phone has not opened; the Tab that the
+ * Browser shows is in the accent. Its long-press menu has Close, when the Host
+ * takes edits of its Tabs.
+ */
+function MacTabRow({ page, palette, onPress, onClose }: { page: MacPage; palette: SheetPalette; onPress: () => void; onClose: () => void }) {
+  const row = (
     <PageRow
       title={page.title}
       detail={tabAddress(page.tab)}
@@ -551,6 +566,15 @@ function MacTabRow({ page, palette, onPress }: { page: MacPage; palette: SheetPa
       palette={palette}
       onPress={onPress}
     />
+  );
+  if (page.ids.length === 0) return row;
+  return (
+    <ContextMenu>
+      <ContextMenu.Items>
+        <Button label="Close" systemImage="xmark" role="destructive" onPress={onClose} modifiers={[accessibilityLabel(`Close ${page.title}`)]} />
+      </ContextMenu.Items>
+      <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
+    </ContextMenu>
   );
 }
 

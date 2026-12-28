@@ -99,7 +99,7 @@ function parseWindow(value: unknown, at: string, agentPanes: string[]): TopicWin
         agentMark(object(pane, `${at}.panes[${p}]`).agent),
       ),
     ),
-    browserTabs: parsePushedTabs(window.browser_tabs, `${at}.browser_tabs`),
+    browserTabs: parsePushedTabs(window.browser_tabs, `${at}.browser_tabs`, window.tabs_revision),
   };
 }
 

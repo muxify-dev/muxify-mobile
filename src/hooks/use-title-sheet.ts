@@ -1,7 +1,8 @@
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
+import { tabEditsOf, tabsWithEdits } from '@/browser/tab-edits';
 import { pushedWebTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
 import { placeOwner, type PlaceTab } from '@/storage/records';
 import type { TopicRow } from '@/components/host-screen-row-view';
@@ -38,7 +39,7 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
 import { sessionOptionsMenu } from '@/topics/card-menu';
-import type { TopicId } from '@/topics/environment';
+import type { EnvironmentSnapshot, TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
 import { sessionMenuCard, topicMenuCard } from '@/topics/topic-action';
@@ -169,6 +170,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
    */
   const live = useLiveListing(hostId ?? '');
   const served = live?.server.kind === 'live' ? live.received?.snapshot ?? null : null;
+  // A new Connection has no snapshot until its first push. Until then the Tabs of the last one stay on the list.
+  const [lastServed, setLastServed] = useState<{ hostId: string | undefined; snapshot: EnvironmentSnapshot } | null>(null);
+  if (served && (lastServed?.snapshot !== served || lastServed.hostId !== hostId)) setLastServed({ hostId, snapshot: served });
+  const servedTabs = served ?? (live?.server.kind !== 'sessions-only' && lastServed?.hostId === hostId ? lastServed?.snapshot ?? null : null);
   /** The Host declared `topic-windows`: an open Topic's Windows are one flat list, with no Session rows. */
   const topicWindows = live?.server.kind === 'live' && live.server.topicWindows === true;
   const onHost = useMemo(
@@ -260,8 +265,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const activeWindowId = state?.topology.activeWindow?.id;
   const titleRevision = titleSheet.open ? titleSheet.revision : null;
   const sheetRevision = titleSheet.open && titleSheet.via === 'sheet' ? titleSheet.revision : null;
-  /** The Tabs that the Host Server pushed for each Window: the Topic's, over the Listing's. */
-  const pushed = useMemo(() => pushedTabsByWindow(served, topic), [served, topic]);
+  const tabEdits = tabEditsOf(hostId ?? '');
+  const edits = useSyncExternalStore(tabEdits.subscribe, tabEdits.state);
+  /** The Tabs that the Host Server pushed for each Window, the Topic's over the Listing's, with the phone's own edits on top. */
+  const pushed = useMemo(() => tabsWithEdits(pushedTabsByWindow(servedTabs, topic), edits), [servedTabs, topic, edits]);
   const pushedActive = activeWindowId === undefined ? null : pushedWebTabs(pushed, activeWindowId);
   const needsRead = pushedActive === null;
   useEffect(() => {
@@ -545,6 +552,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     onOpenPhone: useCallback((page: PhonePage) => openTab(openPhonePage(page)), [openTab]),
     onOpenMac: useCallback((page: MacPage) => { if (activeWindowId) openTab(openMacPage(page, activeWindowId)); }, [openTab, activeWindowId]),
     onClosePhone: useCallback((page: PhonePage) => openPages.close(page.phone), [openPages]),
+    onCloseMac: useCallback((page: MacPage) => {
+      if (!activeWindowId) return;
+      say(`closing Tab ${page.tab.url} on the Host`);
+      void tabsRaise.attempt(() => tabEdits.close(activeWindowId, page.ids),
+        (error) => ({ title: `Could not close ${page.title}`, reason: describeError(error) }));
+    }, [activeWindowId, tabEdits, tabsRaise]),
+    waiting: edits.waiting === 0 ? null : `${edits.waiting} ${plural(edits.waiting, 'change')} ${edits.waiting === 1 ? 'waits' : 'wait'} for ${attach?.hostName ?? 'the Host'}`,
   };
 
   const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages, macTabs: pushedActive });

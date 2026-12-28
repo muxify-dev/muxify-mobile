@@ -199,7 +199,7 @@ export function parseEnvironment(json: unknown): EnvironmentSnapshot {
           if (typeof window.active !== 'boolean') throw new Error(`${where}.active: expected a boolean`);
           return { id: string(window.id, `${where}.id`), index: number(window.index, `${where}.index`),
             name: string(window.name, `${where}.name`), active: window.active, mark: parseMark(window.mark),
-            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`),
+            browserTabs: parsePushedTabs(window.browser_tabs, `${where}.browser_tabs`, window.tabs_revision),
             agents: window.agents === undefined ? null : parseAgents(window.agents, `${where}.agents`) };
         }),
         mark: parseMark(entry.mark),
@@ -248,7 +248,9 @@ export function encodeEnvironment(snapshot: EnvironmentSnapshot): unknown {
           name: window.name,
           active: window.active,
           mark: window.mark,
-          ...(window.browserTabs.kind === 'pushed' ? { browser_tabs: window.browserTabs.tabs } : {}),
+          ...(window.browserTabs.kind === 'pushed' ? {
+            browser_tabs: window.browserTabs.tabs, tabs_revision: window.browserTabs.revision,
+          } : {}),
           ...(window.agents === null ? {} : { agents: window.agents }),
         })),
       }),

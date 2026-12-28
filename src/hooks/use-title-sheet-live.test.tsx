@@ -274,6 +274,26 @@ it('lists no page group for a Window whose Browser has none', async () => {
   expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual([]);
 });
 
+it('keeps the pushed Tabs while a new Connection has not pushed, and drops them in Sessions only', async () => {
+  const snapshot = parseEnvironment(snapshotPush({ sessions: [{ id: '$1', name: 'game/ship' }] }));
+  const pushed = { ...snapshot, sessions: snapshot.sessions.map((session) => ({ ...session, windows: [{
+    id: '@2', index: 1, name: 'claude', active: true, mark: null, agents: null,
+    browserTabs: { kind: 'pushed' as const, tabs: [{ url: 'https://github.com/', title: 'GitHub', active: true }] },
+  }] })) };
+  const attach = fakeAttach();
+  const listing = async (next: LiveListing) => {
+    mockListing = next;
+    await act(async () => renderer.update(<Screen attach={attach} />));
+  };
+  mockListing = { server: { kind: 'live', build: 'muxify 1', protocol: 1 }, received: { snapshot: pushed, at: 0 }, doubt: null };
+  await mount(attach);
+  expect(labels()).toContain('Tab GitHub');
+  await listing({ server: { kind: 'starting' }, received: null, doubt: null } as LiveListing);
+  expect(labels()).toContain('Tab GitHub');
+  await listing({ server: { kind: 'sessions-only', reason: 'the Host Server did not answer' }, received: null, doubt: null });
+  expect(labels()).not.toContain('Tab GitHub');
+});
+
 describe('the Session and Window Actions', () => {
   /** The Host Server is live, and its Listing has `game/ship` in Topic `t` and `app` in no Topic. */
   const live = (): LiveListing => ({

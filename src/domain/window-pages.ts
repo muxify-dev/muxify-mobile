@@ -3,6 +3,7 @@ import { tabAddress, type BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
 
 import type { TitleWindowRow } from './title-rows';
+import type { TabId } from './window-tabs';
 
 /** The titles the phone last saw, by match key, for one Host: see PageTitle. */
 export type PageTitles = ReadonlyMap<MatchKey, string>;
@@ -23,6 +24,8 @@ export interface PhonePage {
 export interface MacPage {
   tab: BrowserTab;
   title: string;
+  /** Every Tab of the Window with this page, which Close closes. Empty when the Host takes no edits of its Tabs. */
+  ids: readonly TabId[];
 }
 
 /** The two groups of pages of the Title Sheet, each in the order its rows show. */
@@ -66,7 +69,8 @@ export function macPages(macTabs: readonly BrowserTab[], phoneTabs: readonly Pho
     const key = matchKey(tab.url);
     if (seen.has(key) || phoneTabs.some((phone) => samePage(tab, phone))) return [];
     seen.add(key);
-    return [{ tab, title: pageTitle(tab.url, '', [titles.get(key)], tab.title) }];
+    const ids = macTabs.flatMap((other) => (other.id !== undefined && matchKey(other.url) === key ? [other.id] : []));
+    return [{ tab, title: pageTitle(tab.url, '', [titles.get(key)], tab.title), ids }];
   });
 }
 

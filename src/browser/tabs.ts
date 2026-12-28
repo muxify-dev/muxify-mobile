@@ -3,10 +3,13 @@
  * { window }` answer or pushed with the Window, and which of its Tabs are web pages.
  */
 
+import type { TabId } from '@/domain/window-tabs';
 import { array, object, string } from '@/topics/json-shape';
 
 /** One Tab of a Window's Browser on the Host, as its Host Server lists it. */
 export interface BrowserTab {
+  /** None from a Host that does not take edits of its Tabs, so the phone cannot close the Tab. */
+  id?: TabId;
   url: string;
   /** Empty until the page has one. */
   title: string;
@@ -25,9 +28,10 @@ export type BrowserTabsRead = { kind: 'listed'; tabs: BrowserTab[] } | { kind: '
  * The Tabs that a Host Server pushed with one Window, in its `snapshot` and
  * `topic` items. `unknown` is a Host CLI that does not push Tabs: the key is
  * missing. It is not a Window with no Tabs, which is `pushed` with no Tabs, so
- * only `unknown` makes the phone read the Tabs with `browser_tabs`.
+ * only `unknown` makes the phone read the Tabs with `browser_tabs`. The Host
+ * counts each change of the Tabs in `revision`; none is no change yet.
  */
-export type BrowserTabs = { kind: 'pushed'; tabs: BrowserTab[] } | { kind: 'unknown' };
+export type BrowserTabs = { kind: 'pushed'; tabs: BrowserTab[]; revision?: number } | { kind: 'unknown' };
 
 export const UNKNOWN_TABS: BrowserTabs = { kind: 'unknown' };
 
@@ -36,13 +40,18 @@ export function parseBrowserTabs(json: unknown): BrowserTab[] {
   return parseTabList(json, 'tabs');
 }
 
-/** Parses the `browser_tabs` key of a pushed Window. Throws with the path of the first thing that is wrong. */
-export function parsePushedTabs(value: unknown, at: string): BrowserTabs {
+/** Parses the `browser_tabs` and `tabs_revision` keys of a pushed Window. */
+export function parsePushedTabs(value: unknown, at: string, revision?: unknown): BrowserTabs {
   if (value === undefined) return UNKNOWN_TABS;
   // A bad key costs only the Tabs of its Window, which the phone then reads
   // with `browser_tabs`: never the Listing or the Topic around it.
   try {
-    return { kind: 'pushed', tabs: parseTabList(value, at) };
+    const ids = array(value, at).map((tab) => (tab as { id?: unknown } | null)?.id);
+    return {
+      kind: 'pushed',
+      tabs: parseTabList(value, at).map((tab, index) => (typeof ids[index] === 'string' ? { ...tab, id: ids[index] as TabId } : tab)),
+      ...(typeof revision === 'number' ? { revision } : {}),
+    };
   } catch {
     return UNKNOWN_TABS;
   }

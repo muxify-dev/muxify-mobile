@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:browser-tabs
-# e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/page-options-menu.tsx` `src/browser/link-actions.ts` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts`
+# e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/page-options-menu.tsx` `src/browser/link-actions.ts` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts` `src/browser/tab-edits.ts` `src/domain/window-tabs.ts` `src/outbox/edit-lane.ts`
 #
 # The Title Sheet's Opened on Mac rows, and the Web View a tap on one opens.
 #
@@ -25,7 +25,9 @@
 #      once it answers
 #   6  a Host with no Browser for the Window shows no Opened on Mac section
 #   7  a Tab that the Mac stores while the Title Sheet is open comes into it
-#      with no new open, because the Host Server pushes the Tabs (ADR 0050)
+#      with no new open, because the Host Server pushes the Tabs (ADR 0050).
+#      Close in the long-press menu of its row closes it on the Host, and
+#      leaves the Window's other Tab (ADR 0106)
 #
 # The Tabs are stored in the sandbox's tmux Window options as desktop Muxify
 # stores them (`stored-tabs`, see e2e/sandbox.sh), and the app gets them from
@@ -275,9 +277,20 @@ agent-device is exists 'label="Tab localhost:3000/"' >/dev/null 2>&1 && fail "th
 agent-device is exists 'text="Phone tabs"' >/dev/null 2>&1 || fail "the pages the phone opened left with the Mac's Tabs"
 agent-device is exists 'label="Close Choose"' >/dev/null 2>&1 || fail "the Title Sheet closed"
 
-echo "7/7  a Tab stored while the Title Sheet is open comes into it"
-stored-tabs "$WINDOW" 0 "$PUBLIC" || fail "could not store a Tab of $WINDOW"
+echo "7/7  a Tab stored while the Title Sheet is open comes into it, and Close in its long-press menu closes it on the Host"
+KEPT=http://localhost:3000/
+stored-tabs "$WINDOW" 0 "$PUBLIC" "$KEPT" || fail "could not store a Tab of $WINDOW"
 agent-device wait "label=\"Tab $(addr "$PUBLIC")\"" 15000 >/dev/null 2>&1 || fail "the open Title Sheet did not get the Tab that the Mac stored"
+# A press on a sheet that still moves lands nowhere.
+agent-device wait stable 500 8000 >/dev/null 2>&1
+agent-device longpress "label=\"Tab $(addr "$PUBLIC")\"" 1000 >/dev/null 2>&1 || fail "the Tab's row took no long press"
+agent-device wait "label=\"Close $(addr "$PUBLIC")\"" 8000 >/dev/null 2>&1 || fail "the long-press menu of an Opened on Mac row has no Close"
+agent-device press "label=\"Close $(addr "$PUBLIC")\"" >/dev/null 2>&1
+agent-device wait absent "label=\"Tab $(addr "$PUBLIC")\"" 8000 >/dev/null 2>&1 || fail "the closed Tab is still in the Title Sheet"
+only_kept() { [ "$(on_host "tmux show-options -wqv -t '$WINDOW' @muxify_tabs")" = "$KEPT" ]; }
+wait_until 10 "the Host to close the Tab" only_kept || fail "the Host's Tabs of $WINDOW are not only $KEPT"
+agent-device is exists "label=\"Tab $(addr "$KEPT")\"" >/dev/null 2>&1 || fail "Close took the Window's other Tab too"
+echo "     the closed Tab left the sheet and the Host, and the other one stayed"
 agent-device press 'label="Close Choose"' >/dev/null 2>&1
 
 agent-device close >/dev/null 2>&1
@@ -288,4 +301,4 @@ echo "      page's title, Back goes to Home with the Session attached"
 echo "      and the Session opened again shows the page again, a page that is down"
 echo "      shows the reason and loads on Try again, and a Window with no Browser"
 echo "      has no Opened on Mac section, and a Tab stored while the sheet is open"
-echo "      comes into it."
+echo "      comes into it, and its Close closes it on the Host."
