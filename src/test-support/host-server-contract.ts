@@ -254,14 +254,14 @@ export async function runContract(
 
 // The frames.
 
-/** A Browser Tab in a Window of a push. */
-const shownTab = record({ active: flag, title: text, url: text });
+/** A Browser Tab, in a Window of a push and in a `browser_tabs` answer. */
+const browserTab = record({ active: flag, id: text, title: text, url: text });
 /** An Agent of a Window: a new Host lists them, `[]` for none; an older Host sends no key (ADR 0129 D7 of the desktop). */
 const windowAgent = record({
   pane: text, kind: text, phase: anyOf(exactly('starting'), exactly('running')), conversation: nullable(text), since: nullable(count),
 });
 const window = {
-  active: flag, agents: optional(listOf(windowAgent)), browser_tabs: listOf(shownTab), id: text, index: count, mark: nullable(unchecked), name: text,
+  active: flag, agents: optional(listOf(windowAgent)), browser_tabs: listOf(browserTab), id: text, index: count, mark: nullable(unchecked), name: text,
 };
 /** The Host still sends each Topic's `tags` and the Config's `tags`; the phone ignores them, so they are listed and not checked. */
 const topicFields = { id: text, label: text, note: nullable(text), state: text, tags: unchecked };
@@ -548,8 +548,6 @@ export const GO_TO: ContractGroup = {
   ],
 };
 
-const storedTab = record({ active: flag, id: text, title: text, url: text });
-
 /** The Browser Tabs that the Title Sheet lists for a Window. */
 export const BROWSER_TABS: ContractGroup = {
   name: 'Browser Tabs',
@@ -560,9 +558,9 @@ export const BROWSER_TABS: ContractGroup = {
       fake: (fake) => {
         fake.on.browser_tabs = () => storedTabs(['http://100.101.102.103:8080/', 'https://github.com/'], 0);
       },
-      expect: answers(listOf(storedTab)),
+      expect: answers(listOf(browserTab)),
     },
-    { name: '`browser_tabs` of a Window with none', send: (world) => ({ request: { browser_tabs: { window: world.plainWindow } } }), expect: answers(listOf(storedTab)) },
+    { name: '`browser_tabs` of a Window with none', send: (world) => ({ request: { browser_tabs: { window: world.plainWindow } } }), expect: answers(listOf(browserTab)) },
     {
       name: '`browser_tabs` of a Window that is gone fails',
       send: (world) => ({ request: { browser_tabs: { window: world.goneWindow } } }),
