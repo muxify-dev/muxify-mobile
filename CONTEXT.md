@@ -1424,7 +1424,7 @@ _Avoid_: Cancel (which is the upload's button), Interrupt (the Key Row's Quick A
 **Draft**:
 One Pane's unsent text and Attachments, known by the Host and the Pane id. Follows
 that Pane across navigation, reconnects and the end of its Attach: a Session on
-another Host, or a Disconnect, and back (ADR 0107). Switching Panes changes which Draft is
+another Host, or a Disconnect, and back (ADR 0109). Switching Panes changes which Draft is
 shown. A sent message stays in the Draft until tmux confirms it on the Pane;
 a held or discarded message stays, with the reason. A failed upload keeps it.
 Drafts do not survive an app restart.

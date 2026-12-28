@@ -60,7 +60,7 @@ on the next process's first use. Large files need not be held in JS memory.
 
 ## Superseded in part: Drafts outlive the Attach
 
-[ADR 0107](0107-drafts-outlive-the-attach.md): the Composer belongs to the Host, not
+[ADR 0109](0109-drafts-outlive-the-attach.md): the Composer belongs to the Host, not
 to the Attach. Closing the Attach releases no Draft and no Attachment.
 
 ## Superseded in part: Send goes through the Outbox
