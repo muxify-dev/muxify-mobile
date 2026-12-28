@@ -11,7 +11,7 @@ export type SortKey = string & { readonly __brand: 'SortKey' };
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const BASE = DIGITS.length;
 
-/** The longest key that a Host takes in `put_card` (desktop ADR 0139). */
+/** The longest key that a Host takes in `put_card` (desktop ADR 0139) and as `after` (desktop ADR 0152). */
 export const LONGEST_PUT = 64;
 
 /** The key a value is, or null for what the Host would not send as one. Parsed once, where the snapshot comes in. */

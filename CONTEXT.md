@@ -544,7 +544,8 @@ _Avoid_: rank, index, position
 The one line in a Host's list of the cards that are not Pinned. The cards
 above it show, and the cards below it are the Bench. The Host keeps it, so the
 Mac and the phone show the same split. The Mac moves it any way it likes: the
-phone does not move it, and draws it as the Bench row, between the two lists. It has no count and no marks. A Host CLI that still sends In Play, with
+phone does not move it, and draws it as the Bench row, between the two lists. A card that New Topic, Unbench or Unpin puts in the one list goes last above the line of
+every shown Host, and the Host takes its line along when it must (ADR 0113). It has no count and no marks. A Host CLI that still sends In Play, with
 places and Guests, or the flat Topics list of a Mac from before that, is too
 old: the phone offers the update.
 _Avoid_: In Play, Guests, Open Place, fold

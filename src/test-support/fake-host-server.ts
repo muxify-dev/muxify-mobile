@@ -52,7 +52,7 @@ export function fakeHostServer() {
   const streams: Record<string, unknown[]> = {};
   const subscriptions: FakeSubscription[] = [];
   const listeners = new Set<(state: HostServerState) => void>();
-  let state: HostServerState = { kind: 'live', build: 'muxify test', protocol: 2, goTo: true, conversation: true, topicWindows: true, sayRequest: true, editTabs: true, reopenTabs: true };
+  let state: HostServerState = { kind: 'live', build: 'muxify test', protocol: 2, goTo: true, conversation: true, topicWindows: true, sayRequest: true, editTabs: true, reopenTabs: true, placeAfter: true };
   const on: Record<string, (value: unknown) => unknown> = {
     ping: () => ({}),
     visit_session_path: () => ({}),
@@ -194,7 +194,7 @@ export function inDoubt(message: string): HostServerError {
  * as `sort_key`, and `lineKey` is the Bench line's own key (ADR 0082).
  */
 export function snapshotPush(options: {
-  topics?: { id: string; label: string; state?: string; benched?: boolean; mark?: string; sortKey?: string }[];
+  topics?: { id: string; label: string; state?: string; benched?: boolean; pinned?: boolean; mark?: string; sortKey?: string }[];
   sessions?: { id: string; name: string; topic?: string; activity?: number }[];
   lineKey?: string;
 } = {}): object {
@@ -207,7 +207,7 @@ export function snapshotPush(options: {
   });
   return {
     no_topic: sessions.filter((session) => !session.topic).map((session) => session.id),
-    pinned: [],
+    pinned: (options.topics ?? []).filter((topic) => topic.pinned).map(card),
     sessions: sessions.map((session) => ({
       activity: session.activity ?? 1763100000, id: session.id, mark: null, name: session.name, topic: session.topic ?? null,
       windows: [{ active: true, browser_tabs: [], id: '@1', index: 0, mark: null, name: 'shell' }],
@@ -216,7 +216,7 @@ export function snapshotPush(options: {
     tags: [],
     unpinned: {
       kind: 'bench_line',
-      above: (options.topics ?? []).filter((topic) => topic.benched === false).map(card),
+      above: (options.topics ?? []).filter((topic) => topic.benched === false && !topic.pinned).map(card),
       below: (options.topics ?? []).filter((topic) => topic.benched !== false).map(card),
       ...(options.lineKey === undefined ? {} : { sort_key: options.lineKey }),
     },

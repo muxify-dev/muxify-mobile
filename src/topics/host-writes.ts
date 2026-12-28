@@ -19,6 +19,7 @@ import type { RequestId } from './request';
 import { parseMoved, type MoveDestination, type Moved } from './move-to-topic';
 import { parseNewTopic } from './new-topic';
 import { parseNewWindow } from './new-window';
+import { placed } from './place-after';
 import type { SortKey } from './sort-key';
 import { isReadable, READ_SCOPES, type CardAction, type TopicAction } from './topic-action';
 import { parseTopicDetail, TOPIC_GONE, type TopicDetail } from './topic-detail';
@@ -210,7 +211,7 @@ export async function writeCard(
   request: RequestId,
   sending?: () => void,
 ): Promise<TopicWrite> {
-  return changed(await sendEnvironment(host, { command, target: cardTarget(card), request }, sending));
+  return changed(await sendEnvironment(host, { command: await placed(host, command), target: cardTarget(card), request }, sending));
 }
 
 /** How a wake of a Dormant Board Session ended: the name of the Session the Host made, or why there is none. */
