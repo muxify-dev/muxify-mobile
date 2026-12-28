@@ -233,6 +233,22 @@ describe('the Add a Session step', () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
   });
 
+  it('keeps Retry Attach in the toolbar after the user closes the error', async () => {
+    mockOpen.mockRejectedValueOnce(new Error('no route'));
+    await toAddSession();
+    await act(async () => { folder('/work/api').props.onPress(); });
+    await act(async () => { noticeButton(renderer, 'Close')!.props.onPress(); });
+
+    const retry = toolbarButton(renderer, 'Retry Attach');
+    expect(retry.props.disabled).toBe(false);
+    await act(async () => { retry.props.onPress(); });
+
+    expect(mockAdd).toHaveBeenCalledTimes(1);
+    expect(mockOpen).toHaveBeenCalledTimes(2);
+    expect(mockOpen.mock.calls[1]).toEqual(mockOpen.mock.calls[0]);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
+  });
+
   it('attaches again on Retry Attach, and sends no second add', async () => {
     mockOpen.mockRejectedValueOnce(new Error('no route'));
     await toAddSession();
