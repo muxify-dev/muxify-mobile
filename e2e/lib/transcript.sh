@@ -185,6 +185,8 @@ def line(role, content):
     return {**base, "type": "assistant", "message": {"id": "msg_" + base["uuid"][:8], "type": "message", "role": "assistant", "content": content}}
 text = lambda t: [{"type": "text", "text": t}]
 command = "make build " + " ".join(f"PROBE_FLAG_{n}=on" for n in range(1, 25))
+# The row cuts its line after 119 UTF-16 units, inside this emoji: half of one made the native list refuse every row.
+command = command[:118] + "\U0001F7E2" + command[118:]
 result = "\n".join(f"PROBE-LOG line {n} of the build" for n in range(1, 41))
 if part == "start":
     turn = [line("assistant", text("PROBE-TURN-1 I read the build log.")),
