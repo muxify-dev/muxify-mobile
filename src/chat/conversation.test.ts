@@ -250,6 +250,7 @@ describe('an Agent with its own Chat Adapter', () => {
       head: {
         agent: 'membr', id: 'm-1', starting: false, count: 4, status: 'working', now: null, approvals: [], verbs: ['say'],
         adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true },
+        sendOff: null,
       },
     });
   });
@@ -260,6 +261,13 @@ describe('an Agent with its own Chat Adapter', () => {
     expect(parseConversationItem({ head: { ...head, verbs: ['answer', 'say', 'dance'] } })).toMatchObject({ head: { verbs: ['say'] } });
     expect(parseConversationItem({ head: { ...head, adapter_failure: 'The Adapter cannot start' } }))
       .toMatchObject({ head: { adapterFailure: { reason: 'The Adapter cannot start', restarts: false } } });
+  });
+
+  it('reads why the Pane takes no input, and a head that does not say it as one that takes input', () => {
+    const head = { agent: 'claude', id: 'c1', count: 0, status: 'working', approvals: [] };
+    expect(parseConversationItem({ head: { ...head, send_off: 'Claude Code shows its agent list' } }))
+      .toMatchObject({ head: { sendOff: 'Claude Code shows its agent list', adapterFailure: null } });
+    expect(parseConversationItem({ head })).toMatchObject({ head: { sendOff: null } });
   });
 
   it('reads a head that says the Agent has not reported yet, with no id, and a head that does not say it as one that has', () => {

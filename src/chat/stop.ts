@@ -46,13 +46,15 @@ export function escPresses(agent: string | null): number {
 
 /**
  * Whether Stop is on offer for `conversation`: the Agent works, no Approval is
- * open (Esc would answer its dialog), its Chat Adapter runs, and it has no
+ * open (Esc would answer its dialog), its Chat Adapter runs, the Pane shows the
+ * conversation (Esc would go to what it shows instead), and it has no
  * `say` verb of its own, which would be the way to stop it if it had one.
  */
 export function stopOffered(conversation: ConversationState): boolean {
   return conversation.status === 'working'
     && approvalPlace(conversation, false) === 'none'
     && conversation.adapterFailure === null
+    && conversation.sendOff === null
     && !conversation.verbs.includes('say');
 }
 

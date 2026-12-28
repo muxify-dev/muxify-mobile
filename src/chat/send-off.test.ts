@@ -61,6 +61,11 @@ describe('sendOffOf', () => {
       .toEqual({ line: 'The Adapter exited with status 1: boom', toTerminal: null });
   });
 
+  it('turns Send off with the reason of the Host while the Pane shows something else, before any Approval', () => {
+    expect(sendOffOf(state({ sendOff: 'Claude Code shows its agent list', status: 'blocked', approvals: [card] }), true, toTerminal))
+      .toEqual({ line: 'Claude Code shows its agent list', toTerminal: null });
+  });
+
   it('lets the Composer send once the Adapter runs, and keeps the Approval rule', () => {
     expect(sendOffOf(state({ agent: 'membr' }), false, toTerminal)).toBeNull();
     expect(sendOffOf(state({ agent: 'membr', approvals: [card] }), false, toTerminal)?.line).toBe('Answer the Approval first');

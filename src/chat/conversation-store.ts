@@ -30,11 +30,13 @@ export interface ConversationState {
   verbs: readonly HeadVerb[];
   /** What the last `head` said: the Agent's Chat Adapter cannot run. */
   adapterFailure: AdapterFailure | null;
+  /** What the last `head` said: why the Pane takes no input for this conversation. */
+  sendOff: string | null;
 }
 
 export const emptyConversation: ConversationState = {
   id: null, agent: null, starting: false, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
-  approvals: [], subagents: null, tasks: null, verbs: [], adapterFailure: null,
+  approvals: [], subagents: null, tasks: null, verbs: [], adapterFailure: null, sendOff: null,
 };
 
 /**
@@ -63,6 +65,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         tasks: held.tasks,
         verbs: head.verbs,
         adapterFailure: head.adapterFailure,
+        sendOff: head.sendOff,
       };
     }
     case 'entry': {
