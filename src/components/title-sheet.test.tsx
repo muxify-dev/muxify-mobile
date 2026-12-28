@@ -22,7 +22,9 @@ jest.mock('@expo/ui/swift-ui', () => ({
   useNativeState: () => mockScrolledTo,
   BottomSheet: 'BottomSheet', Button: 'Button', Divider: 'Divider', Group: 'Group', Host: 'Host',
   HStack: 'HStack', Image: 'Image', List: 'List', Picker: 'Picker', ProgressView: 'ProgressView', RNHostView: ({ children }: { children: unknown }) => children, ScrollView: 'ScrollView',
-  Section: 'Section', Spacer: 'Spacer', Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
+  Section: ({ children, ...props }: { header?: React.ReactNode; children: React.ReactNode }) =>
+    jest.requireActual('react').createElement('Section', props, jest.requireActual('react').createElement('SectionHeader', null, props.header), children),
+  Spacer: 'Spacer', Text: 'Text', Toggle: 'Toggle', VStack: 'VStack', ZStack: 'ZStack',
   ContextMenu: Object.assign(({ children }: { children: unknown }) => children, { Items: 'ContextMenuItems', Trigger: ({ children }: { children: unknown }) => children }),
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, {
@@ -47,7 +49,7 @@ beforeEach(() => {
       { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     ], loading: false, onPick: jest.fn(),
     tabs: [tabRow('Preview')],
-    onOpenTab: jest.fn(), onCloseTab: jest.fn(), waiting: null,
+    onOpenTab: jest.fn(), onCloseTabs: jest.fn(), waiting: null,
     sessions: { cards: [{ id: 'work', title: 'work', detail: 'work · 1 window', preview: ['hello'], current: true }], loading: false, onSelect: jest.fn() },
   };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -258,7 +260,8 @@ describe('every tab is one List with a row for each thing it lists', () => {
   const drawn = (node: Node): Node[] => (node.children as (Node | string)[]).flatMap((child) =>
     typeof child === 'string' ? [] : typeof child.type === 'string' ? [child] : drawn(child));
   /** The rows of every Section: in a SwiftUI List, each native child of a Section is a row. */
-  const rows = () => renderer.root.findAllByType('Section' as never).flatMap(drawn);
+  const rows = () => renderer.root.findAllByType('Section' as never).flatMap(drawn)
+    .filter((node) => (node.type as unknown) !== 'SectionHeader');
   /** A List row that holds two Buttons presses both at a tap, so a row holds at most one. */
   const buttonsIn = (row: Node) => row.findAllByType(Button).length;
 
@@ -308,7 +311,7 @@ it('closes a Tab from its long-press menu only, and has no menu when the Host ta
   const closers = renderer.root.findAllByType(Button).filter((node) => node.props.label === 'Close');
   expect(closers.map((node) => node.props.role)).toEqual(['destructive', 'destructive']);
   for (const closer of closers) await act(async () => closer.props.onPress());
-  expect((props.onCloseTab as jest.Mock).mock.calls).toEqual([[shared], [own]]);
+  expect((props.onCloseTabs as jest.Mock).mock.calls).toEqual([[[shared]], [[own]]]);
 });
 
 it('says above the Tabs that a change waits for the Host', async () => {
@@ -316,4 +319,54 @@ it('says above the Tabs that a change waits for the Host', async () => {
   await mount();
   await select('windows');
   expect(renderer.root.findAllByType(Text).map((node) => String(node.props.children))).toContain('1 change waits for Home');
+});
+
+describe('Select', () => {
+  const labelled = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label);
+  const press = async (label: string) => { await act(async () => (button(label) ?? labelled(label))!.props.onPress()); };
+  const [docs, vite, logs] = [tabRow('Docs'), tabRow('Vite'), tabRow('Logs')];
+  beforeEach(async () => {
+    props.tabs = [docs, vite, logs];
+    await mount();
+    await select('windows');
+  });
+
+  it('closes the checked Tabs in one step, and opens none of them', async () => {
+    await press('Select Tabs');
+    expect(labelled('Close') === undefined).toBe(true);
+    await press('Tab Docs');
+    await press('Tab Vite');
+    await press('Tab Logs');
+    await press('Tab Vite');
+    await press('Close 2 Tabs');
+    expect((props.onCloseTabs as jest.Mock).mock.calls).toEqual([[[docs, logs]]]);
+    expect(props.onOpenTab).not.toHaveBeenCalled();
+    expect(button('Select Tabs')).toBeDefined();
+  });
+
+  it('checks every Tab with Select All, and none with Deselect All', async () => {
+    await press('Select Tabs');
+    await press('Select All');
+    expect(labelled('Close 3 Tabs')).toBeDefined();
+    await press('Deselect All');
+    expect(labelled('Close 0 Tabs')).toBeDefined();
+    await press('Done Selecting');
+    await press('Tab Docs');
+    expect(props.onOpenTab).toHaveBeenCalledWith(docs);
+  });
+
+  it('leaves out a checked Tab that another client closes meanwhile', async () => {
+    await press('Select Tabs');
+    await press('Select All');
+    props.tabs = [docs, logs];
+    await act(async () => renderer.update(<TitleSheet {...props} />));
+    await press('Close 2 Tabs');
+    expect((props.onCloseTabs as jest.Mock).mock.calls).toEqual([[[docs, logs]]]);
+  });
+
+  it('is not there when the Host takes no edits of its Tabs', async () => {
+    props.tabs = [tabRow('Old', { tab: { url: 'https://old.test/', title: 'Old', active: false } })];
+    await act(async () => renderer.update(<TitleSheet {...props} />));
+    expect(button('Select Tabs') === undefined).toBe(true);
+  });
 });

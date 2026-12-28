@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { readBrowserTabs } from '@/browser/read-browser-tabs';
 import { tabEditsOf, tabsWithEdits } from '@/browser/tab-edits';
+import { tabsNamed } from '@/browser/tab-sync';
 import { pushedWebTabs, pushedTabsByWindow, type BrowserTab } from '@/browser/tabs';
 import { placeOwner, type PlaceTab } from '@/storage/records';
 import type { TopicRow } from '@/components/host-screen-row-view';
@@ -262,6 +263,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionName = state?.sessionName;
   const tabsFailure = useRaisedNotices('browser-tabs');
   const tabsRaise = tabsFailure.raise;
+  const closedTabs = useRaisedNotices('closed-tabs');
+  const closedRaise = closedTabs.raise;
+  // The Undo belongs to the open sheet: the next one starts without it.
+  useEffect(() => { if (!titleSheet.open) closedRaise.clear(); }, [titleSheet.open, closedRaise]);
   const { sync } = useLivePages();
   useEffect(() => sync.onRefusal((refused) => {
     if (refused.hostId === hostId) tabsRaise.fail({ title: refused.title, reason: refused.reason });
@@ -515,7 +520,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const linkWait = titleSheet.open && titleSheet.via === 'sheet' && state && attach
     ? linkNotice(state.link, systemClock.now(), false, { host: attach.hostName, onTryNow: tryHostAgain })
     : null;
-  const sheetNotices = noticesOf(...toSheet, linkWait, titleSheetScreenNotice(notice, {
+  const sheetNotices = noticesOf(...toSheet, ...closedTabs.notices, linkWait, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
@@ -554,12 +559,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       (windowId !== undefined && sessionMenu.writing(windowId)),
     tabs,
     onOpenTab: useCallback((row: TabRow) => openTab(openRow(row)), [openTab]),
-    onCloseTab: useCallback((row: TabRow) => {
-      say(`closing Tab ${row.phone?.url ?? row.tab?.url}`);
-      const id = row.tab?.id;
-      if (row.phone) sync.close(row.phone, row.title);
-      else if (id) void tabsRaise.attempt(() => tabEdits.close(row.window, [id]), (error) => ({ title: `Could not close ${row.title}`, reason: describeError(error) }));
-    }, [sync, tabEdits, tabsRaise]),
+    onCloseTabs: useCallback((rows: readonly TabRow[]) => {
+      if (hostId === undefined) return;
+      say(`closing ${rows.length === 1 ? `Tab ${rows[0]!.phone?.url ?? rows[0]!.tab?.url}` : `${rows.length} Tabs`}`);
+      const undo = sync.close(hostId, rows.map(({ window, tab, phone, title }) => ({ window, id: tab?.id ?? null, phone, title })));
+      if (undo) closedRaise.offer(`Closed ${tabsNamed(rows)}`, { label: 'Undo', onPress: undo });
+      else closedRaise.clear();
+    }, [hostId, sync, closedRaise]),
     waiting: edits.waiting === 0 ? null : `${edits.waiting} ${plural(edits.waiting, 'change')} ${edits.waiting === 1 ? 'waits' : 'wait'} for ${attach?.hostName ?? 'the Host'}`,
   };
 

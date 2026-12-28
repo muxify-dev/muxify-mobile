@@ -23,7 +23,9 @@ import {
   accessibilityLabel,
   accessibilityValue,
   background,
+  buttonStyle,
   cornerRadius,
+  disabled,
   environment,
   font,
   foregroundColor,
@@ -100,8 +102,8 @@ export interface TitleSheetProps {
   /** The Tabs of the Window on screen, and those of the others that are loaded on the phone: see sheetTabs. */
   tabs: readonly TabRow[];
   onOpenTab: (row: TabRow) => void;
-  /** Closes the Tab on every client. */
-  onCloseTab: (row: TabRow) => void;
+  /** Closes the Tabs on every client, in one step. */
+  onCloseTabs: (rows: readonly TabRow[]) => void;
   /** Says that changes of the Tabs wait for the Host; null when none does. */
   waiting: string | null;
 }
@@ -139,7 +141,7 @@ export function TitleSheet({
   isRowBusy = () => false,
   tabs,
   onOpenTab,
-  onCloseTab,
+  onCloseTabs,
   waiting,
 }: TitleSheetProps) {
   const { appearance, palette: chrome, sheetPalette: palette } = useSettings();
@@ -147,7 +149,9 @@ export function TitleSheet({
   const [selected, setSelectedTab] = useState<ChooserList>(lists[0]);
   const selectedTab = isPresented && lists.includes(selected) ? selected : lists[0];
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-  useEffect(() => { setSelectedTab(lists[0]); }, [isPresented, lists]);
+  /** The keys of the Tabs that Select has checked; null while the user selects none. */
+  const [checked, setChecked] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => { setSelectedTab(lists[0]); setChecked(null); }, [isPresented, lists]);
   // The native List scrolls to the view whose `id` this state names; null leaves it at its top.
   const scrolledTo = useNativeState<string | null>(null);
   const startsAtTabs = isPresented && startAt === 'tabs' && selectedTab === 'windows' && tabs.length > 0;
@@ -166,6 +170,15 @@ export function TitleSheet({
     wasPresented.current = isPresented;
     say(isPresented ? 'Title Sheet asked to show' : 'Title Sheet asked to close');
   }, [isPresented]);
+  const closable = tabs.filter(canClose);
+  // Another client can close the last Tab during a Select, and then there is nothing to select.
+  const selecting = checked !== null && closable.length > 0 && selectedTab === 'windows';
+  const chosen = selecting ? closable.filter((row) => checked.has(row.key)) : [];
+  const check = (row: TabRow) => setChecked((now) => {
+    const next = new Set(now);
+    if (!next.delete(row.key)) next.add(row.key);
+    return next;
+  });
   const height = screen.height * 0.65;
   const failed = notices.length > 0;
   const windows = titleWindows(rows);
@@ -212,7 +225,7 @@ export function TitleSheet({
                   <SheetLists>
                     {lists.length > 1 ? <Picker
                       selection={selectedTab}
-                      onSelectionChange={setSelectedTab}
+                      onSelectionChange={(list) => { setSelectedTab(list); setChecked(null); }}
                       modifiers={[pickerStyle('segmented'), accessibilityLabel('Terminal chooser'), padding({ bottom: 12 })]}>
                       {lists.map((list) => <Text key={list} modifiers={[tag(list)]}>{CHOOSER_LIST_NAMES[list]}</Text>)}
                     </Picker> : null}
@@ -324,7 +337,18 @@ export function TitleSheet({
                             </Section>
                           )}
                           {tabs.length > 0 ? (
-                            <Section header={<GroupHeader symbol="square.on.square" palette={palette}>Tabs</GroupHeader>} modifiers={[...LIST_ROWS(palette), id(TABS_ID)]}>
+                            <Section
+                              header={
+                                <GroupHeader
+                                  symbol="square.on.square"
+                                  palette={palette}
+                                  action={closable.length === 0 ? undefined : selecting
+                                    ? { label: 'Done', says: 'Done Selecting', onPress: () => setChecked(null) }
+                                    : { label: 'Select', says: 'Select Tabs', onPress: () => setChecked(new Set()) }}>
+                                  Tabs
+                                </GroupHeader>
+                              }
+                              modifiers={[...LIST_ROWS(palette), id(TABS_ID)]}>
                               {tabs.map((row) => {
                                 const window = windows.find((candidate) => candidate.id === row.window);
                                 return (
@@ -333,14 +357,33 @@ export function TitleSheet({
                                     row={row}
                                     elsewhere={window?.current === false ? window : null}
                                     palette={palette}
-                                    onPress={() => onOpenTab(row)}
-                                    onClose={() => onCloseTab(row)}
+                                    checked={selecting ? checked.has(row.key) : undefined}
+                                    onPress={() => (selecting ? check(row) : onOpenTab(row))}
+                                    onClose={() => onCloseTabs([row])}
                                   />
                                 );
                               })}
                             </Section>
                           ) : null}
                         </List>
+                      ) : null}
+                      {selecting ? (
+                        <HStack modifiers={[padding({ top: 12 })]}>
+                          <Button
+                            label={chosen.length === closable.length ? 'Deselect All' : 'Select All'}
+                            onPress={() => setChecked(new Set(chosen.length === closable.length ? [] : closable.map((row) => row.key)))}
+                          />
+                          <Spacer />
+                          <Button
+                            label={`Close ${chosen.length} ${chosen.length === 1 ? 'Tab' : 'Tabs'}`}
+                            role="destructive"
+                            onPress={() => {
+                              setChecked(null);
+                              onCloseTabs(chosen);
+                            }}
+                            modifiers={[disabled(chosen.length === 0)]}
+                          />
+                        </HStack>
                       ) : null}
                     </>}
                   </SheetLists>
@@ -458,22 +501,36 @@ const CARD_ROWS = (palette: SheetPalette) => [
   listRowSeparator('hidden'),
 ];
 
-/** The header of a group of rows; for pages, with the symbol that says where they are open. */
-function GroupHeader({ symbol, palette, children }: { symbol?: 'square.on.square'; palette: SheetPalette; children: string }) {
+/** The header of a group of rows; for pages, with the symbol that says where they are open. `action` is a button at its end, and `says` its name for VoiceOver. */
+function GroupHeader({ symbol, palette, action, children }: {
+  symbol?: 'square.on.square';
+  palette: SheetPalette;
+  action?: { label: string; says: string; onPress: () => void };
+  children: string;
+}) {
+  const text = font({ textStyle: 'footnote', weight: 'semibold' });
   return (
     <HStack spacing={6}>
       {symbol === undefined ? null : <Image systemName={symbol} size={13} color={palette.secondary} />}
-      <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundColor(palette.secondary)]}>{children}</Text>
+      <Text modifiers={[text, foregroundColor(palette.secondary)]}>{children}</Text>
+      {action === undefined ? null : <>
+        <Spacer />
+        <Button onPress={action.onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(action.says)]}>
+          <Text modifiers={[text, foregroundColor(palette.accent)]}>{action.label}</Text>
+        </Button>
+      </>}
     </HStack>
   );
 }
 
 /** A globe, the page's title and below it its address, in `color`; `value` is what VoiceOver says of where the page is open. */
-function PageRow({ title, detail, color, value, palette, onPress }: {
+function PageRow({ title, detail, color, value, checked, palette, onPress }: {
   title: string;
   detail: string;
   color: ColorValue;
   value?: string;
+  /** Whether Select has checked the row; undefined while the user selects no rows. */
+  checked?: boolean;
   palette: SheetPalette;
   onPress: () => void;
 }) {
@@ -482,7 +539,9 @@ function PageRow({ title, detail, color, value, palette, onPress }: {
       onPress={onPress}
       modifiers={[accessibilityLabel(`Tab ${title}`), ...(value === undefined ? [] : [accessibilityValue(value)])]}>
       <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: PAGE_ROW_HEIGHT }), TAPPABLE_ROW]}>
-        <Image systemName="globe" size={17} color={color === palette.accent ? color : palette.secondary} />
+        {checked === undefined
+          ? <Image systemName="globe" size={17} color={color === palette.accent ? color : palette.secondary} />
+          : <Image systemName={checked ? 'checkmark.circle.fill' : 'circle'} size={20} color={checked ? palette.accent : palette.secondary} />}
         <VStack spacing={2} alignment="leading">
           <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1), foregroundColor(color)]}>{title}</Text>
           <Text modifiers={[font({ textStyle: 'footnote' }), lineLimit(1), foregroundColor(palette.secondary)]}>{detail}</Text>
@@ -498,9 +557,10 @@ function PageRow({ title, detail, color, value, palette, onPress }: {
  * long-press menu has Close. A swipe does nothing: a page closed by a slip
  * loses its form text on every client.
  */
-function BrowserTabRow({ row, elsewhere, palette, onPress, onClose }: {
+function BrowserTabRow({ row, elsewhere, checked, palette, onPress, onClose }: {
   row: TabRow;
   elsewhere: TitleWindowRow | null;
+  checked?: boolean;
   palette: SheetPalette;
   onPress: () => void;
   onClose: () => void;
@@ -510,12 +570,13 @@ function BrowserTabRow({ row, elsewhere, palette, onPress, onClose }: {
       title={row.title}
       detail={tabDetail(row, elsewhere)}
       color={row.tab?.active ? palette.accent : palette.primary}
-      value={row.phone ? ON_PHONE : undefined}
+      value={[...(row.phone ? [ON_PHONE] : []), ...(checked ? ['selected'] : [])].join(', ') || undefined}
+      checked={canClose(row) ? checked : undefined}
       palette={palette}
       onPress={onPress}
     />
   );
-  if (!canClose(row)) return page;
+  if (!canClose(row) || checked !== undefined) return page;
   return (
     <ContextMenu>
       <ContextMenu.Items>

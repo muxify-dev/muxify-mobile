@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import { noticesOf, tryAgainAction, type EventClose, type NoticeAction, type ScreenNotice } from '@/domain/screen-notice';
 import { systemClock, type Clock } from '@/lib/clock';
 
-/** A failure that an action raises when it ends, as an Event (D9). */
+/** What an action raises when it ends, as an Event (D9): a failure, or with `done` a thing that the user can take back. */
 export interface RaisedEvent {
   title: string;
   reason?: string;
+  done?: boolean;
   /** Runs the action again. The Event closes, and a second failure raises a new one. */
   tryAgain?: () => void;
   /** A way on that is not a retry, such as "Open Topic". It closes the Event too. */
@@ -17,6 +18,8 @@ export interface RaisedEvent {
 export interface Raise {
   /** An Event: stays until ✕, a swipe up or an action. A newer one of this source replaces it. */
   fail: (event: RaisedEvent) => void;
+  /** An Event for a done thing with a way back, such as "Closed 3 Tabs" with Undo. */
+  offer: (title: string, back: { label: string; onPress: () => void }) => void;
   /** A Note: a done thing, gone after 4 s. */
   tell: (title: string) => void;
   /**
@@ -65,6 +68,7 @@ export function useRaisedNotices(key: string, clock: Clock = systemClock): { rai
     };
     return {
       fail,
+      offer: (title, back) => fail({ title, done: true, also: back }),
       tell: (title) => setNote({ title, at: clock.now() }),
       attempt,
       clear: () => setEvent(null),
@@ -82,6 +86,7 @@ export function useRaisedNotices(key: string, clock: Clock = systemClock): { rai
         key: `${key}-event`,
         title: event.title,
         reason: event.reason,
+        done: event.done,
         at: event.at,
         close: {
           by: 'x',
