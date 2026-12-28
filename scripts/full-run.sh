@@ -84,6 +84,8 @@ set -uo pipefail
 # The Metro lookup (lsof) needs /usr/sbin, which launchd's PATH lacks.
 export PATH="$PATH:/usr/sbin:/sbin"
 HERE=${MUXIFY_FULL_RUN_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
+# It runs on the iPhone and the iPad, so it cannot use the one simulator that a caller reserved.
+unset SIMULATOR_UDID
 STATE=${MUXIFY_FULL_RUN_DIR:-$HOME/.local/state/muxify-mobile/full-run}
 TREE=$STATE/worktree
 TITLE='Full verify failed on master'
