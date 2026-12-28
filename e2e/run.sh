@@ -203,22 +203,29 @@ ordered=()
 while read -r suite; do ordered+=("$suite"); done < <(python3 -I "$HERE/budget.py" order "$SEED" "${selected[@]}")
 selected=("${ordered[@]}")
 
-# Stops an agent-device daemon whose start folder is gone, such as the worktree of a Topic that ended. It can start no
-# program: the first call that needs the runner waits 45 s and says "xcodebuild not found in PATH", and the next `open`
-# is aborted. agent-device replaces it only after that, so the first suite of the run fails. The next call starts a new one.
-stop_daemon_without_folder() {
-  local pid folder
+# Stops an agent-device daemon that lost its files. All checkouts share one daemon, which runs from the checkout that
+# started it, so it breaks for all of them when that worktree goes, or only its node_modules:
+# - With no start folder it can start no program: the first call that needs the runner waits 45 s and says "xcodebuild
+#   not found in PATH", and the next `open` is aborted.
+# - With no program file it can load no module: each call fails with "Cannot find module" or "iOS runner project not
+#   found", and agent-device never replaces it.
+# The next call starts a new one.
+stop_daemon_without_files() {
+  local pid folder program
   pid=$(agent-device daemon status --json 2>/dev/null |
     python3 -I -c 'import json, sys; print((json.load(sys.stdin).get("data") or {}).get("pid") or "")' 2>/dev/null)
   [ -n "$pid" ] || return 0
   folder=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
-  [ -z "$folder" ] || [ -d "$folder" ] || agent-device daemon stop >/dev/null 2>&1
+  program=$(ps -ww -o command= -p "$pid" 2>/dev/null | sed -nE 's#^[^ ]+ (/.*/agent-device/dist/[^ ]*\.js)( .*)?$#\1#p')
+  if [ -n "$folder" ] && [ ! -d "$folder" ] || [ -n "$program" ] && [ ! -e "$program" ]; then
+    agent-device daemon stop >/dev/null 2>&1
+  fi
 }
 
 # The simulator as a suite expects to find it.
 reset_simulator() {
   [ -n "$DEVICE" ] || return 0
-  stop_daemon_without_folder
+  stop_daemon_without_files
   # Every agent-device session on this simulator, this repo's or one that
   # another workspace left: `scripts/ios-sim run` gave the simulator to this run, and
   # any session still on it makes each `open` fail with DEVICE_IN_USE.
