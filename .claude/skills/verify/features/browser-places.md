@@ -8,15 +8,15 @@ Suites: `browser-tabs` `live-pages` `topic-place` `session-place` `open-links` `
 
 - `browser-tabs` lists the Tabs that the phone can reach and opens one in the Web View (`browser-tabs`).
 - `live-pages` keeps a page as the user left it, per Topic (`live-pages`).
-- `open-links` opens a link tapped in a Pane as a Phone Tab of its Window (`open-links`).
-- `phone-tabs` lists the pages open on the phone first, a URL that is also a Mac Tab once, and keeps a Phone Tab after an app restart (`phone-tabs`).
+- `open-links` opens a link tapped in a Pane on the phone (`open-links`).
+- `phone-tabs` makes a page of the phone a Tab of its Window, keeps it after an app restart, and closes it on both sides (`phone-tabs`).
 - `host-only-link` loads a link at a Host-only address from the Host, through the app's proxy and an SSH channel (`host-only-link`).
 - `topic-place` opens a Topic again at its Window, Pane and Tab (`topic-place`).
 - `session-place` saves the Tab picked in a Session with no Topic, and opens that Session on its page first after a relaunch on a slow link (`session-place`).
 
 ## How to get to it (user POV)
 
-- On the Terminal Screen, press the title, then a Tab under `Browser tabs`.
+- On the Terminal Screen, press the title, then a Tab under `Tabs`.
 - Leave a Topic, then open it again from Home.
 
 ## Driving it with the e2e harness

@@ -39,7 +39,7 @@ describe('the Web View of a Phone Tab', () => {
   });
 
   it('opens a page picked in the Title Sheet with the title it shows meanwhile', () => {
-    expect(phoneTabRoute('http://localhost:3000/', '@4', { page: 'http://localhost:3000/a', scrollY: 9 }, 'Vite').params)
+    expect(phoneTabRoute('http://localhost:3000/', '@4', { at: { page: 'http://localhost:3000/a', scrollY: 9 }, title: 'Vite' }).params)
       .toEqual({ url: 'http://localhost:3000/', window: '@4', page: 'http://localhost:3000/a', scrollY: '9', title: 'Vite' });
   });
 });

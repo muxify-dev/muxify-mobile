@@ -4,8 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, typ
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { tabAddress } from '@/browser/tabs';
-import { phoneValue } from '@/domain/window-pages';
+import { ON_PHONE } from '@/domain/window-pages';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import type { DestinationRow } from '@/domain/destinations';
 import { directoryName } from '@/lib/paths';
@@ -423,8 +422,8 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
       sections.push({ key: row.key, name: row.name, current: row.current, rows: [] });
       continue;
     }
-    // The Mac rows and All tabs go last in the attached Session's card, below.
-    if (row.kind === 'mac' || row.kind === 'all-tabs') continue;
+    // The other Tabs and All tabs go last in the attached Session's card, below.
+    if (row.kind === 'other' || row.kind === 'all-tabs') continue;
     // With no Topic the rows start at a Window, which names its Session.
     if (sections.length === 0) {
       const name = row.kind === 'pane' ? '' : row.session;
@@ -434,7 +433,7 @@ function drawerLayout(rows: DestinationRow[]): { kicker: string; title: string; 
   }
   const ordered = [...sections.filter((each) => !each.current).reverse(), ...sections.filter((each) => each.current)];
   // The row nearest the Grip and the finger.
-  const tail = rows.filter((row) => row.kind === 'mac' || row.kind === 'all-tabs');
+  const tail = rows.filter((row) => row.kind === 'other' || row.kind === 'all-tabs');
   if (ordered.length > 0) ordered[ordered.length - 1].rows.push(...tail);
   const items = ordered.flatMap((section): DrawerItem[] => {
     // With no Topic the one Session is the title: a header would say it again.
@@ -530,17 +529,17 @@ function rowParts(row: Extract<DrawerItem, { kind: 'row' }>['row']): {
       };
     case 'tab':
       return {
-        name: row.page.title, detail: tabAddress(row.page.phone), icon: 'iphone', indent: 1, label: `Tab ${row.page.title}`,
-        value: phoneValue(row.page),
+        name: row.tab.title, detail: row.tab.address, icon: 'iphone', indent: 1, label: `Tab ${row.tab.title}`,
+        value: ON_PHONE,
       };
-    case 'mac':
+    case 'other':
       return {
-        name: row.page.title, detail: `on Mac · ${tabAddress(row.page.tab)}`, icon: 'laptopcomputer', indent: 0, label: `Mac Tab ${row.page.title}`,
+        name: row.tab.title, detail: row.tab.address, icon: 'globe', indent: 0, label: `Tab ${row.tab.title}`,
       };
     case 'all-tabs':
       return {
-        name: 'All tabs', detail: row.hidden > 0 ? `${row.hidden} more on Mac` : undefined, icon: 'square.on.square', indent: 0,
-        label: 'All tabs', value: row.hidden > 0 ? `${row.hidden} more on Mac` : undefined,
+        name: 'All tabs', detail: row.hidden > 0 ? `${row.hidden} more` : undefined, icon: 'square.on.square', indent: 0,
+        label: 'All tabs', value: row.hidden > 0 ? `${row.hidden} more` : undefined,
       };
   }
 }

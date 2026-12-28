@@ -4,9 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
 
-import { findLivePage, type PageKey } from '@/browser/live-pages';
+import { findLivePage, phoneTabKey, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
-import { closePhoneTab } from '@/browser/close-phone-tab';
 import { matchKey } from '@/browser/match-key';
 import { placeTabRoute } from '@/browser/place-tab-route';
 import { ConnectionScreen } from '@/components/connection-screen';
@@ -37,11 +36,14 @@ import { useSettings } from '@/settings/settings-context';
 import { placeOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { Attach } from '@/tmux/attach';
 import { useAttachState, useCurrentAttach } from '@/tmux/attach-context';
+import { tabId, type TabId } from '@/domain/window-tabs';
 import { systemClock } from '@/lib/clock';
 
 const say = speakingAs(deviceLog(), 'browser');
 
 interface ShownPage {
+  /** The Window's Tab, or null for a link that a tap opened: the Window gets its Tab from the record. */
+  tab: TabId | null;
   /** The link the Phone Tab opened from. */
   url: string;
   /** The id of the Window whose Phone Tab this is. */
@@ -56,7 +58,7 @@ interface ShownPage {
 
 /** The key of the Live Page that the shown page is, once it has an owner. */
 function keyOf(shown: ShownPage): PageKey | null {
-  return shown.of ? { ...shown.of, url: shown.url, window: shown.window } : null;
+  return shown.of ? { ...shown.of, tab: shown.tab, url: shown.url, window: shown.window } : null;
 }
 
 /** The owner whose Live Page a Tab opened in an Attach now goes to. */
@@ -87,7 +89,7 @@ function ownerOf(attach: Attach | null): ShownPage['of'] {
  * pick in the Title Sheet puts the Terminal Screen back. See ADR 0020.
  */
 export default function WebViewScreen() {
-  const params = useLocalSearchParams<{ url: string; window: string; title?: string; page?: string; scrollY?: string } & RouteSession>();
+  const params = useLocalSearchParams<{ url: string; window: string; tab?: string; title?: string; page?: string; scrollY?: string } & RouteSession>();
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const focused = useIsFocused();
@@ -99,7 +101,9 @@ export default function WebViewScreen() {
   const [coldStart] = useState(() => (params.reconnect ? { hostId: params.hostId, session: params.session, topicId: params.topicId, reconnect: params.reconnect } : null));
   const opening = useRouteSession(coldStart, 'page', say);
   const kept = useLivePages();
+  const { raise, notices: raised } = useRaisedNotices('web-view');
   const [shown, setShown] = useState<ShownPage>(() => ({
+    tab: params.tab ? tabId(params.tab) : null,
     url: params.url,
     window: params.window,
     page: params.page || params.url,
@@ -123,6 +127,7 @@ export default function WebViewScreen() {
   const shownKey = keyOf(shown);
   const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
+  const pageId = page?.id;
   const { title, failure, page: livePage } = useLivePageState(view);
 
   // The Attach's token for this Tab. Back keeps the Tab in the Place; a pick
@@ -130,15 +135,19 @@ export default function WebViewScreen() {
   // Tab from the Place, unless the owner changed first.
   const leaving = useRef(false);
   useEffect(() => {
+    // The Window's id for the Tab can come while the page shows, so the page is read again at each use.
+    const live = () => kept.pages.all().find((each) => each.id === pageId);
+    const page = live();
     if (!attach || !page || !view) return;
     let told = view.where();
     const mine = attach.showTab({ url: page.url, window: page.window, ...told });
     // A Phone Tab is kept on disk, with its title and where it was left, until
-    // Close Page (ADR 0056). A page released since, which Close Page does, is not kept.
+    // its Tab is closed (ADR 0107). A page released since is not kept.
     const keep = (where: typeof told) => {
-      if (!kept.pages.all().includes(page)) return;
+      const now = live();
+      if (!now) return;
       deviceHostStore().rememberPhoneTab({
-        hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, title: view.title(), at: new Date(systemClock.now()).toISOString(),
+        id: now.tab, hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, title: view.title(), at: new Date(systemClock.now()).toISOString(),
       }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
     };
     // The title the phone sees stays for its page, by its address and by the
@@ -170,7 +179,7 @@ export default function WebViewScreen() {
         say('Back: to Home, and the Live Page waits');
       }
     };
-  }, [attach, page, view, kept]);
+  }, [attach, pageId, view, kept]);
 
   // The page sits right over Home, in the Terminal Screen's place, so Back
   // and the swipe from the edge are the stack's own and go to Home, and the
@@ -189,8 +198,9 @@ export default function WebViewScreen() {
   /** Close Page: the Pane under it, and the page released, its form with it. */
   const closePage = useCallback(() => {
     if (!page || !leave()) return;
-    void closePhoneTab(kept.pages, page);
-  }, [page, leave, kept]);
+    const title = view?.title() || page.url;
+    kept.sync.close(phoneTabKey(page), title);
+  }, [page, view, leave, kept]);
 
   // A page released under this screen, as when its Topic closed on the Mac,
   // has nothing to show: the Terminal Screen takes its place. The store is
@@ -201,8 +211,8 @@ export default function WebViewScreen() {
   }, [kept, livePages, shown, leave]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
-  const showTab = useCallback(({ url, window, title, at }: TabToOpen) => {
-    setShown({ url, window, page: at?.page ?? url, scrollY: at?.scrollY ?? 0, title, of: ownerOf(attach) });
+  const showTab = useCallback(({ tab, url, window, title, at }: TabToOpen) => {
+    setShown({ tab, url, window, page: at?.page ?? url, scrollY: at?.scrollY ?? 0, title, of: ownerOf(attach) });
   }, [attach]);
   /**
    * A pick in the Title Sheet. A Topic or Session whose Place has a Tab shows that
@@ -276,7 +286,6 @@ export default function WebViewScreen() {
   // No key closes the page; Close Page is only ever a deliberate tap.
   useScreenKeyboardShortcuts(useMemo(() => ({ 'leave-page': leave, 'reload-page': reload }), [leave, reload]));
 
-  const { raise, notices: raised } = useRaisedNotices('web-view');
   const leftWrites = useLeftWriteNotices();
 
   return (

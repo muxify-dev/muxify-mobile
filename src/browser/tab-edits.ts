@@ -1,6 +1,6 @@
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { applyTabEdit, type ClosedEntryId, type TabEdit, type TabId } from '@/domain/window-tabs';
+import { applyTabEdit, tabId, type ClosedEntryId, type OpenedTab, type TabEdit, type TabId } from '@/domain/window-tabs';
 import { systemClock, type Clock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { outboxOf } from '@/outbox/outbox';
@@ -37,7 +37,16 @@ export interface TabEditsState {
  * once, and an older push does not undo it.
  */
 export interface TabEdits {
-  /** Resolves when the Host has the edit, and rejects with its refusal. While the Host does not answer, the edit waits. */
+  /**
+   * Each edit resolves when the Host has it, and rejects with its refusal.
+   * While the Host does not answer, the edit waits.
+   *
+   * `open` answers the id of the Tab that shows the page: another Tab than the
+   * one asked for, when a client opened the page there first.
+   */
+  open(window: string, tab: OpenedTab): Promise<TabId>;
+  navigate(window: string, tab: TabId, url: string, title: string): Promise<void>;
+  retitle(window: string, tab: TabId, url: string, title: string): Promise<void>;
   close(window: string, tabs: readonly TabId[]): Promise<void>;
   state(): TabEditsState;
   subscribe(listener: () => void): () => void;
@@ -72,22 +81,37 @@ export function createTabEdits(send: SendTabEdit, clock: Clock = systemClock): T
     become({ answered: new Map(state.answered).set(window, tabs) });
   };
 
+  /** Answers the Tab that the Host has in place of each one that an `open` asked for. */
+  const make = async (window: string, edit: TabEdit): Promise<ReadonlyMap<TabId, TabId>> => {
+    const request = newRequestId();
+    const timer = clock.after(SLOW_MS, () => {
+      slow.add(request);
+      become({});
+    });
+    become({ pending: [...state.pending, { request, window, edit }] });
+    try {
+      const { lists, instead } = parseEditedTabs(await send(window, edit, request));
+      for (const [id, list] of lists) answer(id, list);
+      return instead;
+    } finally {
+      clock.cancel(timer);
+      slow.delete(request);
+      become({ pending: state.pending.filter((each) => each.request !== request) });
+    }
+  };
+
   return {
+    async open(window, tab) {
+      return (await make(window, { open: { tabs: [tab] } })).get(tab.id) ?? tab.id;
+    },
+    async navigate(window, tab, url, title) {
+      await make(window, { navigate: { tab, url, title } });
+    },
+    async retitle(window, tab, url, title) {
+      await make(window, { retitle: { tab, url, title } });
+    },
     async close(window, tabs) {
-      const request = newRequestId();
-      const edit: TabEdit = { close: { tabs, entry: newRequestId() as string as ClosedEntryId } };
-      const timer = clock.after(SLOW_MS, () => {
-        slow.add(request);
-        become({});
-      });
-      become({ pending: [...state.pending, { request, window, edit }] });
-      try {
-        for (const [id, list] of parseEditedTabs(await send(window, edit, request))) answer(id, list);
-      } finally {
-        clock.cancel(timer);
-        slow.delete(request);
-        become({ pending: state.pending.filter((each) => each.request !== request) });
-      }
+      await make(window, { close: { tabs, entry: newRequestId() as string as ClosedEntryId } });
     },
     state: () => state,
     subscribe(listener) {
@@ -107,28 +131,37 @@ export function tabsWithEdits(pushed: ReadonlyMap<string, BrowserTabs>, { pendin
     const tabs = answer && answer.revision > (list.revision ?? 0)
       ? answer.tabs.map((tab) => ({ ...tab, active: tab.id === active }))
       : list.tabs;
-    return [window, { ...list, tabs: pending.filter((each) => each.window === window).reduce((left, each) => applyTabEdit(left, each.edit), tabs) }];
+    return [window, { ...list, tabs: pending.filter((each) => each.window === window).reduce((left, each) => applyTabEdit(left, each.edit, (tab): BrowserTab => ({ ...tab, active: false })), tabs) }];
   }));
 }
 
-/** The lists in the Host's answer. An answer that the phone cannot read costs only the wait for the next push. */
-function parseEditedTabs(json: unknown): [string, AnsweredTabs][] {
+interface EditedTabs {
+  readonly lists: readonly (readonly [string, AnsweredTabs])[];
+  /** By the id that an `open` asked for: the Tab that shows its page already. */
+  readonly instead: ReadonlyMap<TabId, TabId>;
+}
+
+/** The Host's answer to an edit. An answer that the phone cannot read costs only the wait for the next push. */
+function parseEditedTabs(json: unknown): EditedTabs {
   try {
-    const windows = object(object(object(json, 'answer').edited_tabs, 'edited_tabs').windows, 'windows');
-    return Object.entries(windows).map(([window, value]) => {
+    const edited = object(object(json, 'answer').edited_tabs, 'edited_tabs');
+    const instead = Object.entries(object(edited.opened ?? {}, 'opened'))
+      .map(([asked, id]) => [tabId(asked), tabId(string(id, `opened.${asked}`))] as const);
+    const lists = Object.entries(object(edited.windows, 'windows')).map(([window, value]) => {
       const list = object(value, window);
       return [window, {
         revision: number(list.revision, `${window}.revision`),
         tabs: array(list.tabs, `${window}.tabs`).map((each, index) => {
           const at = `${window}.tabs[${index}]`;
           const tab = object(each, at);
-          return { id: string(tab.id, `${at}.id`) as TabId, url: string(tab.url, `${at}.url`), title: string(tab.title, `${at}.title`) };
+          return { id: tabId(string(tab.id, `${at}.id`)), url: string(tab.url, `${at}.url`), title: string(tab.title, `${at}.title`) };
         }),
-      }];
+      }] as const;
     });
+    return { lists, instead: new Map(instead) };
   } catch (error) {
     say(`could not read the answer to an edit of Browser Tabs: ${describeError(error)}`);
-    return [];
+    return { lists: [], instead: new Map() };
   }
 }
 

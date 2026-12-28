@@ -1,5 +1,5 @@
 import { matchKey, type MatchKey } from '@/browser/match-key';
-import { tabAddress, type BrowserTab } from '@/browser/tabs';
+import { isPageOf, tabAddress, type BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
 
 import type { TitleWindowRow } from './title-rows';
@@ -8,125 +8,108 @@ import type { TabId } from './window-tabs';
 /** The titles the phone last saw, by match key, for one Host: see PageTitle. */
 export type PageTitles = ReadonlyMap<MatchKey, string>;
 
-/**
- * A page open on this phone: a Phone Tab, and the Mac's Browser Tab of the
- * same Window when it is the same page (ADR 0068).
- */
-export interface PhonePage {
-  phone: PhoneTab;
-  /** What the row calls it: see pageTitle. */
+/** One Browser Tab of a Window, as the Title Sheet and the Edge Drawer list it (ADR 0107). */
+export interface TabRow {
+  /** Its own among the rows of a Host. */
+  key: string;
+  window: string;
+  /** The Window's Tab, or null for a page that only the phone has. */
+  tab: BrowserTab | null;
+  /** The page that the phone loaded for it, or null. */
+  phone: PhoneTab | null;
   title: string;
-  /** The Mac's Tab that is this page too; non-null is "also opened on Mac". */
-  mac: BrowserTab | null;
+  address: string;
 }
 
-/** A Browser Tab of the Mac that is not open on the phone. */
-export interface MacPage {
-  tab: BrowserTab;
-  title: string;
-  /** Every Tab of the Window with this page, which Close closes. Empty when the Host takes no edits of its Tabs. */
-  ids: readonly TabId[];
+/** Whether the row has a Close: the Host takes edits of its Tabs, or the page is the phone's own. */
+export function canClose(row: TabRow): boolean {
+  return row.phone !== null || row.tab?.id !== undefined;
 }
 
-/** The two groups of pages of the Title Sheet, each in the order its rows show. */
-export interface WindowPages {
-  phone: PhonePage[];
-  mac: MacPage[];
+/** Another client moved the Tab since the phone kept its page. */
+function moved(tab: BrowserTab | null, phone: PhoneTab): boolean {
+  return tab?.id !== undefined && phone.id !== null && matchKey(tab.url) !== matchKey(phone.page);
 }
 
-/**
- * Whether a Mac Tab and a Phone Tab are one page: the Tab matches the link
- * that opened the Phone Tab, or the page it shows now, after redirects.
- */
-function samePage(tab: BrowserTab, phone: PhoneTab): boolean {
-  const key = matchKey(tab.url);
-  return key === matchKey(phone.url) || key === matchKey(phone.page);
-}
-
-/**
- * A row's name: the title the phone saw (the record's, else the memory's), else
- * the Mac's title, else the address without its scheme.
- */
-function pageTitle(url: string, phoneTitle: string, remembered: readonly (string | undefined)[], macTitle: string): string {
-  return [phoneTitle, ...remembered, macTitle].map((title) => title?.trim()).find((title) => title) ?? url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
-}
-
-/** The Phone Tabs of one Window, in the order they opened, each with the Mac Tab that is the same page. */
-export function phonePages(macTabs: readonly BrowserTab[], phoneTabs: readonly PhoneTab[], titles: PageTitles): PhonePage[] {
-  return phoneTabs.map((phone) => {
-    const mac = macTabs.find((tab) => samePage(tab, phone)) ?? null;
-    return { phone, mac, title: pageTitle(phone.url, phone.title, [titles.get(matchKey(phone.page)), titles.get(matchKey(phone.url))], mac?.title ?? '') };
-  });
+function rowOf(window: string, tab: BrowserTab | null, phone: PhoneTab | null, titles: PageTitles): TabRow {
+  const url = tab?.id !== undefined || phone === null ? tab!.url : phone.url;
+  const seen = phone && !moved(tab, phone) ? [phone.title, titles.get(matchKey(phone.page))] : [];
+  const remembered = [...seen, titles.get(matchKey(url))];
+  // Every client writes a Tab's title, so it is the newest one. A Host that takes no edits has only the Mac's.
+  const names = tab?.id === undefined ? [...remembered, tab?.title] : [tab.title, ...remembered];
+  return {
+    key: `${window}:${tab?.id ?? url}`,
+    window,
+    tab,
+    phone,
+    title: names.map((title) => title?.trim()).find((title) => title) ?? url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''),
+    address: tabAddress({ url }),
+  };
 }
 
 /**
- * The Mac's Browser Tabs of one Window that no Phone Tab of it is, in the
- * Browser's order. Tabs with one match key are one row.
+ * The Tabs of one Window in the Browser's order, then the pages that only the
+ * phone has, in the order they opened. `tabs` is null while the phone does not
+ * know the Window's Tabs. Tabs with no id and one match key are one row.
  */
-export function macPages(macTabs: readonly BrowserTab[], phoneTabs: readonly PhoneTab[], titles: PageTitles): MacPage[] {
+export function tabRows(window: string, tabs: readonly BrowserTab[] | null, phoneTabs: readonly PhoneTab[], titles: PageTitles): TabRow[] {
+  const left = phoneTabs.filter((phone) => phone.window === window);
   const seen = new Set<MatchKey>();
-  return macTabs.flatMap((tab) => {
+  const take = (index: number) => (index < 0 ? null : left.splice(index, 1)[0]!);
+  const shared = (tabs ?? []).flatMap((tab) => {
     const key = matchKey(tab.url);
-    if (seen.has(key) || phoneTabs.some((phone) => samePage(tab, phone))) return [];
+    if (tab.id === undefined && seen.has(key)) return [];
     seen.add(key);
-    const ids = macTabs.flatMap((other) => (other.id !== undefined && matchKey(other.url) === key ? [other.id] : []));
-    return [{ tab, title: pageTitle(tab.url, '', [titles.get(key)], tab.title), ids }];
+    const known = left.findIndex((phone) => phone.id !== null && phone.id === tab.id);
+    return [rowOf(window, tab, take(known >= 0 ? known : left.findIndex((phone) => phone.id === null && isPageOf(tab, phone))), titles)];
   });
+  // A page whose Tab the Window has no more is closed, and its record is on its way out.
+  const own = left.filter((phone) => phone.id === null || tabs === null);
+  return [...shared, ...own.map((phone) => rowOf(window, null, phone, titles))];
 }
 
 /**
- * What the Title Sheet lists under its Windows. Phone tabs are the pages of
- * every Window the list shows, the Window on screen first and then the others in
- * the list's order. Opened on Mac is the Mac's other Tabs of the Window on
- * screen only. `macTabs` is the Tabs the Host pushed or the phone read, by
- * Window id; a Window with none there has no page "also opened on Mac".
+ * What the Title Sheet lists under its Windows: every Tab of the Window on
+ * screen, and then the Tabs of the other Windows that are loaded on the phone,
+ * in the list's order.
  */
-export function sheetPages(
+export function sheetTabs(
   windows: readonly TitleWindowRow[],
-  macTabs: ReadonlyMap<string, readonly BrowserTab[]>,
+  tabs: ReadonlyMap<string, readonly BrowserTab[] | null>,
   phoneTabs: readonly PhoneTab[],
   titles: PageTitles,
-): WindowPages {
-  const ordered = [...windows.filter((window) => window.current), ...windows.filter((window) => !window.current)];
-  const phone = ordered.flatMap((window) =>
-    phonePages(macTabs.get(window.id) ?? [], phoneTabs.filter((tab) => tab.window === window.id), titles));
-  const onScreen = windows.find((window) => window.current);
-  const mac = onScreen
-    ? macPages(macTabs.get(onScreen.id) ?? [], phoneTabs.filter((tab) => tab.window === onScreen.id), titles)
-    : [];
-  return { phone, mac };
+): TabRow[] {
+  const rows = (window: TitleWindowRow) => tabRows(window.id, tabs.get(window.id) ?? null, phoneTabs, titles);
+  return [
+    ...windows.filter((window) => window.current).flatMap(rows),
+    ...windows.filter((window) => !window.current).flatMap((window) => rows(window).filter((row) => row.phone !== null)),
+  ];
 }
 
-/** A Phone tabs row's second line: its Window when it is not the one on screen, the address, and where else it is open. */
-export function phoneDetail(page: PhonePage, elsewhere: TitleWindowRow | null): string {
+/** A row's second line: its Window when it is not the one on screen, the address, and whether the phone has it loaded. */
+export function tabDetail(row: TabRow, elsewhere: TitleWindowRow | null): string {
   return [
     ...(elsewhere ? [`Window ${elsewhere.index} ${elsewhere.name}`] : []),
-    tabAddress(page.phone),
-    ...(page.mac ? ['also opened on Mac'] : []),
+    row.address,
+    ...(row.phone ? [ON_PHONE] : []),
   ].join(' · ');
 }
 
-/** What VoiceOver says about a Phone tabs row, which the Opened on Mac rows do not have. */
-export function phoneValue(page: PhonePage): string {
-  return page.mac ? 'on this phone, also opened on Mac' : 'on this phone';
-}
+/** What VoiceOver says about a Tab that is loaded on the phone. */
+export const ON_PHONE = 'on this phone';
 
-/**
- * What a pick of a page opens: a Phone Tab of `window`, which the Web View shows
- * at `at` when the page was open before. A Mac page opens as a tap on its link
- * does, so every page on the phone is a Phone Tab (ADR 0068).
- */
+/** What a pick of a Tab opens: its page in the Web View, at `at` when the phone had it before. */
 export interface TabToOpen {
+  tab: TabId | null;
   url: string;
   window: string;
   title: string;
   at?: Pick<PhoneTab, 'page' | 'scrollY'>;
 }
 
-export function openPhonePage({ phone, title }: PhonePage): TabToOpen {
-  return { url: phone.url, window: phone.window, title, at: phone };
-}
-
-export function openMacPage({ tab, title }: MacPage, window: string): TabToOpen {
-  return { url: tab.url, window, title };
+export function openRow({ tab, phone, window, title }: TabRow): TabToOpen {
+  const id = tab?.id ?? phone?.id ?? null;
+  if (!phone) return { tab: id, url: tab!.url, window, title };
+  // A page that is still loaded stays as it is; else the phone goes where the Tab is now.
+  return { tab: id, url: phone.url, window, title, at: moved(tab, phone) ? { page: tab!.url, scrollY: 0 } : phone };
 }

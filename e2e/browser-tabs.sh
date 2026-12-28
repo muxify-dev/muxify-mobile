@@ -2,7 +2,7 @@
 # e2e: seam:browser-tabs
 # e2e proves: `src/browser/read-browser-tabs.ts` `src/browser/tabs.ts` `src/app/web-view.tsx` `src/components/page-options-menu.tsx` `src/browser/link-actions.ts` `src/components/title-sheet.tsx` `src/hooks/use-title-sheet.ts` `src/domain/title-rows.ts` `src/browser/tab-edits.ts` `src/domain/window-tabs.ts` `src/outbox/edit-lane.ts`
 #
-# The Title Sheet's Opened on Mac rows, and the Web View a tap on one opens.
+# The Title Sheet's Tabs, and the Web View a tap on one opens.
 #
 # What this proves, against the sandbox's Session 0:
 #
@@ -23,7 +23,7 @@
 #      on about one Back in ten (see onSurfaceFreed in the libghostty patch)
 #   5  a page that does not answer shows the reason, and Try again loads it
 #      once it answers
-#   6  a Host with no Browser for the Window shows no Opened on Mac section
+#   6  a Host with no Browser for the Window shows no Tabs section
 #   7  a Tab that the Mac stores while the Title Sheet is open comes into it
 #      with no new open, because the Host Server pushes the Tabs (ADR 0050).
 #      Close in the long-press menu of its row closes it on the Host, and
@@ -150,7 +150,7 @@ back() {
   agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
 }
 
-# Presses an Opened on Mac row, which has no title yet, and waits for its page, then goes Back to the Session.
+# Presses a Tab's row, which has no title yet, and waits for its page, then goes Back to the Session.
 open_tab() {
   # A press on a sheet that still moves lands nowhere.
   agent-device wait stable 500 8000 >/dev/null 2>&1
@@ -213,8 +213,7 @@ agent-device wait "label=\"Tab $(addr "$BY_ADDRESS")\"" 15000 >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at the Tailscale address"
 agent-device is exists "label=\"Tab $(addr "$BY_NAME")\"" >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at the *.ts.net name"
-agent-device is exists 'text="Opened on Mac"' >/dev/null 2>&1 || fail "the Tabs have no Opened on Mac header"
-agent-device is exists 'text="Phone tabs"' >/dev/null 2>&1 && fail "the sheet shows Phone tabs before the phone opened a page"
+agent-device is exists 'text="Tabs"' >/dev/null 2>&1 || fail "the Tabs have no header"
 agent-device is exists "label=\"Tab $(addr "$PUBLIC")\"" >/dev/null 2>&1 \
   || fail "the Title Sheet does not list the Tab at a public site"
 agent-device is exists 'label="Tab localhost:3000/"' >/dev/null 2>&1 \
@@ -267,14 +266,12 @@ agent-device is exists 'label="Try again"' >/dev/null 2>&1 && fail "the reason i
 back
 echo "     the reason, then the page"
 
-echo "6/7  a Window with no Browser shows no Opened on Mac, and the pages the phone opened stay"
+echo "6/7  a Window with no Browser shows no Tabs, and the pages the phone loaded go with them"
 stored-tabs "$WINDOW" || fail "could not remove the Tabs of $WINDOW"
 open_title_sheet
 # The sheet can open on the Tabs it last had, until the Host Server's push of none comes.
-agent-device wait absent 'text="Opened on Mac"' 15000 >/dev/null 2>&1 || fail "the Title Sheet still shows Opened on Mac"
-agent-device is exists 'label="Tab localhost:3000/"' >/dev/null 2>&1 && fail "the Title Sheet still lists a Mac Tab"
-# A Mac Tab opened on the phone is a Phone Tab (ADR 0068): the Mac's change does not close it.
-agent-device is exists 'text="Phone tabs"' >/dev/null 2>&1 || fail "the pages the phone opened left with the Mac's Tabs"
+agent-device wait absent 'text="Tabs"' 15000 >/dev/null 2>&1 || fail "the Title Sheet still shows Tabs"
+agent-device is exists 'label="Tab localhost:3000/"' >/dev/null 2>&1 && fail "the Title Sheet still lists a Tab"
 agent-device is exists 'label="Close Choose"' >/dev/null 2>&1 || fail "the Title Sheet closed"
 
 echo "7/7  a Tab stored while the Title Sheet is open comes into it, and Close in its long-press menu closes it on the Host"
@@ -284,7 +281,7 @@ agent-device wait "label=\"Tab $(addr "$PUBLIC")\"" 15000 >/dev/null 2>&1 || fai
 # A press on a sheet that still moves lands nowhere.
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device longpress "label=\"Tab $(addr "$PUBLIC")\"" 1000 >/dev/null 2>&1 || fail "the Tab's row took no long press"
-agent-device wait "label=\"Close $(addr "$PUBLIC")\"" 8000 >/dev/null 2>&1 || fail "the long-press menu of an Opened on Mac row has no Close"
+agent-device wait "label=\"Close $(addr "$PUBLIC")\"" 8000 >/dev/null 2>&1 || fail "the long-press menu of a Tab's row has no Close"
 agent-device press "label=\"Close $(addr "$PUBLIC")\"" >/dev/null 2>&1
 agent-device wait absent "label=\"Tab $(addr "$PUBLIC")\"" 8000 >/dev/null 2>&1 || fail "the closed Tab is still in the Title Sheet"
 only_kept() { [ "$(on_host "tmux show-options -wqv -t '$WINDOW' @muxify_tabs")" = "$KEPT" ]; }
@@ -300,5 +297,5 @@ echo "      a tap loads the page in the Web View with the"
 echo "      page's title, Back goes to Home with the Session attached"
 echo "      and the Session opened again shows the page again, a page that is down"
 echo "      shows the reason and loads on Try again, and a Window with no Browser"
-echo "      has no Opened on Mac section, and a Tab stored while the sheet is open"
+echo "      has no Tabs section, and a Tab stored while the sheet is open"
 echo "      comes into it, and its Close closes it on the Host."

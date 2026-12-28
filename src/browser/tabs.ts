@@ -3,8 +3,11 @@
  * { window }` answer or pushed with the Window, and which of its Tabs are web pages.
  */
 
-import type { TabId } from '@/domain/window-tabs';
+import { tabId, type TabId } from '@/domain/window-tabs';
+import type { PhoneTab } from '@/storage/records';
 import { array, object, string } from '@/topics/json-shape';
+
+import { matchKey } from './match-key';
 
 /** One Tab of a Window's Browser on the Host, as its Host Server lists it. */
 export interface BrowserTab {
@@ -49,7 +52,7 @@ export function parsePushedTabs(value: unknown, at: string, revision?: unknown):
     const ids = array(value, at).map((tab) => (tab as { id?: unknown } | null)?.id);
     return {
       kind: 'pushed',
-      tabs: parseTabList(value, at).map((tab, index) => (typeof ids[index] === 'string' ? { ...tab, id: ids[index] as TabId } : tab)),
+      tabs: parseTabList(value, at).map((tab, index) => (typeof ids[index] === 'string' ? { ...tab, id: tabId(ids[index]) } : tab)),
       ...(typeof revision === 'number' ? { revision } : {}),
     };
   } catch {
@@ -150,6 +153,12 @@ function ipv4Reachability(host: string): Reachability {
     (first === 192 && second === 168) ||
     (first === 169 && second === 254);
   return hostLocal ? 'hostLocal' : 'public';
+}
+
+/** Whether a Tab shows the page of a Phone Tab: the link that opened it, or the page it shows now, after redirects. */
+export function isPageOf(tab: Pick<BrowserTab, 'url'>, phone: Pick<PhoneTab, 'url' | 'page'>): boolean {
+  const key = matchKey(tab.url);
+  return key === matchKey(phone.url) || key === matchKey(phone.page);
 }
 
 /** What a row calls a Tab: the page's title, or its address while it has none. */

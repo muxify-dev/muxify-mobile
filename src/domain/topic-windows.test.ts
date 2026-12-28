@@ -71,7 +71,7 @@ describe('the Topic Windows of an open Topic', () => {
     const topic = topicOf(session('gs/fix', [listed('@1', 1, 'editor')]), session('client/fix', [listed('@7', 0, 'claude')]));
     const rows = destinationRows({
       topic: topic.label, rows: openTopicRows(topic, attached, true), attachedSession: 'gs/fix',
-      panes: [], pages: new Map(), mac: null, onScreen: { kind: 'pane' },
+      panes: [], tabs: new Map(), onScreen: { kind: 'pane' },
     });
 
     expect(rows.map((row) => [row.kind, row.kind === 'window' ? row.session : null])).toEqual([

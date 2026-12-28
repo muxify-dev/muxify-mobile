@@ -6,6 +6,7 @@ import { WebView } from 'react-native-webview';
 import { deviceLog } from '@/diagnostics/device-log';
 import { systemClock, type Timer } from '@/lib/clock';
 import { speakingAs } from '@/diagnostics/log';
+import { deviceHostStore } from '@/storage/device-store';
 import type { PlaceTab } from '@/storage/records';
 import { openTopics, sessionNamesHad, windowIdsHad } from '@/topics/environment';
 import { useSettings } from '@/settings/settings-context';
@@ -13,6 +14,9 @@ import { appConnections } from '@/tmux/ssh-connection';
 
 import { watchWebProxyPort } from './web-proxy';
 import { createLivePages, type LivePage, type LivePages } from './live-pages';
+import { tabEditsOf } from './tab-edits';
+import { createTabSync, type PushedTabs, type TabSync } from './tab-sync';
+import { pushedTabsByWindow } from './tabs';
 
 const say = speakingAs(deviceLog(), 'browser');
 
@@ -36,6 +40,7 @@ export interface LivePageView {
 
 interface Kept {
   pages: LivePages;
+  sync: TabSync;
   view(id: number): PageViewState;
 }
 
@@ -67,18 +72,30 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       const live = new Set(pages.all().map((page) => page.id));
       for (const id of views.keys()) if (!live.has(id)) views.delete(id);
     });
-    return {
-      pages,
-      view(id) {
-        const known = views.get(id);
-        if (known) return known;
-        const page = pages.all().find((candidate) => candidate.id === id);
-        // A released page gets a view that nothing keeps.
-        const view = pageViewState(page?.start ?? { page: '', scrollY: 0 });
-        if (page) views.set(id, view);
-        return view;
-      },
+    const viewOf = (id: number) => {
+      const known = views.get(id);
+      if (known) return known;
+      const page = pages.all().find((candidate) => candidate.id === id);
+      // A released page gets a view that nothing keeps.
+      const view = pageViewState(page?.start ?? { page: '', scrollY: 0 });
+      if (page) {
+        views.set(id, view);
+        view.subscribe(() => sync.moved(id));
+      }
+      return view;
     };
+    const sync = createTabSync({
+      pages,
+      shows(id) {
+        const view = viewOf(id);
+        return { page: view.where().page, title: view.title(), failed: view.failure() !== null };
+      },
+      store: deviceHostStore(),
+      edits: tabEditsOf,
+      pushed: pushedTabs,
+      say,
+    });
+    return { pages, sync, view: viewOf };
   }, []);
 
   useEffect(() => appConnections().subscribeListing((hostId) => {
@@ -90,6 +107,22 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       windows: windowIdsHad(received.snapshot),
     }, received.at);
   }), [kept]);
+
+  // The Tabs change with a push, with the phone's own edits and with its records.
+  useEffect(() => {
+    const store = deviceHostStore();
+    const watched = new Map<string, () => void>();
+    const compare = (hostId: string) => {
+      if (!watched.has(hostId)) watched.set(hostId, tabEditsOf(hostId).subscribe(() => kept.sync.compare(hostId)));
+      kept.sync.compare(hostId);
+    };
+    const compareAll = () => {
+      for (const hostId of new Set(store.pageRecords()?.phoneTabs.map((tab) => tab.hostId))) compare(hostId);
+    };
+    const stops = [appConnections().subscribeListing(compare), store.subscribePageRecords(compareAll)];
+    compareAll();
+    return () => { for (const stop of [...stops, ...watched.values()]) stop(); };
+  }, [kept]);
 
   const pages = useSyncExternalStore(kept.pages.subscribe, kept.pages.all);
 
@@ -116,10 +149,16 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useLivePages(): { pages: LivePages; view(id: number): LivePageView } {
+export function useLivePages(): { pages: LivePages; sync: TabSync; view(id: number): LivePageView } {
   const kept = useContext(LivePagesContext);
   if (!kept) throw new Error('No LivePagesProvider above this screen');
   return kept;
+}
+
+function pushedTabs(hostId: string): PushedTabs | null {
+  const listing = appConnections().listing(hostId);
+  if (listing?.server.kind !== 'live' || !listing.server.editTabs || !listing.received) return null;
+  return { windows: pushedTabsByWindow(listing.received.snapshot, null), at: listing.received.at };
 }
 
 const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, where: () => ({ page: '' }) };

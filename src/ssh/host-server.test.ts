@@ -242,6 +242,7 @@ describe('the Host Server link', () => {
         ...(hello.includes('"go-to"') ? { goTo: true } : {}),
         ...(hello.includes('"conversation"') ? { conversation: true } : {}),
         ...(hello.includes('"topic-windows"') ? { topicWindows: true } : {}),
+        ...(hello.includes('"edit-tabs"') ? { editTabs: true } : {}),
         ...(hello.includes('"say-request"') ? { sayRequest: true } : {}),
       });
       expect(logged).toEqual([`live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);

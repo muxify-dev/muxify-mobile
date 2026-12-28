@@ -1,3 +1,4 @@
+import { useLivePages } from '@/browser/live-pages-context';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -19,7 +20,7 @@ import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domai
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
 import { openTopicRows } from '@/domain/topic-windows';
-import { openMacPage, openPhonePage, sheetPages, type MacPage, type PhonePage, type TabToOpen } from '@/domain/window-pages';
+import { openRow, sheetTabs, type TabRow, type TabToOpen } from '@/domain/window-pages';
 import { useEdgeDrawerRows } from '@/hooks/use-edge-drawer-rows';
 import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
@@ -55,11 +56,11 @@ const say = speakingAs(deviceLog(), 'screen');
  * the revision that a late answer is checked against, and the error a pick
  * leaves. `sessionsOnly` is the sheet opened by Choose a Session, on a
  * Session that has ended. `startAt` is where the Windows list starts: All
- * tabs of the Edge Drawer opens it at Phone tabs (ADR 0079).
+ * tabs of the Edge Drawer opens it at its Tabs (ADR 0079).
  */
 type TitleSheetState =
   | { open: false }
-  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: ActError; sessionsOnly?: boolean; startAt?: 'phone-tabs' };
+  | { open: true; via: 'sheet' | 'drawer'; revision: number; error?: ActError; sessionsOnly?: boolean; startAt?: 'tabs' };
 
 /** A move to a pick. See `choose` in useTitleSheet. */
 type Choose = (pick: TitlePick, explicitTopic: boolean, then?: () => void, from?: 'sheet' | 'drawer', earlyPick?: symbol) => string | null;
@@ -261,6 +262,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionName = state?.sessionName;
   const tabsFailure = useRaisedNotices('browser-tabs');
   const tabsRaise = tabsFailure.raise;
+  const { sync } = useLivePages();
+  useEffect(() => sync.onRefusal((refused) => {
+    if (refused.hostId === hostId) tabsRaise.fail({ title: refused.title, reason: refused.reason });
+  }), [sync, hostId, tabsRaise]);
   const [windowTabs, setWindowTabs] = useState<{ revision: number; session: string | undefined; window: string; tabs: BrowserTab[] } | null>(null);
   const activeWindowId = state?.topology.activeWindow?.id;
   const titleRevision = titleSheet.open ? titleSheet.revision : null;
@@ -303,11 +308,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const topicCard = useMemo(() => (served === null || topicId === null ? null : topicMenuCard(served, topicId)), [served, topicId]);
   const owner = useMemo(() => (sessionName === undefined ? null : placeOwner(topicId, sessionName)), [topicId, sessionName]);
   const openPages = useOpenPages(hostId, owner);
-  const sheetTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
+  const readTabs = pushedActive ?? (windowTabs?.revision === titleRevision && windowTabs.session === sessionName && windowTabs.window === activeWindowId
     ? windowTabs.tabs
     : NO_TABS);
 
-  const presentTitleSheet = useCallback((startAt?: 'phone-tabs') => {
+  const presentTitleSheet = useCallback((startAt?: 'tabs') => {
     if (!attach) return;
     stopHandover();
     beforeOpen?.();
@@ -321,15 +326,14 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const openTitleSheet = useCallback(() => presentTitleSheet(), [presentTitleSheet]);
 
   /**
-   * The Windows list's pages: the Phone Tabs of every Window it shows, and the
-   * Mac's other Tabs of the Window on screen. Each Window has the Tabs that the
-   * Host pushed, and the Window on screen the Tabs the sheet read when it had none.
+   * The Windows list's Tabs. Each Window has the Tabs that the Host pushed, and
+   * the Window on screen the Tabs the sheet read when it had none.
    */
-  const pages = useMemo(() => {
+  const tabs = useMemo(() => {
     const windows = titleWindows(titleRows);
-    const macTabs = new Map(windows.map((window) => [window.id, window.id === activeWindowId ? sheetTabs : pushedWebTabs(pushed, window.id) ?? NO_TABS]));
-    return sheetPages(windows, macTabs, openPages.phoneTabs, openPages.titles);
-  }, [titleRows, pushed, activeWindowId, sheetTabs, openPages]);
+    const known = new Map(windows.map((window) => [window.id, window.id === activeWindowId ? readTabs : pushedWebTabs(pushed, window.id)]));
+    return sheetTabs(windows, known, openPages.phoneTabs, openPages.titles);
+  }, [titleRows, pushed, activeWindowId, readTabs, openPages]);
 
   const openTab = useCallback(
     (tab: TabToOpen) => {
@@ -548,20 +552,18 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     isRowBusy: (pick, windowId) =>
       (picking !== null && picking.session === pick.session && picking.window === pick.window) ||
       (windowId !== undefined && sessionMenu.writing(windowId)),
-    tabs: pages,
-    onOpenPhone: useCallback((page: PhonePage) => openTab(openPhonePage(page)), [openTab]),
-    onOpenMac: useCallback((page: MacPage) => { if (activeWindowId) openTab(openMacPage(page, activeWindowId)); }, [openTab, activeWindowId]),
-    onClosePhone: useCallback((page: PhonePage) => openPages.close(page.phone), [openPages]),
-    onCloseMac: useCallback((page: MacPage) => {
-      if (!activeWindowId) return;
-      say(`closing Tab ${page.tab.url} on the Host`);
-      void tabsRaise.attempt(() => tabEdits.close(activeWindowId, page.ids),
-        (error) => ({ title: `Could not close ${page.title}`, reason: describeError(error) }));
-    }, [activeWindowId, tabEdits, tabsRaise]),
+    tabs,
+    onOpenTab: useCallback((row: TabRow) => openTab(openRow(row)), [openTab]),
+    onCloseTab: useCallback((row: TabRow) => {
+      say(`closing Tab ${row.phone?.url ?? row.tab?.url}`);
+      const id = row.tab?.id;
+      if (row.phone) sync.close(row.phone, row.title);
+      else if (id) void tabsRaise.attempt(() => tabEdits.close(row.window, [id]), (error) => ({ title: `Could not close ${row.title}`, reason: describeError(error) }));
+    }, [sync, tabEdits, tabsRaise]),
     waiting: edits.waiting === 0 ? null : `${edits.waiting} ${plural(edits.waiting, 'change')} ${edits.waiting === 1 ? 'waits' : 'wait'} for ${attach?.hostName ?? 'the Host'}`,
   };
 
-  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages, macTabs: pushedActive });
+  const drawerRows = useEdgeDrawerRows({ open: drawerOpen, state, topic, titleRows, onScreen, openPages, pushed });
   /**
    * Closes the Edge Drawer at a pick and keeps the pick's revision, so the
    * move goes on: the drawer is a quick switch, and an open drawer would
@@ -598,19 +600,18 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       case 'tab':
         // A Phone Tab belongs to the Place of its own Window: the Attach goes there first.
         if (row.window.current) {
-          openTab(openPhonePage(row.page));
+          openTab(openRow(row.tab));
           return;
         }
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(openPhonePage(row.page)), 'drawer');
+        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(openRow(row.tab)), 'drawer');
         return;
-      case 'mac':
-        // As a pick in Opened on Mac: the page becomes a Phone Tab of the Window on screen (ADR 0068).
-        openTab(openMacPage(row.page, row.window));
+      case 'other':
+        openTab(openRow(row.tab));
         return;
       case 'all-tabs':
         // The drawer is no sheet, so the Title Sheet takes its place with no handover.
-        presentTitleSheet('phone-tabs');
+        presentTitleSheet('tabs');
         return;
       case 'topic':
         closeChooser();

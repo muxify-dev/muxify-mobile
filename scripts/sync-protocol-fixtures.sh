@@ -18,9 +18,10 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 DESKTOP=${MUXIFY_DESKTOP_REPO:-https://github.com/muxify-dev/muxify.git}
 SOURCE=Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures/Protocol
-CASES_SOURCE=Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures/sort-key-cases.json
+FIXTURES=Packages/MuxifyCore/Tests/MuxifyCoreTests/Fixtures
+CASES=(sort-key-cases.json tab-edit-cases.json)
 COPY=$REPO/src/ssh/__fixtures__/host-server
-CASES_COPY=$REPO/src/ssh/__fixtures__/sort-key-cases.json
+CASES_COPY=$REPO/src/ssh/__fixtures__
 PIN=$COPY.commit
 
 WORK=$(mktemp -d)
@@ -35,21 +36,32 @@ fetch() {
   git -C "$WORK" rev-parse FETCH_HEAD
 }
 
+# The trees and blobs of the fixtures at a commit, to compare two commits.
+ids_at() {
+  git -C "$WORK" rev-parse "$1:$SOURCE" "${CASES[@]/#/$1:$FIXTURES/}"
+}
+
+same_cases() {
+  local file same=0
+  for file in "${CASES[@]}"; do diff "$WORK/$FIXTURES/$file" "$CASES_COPY/$file" || same=1; done
+  return $same
+}
+
 # The fixtures of a commit, in $WORK/$SOURCE.
 fixtures_at() {
-  git -C "$WORK" checkout -q "$1" -- "$SOURCE" "$CASES_SOURCE"
+  git -C "$WORK" checkout -q "$1" -- "$SOURCE" "${CASES[@]/#/$FIXTURES/}"
 }
 
 if [ "${1:-}" = --check ]; then
   pinned=$(cat "$PIN")
   fetch "$pinned" >/dev/null
   fixtures_at "$pinned"
-  if ! diff -r "$WORK/$SOURCE" "$COPY" || ! diff "$WORK/$CASES_SOURCE" "$CASES_COPY"; then
+  if ! diff -r "$WORK/$SOURCE" "$COPY" || ! same_cases; then
     echo "The protocol fixtures differ from the desktop's commit $pinned. Do not edit them here: change them in the desktop repository, then run scripts/sync-protocol-fixtures.sh." >&2
     exit 1
   fi
   latest=$(fetch master)
-  if [ "$(git -C "$WORK" rev-parse "$pinned:$SOURCE" "$pinned:$CASES_SOURCE")" != "$(git -C "$WORK" rev-parse "$latest:$SOURCE" "$latest:$CASES_SOURCE")" ]; then
+  if [ "$(ids_at "$pinned")" != "$(ids_at "$latest")" ]; then
     message="The desktop's master has newer protocol fixtures than $pinned. Run scripts/sync-protocol-fixtures.sh and fix the tests they break."
     if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::$message"; else echo "warning: $message" >&2; fi
   fi
@@ -61,6 +73,6 @@ commit=$(fetch "${1:-master}")
 fixtures_at "$commit"
 rm -rf -- "${COPY:?}"
 cp -R "$WORK/$SOURCE" "$COPY"
-cp "$WORK/$CASES_SOURCE" "$CASES_COPY"
+for file in "${CASES[@]}"; do cp "$WORK/$FIXTURES/$file" "$CASES_COPY/$file"; done
 echo "$commit" >"$PIN"
 echo "Copied the protocol fixtures of the desktop's $commit. Run pnpm test."

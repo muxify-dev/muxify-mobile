@@ -3,101 +3,89 @@ import type { BrowserTab } from '@/browser/tabs';
 import type { PhoneTab } from '@/storage/records';
 
 import type { TitleWindowRow } from './title-rows';
-import { openMacPage, openPhonePage, phoneDetail, phoneValue, sheetPages, type PageTitles } from './window-pages';
+import { canClose, openRow, sheetTabs, tabDetail, tabRows, type PageTitles } from './window-pages';
+import type { TabId } from './window-tabs';
 
-const mac = (name: string, url = `https://${name}.example.com/`): BrowserTab => ({ url, title: name, active: false });
+const NOWHERE: PageTitles = new Map();
+/** A Tab of a Host that takes edits. */
+const shared = (name: string, over: Partial<BrowserTab> = {}): BrowserTab =>
+  ({ id: name as TabId, url: `https://${name}.example.com/`, title: name, active: false, ...over });
+/** A Tab of a Host with an older Muxify CLI. */
+const listed = (name: string, url = `https://${name}.example.com/`): BrowserTab => ({ url, title: name, active: false });
 const phone = (url: string, over: Partial<PhoneTab> = {}): PhoneTab => ({
-  hostId: 'h', owner: { kind: 'topic', topicId: 't' }, window: '@1', url, page: url, title: '', scrollY: 0, at: '2026-12-05T10:00:00.000Z', ...over,
+  id: null, hostId: 'h', owner: { kind: 'topic', topicId: 't' }, window: '@1', url, page: url, title: '', scrollY: 0, at: '2026-12-05T10:00:00.000Z', ...over,
 });
 const win = (id: string, index: number, current: boolean): TitleWindowRow => ({
   kind: 'window', id, index, name: id === '@1' ? 'editor' : 'tests', program: null, mark: null, current,
 });
-const WINDOWS = [win('@1', 1, true), win('@2', 2, false)];
-const NO_TITLES: PageTitles = new Map();
-const pages = (macTabs: Record<string, BrowserTab[]>, phoneTabs: PhoneTab[], titles: PageTitles = NO_TITLES, windows = WINDOWS) =>
-  sheetPages(windows, new Map(Object.entries(macTabs)), phoneTabs, titles);
+const rows = (tabs: BrowserTab[] | null, phones: PhoneTab[], titles = NOWHERE) => tabRows('@1', tabs, phones, titles);
+const said = (tabs: BrowserTab[] | null, phones: PhoneTab[]) => rows(tabs, phones).map((row) => [row.title, row.phone !== null]);
 
-describe('sheetPages', () => {
-  it('puts a Phone Tab with no Mac Tab under Phone tabs, and a Mac Tab with no Phone Tab under Opened on Mac', () => {
-    const { phone: onPhone, mac: onMac } = pages({ '@1': [mac('a')] }, [phone('http://127.0.0.1:3000/')]);
-    expect(onPhone.map((page) => page.phone.url)).toEqual(['http://127.0.0.1:3000/']);
-    expect(onMac.map((page) => page.tab.url)).toEqual(['https://a.example.com/']);
+describe('the Tabs of a Window', () => {
+  it('keep the Browser’s order, with the loaded ones in their places and the phone’s own pages last', () => {
+    expect(said([shared('a'), shared('b')], [phone('http://dev/'), phone('https://b.example.com/', { id: 'b' as TabId })]))
+      .toEqual([['a', false], ['b', true], ['dev/', true]]);
   });
 
-  it('shows a Mac Tab that a Phone Tab opened once, under Phone tabs and also opened on Mac', () => {
-    const result = pages({ '@1': [mac('a'), mac('b')] }, [phone(mac('a').url)]);
-    expect(result.phone).toHaveLength(1);
-    expect(result.phone[0]).toMatchObject({ title: 'a', mac: { url: mac('a').url } });
-    expect(result.mac.map((page) => page.tab.url)).toEqual([mac('b').url]);
+  it('are two rows for two Tabs with one address, and one row on a Host whose Tabs have no ids', () => {
+    expect(rows([shared('a'), shared('copy', { url: 'https://a.example.com' })], [])).toHaveLength(2);
+    expect(rows([listed('a'), listed('copy', 'https://a.example.com')], [])).toHaveLength(1);
   });
 
-  it('matches a Mac Tab to the link a Phone Tab opened, or to the page it shows now, ignoring a fragment, a slash and case', () => {
+  it('match a page of the phone by the link that opened it, or by the page it shows now', () => {
     const redirected = phone('https://login.example.com/', { page: 'HTTPS://App.Example.com/home/#top' });
-    const result = pages({ '@1': [mac('app', 'https://app.example.com/home'), mac('login', 'https://LOGIN.example.com#x')] }, [redirected]);
-    expect(result.phone[0]!.mac?.url).toBe('https://app.example.com/home');
-    expect(result.mac).toEqual([]);
+    expect(said([listed('app', 'https://app.example.com/home')], [redirected])).toEqual([['app', true]]);
+    expect(said([listed('login', 'https://LOGIN.example.com#x')], [redirected])).toEqual([['login', true]]);
   });
 
-  it('lists two Mac Tabs with one match key as one row', () => {
-    const result = pages({ '@1': [mac('a'), mac('copy', 'https://a.example.com')] }, []);
-    expect(result.mac).toHaveLength(1);
+  it('leave out a page whose Tab is closed, and keep it while the phone does not know the Tabs', () => {
+    const gone = phone('https://a.example.com/', { id: 'a' as TabId });
+    expect(rows([], [gone])).toEqual([]);
+    expect(rows(null, [gone])).toHaveLength(1);
   });
 
-  it('lists the Phone Tabs of the Window on screen first, then those of the others, each in the order they opened', () => {
-    const result = pages({}, [phone('http://x/2', { window: '@2' }), phone('http://x/1'), phone('http://x/3')]);
-    expect(result.phone.map((page) => page.phone.url)).toEqual(['http://x/1', 'http://x/3', 'http://x/2']);
+  it('have the title that the Window has, then what the phone remembers, then the address', () => {
+    const remembered: PageTitles = new Map([[matchKey('https://a.example.com/'), 'Remembered']]);
+    expect(rows([shared('a', { title: 'New' })], [], remembered)[0]!.title).toBe('New');
+    expect(rows([shared('a', { title: '' })], [], remembered)[0]!.title).toBe('Remembered');
+    expect(rows([shared('a', { title: '' })], [])[0]!.title).toBe('a.example.com/');
   });
 
-  it('lists the Mac Tabs of the Window on screen only', () => {
-    const result = pages({ '@1': [mac('a')], '@2': [mac('b')] }, []);
-    expect(result.mac.map((page) => page.tab.title)).toEqual(['a']);
+  it('have the phone’s title first on a Host that takes no edits', () => {
+    expect(rows([listed('a')], [phone('https://a.example.com/', { title: 'Seen' })])[0]!.title).toBe('Seen');
+    expect(rows([listed('a')], [phone('https://a.example.com/')])[0]!.title).toBe('a');
   });
 
-  it('names a page by the record title, then what the phone remembers, then the Mac title, then the address', () => {
-    const remembered: PageTitles = new Map([[matchKey('http://x/'), 'Remembered']]);
-    const named = (tab: PhoneTab, titles: PageTitles, macTabs: BrowserTab[] = []) => pages({ '@1': macTabs }, [tab], titles).phone[0]!.title;
-    expect(named(phone('http://x/', { title: 'Saved' }), remembered)).toBe('Saved');
-    expect(named(phone('http://x/'), remembered, [mac('m', 'http://x/')])).toBe('Remembered');
-    expect(named(phone('http://x/'), NO_TITLES, [mac('m', 'http://x/')])).toBe('m');
-    expect(named(phone('http://x/'), NO_TITLES)).toBe('x/');
-  });
-
-  it('prefers the title of the page shown now over the title of the link', () => {
-    const titles: PageTitles = new Map([[matchKey('http://x/'), 'Link'], [matchKey('http://x/docs'), 'Docs']]);
-    expect(pages({}, [phone('http://x/', { page: 'http://x/docs' })], titles).phone[0]!.title).toBe('Docs');
-  });
-
-  it('names a Mac page from the memory of the phone when it has been open there before', () => {
-    const titles: PageTitles = new Map([[matchKey(mac('a').url), 'Seen']]);
-    expect(pages({ '@1': [mac('a')] }, [], titles).mac[0]!.title).toBe('Seen');
+  it('can be closed when the Host takes edits, or when the page is on the phone', () => {
+    expect([...rows([shared('a'), listed('old')], [phone('http://dev/')])].map(canClose)).toEqual([true, false, true]);
   });
 });
 
-describe('what a row says', () => {
-  const [onThisWindow, elsewhere] = [
-    pages({ '@1': [mac('a')] }, [phone(mac('a').url)]).phone[0]!,
-    pages({}, [phone('http://127.0.0.1:3000/', { window: '@2' })]).phone[0]!,
-  ];
+describe('the Tabs of the Title Sheet', () => {
+  const windows = [win('@2', 2, false), win('@1', 1, true)];
+  const tabs = new Map([['@1', [shared('a')]], ['@2', [shared('b'), shared('c')]]]);
 
-  it('gives the address, and where else the page is open', () => {
-    expect(phoneDetail(onThisWindow, null)).toBe('a.example.com · also opened on Mac');
-    expect(phoneValue(onThisWindow)).toBe('on this phone, also opened on Mac');
-  });
-
-  it('names the Window of a page that is in another Window', () => {
-    expect(phoneDetail(elsewhere, WINDOWS[1]!)).toBe('Window 2 tests · 127.0.0.1:3000');
-    expect(phoneValue(elsewhere)).toBe('on this phone');
+  it('are all those of the Window on screen, then the loaded ones of the others, which name their Window', () => {
+    const list = sheetTabs(windows, tabs, [phone('https://c.example.com/', { window: '@2', id: 'c' as TabId })], NOWHERE);
+    expect(list.map((row) => row.title)).toEqual(['a', 'c']);
+    expect(tabDetail(list[0]!, null)).toBe('a.example.com');
+    expect(tabDetail(list[1]!, windows[0]!)).toBe('Window 2 tests · c.example.com · on this phone');
   });
 });
 
 describe('what a pick opens', () => {
-  it('opens a Phone tabs row where it was left, in its own Window', () => {
-    const [page] = pages({}, [phone('http://x/', { window: '@2', page: 'http://x/a', scrollY: 9, title: 'X' })]).phone;
-    expect(openPhonePage(page!)).toEqual({ url: 'http://x/', window: '@2', title: 'X', at: expect.objectContaining({ page: 'http://x/a', scrollY: 9 }) });
+  it('is the Tab’s page when the phone does not have it', () => {
+    expect(openRow(rows([shared('a')], [])[0]!)).toEqual({ tab: 'a', url: 'https://a.example.com/', window: '@1', title: 'a' });
   });
 
-  it('opens an Opened on Mac row as a link, in the Window on screen', () => {
-    const [page] = pages({ '@1': [mac('a')] }, []).mac;
-    expect(openMacPage(page!, '@1')).toEqual({ url: mac('a').url, window: '@1', title: 'a' });
+  it('is the page and the scroll where the phone left it', () => {
+    const left = phone('http://dev/', { page: 'http://dev/docs', scrollY: 9 });
+    expect(openRow(rows([], [left])[0]!)).toMatchObject({ tab: null, url: 'http://dev/', at: { page: 'http://dev/docs', scrollY: 9 } });
+  });
+
+  it('is the Tab’s new page when another client moved it', () => {
+    const left = phone('https://a.example.com/', { id: 'a' as TabId, scrollY: 9 });
+    expect(openRow(rows([shared('a', { url: 'https://a.example.com/new' })], [left])[0]!))
+      .toMatchObject({ tab: 'a', url: left.url, at: { page: 'https://a.example.com/new', scrollY: 0 } });
   });
 });

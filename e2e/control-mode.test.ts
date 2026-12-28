@@ -109,6 +109,7 @@ function memoryStore(record: Host) {
     pruneSessionPlaces: () => Promise.resolve(),
     phoneTabsFor: () => Promise.resolve([]),
     rememberPhoneTab: () => Promise.resolve(),
+    identifyPhoneTab: () => Promise.resolve(),
     forgetPhoneTab: () => Promise.resolve(),
     prunePhoneTabs: () => Promise.resolve(),
     listingFor: () => Promise.resolve(null),

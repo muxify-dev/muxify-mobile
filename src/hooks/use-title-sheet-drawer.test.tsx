@@ -24,10 +24,11 @@ let mockLive: unknown = null;
 const mockListeners = new Set<(host: string) => void>();
 const mockReadTabs = jest.fn();
 const mockLivePages = createLivePages();
+const mockSync = { onRefusal: () => () => {} };
 /** The app's records file, in memory. `hang` makes each read of it wait for ever. */
 const mockFile = { contents: null as string | null, hang: false };
 let mockStore: HostStore;
-jest.mock('@/browser/live-pages-context', () => ({ useLivePages: () => ({ pages: mockLivePages }) }));
+jest.mock('@/browser/live-pages-context', () => ({ useLivePages: () => ({ pages: mockLivePages, sync: mockSync }) }));
 
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -190,63 +191,63 @@ it('opens a Phone Tab of the Window on screen at once, at the page and scroll it
 
 const DOCS: BrowserTab = { url: 'https://docs.tail1234.ts.net/', title: 'Docs', active: false };
 const WIKI: BrowserTab = { url: 'https://wiki.tail1234.ts.net/', title: 'Wiki', active: false };
-const macKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'mac').map((row) => row.key);
+const otherKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'other').map((row) => row.key);
 const allTabs = () => chooser.drawer.rows.find((row) => row.kind === 'all-tabs');
 
 it('lists the pushed Tabs of the Window on screen above All tabs, the Tab the Browser shows first, with no read', async () => {
   mockLive = pushing({ '@1': [DOCS, GRAFANA], '@2': [LOGS] });
   await mountAndOpen();
 
-  expect(macKeys()).toEqual([`mac:@1:${GRAFANA.url}`, `mac:@1:${DOCS.url}`]);
-  expect(chooser.drawer.rows.slice(-3).map((row) => row.key)).toEqual([...macKeys(), 'all-tabs']);
+  expect(otherKeys()).toEqual([`other:@1:${GRAFANA.url}`, `other:@1:${DOCS.url}`]);
+  expect(chooser.drawer.rows.slice(-3).map((row) => row.key)).toEqual([...otherKeys(), 'all-tabs']);
   expect(allTabs()).toMatchObject({ hidden: 0 });
   expect(mockReadTabs).not.toHaveBeenCalled();
 });
 
-it('lists two Mac Tabs at most, and All tabs counts the rest', async () => {
+it('lists two Tabs that are not on the phone at most, and All tabs counts the rest', async () => {
   mockLive = pushing({ '@1': [DOCS, WIKI, GRAFANA, { ...LOGS, active: false }] });
   await mountAndOpen();
 
-  expect(macKeys()).toHaveLength(2);
+  expect(otherKeys()).toHaveLength(2);
   expect(allTabs()).toMatchObject({ hidden: 2 });
 });
 
-it('lists no Mac Tab that is a Phone Tab of the Window already', async () => {
+it('lists a Tab that is loaded on the phone one time', async () => {
   await onDisk([phoneTab({ url: GRAFANA.url, page: GRAFANA.url })]);
   mockLive = pushing({ '@1': [GRAFANA, DOCS] });
   await mountAndOpen();
 
-  expect(macKeys()).toEqual([`mac:@1:${DOCS.url}`]);
+  expect(otherKeys()).toEqual([`other:@1:${DOCS.url}`]);
 });
 
-it('lists no Mac row and reads nothing from a Host CLI that pushes no Tabs', async () => {
+it('lists no other Tab and reads nothing from a Host CLI that pushes no Tabs', async () => {
   mockLive = pushing({});
   await mountAndOpen();
 
-  expect(macKeys()).toEqual([]);
+  expect(otherKeys()).toEqual([]);
   expect(allTabs()).toMatchObject({ hidden: 0 });
   expect(mockReadTabs).not.toHaveBeenCalled();
 });
 
-it('opens the page of a Mac row as a Phone Tab of the Window on screen, and closes the drawer', async () => {
+it('opens a Tab that is not on the phone, in the Window on screen, and closes the drawer', async () => {
   mockLive = pushing({ '@1': [GRAFANA] });
   const { asked } = await mountAndOpen();
 
-  await pick(`mac:@1:${GRAFANA.url}`);
+  await pick(`other:@1:${GRAFANA.url}`);
 
   expect(asked).toEqual([]);
-  expect(openedTab).toHaveBeenCalledWith({ url: GRAFANA.url, window: '@1', title: 'Grafana' });
+  expect(openedTab).toHaveBeenCalledWith({ tab: null, url: GRAFANA.url, window: '@1', title: 'Grafana' });
   expect(chooser.drawer.open).toBe(false);
 });
 
-it('closes the drawer at All tabs and opens the Title Sheet at its Phone tabs in its place', async () => {
+it('closes the drawer at All tabs and opens the Title Sheet at its Tabs in its place', async () => {
   const { asked } = await mountAndOpen();
 
   await pick('all-tabs');
 
   expect(chooser.drawer.open).toBe(false);
   expect(chooser.sheet.isPresented).toBe(true);
-  expect(chooser.sheet.startAt).toBe('phone-tabs');
+  expect(chooser.sheet.startAt).toBe('tabs');
   expect(asked).toEqual([]);
   expect(moved).not.toHaveBeenCalled();
 });
@@ -342,7 +343,7 @@ function pushing(byWindow: Record<string, BrowserTab[]>) {
 const TAPPED = 'http://127.0.0.1:3000/';
 const OTHER = 'http://127.0.0.1:4000/';
 const phoneTab = (over: Partial<PhoneTab> = {}): PhoneTab => ({
-  hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, window: '@1', url: TAPPED, page: `${TAPPED}docs`, title: '', scrollY: 120,
+  id: null, hostId: 'host', owner: { kind: 'session', session: 'gs-server' }, window: '@1', url: TAPPED, page: `${TAPPED}docs`, title: '', scrollY: 120,
   at: '2026-12-05T10:00:00.000Z', ...over,
 });
 const tabKeys = () => chooser.drawer.rows.filter((row) => row.kind === 'tab').map((row) => row.key);

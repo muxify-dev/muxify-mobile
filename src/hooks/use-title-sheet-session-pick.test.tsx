@@ -56,9 +56,9 @@ jest.mock('@/hooks/use-host-entry', () => ({
 }));
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
-const NO_LIVE_PAGES: never[] = [];
+const MOCK_LIVE_PAGES = { sync: { onRefusal: () => () => {} } };
 jest.mock('@/browser/live-pages-context', () => ({
-  useLivePages: () => ({ pages: { subscribe: () => () => {}, all: () => NO_LIVE_PAGES } }),
+  useLivePages: () => MOCK_LIVE_PAGES,
 }));
 jest.mock('@/storage/device-store', () => ({
   deviceHostStore: () => ({ pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),

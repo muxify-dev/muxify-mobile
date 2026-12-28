@@ -272,8 +272,8 @@ export default function TerminalScreen() {
    * stays up. The page takes this screen's place, so Back from it goes to
    * Home, as Back from here does, and the Place keeps the page.
    */
-  const showTab = useCallback(({ url, window, title, at }: TabToOpen) => {
-    router.replace(phoneTabRoute(url, window, at, title));
+  const showTab = useCallback(({ tab, url, window, title, at }: TabToOpen) => {
+    router.replace(phoneTabRoute(url, window, { tab, at, title }));
   }, [router]);
   /** A Topic or Session opened from the Title Sheet whose Place has a Tab: its page, in this screen's place. */
   const moved = useCallback((tab: PlaceTab | null) => {
