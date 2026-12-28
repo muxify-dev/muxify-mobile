@@ -37,6 +37,7 @@ import {
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
+import { HostRow } from '@/components/host-row';
 import { activeGroup, nextHighlight, type GroupRows } from '@/domain/home-go-to';
 import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeSessions, SESSIONS_LIST_ID } from '@/components/home-sessions';
@@ -162,11 +163,8 @@ export default function HomeScreen() {
     router.push(tab ? placeTabRoute(tab) : '/terminal');
   }, [router, resetGoTo]);
 
-  /**
-   * New Session at a folder: Go to of the Host's folders, which the Host chooser sends back here.
-   * Go Home from a Host's screen: Home scrolls to that Host's header.
-   */
-  const { folderHost, toHost } = useLocalSearchParams<{ folderHost?: string; toHost?: string }>();
+  /** Go Home from a Host's screen: Home scrolls to that Host's header. */
+  const { toHost } = useLocalSearchParams<{ toHost?: string }>();
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, SESSIONS_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
@@ -200,28 +198,16 @@ export default function HomeScreen() {
   const hide = useCallback((hostId: string, hidden: boolean) => {
     void deviceHostStore().setHostHidden(hostId, hidden).then(reload);
   }, [reload]);
-  // The open comes in the render that has the Host, and the field takes the keys after it.
-  const [folderAsked, setFolderAsked] = useState<string | undefined>();
-  if (folderHost !== folderAsked) {
-    setFolderAsked(folderHost);
-    if (folderHost) setGoTo({ mode: 'paths', query: '', only: folderHost });
-  }
-  useEffect(() => {
-    if (!folderHost) return;
-    router.setParams({ folderHost: undefined });
+  /** ＋ and ⌘N start on the first shown Host, and the Host row picks another one (ADR 0112). */
+  const newTopic = () => {
+    const first = hosts?.[0];
+    if (first) router.push({ pathname: '/new-topic', params: { hostId: first.id } });
+  };
+  const newSessionAtFolder = () => {
+    const first = hosts?.[0];
+    if (!first) return;
+    openGoTo('paths', first.id);
     search.current?.focus();
-  }, [folderHost, router]);
-  /** The first step of ＋ and ⌘N: the Host, which a phone with one Host does not ask for. */
-  const newOnHost = (then: 'new-topic' | 'folder') => {
-    const only = hosts?.length === 1 ? hosts[0]! : null;
-    if (only === null) {
-      router.push({ pathname: '/choose-host', params: { then } });
-    } else if (then === 'new-topic') {
-      router.push({ pathname: '/new-topic', params: { hostId: only.id } });
-    } else {
-      openGoTo('paths', only.id);
-      search.current?.focus();
-    }
   };
 
   const setGoToNotices = useCallback((hostId: string, notices: readonly ScreenNotice[]) => setNotices(goToKey(hostId), notices), [setNotices]);
@@ -238,7 +224,7 @@ export default function HomeScreen() {
   const activeGo = () => (active === null ? undefined : groups.current.get(active));
   const listed = hosts !== null && hosts.length > 0;
   useScreenKeyboardShortcuts({
-    ...(listed ? { 'go-to': () => search.current?.focus(), 'new-topic': () => newOnHost('new-topic') } : {}),
+    ...(listed ? { 'go-to': () => search.current?.focus(), 'new-topic': newTopic } : {}),
     ...(listed && goTo.mode === null ? { 'switch-tab': () => update({ homeTab: view === 'board' ? 'sessions' : 'board' }) } : {}),
     ...(goTo.mode === null ? {} : {
       'list-up': () => moveHighlight(-1),
@@ -288,10 +274,10 @@ export default function HomeScreen() {
             <Stack.Toolbar.SearchBarSlot />
             <Stack.Toolbar.Spacer />
             <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
-              <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={() => newOnHost('new-topic')}>
+              <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={newTopic}>
                 New Topic
               </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction icon="terminal" onPress={() => newOnHost('folder')}>
+              <Stack.Toolbar.MenuAction icon="terminal" onPress={newSessionAtFolder}>
                 New Session at a folder
               </Stack.Toolbar.MenuAction>
             </Stack.Toolbar.Menu>
@@ -383,6 +369,10 @@ export default function HomeScreen() {
                 <Host style={styles.fill} matchContents={false}>
                   <VStack spacing={0} modifiers={[...swiftUIColors, noTopInset]}>
                     <Form modifiers={[underBar, scrollContentBackground('hidden')]}>
+                      {/* New Session at a folder lists one Host's folders. */}
+                      {goTo.only === null ? null : (
+                        <HostRow hosts={hosts} picked={goTo.only} onPick={(only) => { setGoTo((had) => ({ ...had, only })); setChosen(null); }} palette={palette} />
+                      )}
                       {goToHosts.map((host) => (
                         <HomeGoToGroup
                           key={host.id}

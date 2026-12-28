@@ -15,6 +15,12 @@ Identity authenticates to it. Persists whether or not anything is connected. The
 which the user sets on the Hosts page (Settings › Hosts, Edit), and Home shows them in it.
 _Avoid_: Server, box, machine, target
 
+**Host row**:
+The row "Host" with a menu of the shown Hosts, above the Title in New Topic and above the folders in New Session at a
+folder. It picks the Host that the new Topic or Session goes on, and starts on the first shown Host. After the Topic is
+made its Host is fixed, and the row is gone. With one Host shown there is no row (ADR 0112).
+_Avoid_: Host picker, Host chooser
+
 **Host name mark**:
 The Host's name, drawn in grey at the end of a card's line or a Session row's line on Home, smaller than the title. It
 shows on the rows of every shown Host, and only while more than one Host is shown. VoiceOver and the card's menu name
@@ -261,7 +267,8 @@ _Avoid_: search, command palette, quick open, switcher
 **New Session at a folder**:
 The item of the **＋** menu that shows the Go to list with the Session Paths,
 the Worktrees and a typed folder only. A tap always makes a Session in no
-Topic there, with the next free name.
+Topic there, with the next free name. The Host row above the list picks whose
+folders it shows.
 _Avoid_: New Session (the old sheet, which asks for a name and no folder)
 
 **Home**:
@@ -305,8 +312,8 @@ nothing to show yet, as "Checking Topics…", stays where the list will be. The 
 Sessions stays above the Sessions, because it does not go away.
 
 Its bar at the bottom has the Go to field and the **＋** menu, with New Topic
-and New Session at a folder. **＋** asks for the Host first when more than one
-is on (ADR 0077). The Terminal Screen has no bar. Settings is the gear at the
+and New Session at a folder. Both start on the first shown Host, and the Host
+row picks another one (ADR 0112). The Terminal Screen has no bar. Settings is the gear at the
 top left. Edit Host and the Title Sheet's lists are in Settings. See ADR 0024.
 
 The fixed navigation order is Home, then the Terminal Screen. Home is the
@@ -599,7 +606,7 @@ _Avoid_: ungrouped Sessions, other Topics, Bench
 
 **New Topic**:
 The sheet that the **＋** menu of Home, or the Host Options of a Host's
-section, opens, as New Topic on the Mac does. It has two steps. The first has a title. Return, or Create,
+section, opens, as New Topic on the Mac does. It has two steps. The first has the Host row and a title. Return, or Create,
 makes an Empty Topic on the Host. An empty title makes nothing, and the sheet
 says "Give the Topic a title." The second step is in the same sheet: a search
 field and the Session Paths, Worktrees and typed folder of the Go to list,

@@ -19,6 +19,7 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
+import { HostRow } from '@/components/host-row';
 import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
@@ -29,7 +30,8 @@ import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
 import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useScreenKeyboardShortcuts } from '@/keyboard/key-commands';
 import { useSettings } from '@/settings/settings-context';
-import type { Host as HostRecord } from '@/storage/records';
+import { deviceHostStore } from '@/storage/device-store';
+import { enabledHosts, type Host as HostRecord } from '@/storage/records';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { useOpenSession } from '@/tmux/attach-context';
 import { folderSessionName } from '@/topics/add-session';
@@ -63,13 +65,28 @@ interface Addition {
  * makes an Empty Topic on the Host. The same sheet then lists the Host's
  * Session Paths, and a pick adds a Session there and opens it. Add later
  * leaves the Empty Topic on the Host.
+ *
+ * The first step has the Host row, which starts on the Host that the sheet
+ * was opened for. The second step has none: the Topic is on its Host.
  */
 export default function NewTopicScreen() {
   const router = useRouter();
-  const { hostId, draft } = useLocalSearchParams<{ hostId: string; /** The title that was sent and refused, from Edit again. */ draft?: string }>();
+  const { hostId: openedFor, draft } = useLocalSearchParams<{ hostId: string; /** The title that was sent and refused, from Edit again. */ draft?: string }>();
   const { appearance, palette } = useSettings();
   const openSession = useOpenSession();
   const [step, setStep] = useState<Step>({ step: 'title' });
+  const [hostId, setHostId] = useState(openedFor);
+  const [hosts, setHosts] = useState<HostRecord[]>([]);
+  useEffect(() => {
+    let current = true;
+    void deviceHostStore().load().then((records) => {
+      // A Host that is hidden on Home is there when the sheet was opened for it.
+      if (current) setHosts(enabledHosts(records).filter((host) => host.hidden !== true || host.id === openedFor));
+    });
+    return () => {
+      current = false;
+    };
+  }, [openedFor]);
   const hostWrite = useHostWrite(hostId);
   const { state, start, check } = hostWrite;
   const locked = holds(state);
@@ -89,6 +106,13 @@ export default function NewTopicScreen() {
   const rowsOf = (paths: RankedPaths) => adding ? goToRows({ query, mode: 'paths', sessions: [], paths, recent: [] }) : [];
   const rows = rowsOf(rankedPaths(folders));
   const onShow = Math.min(highlighted, Math.max(rows.length - 1, 0));
+  /** The title stays. What the first Host said of it, and the folders of that Host, go. */
+  const pickHost = (next: string) => {
+    if (locked || next === hostId) return;
+    hostWrite.dismiss();
+    folders.forget();
+    setHostId(next);
+  };
   // The last add, for Retry.
   const [added, setAdded] = useState<Addition | null>(null);
 
@@ -222,6 +246,7 @@ export default function NewTopicScreen() {
           <Host style={styles.fill} matchContents={false}>
             {step.step === 'title' ? (
               <Form modifiers={form}>
+                <HostRow hosts={hosts} picked={hostId} onPick={pickHost} locked={locked} palette={palette} />
                 <Section
                   header={<SectionHeader palette={palette}>Title</SectionHeader>}
                   modifiers={[listRowBackground(palette.rowSurface)]}>

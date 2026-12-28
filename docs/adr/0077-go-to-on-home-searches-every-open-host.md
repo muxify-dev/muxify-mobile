@@ -4,6 +4,8 @@ Decided on 2026-12-16, on the Task "Remove the Host Screen: Home shows the Board
 
 > Changes in part [ADR 0059](0059-go-to-from-another-screen-is-its-own-sheet.md): Home has a Go to field of its own, as the Host Screen has.
 
+> Changed in part by [ADR 0112](0112-the-host-row-picks-where-a-new-thing-goes.md): ＋ does not ask for the Host first. A Host row in the sheet picks it.
+
 Home shows the Board of every Host (#267), but Go to and ＋ were only in the Host Screen's bar. The Host Screen is to go, so Home needs both first.
 
 ## Decision
