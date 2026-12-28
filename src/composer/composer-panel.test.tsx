@@ -1,5 +1,5 @@
 import React, { createRef } from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { CHROME } from '@/constants/app-theme';
@@ -227,6 +227,18 @@ it('shows Stopping… off while a Stop request waits, and no Stop when it is not
   await act(async () => { renderer.update(panel({ docked: true, stop: { button: null, onStop: jest.fn() } })); });
   expect(byLabel('Stop')).toHaveLength(0);
   expect(byLabel('Stopping…')).toHaveLength(0);
+});
+
+it('draws Stop and Stopping… in the destructive colour, and Send in the accent', async () => {
+  const fill = (label: string) => StyleSheet.flatten(renderer.root.findAll((node) => node.props.accessibilityLabel === label && node.props.style)[0]!.props.style).backgroundColor;
+  await mount(panel({ docked: true, stop: { button: 'stop', onStop: jest.fn() } }));
+  expect(fill('Stop')).toBe(CHROME.destructive);
+
+  await act(async () => { renderer.update(panel({ docked: true, stop: { button: 'stopping', onStop: jest.fn() } })); });
+  expect(fill('Stopping…')).toBe(CHROME.destructive);
+
+  await type('hello');
+  expect(fill('Send')).toBe(CHROME.controlAccent);
 });
 
 it('passes the keyboard that the user put up or took down in the docked field, and nothing when no screen asks', async () => {
