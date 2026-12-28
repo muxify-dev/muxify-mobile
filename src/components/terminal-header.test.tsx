@@ -16,8 +16,8 @@ let renderer: ReactTestRenderer;
 const colors = { foreground: '#ffffff', dim: '#888888' };
 const lines = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
 
-async function mount(title: HeaderTitle) {
-  await act(async () => { renderer = create(<HeaderTitleButton title={title} colors={colors} onTitle={() => {}} />); });
+async function mount(title: HeaderTitle, hostName?: string) {
+  await act(async () => { renderer = create(<HeaderTitleButton title={title} hostName={hostName} colors={colors} onTitle={() => {}} />); });
 }
 
 afterEach(async () => { await act(async () => renderer?.unmount()); });
@@ -32,6 +32,16 @@ it("shows the Pane's program when no verb runs", async () => {
   await mount({ kind: 'session', session: 'work', program: 'vim' });
   expect(lines()).toEqual(['work', 'vim']);
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
+});
+
+it('starts the second line with the name of the Host', async () => {
+  await mount({ kind: 'topic', topic: 'Fix login', program: 'claude', session: 'muxify' }, 'M5');
+  expect(lines()).toEqual(['Fix login', 'M5', ' · ', 'claude', ' · ', 'muxify']);
+});
+
+it('shows the name of the Host alone when the Pane has no program yet', async () => {
+  await mount({ kind: 'session', session: 'work', program: null }, 'M5');
+  expect(lines()).toEqual(['work', 'M5']);
 });
 
 describe('the view icon', () => {

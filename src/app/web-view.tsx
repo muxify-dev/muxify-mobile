@@ -26,6 +26,7 @@ import type { OnScreen } from '@/domain/destinations';
 import type { TabToOpen } from '@/domain/window-pages';
 import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
 import { useLeftWriteNotices } from '@/hooks/left-writes';
+import { useHostName } from '@/hooks/use-host-name';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
@@ -273,6 +274,7 @@ export default function WebViewScreen() {
   });
   const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession: chooser.chooseSession, say });
 
+  const hostName = useHostName(hostId);
   const pageTitle = title || shown.title || shown.page;
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
@@ -299,6 +301,7 @@ export default function WebViewScreen() {
       {headerTitle === null ? null : (
         <HeaderTitleButton
           title={headerTitle}
+          hostName={hostName}
           colors={{ foreground: palette.toolbarTint, dim: palette.secondaryLabel }}
           onTitle={chooser.openTitleSheet}
           testID="web-view-title"
@@ -326,7 +329,7 @@ export default function WebViewScreen() {
         actions={gripActions}
         {...switcher.grip}
       />
-      <EdgeDrawer {...switcher.drawer} />
+      <EdgeDrawer {...switcher.drawer} hostName={hostName} />
       <ConnectionScreen
         cover={coldStart && cover.kind === 'connection-screen' ? cover : null}
         place={opening.missing === null && place.hostName !== '' ? place : null}
@@ -334,7 +337,7 @@ export default function WebViewScreen() {
         appearance={appearance}
         onAction={runCoverAction}
       />
-      <TitleSheet {...chooser.sheet} />
+      <TitleSheet {...chooser.sheet} hostName={hostName} />
     </HeaderBand>
   );
 }

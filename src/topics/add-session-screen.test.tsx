@@ -23,13 +23,14 @@ const mockHolder = { current: () => null };
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack,
+  useFocusEffect: (run: () => void) => require('react').useEffect(run, [run]),
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic', created: mockCreated, newWindow: mockNewWindow }),
 }));
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
   return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', ProgressView: 'ProgressView', Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
+    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', LabeledContent: 'LabeledContent', ProgressView: 'ProgressView', Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
 });
@@ -91,6 +92,17 @@ it('asks the Host Server for the folder choices of the Topic, and lists them', a
 
   expect(mockServer.requests).toEqual([{ session_paths: { topic: 'topic' } }]);
   expect(row().props.modifiers).toContainEqual({ name: 'accessibilityLabel', value: 'Select folder  /exact folder/ ' });
+});
+
+it('names the Host at the top while Home shows another Host too', async () => {
+  await mount();
+  expect(renderer.root.findAllByType('LabeledContent' as never)).toEqual([]);
+  await act(async () => { renderer.unmount(); });
+
+  mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'M5' }, { id: 'other', displayName: 'Hetzner' }] });
+  await mount();
+  expect(renderer.root.findAllByType('LabeledContent' as never).map((line) => [line.props.label, line.findByType('Text' as never).props.children]))
+    .toEqual([['Host', 'M5']]);
 });
 
 it('selects without a write, then creates once and reuses the Session after Attach fails', async () => {

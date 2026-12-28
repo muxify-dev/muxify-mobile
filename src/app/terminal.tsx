@@ -67,6 +67,7 @@ import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
 import { useStop } from '@/hooks/use-stop';
 import { fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
+import { useHostName } from '@/hooks/use-host-name';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { cardKey } from '@/topics/board-card';
 import { cardMenu, endsSomething, type CardMenuItem } from '@/topics/card-menu';
@@ -1136,6 +1137,7 @@ export default function TerminalScreen() {
     },
     [runVerb],
   );
+  const hostName = useHostName(hostId);
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
@@ -1567,6 +1569,7 @@ export default function TerminalScreen() {
 
   return (
     <TerminalHeader
+      hostName={hostName}
       title={headerTitle}
       terminal={terminal}
       chrome={cover.kind === 'connection-screen' ? chrome : null}
@@ -1820,7 +1823,7 @@ export default function TerminalScreen() {
           zoom={state ? { on: state.zoomed, onChange: (on: boolean) => attach?.setZoom(on) } : undefined}
         />
 
-        <TitleSheet {...chooser.sheet} />
+        <TitleSheet {...chooser.sheet} hostName={hostName} />
 
         <OptionsSheet isPresented={optionsOpen} items={options} onClose={() => setOptionsOpen(false)} />
 
@@ -1862,7 +1865,7 @@ export default function TerminalScreen() {
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 
-        <EdgeDrawer {...switcher.drawer} />
+        <EdgeDrawer {...switcher.drawer} hostName={hostName} />
 
         <ConnectionScreen
           interrupt={moving}

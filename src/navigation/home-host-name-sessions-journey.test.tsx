@@ -11,12 +11,12 @@ it('draws the name on the Session rows of No Topic and of the Sessions view, and
   await app.waitFor('Session beta, on Second Host');
   expect(await app.menuTitles('Session alpha, on Dev Host')).toEqual(['Dev Host']);
   expect(await app.menuTitles('Session beta, on Second Host')).toEqual(['Second Host']);
-  expect(await app.textsIn('Session alpha, on Dev Host')).not.toContain('Dev Host');
+  expect(await app.textsIn('Session alpha, on Dev Host')).toContain('Dev Host');
   expect(await app.textsIn('Session beta, on Second Host')).toContain('Second Host');
 
   await app.select('Home view', 'sessions');
   await app.waitFor('Session alpha, on Dev Host');
-  expect(await app.textsIn('Session alpha, on Dev Host')).not.toContain('Dev Host');
+  expect(await app.textsIn('Session alpha, on Dev Host')).toContain('Dev Host');
   expect(await app.textsIn('Session beta, on Second Host')).toContain('Second Host');
   expect(await app.menuTitles('Session beta, on Second Host')).toEqual(['Second Host']);
 

@@ -1,12 +1,14 @@
-import { Button, HStack, Spacer, Text, ZStack } from '@expo/ui/swift-ui';
+import { Button, HStack, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
   buttonStyle,
   font,
   foregroundColor,
+  foregroundStyle,
   frame,
   labelStyle,
+  lineLimit,
 } from '@expo/ui/swift-ui/modifiers';
 
 import type { SheetPalette } from '@/constants/app-theme';
@@ -14,7 +16,7 @@ import type { SheetPalette } from '@/constants/app-theme';
 import { HEADER_HEIGHT } from './sheet-layout';
 
 /**
- * Close on the left, title centred over it. The top of every sheet.
+ * Close on the left, title centred over it, with an optional grey line under the title. The top of every sheet.
  *
  * `role="close"` rather than an xmark of our own. The glyph used to sit off
  * centre, and the reason is in the Button's own contract: `systemImage` is
@@ -26,10 +28,15 @@ import { HEADER_HEIGHT } from './sheet-layout';
  * The accessibility label is still set by hand: the role draws a glyph, and a
  * glyph is unreadable to anything but an eye and unpressable to the e2e suite.
  */
-export function SheetHeader({ title, onDismiss }: { title: string; onDismiss: () => void }) {
+export function SheetHeader({ title, detail, onDismiss }: { title: string; detail?: string; onDismiss: () => void }) {
   return (
     <ZStack>
-      <Text modifiers={[font({ textStyle: 'headline' })]}>{title}</Text>
+      <VStack spacing={0}>
+        <Text modifiers={[font({ textStyle: 'headline' })]}>{title}</Text>
+        {detail === undefined ? null : (
+          <Text modifiers={[font({ textStyle: 'caption' }), foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>{detail}</Text>
+        )}
+      </VStack>
       <HStack modifiers={[frame({ height: HEADER_HEIGHT })]}>
         <Button
           role="close"

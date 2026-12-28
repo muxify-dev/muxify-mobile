@@ -296,8 +296,11 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
  * rest; a lift there closes the drawer with no pick too. It is not drawn.
  */
 export function EdgeDrawer({
-  open, rows, error, busy, onDismiss, width, anchorY, wide, held, lit, onPickKey, measure, list,
-}: ReturnType<typeof useEdgeSwitcher>['drawer']) {
+  open, rows, error, busy, onDismiss, width, anchorY, wide, held, lit, onPickKey, measure, list, hostName,
+}: ReturnType<typeof useEdgeSwitcher>['drawer'] & {
+  /** Beside TOPIC or SESSION above the title. Undefined while one Host is shown (ADR 0111). */
+  hostName?: string;
+}) {
   const { palette: chrome } = useSettings();
   const insets = useSafeAreaInsets();
   const overlay = useRef<View>(null);
@@ -361,7 +364,7 @@ export function EdgeDrawer({
             <View style={styles.top} onLayout={({ nativeEvent: { layout: box } }) => setTitleHeight(box.height)}>
               <View style={styles.header}>
                 <View style={styles.headerText}>
-                  <Text style={[styles.kicker, { color: SECONDARY }]}>{layout.kicker}</Text>
+                  <Text style={[styles.kicker, { color: SECONDARY }]} numberOfLines={1}>{hostName === undefined ? layout.kicker : `${layout.kicker} · ${hostName}`}</Text>
                   <Text style={[styles.title, { color: WHITE }]} numberOfLines={1}>{layout.title}</Text>
                 </View>
                 {busy ? <Text style={[styles.detail, { color: SECONDARY }]}>Going…</Text> : null}

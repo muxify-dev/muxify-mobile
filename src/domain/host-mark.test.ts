@@ -1,4 +1,6 @@
-import { hostNamings, isLabelOnHost, onHostLabel } from './host-mark';
+import type { Host } from '@/storage/records';
+
+import { hostNamings, nameOfHost, isLabelOnHost, onHostLabel } from './host-mark';
 
 const host = (id: string) => ({ id, displayName: `Host ${id}` });
 
@@ -8,12 +10,26 @@ describe('hostNamings', () => {
     expect(hostNamings([host('a')])).toBeNull();
   });
 
-  it('names every Host for VoiceOver and the menu, and draws the name on every Host but the first', () => {
+  it('names every Host, the first too', () => {
     expect([...hostNamings([host('a'), host('b'), host('c')])!]).toEqual([
-      ['a', { name: 'Host a', drawn: false }],
-      ['b', { name: 'Host b', drawn: true }],
-      ['c', { name: 'Host c', drawn: true }],
+      ['a', { name: 'Host a' }],
+      ['b', { name: 'Host b' }],
+      ['c', { name: 'Host c' }],
     ]);
+  });
+});
+
+describe('nameOfHost', () => {
+  const saved = (id: string, more: Partial<Host> = {}) => ({ ...host(id), ...more }) as Host;
+
+  it('names no Host while it is the only one that Home shows', () => {
+    expect(nameOfHost({ hosts: [saved('a')] }, 'a')).toBeUndefined();
+    expect(nameOfHost({ hosts: [saved('a'), saved('b', { hidden: true }), saved('c', { disabled: true })] }, 'a')).toBeUndefined();
+  });
+
+  it('names each Host while Home shows another one', () => {
+    const hosts = [saved('a'), saved('b'), saved('c', { hidden: true })];
+    expect(['a', 'b', 'c'].map((id) => nameOfHost({ hosts }, id))).toEqual(['Host a', 'Host b', 'Host c']);
   });
 });
 

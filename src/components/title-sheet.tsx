@@ -80,6 +80,8 @@ export interface TitlePick {
 }
 
 export interface TitleSheetProps {
+  /** Under the sheet's title. Undefined while one Host is shown (ADR 0111). */
+  hostName?: string;
   isPresented: boolean;
   /** Where the Windows list starts when the sheet opens: at its top, or at its Tabs (ADR 0079). */
   startAt?: 'tabs';
@@ -126,6 +128,7 @@ const PAGE_ROW_HEIGHT = 56;
 const TABS_ID = 'tabs';
 
 export function TitleSheet({
+  hostName,
   isPresented,
   startAt,
   lists,
@@ -215,7 +218,7 @@ export function TitleSheet({
               frame({ minWidth: 0, maxWidth: Infinity }),
               onGeometryChange(({ width }) => { if (width > 0) setMeasuredWidth(width); }),
             ]}>
-            <SheetHeader title="Choose" onDismiss={onDismiss} />
+            <SheetHeader title="Choose" detail={hostName} onDismiss={onDismiss} />
 
             {/* The sheet is its own screen: its Banner is drawn here, below the header that dismisses it. */}
             <ZStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}>

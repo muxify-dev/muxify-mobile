@@ -18,13 +18,14 @@ let mockListing: object | null = snapshotPush({ topics: TOPICS, sessions: [{ id:
 let mockHold: { topics: { kind: string; error?: string }; problem: null; retry: jest.Mock; retrying: boolean };
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('expo-router', () => ({
-  ...require('@/test-support/toolbar').mockStack, useRouter: () => ({ back: mockBack }),
+  ...require('@/test-support/toolbar').mockStack,
+  useFocusEffect: (run: () => void) => require('react').useEffect(run, [run]), useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
   return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', ProgressView: 'ProgressView',
+    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', LabeledContent: 'LabeledContent', ProgressView: 'ProgressView',
     Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };

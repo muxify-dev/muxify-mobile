@@ -42,11 +42,10 @@ const ROW_ICON = [frame({ width: 24, height: 24 })];
  */
 /**
  * The Host's name at the end of a card's line, in the footnote text style and the secondary
- * label colour, before the Agent mark slot (ADR 0086). Nothing for the first
- * shown Host, or while one Host is shown. VoiceOver skips it: the row's label already says ", on {Host}".
+ * label colour, before the Agent mark slot (ADR 0111). Nothing while one Host is shown. VoiceOver skips it: the row's label already says ", on {Host}".
  */
 function HostName({ host, palette }: { host: HostNaming | undefined; palette: Appearance }) {
-  if (host === undefined || !host.drawn) return null;
+  if (host === undefined) return null;
   return <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
 }
 
