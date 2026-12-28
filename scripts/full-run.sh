@@ -46,8 +46,7 @@
 # It needs what a run of e2e/run.sh needs (the verify skill, "Launch"): the
 # Debug app on the iPhone and iPad simulators, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
-# The Debug app finds Metro on port 8081 only, so the run cannot use another
-# port. When a Metro of another checkout holds the port, the run waits for it
+# The run always uses port 8081. When a Metro of another checkout holds the port, the run waits for it
 # to stop, and it waits for the lease of each simulator (`scripts/ios-sim`), because
 # an agent is at work. It logs each wait. After MUXIFY_FULL_RUN_WAIT seconds
 # (default 12600) it gives up and exits with 75: no full run now. After a native change on master, it builds the Debug app again

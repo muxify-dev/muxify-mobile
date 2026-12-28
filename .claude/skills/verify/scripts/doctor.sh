@@ -42,24 +42,20 @@ else
   bad "no Dev Host Identity in .env.local here or in the main checkout: the app cannot log in to the sandbox. Set MUXIFY_E2E_AUTHORIZED_KEY to its public key"
 fi
 
-metro=$(lsof -nP -iTCP:8081 -sTCP:LISTEN -t 2>/dev/null | head -1)
-if [ -z "$metro" ]; then
-  bad "no Metro on port 8081: start one from the repo root in its own tmux pane: npx expo start --port 8081"
+. "$repo/e2e/lib/metro.sh"
+if port=$(metro_port "$repo"); then
+  ok "Metro on $port serves this checkout"
 else
-  folder=$(lsof -a -p "$metro" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
-  if [ "$(cd "$folder" 2>/dev/null && pwd -P)" = "$repo" ]; then
-    ok "Metro on 8081 serves this checkout (pid $metro)"
-  else
-    bad "Metro on 8081 (pid $metro) serves $folder, not this checkout: the suites would test that code"
-  fi
+  bad "no Metro serves this checkout: start one in its own tmux pane: bash scripts/metro.sh"
 fi
 
-runs=$(pgrep -f "e2e/run.sh" | wc -l | tr -d ' ')
+# Another checkout runs its suites on a simulator of its own, so only a run of this one is in the way.
+runs=$(for pid in $(pgrep -f "e2e/run.sh"); do lsof -a -p "$pid" -d cwd -Fn 2>/dev/null; done | sed -n 's/^n//p' |
+  grep -cE "^$repo(/|$)")
 if [ "$runs" != 0 ]; then
-  bad "an e2e/run.sh runs now. Wait for it:"
-  pgrep -fl "e2e/run.sh"
+  bad "an e2e/run.sh of this checkout runs now. Wait for it"
 else
-  ok "no other e2e/run.sh"
+  ok "no other e2e/run.sh of this checkout"
 fi
 
 if [ -n "$udid" ]; then
