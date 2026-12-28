@@ -7,6 +7,7 @@
 
 import type { HostReadError } from './host-read';
 import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, withElapsed, type HostWrite } from './host-write';
+import { nextWaitNoteAt, waitNote } from './wait-note';
 
 /** A Wait shows this long after it starts (D7), so a quick answer shows nothing. */
 export const WAIT_SHOWS_AFTER_MS = 500;
@@ -37,7 +38,8 @@ export type EventClose =
 /**
  * A Blocker has no close and needs a fix (D12). A Note has no actions (D11).
  * An Event always has a way to close. `tsc` rejects each of the other forms.
- * A Wait has no start: `NoticeLayer` times it from the render that first has its key.
+ * `NoticeLayer` times a Wait from the render that first has its key, and says
+ * under it that it takes too long, unless the source knows better.
  */
 export type ScreenNotice =
   | {
@@ -46,6 +48,10 @@ export type ScreenNotice =
       title: string;
       /** The seconds count from here once the wait has run for 5 s. A write that runs longer says so. */
       elapsedFrom?: number;
+      /** When the wait began, where that is before the Banner could show it, such as the loss of a link in its Grace Time. */
+      since?: number;
+      /** Work that is long when all is well, such as an install: it never says that it takes too long. */
+      takesLong?: true;
       /** A Wait that the user can hurry, such as the Link Watch's "Try now". */
       actions?: readonly [NoticeAction];
     }
@@ -90,6 +96,12 @@ function stampOf(notice: ScreenNotice, timing: NoticeTiming, now: number): numbe
   }
 }
 
+/** How long a Wait has run, for its note, or null for one that has none. */
+function ranFor(notice: Extract<ScreenNotice, { kind: 'wait' }>, timing: NoticeTiming, now: number): number | null {
+  if (notice.takesLong) return null;
+  return now - (notice.since ?? notice.elapsedFrom ?? stampOf(notice, timing, now));
+}
+
 /**
  * Whether the notice may be drawn at `now`. A Wait waits 0.5 s from its start,
  * unless a Banner is on screen already, which then changes at once. A Note goes
@@ -131,7 +143,8 @@ export function pickNotice(
 
 /**
  * The next time that the pick or its words change, or null: a Wait at 0.5 s,
- * a Note at 4 s, a Wait that counts seconds at 5 s and then each second after.
+ * a Note at 4 s, a Wait that counts seconds at 5 s and then each second after,
+ * and a Wait whose note changes because it takes too long.
  */
 export function nextChange(
   candidates: readonly ScreenNotice[],
@@ -146,6 +159,9 @@ export function nextChange(
     if (notice.kind === 'note') consider(notice.at + NOTE_STAYS_MS);
     if (notice.kind !== 'wait') continue;
     if (!timing.bannerShown) consider(stampOf(notice, timing, now) + WAIT_SHOWS_AFTER_MS);
+    const ran = ranFor(notice, timing, now);
+    const noteAt = ran === null ? null : nextWaitNoteAt(ran);
+    if (ran !== null && noteAt !== null) consider(now + noteAt - ran);
     if (notice.elapsedFrom !== undefined) {
       const seconds = Math.floor(Math.max(0, now - notice.elapsedFrom) / 1000);
       consider(notice.elapsedFrom + (seconds < SHOW_ELAPSED_AFTER_S ? SHOW_ELAPSED_AFTER_S : seconds + 1) * 1000);
@@ -155,10 +171,14 @@ export function nextChange(
 }
 
 /** The words a Banner draws for a notice at `now`: the title and the line under it. */
-export function noticeWords(notice: ScreenNotice, now: number): { title: string; body?: string } {
+export function noticeWords(notice: ScreenNotice, now: number, timing: NoticeTiming = NO_TIMING): { title: string; body?: string } {
   switch (notice.kind) {
-    case 'wait':
-      return { title: notice.elapsedFrom === undefined ? notice.title : withElapsed(notice.title, notice.elapsedFrom, now) };
+    case 'wait': {
+      const title = notice.elapsedFrom === undefined ? notice.title : withElapsed(notice.title, notice.elapsedFrom, now);
+      const ran = ranFor(notice, timing, now);
+      const note = ran === null ? null : waitNote(ran);
+      return note === null ? { title } : { title, body: note };
+    }
     case 'blocker':
       if (notice.retrying) {
         return { title: TRYING_AGAIN, body: notice.reason === undefined ? notice.title : `${notice.title}. ${notice.reason}` };

@@ -1,5 +1,6 @@
 import { Button, GlassEffectContainer, Host, Image, Text, VStack } from '@expo/ui/swift-ui';
 import {
+  accessibilityHidden,
   accessibilityLabel,
   buttonStyle,
   controlSize,
@@ -7,6 +8,7 @@ import {
   font,
   foregroundStyle,
   imageScale,
+  lineLimit,
   multilineTextAlignment,
 } from '@expo/ui/swift-ui/modifiers';
 import type { ReactNode } from 'react';
@@ -27,6 +29,8 @@ interface UnavailableViewProps {
   subtitle?: string | null;
   /** The reason, in the secondary colour, as `ContentUnavailableView` gives it. */
   description?: string | null;
+  /** A line that can come later, in the same style. Null keeps its room empty, so nothing moves when it comes; left out, it takes none. */
+  note?: string | null;
   /** SwiftUI content under the words, as the step list. */
   detail?: ReactNode;
   actions: readonly UnavailableAction[];
@@ -51,6 +55,7 @@ export function UnavailableView({
   title,
   subtitle,
   description,
+  note,
   detail,
   actions,
   background,
@@ -96,6 +101,18 @@ export function UnavailableView({
                   {description}
                 </Text>
               ) : null}
+              {note === undefined ? null : (
+                <Text
+                  modifiers={[
+                    font({ textStyle: 'body' }),
+                    foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                    multilineTextAlignment('center'),
+                    lineLimit({ min: 2, max: 8 }),
+                    accessibilityHidden(note === null),
+                  ]}>
+                  {note ?? ' '}
+                </Text>
+              )}
             </VStack>
             {detail}
             {failed ? buttons : null}

@@ -97,13 +97,13 @@ export function linkNotice(
       return null;
     case 'suspect':
       if (!actionWaits && now < link.since + GRACE_MS) return null;
-      return wait(host, onTryNow);
+      return wait(host, link.since, onTryNow);
     case 'down':
-      return wait(host, onTryNow);
+      return wait(host, link.since, onTryNow);
   }
 }
 
-function wait(host: string, onTryNow: () => void): ScreenNotice {
+function wait(host: string, since: number, onTryNow: () => void): ScreenNotice {
   const tryNow: NoticeAction = { id: 'try-now', label: 'Try now', onPress: onTryNow, testID: 'try-now' };
-  return { kind: 'wait', key: 'link', title: `Reconnecting to ${host}`, actions: [tryNow] };
+  return { kind: 'wait', key: 'link', title: `Reconnecting to ${host}`, since, actions: [tryNow] };
 }

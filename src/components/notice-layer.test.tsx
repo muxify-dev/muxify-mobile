@@ -113,6 +113,20 @@ describe('the timing of a Screen Notice', () => {
     expect(screen.getByTestId('notice-wait')).toBeTruthy();
   });
 
+  it('says under a Wait that it takes too long, by itself, and starts again for the next Wait', () => {
+    const clock = createTestClock(1_000);
+    const layer = (notices: ScreenNotice[]) => <NoticeLayer notices={notices} clock={clock}><Text>Row</Text></NoticeLayer>;
+    const { rerender } = render(layer([NOTICES.wait]));
+    act(() => clock.advance(500));
+    expect(screen.getByLabelText('Reading…')).toBeTruthy();
+    act(() => clock.advance(7_500));
+    expect(screen.getByLabelText('Reading…. This is taking longer than usual.')).toBeTruthy();
+    act(() => clock.advance(10_000));
+    expect(screen.getByLabelText('Reading…. This is taking too long. Something may be wrong.')).toBeTruthy();
+    rerender(layer([{ ...NOTICES.wait, key: 'next' }]));
+    expect(screen.getByLabelText('Reading…')).toBeTruthy();
+  });
+
   it('tells the source that a Note is over after 4 s', () => {
     const clock = createTestClock(1_000);
     const onGone = jest.fn();
