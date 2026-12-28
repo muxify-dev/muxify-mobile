@@ -906,7 +906,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     expect(tmux(['display-message', '-p', '-t', TYPED, '#{pane_id}']).trim()).toBe(paneId);
     attach.reconnect();
     await reaches(attach, 'connected');
-    await until('a discarded notice', () => attach.state().input.length > 0);
+    await until('a discarded notice', () => attach.state().input.some((notice) => notice.kind === 'lost'));
     expect(attach.state().input).toEqual([
       { kind: 'lost', paneId, count: 3, at: expect.any(Number), paste: false },
     ]);
@@ -1147,7 +1147,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       reopen = await pane.breakLink();
       reopen();
       await reaches(attach, 'connected');
-      await until('a held notice', () => attach.state().input.length > 0);
+      await until('a held notice', () => attach.state().input.some((notice) => notice.kind === 'held'));
       check('a Send that did not arrive is held for the user', attach.state().input, [
         expect.objectContaining({ kind: 'held', paneId, preview: 'bravo⏎', reasons: ['risky-keys'] }),
       ]);
@@ -1174,7 +1174,7 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       tmux(['respawn-pane', '-k', '-t', paneId, 'cat']);
       reopen();
       await reaches(attach, 'connected');
-      await until('a discarded notice', () => attach.state().input.length > 0);
+      await until('a discarded notice', () => attach.state().input.some((notice) => notice.kind === 'discarded'));
       check('a message for a Pane that started again is discarded', attach.state().input, [
         expect.objectContaining({ kind: 'discarded', paneId, reason: 'pane-replaced', message: true }),
       ]);
