@@ -16,7 +16,7 @@ While Home shows more than one Host, each place says its Host:
 - **Home:** the rows of every shown Host carry the name, the first Host's too. Its look and its place stay as ADR 0086
   says.
 - **The header** of the Terminal, the Chat View, a sub-agent's chat and the Web View: the name starts the second line,
-  "M5 · claude · muxify". It takes at most 112 points, and the Session's
+  "M5 · claude · muxify". It takes at most 124 points, and the Session's
   name is cut before it.
 - **The Title Sheet:** a grey line under "Choose".
 - **The Edge Drawer:** after the word above its title, "TOPIC · M5".

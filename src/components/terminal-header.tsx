@@ -150,7 +150,7 @@ export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = '
 
 function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
   const { name, nameTestID, detail, session } = titleParts(title);
-  const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]}> · </Text>;
+  const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
   return (
     <>
       <View style={styles.nameRow}>
@@ -288,8 +288,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   /** In points: a percentage is of a line that is only as wide as its text, so it cuts a name that has room. */
-  hostName: { flexShrink: 0, maxWidth: 112 },
+  hostName: { flexShrink: 0, maxWidth: 124 },
   programAfterHost: { maxWidth: 64 },
+  dot: { flexShrink: 0 },
   topicProgram: {
     flexShrink: 0,
     maxWidth: '50%',
