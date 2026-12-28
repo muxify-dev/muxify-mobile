@@ -16,9 +16,13 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 `make install DEVICE=<id or name>` builds Release and installs it on a paired iPhone or iPad, then opens the app. Without `DEVICE` it prints the devices and fails. `make` exits 2 for every failure, so read the code of `scripts/ios-install` in its last line, `make: *** [install] Error <code>`: 2 a choice is needed (the message says which), 3 the device is locked or out of reach (ask the human to unlock it), 4 the install or launch failed. `scripts/ios-install --list --json` lists the devices.
 
+## Upload to TestFlight
+
+`make testflight` uploads the next version of the app to App Store Connect, and `make testflight-cut` closes that version. Only the human runs them. Exit status 4 for `muxify.app` means that `ios/` is older than the version lines in `app.json`: delete `ios/` and run it again, and `expo prebuild` makes it new.
+
 ## Shared iOS scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. So keep each one free of anything about Muxify, and add a line to its test when you change it. The Makefile does not include `ios-testflight.mk` yet: Expo writes the version into `ios/muxify/Info.plist`, so the upload would stop with exit status 4.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. So keep each one free of anything about Muxify, and add a line to its test when you change it.
 
 ## Before merge
 

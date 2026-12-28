@@ -8,6 +8,9 @@
 #   make local-check      make test and the iOS build of a pull request, posted to GitHub as the status local/ios
 #   make install          a Release build on your iPhone or iPad: it lists the paired devices and asks
 #                         (DEVICE=<id, name or all>, CONFIG=Debug, LAUNCH=0, TEAM=<team id>; scripts/ios-install)
+#   make testflight       the next version of the app to App Store Connect and TestFlight (UPLOAD=0 builds only;
+#                         scripts/ios-testflight)
+#   make testflight-cut   closes that version, so that the next upload gets the next one (NEXT=<x.y.z> chooses it)
 
 .PHONY: full-run full-run-status local-check tools test test-swift
 
@@ -53,4 +56,5 @@ IOS_WORKSPACE := ios/muxify.xcworkspace
 IOS_SCHEME    := muxify
 IOS_PREPARE   := pnpm install --frozen-lockfile && { [ -d ios ] || pnpm exec expo prebuild -p ios --no-install; } && cd ios && pod install
 include scripts/ios-install.mk
-install: tools
+include scripts/ios-testflight.mk
+install testflight: tools
