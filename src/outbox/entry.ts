@@ -61,8 +61,17 @@ export type SayChange = {
   readonly sending?: () => void;
 }; // id: Request id
 
+/** Edits of one Window's Browser Tabs. */
+export type EditChange = {
+  readonly kind: 'edit-tabs';
+  /** The Window's id. One edit Lane for each. */
+  readonly target: string;
+  readonly write: WriteRequest;
+  readonly via: WriteDoor;
+}; // id: Request id
+
 /** One change to the Host. */
-export type Change = KeysChange | VerbChange | WriteChange | SayChange;
+export type Change = KeysChange | VerbChange | WriteChange | SayChange | EditChange;
 
 export type EntryId = string & { readonly __brand: 'EntryId' };
 

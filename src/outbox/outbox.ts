@@ -9,7 +9,8 @@ import type { Host } from '@/storage/records';
 import type { OutboxToken } from '@/tmux/commands';
 import type { KeyPress } from '@/tmux/key-press';
 
-import type { Change, EntryId, EntryState, KeysChange, SayChange, VerbChange, WriteChange } from './entry';
+import { editPause, editRule, UNSENT, type EditEntry, type EditEvent } from './edit-lane';
+import type { Change, EditChange, EntryId, EntryState, KeysChange, LinkEvent, SayChange, VerbChange, WriteChange } from './entry';
 import {
   keyRule,
   newLane,
@@ -505,22 +506,23 @@ export function createLanes(options: LanesOptions): Lanes {
 }
 
 /**
- * One Outbox for each Host (ADR 0098). It holds the write Lane and the say
- * Lanes of the Host, and the Lanes of each Attach to it.
+ * One Outbox for each Host (ADR 0098). It holds the write Lane, the say Lanes
+ * and the edit Lanes of the Host, and the Lanes of each Attach to it.
  */
 export interface Outbox {
   /**
    * Puts a Host Write into the write Lane, or a Say into the say Lane of its
    * conversation. Each goes through the Host door, and goes again one time with
-   * the same Request id when its channel ends.
+   * the same Request id when its channel ends. An edit of Browser Tabs goes
+   * into the edit Lane of its Window, and goes again until the Host answers it.
    */
-  put(change: WriteChange | SayChange): EntryId;
+  put(change: WriteChange | SayChange | EditChange): EntryId;
   /**
    * `put`, and the answer of the Host: what its Host Server answered, or what
    * the Host door threw, or `WriteOutcomeUnknown` when the second send got no
-   * answer either.
+   * answer either. An edit of Browser Tabs has only the first two ends.
    */
-  send(change: WriteChange | SayChange): Promise<unknown>;
+  send(change: WriteChange | SayChange | EditChange): Promise<unknown>;
   view(id: EntryId): EntryState;
   onChange(id: EntryId, listener: (state: EntryState) => void): () => void;
   /** The Lanes of an Attach to this Host. They close with it, and the Outbox stays. */
@@ -530,10 +532,19 @@ export interface Outbox {
 const say = speakingAs(deviceLog(), 'topic');
 
 /** Which Request a change holds: the id inside a Host Write's one case, or a Say's own. */
-function requestOf(change: WriteChange | SayChange): string {
+function requestOf(change: WriteChange | SayChange | EditChange): string {
   if (change.kind === 'say') return change.say.request;
   const [first] = Object.values(change.write);
   return String(first?.request ?? '');
+}
+
+/** An edit in the Lane of its Window. Only the first of a Lane gets a turn. */
+interface QueuedEdit {
+  readonly id: EntryId;
+  readonly change: EditChange;
+  readonly settle: { resolve(answer: unknown): void; reject(error: Error): void };
+  entry: EditEntry;
+  timer: unknown;
 }
 
 /** An Outbox whose Host record can be renewed. */
@@ -562,7 +573,70 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
     });
   };
 
-  function start(change: WriteChange | SayChange): { id: EntryId; done: Promise<unknown> } {
+  const editLanes = new Map<string, QueuedEdit[]>();
+
+  function feedEdit(edit: QueuedEdit, event: EditEvent | LinkEvent): void {
+    const next = editRule.step(edit.entry, event, { now: clock.now(), ttlMs: 0, maxBatchBytes: 0, nextSeq: 0 });
+    edit.entry = next.state;
+    const seen = editRule.view(edit.entry, edit.id);
+    entries.set(edit.id, seen.kind === 'sent' ? { ...seen, at: clock.now() } : seen);
+    for (const effect of next.effects) {
+      if (effect.kind === 'send') sendEdit(edit);
+      else if (effect.kind === 'wait') {
+        const pause = editPause(effect.tries);
+        if (pause !== null) edit.timer = clock.after(pause, () => turnEdit(edit));
+      } else if (edit.entry.phase === 'ended') {
+        const { end } = edit.entry;
+        const lane = editLanes.get(edit.change.target)!;
+        lane.shift();
+        if (lane[0]) turnEdit(lane[0]);
+        else editLanes.delete(edit.change.target);
+        if (end.kind === 'answered') edit.settle.resolve(end.value);
+        else edit.settle.reject(end.error);
+      }
+    }
+  }
+
+  function turnEdit(edit: QueuedEdit): void {
+    clock.cancel(edit.timer);
+    edit.timer = null;
+    if (linkOpens === null) feedEdit(edit, { kind: 'connected' });
+  }
+
+  /** A link came back, or no Attach waits for one: the first edit of each Window goes now. */
+  function turnEdits(): void {
+    for (const [first] of [...editLanes.values()]) if (first) turnEdit(first);
+  }
+
+  /** An edit can wait for long, so each send goes to the Host as its record is now. */
+  function sendEdit(edit: QueuedEdit): void {
+    void edit.change.via.write(current, edit.change.write).then((end) => {
+      if (end.kind === 'answered') return feedEdit(edit, { kind: 'answered', value: end.answer });
+      if (end.kind === 'failed' && end.cause instanceof HostServerError && end.cause.code !== 'unavailable') {
+        return feedEdit(edit, { kind: 'refused', error: end.cause });
+      }
+      say(`${host.displayName}: no answer to an edit of the Browser Tabs of ${edit.change.target}: ${end.reason}`);
+      feedEdit(edit, { kind: 'channel-ended' });
+    });
+  }
+
+  function startEdit(change: EditChange): { id: EntryId; done: Promise<unknown> } {
+    const id = `edit-tabs:${requestOf(change)}` as EntryId;
+    const done = new Promise<unknown>((resolve, reject) => {
+      const edit: QueuedEdit = { id, change, settle: { resolve, reject }, entry: UNSENT, timer: null };
+      entries.set(id, { kind: 'waiting' });
+      const lane = editLanes.get(change.target);
+      if (lane) lane.push(edit);
+      else {
+        editLanes.set(change.target, [edit]);
+        turnEdit(edit);
+      }
+    });
+    return { id, done };
+  }
+
+  function start(change: WriteChange | SayChange | EditChange): { id: EntryId; done: Promise<unknown> } {
+    if (change.kind === 'edit-tabs') return startEdit(change);
     const id = `${change.kind}:${requestOf(change)}` as EntryId;
     // Both sends go to the Host record that the caller gave when it put the change.
     const host = current;
@@ -635,6 +709,7 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
         connected: (next) => {
           lanes.connected(next);
           openLink();
+          turnEdits();
         },
         lost: () => {
           lanes.lost();
@@ -642,6 +717,7 @@ export function createOutbox(host: Host, clock: Clock = systemClock): HostOutbox
         },
         close: () => {
           openLink();
+          turnEdits();
           return lanes.close();
         },
       };

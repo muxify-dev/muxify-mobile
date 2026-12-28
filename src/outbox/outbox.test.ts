@@ -3,7 +3,8 @@ import { HostServerError } from '@/ssh/host-server';
 import type { Host } from '@/storage/records';
 import { WriteOutcomeUnknown, type RequestId } from '@/topics/request';
 
-import type { EntryId, LaneContext, SayChange, WriteChange } from './entry';
+import { editPause } from './edit-lane';
+import type { EditChange, EntryId, LaneContext, SayChange, WriteChange } from './entry';
 import { keyRule, newLane, type Key, type Lane, type PaneMark, type Seq } from './key-lane';
 import { createLanes, createOutbox, type OutboxLink } from './outbox';
 import { QUEUED, sayRule } from './say-lane';
@@ -428,6 +429,95 @@ describe('one Lane for each Target', () => {
     await turn();
     expect(delivered).toEqual(['%1:1']);
     expect(all.view(verb).kind).toBe('waiting');
+  });
+});
+
+describe('the edit Lane of a Window', () => {
+  const edit = (via: EditChange['via'], id: string, window = '@1'): EditChange => ({ kind: 'edit-tabs', target: window, write: request(id), via });
+  const lanesOptions = { now: () => 0, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} };
+  const mark = { serverPid: 1, panePid: 2, program: 'zsh', ack: null, refusesCopies: true } as const;
+  const link = { deliver: async () => mark, readMark: async () => mark, burn: async () => 'gone', verbServer: async () => ({ guarded: true, serverPid: 7 }), runVerb: () => new Promise<VerbAnswer>(() => {}), readOp: () => new Promise(() => {}) } as unknown as OutboxLink;
+  /** A clock whose timers the test runs. */
+  const handClock = () => {
+    const timers: { ms: number; run: () => void }[] = [];
+    return { timers, clock: { now: () => 0, after: (ms: number, run: () => void) => { const timer = { ms, run }; timers.push(timer); return timer; }, cancel: (timer: unknown) => { const at = timers.indexOf(timer as never); if (at >= 0) timers.splice(at, 1); } } };
+  };
+
+  it('sends the edits of one Window in order, and does not hold another Window', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const first = outbox.send(edit(door, 'e1'));
+    void outbox.send(edit(door, 'e2'));
+    void outbox.send(edit(door, 'e3', '@2'));
+    expect(sends.map((send) => send.payload)).toEqual([request('e1'), request('e3')]);
+    sends[0]!.resolve('done');
+    await expect(first).resolves.toBe('done');
+    expect(sends[2]!.payload).toEqual(request('e2'));
+  });
+
+  it('holds an edit while the link is lost, and sends it when the link comes back', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const lanes = outbox.attach(lanesOptions);
+    lanes.connected(link);
+    lanes.lost();
+    const sent = outbox.send(edit(door, 'e1'));
+    await turn();
+    expect(sends).toHaveLength(0);
+    lanes.connected(link);
+    expect(sends).toHaveLength(1);
+    sends[0]!.resolve('done');
+    await expect(sent).resolves.toBe('done');
+  });
+
+  it.each([
+    ['the channel ends', (send: ReturnType<typeof fakeDoor>['sends'][number]) => send.reject(ended())],
+    ['the Host cannot be reached', (send: ReturnType<typeof fakeDoor>['sends'][number]) => send.reject(new Error('no route to the Host'))],
+    ['the Deadline passes', (send: ReturnType<typeof fakeDoor>['sends'][number]) => { send.doubt(); }],
+  ])('sends the same request again, as often as needed, when %s', async (_name, fail) => {
+    const { door, sends } = fakeDoor();
+    const { timers, clock } = handClock();
+    const outbox = createOutbox(HOST, clock);
+    const sent = outbox.send(edit(door, 'e1'));
+    for (const [index, ms] of [1000, 2000, 4000].entries()) {
+      fail(sends[index]!);
+      await turn();
+      expect(outbox.view('edit-tabs:e1' as EntryId)).toEqual({ kind: 'waiting' });
+      expect(timers.map((timer) => timer.ms)).toEqual([ms]);
+      timers.shift()!.run();
+    }
+    expect(new Set(sends.map((send) => send.payload)).size).toBe(1);
+    sends[3]!.resolve('done');
+    await expect(sent).resolves.toBe('done');
+  });
+
+  it('ends an edit that the Host refuses, and goes on to the next one', async () => {
+    const { door, sends } = fakeDoor();
+    const outbox = createOutbox(HOST);
+    const refused = outbox.send(edit(door, 'e1')).catch((error: unknown) => error);
+    void outbox.send(edit(door, 'e2'));
+    const refusal = new HostServerError('failed', 'The Window is gone.');
+    sends[0]!.reject(refusal);
+    expect(await refused).toBe(refusal);
+    expect(sends).toHaveLength(2);
+  });
+
+  it('stops dialing a Host that never answers, until a link comes back', async () => {
+    expect(editPause(10)).toBe(30_000);
+    expect(editPause(11)).toBeNull();
+    const { door, sends } = fakeDoor();
+    const { timers, clock } = handClock();
+    const outbox = createOutbox(HOST, clock);
+    const lanes = outbox.attach(lanesOptions);
+    void outbox.send(edit(door, 'e1'));
+    for (let index = 0; index < 11; index += 1) {
+      sends[index]!.reject(new Error('no route to the Host'));
+      await turn();
+      timers.shift()?.run();
+    }
+    expect(sends).toHaveLength(11);
+    lanes.connected(link);
+    expect(sends).toHaveLength(12);
   });
 });
 

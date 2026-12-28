@@ -14,6 +14,7 @@ enum LaneBridge {
     switch lane {
     case "split": reply = try split(record)
     case "say", "write": reply = try write(record, say: lane == "say")
+    case "edit": reply = try edit(record)
     default: throw Invalid.event
     }
     return String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)
@@ -62,6 +63,34 @@ enum LaneBridge {
     case .settled(.answered): return ["kind": "answered"]
     case .settled(.thrown): return ["kind": "thrown"]
     case .settled(.inDoubt(let why)): return ["kind": "in-doubt", "why": why.rawValue]
+    }
+  }
+
+  private static func edit(_ record: Record) throws -> Record {
+    let state: EditLane.State
+    switch record["phase"] as? String {
+    case "waiting": state = .waiting
+    case "sending": state = .sending
+    case "answered": state = .ended(.answered)
+    case "refused": state = .ended(.refused)
+    default: throw Invalid.event
+    }
+    let event: LaneEvent<EditLane.Event>
+    switch record["event"] as? String {
+    case "connected": event = .connected
+    case "lost": event = .lost
+    case "answered": event = .input(.answered)
+    case "refused": event = .input(.refused)
+    case "channel-ended": event = .input(.channelEnded)
+    default: throw Invalid.event
+    }
+    let next = EditLane.step(state, event).state
+    if next == state { return ["kind": "same"] }
+    switch next {
+    case .waiting: return ["kind": "waiting"]
+    case .sending: return ["kind": "send"]
+    case .ended(.answered): return ["kind": "answered"]
+    case .ended(.refused): return ["kind": "refused"]
     }
   }
 

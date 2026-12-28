@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts` `src/tmux/link-watch.ts` `src/domain/typing.ts` `src/hooks/use-title-sheet.ts` `src/app/terminal.tsx`
+# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts` `src/tmux/link-watch.ts` `src/domain/typing.ts` `src/hooks/use-title-sheet.ts` `src/app/terminal.tsx` `src/browser/tab-edits.ts` `src/outbox/edit-lane.ts` `src/outbox/outbox.ts`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
@@ -194,7 +194,7 @@ ad is absent 'label="Host status"' >/dev/null 2>&1 || fail "the Host is a Host P
 kill -CONT "$paused"
 echo "ok: after a cold start the Board shows the saved No Topic row before the Host answers"
 
-echo "5/5  Keys typed while the link is down wait, and reach the Pane when it is back"
+echo "5/5  Keys typed and a Tab closed while the link is down wait, and reach the Host when it is back"
 # The sshd runs again since the step above: it was paused and went on.
 ad close >/dev/null 2>&1
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
@@ -220,6 +220,26 @@ start_sshd
 wait_until 90 "the keys that waited in the Lane to reach the Pane" typed || fail "the keys typed while the link was down never reached the Pane"
 ad wait absent 'id="notice-wait"' 60000 >/dev/null 2>&1 || fail "the Wait stayed after the keys went"
 echo "ok: keys typed while the link was down waited, and reached the Pane when it was back"
+
+WINDOW=$(on_host "tmux display-message -p -t 0 '#{window_id}'")
+stored-tabs "$WINDOW" 0 https://closed.example.com/ https://kept.example.com/ || fail "could not store the Tabs of $WINDOW"
+stored() { on_host "tmux show-options -wqv -t '$WINDOW' @muxify_tabs"; }
+ad press 'id="header-title"' >/dev/null 2>&1
+ad wait 'label="Tab closed.example.com/"' 20000 >/dev/null 2>&1 || fail "the Title Sheet does not list the Tab to close"
+ad wait stable 500 8000 >/dev/null 2>&1
+stop_sshd
+ad longpress 'label="Tab closed.example.com/"' 1000 >/dev/null 2>&1
+ad wait 'label="Close closed.example.com/"' 8000 >/dev/null 2>&1 || fail "no Close in the row's long-press menu while the link is down"
+ad press 'label="Close closed.example.com/"' >/dev/null 2>&1
+ad wait absent 'label="Tab closed.example.com/"' 8000 >/dev/null 2>&1 || fail "the closed Tab stayed in the sheet"
+ad wait 'text="1 change waits for Dev Host"' 10000 >/dev/null 2>&1 || fail "the sheet does not say that a change waits"
+[ "$(stored)" = "https://closed.example.com/ https://kept.example.com/" ] || fail "the Tabs changed on the Host through a link that is down"
+start_sshd
+only_kept() { [ "$(stored)" = https://kept.example.com/ ]; }
+wait_until 90 "the Close that waited to reach the Host" only_kept || fail "the Tab closed while the link was down never closed on the Host"
+ad wait absent 'text="1 change waits for Dev Host"' 20000 >/dev/null 2>&1 || fail "the sheet still says that a change waits"
+ad is exists 'label="Tab closed.example.com/"' >/dev/null 2>&1 && fail "the closed Tab came back"
+echo "ok: a Tab closed while the link was down left the sheet at once, and closed on the Host when the link was back"
 
 ad close >/dev/null 2>&1
 echo "PASS: one Host Problem, one Try again on each screen"
