@@ -12,6 +12,8 @@
 set -uo pipefail
 
 APP=dev.muxify.app
+# Every agent-device command goes to this simulator, also when another one is booted (e2e/run.sh).
+[ -z "${SIMULATOR_UDID:-}" ] || export AGENT_DEVICE_UDID=$SIMULATOR_UDID
 
 agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1

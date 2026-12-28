@@ -202,6 +202,7 @@ cleanup() {
   for file in "$RECORDS" "$SETTINGS"; do
     [ -f "$ROOT/saved/${file##*/}" ] && cp "$ROOT/saved/${file##*/}" "$file"
   done
+  [ -f "$ROOT/saved/${SETTINGS##*/}.absent" ] && rm -f "$SETTINGS"
   rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-ui-state" "$DOCUMENTS/muxify-edge-pop"
   [ -s "$ROOT/ui-notes" ] && sed 's/^/sandbox: /' "$ROOT/ui-notes"
   for name in "${GO_TO_CACHES[@]}"; do
@@ -291,7 +292,9 @@ wait_until 5 "the sandbox sshd on port $PORT" nc -z 127.0.0.1 "$PORT" \
   || { echo "the sandbox sshd did not start"; cat "$ROOT/sshd.log"; exit 1; }
 
 stop_app || exit 1
-cp "$RECORDS" "$SETTINGS" "$ROOT/saved/" || exit 1
+cp "$RECORDS" "$ROOT/saved/" || exit 1
+# An app that was never used has no settings file: no suite ran on this simulator yet.
+if [ -f "$SETTINGS" ]; then cp "$SETTINGS" "$ROOT/saved/"; else touch "$ROOT/saved/${SETTINGS##*/}.absent"; fi || exit 1
 # The saved Dev Host and the sandbox use the same Host id. Give the sandbox
 # empty Go to caches, then return both caches to their state before the run.
 for name in "${GO_TO_CACHES[@]}"; do
