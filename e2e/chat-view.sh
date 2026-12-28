@@ -671,6 +671,9 @@ PY
 }
 exists 'id="composer-input"' || fail "the Chat View has no docked Composer"
 agent-device fill 'id="composer-input"' "SUITE-TYPED one" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the docked Composer"
+# iOS takes the keyboard down for 2 to 3 s after agent-device types. A press in that time aims at the button's place at
+# the bottom of the screen, and lands on the keyboard that has come back.
+until_true keyboard_still 10 || fail "the keyboard did not come back after the typing"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'pane_got "SUITE-TYPED one"' 5 || fail "Pane A did not get the text with one Enter: $(pane_text)"
 # absence: no second Enter and no second copy of the text reach Pane A in the 1.5 s after the Send.
@@ -722,6 +725,7 @@ texts | grep -qF "Show all" && fail "the 5 KB answer still has Show all"
 echo "ok: the 5 KB answer shows whole, with no Show all"
 agent-device fill 'id="composer-input"' "SUITE-AFTER-LONG" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 until_true 'draft_has SUITE-AFTER-LONG' 5 || fail "could not type into the docked Composer after the 5 KB answer"
+until_true keyboard_still 10 || fail "the keyboard did not come back after the typing"
 agent-device press 'label="Send"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 # shows reads a snapshot, which has only what is on screen: a Pending Message under the keyboard is not in it.
 until_true 'exists "id=\"chat-pending\"" && shows SUITE-AFTER-LONG' 5 \
