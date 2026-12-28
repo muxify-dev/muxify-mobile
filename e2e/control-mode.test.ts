@@ -32,6 +32,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { createComposers } from '@/composer/composers';
 import { bubbleText } from '@/composer/handoff';
 import { inputNoticeCopy, shownInputNotice } from '@/lib/input-notice-copy';
 import { openAttach, type Attach, type AttachPhase, type HostConnection } from '@/tmux/attach';
@@ -230,6 +231,7 @@ function attachTo(options: { sessionName?: string; record?: Host; colours?: Pane
     zoomed: true,
     colours: options.colours,
     store,
+    composers: createComposers(),
     openConnection: async (): Promise<HostConnection> => {
       await options.tap?.gate;
       if (options.tap) Object.assign(options.tap, { deaf: false, deafFrom: undefined, unsent: false });

@@ -67,7 +67,13 @@ export interface Composer {
   move(from: string, to: string): boolean;
   cancel(paneId: string): void;
   interrupt(): void;
-  dispose(): void;
+  /**
+   * The Attach that carried the Composer's messages has closed. Uploads stop
+   * and hand their message back to the Draft. A paste that the closed key Lane
+   * had not settled goes, because nothing can say any more what became of it.
+   * Drafts stay, and so do Says: the Host's say Lane still settles those.
+   */
+  detach(): void;
 }
 
 /** What a Send reads of the conversation that the Chat View shows. */
@@ -80,34 +86,31 @@ const NO_BUBBLES: readonly Bubble[] = [];
 export const busy = (draft: Draft) => draft.phase.kind !== 'idle';
 
 
-/** One draft per Pane, surviving screens and Connection replacements. */
+/** One Draft per Pane, surviving screens, Connection replacements and the Attach itself (see `composers.ts`). */
 export function createComposer(destination: (paneId: string) => ComposerDestination, now: () => number = () => systemClock.now()): Composer {
   const drafts = new Map<string, Draft>();
   const bubbles = new Map<string, readonly Bubble[]>();
   const preparations = new Map<string, () => Promise<AttachmentFile>>();
   const releases = new Map<string, () => void>();
   const attempts = new Map<string, object>();
-  const sends = new Map<string, AbortController>();
+  const sends = new Map<string, { readonly id: MessageId; readonly controller: AbortController }>();
   const listeners = new Set<() => void>();
-  let disposed = false;
 
   const draft = (paneId: string) => drafts.get(paneId) ?? EMPTY;
   function notify() { for (const listener of [...listeners]) listener(); }
   /** Changes what the Draft holds except its text: the text is the Handoff's, and goes in through `setInput` alone (R8). */
   function change(paneId: string, over: Partial<Omit<Draft, 'text'>>) {
-    if (disposed) return;
     drafts.set(paneId, { ...draft(paneId), ...over });
     notify();
   }
   /** The one write of the input's text. The `input` is a Draft message that `handoff.ts` made, so no other place chooses the text. */
   function setInput(paneId: string, input: DraftMessage, over: Partial<Omit<Draft, 'text' | 'attachments'>> = {}) {
-    if (disposed) return;
     drafts.set(paneId, { ...draft(paneId), ...over, text: input.text, attachments: [...input.attachments] });
     notify();
   }
   const pending = (paneId: string) => bubbles.get(paneId) ?? NO_BUBBLES;
   function setBubbles(paneId: string, next: readonly Bubble[]) {
-    if (disposed || next === pending(paneId)) return;
+    if (next === pending(paneId)) return;
     if (next.length === 0) bubbles.delete(paneId);
     else bubbles.set(paneId, next);
     notify();
@@ -140,7 +143,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
   }
   async function prepare(paneId: string, id: string) {
     const source = preparations.get(id);
-    if (!source || disposed) return;
+    if (!source) return;
     const attempt = {};
     attempts.set(id, attempt);
     const update = (over: Partial<Attachment>) => change(paneId, {
@@ -149,10 +152,10 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
     update({ phase: 'preparing' });
     try {
       const file = await source();
-      if (disposed || attempts.get(id) !== attempt) { cleanup(file); return; }
+      if (attempts.get(id) !== attempt) { cleanup(file); return; }
       update({ name: file.name, file, phase: 'ready' });
     } catch {
-      if (!disposed && attempts.get(id) === attempt) update({ phase: 'failed' });
+      if (attempts.get(id) === attempt) update({ phase: 'failed' });
     }
   }
 
@@ -189,7 +192,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
       if (!busy(draft(paneId))) setInput(paneId, typed(inputOf(draft(paneId)), text));
     },
     add(paneId, name, source, releaseSource) {
-      if (disposed || busy(draft(paneId))) { releaseSource?.(); return; }
+      if (busy(draft(paneId))) { releaseSource?.(); return; }
       const id = uniqueId();
       preparations.set(id, source);
       if (releaseSource) releases.set(id, releaseSource);
@@ -210,7 +213,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
     },
     async send(paneId, conversation) {
       const snapshot = draft(paneId);
-      if (disposed || busy(snapshot) || (!snapshot.text.trim() && !snapshot.attachments.length)) return;
+      if (busy(snapshot) || (!snapshot.text.trim() && !snapshot.attachments.length)) return;
       if (snapshot.attachments.some((item) => item.phase !== 'ready')) return;
       const id = uniqueId() as MessageId;
       const sayTo = conversation?.verbs.includes('say') ? conversation.id : null;
@@ -218,7 +221,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
       const route: Route | null = conversation && conversation.agent !== null ? { conversation: conversation.id, from: conversation.count } : null;
       const uploads = snapshot.attachments.length > 0;
       const controller = new AbortController();
-      sends.set(paneId, controller);
+      sends.set(paneId, { id, controller });
       // The input empties at Send (D4): the text and the Attachments are the bubble's from here.
       setBubbles(paneId, [...pending(paneId), handOff(inputOf(snapshot), id, lane, route, now())]);
       setInput(paneId, EMPTY_DRAFT, { phase: uploads ? { kind: 'uploading' } : IDLE, message: undefined });
@@ -246,7 +249,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
         backToInput(paneId, id, said);
         change(paneId, { phase: IDLE });
       } finally {
-        if (sends.get(paneId) === controller) sends.delete(paneId);
+        if (sends.get(paneId)?.id === id) sends.delete(paneId);
       }
     },
     settle(paneId, id, fate) {
@@ -303,7 +306,7 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
     move(from, to) {
       const source = draft(from);
       const target = draft(to);
-      if (disposed || from === to || busy(source) || busy(target)) return false;
+      if (from === to || busy(source) || busy(target)) return false;
       if (!source.text && !source.attachments.length) return false;
       // A preparation that ends later writes to the Draft it started in.
       if (source.attachments.some((item) => item.phase === 'preparing')) return false;
@@ -311,19 +314,16 @@ export function createComposer(destination: (paneId: string) => ComposerDestinat
       setInput(to, merged(inputOf(target), inputOf(source)), { message: undefined });
       return true;
     },
-    cancel(paneId) { sends.get(paneId)?.abort(); },
-    interrupt() { for (const controller of sends.values()) controller.abort(); },
-    dispose() {
-      disposed = true;
+    cancel(paneId) { sends.get(paneId)?.controller.abort(); },
+    interrupt() { for (const { controller } of sends.values()) controller.abort(); },
+    detach() {
       composer.interrupt();
-      for (const held of drafts.values()) for (const item of held.attachments) cleanup(item.file);
-      for (const list of bubbles.values()) for (const one of list) for (const item of one.attachments) cleanup(item.file);
-      drafts.clear();
-      bubbles.clear();
-      attempts.clear();
-      for (const id of releases.keys()) release(id);
-      preparations.clear();
-      listeners.clear();
+      for (const [paneId, list] of [...bubbles]) {
+        // A Send that still uploads has not reached a Lane: the interrupt hands it back.
+        const lost = list.filter((one) => one.at === 'pending' && one.lane.kind === 'paste' && one.took === null && sends.get(paneId)?.id !== one.id);
+        for (const one of lost) dispose(one.attachments);
+        if (lost.length > 0) setBubbles(paneId, list.filter((one) => !lost.includes(one)));
+      }
     },
   };
   return composer;

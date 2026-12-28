@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import { createComposers } from '@/composer/composers';
 import { deviceLog } from '@/diagnostics/device-log';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { hostDoor } from '@/ssh/host-call';
@@ -33,12 +34,14 @@ const AttachContext = createContext<AttachHolder | null>(null);
  */
 export function AttachProvider({ children }: { children: ReactNode }) {
   const holder = useMemo(
-    () =>
-      createAttachHolder(
+    () => {
+      const composers = createComposers();
+      return createAttachHolder(
         (request) =>
           openAttach({
             ...request,
             store: deviceHostStore(),
+            composers,
             followTopic: followHostTopic,
             markPanesRead,
             recordSessionVisit,
@@ -52,7 +55,8 @@ export function AttachProvider({ children }: { children: ReactNode }) {
         deviceHostStore(),
         deviceLog(),
         subscribeKeyboard,
-      ),
+      );
+    },
     [],
   );
 

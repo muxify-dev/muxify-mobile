@@ -58,6 +58,11 @@ Only Draft state is in memory. Attachment bytes are owned temporary local files,
 released on removal, successful Send, or Attach closure; stale staging is swept
 on the next process's first use. Large files need not be held in JS memory.
 
+## Superseded in part: Drafts outlive the Attach
+
+[ADR 0107](0107-drafts-outlive-the-attach.md): the Composer belongs to the Host, not
+to the Attach. Closing the Attach releases no Draft and no Attachment.
+
 ## Superseded in part: Send goes through the Outbox
 
 ADR 0022 changes the delivery. A Send is now one Batch in the Pane's Lane: the
