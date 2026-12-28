@@ -13,8 +13,9 @@ import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 
-import type { Ask, ChangeAsk, ChangeResult, Stop } from './ask';
+import type { Ask, ChangeAsk, ChangeResult, Stop, WriteSpec } from './ask';
 import { sendEnvironment, type EnvironmentAnswer } from './host-write-request';
+import { placed } from './place-after';
 import { intentAfter, intentFor, WriteOutcomeUnknown, type Intent } from './request';
 
 /** Ends a run as failed. For code that still ends a run by throwing; an `Ask` returns a `Stop`. */
@@ -115,9 +116,10 @@ const isStop = (value: unknown): value is Stop => typeof value === 'object' && v
 async function change<A>(ask: ChangeAsk<A>, io: AskIo): Promise<Outcome<A>> {
   const host = await io.host();
   if (!host) return stopped({ kind: 'stop', end: 'refused', reason: NO_HOST });
-  const spec = await ask.write(host);
+  const held = intentFor(io.intent.current, ask.key);
+  const spec = held.sent ?? await firstWrite(ask, host);
   if (isStop(spec)) return stopped(spec);
-  const intent = intentFor(io.intent.current, ask.key);
+  const intent = { ...held, sent: spec };
   io.intent.current = intent;
   const answer = await sendEnvironment(host, { command: spec.command, target: spec.target, request: intent.request }, () => {
     const reason = ask.unlessGone?.();
@@ -136,6 +138,11 @@ async function change<A>(ask: ChangeAsk<A>, io: AskIo): Promise<Outcome<A>> {
     case 'in-doubt':
       return { end: { kind: 'unknown', reason: result.reason } };
   }
+}
+
+async function firstWrite(ask: ChangeAsk<unknown>, host: Host): Promise<WriteSpec | Stop> {
+  const spec = await ask.write(host);
+  return isStop(spec) ? spec : { ...spec, command: await placed(host, spec.command) };
 }
 
 /** The Host's answer to a Change, with its answer read. The Host made the change even when the answer cannot be read. */

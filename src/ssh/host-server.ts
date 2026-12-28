@@ -21,7 +21,7 @@ export { HostServerError, type HostServerCall, type OldSide, type OpenServerChan
 /** What the phone uses of the Host Server. A server whose `hello` lacks one is too old. */
 const REQUIRED_CAPABILITIES = ['request', 'snapshot', 'topic-detail', 'ranked-session-paths', 'browser-tabs', 'board', 'bench-line'] as const;
 
-export const PHONE_CAPABILITIES = [...REQUIRED_CAPABILITIES, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs'] as const;
+export const PHONE_CAPABILITIES = [...REQUIRED_CAPABILITIES, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs', 'place-after'] as const;
 
 /** A server that stops this many times… */
 export const MAX_STOPS = 3;
@@ -40,7 +40,7 @@ export type HostServerState =
   /** No `muxify` on the Host yet: it waits for the Host CLI install. */
   | { kind: 'installing' }
   /** The server answered with every capability the phone uses, on `protocol`, the one both sides speak. */
-  | { kind: 'live'; build: string; protocol: number; goTo?: true; conversation?: true; topicWindows?: true; sayRequest?: true; editTabs?: true; reopenTabs?: true }
+  | { kind: 'live'; build: string; protocol: number; goTo?: true; conversation?: true; topicWindows?: true; sayRequest?: true; editTabs?: true; reopenTabs?: true; placeAfter?: true }
   /** No Host Server for the rest of this Connection. */
   | ({ kind: 'sessions-only' } & Unavailable)
   /** Its Connection closed. */
@@ -245,6 +245,7 @@ export function createHostServer(options: HostServerOptions): HostServer {
           ...(hello.capabilities.includes('topic-windows') ? { topicWindows: true as const } : {}),
           ...(hello.capabilities.includes('edit-tabs') ? { editTabs: true as const } : {}),
           ...(hello.capabilities.includes('reopen-tabs') ? { reopenTabs: true as const } : {}),
+          ...(hello.capabilities.includes('place-after') ? { placeAfter: true as const } : {}),
           // `say-request` implies `conversation`: a Host Server that has it takes the Request id of a Say (desktop ADR 0145).
           ...(conversation && hello.capabilities.includes('say-request') ? { sayRequest: true as const } : {}),
         });

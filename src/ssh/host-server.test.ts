@@ -221,9 +221,9 @@ describe('the Host Server link', () => {
       expect(channel().sent[0]).toEqual({
         id: 0,
         kind: 'hello',
-        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs'] },
+        hello: { protocol: 1, build: BUILD, capabilities: [...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs', 'place-after'] },
       });
-      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs']).toEqual([...PHONE_CAPABILITIES]);
+      expect([...phoneHello.hello.capabilities, 'go-to', 'conversation', 'approvals', 'turn-spans', 'topic-windows', 'agent-phase', 'subagents', 'tasks', 'sort-keys', 'say-request', 'edit-tabs', 'reopen-tabs', 'place-after']).toEqual([...PHONE_CAPABILITIES]);
     });
 
     it.each([
@@ -244,6 +244,7 @@ describe('the Host Server link', () => {
         ...(hello.includes('"topic-windows"') ? { topicWindows: true } : {}),
         ...(hello.includes('"edit-tabs"') ? { editTabs: true } : {}),
         ...(hello.includes('"reopen-tabs"') ? { reopenTabs: true } : {}),
+        ...(hello.includes('"place-after"') ? { placeAfter: true } : {}),
         ...(hello.includes('"say-request"') ? { sayRequest: true } : {}),
       });
       expect(logged).toEqual([`live in 0.0 s (find muxify 0.0, channel and hello 0.0): muxify 1a2b3c4 1763100000, protocol ${protocol}${hello.includes('"conversation"') ? ', conversation' : ''}`]);

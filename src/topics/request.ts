@@ -3,6 +3,8 @@
  * answer becomes. See ADR 0021.
  */
 
+import type { WriteSpec } from './ask';
+
 /** What the phone says when the Host has the Request id with other arguments, which only a phone bug gives. */
 export const REQUEST_MISMATCH_ERROR = 'Muxify sent this change in a way that the Host could not accept. Try again.';
 
@@ -52,6 +54,8 @@ export interface Intent {
   /** What the write sends, as one string to compare. */
   key: string;
   request: RequestId;
+  /** The write that went out with the id. The Host refuses the id with other arguments, so a Try again sends this one. */
+  sent?: WriteSpec;
 }
 
 /**

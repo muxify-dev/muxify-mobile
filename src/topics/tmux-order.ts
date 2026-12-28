@@ -5,6 +5,7 @@ import type { Host } from '@/storage/records';
 import { changeAsk } from './ask';
 import type { SessionId } from './environment';
 import { sendEnvironment, type EnvironmentCommand, type WriteTarget } from './host-write-request';
+import { placed } from './place-after';
 import { newRequestId } from './request';
 import type { TopicWrite } from './topic-edit';
 
@@ -106,7 +107,8 @@ export function tmuxOrderTarget(order: TmuxOrder): string {
 export async function sendTmuxOrder(host: Host, order: TmuxOrder, sending: () => void): Promise<TopicWrite> {
   const label = TMUX_ORDER_LABEL[order.kind];
   try {
-    const answer = await sendEnvironment(host, { ...tmuxWrite(order), request: newRequestId() }, sending);
+    const { command, target } = tmuxWrite(order);
+    const answer = await sendEnvironment(host, { command: await placed(host, command), target, request: newRequestId() }, sending);
     const write: TopicWrite = answer.kind === 'answered' ? { kind: 'changed' } : answer;
     say(describeWrite(host.displayName, label, write));
     return write;
