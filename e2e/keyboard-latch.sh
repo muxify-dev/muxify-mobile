@@ -173,7 +173,8 @@ ad press 'label="Keyboard"' >/dev/null 2>&1 || fail "agent-device could not pres
 wait_until 10 "the software keyboard back" keyboard_up "$shown_at" \
   || fail "the Keyboard button did not bring the software keyboard back"
 before=$(log_count)
-ad keyboard dismiss >/dev/null 2>&1 || fail "agent-device could not press the keyboard's hide key"
+# Not `keyboard dismiss`: agent-device refuses it on a keyboard that only its own hide key takes down.
+ad press 'label="Hide keyboard"' >/dev/null 2>&1 || fail "agent-device could not press the keyboard's hide key"
 sleep 3
 log_has 'software none.*staleSuspected true' "$before" || fail "the hide did not arrive as no software keyboard"
 wait_row shown 8 || fail "the Key Row went when the keyboard did"
