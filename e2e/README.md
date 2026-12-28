@@ -214,7 +214,8 @@ rules for every e2e seam and a table of the seams.
   `e2e/lib/agent-device.sh` reads it. When the screen still moves after
   10 s × `MUXIFY_E2E_TIME_SCALE`, the call goes on, and the suite's log gets
   `sandbox: agent-device <call>: the screen still moved …` with what moved.
-  An `.ad` suite runs through `agent-device test` and does not get this wait.
+  An `.ad` file runs through `run_replay` (`e2e/lib/agent-device.sh`) and does
+  not get this wait.
 - **Wait for the selector you press.** A menu item is first a cell and only
   later a button: wait for `role=button label="X"` before you press it.
 - **Leave a screen with `press 'id="BackButton"'`.** `agent-device back` taps
@@ -230,8 +231,11 @@ rules for every e2e seam and a table of the seams.
   `MUXIFY_E2E_TIME_SCALE` multiplies the `wait_until` deadlines and the time a
   suite may take.
 - **Leave nothing behind, and expect nothing left.** Dismiss a system alert
-  that your suite causes, close your agent-device session, and let the runner
-  reset the rest. A suite must pass alone and in any order.
+  that your suite causes, and let the runner reset the rest. A suite must pass
+  alone and in any order.
+- **Do not close agent-device in `fail()` or an EXIT trap.** `agent-device
+  close` ends the app, and `e2e/sandbox.sh` keeps the picture, the tree and the
+  threads of a failure after both. It closes the session itself.
 - **The Debug app shows no warning toast.** React Native shows one over the
   bar at the bottom for each warning in development, and it takes the presses
   there. When a suite finds a toast, find the warning in Metro's log and
@@ -239,5 +243,5 @@ rules for every e2e seam and a table of the seams.
 - **Name the simulator.** `e2e/run.sh` sets `MUXIFY_E2E_DEVICE` and
   `AGENT_DEVICE_UDID`. A suite that you run directly needs
   `MUXIFY_E2E_DEVICE`, and passes `--udid "$MUXIFY_E2E_DEVICE"` to
-  `agent-device test`.
+  `run_replay`.
 - **tmux only through `e2e/sandbox.sh`.** See AGENTS.md.

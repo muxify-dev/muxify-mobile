@@ -31,7 +31,7 @@ device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
 ad() { agent-device "$@" "${device[@]}"; }
 
-fail() { echo "FAIL: $1"; ad snapshot -i 2>/dev/null; ad close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $1"; ad snapshot -i 2>/dev/null; exit 1; }
 
 # The top and the bottom of the first node with each label in $@, as
 # "label=top..bottom" items, sorted and joined with "|". A Banner is found by

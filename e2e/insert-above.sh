@@ -24,7 +24,7 @@ SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 COUNT=30
 EDGE_SLACK=${EDGE_SLACK:-0.5}
 
-fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 snap_once() {
   agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null

@@ -96,7 +96,7 @@ stop_tree() {
   for child in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$child"; done
   kill "$1" 2>/dev/null
 }
-cleanup() { local pid; for pid in "${HOOK_PIDS[@]}"; do stop_tree "$pid"; done; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
+cleanup() { local pid; for pid in "${HOOK_PIDS[@]}"; do stop_tree "$pid"; done; }
 trap cleanup EXIT
 fail() { echo "FAIL: $*"; shot "fail-$(date +%H%M%S)"; exit 1; }
 
@@ -492,4 +492,5 @@ if [ -n "${MUXIFY_E2E_TRACE:-}" ]; then
 fi
 
 echo
+agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "PASS: tool, questions, plans, terminal first and not watched answered the hook from the phone"

@@ -75,7 +75,6 @@ print(" | ".join([cards(e["pinned"]), cards(u["above"]), cards(u["below"])]).str
 fail() {
   echo "FAIL: $*"
   echo "Mac: $(mac_listing)"
-  agent-device close >/dev/null 2>&1
   exit 1
 }
 

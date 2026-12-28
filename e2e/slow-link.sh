@@ -54,7 +54,7 @@ device=()
 export MUXIFY_E2E_SLOW_EACH_SECONDS=2
 
 on_host() { sh -c "$*" 2>/dev/null; }
-fail() { echo "FAIL: $1"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $1"; exit 1; }
 
 panes_in_window() { on_host "tmux list-panes -t '$WINDOW' | wc -l" | tr -d ' '; }
 windows_in_session() { on_host "tmux list-windows -t '$SESSION' | wc -l" | tr -d ' '; }

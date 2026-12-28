@@ -50,7 +50,7 @@ SETTINGS="$DOCUMENTS/muxify-settings.json"
 # closes this one too, when they share the daemon.
 AD_STATE_DIR="$MUXIFY_E2E_ROOT/agent-device"
 ad() { agent-device "$@" --state-dir "$AD_STATE_DIR" --session "$AD_SESSION"; }
-trap 'ad close >/dev/null 2>&1; agent-device daemon stop --state-dir "$AD_STATE_DIR" >/dev/null 2>&1; true' EXIT
+trap 'agent-device daemon stop --state-dir "$AD_STATE_DIR" >/dev/null 2>&1; true' EXIT
 
 # Writes the iOS setting that minimizes the software keyboard to a bar while a
 # hardware keyboard is in use. The sandbox puts it back when the run ends.

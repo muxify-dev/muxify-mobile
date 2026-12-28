@@ -43,7 +43,7 @@ PY
 }
 
 set_key "$SETTINGS" reconnectOnStart true
-agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
+run_replay ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 
 # A relaunch shows "Trying to reconnect" with Go Home, and ends on that Session, Connected. Back from there to Home,
 # Jest proves (src/navigation/reconnect-back-journey.test.tsx). The app connects in about 2 s, and agent-device can
@@ -74,7 +74,7 @@ host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPla
 # A Session that ends on the Host while it is on screen.
 tmux new-session -d -s "$SESSION-ends" || exit 1
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-ends\", \"topicId\": null}"
-agent-device test ./e2e/session-ends-open.ad "${device[@]}" || exit 1
+run_replay ./e2e/session-ends-open.ad "${device[@]}" || exit 1
 tmux kill-session -t "$SESSION-ends" || exit 1
-agent-device test ./e2e/session-ended.ad "${device[@]}" || exit 1
+run_replay ./e2e/session-ended.ad "${device[@]}" || exit 1
 echo "Reconnect on start: all suites passed"

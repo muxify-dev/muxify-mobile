@@ -64,6 +64,18 @@ agent_device_quiet() {  # $@ = the agent-device call
   done
 }
 
+# run_replay <file.ad> [flags]: plays the file in the suite's own session. A file with no `close` leaves the app open for
+# the next step, and a failed step leaves it open for the evidence of e2e/sandbox.sh. `agent-device test` does neither: it
+# closes its session at the end, and from 0.21.42 on that ends the app (callstack/agent-device#4881).
+# With no state folder named, a replay starts a daemon of its own, which starts the runner on the simulator again, and
+# the first look at the screen waits for that. This names the folder of the daemon that the suite uses already.
+# The timeout is for the whole file: the default of 60 s is less than the waits of one file can take.
+run_replay() {
+  local scale=${MUXIFY_E2E_TIME_SCALE:-1}
+  scale=${scale%%.*}
+  agent-device replay "$@" --state-dir "${AGENT_DEVICE_STATE_DIR:-$HOME/.agent-device}" --timeout $(( 180000 * (scale > 0 ? scale : 1) ))
+}
+
 agent-device() {
   local fd header code length stderr arg name names
   case "${1:-}" in test | replay) command agent-device "$@"; return ;; esac

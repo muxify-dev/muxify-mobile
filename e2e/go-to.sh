@@ -41,7 +41,7 @@ set -uo pipefail
 
 APP=dev.muxify.app
 
-fail() { echo "FAIL: $*"; agent-device snapshot -i; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; agent-device snapshot -i; exit 1; }
 
 ROOT=$MUXIFY_E2E_ROOT
 

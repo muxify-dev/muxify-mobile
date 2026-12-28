@@ -52,7 +52,7 @@ SNAPSHOT="$MUXIFY_E2E_ROOT/header-menu.json"
 # Runs a command on the dev Host, which is this Mac, in the sandbox.
 on_host() { sh -c "$*" 2>/dev/null; }
 
-fail() { echo "FAIL: $1"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $1"; exit 1; }
 
 windows() { on_host "tmux list-windows -t '=$SESSION' | wc -l" | tr -d ' '; }
 windows_are() { [ "$(windows)" = "$1" ]; }

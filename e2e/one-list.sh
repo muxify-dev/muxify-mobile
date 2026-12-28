@@ -37,7 +37,7 @@ DATA="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" dat
 RECORDS="$DATA/muxify-records.json"
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
-fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 snap_once() {
   agent-device snapshot -i --json >"$SNAPSHOT" 2>/dev/null && python3 -c 'import json, sys; json.load(open(sys.argv[1]))["data"]' "$SNAPSHOT" 2>/dev/null

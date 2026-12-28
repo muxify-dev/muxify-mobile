@@ -5,8 +5,7 @@
 set -euo pipefail
 . "$(dirname "$0")/wait.sh"
 : "${MUXIFY_E2E_DEVICE:?Set MUXIFY_E2E_DEVICE to a simulator UDID}"
-ad() { agent-device "$@" --session muxify-direct-entry; }
-trap 'ad close >/dev/null 2>&1 || true' EXIT
+ad() { agent-device "$@"; }
 records="$(xcrun simctl get_app_container "$MUXIFY_E2E_DEVICE" dev.muxify.app data)/Documents/muxify-records.json"
 url=$(python3 - "$records" <<'PY'
 import json,sys,urllib.parse
@@ -29,4 +28,5 @@ terminal_up() {
 wait_until 30 "the Terminal Screen after the link" terminal_up
 # Back to Home is proved by
 # src/navigation/direct-terminal-journey.test.tsx.
+ad close >/dev/null 2>&1
 echo 'Cold direct entry opens the Terminal Screen past the iOS alert.'

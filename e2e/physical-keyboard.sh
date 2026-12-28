@@ -7,8 +7,7 @@ set -euo pipefail
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/lib/open-settled.sh"
 DEVICE=$MUXIFY_E2E_DEVICE APP=dev.muxify.app
-ad() { agent-device "$@" --session muxify-keyboard-check; }
-trap 'ad close >/dev/null 2>&1 || true' EXIT
+ad() { agent-device "$@"; }
 # The sandbox turns minimization off, which makes iOS show the full keyboard over a connected one and
 # the Key Row come back (e2e/keyboard-latch.sh). Here the keyboard is the one in use.
 xcrun simctl spawn "$MUXIFY_E2E_DEVICE" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool true

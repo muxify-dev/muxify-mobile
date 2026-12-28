@@ -38,7 +38,7 @@ DEVICE_ARGS=()
 [ -z "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-}}" ] || DEVICE_ARGS=(--udid "${MUXIFY_E2E_DEVICE:-$SIMULATOR_UDID}")
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
-fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;

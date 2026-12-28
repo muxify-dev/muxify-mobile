@@ -32,7 +32,7 @@ driver=./e2e/add-session.ad
 if [ "${1:-}" = "old-cli" ]; then driver=./e2e/add-session-old-cli.ad; fi
 device=()
 [ -z "${MUXIFY_E2E_DEVICE:-}" ] || device=(--udid "$MUXIFY_E2E_DEVICE")
-agent-device test "$driver" "${device[@]}" || exit 1
+run_replay "$driver" "${device[@]}" || exit 1
 
 muxify topic show --topic "$id" --json | python3 -c '
 import json, sys

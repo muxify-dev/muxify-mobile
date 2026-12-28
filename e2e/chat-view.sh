@@ -117,7 +117,7 @@ NO_CONVERSATION=0
 [ "${1:-}" != --no-conversation ] || NO_CONVERSATION=1
 BASELINE=${MUXIFY_E2E_BASELINE:-0}
 
-fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;

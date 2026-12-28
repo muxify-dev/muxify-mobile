@@ -52,7 +52,7 @@ reopened=$(dormant_topic "e2e-wake-reopen" wakea) || exit 1
 state=$(muxify topic show --topic "$reopened" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["topic"]["state"])')
 [ "$state" = dormant ] || { echo "the Topic is $state before the suite, not dormant"; exit 1; }
 
-agent-device test ./e2e/wake-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
+run_replay ./e2e/wake-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 
 muxify topic show --topic "$reopened" --json | python3 -c '
 import json, sys

@@ -46,10 +46,10 @@ muxify topic pin --topic "$id" --json >/dev/null || exit 1
 mkdir -p "$MUXIFY_E2E_ROOT/edit-topic"
 muxify topic add-session "$MUXIFY_E2E_ROOT/edit-topic" --topic "$id" --json >/dev/null || exit 1
 
-agent-device test ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
+run_replay ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note'" || exit 1
 
-agent-device test ./e2e/settle-from-options.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
+run_replay ./e2e/settle-from-options.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 muxify topic list --json | python3 -c '
 import json, sys
 ids = [topic["id"] for topic in json.load(sys.stdin)["topics"]]

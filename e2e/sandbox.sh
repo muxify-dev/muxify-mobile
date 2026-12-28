@@ -170,15 +170,16 @@ set_fast_refresh() {
   xcrun simctl spawn "${MUXIFY_E2E_DEVICE:-booted}" defaults write "$DEV_PREFERENCES" RCTDevMenu -dict-add hotLoadingEnabled -bool "$1"
 }
 
-# The accessibility tree at a failure. A suite's fail() closes its agent-device
-# session before this cleanup runs, and a snapshot needs one: open a session on
-# the app that still runs, with no relaunch, so the tree shows the failed screen.
+# The accessibility tree at a failure. A snapshot needs an agent-device session.
+# The suite's own is still open, because `agent-device close` ends the app and
+# with it the failed screen (e2e/test_replays.py checks each suite for that).
+# A suite that failed before its first open, or one with a daemon of its own,
+# has none here: open one on the app that still runs, with no relaunch.
 evidence_tree() {
   local device=(--udid "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}") tree
   tree=$(agent-device snapshot "${device[@]}" 2>&1)
   if [[ "$tree" == *SESSION_NOT_FOUND* ]] && agent-device open "$APP" "${device[@]}" >/dev/null 2>&1; then
     tree=$(agent-device snapshot "${device[@]}" 2>&1)
-    agent-device close "${device[@]}" >/dev/null 2>&1
   fi
   printf '%s\n' "$tree"
 }
@@ -195,6 +196,7 @@ cleanup() {
     pid=$(app_pid)
     [ -n "$pid" ] && timeout 30 sample "$pid" 3 -file "$MUXIFY_E2E_EVIDENCE/threads.txt" >/dev/null 2>&1
   fi
+  [ "$status" = 0 ] || agent-device close --udid "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}" >/dev/null 2>&1
   stop_app || still_running=1
   socket=$(TMUX_TMPDIR="$ROOT" env -u TMUX -u TMUX_PANE tmux display -p '#{socket_path}' 2>/dev/null)
   case "$socket" in
@@ -378,7 +380,7 @@ sandboxed tmux set-hook -g after-select-pane 'run-shell "true"' || exit 1
 
 # Every agent-device call of the command goes to warm agent-device processes (e2e/lib/agent-device.sh).
 agent_device_server_start "$ROOT"
-export -f agent-device agent_device_quiet
+export -f agent-device agent_device_quiet run_replay
 # The app writes whether its screen still moves to this file, once the file is there (e2e/lib/agent-device.sh).
 export MUXIFY_E2E_UI_STATE="$DOCUMENTS/muxify-ui-state" MUXIFY_E2E_UI_NOTES="$ROOT/ui-notes"
 : >"$MUXIFY_E2E_UI_STATE" || exit 1

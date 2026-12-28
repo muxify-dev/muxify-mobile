@@ -30,7 +30,7 @@ DEVICE_ARGS=()
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 CONVERSATION_ID=5c0de0aa-1111-4222-8333-444455556666
 
-fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;

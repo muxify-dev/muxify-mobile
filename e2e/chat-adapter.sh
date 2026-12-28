@@ -36,7 +36,7 @@ OUT="$MUXIFY_E2E_ROOT/pane.out"
 CONFIG="$MUXIFY_E2E_ROOT/config.yaml"
 BASE_CONFIG=$(cat "$CONFIG")
 
-fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; exit 1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
