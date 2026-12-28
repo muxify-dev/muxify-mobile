@@ -178,7 +178,7 @@ it('blocks duplicate Send and edits during an upload', async () => {
   expect(deliver.mock.calls[0][0]).toContain('original');
 });
 
-it('disposes an attachment whose preparation finishes after removal or closing the Attach', async () => {
+it('disposes an attachment whose preparation finishes after removal, and keeps one that finishes after the Attach closed', async () => {
   const { composer } = setup();
   const pending = deferred<AttachmentFile>();
   const image = file();
@@ -193,10 +193,28 @@ it('disposes an attachment whose preparation finishes after removal or closing t
   const late = deferred<AttachmentFile>();
   const other = file('other');
   composer.add('%1', 'b', () => late.promise);
-  composer.dispose();
+  composer.detach();
   late.resolve(other);
   await tick();
-  expect(other.dispose).toHaveBeenCalledTimes(1);
+  expect(other.dispose).not.toHaveBeenCalled();
+  expect(composer.draft('%1').attachments).toMatchObject([{ name: 'other', phase: 'ready' }]);
+});
+
+it('drops a paste that the closed Lane did not settle, and still hears how a Say ended', async () => {
+  const { composer, say } = setup();
+  const image = file();
+  composer.edit('%1', 'pasted');
+  composer.add('%1', image.name, async () => image);
+  await tick();
+  await composer.send('%1');
+  composer.edit('%2', 'said');
+  await composer.send('%2', { id: 'c1', agent: 'claude', count: 0, verbs: ['say'] });
+  composer.detach();
+  expect(composer.pending('%1')).toEqual([]);
+  expect(image.dispose).toHaveBeenCalledTimes(1);
+  expect(composer.pending('%2')).toMatchObject([{ text: 'said' }]);
+  say.mock.calls[0][2]({ kind: 'refused', reason: 'no Agent' });
+  expect(composer.draft('%2').text).toBe('said');
 });
 
 it('keeps failed preparations removable and retryable and refuses Send until ready', async () => {
