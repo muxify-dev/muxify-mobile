@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:one-list
-# e2e proves: `src/domain/one-list.ts` `src/domain/host-screen-move.ts` `src/domain/host-status.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
+# e2e proves: `src/domain/one-list.ts` `src/domain/host-screen-move.ts` `src/domain/host-status.ts` `src/topics/sort-key.ts` `src/topics/host-writes.ts` `src/components/home-board.tsx` `src/components/home-drawn-sections.ts` `src/components/home-host-feed.tsx` `src/components/host-row.tsx` `src/app/new-topic.tsx` `src/ssh/__fixtures__/sort-key-cases.json`
 #
 # Home's one list of the Topics of every Host, against a sandboxed Muxify on
 # this Mac (see e2e/sandbox.sh). Besides the dev Host, it saves a Second Host
@@ -14,6 +14,8 @@
 #   no row for it;
 # - a Move to a target of the other Host's copy sends put_card with a key
 #   between the two neighbours, and the Mac has the new order;
+# - New Topic opens on the dev Host, and its Host row picks Second Host with the
+#   typed title kept (ADR 0112);
 # - Hide in the ⋯ menu of Second Host leaves one copy of each Topic, and the
 #   record says hidden.
 # Jest proves the order of the list, the keys and the status words
@@ -136,6 +138,33 @@ agent-device scroll top --settle >/dev/null 2>&1
 wait_until 10 "Show for the other Host's copy" press_show
 wait_until 30 "the new order on screen" screen_is "TB TB TC TC TA TA" || fail "the screen shows '$(order_on_screen)'"
 echo "ok: put_card with a key between the neighbours; the Mac and Home agree"
+
+echo "== The Host row of New Topic"
+# The row and its parts have one label, "Host, <name>", so the touch goes to the right end of the row, where the menu is.
+host_row() {
+  snap || return 1
+  python3 - "$SNAPSHOT" "$1" <<'PY'
+import json, sys
+nodes = json.load(open(sys.argv[1]))["data"]["nodes"]
+rows = [n["rect"] for n in nodes if n.get("label") == f"Host, {sys.argv[2]}"]
+if not rows: sys.exit(1)
+r = max(rows, key=lambda r: r["width"])
+print(round(r["x"] + r["width"] - 30), round(r["y"] + r["height"] / 2))
+PY
+}
+first=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["hosts"][0]["displayName"])' "$RECORDS")
+agent-device press 'role=button label="New"' --settle >/dev/null || fail "no New button"
+agent-device press 'role=button label="New Topic"' --settle >/dev/null || fail "no New Topic in the menu"
+agent-device wait 'label="Topic title"' 8000 >/dev/null || fail "no title field"
+agent-device type "Kept title" >/dev/null
+xy=$(host_row "$first") || fail "the Host row does not start on $first"
+# shellcheck disable=SC2086
+agent-device press $xy --settle >/dev/null
+agent-device press 'role=button label="Second Host"' --settle >/dev/null || fail "no Second Host in the menu of the Host row"
+wait_until 10 "the Host row on Second Host" host_row "Second Host" >/dev/null || fail "the Host row did not change to Second Host"
+agent-device wait 'value="Kept title"' 5000 >/dev/null || fail "the title is gone after the pick"
+agent-device press 'role=button label="Cancel"' --settle >/dev/null
+echo "ok: New Topic opens on the first Host, and the pick keeps the title"
 
 echo "== Hide"
 agent-device press 'role=button label="Hosts"' --settle >/dev/null || fail "no Hosts menu"

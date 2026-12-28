@@ -68,9 +68,9 @@ function useGoToList<Row>(
   const { ask: askRead } = read;
   const ask = useCallback((query: string) => {
     if (enabled) askRead(query.trim());
-    // `fetch` changes with the question (the Session), and `ask` with it, so a screen can ask again.
+    // `ask` changes with the question (the Host, or `fetch` for the Session), so a screen can ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, askRead, fetch]);
+  }, [enabled, askRead, fetch, hostId]);
 
   return useMemo(() => ({ ...read, ask }), [read, ask]);
 }

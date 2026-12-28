@@ -4,8 +4,8 @@ import { protocolFrames } from '@/test-support/protocol-frames';
 
 /**
  * Go to and ＋ on Home with two Hosts: Go to searches every open Host, one
- * group for each in the Settings order, each ranked by its own Host; ＋ asks
- * for the Host first.
+ * group for each in the Settings order, each ranked by its own Host; ＋ starts
+ * on the first Host, and the Host row picks another one (ADR 0112).
  */
 
 const ranked = protocolFrames('6-go-to')[3]!.end.ok;
@@ -15,7 +15,7 @@ const secondAnswer = { sections: [{ id: 'topics', title: null, rows: [{ ...topic
 
 const topic = (id: string, label: string) => ({ id, label, benched: false });
 
-it('lists each open Host\'s Go to in its own group, and ＋ asks for the Host first', async () => {
+it('lists each open Host\'s Go to in its own group, and ＋ starts on the first Host with a row to change it', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }, { displayName: 'Second Host' }], servers: ['Second Host'] });
   app.hostServer.on.go_to = () => ranked;
   app.hostServers['Second Host']!.on.go_to = () => secondAnswer;
@@ -37,22 +37,23 @@ it('lists each open Host\'s Go to in its own group, and ＋ asks for the Host fi
   expect(app.shows('Go to on Dev Host')).toBe(false);
   await app.waitFor('Topic Alpha');
 
-  // ＋ New Topic asks for the Host, then goes on to its sheet.
-  await app.pressIn('New', 'New Topic');
-  expect(app.pathname()).toBe('/choose-host');
-  await app.press('On Second Host');
-  expect(app.pathname()).toBe('/new-topic');
-  await app.back();
-  expect(app.pathname()).toBe('/');
-
-  // ＋ New Session at a folder asks for the Host, then lists only its folders.
+  // ＋ New Session at a folder lists the first Host's folders, and the Host row lists another Host's for the same text.
   await app.pressIn('New', 'New Session at a folder');
-  expect(app.pathname()).toBe('/choose-host');
-  await app.press('On Second Host');
   expect(app.pathname()).toBe('/');
   expect(app.searchBar.placeholder()).toBe('New Session at a folder');
+  await app.waitFor('Go to on Dev Host');
+  expect(app.shows('Go to on Second Host')).toBe(false);
+  await app.searchBar.type('mus');
+  await app.select('Host', app.hosts[1]!.id);
   await app.waitFor('Go to on Second Host');
   expect(app.shows('Go to on Dev Host')).toBe(false);
+  expect(app.hostServers['Second Host']!.requests.at(-1)).toEqual({ go_to: { query: 'mus' } });
+  await app.searchBar.cancel();
+
+  // Go to over every Host has no Host row.
+  await app.searchBar.focus();
+  await app.waitFor('Go to on Second Host');
+  expect(app.shows('Host')).toBe(false);
   await app.searchBar.cancel();
 
   // A pick of a folder on Home makes a Session there, on that Host.
