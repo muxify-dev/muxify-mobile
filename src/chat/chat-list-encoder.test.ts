@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { ChatListEvent, RowBatch } from './chat-list-contract';
-import { encodeRows, forgetRows, NOTHING_SENT, type SentRows } from './chat-list-encoder';
+import { batchJSON, encodeRows, forgetRows, NOTHING_SENT, type SentRows } from './chat-list-encoder';
 import { chatRows, flattenGroups, groupToolRows, type ChatRow } from './chat-rows';
 import type { ConversationState } from './conversation-store';
 import type { EndedTurnSpan, Entry } from './conversation';
@@ -136,6 +136,11 @@ describe('a later batch', () => {
     expect(batch?.order.map(({ key }) => key)).not.toContain('entry 2');
   });
 
+  it('sends half an emoji as a replacement character, because native refuses a whole batch for one', () => {
+    const { batch } = send(listed([entry(0, { role: 'user', text: 'half \ud83d, other half \udfe2, whole 🟢' })], [], new Set()), new Set(), NOTHING_SENT);
+    expect(JSON.parse(batchJSON(batch!)).rows[0].text).toEqual([{ text: 'half \ufffd, other half \ufffd, whole 🟢' }]);
+  });
+
   it('after a resync carries every row again, with revs above the old ones', () => {
     const again = send(listed(held, [], open), open, forgetRows(second.sent)).batch!;
     expect(again.rows.map((row) => row.key)).toEqual(again.order.map(({ key }) => key));
@@ -145,7 +150,7 @@ describe('a later batch', () => {
 
 /** Each event type once. The Record makes the compiler fail when the union gains a type this list lacks. */
 const EVENT_TYPES: Record<ChatListEvent['type'], true> = {
-  toggle: true, openThread: true, link: true, linkAction: true, entryAction: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, scroll: true,
+  toggle: true, openThread: true, link: true, linkAction: true, entryAction: true, showAll: true, topReached: true, atBottom: true, place: true, resync: true, refused: true, scroll: true,
   dragBegin: true, dragEnd: true, momentumBegin: true, momentumEnd: true, content: true, viewport: true, rowHeight: true, visible: true,
   anchorHeld: true, swipe: true,
 };
@@ -161,6 +166,7 @@ const events: ChatListEvent[] = [
   { type: 'atBottom', atBottom: false },
   { type: 'place', place: { anchor: 'entry 4', points: 12.5 } },
   { type: 'resync' },
+  { type: 'refused', reason: 'version 2' },
   { type: 'scroll', offset: 1200.5, content: 4000, viewport: 700 },
   { type: 'dragBegin', offset: 1200 },
   { type: 'dragEnd', offset: 1100, velocity: -1.25 },

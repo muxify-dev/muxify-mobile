@@ -3,9 +3,13 @@ import { useImperativeHandle, useRef, useState, type ComponentType, type ReactNo
 import type { ColorValue, NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
 
 import type { ChatListEvent, SavedPlace } from '@/chat/chat-list-contract';
-import { encodeRows, forgetRows, NOTHING_SENT, type SentRows } from '@/chat/chat-list-encoder';
+import { batchJSON, encodeRows, forgetRows, NOTHING_SENT, type SentRows } from '@/chat/chat-list-encoder';
 import type { ChatRow } from '@/chat/chat-rows';
 import { CHAT_COLOURS } from '@/constants/app-theme';
+import { deviceLog } from '@/diagnostics/device-log';
+import { speakingAs } from '@/diagnostics/log';
+
+const say = speakingAs(deviceLog(), 'chat');
 
 interface NativeProps {
   style?: StyleProp<ViewStyle>;
@@ -61,7 +65,7 @@ export function ChatList({ ref, rows, open, place, swipes, topInset, shown, onEv
   // and moves it on at once, as React allows for state from the last render: native gets each batch once.
   const [wire, setWire] = useState<{ sent: SentRows; json: string }>({ sent: NOTHING_SENT, json: '' });
   const { batch, sent } = encodeRows(rows, open, wire.sent);
-  if (batch !== null) setWire({ sent, json: JSON.stringify(batch) });
+  if (batch !== null) setWire({ sent, json: batchJSON(batch) });
   const [initialPlace] = useState(place);
   const native = useRef<NativeHandle>(null);
   useImperativeHandle(ref, () => ({ scrollToBottom: () => void native.current?.scrollToBottom(true) }), []);
@@ -84,6 +88,10 @@ export function ChatList({ ref, rows, open, place, swipes, topInset, shown, onEv
         if (nativeEvent.type === 'resync') {
           // Native lost its rows: the next batch carries every row.
           setWire((now) => ({ sent: forgetRows(now.sent), json: now.json }));
+          return;
+        }
+        if (nativeEvent.type === 'refused') {
+          say(`the list refused the rows: ${nativeEvent.reason}`);
           return;
         }
         onEvent(nativeEvent);

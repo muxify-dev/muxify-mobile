@@ -246,7 +246,7 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       return
     } catch {
       // A batch of another version, or one that does not decode, is a bug of the build: JS and native ship together.
-      NSLog("ChatList refused a batch: %@", String(describing: error))
+      emit(.refused(reason: String(describing: error)))
       return
     }
     let keys = next.map(\.key)

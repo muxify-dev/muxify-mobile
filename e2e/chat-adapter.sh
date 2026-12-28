@@ -23,6 +23,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/wait.sh"
+. "$HERE/lib/keyboard.sh"
 . "$HERE/lib/adapter.sh"
 
 APP=dev.muxify.app
@@ -117,6 +118,7 @@ echo "ok: the Adapter's Entries show"
 echo "== 2  Send is a Say, and its Entry takes the Pending Message's place"
 TEXT="SUITE-SAY $$"
 agent-device fill 'id="composer-input"' "$TEXT" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not type into the Composer"
+until_true keyboard_still 10 || fail "the keyboard did not come back after the typing"
 # The status glyph of a working Agent turns all the time, so the press waits for the rest of the screen to settle.
 press_send() { agent-device press 'label="Send"' --settle "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/press.out" 2>&1; }
 wait_until 10 "a press on Send" press_send || fail "could not press Send: $(cat "$MUXIFY_E2E_ROOT/press.out")"

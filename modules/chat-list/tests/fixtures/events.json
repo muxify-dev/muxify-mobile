@@ -43,6 +43,10 @@
     "type": "resync"
   },
   {
+    "type": "refused",
+    "reason": "version 2"
+  },
+  {
     "type": "scroll",
     "offset": 1200.5,
     "content": 4000,

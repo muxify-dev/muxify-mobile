@@ -67,6 +67,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/transcript.sh"
 . "$HERE/wait.sh"
+. "$HERE/lib/keyboard.sh"
 . "$HERE/lib/xcui.sh"
 . "$HERE/lib/host-cli-answer.sh"
 
@@ -342,6 +343,7 @@ press approval-other-1
 poll 'has approval-text' 5 >/dev/null || fail "Other… opened no text sheet"
 fill approval-text "Kiwi, gold" || fail "could not type the answer"
 poll '[[ "$(words_of approval-text)" == *Kiwi* ]]' 5 >/dev/null || fail "the sheet does not hold the answer"
+poll keyboard_still 10 >/dev/null || fail "the keyboard did not come back after the typing"
 press approval-text-send
 poll '! has approval-text' 5 >/dev/null || fail "the sheet stayed after Done"
 [ -f "$HOOKS/questions.exit" ] && fail "the answers went before Send answers"
@@ -365,6 +367,7 @@ press approval-text || fail "could not tap the field of the change"
 agent-device type "add tests" --delay-ms 40 "${DEVICE_ARGS[@]}" >"$MUXIFY_E2E_ROOT/type.log" 2>&1 \
   || { cat "$MUXIFY_E2E_ROOT/type.log"; fail "could not type the change"; }
 poll '[[ "$(words_of approval-text)" == *"add tests"* ]]' 5 >/dev/null || fail "the sheet does not hold the change"
+poll keyboard_still 10 >/dev/null || fail "the keyboard did not come back after the typing"
 press approval-text-send
 hook_ends plan 5 || fail "the hook did not end after Send"
 decided plan '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"add tests"}}}' \

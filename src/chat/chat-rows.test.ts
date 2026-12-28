@@ -108,6 +108,8 @@ describe('what a tool row says', () => {
     expect(toolSummary('{"n":1,"label":"x"}')).toBe('x');
     expect(toolSummary('plain  text\nover lines')).toBe('plain text over lines');
     expect(toolSummary('x'.repeat(300), 10)).toBe('xxxxxxxxx…');
+    expect(toolSummary(`${'x'.repeat(8)}🟢${'x'.repeat(300)}`, 10)).toBe('xxxxxxxx…');
+    expect(toolSummary(`${'x'.repeat(7)}🟢${'x'.repeat(300)}`, 10)).toBe('xxxxxxx🟢…');
   });
 
   it('gives the size of a result as the Host counted it', () => {

@@ -80,6 +80,9 @@ do {
   check("a batch of another version is refused", thrown { _ = try batch(order.replacingOccurrences(of: #""v": 1"#, with: #""v": 2"#)) } == .version(2))
   check("a row of an unknown kind is refused",
         thrown { _ = try batch(#"{"v":1,"order":[],"rows":[{"key":"k","rev":1,"kind":"poll"}]}"#) } == .kind("poll"))
+  let halfAnEmoji = #"{"v":1,"order":[],"rows":[{"key":"k","rev":1,"kind":"marker","text":"\ud83d"}]}"#
+  check("half an emoji refuses the whole batch, so JS sends none", (try? batch(halfAnEmoji)) == nil)
+  check("a replacement character decodes", (try? batch(halfAnEmoji.replacingOccurrences(of: "ud83d", with: "ufffd"))) != nil)
   cache.clear()
   check("after a clear every stamp is missing", thrown { _ = try cache.apply(try batch(stampsOnly)) } == .missing(["entry 0"]))
 }
@@ -96,6 +99,7 @@ do {
     .atBottom(false),
     .place(SavedPlace(anchor: "entry 4", points: 12.5)),
     .resync,
+    .refused(reason: "version 2"),
     .scroll(offset: 1200.5, content: 4000, viewport: 700),
     .dragBegin(offset: 1200),
     .dragEnd(offset: 1100, velocity: -1.25),
