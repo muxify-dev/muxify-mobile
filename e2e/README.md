@@ -1,7 +1,9 @@
 # e2e suites
 
 The suites drive the Debug app on one iOS simulator with `agent-device`, against
-a throwaway Host that `e2e/sandbox.sh` makes on this Mac. They follow the same
+a throwaway Host that `e2e/sandbox.sh` makes on this Mac. `pnpm install` gives
+the one version of `agent-device` that they work with, and
+`e2e/lib/agent-device-path.sh` says why it is pinned. They follow the same
 rules as the desktop repo's tests (`docs/test-strategy.md` here, which links
 to the shared rules).
 

@@ -48,6 +48,7 @@
     "@types/jest": "29.5.14",
     "@types/node": "26.5.1",
     "@types/react": "19.2.18",
+    "agent-device": "0.21.44",
     "eslint": "9.39.5",
     "eslint-config-expo": "57.0.2",
     "jest": "29.7.0",

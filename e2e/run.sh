@@ -165,6 +165,7 @@ print("ipad" if devices and "iPad" in devices[0].get("deviceTypeIdentifier", "")
   # agent-device reads each of its flags from AGENT_DEVICE_<FLAG>: every command
   # a suite runs goes to this simulator, also when another one is booted.
   export AGENT_DEVICE_UDID=$DEVICE
+  . "$HERE/lib/agent-device-path.sh"
 fi
 export MUXIFY_E2E_TIME_SCALE=${MUXIFY_E2E_TIME_SCALE:-1}
 # Every tmux of this run is a throwaway server under the run's folder; see AGENTS.md.

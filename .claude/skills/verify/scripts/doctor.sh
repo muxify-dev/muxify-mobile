@@ -17,13 +17,17 @@ udid=""
 udid=$("$repo/scripts/ios-sim" udid iphone 2>/dev/null) && ok "scripts/ios-sim: iPhone simulator $udid" ||
   bad "scripts/ios-sim has no iPhone simulator. Tell the user: e2e/README.md says how to make it"
 
+. "$repo/e2e/lib/agent-device-path.sh"
 version=$(agent-device --version 2>/dev/null)
-if [ -z "$version" ]; then
-  bad "agent-device is not on the PATH"
-elif python3 -c 'import sys; v = tuple(map(int, sys.argv[1].split(".")[:2])); sys.exit(v < (0, 21))' "$version"; then
-  ok "agent-device $version"
+wanted=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["devDependencies"]["agent-device"])' "$repo/package.json")
+daemon=$(agent-device daemon status --json 2>/dev/null |
+  python3 -I -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d.get("version", "") if d.get("state") == "running" else "")' 2>/dev/null)
+if [ "$version" != "$wanted" ]; then
+  bad "agent-device is ${version:-missing}, and package.json wants $wanted: run pnpm install (e2e/lib/agent-device-path.sh says why)"
+elif [ -n "$daemon" ] && [ "$daemon" != "$wanted" ]; then
+  bad "the running agent-device daemon is $daemon, and it does not serve $wanted. When no other agent uses it, stop it: pnpm exec agent-device daemon stop"
 else
-  bad "agent-device $version is older than 0.21 (e2e/sandbox.sh)"
+  ok "agent-device $version"
 fi
 
 cli_dir=${MUXIFY_HOST_CLI_DIR:-"$(cd "$repo/.." && pwd)/muxify-shell/build/host-cli"}

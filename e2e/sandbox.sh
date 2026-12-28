@@ -87,8 +87,8 @@
 # with flags 0. Without it, a suite cannot see an app that pairs that block
 # with one of its own commands.
 #
-# The suites drive the app with agent-device 0.21 or newer: an older one has no
-# --settle, no role= selectors and no long-press by selector.
+# The suites drive the app with the agent-device version in package.json, and
+# no other (e2e/lib/agent-device-path.sh says why).
 #
 # When the command ends, also when it fails, the sandbox's tmux server and sshd
 # are stopped, its folder is removed, and the app's records and settings files
@@ -98,6 +98,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/agent-device-path.sh"
 . "$(dirname "$0")/lib/agent-device.sh"
 . "$(dirname "$0")/lib/metro.sh"
 

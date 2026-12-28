@@ -11,7 +11,7 @@
 # leaves the variable unset, and every call runs the binary.
 agent_device_server_start() {  # $1 = folder for the port file and the server's log
   local bin package i
-  bin=$(mise which agent-device 2>/dev/null || command -v agent-device) || return 0
+  bin=$(type -P agent-device) || return 0
   package=$(cd "$(dirname "$(readlink -f "$bin")")/.." 2>/dev/null && pwd) || return 0
   [ -f "$package/dist/src/cli.js" ] || return 0
   node "$(dirname "${BASH_SOURCE[0]}")/agent-device-server.mjs" server "$package" "$1/agent-device.port" \
