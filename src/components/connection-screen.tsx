@@ -1,5 +1,6 @@
 import { HStack, Image, Text, VStack } from '@expo/ui/swift-ui';
 import { accessibilityElement, accessibilityLabel, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { HostKeyQuestion } from './host-key-question';
 import { useState } from 'react';
 import { PlatformColor, StyleSheet, Text as Label, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
@@ -15,6 +16,7 @@ import { systemClock } from '@/lib/clock';
 import { linkWait, UP, type Link } from '@/tmux/link-watch';
 
 interface ConnectionScreenProps {
+  fingerprint?: string;
   animation: PaneAnimation | null;
   cover: Extract<Cover, { kind: 'connection-screen' }>;
   /** The Session and Host it is for, or null when there is no Host to name. */
@@ -81,8 +83,11 @@ export function ConnectionScreen({ cover, interrupt, switching, tappedAt, hostId
   );
 }
 
-function ConnectionContent({ cover, place, palette, appearance, onAction, animation, note, needsHelp }: ConnectionScreenProps & { note: string | null; needsHelp: boolean }) {
+function ConnectionContent({ fingerprint, cover, place, palette, appearance, onAction, animation, note, needsHelp }: ConnectionScreenProps & { note: string | null; needsHelp: boolean }) {
   const { failure } = cover;
+  if (failure?.stop === 'key-changed') {
+    return <HostKeyQuestion cover={cover} host={place?.hostName ?? 'this Host'} fingerprint={fingerprint} onAction={onAction} />;
+  }
   const steps = failure ? cover.steps?.filter((mark) => mark.state !== 'waiting') : cover.steps;
   return (
     <UnavailableView

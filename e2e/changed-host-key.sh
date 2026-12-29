@@ -41,7 +41,7 @@ change_key() {
   mv "$ROOT/key-$1" "$ROOT/host_key" && mv "$ROOT/key-$1.pub" "$ROOT/host_key.pub" || fail "could not change the sandbox key"
   /usr/sbin/sshd -f "$ROOT/sshd_config" -E "$ROOT/sshd.log" || fail "sandbox sshd did not start"
   wait_until 5 "sandbox sshd on port $port" nc -z 127.0.0.1 "$port" || fail "sandbox sshd did not answer"
-  agent-device wait 'role=button label="Accept new key"' "$(attach_ms 45)" >/dev/null || fail "no question about the changed key"
+  agent-device wait 'role=button label="Review"' "$(attach_ms 45)" >/dev/null || fail "no question about the changed key"
   agent-device wait 'role=button label="Go Home"' "$(attach_ms 8)" >/dev/null || fail "no Go Home"
 }
 
@@ -103,6 +103,9 @@ agent-device press 'role=button label="Jump to latest"' >/dev/null || fail "coul
 agent-device wait absent 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "still in Scrollback"
 [ ! -s "$ROOT/keys" ] || fail "the Pane received input before acceptance"
 [ "$(trusted_key)" = "$original" ] || fail "the key changed without consent"
+agent-device press 'role=button label="Review"' >/dev/null || fail "could not review the key"
+agent-device wait 'role=button label="Accept new key"' "$(attach_ms 8)" >/dev/null || fail "no key decision"
+[ "$(trusted_key)" = "$original" ] || fail "Review alone accepted the key"
 agent-device press 'role=button label="Accept new key"' >/dev/null || fail "could not accept the sandbox key"
 agent-device wait absent 'label="Accept new key"' "$(attach_ms 10)" >/dev/null || fail "the warning stayed after acceptance"
 agent-device wait 'id="pane-command"' "$(attach_ms 20)" >/dev/null || fail "the Pane did not reconnect"
