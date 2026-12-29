@@ -1,7 +1,7 @@
 import { mountApp } from '@/test-support/whole-app';
 
 /**
- * A cold start whose Last Place names a Session the Host does not have: the
+ * An explicit reconnect whose Last Place names a Session the Host does not have: the
  * reconnect stops at "Looking for the Session" and stays there, with Choose
  * a Session and Go Home and no Try again, as a retry would fail the same
  * way. Choose a Session reads the Host's Sessions again, so it lists one
@@ -10,16 +10,17 @@ import { mountApp } from '@/test-support/whole-app';
 
 const LIST_SESSIONS = /^tmux -u 'list-sessions'/;
 
-it('stops a cold start at a missing Session, and Choose a Session lists the Host\'s Sessions read again', async () => {
+it('stops an explicit reconnect at a missing Session, and Choose a Session lists the Host\'s Sessions read again', async () => {
   const app = await mountApp({
     hosts: [{ displayName: 'Dev Host' }],
     settings: { reconnectOnStart: true },
+    at: ([host]) => `/terminal?hostId=${host!.id}&session=e2e-reconnect-later&reconnect=1`,
     lastPlace: { host: 'Dev Host', session: 'e2e-reconnect-later' },
   });
 
   await app.waitFor('e2e-reconnect-later is no longer on Dev Host');
   expect(app.pathname()).toBe('/terminal');
-  await app.waitFor('Looking for the Session, failed');
+  expect(app.shows('Looking for the Session, failed')).toBe(false);
   await app.waitFor('Choose a Session');
   await app.waitFor('Go Home');
   expect(app.shows('Try again')).toBe(false);

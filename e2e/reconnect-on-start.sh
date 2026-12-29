@@ -52,18 +52,18 @@ PY
 set_key "$SETTINGS" reconnectOnStart true
 agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 
-# A relaunch shows "Trying to reconnect" with Go Home, and ends on that Session, Connected. Back from there to Home,
-# Jest proves (src/navigation/reconnect-back-journey.test.tsx). The app connects in about 2 s, and agent-device can
-# need 10 s for its first look, so the link is held through both stages of the wait.
+# A slow Last Place must leave Home usable. A late reply cannot navigate.
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 slow_link
 hold_link
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null || fail "the app did not start again"
-agent-device wait 'id="connection-screen"' 30000 >/dev/null || fail "no Connection Screen on a cold start"
-agent-device is visible 'role=button label="Go Home"' >/dev/null || fail "the Connection Screen has no Go Home"
-agent-device wait 'label="This is taking longer than usual."' 15000 >/dev/null || fail "the slow stage did not appear"
-agent-device wait 'label="Dev Host does not answer. Trying again."' 15000 >/dev/null || fail "the next stage did not name Dev Host"
+agent-device wait 'label="Home view"' 30000 >/dev/null || fail "Home did not open on a slow link"
+agent-device wait absent 'id="connection-screen"' 3000 >/dev/null || fail "the launch M stayed over Home"
+agent-device wait 'label="Session e2e-reconnect" role=button' 8000 >/dev/null || fail "no saved Session"
 release_link
+agent-device wait stable 2000 12000 >/dev/null || fail "the restored link did not settle"
+agent-device is visible 'label="Home view"' >/dev/null || fail "the late answer took Home away"
+agent-device press 'label="Session e2e-reconnect" role=button' >/dev/null || fail "the saved Session did not take a tap"
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the cold start did not attach"
 agent-device is text 'id="attached-session"' "$SESSION" >/dev/null || fail "the cold start is not on $SESSION"
 # The Connection Screen leaves the tree when its pop ends, a moment after the Session shows.

@@ -47,7 +47,8 @@ const ROW_ICON = [frame({ width: 24, height: 24 })];
  * The Host's name at the end of a card's line, in the footnote text style and the secondary
  * label colour, before the Agent mark slot (ADR 0111). Nothing while one Host is shown. VoiceOver skips it: the row's label already says ", on {Host}".
  */
-function HostName({ host, palette }: { host: HostNaming | undefined; palette: Appearance }) {
+function HostName({ host, palette, opening }: { opening?: boolean; host: HostNaming | undefined; palette: Appearance }) {
+  if (opening) return <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(PlatformColor('systemOrange')), lineLimit(1)]}>Opening…</Text>;
   if (host === undefined) return null;
   return <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
 }
@@ -80,6 +81,7 @@ export interface AttachedSession {
 /** What a tap on a row does is the screen's to say; the row only draws. */
 export interface RowActions {
   eventFor?: (row: HostScreenRow) => ScreenNotice | undefined;
+  opening?: { topic?: string; session?: string };
   onOpenSession: (name: string) => void;
   onOpenTopic: (row: TopicRow) => void;
   /** Opens a Board Session's card. A screen that does not pass it leaves the card untappable. */
@@ -244,6 +246,7 @@ export function HostScreenRowView({
           row={row}
           palette={palette}
           attached={attached}
+          opening={!actions.opening?.topic && actions.opening?.session === row.name}
           busy={busy}
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
@@ -293,7 +296,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
-            <HostName host={host} palette={palette} />
+            <HostName host={host} palette={palette} opening={actions.opening?.topic === row.id} />
             <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
@@ -320,7 +323,7 @@ export function HostScreenRowView({
               ) : null}
             </VStack>
             <Spacer />
-            <HostName host={host} palette={palette} />
+            <HostName host={host} palette={palette} opening={!actions.opening?.topic && actions.opening?.session === row.name} />
             <MarkSlot mark={row.mark} palette={palette} />
             <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
           </HStack>
@@ -587,6 +590,7 @@ function MovingRow({ face, move, palette }: { face: MoveFace; move: MoveRole; pa
  * stops a Connection, and the row itself is navigation.
  */
 function SessionRowView({
+  opening,
   row,
   palette,
   attached,
@@ -597,6 +601,7 @@ function SessionRowView({
   status,
   onRetry,
 }: {
+  opening?: boolean;
   row: SessionRow;
   palette: Appearance;
   /** The Attach on this Session, or undefined when it is not. */
@@ -626,7 +631,7 @@ function SessionRowView({
           )}
         </VStack>
         <Spacer />
-        <HostName host={host} palette={palette} />
+        <HostName host={host} palette={palette} opening={opening} />
         <Image systemName="chevron.right" size={13} color={palette.secondaryLabel} />
       </HStack>
     </Button>

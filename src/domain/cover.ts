@@ -1,7 +1,7 @@
 import type { ConnectStep } from '@/tmux/attach';
 import type { DisconnectKind, DisconnectReason } from '@/tmux/disconnect-reason';
 
-import { RECONNECT_STEPS, type Lookup, type ReconnectStep } from './reconnect';
+import type { Lookup } from './reconnect';
 import type { OneTo3 } from './screen-notice';
 import type { Typing } from './typing';
 
@@ -87,12 +87,6 @@ export interface Place {
   session: string;
 }
 
-/** One row of the Connection Screen's step list. */
-export interface StepMark {
-  step: ReconnectStep;
-  state: 'done' | 'at' | 'failed' | 'waiting';
-}
-
 /**
  * What the Terminal Screen draws over the Window while Typing is not open. See
  * CONTEXT.md.
@@ -106,7 +100,6 @@ export type Cover =
   | {
       kind: 'connection-screen';
       title: string;
-      steps: readonly StepMark[] | null;
       failure: Failure | null;
       actions: readonly CoverAction[];
     }
@@ -129,11 +122,6 @@ export interface CoverFacts {
   place: Place;
 }
 
-/** The steps a first connect goes through, as the Attach publishes them. */
-export const ATTACH_STEPS: readonly ReconnectStep[] = RECONNECT_STEPS.filter(
-  (step) => step !== 'looking-for-session',
-);
-
 const NONE: Cover = { kind: 'none' };
 const SWITCHING: Cover = { kind: 'content', says: { kind: 'none' } };
 const LINK: Cover = { kind: 'content', says: { kind: 'link' } };
@@ -141,30 +129,28 @@ const LINK: Cover = { kind: 'content', says: { kind: 'link' } };
 /**
  * The one Cover for every combination of the facts.
  *
- * No content painted yet: the Connection Screen, with the step list and the
+ * No content painted yet: the Connection Screen, with the
  * failure if there is one. Content painted: that content, with a wait while it
  * waits and a failure when it has stopped. A Session switch says nothing: the Title Sheet is over it and shows the switch.
  */
 export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
   if (missing !== null) {
     const failure = failureOf('host-missing', missing, null);
-    return { kind: 'connection-screen', title: 'Terminal', steps: null, failure, actions: failure.actions };
+    return { kind: 'connection-screen', title: 'Terminal', failure, actions: failure.actions };
   }
 
   if (lookup !== null && lookup.kind !== 'found') {
     const failure = lookup.kind === 'failed' ? lookupFailure(lookup, place) : null;
-    return screen('Trying to reconnect', marks(RECONNECT_STEPS, lookup.step, failure !== null), failure);
+    return screen('Trying to reconnect', failure);
   }
 
-  const steps = lookup === null ? ATTACH_STEPS : RECONNECT_STEPS;
   const title = (wait: string) => (lookup === null ? wait : 'Trying to reconnect');
-  if (attach === null) return screen(title('Connecting'), marks(steps, lookup === null ? 'connecting' : 'attaching', false), null);
+  if (attach === null) return screen(title('Connecting'), null);
 
-  const at: ReconnectStep = lookup === null ? attach.step : 'attaching';
   const { typing, paintedOnce } = attach;
   switch (typing.kind) {
     case 'open':
-      return paintedOnce ? NONE : screen(title('Connecting'), marks(steps, at, false), null);
+      return paintedOnce ? NONE : screen(title('Connecting'), null);
     case 'waiting': {
       if (typing.for === 'switching') return SWITCHING;
       if (typing.for === 'host-key') {
@@ -173,21 +159,21 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
           `${place.hostName} presented a different host key`,
           KEY_CHANGED_REASON,
         );
-        return paintedOnce ? card(failure) : screen(title('Connecting'), marks(steps, at, true), failure);
+        return paintedOnce ? card(failure) : screen(title('Connecting'), failure);
       }
       if (typing.for === 'reconnecting' || typing.for === 'restoring') {
-        return paintedOnce ? LINK : screen(title('Connecting'), marks(steps, at, false), null);
+        return paintedOnce ? LINK : screen(title('Connecting'), null);
       }
       const label = WAIT_LABELS[typing.for];
       return paintedOnce
         ? { kind: 'content', says: { kind: 'busy', label } }
-        : screen(title(label), marks(steps, at, false), null);
+        : screen(title(label), null);
     }
     case 'stopped': {
       // Closed on purpose: the screen is already on its way out.
       if (typing.reason === null || typing.reason.kind === 'user-closed') return NONE;
       const failure = stopFailure(typing.reason, place);
-      return paintedOnce ? card(failure) : screen(title('Connecting'), marks(steps, at, true), failure);
+      return paintedOnce ? card(failure) : screen(title('Connecting'), failure);
     }
   }
 }
@@ -196,20 +182,12 @@ const WAIT_LABELS = { connecting: 'Connecting' } as const;
 
 const KEY_CHANGED_REASON = 'It may have been rebuilt, or something may be intercepting the connection.';
 
-function screen(title: string, steps: readonly StepMark[], failure: Failure | null): Cover {
-  return { kind: 'connection-screen', title, steps, failure, actions: failure?.actions ?? ['go-home'] };
+function screen(title: string, failure: Failure | null): Cover {
+  return { kind: 'connection-screen', title, failure, actions: failure?.actions ?? ['go-home'] };
 }
 
 function card(failure: Failure): Cover {
   return { kind: 'content', says: { kind: 'failure', failure } };
-}
-
-function marks(steps: readonly ReconnectStep[], at: ReconnectStep, failed: boolean): StepMark[] {
-  const current = steps.indexOf(at);
-  return steps.map((step, index) => ({
-    step,
-    state: index < current ? 'done' : index > current ? 'waiting' : failed ? 'failed' : 'at',
-  }));
 }
 
 function failureOf(stop: Stop, title: string, reason: string | null): Failure {

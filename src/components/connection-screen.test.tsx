@@ -12,7 +12,7 @@ const palette = { background: '#000', destructive: '#f00', controlAccent: '#0af'
 
 type Shown = Extract<Cover, { kind: 'connection-screen' }>;
 
-const WAITING: Shown = { kind: 'connection-screen', title: 'Connecting', steps: null, failure: null, actions: ['go-home'] };
+const WAITING: Shown = { kind: 'connection-screen', title: 'Connecting', failure: null, actions: ['go-home'] };
 const FAILED: Shown = {
   ...WAITING,
   title: 'Could not reach Dev Host',
@@ -20,7 +20,7 @@ const FAILED: Shown = {
 };
 
 const drawn = (cover: Shown) => <ConnectionScreen cover={cover} place={null} palette={palette} appearance="dark" onAction={() => {}} />;
-const says = (text: string) => screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && node.props.text === text).length > 0;
+const says = (text: string) => screen.queryByText(text) !== null;
 const pass = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 
 const LONG = 'This is taking longer than usual.';
@@ -41,7 +41,7 @@ describe('a connect on the Connection Screen that does not end', () => {
     expect(says(LONG)).toBe(false);
 
     rerender(drawn(FAILED));
-    expect(says('Timed out')).toBe(true);
+    expect(says('Could not reach Dev Host')).toBe(true);
     expect(says(TOO_LONG)).toBe(false);
 
     // Try again starts a new wait, with a time of its own.

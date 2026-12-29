@@ -196,7 +196,7 @@ export default function TerminalScreen() {
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   /** The Session from an external link or a cold start's Last Place. */
-  const routeSession = useLocalSearchParams<RouteSession>();
+  const routeSession = useLocalSearchParams<RouteSession & { launchUntil?: string }>();
   const insets = useSafeAreaInsets();
   const { settings, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
@@ -217,6 +217,22 @@ export default function TerminalScreen() {
   const { missing, lookup } = opening;
 
   const goHome = useGoHome(hostId);
+  const [deadline, setDeadline] = useState(() => Number(routeSession.launchUntil) || null);
+  const launching = deadline !== null && !state?.paintedOnce;
+  useEffect(() => {
+    if (deadline === null) return;
+    if (!launching) {
+      setDeadline(null);
+      return;
+    }
+    const timer = systemClock.after(Math.max(0, deadline - systemClock.now()), () => {
+      if (navigation.isFocused()) router.dismissTo({ pathname: '/', params: {
+        toHost: hostId, openingTopic: opening.topicId ?? '', openingSession: opening.session,
+      } });
+      setDeadline(null);
+    });
+    return () => systemClock.cancel(timer);
+  }, [deadline, launching, navigation, router, hostId, opening.topicId, opening.session]);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
   // The ends of writes whose sheet you closed (D2 B).
@@ -1591,6 +1607,7 @@ export default function TerminalScreen() {
 
   return (
     <TerminalHeader
+      launching={launching}
       hostName={hostName}
       title={headerTitle && line && !state?.heldPick ? { ...headerTitle, notice: line } : headerTitle}
       approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
@@ -1723,12 +1740,12 @@ export default function TerminalScreen() {
           </TrackpadScroll>
           <LoadingPass animation={animation} interrupt={dim || cover.kind === 'connection-screen' && !!cover.failure}>
             {loading ? (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: terminal.background }]} testID="switch-loading">
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.background }]} testID="switch-loading">
                 {transition.confirmed && slots.length ? slots.map((slot) => (
                   <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
-                    <PaneLoading animation={animation} color={terminal.foreground} />
+                    <PaneLoading animation={animation} color={chrome.controlAccent} />
                   </View>
-                )) : <PaneLoading animation={animation} color={terminal.foreground} />}
+                )) : <PaneLoading animation={animation} color={chrome.controlAccent} />}
               </View>
             ) : null}
           </LoadingPass>
@@ -1901,8 +1918,9 @@ export default function TerminalScreen() {
           fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint}
           hostId={hostId}
           link={state?.link}
-          interrupt={moving}
-          cover={cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
+          interrupt={moving || launching}
+          cover={launching ? { kind: 'connection-screen', title: '', failure: null, actions: ['go-home'] }
+            : cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
           place={missing === null && place.hostName !== '' ? place : null}
           palette={chrome}
           appearance={appearance}
