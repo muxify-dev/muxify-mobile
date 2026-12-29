@@ -48,13 +48,13 @@ decimal_ms() {
   echo $(( 10#${whole:-0} * 1000 + 10#${fraction:0:3} ))
 }
 
-# Applies the order changes that wait, with Show in the status button's menu (ADR 0088): a suite whose Host changes the Board while the app shows it
-# (ADR 0083) sees the change. It does nothing and returns 1 when the bar has no status button or its menu has no Show.
+# Applies the order changes that wait, with Show in the Waiting changes button's menu (ADR 0088): a suite whose Host changes the Board while the app shows it
+# (ADR 0083) sees the change. It does nothing and returns 1 when the bar has no Waiting changes button or its menu has no Show.
 # It opens the menu and presses the item "Show N changes from <Host>".
 press_show() {
   local at
-  agent-device is exists 'label="Host status"' >/dev/null 2>&1 || return 1
-  agent-device press 'label="Host status"' --settle >/dev/null 2>&1 || return 1
+  agent-device is exists 'label="Waiting changes"' >/dev/null 2>&1 || return 1
+  agent-device press 'label="Waiting changes"' --settle >/dev/null 2>&1 || return 1
   at=$(agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, re, sys
 try:
@@ -67,7 +67,7 @@ for n in nodes:
         # Show is the first item. When agent-device reads the tree through XCTest, the whole menu has its label and frame.
         print(int(r["x"] + r["width"] / 2), int(r["y"] + min(r["height"] / 2, 36)))
         sys.exit(0)
-sys.exit(1)') || { agent-device press 'label="Host status"' --settle >/dev/null 2>&1; return 1; }
+sys.exit(1)') || { agent-device press 'label="Waiting changes"' --settle >/dev/null 2>&1; return 1; }
   # shellcheck disable=SC2086
   agent-device press $at --settle >/dev/null 2>&1
 }

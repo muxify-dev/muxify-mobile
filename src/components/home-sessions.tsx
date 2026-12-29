@@ -88,7 +88,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
 
   return (
     <>
-      {holding ? <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} /> : null}
+      {holding ? <HostsMenu palette={palette} feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} /> : null}
       {hosts.map((host) => (
         <HostFeed key={host.id} host={host} view="sessions" held onFeed={onFeed} onMove={noMove} />
       ))}
@@ -97,14 +97,14 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
         const hostId = item.hostId;
         const feed = hostId == null ? undefined : feeds[hostId];
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={feed?.problem === true} onFrame={frameOf(item.id)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={onCards(feed?.status ?? null, 'session') !== undefined} onFrame={frameOf(item.id)}>
             <HostScreenRowView
               row={item.row}
               palette={palette}
               attached={feed?.attachedFor(item.row)}
               actions={feed === undefined ? NO_ACTIONS : rowActions(feed.host.id)}
               host={hostId == null ? undefined : namings?.get(hostId)}
-              status={onCards(feed?.status ?? null)}
+              status={onCards(feed?.status ?? null, 'session')}
             />
           </GroupedRow>
         );

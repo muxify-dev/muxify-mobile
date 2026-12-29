@@ -58,9 +58,9 @@ describe('pacedSteps', () => {
     clock.advance(MIN_TRY_MS + 100);
     paced.step('b');
     paced.end('ok');
-    expect(seen).toEqual(['a', 'done ok']);
+    expect(seen).toEqual(['a', 'b', 'done ok']);
     clock.advance(5000);
-    expect(seen).toEqual(['a', 'done ok']);
+    expect(seen).toEqual(['a', 'b', 'done ok']);
   });
 
   it('holds the end back until MIN_TRY_MS from the start', () => {
@@ -90,11 +90,11 @@ describe('pacedSteps', () => {
 
   it('ignores a second start while a try runs, and starts again after the end', () => {
     const { paced, seen, clock } = setup();
-    paced.start('a');
-    paced.start('b');
+    expect(paced.start('a')).toBe(true);
+    expect(paced.start('b')).toBe(false);
     clock.advance(MIN_TRY_MS);
     paced.end('ok');
-    paced.start('c');
+    expect(paced.start('c')).toBe(true);
     expect(seen).toEqual(['a', 'done ok', 'c']);
   });
 

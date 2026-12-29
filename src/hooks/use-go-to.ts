@@ -13,6 +13,7 @@ import {
   type PathOpening,
   type RankedPaths,
 } from '@/domain/go-to';
+import { touches } from '@/domain/outage';
 import { runningSessions } from '@/domain/host-screen';
 import { systemClock } from '@/lib/clock';
 import type { FolderRow } from '@/components/go-to-list';
@@ -50,12 +51,12 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   hostId: string;
   host: Host | undefined;
   recent: RecentSession[];
-  hostListing: Pick<ReturnType<typeof useHostListing>, 'listing' | 'topics' | 'sessionsOnly' | 'hostRanksGoTo' | 'problem'>;
+  hostListing: Pick<ReturnType<typeof useHostListing>, 'listing' | 'topics' | 'sessionsOnly' | 'hostRanksGoTo' | 'problem' | 'outage'>;
   attachedSession: string | undefined;
   field: GoToField;
   onEntered: (tab: PlaceTab | null) => void;
 }) {
-  const { listing, topics, sessionsOnly, hostRanksGoTo, problem } = hostListing;
+  const { listing, topics, sessionsOnly, hostRanksGoTo, problem, outage } = hostListing;
   // A Host Server serves Go to. Without it, New Session is in the Options
   // menu, and in Sessions only there is no New Topic.
   const snapshot = lastSnapshot(topics);
@@ -219,8 +220,8 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   return {
     /** Null while Go to is closed. */
     mode, hasGoTo, ranked, hostEntry, keys,
-    dimTopics: fromBoard || dimTopics || read.error !== null,
-    dimSessions: problem !== null || listing.phase === 'failed' || listing.phase === 'host-problem',
+    dimTopics: outage ? touches(outage, { kind: 'topic', hostId, id: '' }) : read.error !== null || dimTopics,
+    dimSessions: outage ? touches(outage, { kind: 'session', hostId, id: '' }) : listing.phase === 'failed',
     open, close, reset, change, submit,
     /** Highlights the row at this index, as the List Keys do: for a list of several Go tos, such as Home's, that moves the keys across them. */
     highlight: setHighlighted,

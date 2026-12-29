@@ -15,15 +15,16 @@ it('tries a Host that did not answer again by itself, and clears the Host Proble
   await app.pushSnapshot(snapshotPush({ topics: [topic('a', 'Alpha')] }));
   await app.waitFor('Topic Alpha');
   await app.waitFor('Topic Cached');
-  await app.waitFor('Host status');
+  await app.idle(60000);
+  await app.waitFor('No answer · Try now');
   const rows = app.order(['Topic Alpha', 'Topic Cached']);
 
   // A try that fails again changes nothing on screen: the same state, the same rows.
   const dials = app.ssh.dialed.length;
   await app.idle(60_000);
   expect(app.ssh.dialed.length).toBeGreaterThan(dials);
-  expect(app.shows('Host status')).toBe(true);
-  expect(await app.symbolsIn('Topic Cached')).toContain('exclamationmark.triangle.fill');
+  expect(app.shows('No answer · Try now')).toBe(true);
+  expect(await app.symbolsIn('Topic Cached')).not.toContain('exclamationmark.triangle.fill');
   expect(app.order(['Topic Alpha', 'Topic Cached'])).toEqual(rows);
 
   // The Host answers with the Topics it had, so a row that moved would be the try's.
@@ -31,7 +32,7 @@ it('tries a Host that did not answer again by itself, and clears the Host Proble
   app.ssh.down.delete('Down Host');
   await app.idle(60_000);
 
-  expect(app.shows('Host status')).toBe(false);
+  expect(app.shows('No answer · Try now')).toBe(false);
   expect(await app.symbolsIn('Topic Cached')).not.toContain('exclamationmark.triangle.fill');
   expect(app.order(['Topic Alpha', 'Topic Cached'])).toEqual(rows);
 });

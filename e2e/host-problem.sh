@@ -6,21 +6,15 @@
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
 # this Mac (see e2e/sandbox.sh).
 #
-#   1  Home: with the sandbox sshd stopped, the status button in the bar
-#      lists "Could not reach Dev Host" with a Try again, and no Blocker covers
-#      Home (ADR 0087). With the sshd back on the same port, its Try again
-#      shows Session 0, and the button goes. One Try again and no Retry on the
-#      row, and the steps of the try after 0.5 s: Jest proves them, in
-#      src/components/home-host-live.test.tsx. The state line's own steps while
-#      a Try again runs, and "just now" after a failed one, are proved in
-#      src/domain/host-header.test.ts and src/domain/paced-steps.test.ts.
+#   1  Home keeps its title and rows. Its line changes at 8, 18 and 60 s.
+#      Try now uses that same line. When the Host answers, the line clears.
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
 #      shows nothing for the Grace Time, then the Link Watch's Wait and no Blocker
 #      (R9). The content is not dimmed, and the Scrollback still moves (R10). The
 #      Title Sheet shows the same Wait with one Try now, and no Blocker and no Retry.
 #
 #   3  Home under the Host Problem: with the sshd stopped and Session 0 held,
-#      the status button says the problem, the row's menu has Try again, and
+#      the line below Hosts says the problem, and
 #      the rows stay. A tap on a row opens the Attach at once: with the sshd
 #      stopped the Attach tries again and its Wait says so.
 #      With the sshd back, a tap on the row opens the Session.
@@ -82,19 +76,15 @@ stop_sshd
 ad close >/dev/null 2>&1
 said=$(ad open "$APP" --platform ios --relaunch 2>&1) || fail "the app did not open: $said"
 said=$(ad wait 'label="Home view"' 25000 2>&1) || fail "Home did not open, no Home view control: $said"
-ad wait 'label="Host status"' 20000 >/dev/null 2>&1 || fail "Home never showed the status button"
-ad press 'label="Host status"' --settle >/dev/null 2>&1
-ad wait 'label="Could not reach Dev Host · Try again"' 10000 >/dev/null 2>&1 || fail "the status button does not list 'Could not reach Dev Host' with Try again"
-snap=$(ad snapshot 2>/dev/null)
-echo "$snap" | grep -E 'Could not reach|\[button\]' | sed 's/^/     /'
+ad wait 'label="Dev Host is slow"' 25000 >/dev/null 2>&1 || fail "no slow stage"
+ad wait 'label="Dev Host not answering"' 25000 >/dev/null 2>&1 || fail "no not answering stage"
+ad wait 'label="No answer · Try now"' 60000 >/dev/null 2>&1 || fail "no Try now"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers Home under a Host Problem"
-echo "ok: the status button says it could not reach Dev Host, with Try again, and no Blocker"
-
 start_sshd
-ad press 'label="Could not reach Dev Host · Try again"' >/dev/null 2>&1
-ad wait 'label="Session 0"' 20000 >/dev/null 2>&1 || fail "Try again did not bring back Session 0"
-ad wait absent 'label="Host status"' 10000 >/dev/null 2>&1 || fail "the status button stayed after the Host answered"
-echo "ok: Try again reads the Host again and shows Session 0"
+ad press 'label="No answer · Try now"' >/dev/null 2>&1 || fail "could not tap Try now"
+ad wait 'label="Session 0"' 20000 >/dev/null 2>&1 || fail "Try now did not bring back Session 0"
+ad wait 'id="hosts-title" label="Hosts"' 10000 >/dev/null 2>&1 || fail "the line stayed after the Host answered"
+echo "ok: Try now reads the Host again and shows Session 0"
 
 echo "2/5  Terminal Screen and Title Sheet after the link drops"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
@@ -133,12 +123,8 @@ echo "3/5  Home under the Host Problem: the rows stay, and a tap opens the Attac
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
-ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
+ad wait 'label="Dev Host is slow"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
-# The row's own menu begins with the state and has Try again (ADR 0087).
-ad longpress 'role=button label="Session 0"' 1000 --settle >/dev/null 2>&1
-ad wait 'label="Try again"' 8000 >/dev/null 2>&1 || fail "the menu of a row under a Host Problem has no Try again"
-ad press 'label="Try again"' --settle >/dev/null 2>&1
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap opens the Terminal Screen at once. Its Attach was up before the sshd stopped, so the Link Watch still tries it
 # again, and says so with its Wait. No Blocker: only a refusal is one (R9).
@@ -190,7 +176,7 @@ ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
 ad wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "Home did not open after the relaunch: no Home view control"
 ad wait 'label="Board"' 10000 >/dev/null 2>&1 || fail "no Board tab after the relaunch: the saved Listing did not load"
 ad wait 'label="No Topic"' 10000 >/dev/null 2>&1 || fail "the Board did not show the saved No Topic row of Session 0 after a cold start"
-ad is absent 'label="Host status"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"
+ad is absent 'label="No answer · Try now"' >/dev/null 2>&1 || fail "the Host is a Host Problem, not unanswered: the step proves nothing"
 kill -CONT "$paused"
 echo "ok: after a cold start the Board shows the saved No Topic row before the Host answers"
 
@@ -242,4 +228,4 @@ ad is exists 'label="Tab closed.example.com/"' >/dev/null 2>&1 && fail "the clos
 echo "ok: a Tab closed while the link was down left the sheet at once, and closed on the Host when the link was back"
 
 ad close >/dev/null 2>&1
-echo "PASS: one Host Problem, one Try again on each screen"
+echo "PASS: one Host Problem, one retry on each screen"

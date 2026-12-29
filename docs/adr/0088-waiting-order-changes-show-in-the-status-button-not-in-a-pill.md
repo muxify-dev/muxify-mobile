@@ -1,4 +1,4 @@
-# Waiting order changes show in the status button, not in a pill
+# Waiting changes has a badge and a Show menu
 
 Decided on 2026-12-19, as decision W2 of the planning page, after the user said that the UI jumps and that updates
 should not cover the list. It supersedes the pill part of
@@ -9,10 +9,8 @@ changes wait, the viewport probe, the apply on leave, and the apply at a pull
 ## Decision
 
 - **The pill is gone** (`order-wait-pill.tsx`). Nothing is drawn over the list for a change that waits.
-- **The status button of [ADR 0087](0087-a-hosts-state-shows-on-its-cards-and-in-the-bar-not-in-a-row.md) also says
-  the wait.** It shows while some Host has a state or some order change waits. A badge on it counts the waiting
-  changes, and its menu has Show ("Show N changes from {Host}") above the Hosts' states. Show calls `hold.show()`, as the
-  pill's tap did. With no Host state, its glyph is `arrow.up.arrow.down`.
+- **Waiting changes has its own menu.** Its badge counts the changes. Show calls `hold.show()`.
+  The menu stays available during a move. A Host Outage uses the line below Hosts (ADR 0087).
 - **A waiting change applies by itself when no row on screen would move.** This was already so, and it is kept: the
   hold asks the viewport probe again at each lift of a finger and at the end of each scroll (`epoch` in `touch-hold.ts`
   goes up at both), so a change that moved rows on screen but does not any more, because the user scrolled, applies after

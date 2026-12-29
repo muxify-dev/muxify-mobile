@@ -77,8 +77,7 @@ function stateOf(hostId: 'a' | 'b', listed: HostBoard, writes = 0, status: HostF
     board: listed,
     answered: true,
     refreshes: 0,
-    problem: false,
-    dimTopics: false,
+    edit: jest.fn(),
     status,
     retry: jest.fn(),
     sessionsOnly: false,
@@ -160,7 +159,7 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
       expect(toolbarButton(m.view, 'Cancel Move')).toBeDefined();
       const items = toolbarMenuActions(m.view);
       expect(items.has('New Session')).toBe(false);
-      act(() => items.get('Could not reach B · Try again')!.props.onPress());
+      act(() => m.view.root.findByProps({ testID: 'hosts-title' }).props.onPress());
       expect(lost.retry).toHaveBeenCalledTimes(1);
     });
 
@@ -198,11 +197,11 @@ describe('Home board: a Host that waits behind the pill, and a move', () => {
       expect(m.hold.waiting()).toEqual({ hosts: ['b'], count: 1 });
     });
 
-    it('keeps the status button and its Show item next to Cancel while a card moves, and Show shows the change', () => {
+    it('keeps the waiting changes and their Show item next to Cancel while a card moves, and Show shows the change', () => {
       startMove('a', cardOf(A(), 'a2'));
       m.settle();
       expect(toolbarButton(m.view, 'Cancel Move')).toBeDefined();
-      expect(toolbarBadge(m.view, 'Host status')).toBe('1');
+      expect(toolbarBadge(m.view, 'Waiting changes')).toBe('1');
       const show = [...toolbarMenuActions(m.view).entries()].find(([text]) => text.startsWith('Show'));
       expect(show).toBeDefined();
       act(() => show![1].props.onPress());

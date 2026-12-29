@@ -1,8 +1,8 @@
 """A slow link in front of the sandbox's sshd, for e2e/slow-launch.sh.
 
-    python3 e2e/slow-relay.py <run directory> <sshd port> <seconds>
+    python3 e2e/slow-relay.py <run directory> <sshd port> <seconds> [listen port]
 
-Listens on a free port of 127.0.0.1 and writes it to <run directory>/relay.port.
+Listens on a free port of 127.0.0.1 (or the same port after a break) and writes it to <run directory>/relay.port.
 Each connection goes on to the sshd, and the sshd's first bytes, its SSH
 banner, are held for <seconds>: every new Connection of the app takes that
 much longer to sign in. It prints one "relayed" line for each Connection.
@@ -120,7 +120,7 @@ def stop_with_the_run():
 
 listener = socket.socket()
 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-listener.bind(("127.0.0.1", 0))
+listener.bind(("127.0.0.1", int(sys.argv[4]) if len(sys.argv) > 4 else 0))
 listener.listen(16)
 with open(os.path.join(root, "relay.port.tmp"), "w") as out:
     out.write(str(listener.getsockname()[1]))

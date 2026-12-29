@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts` `e2e/slow-relay.py`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
@@ -9,11 +9,8 @@
 #   1  A Log's page: a tap on Copy log in the bar shows the Note "Log
 #      copied". The bar and the top of the page keep their frames while the
 #      Note shows and after it goes.
-#   2  Home: with the sandbox sshd stopped, the status button in the bar says
-#      the problem with a Try again, and no Blocker shows. The view control
-#      and the rows keep their frames: no line comes into the list (ADR 0087).
-#      With the sshd back, Try again takes the problem away, and the view
-#      control and the rows have the frames they had before.
+#   2  Home keeps the frames of four cards, including while one Host
+#      cannot answer. Check the stage words, colour and which rows dim.
 #
 # Jest proves that a new Banner lets touches through for 0.5 s
 # (src/components/notice-layer.test.tsx).
@@ -50,31 +47,44 @@ print("|".join(sorted(out)))
 ' "$@"
 }
 
-# Stops the sandbox sshd and every process under it, so open SSH sessions end
-# too. The PIDs come from the sshd's own PidFile, never from a name match.
-descendants() {
-  local child
-  for child in $(pgrep -P "$1"); do
-    echo "$child"
-    descendants "$child"
-  done
+# The two Hosts reach the same sandbox sshd. Only Dev Host goes through
+# the relay, so a dropped relay leaves Mac mini's Connection alone.
+ROOT=${MUXIFY_E2E_ROOT:?}
+deviceId=${MUXIFY_E2E_DEVICE:?}
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/notice-still.failure}
+shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+mkdir -p "$shots" || fail "no folder for pictures"
+port=$(awk '/^Port /{print $2}' "$ROOT/sshd_config")
+relay=
+stop_relay() {
+  if [ -n "$relay" ]; then
+    kill "$relay" 2>/dev/null
+    wait "$relay" 2>/dev/null || true
+    relay=
+  fi
 }
-gone() { ! kill -0 "$1" 2>/dev/null; }
-port=$(awk '/^Port /{print $2}' "$MUXIFY_E2E_ROOT/sshd_config")
-stop_sshd() {
-  local pid
-  pid=$(cat "$MUXIFY_E2E_ROOT/sshd.pid") || fail "no sshd.pid in the sandbox"
-  kill $(descendants "$pid") "$pid" 2>/dev/null
-  wait_until 5 "the sandbox sshd to stop" gone "$pid" || fail "the sandbox sshd did not stop"
+trap stop_relay EXIT
+start_relay() {
+  : >"$ROOT/relay.port"
+  python3 -I "$(dirname "$0")/slow-relay.py" "$ROOT" "$port" "$1" "$2" >>"$ROOT/relay.log" 2>&1 &
+  relay=$!
+  wait_until 5 "the Dev Host relay to start" test -s "$ROOT/relay.port" || fail "no Dev Host relay"
 }
-start_sshd() {
-  /usr/sbin/sshd -f "$MUXIFY_E2E_ROOT/sshd_config" -E "$MUXIFY_E2E_ROOT/sshd.log" || fail "the sandbox sshd did not start again"
-  wait_until 5 "the sandbox sshd on port $port" nc -z 127.0.0.1 "$port" || fail "the sandbox sshd does not answer on $port"
+capture() {
+  ad snapshot --json >"$shots/$1.json" || fail "no tree for $1"
+  xcrun simctl io "$deviceId" screenshot "$shots/$1.png" || fail "no picture for $1"
+}
+stage() {
+  ad wait "label=\"$2\"" "$3" >/dev/null 2>&1 || fail "missing $2"
+  capture "$1"
 }
 
 bash "$(dirname "$0")/topics-tab.sh" || exit 1
-muxify topic new One --json >/dev/null || exit 1
-muxify topic new Two --json >/dev/null || exit 1
+for title in One Two; do
+  topic=$(muxify topic new "$title" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || fail "no Topic"
+  mkdir -p "$ROOT/$title"
+  muxify topic add-session "$ROOT/$title" --topic "$topic" --json >/dev/null || fail "no Session for $title"
+done
 
 echo "1/2  Logs page: a Note comes and goes"
 ad close >/dev/null 2>&1
@@ -107,29 +117,37 @@ echo "ok: the rows keep their frames after the Note goes"
 
 echo "2/2  Home: a Host Problem comes and goes"
 ad close >/dev/null 2>&1
-ad open "$APP" --platform ios --relaunch >/dev/null 2>&1
-ad wait 'label="Home view"' 45000 >/dev/null 2>&1 || fail "Home never showed Dev Host"
-ad wait 'label="Topic One"' 15000 >/dev/null 2>&1 || fail "Home never showed Topic One"
+xcrun simctl terminate "$deviceId" "$APP" >/dev/null 2>&1
+start_relay 0 0
+dev_port=$(cat "$ROOT/relay.port")
+python3 -I - "${MUXIFY_E2E_UI_STATE%/*}/muxify-records.json" "$dev_port" <<'PY' || fail "could not set up two Hosts"
+import json, sys
+path, port = sys.argv[1:]
+records = json.load(open(path))
+dev = records["hosts"][0]
+records["hosts"] = [{**dev, "port": int(port)}, {**dev, "id": "e2e-mini", "displayName": "Mac mini"}]
+json.dump(records, open(path, "w"))
+PY
+ad open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "no Home"
+for name in "Dev Host" "Mac mini"; do
+  for title in One Two; do
+    ad wait "label=\"Topic $title, on $name\"" 25000 >/dev/null 2>&1 || fail "no $title on $name"
+  done
+done
 ad wait stable 500 8000 >/dev/null 2>&1
-LAYOUT=("Home view" "Topic One" "Topic Two")
-before=$(frames "${LAYOUT[@]}")
-[ "$(tr '|' '\n' <<<"$before" | wc -l)" -eq 3 ] || fail "no view control or Topic rows on Home: $before"
-stop_sshd
-# Home has no Blocker for a Host Problem: the status button says it, with Try again, and the rows stay, dimmed, where they were.
-ad wait 'label="Host status"' 30000 >/dev/null 2>&1 || fail "no status button after the sshd stopped"
-ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker shows over Home under a Host Problem"
+capture before
+stop_relay
+capture quiet
+stage slow "Dev Host is slow" 30000
+stage down "Dev Host not answering" 25000
+stage needs "No answer · Try now" 60000
+# A slow handshake gives the screenshot time to catch Trying now.
+start_relay 4 "$dev_port"
+ad press 'label="No answer · Try now"' >/dev/null 2>&1 || fail "could not try now"
+stage trying "Trying now…" 8000
+ad wait 'id="hosts-title" label="Hosts"' 30000 >/dev/null 2>&1 || fail "the status stayed after recovery"
 ad wait stable 500 8000 >/dev/null 2>&1
-under=$(frames "${LAYOUT[@]}")
-[ "$under" = "$before" ] || fail "the view control or the rows moved when the Host Problem came: before $before, with the problem $under"
-echo "ok: the view control and the rows keep their frames under the Host Problem ($before)"
-start_sshd
-ad press 'label="Host status"' --settle >/dev/null 2>&1
-ad press 'label="Could not reach Dev Host · Try again"' >/dev/null 2>&1
-ad wait absent 'label="Host status"' 20000 >/dev/null 2>&1 || fail "Try again did not take the Host Problem away"
-ad wait stable 500 8000 >/dev/null 2>&1
-after=$(frames "${LAYOUT[@]}")
-[ "$after" = "$before" ] || fail "Home moved when the Host Problem went: before $before, after $after"
-echo "ok: the view control and the rows keep their frames after the Host Problem goes"
-
+capture recovered
+swift "$(dirname "$0")/notice-still/appearance.swift" "$shots" || fail "Home did not match the stages"
 ad close >/dev/null 2>&1
-echo "PASS: a Banner never moves the content"
+echo "PASS: Home kept the rows still. Pictures in $shots"

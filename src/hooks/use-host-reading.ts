@@ -33,7 +33,7 @@ export function useHostReading(hostId: string) {
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [failure, setFailure] = useState<string | null>(null);
   const [hostName, setHostName] = useState('this Host');
-  const { topics, problem, last } = useLiveReading(hostId, { sessions, failure, host: hostName });
+  const { topics, problem, last, live } = useLiveReading(hostId, { sessions, failure, host: hostName });
   /** Whether the last read met the Host Problem, so that its clearing reads again. */
   const metProblem = useRef(false);
 
@@ -79,5 +79,5 @@ export function useHostReading(hostId: string) {
     });
   }, [hostId, read]);
 
-  return { listing: sessions, topics, read, problem, last };
+  return { listing: sessions, topics, read, problem, last, live };
 }
