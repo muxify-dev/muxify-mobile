@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:webkit
-# e2e proves: `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
+# e2e proves: `src/components/page-status-title.tsx` `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
 #
 # Live Pages: a page left and opened again is as the user left it, a form half
 # filled in included.
@@ -10,6 +10,8 @@
 #   1  a Tab opened in the Topic loads its page, and text goes into its form
 #   2  Back to Home, then the Topic again: the page is on top with
 #      the text still in the form, and the page did not load again
+#
+#   3  a failed link leaves the form intact. Try again opens the failed address.
 #
 # Jest proves the rest, with the WebView as a host element
 # (src/browser/live-pages-context.test.tsx): each Topic has its own page of a
@@ -135,7 +137,7 @@ has_draft() {
   agent-device wait "text=\"typed: $1\"" 8000 >/dev/null 2>&1 || fail "$2"
 }
 
-echo "0/2  a Topic, and a page with a form at this Mac's Tailscale address"
+echo "0/3  a Topic, and a page with a form at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -145,6 +147,7 @@ cat >"$ROOT/www/index.html" <<HTML
 <!doctype html><title>E2E Live page</title>
 <meta name="viewport" content="width=device-width">
 <h1>$MARKER</h1>
+<p><a href="/settings">Open settings</a></p>
 <p id="load"></p>
 <input id="draft" aria-label="Draft field" autocomplete="off">
 <p id="typed"></p>
@@ -155,7 +158,7 @@ cat >"$ROOT/www/index.html" <<HTML
   });
 </script>
 HTML
-python3 -m http.server "$PORT" --bind "$ADDRESS" --directory "$ROOT/www" >/dev/null 2>&1 &
+python3 "$(dirname "$0")/live-pages/serve.py" "$ADDRESS" "$PORT" "$ROOT/www" >/dev/null 2>&1 &
 SERVER=$!
 wait_until 5 "the page at the Tailscale address" curl -s -o /dev/null "$URL" \
   || fail "the page is not up at the Tailscale address"
@@ -182,7 +185,7 @@ agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
-echo "1/2  a Tab in $TOPIC_A loads its page, and text goes into its form"
+echo "1/3  a Tab in $TOPIC_A loads its page, and text goes into its form"
 open_topic "$TOPIC_A"
 open_tab
 LOAD_A=$(load_id)
@@ -190,13 +193,37 @@ LOAD_A=$(load_id)
 type_draft draft-a
 echo "     $LOAD_A, with draft-a in the form"
 
-echo "2/2  Back, then $TOPIC_A again: the same page, the text still there"
+echo "2/3  Back, then $TOPIC_A again: the same page, the text still there"
 back_to_home
 open_topic "$TOPIC_A"
 page_on_top "$TOPIC_A opened again did not have its page on top"
 has_draft draft-a "the form lost its text after Back and the Topic opened again"
 [ "$(load_id)" = "$LOAD_A" ] || fail "the page loaded again after Back: $(load_id), not $LOAD_A"
 echo "     $LOAD_A, draft-a"
+
+echo "3/3  a failed link keeps the form and Try again requests /settings"
+shots=${MUXIFY_E2E_SHOTS:-$ROOT/shots}
+mkdir -p "$shots" || fail "cannot make the evidence directory"
+capture() {
+  agent-device wait stable 500 10000 >/dev/null || fail "the page did not settle"
+  agent-device snapshot --json >"$shots/$1.json" || fail "no snapshot"
+  xcrun simctl io "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}" screenshot "$shots/$1.png" || fail "no picture"
+}
+capture before
+agent-device press 'label="Open settings"' >/dev/null || fail "no settings link"
+agent-device wait 'label="Not opened · Try again"' 30000 >/dev/null || fail "no retry action"
+has_draft draft-a "the failed link lost the form"
+[ "$(load_id)" = "$LOAD_A" ] || fail "the failed link replaced the page"
+capture failed
+touch "$ROOT/www/retry"
+agent-device press 'label="Not opened · Try again"' >/dev/null || fail "cannot retry"
+agent-device wait 'label="Opening /settings…"' 10000 >/dev/null || fail "no retry status"
+has_draft draft-a "the retry lost the form"
+capture opening
+touch "$ROOT/www/ready"
+agent-device wait 'text="Saved settings page"' 20000 >/dev/null || fail "the retry did not open /settings"
+agent-device wait absent 'label="Opening /settings…"' 10000 >/dev/null || fail "the retry status stayed"
+cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/live-pages/appearance.swift" | swift - "$shots" || fail "the page shifted or used the wrong colour"
 
 agent-device close >/dev/null 2>&1
 echo
