@@ -36,6 +36,11 @@ link_lost() { [ "$(stops)" -gt "$1" ]; }
 stop_link() {
   local pid before
   before=$(stops)
+  if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; then
+    link_fault on connection.drops '{"downMs":"until-end"}' || exit 1
+    wait_until 20 "the Attach to lose the link" link_lost "$before" || fail "the Connection stayed up"
+    return
+  fi
   pid=$(cat "$ROOT/sshd.pid") || fail "no sandbox sshd"
   [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -gt 1 ] || fail "invalid sandbox pid"
   ps -p "$pid" -o command= | grep -Fq "$ROOT/sshd_config" || fail "expected the sandbox listener"
@@ -43,6 +48,10 @@ stop_link() {
   wait_until 20 "the Attach to lose the link" link_lost "$before" || fail "the Connection stayed up"
 }
 start_link() {
+  if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; then
+    link_fault off connection.drops || exit 1
+    return
+  fi
   /usr/sbin/sshd -f "$ROOT/sshd_config" -E "$ROOT/sshd.log" || fail "sandbox sshd did not start"
   wait_until 5 "the SSH listener" nc -z 127.0.0.1 "$(awk '/^Port /{print $2}' "$ROOT/sshd_config")" || fail "no listener"
 }
