@@ -37,6 +37,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { reachability } from '@/browser/tabs';
 import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { HostRow } from '@/components/host-row';
@@ -100,9 +101,11 @@ export default function HomeScreen() {
       if (!place || !navigation.isFocused()) return;
       // The Terminal Screen or the Web View goes over Home, as if tapped to from it.
       const next = coldStartRoute(place, placeOfLastPlace(records, place)?.tab ?? null);
-      if (next.pathname === '/terminal') {
-        if (systemClock.now() < deadline) router.push({ ...next, params: { ...next.params, launchUntil: String(deadline) } });
-      } else router.push(next);
+      if (next.pathname === '/web-view' && reachability(next.params.page) === 'public') {
+        router.push(next);
+      } else if (systemClock.now() < deadline) {
+        router.push({ ...next, params: { ...next.params, launchUntil: String(deadline) } });
+      }
     })();
   }, [router, navigation]);
 

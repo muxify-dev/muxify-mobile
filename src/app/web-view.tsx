@@ -32,7 +32,7 @@ import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
 import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { useHostName } from '@/hooks/use-host-name';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
-import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
+import { useLaunchDeadline, useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { describeError } from '@/lib/describe-error';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
@@ -306,6 +306,7 @@ export default function WebViewScreen() {
   });
   const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession: chooser.chooseSession, say });
 
+  const launching = useLaunchDeadline(params.launchUntil, !!attach && pageShownFor === attach, hostId, opening);
   const cover = coldStart ? pageCover(shown.page, sessionCover) : sessionCover;
   const hostName = useHostName(hostId);
   const settled = useReopenHere(hostId, state?.topic);
@@ -327,7 +328,7 @@ export default function WebViewScreen() {
 
   return (
     <HeaderBand color={palette.background}>
-      <Stack.Screen options={{ title: pageTitle }} />
+      <Stack.Screen options={{ title: pageTitle, headerShown: !launching }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel="Reload" onPress={reload} />
         {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
@@ -403,7 +404,9 @@ export default function WebViewScreen() {
         fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint}
         hostId={hostId}
         link={state?.link}
-        cover={coldStart && cover.kind === 'connection-screen' ? cover : null}
+        interrupt={launching}
+        cover={launching ? { kind: 'connection-screen', title: '', failure: null, actions: ['go-home'] }
+          : coldStart && cover.kind === 'connection-screen' ? cover : null}
         place={opening.missing === null && place.hostName !== '' ? place : null}
         palette={palette}
         appearance={appearance}

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -8,6 +8,7 @@ import {
   type Lookup,
   type SessionVisit,
 } from '@/domain/reconnect';
+import { systemClock } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
@@ -26,6 +27,7 @@ export type RouteSession = {
   topicId?: string;
   /** Set by a cold start that reopens the Last Place: look first, then attach. */
   reconnect?: string;
+  launchUntil?: string;
 };
 
 /**
@@ -171,4 +173,27 @@ function sessionVisit(host: Host, say: (line: string) => void): SessionVisit {
     say(`reconnect: ${host.displayName} has ${names.join(', ') || 'no Sessions'}`);
     return names;
   };
+}
+
+/** A cold start gives the Host only the time left since Home first opened. */
+export function useLaunchDeadline(until: string | undefined, ready: boolean, hostId: string | undefined, opening: RouteSessionState) {
+  const navigation = useNavigation();
+  const router = useRouter();
+  const [deadline, setDeadline] = useState(() => Number(until) || null);
+  const launching = deadline !== null && !ready;
+  useEffect(() => {
+    if (deadline === null) return;
+    if (!launching) {
+      setDeadline(null);
+      return;
+    }
+    const timer = systemClock.after(Math.max(0, deadline - systemClock.now()), () => {
+      if (navigation.isFocused()) router.dismissTo({ pathname: '/', params: {
+        toHost: hostId, openingTopic: opening.topicId ?? '', openingSession: opening.session,
+      } });
+      setDeadline(null);
+    });
+    return () => systemClock.cancel(timer);
+  }, [deadline, launching, navigation, router, hostId, opening.topicId, opening.session]);
+  return launching;
 }

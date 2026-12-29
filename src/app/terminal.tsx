@@ -86,7 +86,7 @@ import {
   topicSeedParam,
 } from '@/topics/topic-detail';
 import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
-import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
+import { useLaunchDeadline, useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import type { PlaceTab } from '@/storage/records';
 import { base64ToBytes, bytesToBase64 } from '@/lib/base64';
 import { describeError } from '@/lib/describe-error';
@@ -196,7 +196,7 @@ export default function TerminalScreen() {
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   /** The Session from an external link or a cold start's Last Place. */
-  const routeSession = useLocalSearchParams<RouteSession & { launchUntil?: string }>();
+  const routeSession = useLocalSearchParams<RouteSession>();
   const insets = useSafeAreaInsets();
   const { settings, terminal, ansi, appearance, palette: chrome, sheetPalette, saveNotice } = useSettings();
 
@@ -217,22 +217,7 @@ export default function TerminalScreen() {
   const { missing, lookup } = opening;
 
   const goHome = useGoHome(hostId);
-  const [deadline, setDeadline] = useState(() => Number(routeSession.launchUntil) || null);
-  const launching = deadline !== null && !state?.paintedOnce;
-  useEffect(() => {
-    if (deadline === null) return;
-    if (!launching) {
-      setDeadline(null);
-      return;
-    }
-    const timer = systemClock.after(Math.max(0, deadline - systemClock.now()), () => {
-      if (navigation.isFocused()) router.dismissTo({ pathname: '/', params: {
-        toHost: hostId, openingTopic: opening.topicId ?? '', openingSession: opening.session,
-      } });
-      setDeadline(null);
-    });
-    return () => systemClock.cancel(timer);
-  }, [deadline, launching, navigation, router, hostId, opening.topicId, opening.session]);
+  const launching = useLaunchDeadline(routeSession.launchUntil, !!state?.paintedOnce, hostId, opening);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
   // The ends of writes whose sheet you closed (D2 B).
