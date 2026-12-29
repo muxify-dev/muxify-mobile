@@ -210,12 +210,23 @@ capture() {
   xcrun simctl io "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:-booted}}" screenshot "$shots/$1.png" || fail "no picture"
 }
 capture before
+simulated=no
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; then
+  simulated=yes
+  # The server would hold the request. Only the tunnel failure can produce the retry action.
+  touch "$ROOT/www/retry" || fail "cannot set up the retry"
+  link_fault on web.cannot-connect || exit 1
+fi
 agent-device press 'label="Open settings"' >/dev/null || fail "no settings link"
 agent-device wait 'label="Not opened · Try again"' 30000 >/dev/null || fail "no retry action"
 has_draft draft-a "the failed link lost the form"
 [ "$(load_id)" = "$LOAD_A" ] || fail "the failed link replaced the page"
 capture failed
-touch "$ROOT/www/retry"
+if [ "$simulated" = yes ]; then
+  link_fault off web.cannot-connect || exit 1
+else
+  touch "$ROOT/www/retry" || fail "cannot set up the retry"
+fi
 agent-device press 'label="Not opened · Try again"' >/dev/null || fail "cannot retry"
 agent-device wait 'label="Opening /settings…"' 10000 >/dev/null || fail "no retry status"
 has_draft draft-a "the retry lost the form"
