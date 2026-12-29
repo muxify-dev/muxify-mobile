@@ -156,7 +156,8 @@ first=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["hosts"
 agent-device press 'role=button label="New"' --settle >/dev/null || fail "no New button"
 agent-device press 'role=button label="New Topic"' --settle >/dev/null || fail "no New Topic in the menu"
 agent-device wait 'label="Topic title"' 8000 >/dev/null || fail "no title field"
-agent-device type "Kept title" >/dev/null
+agent-device fill 'label="Topic title" editable=true' "Kept title" >/dev/null || fail "could not fill the title"
+agent-device wait 'value="Kept title"' 5000 >/dev/null || fail "the title field stayed empty"
 xy=$(host_row "$first") || fail "the Host row does not start on $first"
 # shellcheck disable=SC2086
 agent-device press $xy --settle >/dev/null
