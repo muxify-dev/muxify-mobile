@@ -32,14 +32,14 @@ export function ChatReadLine({ read, loading, adapter, leave }: {
   const error = !trying && read.error;
   const text = adapter ? adapter.reason : trying ? attempt === 'slow' ? 'Still trying…' : 'Trying again…'
     : error ? error.reason : waiting ? loading : null;
-  const action = adapter ? leave : error ? { label: 'Try again', onPress: retry } : null;
+  const label = adapter ? leave?.label : error ? 'Try again' : null;
   return (
     <View style={{ height: 32, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       {text ? <Text testID={adapter ? 'chat-adapter' : error ? 'chat-read-error' : 'chat-reading'}
         numberOfLines={1} style={{ flex: 1, color: adapter || error ? '#ed453c' : '#cc8100' }}>{text}</Text> : null}
       {adapter?.restarts ? <Text style={{ color: '#cc8100' }}>Restarting…</Text> : null}
-      {action ? <Pressable onPress={action.onPress} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={6}>
-        <Text style={{ color: '#287fdb' }}>{action.label}</Text>
+      {label ? <Pressable onPress={adapter ? leave?.onPress : retry} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}>
+        <Text style={{ color: '#287fdb' }}>{label}</Text>
       </Pressable> : null}
     </View>
   );
