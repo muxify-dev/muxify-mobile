@@ -757,7 +757,7 @@ describe('the colours of the screen in use, against a real tmux', () => {
       expect(lastAnswer()).toBe(MAC_ANSWER);
 
       // A phone pick.
-      expect(attach.selectPane(probe)).toBe(true);
+      expect(attach.selectPane(probe)).toBe('now');
       await wait(1200);
       expect(lastAnswer()).toBe(PHONE_ANSWER);
 

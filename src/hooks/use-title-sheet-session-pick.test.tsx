@@ -167,13 +167,13 @@ it('holds input while the Title Sheet leaves and until the destination Window is
   let finish!: () => void;
   attach.selectWindow = () => new Promise((resolve) => {
     finish = () => {
-      Object.assign(attach.state().topology, { activeWindow: { index: 2 } });
-      resolve();
+      Object.assign(attach.state().topology, { activeWindow: { id: '@2', index: 2 } });
+      resolve('now');
     };
   });
   await mount(attach);
   const move = sessionSwitch(mockHolder);
-  await act(async () => { shownRef.current!.onPick({ session: 'play', window: 2 }); });
+  await act(async () => { shownRef.current!.onPick({ session: 'play', window: '@2' }); });
   const token = move.snapshot().token;
   expect(move.snapshot()).toMatchObject({ phase: 'dim', confirmed: false });
   expect(move.input({ kind: 'bytes', bytes: Uint8Array.of(97) })).toBe(true);
@@ -220,10 +220,10 @@ it('marks the Window row picked as busy until tmux has selected it', async () =>
   (attach as unknown as { selectWindow: () => Promise<void> }).selectWindow = () => new Promise((resolve) => { selected = resolve; });
   await mount(attach);
 
-  await act(async () => { shownRef.current!.onPick({ session: null, window: 2 }); });
-  expect(shownRef.current!.isRowBusy!({ session: null, window: 2 })).toBe(true);
-  expect(shownRef.current!.isRowBusy!({ session: null, window: 1 })).toBe(false);
+  await act(async () => { shownRef.current!.onPick({ session: null, window: '@2' }); });
+  expect(shownRef.current!.isRowBusy!({ session: null, window: '@2' })).toBe(true);
+  expect(shownRef.current!.isRowBusy!({ session: null, window: '@1' })).toBe(false);
 
   await act(async () => { selected(); });
-  expect(shownRef.current!.isRowBusy!({ session: null, window: 2 })).toBe(false);
+  expect(shownRef.current!.isRowBusy!({ session: null, window: '@2' })).toBe(false);
 });

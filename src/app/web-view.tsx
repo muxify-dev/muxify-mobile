@@ -278,10 +278,11 @@ export default function WebViewScreen() {
   const pageTitle = title || shown.title || shown.page;
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
+    const notice = chooser.pickNotice;
     return chooser.topic
-      ? { kind: 'topic', topic: chooser.topic.label, program: `🌐 ${pageTitle}`, session: headerSessionName(chooser.topic, state.sessionName, chooser.topicWindows) }
-      : { kind: 'session', session: state.sessionName, program: pageTitle };
-  }, [state, chooser.topic, chooser.topicWindows, pageTitle]);
+      ? { notice, kind: 'topic', topic: chooser.topic.label, program: `🌐 ${pageTitle}`, session: headerSessionName(chooser.topic, state.sessionName, chooser.topicWindows) }
+      : { notice, kind: 'session', session: state.sessionName, program: pageTitle };
+  }, [state, chooser.topic, chooser.topicWindows, pageTitle, chooser.pickNotice]);
 
   const reload = useCallback(() => view?.reload(), [view]);
   // ⌘W does what a Window pick does: the Pane, and the page waits loaded.

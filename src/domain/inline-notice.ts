@@ -11,4 +11,6 @@ export interface NoticeMore {
 export type InlineNotice =
   | { kind: 'note'; text: string }
   | { kind: 'busy'; key: string; text: string; since: number; more?: NoticeMore }
-  | { kind: 'problem'; key: string; text: string; at: number; more: NoticeMore };
+  | { kind: 'problem'; key: string; text: string; at: number; more: NoticeMore }
+  | { kind: 'pick'; key: string; text: string; since: number; cancel: () => void }
+  | { kind: 'pick-failed'; key: string; text: string; at: number };

@@ -154,7 +154,7 @@ export function usePaneSwipe(options: {
       // The next Pane is not in yet, so there is no Pane to swipe.
       if (frozen() || state.current.phase === 'committing') return;
       const pane = paneForSwipe(panes, direction);
-      if (!pane || !attach?.selectPane(pane.id)) {
+      if (!pane || attach?.selectPane(pane.id) !== 'now') {
         cancel();
         return;
       }

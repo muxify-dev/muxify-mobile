@@ -2,6 +2,14 @@ import { systemClock, type Clock } from '@/lib/clock';
 
 import type { Attach } from './attach';
 
+export async function pickWindow(attach: Pick<Attach, 'selectWindow'>, id: string, afterWait?: () => void) {
+  const answer = afterWait ? await attach.selectWindow(id, afterWait) : await attach.selectWindow(id);
+  if (answer === 'host-key') throw new Error('The Host key changed.');
+  if (answer === 'switching') throw new Error('A Session switch is already in progress.');
+  if (answer === 'stopped') throw new Error('The Session is not connected.');
+  return answer;
+}
+
 /** The part of an Attach that shows a Window. */
 export type WindowShower = Pick<Attach, 'state' | 'subscribe' | 'refreshTopology' | 'selectWindow'>;
 
@@ -25,6 +33,6 @@ export async function showWindow(attach: WindowShower, id: string, waitMs = 3000
   }
   const window = find();
   if (!window) return false;
-  if (!window.active) await attach.selectWindow(window.index);
-  return true;
+  if (window.active) return true;
+  return await pickWindow(attach, window.id) === 'now';
 }

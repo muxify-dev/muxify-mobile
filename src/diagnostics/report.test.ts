@@ -49,7 +49,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   },
   sessions: null,
   previews: new Map(),
-  trouble: null,
+  heldPick: null, pickFailure: null, trouble: null,
   zoomed: true,
   grid: { cols: 49, rows: 41 },
   scrolled: null,

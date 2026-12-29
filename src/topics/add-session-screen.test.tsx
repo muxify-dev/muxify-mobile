@@ -310,7 +310,7 @@ it('cancels the folder read on the Host when the sheet closes before the answer'
 describe('New Window in…', () => {
   /** An Attach that shows `windows`, and records the Window it was told to select. */
   function attachShowing(windows: { id: string; index: number; active: boolean }[]) {
-    return { state: () => ({ topology: { windows } }), subscribe: () => () => {}, refreshTopology: jest.fn(), selectWindow: jest.fn(async () => {}) };
+    return { state: () => ({ topology: { windows } }), subscribe: () => () => {}, refreshTopology: jest.fn(), selectWindow: jest.fn(async () => 'now' as const) };
   }
   async function openWindow(answer: unknown, attach: ReturnType<typeof attachShowing>) {
     mockNewWindow = '1';
@@ -445,7 +445,7 @@ describe('New Window in…', () => {
     await openWindow({ changed: { session_name: 'api/fix', window: '@7', pane: '%9' } }, attach);
 
     expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
-    expect(attach.selectWindow).toHaveBeenCalledWith(3);
+    expect(attach.selectWindow).toHaveBeenCalledWith('@7');
     expect(mockDismiss).toHaveBeenCalledWith('/terminal');
   });
 
