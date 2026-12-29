@@ -1,5 +1,7 @@
 
-let pane = try Screen("before").frame("surface-area")
+let first = try Screen("before")
+let afterRetry = try Screen("afterRetry")
+let beforeRefusal = try Screen("beforeRefusal")
 let slot = try Screen("waiting").frame("placeholder-pane")
 let sent = try Screen("sending").frame("placeholder-pane")
 for (name, label, red) in [
@@ -12,6 +14,9 @@ for (name, label, red) in [
 ] {
     let screen = try Screen(name)
     let frame = screen.frame("placeholder-pane")
+    let reference = name == "refused" ? beforeRefusal : ["sending", "unknown"].contains(name) ? afterRetry : first
+    let pane = reference.frame("surface-area")
+    guard pane.contains(frame) else { fail("the Placeholder is outside the visible Pane in \(name)") }
     guard screen.frame("surface-area") == pane else { fail("the Surface moved in \(name)") }
     if ["waiting", "expired", "retry"].contains(name), frame != slot { fail("the retry moved in \(name)") }
     if name == "unknown", frame != sent { fail("the unanswered Split moved") }

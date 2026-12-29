@@ -110,7 +110,7 @@ import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from 
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
 import type { Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
+import { cellOf, paneBoxes, placeholderBox, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
 import { readSurfaceRows } from '@/tmux/native-control';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
@@ -1122,12 +1122,11 @@ export default function TerminalScreen() {
    * will. A new Pane takes the lower part of the active Pane's slot, one
    * strip for each tap, so every tap shows.
    */
-  const makingBox = useMemo(() => {
-    if (making.some(({ placeholder }) => placeholder.kind === 'window')) return { left: 0, top: -slide, ...windowArea };
-    const box = activeSlot?.box ?? { left: 0, top: -slide, ...windowArea };
-    const share = making.length / (making.length + 1);
-    return { left: box.left, width: box.width, top: box.top + box.height * (1 - share), height: box.height * share };
-  }, [making, activeSlot, slide, windowArea]);
+  const makingBox = placeholderBox(
+    containerSize,
+    making.some(({ placeholder }) => placeholder.kind === 'window') ? null : activeSlot?.box ?? null,
+    making.length,
+  );
   /** The Splits: the Panes sheet's bottom bar. The sheet closes at the tap, and the Placeholder shows what tmux has not answered. */
   const runSheetAction = useCallback(
     (id: string) => {

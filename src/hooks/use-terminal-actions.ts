@@ -133,6 +133,9 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
           retryable = false;
           return here.refuse(describeError(error));
         }
+        const { typing } = attach.state();
+        // The next automatic try can be later than the new tap's deadline.
+        if (retrying && typing.kind === 'waiting' && typing.for === 'reconnecting') attach.reconnect();
         const fate = await new Promise<VerbFate>((resolve, reject) => {
           run(attach, resolve, {
             signal: controller.signal,
@@ -217,7 +220,9 @@ function aimAt(holder: AttachHolder, { attach, session, sessionId, pane }: {
   if (holder.current() !== attach || !same || now.sessionName !== session) throw new TargetGone(`The Terminal is no longer on ${session}.`);
   if (pane === undefined || now.topology.activePane?.id === pane) return;
   if (!now.topology.panes.some((each) => each.id === pane)) throw new TargetGone('The Pane is gone.');
-  if (!attach.selectPane(pane)) throw new TargetGone('The Pane is no longer active.');
+  if (now.typing.kind !== 'open' || attach.selectPane(pane) !== 'now') {
+    throw new TargetGone('The Pane is no longer active.');
+  }
 }
 
 /**

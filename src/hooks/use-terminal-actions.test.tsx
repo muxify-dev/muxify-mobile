@@ -32,16 +32,17 @@ const mockPalette = CHROME;
 function fakeAttach() {
   const live = {
     sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login', view: { kind: 'shown', topic: { sessions: [{ id: '$1', name: 'work' }] } } },
-    active: '%1', panes: ['%1', '%2'], typing: 'open',
+    active: '%1', panes: ['%1', '%2'], typing: 'open', waitFor: 'switching',
   };
   const attach = {
     live,
+    reconnect: jest.fn(),
     composer: createComposer(() => ({}) as ComposerDestination),
     state: () => ({
       sessionName: live.sessionName,
       sessionId: live.sessionId,
       topic: live.topic,
-      typing: { kind: live.typing },
+      typing: { kind: live.typing, for: live.waitFor },
       topology: {
         panes: live.panes.map((id) => ({ id })),
         activePane: live.panes.includes(live.active) ? { id: live.active } : undefined,
@@ -53,7 +54,7 @@ function fakeAttach() {
     paste: jest.fn<Promise<void>, [Paste, unknown]>(async () => {}),
     selectPane: jest.fn((id: string) => {
       live.active = id;
-      return true;
+      return 'now';
     }),
   };
   return attach;
@@ -154,6 +155,7 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
 
   it('keeps one frame for the wait, the error and the new attempt, and Close cancels it', async () => {
     const tmux = held();
+    attach.live.waitFor = 'reconnecting';
     attach.live.typing = 'waiting';
     act(() => actions.runVerb('split-down'));
     const target = actions.making[0].target;
@@ -163,6 +165,7 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     const retry = actions.making[0].retry!;
     act(() => { retry(); retry(); });
     expect(attach.split).toHaveBeenCalledTimes(2);
+    expect(attach.reconnect).toHaveBeenCalledTimes(1);
     expect(actions.making[0].target).toBe(target);
     expect(screen.getByText('Waiting for link…')).toBeTruthy();
     const watch = attach.split.mock.calls[1][2]!;
@@ -204,6 +207,21 @@ describe('Try again on the Terminal menu', () => {
     expect(attach.selectPane.mock.invocationCallOrder[0]).toBeLessThan(attach.split.mock.invocationCallOrder[1]);
     expect(attach.split).toHaveBeenCalledTimes(2);
     expect(attach.split).toHaveBeenLastCalledWith('right', expect.any(Function), expect.any(Object));
+  });
+
+  it('never queues a Pane pick to retry a Split on an inactive Pane while offline', async () => {
+    attach.split.mockRejectedValueOnce(new Error('no reply'));
+    act(() => actions.runVerb('split-down'));
+    await settle();
+    attach.live.active = '%2';
+    attach.live.typing = 'waiting';
+    attach.live.waitFor = 'reconnecting';
+    fireEvent.press(screen.getByLabelText('Try again'));
+    await settle();
+    act(() => layerClock.advance(1000));
+    expect(attach.selectPane).not.toHaveBeenCalled();
+    expect(attach.split).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The Pane is no longer active.')).toBeTruthy();
   });
 
   it('splits nothing when the Pane is gone, and says so without a Try again', async () => {

@@ -91,6 +91,7 @@ panes 2 || fail "the expired tap also ran"
 
 echo "2/3  The phone sends a Split. The relay loses the line and tmux has no receipt."
 agent-device wait stable 500 "$(attach_ms 10)" >/dev/null || fail "the new Pane did not settle"
+capture afterRetry
 hold_link
 split
 words "Splitting…" 8
@@ -108,6 +109,7 @@ finished
 
 echo "3/3  A Pane one line high has no room for a Split down."
 tmux resize-window -t 0:0 -y 3 || fail "cannot make the two Panes one line high"
+capture beforeRefusal
 split
 words "No space for a new Pane" 12
 capture refused
