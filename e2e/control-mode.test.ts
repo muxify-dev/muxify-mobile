@@ -1003,17 +1003,18 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     const { attach, paneId, breakLink } = await catPane(
       'read first; yes same | head -30; echo ANCHOR; yes same | head -29; read next; yes same | head -40; echo DONE; cat',
     );
-    const screen = recordingSurface();
-    attach.surfaceForPane(paneId, screen.surface);
-    attach.paneGridReported(paneId, GRID);
     const enter = () => tmux(['send-keys', '-t', paneId, 'Enter']);
     const live = () => tmux(['capture-pane', '-p', '-t', paneId]);
     await until('the grid', () => tmux(['display-message', '-p', '-t', paneId, '#{pane_height}']).trim() === String(GRID.rows));
     enter();
     await until('the first sixty rows', () => live().split('same').length >= GRID.rows);
+    const screen = recordingSurface();
+    attach.surfaceForPane(paneId, screen.surface);
+    attach.paneGridReported(paneId, GRID);
+    await until('the initial paint', () => attach.state().painted.has(paneId));
     screen.written.length = 0;
     attach.view(paneId).scroll(20, GRID);
-    await until('the marked row', () => screen.text().includes('ANCHOR'));
+    await until('the marked row in Scrollback', () => attach.state().scrolled?.back === 20 && screen.text().includes('ANCHOR'));
     const before = attach.state().scrolled!;
     const reopen = await breakLink();
     enter();
