@@ -5,6 +5,7 @@ import { systemClock, type Clock } from '@/lib/clock';
 
 /** What an action raises when it ends, as an Event (D9): a failure, or with `done` a thing that the user can take back. */
 export interface RaisedEvent {
+  row?: string;
   title: string;
   reason?: string;
   done?: boolean;
@@ -85,6 +86,7 @@ export function useRaisedNotices(key: string, clock: Clock = systemClock): { rai
         kind: 'event',
         key: `${key}-event`,
         title: event.title,
+        row: event.row,
         reason: event.reason,
         done: event.done,
         at: event.at,

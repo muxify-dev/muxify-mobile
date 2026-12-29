@@ -99,3 +99,25 @@ describe('the room of a mark', () => {
     expect(slots(withMark(kind, 'blocked'))).toEqual(bare);
   });
 });
+
+it('offers the failed order on the affected Topic while the Topic can still open', () => {
+  const retry = jest.fn();
+  const open = jest.fn();
+  const event = {
+    kind: 'event', key: 'pin', title: 'Could not Pin', at: 1,
+    close: { by: 'x', onClose: jest.fn(), actions: [{ id: 'retry', label: 'Try again', onPress: retry }] },
+  } as const;
+  let view!: ReactTestRenderer;
+  act(() => {
+    view = create(<HostScreenRowView row={BASE.topic} palette={CHROME}
+      actions={{ ...noActions, onOpenTopic: open, eventFor: () => event }} />);
+  });
+  const button = (label: string) => view.root.findAllByType('Button' as never).find((b) =>
+    b.props.modifiers?.some((m: { value: string }) => m.value === label));
+  act(() => button('Could not Pin · Try again')!.props.onPress());
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(open).not.toHaveBeenCalled();
+  act(() => button('Topic Ship')!.props.onPress());
+  expect(open).toHaveBeenCalledWith(BASE.topic);
+  act(() => view.unmount());
+});

@@ -19,6 +19,7 @@ import { TAPPABLE_ROW } from '@/components/tappable-row';
 import { onHostLabel, type HostNaming } from '@/domain/host-mark';
 import { statusSpoken, statusWords, type HostStatus } from '@/domain/host-status';
 import { MarkImage } from '@/components/topic-marks';
+import type { ScreenNotice } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { menuCard, type BoardSessionRow, type CardRow, type HostScreenRow, type OpenableRow, type SessionRow } from '@/domain/host-screen';
 import { cardKey } from '@/topics/board-card';
@@ -76,6 +77,7 @@ export interface AttachedSession {
 
 /** What a tap on a row does is the screen's to say; the row only draws. */
 export interface RowActions {
+  eventFor?: (row: HostScreenRow) => ScreenNotice | undefined;
   onOpenSession: (name: string) => void;
   onOpenTopic: (row: TopicRow) => void;
   /** Opens a Board Session's card. A screen that does not pass it leaves the card untappable. */
@@ -178,9 +180,26 @@ export function HostScreenRowView({
     const face = moveFace(row, palette, hostName);
     if (face !== null) return <MovingRow face={face} move={move} palette={palette} />;
   }
+  const event = actions.eventFor?.(row);
+  function withAnswer(face: ReactElement) {
+    if (event?.kind !== 'event') return face;
+    const action = event.close.actions[0];
+    const press = action?.onPress ?? (event.close.by === 'x' ? event.close.onClose : undefined);
+    const label = action ? `${event.title} · ${action.label}` : event.title;
+    return (
+      <ZStack alignment="trailing">
+        {face}
+        <Button onPress={press} modifiers={[pressStyle, accessibilityLabel(label), background(palette.rowSurface)]}>
+          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.destructive), lineLimit(1)]}>
+            {label}
+          </Text>
+        </Button>
+      </ZStack>
+    );
+  }
   switch (row.kind) {
     case 'session':
-      return (
+      return withAnswer(
         <SessionRowView
           row={row}
           palette={palette}
@@ -240,7 +259,7 @@ export function HostScreenRowView({
           </HStack>
         </Button>
       );
-      return <CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} hostName={hostName} status={status} />;
+      return withAnswer(<CardMenu row={row} dormant={row.seed.state === 'dormant'} actions={actions} card={card} hostName={hostName} status={status} />);
     }
     case 'board-session': {
       const dormant = row.card.kind === 'dormant-session';
@@ -268,7 +287,7 @@ export function HostScreenRowView({
         </Button>
       );
       const session = row.card.kind === 'live-session' ? { id: row.card.session, name: row.name } : null;
-      return <CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} hostName={hostName} status={status} />;
+      return withAnswer(<CardMenu row={row} dormant={dormant} actions={actions} card={card} session={session} hostName={hostName} status={status} />);
     }
     case 'bench':
       return (

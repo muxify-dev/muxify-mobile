@@ -68,7 +68,7 @@ export type ScreenNotice =
       /** The fix runs: a spinner, "Trying again…", and the actions are off until it ends. */
       retrying?: boolean;
     }
-  | { kind: 'event'; key: string; title: string; reason?: string; code?: boolean; done?: boolean; at: number; close: EventClose }
+  | { kind: 'event'; key: string; title: string; row?: string; reason?: string; code?: boolean; done?: boolean; at: number; close: EventClose }
   | { kind: 'note'; key: string; title: string; at: number; onGone: () => void };
 
 export type NoticeKind = ScreenNotice['kind'];

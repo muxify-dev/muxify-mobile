@@ -34,7 +34,7 @@ export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onD
   const { raise, notices } = useRaisedNotices('card-write');
   return useMemo(() => {
     const report = (card: BoardCard, label: string, send: (run: HostWriteRun, retry: boolean) => Promise<TopicWrite>, done?: () => void) =>
-      reportWrite(raise, label, (again) => writes.sendAndReport(cardKey(card), async (run) => {
+      reportWrite(raise, cardKey(card), label, (again) => writes.sendAndReport(cardKey(card), async (run) => {
         const write = await send(run, again);
         if (write.kind === 'failed') run.refuse(write.error);
         if (write.kind === 'unknown') run.unsure(write.message);
@@ -67,13 +67,14 @@ export function useCardWrites(hostId: string, sends: CardSends = HOST_SENDS, onD
  * then does nothing, but Try again says so, since the user waits for an answer.
  * `done` runs when the write, or its Try again, went through.
  */
-export function reportWrite(raise: Pick<Raise, 'fail'>, label: string, write: (again: boolean) => Promise<HostWrite | undefined>, done?: () => void): Promise<void> {
+export function reportWrite(raise: Pick<Raise, 'fail'>, row: string, label: string, write: (again: boolean) => Promise<HostWrite | undefined>, done?: () => void): Promise<void> {
+  const target = { fail: (event: RaisedEvent) => raise.fail({ ...event, row }) };
   const send = async (again: boolean): Promise<void> => {
     const end = await write(again);
     const retry = () => void send(true);
     if (end?.kind === 'idle') done?.();
-    if (end !== undefined) raiseCardWrite(raise, label, end, { retry });
-    else if (again) raise.fail({ title: `Could not ${label}`, reason: 'Another write to it is still running.', tryAgain: retry });
+    if (end !== undefined) raiseCardWrite(target, label, end, { retry });
+    else if (again) target.fail({ title: `Could not ${label}`, reason: 'Another write to it is still running.', tryAgain: retry });
   };
   return send(false);
 }

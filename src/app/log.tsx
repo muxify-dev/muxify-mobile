@@ -1,12 +1,10 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 
 import { ContentUnavailableView, Host } from '@expo/ui/swift-ui';
 
-import { NoticeLayer } from '@/components/notice-layer';
-import { useRaisedNotices } from '@/hooks/use-raised-notices';
+import { useCopyResult } from '@/hooks/use-copy-result';
 import { lastEntries, newestFirst } from '@/diagnostics/log';
 import { openSavedLog, readSavedLogs, type LogSource } from '@/diagnostics/saved-logs';
 import { useSettings } from '@/settings/settings-context';
@@ -26,19 +24,13 @@ const PAGE_PADDING = 16;
  */
 export default function LogScreen() {
   const { palette } = useSettings();
-  const { raise, notices } = useRaisedNotices('log');
+  const { copy, feedback } = useCopyResult();
+  const copied = feedback('log');
   const params = useLocalSearchParams<{ source: LogSource; id: string }>();
   // Read once: the current launch keeps writing, and the page shows the Log
   // as it was when the row was tapped.
   const [log] = useState(() => openSavedLog(readSavedLogs(), params.source, params.id));
   const app = log?.source === 'app';
-  const copy = (text: string) => {
-    void Clipboard.setStringAsync(text).then(
-      () => raise.tell('Log copied'),
-      () => raise.tell('Could not copy log'),
-    );
-  };
-
   if (log === null) {
     return (
       <View style={styles.fill}>
@@ -56,14 +48,13 @@ export default function LogScreen() {
       <Stack.Screen options={{ title: log.title }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More" tintColor={palette.controlAccent} hidden={!app}>
-          <Stack.Toolbar.MenuAction icon="doc.on.doc" onPress={() => copy(lastEntries(log.text, RECENT_ENTRIES))}>
+          <Stack.Toolbar.MenuAction icon="doc.on.doc" onPress={() => void copy('log', lastEntries(log.text, RECENT_ENTRIES))}>
             {`Copy last ${RECENT_ENTRIES} entries`}
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button icon="doc.on.doc" accessibilityLabel="Copy log" tintColor={palette.controlAccent}
-          onPress={() => copy(log.text)} />
+        <Stack.Toolbar.Button icon={copied?.icon ?? 'doc.on.doc'} accessibilityLabel={copied?.text ?? 'Copy log'} tintColor={copied?.color ?? palette.controlAccent}
+          onPress={() => void copy('log', log.text)} />
       </Stack.Toolbar>
-      <NoticeLayer notices={notices}>
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
           {app ? (
             <Text style={[styles.note, { color: palette.secondaryLabel }]}>
@@ -74,7 +65,6 @@ export default function LogScreen() {
             {app ? newestFirst(log.text) : log.text}
           </Text>
         </ScrollView>
-      </NoticeLayer>
     </View>
   );
 }

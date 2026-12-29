@@ -28,7 +28,6 @@ import { SettingsPage } from '@/components/settings-page';
 import { movedHostIds } from '@/domain/host-order';
 import { useCopyLog } from '@/hooks/use-copy-log';
 import { useDeleteHost } from '@/hooks/use-delete-host';
-import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useSetHostDisabled } from '@/hooks/use-set-host-disabled';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
@@ -48,8 +47,7 @@ import { hostAddressLine, type Host } from '@/storage/records';
 export default function HostsScreen() {
   const router = useRouter();
   const { palette } = useSettings();
-  const { raise, notices } = useRaisedNotices('hosts');
-  const copyLog = useCopyLog('Hosts', raise);
+  const { copyLog, feedback } = useCopyLog('Hosts');
   const setHostDisabled = useSetHostDisabled();
   const deleteHost = useDeleteHost();
   const [hosts, setHosts] = useState<Host[]>([]);
@@ -100,7 +98,7 @@ export default function HostsScreen() {
           onPress={() => open()}
         />
       </Stack.Toolbar>
-      <SettingsPage notices={notices} editMode={editing}>
+      <SettingsPage editMode={editing}>
         <Section
           footer={
             <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
@@ -112,6 +110,7 @@ export default function HostsScreen() {
           <List.ForEach onMove={move} onDelete={(at) => at.forEach((index) => confirmDelete(hosts[index]))}>
             {hosts.map((host) => {
               const state = hostStateWord(host);
+              const copied = feedback(host.id);
               const address = hostAddressLine(host);
               const row = (
                 <Button
@@ -119,15 +118,15 @@ export default function HostsScreen() {
                   modifiers={[
                     buttonStyle('plain'),
                     accessibilityLabel(host.displayName),
-                    accessibilityValue(state === null ? address : `${state}, ${address}`),
+                    accessibilityValue(copied?.text ?? (state === null ? address : `${state}, ${address}`)),
                   ]}>
                   <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
                     {/* No line limit: at a large text size a long name or
                         address wraps, and is not cut. */}
                     <VStack spacing={2} alignment="leading">
                       <Text modifiers={[font({ textStyle: 'body' })]}>{host.displayName}</Text>
-                      <Text modifiers={[font({ textStyle: 'subheadline' }), foregroundColor(palette.secondaryLabel)]}>
-                        {address}
+                      <Text modifiers={[font({ textStyle: 'subheadline' }), foregroundColor(copied?.color ?? palette.secondaryLabel)]}>
+                        {copied?.text ?? address}
                       </Text>
                     </VStack>
                     <Spacer />
@@ -160,7 +159,7 @@ export default function HostsScreen() {
                           systemImage="power"
                           onPress={() => void setHostDisabled(host.id, host.disabled !== true).then(reload)}
                         />
-                        <Button label="Copy log" systemImage="doc.on.clipboard" onPress={copyLog} />
+                        <Button label="Copy log" systemImage="doc.on.clipboard" onPress={() => copyLog(host.id)} />
                         <Button
                           label="Delete Host"
                           systemImage="trash"

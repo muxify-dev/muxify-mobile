@@ -6,9 +6,9 @@
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
 # a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
-#   1  A Log's page: a tap on Copy log in the bar shows the Note "Log
+#   1  A Log's page: a tap on Copy log in the bar shows "Log
 #      copied". The bar and the top of the page keep their frames while the
-#      Note shows and after it goes.
+#      checkmark shows and after it goes.
 #   2  Home keeps the frames of four cards, including while one or both Hosts
 #      cannot answer. Check the stage words, colour and which rows dim.
 #
@@ -86,16 +86,13 @@ ROWS=("Back" "Current launch" "Newest entries first. A copy keeps the order in w
 before=$(frames "${ROWS[@]}")
 [ "$(tr '|' '\n' <<<"$before" | wc -l)" -eq 3 ] || fail "not every row of the launch is on screen: $before"
 ad press 'label="Copy log"' >/dev/null 2>&1
-ad wait 'id="notice-note"' 5000 >/dev/null 2>&1 || fail "Copy log showed no Note"
-under=$(frames "${ROWS[@]}" notice-note)
-grep -q 'notice-note=' <<<"$under" || fail "the Note left before its frames were read"
-[ "$(tr '|' '\n' <<<"$under" | grep -v '^notice-note=' | paste -sd '|' -)" = "$before" ] \
-  || fail "the rows moved when the Note came: before $before, with the Note $under"
-echo "ok: the rows keep their frames under the Note ($before)"
-ad wait absent 'id="notice-note"' 10000 >/dev/null 2>&1 || fail "the Note did not go"
+ad wait 'label="Log copied"' 5000 >/dev/null 2>&1 || fail "Copy log showed no result"
+under=$(frames "${ROWS[@]}")
+[ "$under" = "$before" ] || fail "Copy log moved the page: $under"
+ad wait absent 'label="Log copied"' 10000 >/dev/null 2>&1 || fail "Copy log did not reset"
 after=$(frames "${ROWS[@]}")
-[ "$after" = "$before" ] || fail "the rows moved when the Note went: before $before, after $after"
-echo "ok: the rows keep their frames after the Note goes"
+[ "$after" = "$before" ] || fail "the rows moved when the checkmark went: before $before, after $after"
+echo "ok: the rows keep their frames after the checkmark goes"
 
 echo "2/2  Home: a Host Problem comes and goes"
 ad close >/dev/null 2>&1

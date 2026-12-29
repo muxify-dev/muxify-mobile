@@ -27,7 +27,7 @@ export function useTmuxWrites(hostId: string, send: typeof sendTmuxOrder = sendT
   return useMemo(() => {
     const order = (sent: TmuxOrder) =>
       // Try again sends the order again without the confirm of a Kill or a Close: the user confirmed it once.
-      reportWrite(raise, TMUX_ORDER_LABEL[sent.kind], () => writes.sendAndReport(tmuxOrderTarget(sent), async ({ host, step, refuse, unsure }) => {
+      reportWrite(raise, tmuxOrderTarget(sent), TMUX_ORDER_LABEL[sent.kind], () => writes.sendAndReport(tmuxOrderTarget(sent), async ({ host, step, refuse, unsure }) => {
         const write = await send(host, sent, () => step('sending'));
         if (write.kind === 'failed') refuse(write.error);
         if (write.kind === 'unknown') unsure(write.message);

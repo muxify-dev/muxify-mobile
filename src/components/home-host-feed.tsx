@@ -32,7 +32,7 @@ import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { systemClock } from '@/lib/clock';
 import type { Host as HostRecord, PlaceTab } from '@/storage/records';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import type { BoardCard } from '@/topics/board-card';
+import { cardKey, type BoardCard } from '@/topics/board-card';
 import type { CardOrder } from '@/topics/act-on-card';
 import { sortKeyed } from '@/topics/environment';
 import { lastReceived, lastSnapshot } from '@/topics/host-topics';
@@ -141,7 +141,15 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const sessionActions = useSessionActions(hostId, useCallback((sheet: SessionSheet) => router.push(sheet), [router]), writeAnswered);
   const disconnect = useCallback(() => void holder.disconnect(), [holder]);
 
+  const events = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
+  const eventFor = (row: HostScreenRow) => {
+    const key = row.kind === 'session' ? row.onHost?.id
+      : row.kind === 'topic' || row.kind === 'board-session' ? cardKey(cardOf(row)) : undefined;
+    return events.find((event) => event.kind === 'event' && event.row !== undefined &&
+      (event.row === key || (row.kind === 'session' && event.row === `session:${row.name}`)));
+  };
   const actions: RowActions = {
+    eventFor,
     onOpenSession: hostEntry.openSession,
     onOpenTopic: (row: TopicRow) => hostEntry.openTopic(row.seed),
     onOpenBoardSession: hostEntry.openBoardSession,
@@ -163,7 +171,9 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
     onRetry: retry,
   };
 
-  const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
+  // A removed row or a Host-wide action has no card to show the answer.
+  const shown = new Set(board.sections.flatMap((section) => section.rows.map(eventFor)));
+  const notices = events.filter((event) => !shown.has(event));
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
   const { outage: listingOutage, retryText } = hostListing;
   const since = hostEntry.openingSince ?? attachedHere?.openingSince;
