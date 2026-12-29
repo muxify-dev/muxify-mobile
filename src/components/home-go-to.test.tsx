@@ -427,7 +427,7 @@ describe('Go to on a Host that ranks the list', () => {
     const copies = shownRoot().findAllByType(Button).filter((node) => node.props.label === 'Copy Path');
     await act(async () => { copies[1]!.props.onPress(); });
     expect(mockCopied).toEqual(['/home/me/code/muxify']);
-    expect(noticeTexts(renderer)).toContain('Path copied');
+    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Path copied');
   });
 
   it('offers no Copy Path on the rows of a Host that sends no folder', async () => {
@@ -698,10 +698,10 @@ describe('Go to', () => {
     await focusGoTo();
     await act(async () => { row('Folder /work/web').props.onPress(); });
 
-    expect(renderer.root.findAllByType('Text' as never).map((node) => node.props.children)).toContain('No folder at /work/web.');
+    expect(renderer.root.findAllByType('Text' as never).map((node) => node.props.children)).toContain('No folder at /work/web. · Try again');
     expect(mockRouter.push).not.toHaveBeenCalled();
 
-    await act(async () => { noticeButton(renderer, 'Retry')!.props.onPress(); });
+    await act(async () => { row('No folder at /work/web. · Try again').props.onPress(); });
     const [first, second] = mockServer.writes();
     expect(mockServer.writes()).toHaveLength(2);
     expect(second!.request).not.toBe(first!.request);
@@ -737,9 +737,10 @@ describe('Go to while the Host reads the folders', () => {
     await mount();
     await focusGoTo();
     await type('zzz');
-    await act(async () => { jest.runAllTimers(); });
-
+    await act(async () => { jest.advanceTimersByTime(150); });
     expect(await readingShown()).toBe(true);
+    await act(async () => { jest.advanceTimersByTime(7350); });
+    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Still trying…');
     expect(goToLines()).toEqual([]);
     expect(renderer.root.findAllByType('Text' as never).filter((node) => node.props.children === 'Nothing matches.')).toEqual([]);
   });
