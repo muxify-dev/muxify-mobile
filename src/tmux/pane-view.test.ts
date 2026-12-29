@@ -1686,3 +1686,123 @@ describe('a Pane drawn by the shared core', () => {
     expect(kit.clock.pending()).toBe(0);
   });
 });
+
+describe('reading a Pane through a break', () => {
+  const size = { cols: 80, rows: 3 };
+
+  it('scrolls and copies locally and stops at the last seen line', async () => {
+    const host = fakePane();
+    host.screen = ['c', 'd', 'e'];
+    host.scrollback = ['a', 'b', 'c'];
+    const kit = viewOn(host);
+    await paints(kit, size);
+    kit.view.scroll(2, size);
+    await settle();
+    kit.view.detach();
+    const reads = host.asked.length;
+    kit.view.scroll(-1, size);
+    expect(shown(kit.written.slice(-2))).toContain('b\r\nc\r\nd');
+    expect(kit.view.beginSelection({ x: 0, y: 0 })).toBe(true);
+    kit.view.scroll(100, size);
+    expect(kit.positions.at(-1)?.back).toBe(2);
+    expect(kit.screen.selections.at(-1)).toMatchObject({
+      rows: { rows: [{ text: 'a' }, { text: 'b' }, { text: 'c' }] },
+    });
+    expect(host.asked).toHaveLength(reads);
+    expect(host.entered).toEqual([]);
+  });
+
+  it.each([
+    ['distinct row', ['p', 'p', 'x', 'p', 'p', 'p', 'p', 'p'], 4],
+    ['identical screens', ['p', 'x', 'p', 'p', 'p', 'x', 'p', 'p'], 1],
+    ['deleted text', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], 5],
+  ] as const)('finds the same place with a full history and %s', async (_label, history, expected) => {
+    const host = fakePane(paneState({ scrollbackLines: 5 }));
+    host.scrollback = ['p', 'x', 'p'];
+    const kit = viewOn(host);
+    await paints(kit, size);
+    kit.view.scroll(2, size);
+    await settle();
+    kit.view.detach();
+    host.reader.captureScrollback = async (_id, start, end) => history.slice(5 + start, 6 + end).map(bytes);
+    const onScroll = jest.fn();
+    kit.view.reattach(host.reader, { onScroll });
+    await settle();
+    expect(onScroll).toHaveBeenLastCalledWith({ back: expected, scrollbackLines: 5 });
+    expect(shown(kit.written.slice(-2))).toContain(history.slice(5 - expected, 8 - expected).join('\r\n'));
+  });
+});
+
+it('keeps the Selection on the same words after 40 new lines rotate a full history', async () => {
+  const size = { cols: 80, rows: 3 };
+  const host = fakePane(paneState({ scrollbackLines: 60 }));
+  const rows = Array.from({ length: 60 }, (_, i) => i === 56 ? 'chosen' : 'prompt');
+  host.scrollback = rows;
+  host.screen = ['prompt', 'prompt', 'prompt'];
+  const kit = viewOn(host);
+  await paints(kit, size);
+  kit.view.scroll(5, size);
+  await settle();
+  kit.view.beginSelection({ x: 1, y: 1 });
+  await settle();
+  const first = kit.screen.selections.at(-1);
+  expect(first).toMatchObject({ rows: { rows: [{ text: 'prompt' }, { text: 'chosen' }, { text: 'prompt' }], top: 55 } });
+  kit.view.detach();
+  host.scrollback = [...rows.slice(40), ...Array(40).fill('prompt')];
+  host.reader.captureScrollback = async (_id, start, end) =>
+    [...rows.slice(40), ...Array(43).fill('prompt')].slice(60 + start, 61 + end).map(bytes);
+  const onScroll = jest.fn();
+  kit.view.reattach(host.reader, { onScroll });
+  await settle();
+  expect(onScroll).toHaveBeenLastCalledWith({ back: 45, scrollbackLines: 60 });
+  expect(kit.screen.selections.at(-1)).toMatchObject({ rows: { rows: [{ text: 'prompt' }, { text: 'chosen' }, { text: 'prompt' }], top: 55 }, press: null });
+  expect(kit.screen.selections).not.toContain('ended');
+});
+
+describe('the last native output before a break', () => {
+  const size = { cols: 80, rows: 3 };
+  async function lastBurst() {
+    const host = fakePane(paneState({ scrollbackLines: 5 }));
+    const kit = viewOn(host);
+    host.reader.captureNative = async () => paneState({ scrollbackLines: 5 });
+    kit.screen.surface.nativeTag = () => 42;
+    let finish!: () => void;
+    const final = new Promise<[string, string]>((resolve) => {
+      finish = () => resolve(['last\nburst\nhere', 'last\nburst\nhere']);
+    });
+    const read = jest.fn<Promise<[string, string]>, [number]>().mockResolvedValueOnce(['old', 'old']).mockReturnValue(final);
+    kit.screen.surface.readRows = read;
+    await paints(kit, size);
+    kit.view.activity();
+    kit.view.detach();
+    return { kit, host, read, finish };
+  }
+
+  it('leaves the Surface in place and copies the last burst even while the read is pending', async () => {
+    const { kit, host, read, finish } = await lastBurst();
+    expect(read).toHaveBeenLastCalledWith(42);
+    expect(kit.view.beginSelection({ x: 1, y: 1 })).toBe(true);
+    expect(kit.screen.selections).toEqual([]);
+    finish();
+    await settle();
+    expect(kit.screen.selections).toMatchObject([{ rows: { rows: [{ text: 'last' }, { text: 'burst' }, { text: 'here' }] } }]);
+    kit.view.endSelection();
+    expect(shown(kit.written)).toBe('<ESC>[?25l');
+    expect(kit.view.scrolledBack()).toBe(false);
+    expect(host.asked).toEqual([]);
+  });
+
+  it('waits for the local read before locating the final screen after reconnect', async () => {
+    const { kit, host, finish } = await lastBurst();
+    const onScroll = jest.fn();
+    const history = ['a', 'b', 'c', 'last', 'burst', 'here', 'more', 'output'];
+    host.reader.captureScrollback = async (_id, start, end) => history.slice(5 + start, 6 + end).map(bytes);
+    kit.view.reattach(host.reader, { onScroll });
+    await settle();
+    expect(onScroll).not.toHaveBeenCalled();
+    finish();
+    await settle();
+    expect(onScroll).toHaveBeenLastCalledWith({ back: 2, scrollbackLines: 5 });
+    expect(shown(kit.written)).toContain('last\r\nburst\r\nhere');
+  });
+});

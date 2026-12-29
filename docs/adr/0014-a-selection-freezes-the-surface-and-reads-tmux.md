@@ -1,9 +1,9 @@
 # A Selection freezes the Surface and reads its text from tmux
 
 A long press on the Surface starts an iOS text selection: the word under the
-finger, two handles, the loupe, and the system menu with Copy and Paste. The
-text that is selected does not come from the Surface. It comes from tmux, and
-the Pane's picture stays still until the Selection ends.
+finger, two handles, the loupe, and the system menu with Copy and Paste. With a Connection the
+text comes from tmux. Without one it comes from the rows the phone kept.
+The Pane's picture stays still until the Selection ends.
 
 ## Why it is built this way
 
@@ -69,8 +69,8 @@ the user drags the Pane through its Scrollback.
   Scrollback. On the alternate screen it does nothing: the program would move
   a screen that the Surface no longer follows.
 - A Selection ends on a tap outside it, after Copy or Paste, on a key from
-  the Key Row, on a change of Pane, Window or Session, and when the Attach is
-  lost.
+  the Key Row, on a change of Pane, Window or Session, and when the Attach
+  closes. The loss of its Connection leaves the Selection in place.
 - Copy joins the rows that tmux wrapped and drops the spaces at the end of
   each other row, so a long command comes back as the one line that was
   typed.
@@ -119,3 +119,14 @@ word. While the Selection lies in one link, the edit menu adds Open Link and
 Copy Link after Copy, and Open Link goes by the Link Rule, as a tap does. An
 OSC 8 link whose text is not a URL is not found: `selectionRows` keeps the
 text of a row and drops its link marks.
+
+## A Selection without a Connection
+
+Each Pane view keeps up to 2,000 of the newest rows the phone has shown.
+For Scrollback, each row has the paint and the words for Copy. For live
+output, Ghostty gives the phone its visible rows and the same text with
+soft wraps joined. A local scroll paints those rows as plain text. The phone writes none of
+these rows to disk. A drag stops where the next row is missing. The title
+says "Older output needs the link". A long press reads the kept rows and
+sends nothing to tmux. A reconnect keeps the line numbers that the
+Selection Layer has for those words, even if tmux dropped earlier lines.

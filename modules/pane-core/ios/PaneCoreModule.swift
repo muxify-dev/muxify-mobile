@@ -55,6 +55,13 @@ private final class PaneLink: SharedObject {
 public final class PaneCoreModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PaneCore")
+    AsyncFunction("readRows") { [weak self] (tag: Int, promise: Promise) in
+      MainActor.assumeIsolated {
+        PaneSurfaceBridge.readRows(context: self?.appContext, tag: tag) { rows in
+          promise.resolve(rows)
+        }
+      }
+    }.runOnQueue(.main)
     Function("stepLane") { (request: String) throws -> String in
       try LaneBridge.step(request)
     }

@@ -1,3 +1,4 @@
+let earlier = try Screen("earlier")
 let before = try Screen("before")
 let changed = try Screen("changed")
 let scrolled = try Screen("scrolled")
@@ -16,6 +17,10 @@ for screen in [changed, accepted] {
     guard missing * 100 < text.count else { fail("\(screen.name): \(missing) of \(text.count) text pixels moved or dimmed") }
 }
 guard scrolled.matching(middle, cyan) != text else { fail("the scroll indicator appeared but the text did not move") }
+let saved = earlier.matching(middle, cyan)
+guard saved.count > 200, saved.symmetricDifference(scrolled.matching(middle, cyan)).count * 100 < saved.count else {
+    fail("the oldest saved rows changed colour or moved while offline")
+}
 let question = "Dev Host presented a different host key"
 for screen in [changed, scrolled] {
     guard screen.nodes.contains(where: { $0.label?.hasPrefix(question) == true }) else {

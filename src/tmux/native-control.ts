@@ -10,6 +10,11 @@ export function createControlParser(): ControlParser {
   return new Parser();
 }
 
+/** The visible rows and the same text with soft wraps joined. */
+export function readSurfaceRows(tag: number): Promise<[string, string] | null> {
+  return requireNativeModule<{ readRows(tag: number): Promise<[string, string] | null> }>('PaneCore').readRows(tag);
+}
+
 export interface PaneKeys {
   step(request: string): string;
 }

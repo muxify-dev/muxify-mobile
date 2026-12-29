@@ -5,6 +5,7 @@ import type { Clock, Timer } from '@/lib/clock';
 import { systemClock } from '@/lib/clock';
 import { clickSequence, cursorKeys, LINES_PER_NOTCH, wheelSequence } from '@/lib/mouse-wheel';
 
+import { SeenText, findScreen } from './seen-text';
 import { linkInRows } from './row-links';
 import { asciiBytes, clampBack, paintScreen, scrollbackRange } from './pane-screen';
 import { KEYBOARD_PIN, movesKeyboardFlags } from '@/lib/terminal-input';
@@ -51,6 +52,7 @@ export interface PaneReader {
  */
 export interface PaneSurface {
   nativeTag?(): number | null;
+  readRows?(tag: number): Promise<[string, string] | null>;
   write(bytes: Uint8Array): void;
   /**
    * Gives the Selection Layer the text of these rows, and says which line the
@@ -88,6 +90,7 @@ export interface ScrollPosition {
 
 export interface PaneViewEvents {
   /** Where the Pane is in its Scrollback, or null at the live bottom. */
+  onOlderUnavailable?: (blocked: boolean) => void;
   onScroll: (position: ScrollPosition | null) => void;
   /**
    * Whether the application in the Pane is asking for mouse events.
@@ -373,6 +376,80 @@ export function createPaneView(
 
   /** How far above the live bottom the Surface is showing. */
   let back = 0;
+  let paintedBack = 0;
+  const seen = new SeenText();
+  let local = initialEvents;
+  let restoring = false;
+
+  function paintKept(repaint = true): void {
+    if (!surface || paused || !grid) return;
+    const kept = seen.read(back, rows);
+    if (!kept.length) return;
+    if (repaint) write(paintScreen({ lines: kept.map((row) => row.paint), alternate: state?.alternate ?? false }));
+    paintedBack = back;
+    if (selection) {
+      const history = selection.known?.history ?? state?.scrollbackLines ?? back;
+      const top = history - back;
+      const copies = kept.map(({ copy }, i) => ({ ...copy, line: top + i }));
+      surface.showSelection({ rows: copies, top }, selection.press);
+      selection.press = null;
+      selection.known = {
+        first: Math.min(selection.known?.first ?? top, top),
+        last: Math.max(selection.known?.last ?? top, top + copies.length - 1),
+        history,
+      };
+    }
+    announce();
+  }
+
+  // The main queue reads Ghostty after it drains the last output. No Host read
+  // can answer for the last burst if the link failed before that burst settled.
+  let finalRead: Promise<void> | null = null;
+  let snapshot = 0;
+  async function rememberLive(): Promise<void> {
+    const tag = surface?.nativeTag?.();
+    if (!tag || !surface?.readRows || !grid || paintedBack || !painted || selection) return;
+    const size = grid;
+    const request = ++snapshot;
+    try {
+      const viewport = await surface.readRows(tag);
+      if (!viewport || request !== snapshot || disposed || paintedBack) return;
+      seen.viewport(viewport, size.cols, size.rows);
+    } catch {
+      // The Surface may have left before its last read. Keep its previous copy.
+    }
+  }
+
+  async function restore(reader: PaneReader): Promise<void> {
+    const screen = seen.read(back, rows).map(({ copy }) => copy.text);
+    if (!screen.length || state?.alternate) return;
+    const mine = generation;
+    const next = await reader.paneState(paneId);
+    if (mine !== generation || !next || next.alternate) return;
+    readState(next);
+    // Each batch overlaps the next by a screen so a match can cross the boundary.
+    let best: number | null = null;
+    for (let start = 0; start <= next.scrollbackLines; start += 2000) {
+      const oldest = Math.min(next.scrollbackLines, start + 1999);
+      const lines = await reader.captureScrollback(paneId, -oldest, screen.length - 1 - start);
+      if (mine !== generation || wanted) return;
+      const found = findScreen(screen, lines, oldest, back);
+      if (found !== null && (best === null || Math.abs(found - back) < Math.abs(best - back))) best = found;
+      if (best !== null && oldest >= back + Math.abs(best - back)) break;
+    }
+    if (best === null) {
+      seen.clear();
+      back = next.scrollbackLines;
+    } else {
+      if (selection?.known) {
+        // The iOS handles use the old line numbers, even when tmux rotates its history.
+        selection.known.history += best - back;
+        selection.offset = selection.known.history - next.scrollbackLines;
+      }
+      seen.shift(best - back);
+      back = best;
+    }
+  }
 
   /**
    * Lines scrolled on the alternate screen that have not yet made a notch.
@@ -413,6 +490,7 @@ export function createPaneView(
   let selection: {
     press: SurfacePoint | null;
     askedAt: number;
+    offset: number;
     known: { first: number; last: number; history: number } | null;
   } | null = null;
 
@@ -428,11 +506,22 @@ export function createPaneView(
 
   function detach(): void {
     if (!binding) return;
-    if (!direct()) surface?.write(HIDE_CURSOR);
     suspendNative(true);
+    if (!disposed && surface?.readRows && painted && !paintedBack && !selection) {
+      const read = rememberLive();
+      finalRead = read;
+      void read.then(() => {
+        if (finalRead === read) finalRead = null;
+        if (!binding && selection?.press) paintKept(false);
+      });
+    }
+    if (!direct() || painted) surface?.write(HIDE_CURSOR);
     clock.cancel(settleTimer);
     settleTimer = null;
     binding = null;
+    restoring = false;
+    back = paintedBack;
+    if (selection?.press) paintKept(false);
     generation += 1;
     painting = false;
     wanted = false;
@@ -446,6 +535,8 @@ export function createPaneView(
     if (disposed) return;
     detach();
     binding = { reader, events };
+    local = events;
+    restoring = true;
     stateReadAt = -Infinity;
     reportedMouse = false;
     reportedAlternate = undefined;
@@ -493,7 +584,7 @@ export function createPaneView(
 
   function announce(): void {
     if (disposed) return;
-    binding?.events.onScroll(back === 0 ? null : { back, scrollbackLines: state?.scrollbackLines ?? back });
+    local.onScroll(back === 0 ? null : { back, scrollbackLines: state?.scrollbackLines ?? back });
   }
 
   function announceMouse(): void {
@@ -581,7 +672,10 @@ export function createPaneView(
     clock.cancel(settleTimer);
     settleTimer = clock.after(OUTPUT_SETTLE_MS, () => {
       settleTimer = null;
-      if (!disposed && !paused) refreshState(true);
+      if (!disposed && !paused) {
+        refreshState(true);
+        void rememberLive();
+      }
     });
   }
 
@@ -617,15 +711,19 @@ export function createPaneView(
       }),
     );
     const captured = shot.rows(grid?.cols ?? state?.width ?? 80);
-    const last = shot.top + captured.length - 1;
+    const top = shot.top + held.offset;
+    if (held.offset) for (const row of captured) row.line += held.offset;
+    seen.add(-start, shot.lines, grid?.cols ?? 80, captured);
+    paintedBack = -view.start;
+    const last = top + captured.length - 1;
     held.known = {
-      first: Math.min(known?.first ?? shot.top, shot.top),
+      first: Math.min(known?.first ?? top, top),
       last: Math.max(known?.last ?? last, last),
-      history: shot.top - start,
+      history: top - start,
     };
     const press = held.press;
     held.press = null;
-    surface?.showSelection({ top: shot.top + skipped, rows: captured }, press);
+    surface?.showSelection({ top: top + skipped, rows: captured }, press);
     const first = press !== null;
     say(`painted ${captured.length} lines for the Selection, ${back} back${first ? `, ${Math.round(clock.now() - held.askedAt)} ms after the press` : ''}`);
     announce();
@@ -666,6 +764,8 @@ export function createPaneView(
     missed = null;
     readState(next);
     painted = true;
+    paintedBack = 0;
+    void rememberLive();
     binding?.events.onPainted?.();
     announce();
   }
@@ -674,6 +774,16 @@ export function createPaneView(
   async function repaint(reader: PaneReader): Promise<void> {
     const mine = generation;
     if (surface === null || paused) return;
+    if (restoring) {
+      try {
+        if (finalRead) await finalRead;
+        if (mine !== generation) return;
+        await restore(reader);
+      } finally {
+        if (mine === generation && !wanted) restoring = false;
+      }
+      if (mine !== generation || wanted || paused) return;
+    }
 
     if (selection) {
       await repaintFrozen(reader, selection);
@@ -681,9 +791,12 @@ export function createPaneView(
     }
 
     if (back > 0) {
-      const { start, end } = scrollbackRange(back, rows);
+      const requested = back;
+      const { start, end } = scrollbackRange(requested, rows);
       const lines = await reader.captureScrollback(paneId, start, end);
       if (disposed || mine !== generation) return;
+      seen.add(requested, lines, grid?.cols ?? 80);
+      paintedBack = requested;
       // No cursor: a view of the Scrollback has none in it, and one parked in
       // the middle of old output reads as a prompt that is not there.
       write(paintScreen({ lines, alternate: false }));
@@ -712,6 +825,8 @@ export function createPaneView(
         return;
       }
       readState(next);
+      seen.add(0, lines, grid?.cols ?? 80);
+      paintedBack = 0;
       write(
         paintScreen({
           lines,
@@ -752,7 +867,7 @@ export function createPaneView(
    */
   function schedule(): void {
     const source = binding;
-    if (!source) return;
+    if (!source) return paintKept();
     if (selection || back || painting || retry !== null) suspendNative();
     if (painting) {
       wanted = true;
@@ -797,13 +912,15 @@ export function createPaneView(
     selection = null;
     say('Selection ended');
     surface?.endSelection();
-    schedule();
+    if (binding) schedule();
   }
 
   /** `who` is what moved the view to the bottom: the Scrollback's jump, for Scroll logging. */
   function jumpToLatest(who: string): void {
     if (back === 0) return;
     if (scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} → 0 (${who})`);
+    if (!binding && !seen.read(0, 1).length) return;
+    local.onOlderUnavailable?.(false);
     back = 0;
     schedule();
   }
@@ -861,8 +978,10 @@ export function createPaneView(
       painted = false;
       // A Surface arrives blank, so what it is showing is nothing rather than
       // wherever the last one had been dragged back to.
-      if (back > 0 && scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} → 0 (surface replaced)`);
-      back = 0;
+      if (binding && !restoring) {
+        if (back > 0 && scrollLog.on()) scrollLog.say(`pane ${paneId} scrollback ${back} → 0 (surface replaced)`);
+        back = 0;
+      }
       if (next === null) {
         say('Surface left');
         return;
@@ -933,7 +1052,7 @@ export function createPaneView(
     activity,
 
     receive(bytes: Uint8Array): void {
-      if (!binding || paused || direct()) return;
+      if (!binding || paused || direct() || restoring) return;
       if (held !== null) {
         held.push(bytes);
         return;
@@ -994,7 +1113,7 @@ export function createPaneView(
     scrolledBack: () => back > 0,
 
     beginSelection(press: SurfacePoint): boolean {
-      const refused = disposed ? 'the view is gone' : !binding ? 'the view has no Connection'
+      const refused = disposed ? 'the view is gone' : !binding && !finalRead && !seen.read(back, 1).length ? 'no kept text'
         : selection ? 'a Selection is already open'
         : surface === null ? 'no Surface' : grid === null ? 'no grid yet' : null;
       if (refused !== null) {
@@ -1002,8 +1121,9 @@ export function createPaneView(
         return false;
       }
       say(`Selection asked for at ${Math.round(press.x)},${Math.round(press.y)}`);
-      selection = { press, askedAt: clock.now(), known: null };
-      schedule();
+      selection = { press, askedAt: clock.now(), offset: 0, known: null };
+      if (binding) schedule();
+      else if (!finalRead) paintKept(false);
       return true;
     },
 
@@ -1015,7 +1135,22 @@ export function createPaneView(
     },
 
     scroll(lines: number, size: Grid): void {
-      if (!binding || lines === 0) return;
+      if (disposed || lines === 0) return;
+      if (!binding) {
+        if (finalRead) {
+          void finalRead.then(() => {
+            if (!binding && !disposed) this.scroll(lines, size);
+          });
+          return;
+        }
+        const next = seen.scroll(back, lines, rows);
+        local.onOlderUnavailable?.(lines > 0 && next < back + lines);
+        if (back !== next) {
+          back = next;
+          paintKept();
+        }
+        return;
+      }
 
       // A gesture starting after a pause may be the first since the Pane began
       // running something else entirely, and what a scroll should become
@@ -1066,8 +1201,10 @@ export function createPaneView(
     dispose(): void {
       if (disposed) return;
       say('disposed');
-      detach();
       disposed = true;
+      detach();
+      seen.clear();
+      if (selection) surface?.endSelection();
       surface = null;
       selection = null;
     },
