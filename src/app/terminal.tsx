@@ -9,7 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Na
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -54,7 +54,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
 import { takesKeys } from '@/domain/typing';
-import { linkNotice } from '@/tmux/link-watch';
+import { useTerminalStatus } from '@/hooks/use-terminal-status';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
@@ -1524,10 +1524,12 @@ export default function TerminalScreen() {
     copy: inputNoticeCopy({ kind: 'lost', ...loss, paste: false, paneId: activePaneId }, activePaneId),
     onDiscard: move.dismiss, onCompose: move.dismiss, onSend: move.dismiss, onClose: move.dismiss,
   });
+  const status = useTerminalStatus(hostId, place.hostName, state?.link, cover, runCoverAction, actionWaits);
+  const ended = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'session-ended';
+  const keyChanged = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed';
   const notices = noticesOf(
     switchNotice,
-    coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
-    state && !state.heldPick && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
+    keyChanged && coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
     attach && !((moving || cover.kind === 'connection-screen') && state?.trouble?.text === BUSY) && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
@@ -1588,7 +1590,7 @@ export default function TerminalScreen() {
   return (
     <TerminalHeader
       hostName={hostName}
-      title={headerTitle}
+      title={headerTitle && status ? { ...headerTitle, notice: status } : headerTitle}
       statusTitle={settled && state ? (
         <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
       ) : null}
@@ -1845,6 +1847,7 @@ export default function TerminalScreen() {
 
         {composerShown && attach && activePaneId ? (
           <ComposerPanel
+            chooseSession={ended ? () => runCoverAction('choose-session') : undefined}
             key={`${attach.hostId}:${activePaneId}`}
             docked={chatShown}
             sendOff={sendOff}
@@ -1864,7 +1867,14 @@ export default function TerminalScreen() {
             }}
           />
         ) : null}
-        {plan.keyRow && !chatShown ? <KeyRow
+        {plan.keyRow && !composerShown && ended ? (
+          <View style={{ paddingBottom: plan.clearance.bottom, backgroundColor: chrome.background }}>
+            <Pressable testID="choose-session" accessibilityRole="button" onPress={() => runCoverAction('choose-session')}
+              style={{ height: KEY_ROW_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ color: chrome.controlAccent }}>Ended · Choose a Session</Text>
+            </Pressable>
+          </View>
+        ) : plan.keyRow && !chatShown ? <KeyRow
           key={JSON.stringify([hostId, sessionName, activePaneId])}
           quickActions={quickActions}
           onQuickAction={pickQuickAction}

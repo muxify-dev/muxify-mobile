@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { ActivityIndicator, PlatformColor, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
@@ -197,6 +197,9 @@ function TitleName({ title, terminal, chevron }: { title: HeaderTitle; terminal:
 
 function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
   const { detail, session } = titleParts(title);
+  const status = title.notice;
+  const action = status?.kind === 'problem' ? status.more.actions[0] : undefined;
+  const color = PlatformColor(status?.kind === 'problem' ? 'systemRed' : status?.kind === 'busy' ? 'systemOrange' : 'systemBlue');
   const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
   return (
     <>
@@ -204,7 +207,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         <TitleName title={title} terminal={terminal} chevron={chevron} />
       </View>
       <View style={styles.detail}>
-        {hostName === undefined ? null : (
+        {hostName === undefined || status ? null : (
           <>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
               {hostName}
@@ -214,8 +217,9 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         )}
         {title.notice === undefined ? null : (
           <>
-            {title.notice.kind === 'busy' && <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />}
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]} testID="header-doing">
+            {title.notice.kind === 'busy' && <ActivityIndicator size="small" color={color} style={styles.doing} />}
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color }]} testID="header-doing"
+              onPress={action?.onPress} accessibilityRole={action ? 'button' : undefined}>
               {title.notice.text}
             </Text>
           </>
@@ -229,7 +233,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
             {detail}
           </Text>
         )}
-        {session === null ? null : (
+        {session === null || status ? null : (
           <>
             {title.notice === undefined && detail === null ? null : dot}
             <Text
