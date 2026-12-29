@@ -1133,7 +1133,7 @@ describe('the Host Server', () => {
 
   it('does not repeat a Say on a replacement Connection that presents a changed Host key', async () => {
     const options = { serverHello: CHAT, verdict: { kind: 'known' } as KeyVerdict };
-    const { clock, links, connections } = setup(options);
+    const { clock, links, connections, faults } = setup(options);
     const sent = createOutbox(HOST, clock).send({
       kind: 'say', target: 'chat', via: hostDoor(connections, clock),
       say: { conversation: 'chat', text: 'go', request: newRequestId() },
@@ -1142,7 +1142,8 @@ describe('the Host Server', () => {
     await settle();
     expect(requests(links[0].servers[0])).toHaveLength(1);
     options.verdict = changed;
-    links[0].drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await settle();
     await settle();
     expect(links[1].servers).toEqual([]);
