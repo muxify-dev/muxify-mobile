@@ -11,6 +11,10 @@
   "limit": 1,
   "proves": "The Surface fills the screen with nothing over it, tmux's Window takes its size, and the keyboard changes neither"
  },
+ "drawing:window-pick": {
+  "limit": 1,
+  "proves": "A waiting Window pick and a closed Window replace the second title line with the Pane and its text in place"
+ },
  "focus:composer": {
   "limit": 2,
   "proves": "The docked Composer takes the keyboard by the Pane's rule, and keys from a hardware keyboard go into it"

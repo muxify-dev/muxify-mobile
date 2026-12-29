@@ -77,7 +77,7 @@ import { speakingAs } from '@/diagnostics/log';
  */
 export interface TitlePick {
   session: string | null;
-  window: number | null;
+  window: string | null;
 }
 
 export interface TitleSheetProps {
@@ -103,7 +103,7 @@ export interface TitleSheetProps {
   /** An Action of a Window row's long-press menu. Undefined while the Host Server offers none, as in Sessions only. */
   onWindowAction?: (row: TitleWindowRow, action: WindowAction) => void;
   /** Whether a pick of this row, or a Window Action on it, runs now: the row shows a spinner. `session` is null for the Session on screen. */
-  isRowBusy?: (pick: TitlePick, windowId?: string) => boolean;
+  isRowBusy?: (pick: TitlePick) => boolean;
   /** The Tabs of the Window on screen, and those of the others that are loaded on the phone: see sheetTabs. */
   tabs: readonly TabRow[];
   onOpenTab: (row: TabRow) => void;
@@ -295,13 +295,13 @@ export function TitleSheet({
                             {rows.map((row) =>
                               row.kind === 'window' ? (
                                 <WindowRow
-                                  key={row.session === undefined ? row.index : `${row.session}:${row.id}`}
+                                  key={row.session === undefined ? row.id : `${row.session}:${row.id}`}
                                   row={row}
                                   dimmed={dimSessions}
                                   palette={palette}
                                   chrome={chrome}
-                                  busy={isRowBusy({ session: row.session ?? null, window: row.index }, row.id)}
-                                  onPress={() => onPick({ session: row.session ?? null, window: row.index })}
+                                  busy={isRowBusy({ session: row.session ?? null, window: row.id })}
+                                  onPress={() => onPick({ session: row.session ?? null, window: row.id })}
                                   onAction={onWindowAction}
                                 />
                               ) : (
@@ -327,14 +327,14 @@ export function TitleSheet({
                                   </Button>
                                   {row.windows.map((window) => (
                                     <WindowRow
-                                      key={window.index}
+                                      key={window.id}
                                       row={window}
                                       dimmed={dimSessions}
                                       palette={palette}
                                       chrome={chrome}
                                       indented
-                                      busy={isRowBusy({ session: row.name, window: window.index }, window.id)}
-                                      onPress={() => onPick({ session: row.name, window: window.index })}
+                                      busy={isRowBusy({ session: row.name, window: window.id })}
+                                      onPress={() => onPick({ session: row.name, window: window.id })}
                                       onAction={onWindowAction}
                                     />
                                   ))}

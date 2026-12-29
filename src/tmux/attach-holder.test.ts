@@ -42,7 +42,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     arrived: false,
     sessions: null,
     previews: new Map(),
-    trouble: null,
+    heldPick: null, pickFailure: null, trouble: null,
     zoomed: options.zoomed,
     grid: null,
     scrolled: null,
@@ -65,8 +65,9 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
       destination = next;
       if (phase.kind !== 'disconnected') phase = { kind: 'connected' };
     },
-    selectWindow: () => Promise.resolve(),
-    selectPane: () => false,
+    cancelPick: () => {},
+    selectWindow: async () => 'now',
+    selectPane: () => 'nothing',
     selectPaneToward: () => {},
     split: () => Promise.resolve(),
     newWindow: () => Promise.resolve(),

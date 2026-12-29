@@ -17,6 +17,8 @@ import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
 import { linkNotice, UP } from '@/tmux/link-watch';
+import type { InlineNotice } from '@/domain/inline-notice';
+import { pickWindow } from '@/tmux/show-window';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
@@ -139,6 +141,9 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     stopHandover();
     closeChooser();
   }, [closeChooser, stopHandover]));
+  useFocusEffect(useCallback(() => () => {
+    if (attach?.state().heldPick) attach.cancelPick();
+  }, [attach]));
   const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false) => {
     closeChooser();
     stopHandover();
@@ -331,10 +336,11 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const openTab = useCallback(
     (tab: TabToOpen) => {
       say(`picked Tab ${tab.url}`);
+      if (attach?.state().heldPick) attach.cancelPick();
       closeChooser();
       onOpenTab(tab);
     },
-    [onOpenTab, closeChooser],
+    [attach, onOpenTab, closeChooser],
   );
 
   // One move at a time: a second pick while one runs is turned away with its reason.
@@ -377,11 +383,21 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         }
         if (!current() || attach.state().sessionName !== (pick.session ?? state.sessionName)) return;
         if (token && !transition.owns(token)) return;
-        if (pick.window !== null) await attach.selectWindow(pick.window);
+        if (pick.window !== null) {
+          const answer = await pickWindow(attach, pick.window, () => {
+            if (holder.current() !== attach || !navigation.isFocused()) return;
+            if (then) then();
+            else onMoved?.(null);
+          });
+          if (answer === 'waits') {
+            if (current()) closeChooser();
+            return;
+          }
+        }
         if (!current()) return;
         if (token) {
           if (!transition.owns(token)) return;
-          if (pick.window !== null && attach.state().topology.activeWindow?.index !== pick.window) {
+          if (pick.window !== null && attach.state().topology.activeWindow?.id !== pick.window) {
             throw new Error('The active Window changed before the switch finished.');
           }
           transition.confirm(token, attach, pick.session!);
@@ -414,7 +430,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       }
     }), { placeholder: { kind: 'applied' } });
     return null;
-  }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise, moving, startMove]);
+  }, [attach, state, topic, holder, entered, closeChooser, hostId, moveRaise, moving, startMove, navigation, onMoved]);
   useEffect(() => { latestChoose.current = choose; }, [choose]);
   /**
    * A pick in the sheet. One of another Session lets the sheet leave before
@@ -545,9 +561,9 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     } : undefined,
     onPick: pickTitleRow,
     onWindowAction: served === null ? undefined : actOnWindow,
-    isRowBusy: (pick, windowId) =>
+    isRowBusy: (pick) =>
       (picking !== null && picking.session === pick.session && picking.window === pick.window) ||
-      (windowId !== undefined && sessionMenu.writing(windowId)),
+      (pick.window !== null && sessionMenu.writing(pick.window)),
     tabs,
     onOpenTab: useCallback((row: TabRow) => openTab(openRow(row)), [openTab]),
     onCloseTabs: useCallback((rows: readonly TabRow[]) => {
@@ -587,13 +603,16 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         return;
       case 'window':
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, undefined, 'drawer');
+        choose({ session: row.session, window: row.window.id }, true, undefined, 'drawer');
         return;
-      case 'pane':
+      case 'pane': {
         closeChooser();
-        attach?.selectPane(row.pane.id);
-        onMoved?.(null);
+        const answer = attach?.selectPane(row.pane.id, () => {
+          if (holder.current() === attach && navigation.isFocused()) onMoved?.(null);
+        });
+        if (answer === 'now' || answer === 'nothing') onMoved?.(null);
         return;
+      }
       case 'tab':
         // A Phone Tab belongs to the Place of its own Window: the Attach goes there first.
         if (row.window.current) {
@@ -601,7 +620,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
           return;
         }
         leaveDrawer();
-        choose({ session: row.session, window: row.window.index }, true, () => onOpenTab(openRow(row.tab)), 'drawer');
+        choose({ session: row.session, window: row.window.id }, true, () => onOpenTab(openRow(row.tab)), 'drawer');
         return;
       case 'other':
         openTab(openRow(row.tab));
@@ -614,16 +633,24 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         closeChooser();
         return;
     }
-  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab, presentTitleSheet]);
+  }, [choose, closeChooser, leaveDrawer, attach, onMoved, openTab, onOpenTab, presentTitleSheet, holder, navigation]);
 
   /** A Topic picked in the sheet is on its way: the Attach can already be in it. */
   const openingTopic = hostEntry.busyCard !== null;
   /** Where a move from the Edge Drawer goes, as tmux names it, such as `work:2`, while it runs. */
   const going = picking?.from === 'drawer'
-    ? `${picking.session ?? state?.sessionName ?? ''}${picking.window === null ? '' : `:${picking.window}`}`
+    ? `${picking.session ?? state?.sessionName ?? ''}${picking.window === null ? '' : `:${state?.topology.windows.find((window) => window.id === picking.window)?.index ?? picking.window}`}`
     : null;
+  const pick = state?.heldPick;
+  const failure = state?.pickFailure;
+  const pickNotice = useMemo((): InlineNotice | undefined => {
+    if (attach && pick) {
+      return { kind: 'pick', key: pick.target.id, text: pick.label, since: pick.since, cancel: attach.cancelPick };
+    }
+    return failure ? { kind: 'pick-failed', key: 'pick', ...failure } : undefined;
+  }, [attach, pick, failure]);
   return {
-    going, pushed, topicWindows,
+    going, pushed, topicWindows, pickNotice,
     notices: toScreen,
     sheet, openTitleSheet, chooseSession, closeChooser, topic, topicCard, rereadTopic, openingTopic,
     attachedSession, actOnAttachedSession: sessionMenu.act,

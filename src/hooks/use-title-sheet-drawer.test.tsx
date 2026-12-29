@@ -91,8 +91,8 @@ function fakeAttach() {
     refreshSessions: () => {},
     capturePreviews: () => {},
     switchSession: async () => {},
-    selectWindow: async (index: number) => { asked.push(`window ${index}`); },
-    selectPane: (id: string) => { asked.push(`pane ${id}`); return true; },
+    selectWindow: async (id: string) => { asked.push(`window ${id}`); return 'now'; },
+    selectPane: (id: string) => { asked.push(`pane ${id}`); return 'now'; },
   } as unknown as Attach;
   return { attach, asked };
 }
@@ -174,7 +174,7 @@ it('goes to the Window of a Phone Tab first, then opens it, so the page is in it
 
   await pick(`tab:@2:${OTHER}`);
 
-  expect(asked).toEqual(['window 2']);
+  expect(asked).toEqual(['window @2']);
   expect(openedTab).toHaveBeenCalledWith(expect.objectContaining({ url: OTHER, window: '@2' }));
   expect(moved).not.toHaveBeenCalled();
   expect(chooser.drawer.open).toBe(false);
@@ -260,6 +260,18 @@ it('opens the Title Sheet from the Header at its top', async () => {
   expect(chooser.sheet.startAt).toBeUndefined();
 });
 
+it('leaves the Web View in place until a Window pick runs', async () => {
+  const { attach } = await mountAndOpen();
+  let afterWait: (() => void) | undefined;
+  attach.selectWindow = async (_id, ready) => { afterWait = ready; return 'waits'; };
+  await pick('window:gs-server:@2');
+  expect(chooser.drawer.open).toBe(false);
+  expect(moved).not.toHaveBeenCalled();
+  expect(afterWait).toBeDefined();
+  await act(async () => { afterWait!(); });
+  expect(moved).toHaveBeenCalledWith(null);
+});
+
 it('goes to a Pane and tells the screen it moved, so the Web View gives way to the Terminal Screen', async () => {
   const { asked } = await mountAndOpen();
 
@@ -310,7 +322,7 @@ it('goes to the same Window on Try again, with the Attach the app holds now', as
   await act(async () => { renderer.update(<Screen attach={now.attach} />); });
   await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
 
-  expect(now.asked).toEqual(['window 2']);
+  expect(now.asked).toEqual(['window @2']);
   expect(moved).toHaveBeenCalled();
 });
 

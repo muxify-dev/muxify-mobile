@@ -6,7 +6,7 @@ import { type AttachmentFile, type ComposerDestination, type Upload } from '@/co
 import type { Clock, Timer } from '@/lib/clock';
 import { describeError } from '@/lib/describe-error';
 import { DEFAULT_INTENT, type KeyboardIntent } from '@/domain/keyboard';
-import { answerAct } from '@/domain/late-run';
+import { answerAct, type ActAnswer } from '@/domain/late-run';
 import { keyFlow, sameTyping, takesKeys, typingOf, type Typing } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import type { KeyVerdict } from '@/ssh/host-key';
@@ -21,6 +21,7 @@ import { outboxOf, type PaneInput } from '@/outbox/outbox';
 import { parseSaid } from '@/ssh/host-say';
 import type { RequestId } from '@/topics/request';
 import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent } from './make-hold';
+import { paneToward, type HeldPick } from './held-pick';
 import { describeVerb, type Verb, type VerbFate } from '@/outbox/verb-lane';
 
 export interface TopicOrigin { id: TopicId; seed: TopicDetail | null }
@@ -202,6 +203,8 @@ export interface AttachState {
    */
   keyChanged: boolean;
   topology: Topology;
+  heldPick: HeldPick | null;
+  pickFailure: { text: string; at: number } | null;
   /**
    * Whether this Connection has read its Topology and gone to the Place. Until
    * then the active Pane can still move as part of the attach or the reconnect,
@@ -309,12 +312,13 @@ export interface Attach {
    * id, or by `from` while the Attach is not connected.
    */
   movedIntoTopic(session: SessionId, from: string, topic: TopicId): void;
-  selectWindow(index: number): Promise<void>;
+  cancelPick(): void;
+  selectWindow(id: string, afterWait?: () => void): Promise<ActAnswer>;
   /**
    * Optimistic: moves the Pane here first and puts it back if refused.
-   * Answers whether it moved.
+   * Only 'now' moves the Pane. A swipe springs back for every other answer.
    */
-  selectPane(paneId: string): boolean;
+  selectPane(paneId: string, afterWait?: () => void): ActAnswer | 'nothing';
   /** The Pane beside the active one. tmux finds it, and wraps at the edge. */
   selectPaneToward(direction: PaneDirection): void;
   /**
@@ -649,6 +653,8 @@ export function openAttach(options: AttachOptions): Attach {
     fingerprint: '',
     keyChanged: false,
     topology: EMPTY_TOPOLOGY,
+    heldPick: null,
+    pickFailure: null,
     arrived: false,
     sessions: null,
     previews: new Map(),
@@ -1214,6 +1220,7 @@ export function openAttach(options: AttachOptions): Attach {
     const otherTopic = (topic?.id ?? null) !== (state.topic?.id ?? null);
     const otherOwner = !sameOwner(placeOwner(topic?.id ?? null, destination.sessionName), ownerNow());
     const moved = otherTopic || destination.sessionName !== state.sessionName;
+    if (moved) cancelPick();
     if (otherOwner) shownTab = null;
     // The Topic followed now keeps its view: its subscription pushes each change.
     const followed = topic !== null && !otherTopic && state.topic !== null && topicFeed?.id === topic.id;
@@ -1444,6 +1451,7 @@ export function openAttach(options: AttachOptions): Attach {
         await store.rememberFingerprint(host.id, opened.fingerprint);
       }
       if (stale(mine)) return;
+      if (opened.verdict.kind === 'changed') cancelPick();
       change({
         step: 'attaching',
         fingerprint: opened.fingerprint,
@@ -1494,7 +1502,10 @@ export function openAttach(options: AttachOptions): Attach {
                 ? event.name !== state.sessionName
                 : currentSessionId !== event.session;
               currentSessionId = event.session;
-              if (changed) sessionRevision += 1;
+              if (changed) {
+                sessionRevision += 1;
+                cancelPick();
+              }
               topology?.attachedTo(currentSessionTarget());
               if (pendingSwitch?.destination.sessionName === event.name && pendingSwitch.confirmed === null) {
                 acceptDestination(pendingSwitch.destination);
@@ -1641,7 +1652,8 @@ export function openAttach(options: AttachOptions): Attach {
       // only when tmux did not run it.
       // A reconnect can find a different Host. Do not replay a Lane until the user accepts its key.
       if (!state.keyChanged) lanes.connected(client);
-      void client.verbServer().then(({ serverPid: pid, guarded }) => {
+      const server = client.verbServer();
+      void server.then(({ guarded, serverPid: pid }) => {
         if (!stale(mine)) serverPid = pid;
         if (!guarded && !stale(mine)) {
           say('this tmux is older than 3.2: a line from a lost Connection that arrives late can type its keys twice');
@@ -1660,7 +1672,11 @@ export function openAttach(options: AttachOptions): Attach {
       reportColours();
       readScreens();
       if (!state.keyChanged) await restorePlace(mine);
-      if (!stale(mine)) change({ arrived: true });
+      const { serverPid: listedPid } = await server;
+      if (stale(mine)) return;
+      listedServer = listedPid;
+      change({ arrived: true });
+      await runHeldPick(mine);
     } catch (error) {
       if (stale(mine)) return;
       // Connected is published before the open has read the Topology. A link
@@ -1711,6 +1727,7 @@ export function openAttach(options: AttachOptions): Attach {
     // A line of trouble is about a command on this Connection, and the Cover now says why it is over.
     // Nobody looks while the app is suspended, so it waits as disconnected for the foreground to try.
     const waiting = tryAt !== null && !suspended;
+    if (tryAt === null && !suspended) cancelPick();
     change({ phase: waiting ? { kind: after } : { kind: 'disconnected', reason }, link, ...noTrouble() });
     if (!waiting || tryAt === null) return;
     // The screen draws again when the Grace Time ends, so a link still lost shows its Wait.
@@ -1873,6 +1890,91 @@ export function openAttach(options: AttachOptions): Attach {
     })();
   }
 
+  // Session, Window and Pane numbers can all be reused when the server starts again.
+  let listedServer: number | null = null;
+
+  function pickAnswer(): ActAnswer {
+    if (state.keyChanged) return 'host-key';
+    if (switchHolds()) return 'switching';
+    const answer = answerAct('pick', state.typing);
+    return answer === 'now' && !state.arrived ? 'waits' : answer;
+  }
+
+  function cancelPick(): void {
+    if (state.heldPick || state.pickFailure) change({ heldPick: null, pickFailure: null });
+  }
+
+  function holdPick(target: HeldPick['target'], label: string, afterWait?: () => void): void {
+    change({ heldPick: { target, label, since: clock.now(), serverPid: listedServer, afterWait }, pickFailure: null });
+  }
+
+  function pickFailed(text: string): void {
+    change({ heldPick: null, pickFailure: { text, at: clock.now() } });
+  }
+
+  async function moveToWindow(window: Window): Promise<void> {
+    const mine = generation;
+    const current = client;
+    if (!current) throw new NoConnection();
+    say(`selecting Window ${window.index}`);
+    if (!window.active) expectFocus({ kind: 'session-window-changed', window: window.id });
+    await current.selectWindow(currentSessionTarget(), window.index);
+    await settleAfterVerb(mine);
+    if (!stale(mine)) reportWindowColours();
+  }
+
+  function pickPane(id: string, afterWait?: () => void): ActAnswer | 'nothing' {
+    const answer = pickAnswer();
+    if (answer !== 'waits' && answer !== 'now') return answer;
+    const pane = state.topology.panes.find((each) => each.id === id);
+    const window = state.topology.activeWindow;
+    if (!window || !pane || pane.active) {
+      cancelPick();
+      return 'nothing';
+    }
+    if (answer === 'waits') {
+      holdPick({ kind: 'pane', window: window.id, id }, `Pane ${pane.index}`, afterWait);
+      return 'waits';
+    }
+    cancelPick();
+    return selectPane(id) ? 'now' : 'nothing';
+  }
+
+  /** Read the pick after the fresh Topology. Cancel and a newer tap both win during the read. */
+  async function runHeldPick(mine: number): Promise<void> {
+    const pick = state.heldPick;
+    if (!pick || stale(mine) || pickAnswer() !== 'now') return;
+    const { target, label } = pick;
+    if (listedServer === null || pick.serverPid === null) return pickFailed(`Could not verify ${label}`);
+    if (listedServer !== pick.serverPid) return pickFailed(`${label} is closed`);
+    const { windows, activeWindow } = state.topology;
+    const window = windows.find((each) => each.id === (target.kind === 'pane' ? target.window : target.id));
+    if (!window) return pickFailed(`${label} is closed`);
+    const current = () => !stale(mine) && state.heldPick === pick && pickAnswer() === 'now';
+    try {
+      if (target.kind === 'pane' && activeWindow?.id !== target.window) {
+        const listed = await client?.listPanes(currentSessionTarget(), window.index);
+        if (!current()) return;
+        if (!listed?.some((pane) => pane.id === target.id)) return pickFailed(`${label} is closed`);
+      }
+      if (!window.active) await moveToWindow(window);
+      if (!current()) return;
+      if (target.kind === 'pane') {
+        const fresh = state.topology;
+        if (fresh.activeWindow?.id !== target.window || !fresh.panes.some((pane) => pane.id === target.id)) {
+          return pickFailed(`${label} is closed`);
+        }
+        selectPane(target.id);
+      }
+    } catch {
+      if (current()) pickFailed(`Could not open ${label}`);
+      return;
+    }
+    if (!current()) return;
+    cancelPick();
+    pick.afterWait?.();
+  }
+
   function selectPane(paneId: string): boolean {
     const mine = generation;
     const current = client;
@@ -2023,7 +2125,7 @@ export function openAttach(options: AttachOptions): Attach {
     terminalFocused(): () => void {
       const blur = paneVisit.focus();
       visitShownPanes();
-      return blur;
+      return () => { blur(); cancelPick(); };
     },
 
     chatViewShown(shown: boolean): void {
@@ -2049,6 +2151,7 @@ export function openAttach(options: AttachOptions): Attach {
       if (state.keyChanged) throw new Error('The Host key changed.');
       if (pendingSwitch) throw new Error('A Session switch is already in progress.');
       const held = destination.sessionName === state.sessionName;
+      if (!held) cancelPick();
       // The Session held now, in a Topic: the Topic stays, so nothing moves.
       if (destination.topic === null && held && state.topic) {
         if (state.phase.kind === 'connected') options.recordSessionVisit?.(host, state.sessionName);
@@ -2121,28 +2224,33 @@ export function openAttach(options: AttachOptions): Attach {
       }
     },
 
-    async selectWindow(index: number): Promise<void> {
-      const answer = answerAct('pick', state.typing);
-      if (answer === 'host-key') throw new Error('The Host key changed.');
-      if (answer === 'switching') throw new Error('A Session switch is already in progress.');
-      if (answer !== 'now') throw new NoConnection();
-      const mine = generation;
-      const current = client;
-      if (!current) return;
-      say(`selecting Window ${index}`);
-      // A Window already shown is selected with no notification at all.
-      const window = state.topology.windows.find((each) => each.index === index);
-      if (!window?.active) expectFocus({ kind: 'session-window-changed', window: window?.id });
-      await current.selectWindow(currentSessionTarget(), index);
-      await settleAfterVerb(mine);
-      // The Topology just read is the Window now shown.
-      if (!stale(mine)) reportWindowColours();
+    cancelPick,
+
+    async selectWindow(id: string, afterWait?: () => void): Promise<ActAnswer> {
+      const answer = pickAnswer();
+      if (answer !== 'now' && answer !== 'waits') return answer;
+      const window = state.topology.windows.find((each) => each.id === id);
+      if (!window) throw new Error('The Window is closed.');
+      if (answer === 'waits' && !window.active) {
+        holdPick({ kind: 'window', id }, window.name || `Window ${window.index}`, afterWait);
+        return 'waits';
+      }
+      cancelPick();
+      if (answer === 'now') await moveToWindow(window);
+      return 'now';
     },
 
-    selectPane: (id) => answerAct('pick', state.typing) === 'now' && selectPane(id),
+    selectPane: pickPane,
 
     selectPaneToward(direction: PaneDirection): void {
-      if (answerAct('pick', state.typing) !== 'now') return;
+      const answer = pickAnswer();
+      if (answer === 'waits') {
+        const pane = paneToward(state.topology, direction);
+        if (pane) pickPane(pane.id);
+        return;
+      }
+      if (answer !== 'now') return;
+      cancelPick();
       const mine = generation;
       const current = client;
       if (!current) return;
@@ -2459,7 +2567,7 @@ export function openAttach(options: AttachOptions): Attach {
       sizing.dispose();
       onScreen.clear();
       listeners.clear();
-      state = { ...state, phase: { kind: 'closed' }, typing: { kind: 'stopped', reason: null } };
+      state = { ...state, heldPick: null, pickFailure: null, phase: { kind: 'closed' }, typing: { kind: 'stopped', reason: null } };
       // Awaited, so that "this Session is gone" is true by the time this
       // resolves. The holder opens the next one on the strength of it.
       await teardown();

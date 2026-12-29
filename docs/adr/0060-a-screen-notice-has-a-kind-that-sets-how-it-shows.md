@@ -39,7 +39,7 @@ The user chose the kinds, their place, their timing and what the content under t
 - **While the link is lost you can read, scroll, go back and type.** Typing's `keyFlow` is `wait` for a link that is
   tried again: the keyboard, the Key Row, a paste and the Composer's text go on, and the keys wait in their Lane. A Chat
   Say waits in the say Lane of the Host's Outbox and goes with its Request id when a try works. What needs an answer from
-  tmux at once, a split, a New Window or a Pane pick, stays off until Typing is open. A Host Write still goes to the
+  tmux at once, a split or a New Window, stays off until Typing is open. A Host Write still goes to the
   Host and says why when it cannot.
 - **The Title Sheet shows the Link Watch's Wait, with Try now, for a Host Problem that a retry can mend.** Its own
   Blocker is for a refusal of the Host. A Topic read that met the lost link says nothing: the Wait stands for it.
@@ -61,3 +61,16 @@ The user chose the kinds, their place, their timing and what the content under t
 - `HostReadRow`, `HostWriteRow` and the Cover's `Notice` type are gone.
 - Failure Alerts become Events and Notes. An Alert asks a question only.
 - A screen can still give the wrong kind, such as a Host Problem as an Event. The helpers make the common cases right, and review checks the rest.
+
+## Amended on 2026-12-29. A Window or Pane pick can wait
+
+A Window or Pane pick on a lost link leaves the current Pane in place.
+The Attach keeps one pick by tmux ID, outside the Outbox. A direction key
+uses the last Layout. A newer pick replaces the old one. Cancel or leaving
+the screen clears it.
+
+The second line of the Header shows the waiting pick in amber. A tap on
+that line cancels it. The first line still opens the Title Sheet. When
+the link comes back, the Attach checks the server PID and the fresh
+Topology before it selects a Window or Pane. If the target closed, the
+second line says so in red. A changed Host key clears the pick.

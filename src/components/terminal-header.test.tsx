@@ -86,3 +86,31 @@ it('says why scrolling stopped without showing a running command', async () => {
   expect(lines()).toEqual(['work', 'Older output needs the link']);
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
 });
+
+it('keeps the chooser and Cancel as separate taps on the waiting title', async () => {
+  const cancel = jest.fn();
+  const onTitle = jest.fn();
+  const title: HeaderTitle = { kind: 'topic', topic: 'api', session: 'work', program: 'zsh',
+    notice: { kind: 'pick', key: '@2', text: 'web-dev', since: 0, cancel } };
+  await act(async () => {
+    renderer = create(<HeaderTitleButton title={title} hostName="Dev Host" colors={colors} onTitle={onTitle} />);
+  });
+  const status = renderer.root.findByProps({ testID: 'header-pick' });
+  expect(status.props.accessibilityLabel).toBe('web-dev waits · Cancel');
+  expect(status.props.style).toContainEqual({ backgroundColor: '#ffd9a0' });
+  expect(lines()).not.toContain('zsh');
+  expect(lines()).not.toContain('Dev Host');
+  expect(lines()).not.toContain('work');
+  status.props.onPress();
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(onTitle).not.toHaveBeenCalled();
+  renderer.root.findByProps({ testID: 'header-title' }).props.onPress();
+  expect(onTitle).toHaveBeenCalledTimes(1);
+});
+
+it('uses the second title line for a closed Window', async () => {
+  await mount({ kind: 'session', session: 'api', program: 'zsh',
+    notice: { kind: 'pick-failed', key: 'pick', text: 'logs is closed', at: 2 } });
+  expect(lines()).toEqual(['api', 'logs is closed']);
+  expect(renderer.root.findByProps({ testID: 'header-pick' }).props.style).toContainEqual({ backgroundColor: '#ffc9c5' });
+});

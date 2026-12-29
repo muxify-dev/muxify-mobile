@@ -302,7 +302,7 @@ export default function TerminalScreen() {
   const switchFlashed = usePaneSwitchFlash(activePaneId, topology?.panes.length ?? 0, state?.arrived ?? false);
   /** Whether keys reach the active Pane. Every control that sends keys reads this. */
   const open = state !== undefined && state !== null && takesKeys(state.typing);
-  /** The link is up: what needs an answer from tmux (a verb, a Pane pick, a held key's Send) is off while a lost link is tried again. */
+  /** The link is up: what needs an answer from tmux (a verb, a held key's Send) is off while a lost link is tried again. */
   const linkUp = state?.typing.kind === 'open';
   /** The same, where the Surface's input callback can read it without rebuilding. */
   const typingOpen = useRef(false);
@@ -1145,11 +1145,12 @@ export default function TerminalScreen() {
   const going = chooser.going;
   const notice = useMemo((): HeaderTitle['notice'] => {
     if (state?.olderUnavailable) return { kind: 'note', text: 'Older output needs the link' };
+    if (chooser.pickNotice?.kind === 'pick') return chooser.pickNotice;
     const text = kind ? (kind === 'window' ? 'Adding a Window' : 'Splitting the Pane')
       : going !== null ? `Going to ${going}` : settling ? 'Settling the Topic' : undefined;
-    if (text === undefined) return undefined;
+    if (text === undefined) return chooser.pickNotice;
     return { kind: 'busy', key: target ?? text, text: `${text}…`, since: systemClock.now() };
-  }, [target, kind, going, settling, state?.olderUnavailable]);
+  }, [target, kind, going, settling, state?.olderUnavailable, chooser.pickNotice]);
 
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
@@ -1519,7 +1520,7 @@ export default function TerminalScreen() {
   const notices = noticesOf(
     switchNotice,
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
-    state && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
+    state && !state.heldPick && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
     cover.kind !== 'connection-screen' && heldNotice,
     attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
@@ -1864,7 +1865,7 @@ export default function TerminalScreen() {
           keyboardVisible={plan.keyboardShown}
           keysDisabled={(!open && !moving) || composerOpen || sheetOpen || !screenFocused}
           // One Pane is when you reach for Split, so never disabled while keys go through.
-          panesDisabled={!linkUp}
+          panesDisabled={!open || state?.keyChanged === true}
           below={plan.clearance.bottom}
         /> : <View style={{ height: plan.clearance.bottom }} pointerEvents="none" />}
 

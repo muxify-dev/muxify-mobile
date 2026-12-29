@@ -698,12 +698,12 @@ describe('whether keys reach the active Pane', () => {
     attach.view('%0').click(4, 5);
     attach.selectPaneToward('down');
     const moved = attach.selectPane('%2');
-    const pick = expect(attach.selectWindow(3)).rejects.toThrow(reason === 'host-key' ? 'Host key' : 'Session switch');
+    const pick = expect(attach.selectWindow('@3')).resolves.toBe(reason);
     await settle();
     host.release();
     await switching;
     await pick;
-    expect(moved).toBe(false);
+    expect(moved).toBe(reason);
     expect(attach.state().topology.activePane?.id).toBe('%0');
     expect(host.verbs()).not.toContain('select-pane');
     if (reason === 'host-key') expect(host.verbs()).not.toContain('resize-pane');
@@ -717,7 +717,7 @@ describe('whether keys reach the active Pane', () => {
     await settle();
     expect(host.verbs()).toContain('if-shell');
     if (reason === 'host-key') expect(host.verbs()).toContain('resize-pane');
-    expect(attach.selectPane('%2')).toBe(true);
+    expect(attach.selectPane('%2')).toBe('now');
   });
 
   it('refuses Split, New Window and Paste before the user accepts a changed Host key', async () => {
@@ -1420,13 +1420,152 @@ describe('the options of the Session and its Window', () => {
   });
 });
 
+describe('a pick while the link is down', () => {
+  const shell = '@0\t0\t1\t2\t0\tshell\tzsh';
+  const logs = '@1\t1\t0\t1\t0\tlogs\ttail';
+  const web = '@2\t2\t0\t1\t0\tweb-dev\tzsh';
+  const layout = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
+
+  async function offline() {
+    const server = fakeServer();
+    const hosts = [fakeHost(server), fakeHost(server)];
+    for (const host of hosts) {
+      host.answering('list-windows', [shell, logs, web]);
+      host.answering('list-panes', [
+        `0\t%0\tzsh\t1\t/home/user\t${layout}`,
+        `1\t%2\tzsh\t0\t/home/user\t${layout}`,
+      ]);
+    }
+    const kit = attachOn({ hosts });
+    await connected(kit);
+    hosts[0].drop();
+    await settle();
+    const back = hosts[1];
+    const reconnect = async () => {
+      back.accept();
+      await settle(); // Connect and read the Topology.
+      await settle(); // Apply Zoom and read again after a Window pick.
+    };
+    return { ...kit, server, back, reconnect };
+  }
+
+  it('keeps the screen, replaces logs with web-dev and picks its new index once', async () => {
+    const { attach, back, reconnect } = await offline();
+    expect(await attach.selectWindow('@1')).toBe('waits');
+    expect(attach.state().heldPick?.label).toBe('logs');
+    expect(await attach.selectWindow('@2')).toBe('waits');
+    expect(attach.state().heldPick?.label).toBe('web-dev');
+    expect(attach.state().topology.activeWindow?.id).toBe('@0');
+    back.answering('list-windows', [shell, logs, web.replace('@2\t2', '@2\t4')]);
+    await reconnect();
+    const selections = back.commands.filter((line) => line.startsWith("'select-window' '-t'"));
+    expect(selections).toHaveLength(1);
+    expect(selections[0]).toContain(':4');
+    expect(attach.state().heldPick).toBeNull();
+  });
+
+  it.each(['cancel', 'leave', 'close', 'current'] as const)('forgets a pick on %s', async (how) => {
+    const { attach, back, reconnect } = await offline();
+    const leave = attach.terminalFocused();
+    await attach.selectWindow('@1');
+    if (how === 'cancel') attach.cancelPick();
+    if (how === 'leave') leave();
+    if (how === 'close') await attach.close();
+    if (how === 'current') await attach.selectWindow('@0');
+    expect(attach.state().heldPick).toBeNull();
+    if (how !== 'close') await reconnect();
+    expect(back.commands.join('\n')).not.toContain("'select-window' '-t'");
+  });
+
+  it('lets a newer tap win during the first read after reconnect', async () => {
+    const { attach, back, reconnect } = await offline();
+    await attach.selectWindow('@1');
+    back.hold('list-windows');
+    await reconnect();
+    expect(await attach.selectWindow('@2')).toBe('waits');
+    back.release();
+    await settle();
+    await settle();
+    const selections = back.commands.filter((line) => line.startsWith("'select-window' '-t'"));
+    expect(selections).toHaveLength(1);
+    expect(selections[0]).toContain(':2');
+  });
+
+  it('lets Cancel win while the fresh Window list is in flight', async () => {
+    const { attach, back, reconnect } = await offline();
+    await attach.selectWindow('@1');
+    back.hold('list-windows');
+    await reconnect();
+    attach.cancelPick();
+    back.release();
+    await settle();
+    expect(back.commands.join('\n')).not.toContain("'select-window' '-t'");
+  });
+
+  it.each(['renumbered', 'restarted'] as const)('never follows a reused index or id when tmux %s', async (how) => {
+    const { attach, back, server, reconnect } = await offline();
+    await attach.selectWindow('@1');
+    if (how === 'restarted') server.restart();
+    else back.answering('list-windows', [shell, logs.replace('@1', '@7')]);
+    await reconnect();
+    expect(attach.state().heldPick).toBeNull();
+    expect(attach.state().pickFailure?.text).toBe('logs is closed');
+    expect(back.commands.join('\n')).not.toContain("'select-window' '-t'");
+  });
+
+  it('drops the old Tab and opens the new one only when the latest pick runs', async () => {
+    const { attach, reconnect } = await offline();
+    const first = jest.fn(), newest = jest.fn();
+    await attach.selectWindow('@1', first);
+    await attach.selectWindow('@2', newest);
+    expect(newest).not.toHaveBeenCalled();
+    await reconnect();
+    expect(first).not.toHaveBeenCalled();
+    expect(newest).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the existing Pane if the target is gone from the new Layout', async () => {
+    const { attach, back, reconnect } = await offline();
+    const moved = jest.fn();
+    expect(attach.selectPane('%2', moved)).toBe('waits');
+    back.answering('list-panes', ['0\t%0\tzsh\t1\t/home/user\tb25d,49x41,0,0,0']);
+    await reconnect();
+    expect(moved).not.toHaveBeenCalled();
+    expect(attach.state().pickFailure?.text).toBe('Pane 1 is closed');
+    expect(back.verbs()).not.toContain('select-pane');
+  });
+
+  it('replaces a Window with a Pane from the last Layout without a speculative move', async () => {
+    const { attach, back, reconnect } = await offline();
+    await attach.selectWindow('@1');
+    attach.selectPaneToward('down');
+    expect(attach.state().heldPick?.target).toEqual({ kind: 'pane', id: '%2', window: '@0' });
+    expect(attach.state().topology.activePane?.id).toBe('%0');
+    let picked = false;
+    back.answering('select-pane', () => { picked = true; return []; });
+    back.answering('list-panes', () => [
+      `0\t%0\tzsh\t${picked ? 0 : 1}\t/home/user\t${layout}`,
+      `1\t%2\tzsh\t${picked ? 1 : 0}\t/home/user\t${layout}`,
+    ]);
+    await reconnect();
+    expect(attach.state().topology.activePane?.id).toBe('%2');
+    expect(back.verbs().filter((verb) => verb === 'select-pane')).toHaveLength(1);
+    expect(back.commands.join('\n')).not.toContain("'select-window' '-t'");
+  });
+});
+
+function listOtherWindow(host: ReturnType<typeof fakeHost>, index: number) {
+  host.answering('list-windows', ['@0\t0\t1\t2\t0\tshell\tzsh', `@${index}\t${index}\t0\t1\t0\tlogs\tzsh`]);
+}
+
 describe('the verbs', () => {
   it.each([
-    ['selecting a Pane in another Window', (attach: Attach) => attach.selectWindow(3)],
+    ['selecting a Pane in another Window', (attach: Attach) => attach.selectWindow('@3')],
     ['splitting', (attach: Attach) => attach.split('right')],
     ['adding a Window', (attach: Attach) => attach.newWindow()],
   ])('re-applies Zoom and reads the Topology after %s', async (_what, run) => {
     const kit = attachOn();
+    listOtherWindow(kit.hosts[0], 3);
     await connected(kit);
     kit.hosts[0].commands.length = 0;
 
@@ -1474,8 +1613,8 @@ describe('the verbs', () => {
     expect(kit.attach.state().topology.activePane?.id).toBe('%0');
 
     split.refuseCommand('select-pane');
-    expect(kit.attach.selectPane('%2')).toBe(true);
-    expect(kit.attach.selectPane('%2')).toBe(false);
+    expect(kit.attach.selectPane('%2')).toBe('now');
+    expect(kit.attach.selectPane('%2')).toBe('nothing');
 
     // Moved here first, before the Host has answered: the cursor, the keyboard
     // and the Panes sheet all follow the Topology.
@@ -1502,7 +1641,7 @@ describe('the verbs', () => {
 
     split.refuseCommand('select-pane');
     split.hold('list-windows');
-    expect(kit.attach.selectPane('%2')).toBe(true);
+    expect(kit.attach.selectPane('%2')).toBe('now');
     await settle();
     split.drop();
     await settle();
@@ -1715,6 +1854,7 @@ describe('the Theme’s colours', () => {
   /** An Attach shown a Window of two Panes, %0 and %7, in a Session with %5 elsewhere, told once. */
   async function twoPanes() {
     const host = fakeHost();
+    listOtherWindow(host, 3);
     const TWO = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,7]';
     host.answering('list-panes', (command) => command.includes("'-s'")
       ? ['%0', '%5', '%7']
@@ -1730,7 +1870,7 @@ describe('the Theme’s colours', () => {
   it('writes every Pane of the Window again when the phone picks a Pane', async () => {
     const { kit, host } = await twoPanes();
 
-    expect(kit.attach.selectPane('%7')).toBe(true);
+    expect(kit.attach.selectPane('%7')).toBe('now');
     await settle();
 
     expect(reports(host).sort()).toEqual(['%0 10', '%0 11', '%7 10', '%7 11']);
@@ -1752,7 +1892,7 @@ describe('the Theme’s colours', () => {
       ? ['%0', '%5', '%7', '%9']
       : ['0\t%9\tzsh\t1\t/home/user\tb25d,49x41,0,0,9']);
 
-    await kit.attach.selectWindow(3);
+    await kit.attach.selectWindow('@3');
     await settle();
 
     // Only the Window now shown: %0 and %7 stay as they were.
@@ -1762,7 +1902,7 @@ describe('the Theme’s colours', () => {
   it('writes a Window the phone told before when the phone picks it', async () => {
     const { kit, host } = await twoPanes();
 
-    await kit.attach.selectWindow(0);
+    await kit.attach.selectWindow('@0');
     await settle();
 
     expect(reports(host).sort()).toEqual(['%0 10', '%0 11', '%7 10', '%7 11']);
@@ -1858,7 +1998,7 @@ describe('the Theme’s colours', () => {
   it('does not count the phone’s own pick as another screen’s', async () => {
     const { kit, host } = await twoPanes();
     host.notify('%session-changed $1 work');
-    expect(kit.attach.selectPane('%7')).toBe(true);
+    expect(kit.attach.selectPane('%7')).toBe('now');
     await settle();
     host.notify('%window-pane-changed @0 %7');
     kit.attach.selectPaneToward('up');
@@ -3576,7 +3716,7 @@ describe('the current Topic belongs to the Attach', () => {
     await connected(kit);
     const host = kit.hosts[0];
     host.hold('list-windows');
-    const pickWindow = kit.attach.switchSession(destination('play', 'b')).then(() => kit.attach.selectWindow(7));
+    const pickWindow = kit.attach.switchSession(destination('play', 'b')).then(() => kit.attach.selectWindow('@7'));
     await settle();
     expect(kit.attach.state().sessionName).toBe('play');
     host.notify('%session-changed $3 elsewhere');
@@ -3591,7 +3731,7 @@ describe('the current Topic belongs to the Attach', () => {
     await connected(kit);
     const host = kit.hosts[0];
     host.hold('list-windows');
-    const pickWindow = kit.attach.switchSession(destination('play', 'b')).then(() => kit.attach.selectWindow(7));
+    const pickWindow = kit.attach.switchSession(destination('play', 'b')).then(() => kit.attach.selectWindow('@7'));
     const refused = expect(pickWindow).rejects.toThrow('Attach changed');
     await settle();
     expect(kit.attach.state().sessionName).toBe('play');
@@ -3656,6 +3796,7 @@ describe('the current Session keeps its identity through a rename', () => {
 
   it.each(['before', 'after'])('keeps its Topic and Pane when identity arrives %s opening resolves', async (timing) => {
     const kit = attachOn({ topicId: 'a', followTopic: topicFeeds({ kind: 'shown', topic: topic('Title') }).follow });
+    listOtherWindow(kit.hosts[0], 7);
     kit.attach.showTopic();
     const host = kit.hosts[0];
     if (timing === 'before') {
@@ -3681,7 +3822,7 @@ describe('the current Session keeps its identity through a rename', () => {
     expect(kit.wrote.at(-1)).toBe('last place host-1 Short a');
     if (timing === 'before') expect(kit.wrote).not.toContain('last place host-1 work a');
     host.commands.length = 0;
-    await kit.attach.selectWindow(7);
+    await kit.attach.selectWindow('@7');
     await kit.attach.split('right');
     await kit.attach.newWindow();
     kit.attach.setZoom(false);
@@ -3769,7 +3910,7 @@ describe('the current Session keeps its identity through a rename', () => {
     kit.attach.refreshTopology();
     await settle();
     host.notify('%session-renamed $1 Short');
-    expect(kit.attach.selectPane('%2')).toBe(true);
+    expect(kit.attach.selectPane('%2')).toBe('now');
     await settle();
     expect(host.commands.find((line) => verbOf(line) === 'select-pane')).toContain('$1:0.1');
     expect(kit.attach.state().topology.activePane?.command).toBe('vim');
@@ -3778,11 +3919,12 @@ describe('the current Session keeps its identity through a rename', () => {
 
   it.each(['command reply', 'settlement'])('accepts a confirmed switch renamed during %s', async (when) => {
     const kit = attachOn({ topicId: 'a' });
+    listOtherWindow(kit.hosts[0], 7);
     await observed(kit);
     const host = kit.hosts[0];
     host.hold('switch-client');
     if (when === 'settlement') host.hold('list-windows');
-    const switching = kit.attach.switchSession(destination).then(() => kit.attach.selectWindow(7));
+    const switching = kit.attach.switchSession(destination).then(() => kit.attach.selectWindow('@7'));
     host.notify('%session-changed $2 play');
     if (when === 'settlement') {
       host.release('switch-client');
@@ -3790,7 +3932,7 @@ describe('the current Session keeps its identity through a rename', () => {
     }
     host.notify('%session-renamed $2 Final');
     host.release();
-    await expect(switching).resolves.toBeUndefined();
+    await expect(switching).resolves.toBe('now');
     await settle();
     expect(kit.attach.state().sessionName).toBe('Final');
     expect(kit.attach.state().topic?.id).toBe('b');
@@ -3830,6 +3972,7 @@ describe('the current Session keeps its identity through a rename', () => {
 
   it('forgets the previous ID when a switch has no confirmation notification', async () => {
     const kit = attachOn();
+    listOtherWindow(kit.hosts[0], 7);
     await observed(kit);
     const host = kit.hosts[0];
     await kit.attach.switchSession(destination);
@@ -3838,7 +3981,7 @@ describe('the current Session keeps its identity through a rename', () => {
     expect(kit.attach.state().sessionName).toBe('play');
     expect(kit.wrote.at(-1)).toBe('last place host-1 play b');
     host.commands.length = 0;
-    await kit.attach.selectWindow(7);
+    await kit.attach.selectWindow('@7');
     expect(host.commands.find((line) => verbOf(line) === 'select-window')).toContain('play:7');
     await kit.attach.close();
   });
@@ -4577,7 +4720,7 @@ describe('the Place', () => {
     const kit = attachOn({ hosts: [twoWindows()], topicId: 'a' });
     await connected(kit);
     await settle();
-    await kit.attach.selectWindow(1);
+    await kit.attach.selectWindow('@1');
     await settle();
     const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0, window: TAB.window });
     kit.attach.updateTab(token, { page: TAB.page, scrollY: 420 });
@@ -4659,7 +4802,7 @@ describe('the Place', () => {
     const kit = attachOn({ hosts: [twoWindows()] });
     await connected(kit);
     await settle();
-    await kit.attach.selectWindow(1);
+    await kit.attach.selectWindow('@1');
     await settle();
     const token = kit.attach.showTab({ url: TAB.url, page: TAB.url, scrollY: 0, window: TAB.window });
     kit.attach.updateTab(token, { page: TAB.page, scrollY: 420 });
@@ -4944,16 +5087,17 @@ describe('Unread on visit', () => {
     const { marked, markPanesRead } = visits();
     const host = fakeHost();
     const kit = attachOn({ hosts: [host], markPanesRead });
+    listOtherWindow(kit.hosts[0], 3);
     await connected(kit);
     kit.attach.terminalFocused();
     const windows = (active: 0 | 3) => [`@0\t0\t${active === 0 ? 1 : 0}\t1\t0\tshell\tzsh`, `@3\t3\t${active === 3 ? 1 : 0}\t1\t0\tlogs\tzsh`];
     host.answering('list-windows', windows(3));
     host.answering('list-panes', ['0\t%9\tzsh\t1\t/home/user\tb25d,49x41,0,0,9']);
-    await kit.attach.selectWindow(3);
+    await kit.attach.selectWindow('@3');
     await settle();
     host.answering('list-windows', windows(0));
     host.answering('list-panes', ['0\t%0\tzsh\t1\t/home/user\tb25d,49x41,0,0,0']);
-    await kit.attach.selectWindow(0);
+    await kit.attach.selectWindow('@0');
     await settle();
 
     expect(marked).toEqual(['host-1 %0', 'host-1 %9', 'host-1 %0']);
@@ -4963,6 +5107,7 @@ describe('Unread on visit', () => {
     const { marked, markPanesRead } = visits();
     const host = fakeHost();
     const kit = attachOn({ hosts: [host], markPanesRead });
+    listOtherWindow(kit.hosts[0], 3);
     await connected(kit);
     kit.attach.terminalFocused();
     const LOGS = 'b25d,49x41,0,0[49x20,0,0,5,49x20,0,21,6]';
@@ -4971,7 +5116,7 @@ describe('Unread on visit', () => {
     host.answering('list-panes', [`0\t%5\tzsh\t1\t/home/user\t${LOGS}`, `1\t%6\tzsh\t0\t/home/user\t${LOGS}`]);
     host.hold('resize-pane');
 
-    const picked = kit.attach.selectWindow(3);
+    const picked = kit.attach.selectWindow('@3');
     host.notify('%session-window-changed $1 @3');
     await settle();
     expect(kit.attach.state().topology.panes.map((pane) => pane.id)).toEqual(['%5', '%6']);

@@ -76,7 +76,7 @@ it('keeps Windows and Browser Tabs within the same chooser', async () => {
   await select('windows');
   expect(button('work')).toBeUndefined();
   await act(async () => button('shell')!.props.onPress());
-  expect(props.onPick).toHaveBeenCalledWith({ session: null, window: 0 });
+  expect(props.onPick).toHaveBeenCalledWith({ session: null, window: '@1' });
   await act(async () => button('Tab Preview')!.props.onPress());
   expect(props.onOpenTab).toHaveBeenCalledWith(props.tabs[0]);
   expect(props.onDismiss).not.toHaveBeenCalled();
@@ -247,7 +247,7 @@ it('shows a spinner in the Window row whose pick or Window Action runs', async (
     { kind: 'window', id: '@1', index: 0, name: 'shell', program: 'bash', current: true, mark: null },
     { kind: 'window', id: '@2', index: 1, name: 'logs', program: null, current: false, mark: null },
   ];
-  props.isRowBusy = (pick) => pick.window === 1;
+  props.isRowBusy = (pick) => pick.window === '@2';
   await mount();
   await select('windows');
   expect(button('logs')!.findAllByType('ProgressView' as never)).toHaveLength(1);
@@ -298,7 +298,7 @@ describe('every tab is one List with a row for each thing it lists', () => {
     await select('windows');
     expect(rows().map(buttonsIn)).toEqual([1, 1, 1]);
     await act(async () => button('logs')!.props.onPress());
-    expect(props.onPick).toHaveBeenCalledWith({ session: 'work', window: 1 });
+    expect(props.onPick).toHaveBeenCalledWith({ session: 'work', window: '@2' });
   });
 });
 

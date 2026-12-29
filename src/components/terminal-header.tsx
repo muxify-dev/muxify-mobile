@@ -17,7 +17,7 @@ export type HeaderTitle = (
   /** A sub-agent's chat: its name as the title, and the Pane it runs in, a Topic with its Session or a Session, as the dim line. */
   | { kind: 'thread'; name: string; topic: string | null; session: string }
 ) & {
-  /** A tmux verb that runs from a tap, such as "Splitting the Pane". The dim line says it, with a spinner, in place of the program. */
+  /** The second line of the title while an action runs, waits or fails. */
   notice?: InlineNotice;
 };
 
@@ -134,6 +134,33 @@ export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = '
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const opens = onTitle !== undefined;
+  const notice = title?.notice;
+  if (title && (notice?.kind === 'pick' || notice?.kind === 'pick-failed')) {
+    const waiting = notice.kind === 'pick';
+    return (
+      <Stack.Title asChild>
+        <View style={[styles.title, { maxWidth: windowWidth / 2 }]}>
+          <Pressable onPress={onTitle} accessibilityRole="button" accessibilityLabel="Open Terminal chooser"
+            testID={testID} style={styles.nameRow}>
+            <TitleName title={title} terminal={colors} chevron={opens} />
+          </Pressable>
+          <Pressable testID="header-pick" accessibilityRole="button"
+            accessibilityLabel={waiting ? `${notice.text} waits · Cancel` : notice.text}
+            onPress={waiting ? notice.cancel : onTitle}
+            style={[styles.detail, styles.pick, waiting ? styles.waiting : styles.failed]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, waiting ? styles.waitingText : styles.failedText]}>
+              {notice.text}
+            </Text>
+            {waiting ? (
+              <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.waitingText, styles.cancel]}>
+                {' waits · '}<Text style={styles.underline}>Cancel</Text>
+              </Text>
+            ) : null}
+          </Pressable>
+        </View>
+      </Stack.Title>
+    );
+  }
   return (
     <Stack.Title asChild>
       <Pressable
@@ -149,12 +176,10 @@ export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = '
   );
 }
 
-function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
-  const { name, nameTestID, detail, session } = titleParts(title);
-  const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
+function TitleName({ title, terminal, chevron }: { title: HeaderTitle; terminal: TitleColors; chevron: boolean }) {
+  const { name, nameTestID } = titleParts(title);
   return (
     <>
-      <View style={styles.nameRow}>
       <Text
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
@@ -164,6 +189,17 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         {name}
       </Text>
       {chevron ? <SymbolView name="chevron.down" tintColor={terminal.foreground} size={11} style={styles.chevron} /> : null}
+    </>
+  );
+}
+
+function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
+  const { detail, session } = titleParts(title);
+  const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
+  return (
+    <>
+      <View style={styles.nameRow}>
+        <TitleName title={title} terminal={terminal} chevron={chevron} />
       </View>
       <View style={styles.detail}>
         {hostName === undefined ? null : (
@@ -278,6 +314,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     maxWidth: '100%',
   },
+  pick: { borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' },
+  waiting: { backgroundColor: '#ffd9a0' },
+  waitingText: { color: '#5c3200', fontWeight: '600' },
+  failed: { backgroundColor: '#ffc9c5' },
+  failedText: { color: '#7a0a00', fontWeight: '600' },
+  cancel: { flexShrink: 0 },
+  underline: { textDecorationLine: 'underline' },
   doing: {
     transform: [{ scale: 0.7 }],
     marginRight: 2,
