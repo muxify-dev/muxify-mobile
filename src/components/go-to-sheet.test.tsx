@@ -35,16 +35,15 @@ jest.mock('@expo/ui/swift-ui', () => ({
 }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_, name) => (value: unknown) => ({ name, value }) }));
 jest.mock('@/components/go-to-rows', () => ({
-  useCopyPath: () => ({ copy: mockCopy, notices: [] }),
+  useCopyPath: () => ({ copy: mockCopy, result: null }),
   GoToRows: ({ paths }: { paths: typeof mockPaths }) => { mockPaths = paths; return null; },
-  useGoToNotices: () => ({ write: null, read: null, entry: [] }),
 }));
 jest.mock('@/hooks/use-host-listing', () => ({ useHostListing: () => ({}) }));
 jest.mock('@/hooks/use-host-records', () => ({ useHostRecords: () => ({ host: undefined, recent: [] }) }));
 jest.mock('@/hooks/use-go-to', () => ({
   useGoTo: ({ onEntered }: { onEntered: (tab: PlaceTab | null) => void }) => {
     mockEntered = onEntered;
-    return { keys: { 'list-down': jest.fn() }, open: mockOpen, change: jest.fn(), submit: jest.fn(), pick: { write: { kind: 'idle' } } };
+    return { hostEntry: { notices: [] }, keys: { 'list-down': jest.fn() }, open: mockOpen, change: jest.fn(), submit: jest.fn(), pick: { write: { kind: 'idle' } } };
   },
 }));
 jest.mock('@/keyboard/key-commands', () => ({ useScreenKeyboardShortcuts: (handlers: KeyboardHandlers) => { mockKeys = handlers; } }));

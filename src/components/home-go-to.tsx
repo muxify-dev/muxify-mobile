@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { GoToRows, useCopyPath } from '@/components/go-to-rows';
 import type { Appearance } from '@/constants/app-theme';
 import type { GoToMode } from '@/domain/go-to';
-import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
+import type { ScreenNotice } from '@/domain/screen-notice';
 import { useGoTo, type GoTo, type GoToField } from '@/hooks/use-go-to';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useHostRecords } from '@/hooks/use-host-records';

@@ -8,7 +8,7 @@ import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import { fakeHostServer, OLDER_HOST, refused } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
-import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
+import { noticeButton, noticeLabels } from '@/test-support/notice';
 import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { EnvironmentSnapshot, SessionId, TopicId } from '@/topics/environment';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
