@@ -1,3 +1,5 @@
+import { createLinkFaults } from './link-faults/link-faults';
+import { withLinkFaults } from './link-faults/with-link-faults';
 import { createTestClock } from '@/lib/test-clock';
 import { HostProblem } from '@/ssh/failures';
 import type { KeyVerdict } from '@/ssh/host-key';
@@ -37,14 +39,8 @@ interface FakeLink {
   execs: string[];
   connected: boolean;
   disconnected: boolean;
-  /** Execs from now on never answer. */
-  silent: boolean;
-  /** Execs that have this text never answer. */
-  silentOn?: string;
   /** The Connection breaks at an exec that has this text. */
   breaksOn?: string;
-  /** What the library calls when its keepalive finds the Connection dead. */
-  drop: () => void;
   /** The non-PTY channels opened on it: the Host CLI install's. */
   channels: FakeChannel[];
   /** The Host Server channels opened on it. */
@@ -67,8 +63,6 @@ function setup(options: {
   verdict?: KeyVerdict;
   channels?: boolean;
   dialFails?: () => boolean;
-  /** Each Connection starts with this `silentOn`. */
-  silentOn?: string;
   /** Each Connection can run a Host Server, which says this `hello` once its channel opens. */
   serverHello?: string;
   /** A Host Server channel opened while this says so never says its `hello`. */
@@ -83,6 +77,7 @@ function setup(options: {
   forwards?: boolean;
 } = {}) {
   const clock = createTestClock();
+  const faults = createLinkFaults(clock);
   const links: FakeLink[] = [];
   const remembered: string[] = [];
   const pruned: { hostId: string; had: string[]; readAt: number }[] = [];
@@ -107,7 +102,7 @@ function setup(options: {
         return Promise.resolve();
       },
     },
-    dial: (_host, dropped, progress): Promise<Dialed> => {
+    dial: withLinkFaults((_host, _dropped, progress): Promise<Dialed> => {
       progress?.('checking-host-key');
       progress?.('signing-in');
       if (options.dialFails?.()) return Promise.reject(new Error('no route to the Host'));
@@ -116,13 +111,6 @@ function setup(options: {
         execs: [],
         connected: true,
         disconnected: false,
-        silent: false,
-        silentOn: options.silentOn,
-        drop: () => {
-          link.connected = false;
-          for (const channel of [...link.channels, ...link.servers]) if (!channel.closed) channel.exit();
-          dropped();
-        },
         channels: [],
         servers: [],
         forwards: [],
@@ -131,7 +119,6 @@ function setup(options: {
       const transport: TmuxTransport = {
         exec: (command) => {
           link.execs.push(command);
-          if (link.silent || (link.silentOn && command.includes(link.silentOn))) return new Promise(() => {});
           if (link.breaksOn && command.includes(link.breaksOn)) link.connected = false;
           if (!link.connected) return Promise.reject(new Error('channel closed'));
           if (command === 'command -v muxify') {
@@ -203,12 +190,13 @@ function setup(options: {
         disconnect: () => {
           link.connected = false;
           link.disconnected = true;
+          for (const channel of [...link.channels, ...link.servers]) if (!channel.closed) channel.exit();
           return Promise.resolve();
         },
       });
-    },
+    }, faults, clock),
   });
-  return { clock, links, remembered, pruned, prunedWindows, logged, connections };
+  return { faults, clock, links, remembered, pruned, prunedWindows, logged, connections };
 }
 
 /** Lets every promise that can settle, settle. */
@@ -440,13 +428,14 @@ describe('the app’s Connections', () => {
   });
 
   it('reads once more on a new Connection when an exec passes its deadline', async () => {
-    const { clock, links, connections } = setup();
+    const { faults, clock, links, connections } = setup();
     await connections.read(HOST, ls);
-    links[0]!.silent = true;
+    faults.start('connection.silent');
 
     const read = connections.read(HOST, ls);
     await settle();
     clock.advance(EXEC_DEADLINE_MS);
+    faults.stop('connection.silent');
     await read;
 
     expect(links).toHaveLength(2);
@@ -455,12 +444,11 @@ describe('the app’s Connections', () => {
   });
 
   it('reads only once more, and then gives the deadline', async () => {
-    const { clock, links, connections } = setup();
+    const { faults, clock, links, connections } = setup();
     await connections.read(HOST, ls);
-    links[0]!.silent = true;
+    faults.start('connection.silent');
 
     const read = connections.read(HOST, (transport) => {
-      links.forEach((link) => (link.silent = true));
       return ls(transport);
     });
     const failed = expect(read).rejects.toMatchObject({ reason: { kind: 'host-unreachable', detail: 'The Host did not answer in time.' } });
@@ -474,9 +462,9 @@ describe('the app’s Connections', () => {
   });
 
   it('never sends again a write that has no Request id, and says that it may have reached the Host', async () => {
-    const { clock, links, connections } = setup();
+    const { faults, clock, links, connections } = setup();
     await connections.read(HOST, ls);
-    links[0]!.silent = true;
+    faults.start('connection.silent');
 
     const write = connections.write(HOST, (transport) => transport.exec('muxify topic new'));
     const failed = expect(write).rejects.toMatchObject({ name: 'WriteOutcomeUnknown', resent: false });
@@ -498,14 +486,14 @@ describe('the app’s Connections', () => {
   });
 
   it('asks the Attach, and does not close its Connection, when an exec passes its deadline', async () => {
-    const { clock, links, connections } = setup();
+    const { faults, clock, links, connections } = setup();
     const attach = await connections.openConnection(HOST);
     let asked = 0;
     attach.suspected?.(() => {
       asked += 1;
-      links[0]!.silent = false;
+      faults.stop('connection.silent');
     });
-    links[0]!.silent = true;
+    faults.start('connection.silent');
 
     const read = connections.read(HOST, ls);
     await settle();
@@ -518,10 +506,11 @@ describe('the app’s Connections', () => {
   });
 
   it('connects again after the keepalive finds the Connection dead', async () => {
-    const { links, connections } = setup();
+    const { faults, links, connections } = setup();
     await connections.read(HOST, ls);
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await connections.read(HOST, ls);
 
     expect(links).toHaveLength(2);
@@ -611,12 +600,13 @@ describe('the Host CLI install', () => {
   });
 
   it('runs again on a new Connection after a drop', async () => {
-    const { links, logged, connections } = setup({ channels: true });
+    const { faults, links, logged, connections } = setup({ channels: true });
     await connections.read(HOST, ls);
     links[0]!.channels[0]!.print('current abc 1\n');
     await settle();
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await connections.read(HOST, ls);
 
     expect(links).toHaveLength(2);
@@ -628,10 +618,11 @@ describe('the Host CLI install', () => {
   });
 
   it('keeps an old Connection’s install from speaking over the new one’s', async () => {
-    const { links, connections } = setup({ channels: true });
+    const { faults, connections } = setup({ channels: true });
     await connections.read(HOST, ls);
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await connections.read(HOST, ls);
     await settle();
 
@@ -888,7 +879,7 @@ describe('the Host Server', () => {
   });
 
   it('gives the Listing of the Host’s latest Connection, and says when it changes', async () => {
-    const { links, connections } = setup({ serverHello: CAPABLE });
+    const { faults, connections } = setup({ serverHello: CAPABLE });
     const heard: string[] = [];
     connections.subscribeListing((hostId) => heard.push(hostId));
     expect(connections.listing(HOST.id)).toBeNull();
@@ -903,7 +894,8 @@ describe('the Host Server', () => {
     });
     expect(heard).toContain(HOST.id);
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     expect(connections.listing(HOST.id)?.server).toEqual({ kind: 'closed' });
     await connections.hold(HOST);
     await settle();
@@ -1032,12 +1024,13 @@ describe('the Host Server', () => {
   });
 
   it('closes with its Connection, and a new Connection starts a new one', async () => {
-    const { links, connections } = setup({ serverHello: CAPABLE });
+    const { faults, links, connections } = setup({ serverHello: CAPABLE });
     await connections.read(HOST, ls);
     await settle();
     const first = connections.hostServer(HOST.id);
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await connections.read(HOST, ls);
     await settle();
 
@@ -1070,7 +1063,7 @@ describe('the Host Server', () => {
   });
 
   it('sends a write whose Connection broke before its end once more, with the same id, to the Host Server of a new Connection', async () => {
-    const { links, connections } = setup({ serverHello: CAPABLE });
+    const { faults, links, connections } = setup({ serverHello: CAPABLE });
     await connections.hold(HOST);
     await settle();
     await settle();
@@ -1079,7 +1072,8 @@ describe('the Host Server', () => {
     await settle();
     expect(requests(links[0]!.servers[0]).map((frame) => frame.request)).toEqual([RENAMED]);
 
-    links[0]!.drop();
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
     await settle();
     await settle();
     await settle();

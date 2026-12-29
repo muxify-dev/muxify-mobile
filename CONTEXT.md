@@ -50,6 +50,14 @@ A stored SSH credential — a password or a private key — owned separately fro
 any Host so one credential can serve several.
 _Avoid_: Credential, auth, login, key (when the record rather than the key material is meant)
 
+**Link Fault**:
+One named link problem the app can cause on purpose. The same catalogue describes
+what it affects and what the user should see. See ADR 0114.
+
+**Test**:
+A Link Fault that is on, with its Host, settings and end time. Stopping a Test
+releases the messages that it holds.
+
 **Connection**:
 One live SSH link to a Host. Held by the app rather than by a screen: leaving
 the Terminal Screen, going Home and backgrounding Muxify all leave it up.

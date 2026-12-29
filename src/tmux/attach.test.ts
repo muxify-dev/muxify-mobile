@@ -4,6 +4,8 @@ import { createLog } from '@/diagnostics/log';
 import { createTestClock, type TestClock } from '@/lib/test-clock';
 import { MissingCredentialError } from '@/ssh/failures';
 import { EXEC_DEADLINE_MS } from '@/ssh/host-connections';
+import { createLinkFaults } from '@/ssh/link-faults/link-faults';
+import { withLinkFaults } from '@/ssh/link-faults/with-link-faults';
 import type { KeyVerdict } from '@/ssh/host-key';
 import type { Host, Place } from '@/storage/records';
 import type { HostStore } from '@/storage/store';
@@ -469,6 +471,7 @@ function attachOn(
     upload?: Upload;
     colours?: PaneColours;
     verdict?: KeyVerdict;
+    fingerprint?: string;
     keyboard?: AttachOptions['keyboard'];
     host?: Host;
     composers?: Composers;
@@ -513,7 +516,7 @@ function attachOn(
       opened.push(host);
       return Promise.resolve({
         transport: host.transport,
-        fingerprint: 'SHA256:abcdef',
+        fingerprint: options.fingerprint ?? 'SHA256:abcdef',
         verdict: options.verdict ?? { kind: 'first-sight' },
         upload: options.upload,
         close: () => {
@@ -637,6 +640,23 @@ describe('whether keys reach the active Pane', () => {
     kit.hosts[0].release();
     await switching;
     expect(kit.attach.state().typing).toEqual({ kind: 'open' });
+  });
+
+  it('saves only the real fingerprint when the user accepts a Link Fault', async () => {
+    const clock = createTestClock();
+    const faults = createLinkFaults(clock);
+    faults.start('connection.key-changed');
+    const dial = withLinkFaults(async () => ({
+      fingerprint: 'SHA256:real', verdict: { kind: 'known' }, transport: fakeHost().transport,
+      isConnected: () => true, disconnect: async () => {},
+    }), faults, clock);
+    const { verdict, fingerprint } = await dial(HOST, () => {});
+    const kit = attachOn({ verdict, fingerprint });
+    await connected(kit);
+    expect(kit.attach.state().typing).toEqual({ kind: 'waiting', for: 'host-key' });
+    expect(kit.wrote.filter(line => line.startsWith('fingerprint'))).toEqual([]);
+    await kit.attach.acceptHostKey();
+    expect(kit.wrote.filter(line => line.startsWith('fingerprint'))).toEqual(['fingerprint host-1 SHA256:real']);
   });
 
   it('stays closed on a changed Host key until the user accepts it', async () => {

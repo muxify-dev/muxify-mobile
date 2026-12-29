@@ -1,3 +1,6 @@
+import { systemClock } from '@/lib/clock';
+import { appLinkFaults } from '@/ssh/link-faults/link-faults';
+import { withLinkFaults } from '@/ssh/link-faults/with-link-faults';
 import type { OpenForward } from '@/browser/host-routes';
 import { createUploader, type OpenUploadChannel } from '@/composer/upload';
 import { describeApp, deviceLog } from '@/diagnostics/device-log';
@@ -75,7 +78,7 @@ let app: HostConnections | null = null;
 /** The app's Connections, one per Host, for the Attach and every screen. See ADR 0012. */
 export function appConnections(): HostConnections {
   app ??= createHostConnections({
-    dial: sshDial(deviceHostStore()),
+    dial: withLinkFaults(sshDial(deviceHostStore()), appLinkFaults(), systemClock),
     store: deviceHostStore(),
     log: deviceLog(),
     build: describeApp(),
