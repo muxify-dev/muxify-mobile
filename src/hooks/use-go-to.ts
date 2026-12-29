@@ -89,7 +89,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     if (openMode.current === null || askedWith.current === ask) return;
     askedWith.current = ask;
     ask(typed.current);
-  }, [ask]);
+  }, [ask, setQuery, setHighlighted]);
 
   // Each open of Go to is a new search: it opens with no rows, and asks now.
   const open = (wanted: GoToMode) => {
@@ -108,7 +108,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     setQuery('');
     typed.current = '';
     setHighlighted(0);
-  }, [forgetFolders, forgetHostList]);
+  }, [forgetFolders, forgetHostList, setQuery, setHighlighted]);
   useFocusEffect(useCallback(() => reset, [reset]));
   // The field's own Cancel button calls `reset` alone: it has already ended
   // the search, and a second cancelSearch leaves the field deaf to the next tap.
@@ -200,7 +200,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     typed.current = text;
     setHighlighted(0);
     ask(text);
-  }, [ask]);
+  }, [ask, setQuery, setHighlighted]);
   // Return on the software keyboard. A hardware Return is the List Key, which the app takes before the field.
   const submitting = useRef(() => {});
   useEffect(() => {
