@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { LogBox } from 'react-native';
 
+import { watchSandboxFaults } from '@/dev/sandbox-link-faults';
 import { LivePagesProvider } from '@/browser/live-pages-context';
 import { chromeHeaderColors } from '@/constants/app-theme';
 import { KeyCommandsProvider, useKeyboardShortcuts } from '@/keyboard/key-commands';
@@ -13,6 +14,8 @@ import { deviceHostStore } from '@/storage/device-store';
 import { AttachProvider } from '@/tmux/attach-context';
 import { appConnections } from '@/tmux/ssh-connection';
 import { keepListingsSaved } from '@/topics/saved-listings';
+
+if (__DEV__) watchSandboxFaults();
 
 export const unstable_settings = { initialRouteName: 'index' };
 

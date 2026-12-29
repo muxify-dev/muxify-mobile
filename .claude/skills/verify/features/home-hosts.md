@@ -2,12 +2,13 @@
 
 Home lists the saved Hosts. The user adds and orders Hosts, opens a Connection to one, and sees one Host Problem when a Host cannot be reached. Settings holds Reconnect on start and the Logs, which the user copies to send. Under it is the Host Server link and the phone's Host CLI install.
 
-Suites: `hosts` `host-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
+Suites: `hosts` `host-problem` `link-faults` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
 
 ## Sub-features
 
 - `hosts` opens the Hosts page from Settings, changes the Host order with a real drag after Edit, turns a Host off with Turn Off in its row's menu and on with the On switch of its Host form and Save, offers Copy log, and deletes a Host after the Alert (`hosts`).
 - `host-problem` shows one Host Problem per fault, once per screen, with one Try again (`host-problem`).
+- `link-faults` drops the live Connection from the Debug sandbox and checks the new control client and the same Session and Pane after recovery.
 - `reconnect` opens the Last Place at launch, or Home, by the setting (`reconnect-on-start`).
 - `logs` connects to the dev Host, relaunches, copies the previous launch's Log, and finds the connect summary and the connection id on the Connection's lines in it (`connect-log`).
 - `host-server` proves the handshake, Host Writes, Go to, Browser Tabs and uploads against a real `muxify server` (`jest:host-server`).
@@ -39,5 +40,6 @@ Preconditions:
 ## Gotchas
 
 - `jest:host-cli` makes OrbStack machines, about 170 s (measured, 2 runs). Run it only when you change the Host CLI install.
+- A sandbox suite can call `link_fault on connection.drops '{"downMs":"until-end"}'` and `link_fault off connection.drops`. Both wait for their own App Log message. For a cold start, call `link_fault prepare connection.drops` before launch and `link_fault_wait on connection.drops` after launch. A missing acknowledgement gives TOOL. The catalogue in `src/ssh/link-faults/catalogue.ts` lists the other names.
 - `host-problem` closes the sandbox's port on purpose. A Host Problem on another suite is a real failure.
 - The app replaces its logs after 5 launches. Read `app-logs/` in the failure folder, not the simulator.

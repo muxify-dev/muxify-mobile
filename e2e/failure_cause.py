@@ -1,7 +1,7 @@
-"""The environment cause, or the agent-device cause, of a failed e2e attempt, when its log shows one.
+"""The environment or tool cause of a failed e2e attempt, when its log shows one.
 
     python3 -I e2e/failure_cause.py env <log>    prints the cause and exits 0; exits 1 when the log shows none
-    python3 -I e2e/failure_cause.py tool <log>   the same for a failure that agent-device caused
+    python3 -I e2e/failure_cause.py tool <log>   the same for a failure of a test tool
 
 e2e/run.sh runs a failed suite once more in a run of every suite, because a pass on the second try is what shows a
 FLAKY suite. A failure with an environment cause is not a flake of the suite: the simulator, the agent-device daemon or
@@ -43,6 +43,7 @@ CAUSES = (
 # on the simulator to press and type for it. Environment causes are checked first: a full disk (ENOSPC) also shows as an
 # agent-device Error line, and it is the disk's fault.
 TOOL_CAUSES = (
+    ('the sandbox Link Fault was not acknowledged', re.compile(r'FAIL: no sandbox Link Fault acknowledgement: ')),
     ('the agent-device runner crashed', re.compile(
         r'AgentDeviceRunnerUITests-Runner encountered an error \(Test crashed with signal')),
     ('the agent-device runner could not clear a text field', re.compile(r'Error \(TEXT_INPUT_CLEAR_NOT_OBSERVED\)')),

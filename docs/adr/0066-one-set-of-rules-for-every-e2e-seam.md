@@ -51,6 +51,7 @@ obeys these rules:
 
 | Seam | Turned on by | What it does | Boundary suites |
 | --- | --- | --- | --- |
+| Link Faults (ADR 0114) | `Documents/muxify-e2e-link-fault.json` in a Debug sandbox | `link_fault on connection.drops` ends the Connection. `link_fault off connection.drops` lets it return. Each command waits for its own App Log line. For launch, use `link_fault prepare` and then `link_fault_wait on` with the same name | The real SSH suites start no Link Fault |
 | GameController's answer ([ADR 0065](0065-e2e-runs-fix-gamecontrollers-answer.md)) | `"gameControllerKeyboard": false` in `muxify-e2e.json` | The Keyboard Snapshot gives "not connected", the answer that UIKit gives | `seam:ios-keyboard` |
 | Key log (#229) | `"keyLog": true` in `muxify-e2e.json`, in every suite | Writes each hardware key's press and release to the App Log, tag `keys`. command-keys uses it for the TOOL verdict of a lost key (#235) | none: it only reports |
 | UI state watch (`modules/diagnostics/ios/UiStateWatch.swift`) | `Documents/muxify-ui-state` exists before the app starts | Writes `quiet` or `busy <what moves>` on each change. `e2e/lib/agent-device.sh` reads it before each press | none: it only reports |
