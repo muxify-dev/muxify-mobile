@@ -14,6 +14,7 @@ it('keeps the last Board when the Host Server stops', async () => {
 
   await app.waitFor('Topic Alpha');
   await app.waitFor('Old Host');
+  await app.waitFor('Host Server unavailable · Try now');
   expect(app.shows('Topic Beta')).toBe(true);
   expect(app.shows('Topics are unavailable on Old Host: no muxify')).toBe(false);
 });

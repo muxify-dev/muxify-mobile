@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts` `e2e/slow-relay.py`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
@@ -47,29 +47,11 @@ print("|".join(sorted(out)))
 ' "$@"
 }
 
-# The two Hosts reach the same sandbox sshd. Only Dev Host goes through
-# the relay, so a dropped relay leaves Mac mini's Connection alone.
 ROOT=${MUXIFY_E2E_ROOT:?}
 deviceId=${MUXIFY_E2E_DEVICE:?}
 evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/notice-still.failure}
 shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
 mkdir -p "$shots" || fail "no folder for pictures"
-port=$(awk '/^Port /{print $2}' "$ROOT/sshd_config")
-relay=
-stop_relay() {
-  if [ -n "$relay" ]; then
-    kill "$relay" 2>/dev/null
-    wait "$relay" 2>/dev/null || true
-    relay=
-  fi
-}
-trap stop_relay EXIT
-start_relay() {
-  : >"$ROOT/relay.port"
-  python3 -I "$(dirname "$0")/slow-relay.py" "$ROOT" "$port" "$1" "$2" >>"$ROOT/relay.log" 2>&1 &
-  relay=$!
-  wait_until 5 "the Dev Host relay to start" test -s "$ROOT/relay.port" || fail "no Dev Host relay"
-}
 capture() {
   ad snapshot --json >"$shots/$1.json" || fail "no tree for $1"
   xcrun simctl io "$deviceId" screenshot "$shots/$1.png" || fail "no picture for $1"
@@ -118,14 +100,12 @@ echo "ok: the rows keep their frames after the Note goes"
 echo "2/2  Home: a Host Problem comes and goes"
 ad close >/dev/null 2>&1
 xcrun simctl terminate "$deviceId" "$APP" >/dev/null 2>&1
-start_relay 0 0
-dev_port=$(cat "$ROOT/relay.port")
-python3 -I - "${MUXIFY_E2E_UI_STATE%/*}/muxify-records.json" "$dev_port" <<'PY' || fail "could not set up two Hosts"
+python3 -I - "${MUXIFY_E2E_UI_STATE%/*}/muxify-records.json" <<'PY' || fail "could not set up two Hosts"
 import json, sys
-path, port = sys.argv[1:]
+path = sys.argv[1]
 records = json.load(open(path))
 dev = records["hosts"][0]
-records["hosts"] = [{**dev, "port": int(port)}, {**dev, "id": "e2e-mini", "displayName": "Mac mini"}]
+records["hosts"] = [{**dev, "id": "e2e-dev"}, {**dev, "id": "e2e-mini", "displayName": "Mac mini"}]
 json.dump(records, open(path, "w"))
 PY
 ad open "$APP" --platform ios --relaunch >/dev/null 2>&1 || fail "no Home"
@@ -136,15 +116,17 @@ for name in "Dev Host" "Mac mini"; do
 done
 ad wait stable 500 8000 >/dev/null 2>&1
 capture before
-stop_relay
+link_fault on connection.drops '{"host":"e2e-dev","downMs":"until-end"}' || fail "could not drop Dev Host"
 capture quiet
 stage slow "Dev Host is slow" 30000
 stage down "Dev Host not answering" 25000
 stage needs "No answer · Try now" 60000
-# A slow handshake gives the screenshot time to catch Trying now.
-start_relay 4 "$dev_port"
+# Keep Trying now on screen long enough to check its colour and position.
+link_fault on connection.slow '{"host":"e2e-dev","waitMs":3000}' || fail "could not delay the next attempt"
+link_fault off connection.drops || fail "could not restore Dev Host"
 ad press 'label="No answer · Try now"' >/dev/null 2>&1 || fail "could not try now"
 stage trying "Trying now…" 8000
+link_fault off connection.slow || fail "could not end the delay"
 ad wait 'id="hosts-title" label="Hosts"' 30000 >/dev/null 2>&1 || fail "the status stayed after recovery"
 ad wait stable 500 8000 >/dev/null 2>&1
 capture recovered
