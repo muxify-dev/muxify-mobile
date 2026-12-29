@@ -12,7 +12,6 @@ import { useOutage } from '@/hooks/use-outage';
 import { systemClock } from '@/lib/clock';
 import type { LiveListing } from '@/ssh/host-listing-feed';
 import { HostProblem } from '@/ssh/failures';
-import type { LiveListing } from '@/ssh/host-listing-feed';
 import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { useLastServed } from '@/topics/last-served';
