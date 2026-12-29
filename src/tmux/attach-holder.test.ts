@@ -433,17 +433,38 @@ describe('reuse after an in-place Session switch', () => {
 });
 
 
-it('refuses a second open while the previous Attach closes', async () => {
+it('opens only the newest pick while the old Attach closes', async () => {
   const { holder, log } = holderOn();
-  const first = await holder.open({ host: host('a'), destination: { sessionName: 'work', topic: null }, zoomed: true });
+  const pick = (id: string) => holder.open({ host: host(id), destination: { sessionName: id, topic: null }, zoomed: true });
+  const first = await pick('a');
   let release!: () => void;
   first.close = () => new Promise<void>((resolve) => { release = resolve; });
-  const second = holder.open({ host: host('b'), destination: { sessionName: 'next', topic: null }, zoomed: true });
-  await expect(holder.open({ host: host('c'), destination: { sessionName: 'third', topic: null }, zoomed: true })).rejects.toThrow('already being opened');
+  const second = expect(pick('b')).rejects.toThrow('no longer current');
+  const third = expect(pick('c')).rejects.toThrow('no longer current');
+  const newest = pick('d');
+  expect(holder.current()).toBeNull();
   release();
-  await second;
-  expect(holder.current()?.hostId).toBe('b');
-  expect(log).toEqual(['open a:work', 'open b:next']);
+  await Promise.all([second, third, newest]);
+  expect(holder.current()?.hostId).toBe('d');
+  expect(log).toEqual(['open a:a', 'open d:d']);
+});
+
+it('finishes a switch already sent and skips the pick replaced while it ran', async () => {
+  const { holder } = holderOn();
+  const pick = (sessionName: string) => holder.open({ host: host('a'), destination: { sessionName, topic: null }, zoomed: true });
+  const attached = await pick('work');
+  await pick('work');
+  let release!: () => void;
+  const switchSession = attached.switchSession;
+  const switches = jest.spyOn(attached, 'switchSession').mockImplementationOnce((next) =>
+    new Promise((resolve) => { release = () => resolve(switchSession(next)); }));
+  const first = expect(pick('first')).rejects.toThrow('no longer current');
+  const middle = expect(pick('middle')).rejects.toThrow('no longer current');
+  const last = pick('last');
+  release();
+  await Promise.all([first, middle, last]);
+  expect(switches.mock.calls.map(([next]) => next.sessionName)).toEqual(['first', 'last']);
+  expect(attached.state().sessionName).toBe('last');
 });
 
 it('does not open a Session after Disconnect during replacement', async () => {

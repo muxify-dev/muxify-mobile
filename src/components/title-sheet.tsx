@@ -122,6 +122,7 @@ export interface SheetTopics {
   notices: readonly ScreenNotice[];
   /** Whether a Topic card, by its `cardKey`, opens now. */
   isBusy?: (id: string) => boolean;
+  waitingTopic?: string;
 }
 
 /** The sheet's own lines in the App Log: when it is asked to show or close, and when UIKit's dismissal ends (#262). */
@@ -267,6 +268,7 @@ export function TitleSheet({
                               {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 }), opacity(topics.dimmed ? 0.5 : 1)]}>
                                 <HostScreenRowView row={row} palette={topics.palette} actions={{
                                   isBusy: topics.isBusy,
+                                  waitingTopic: topics.waitingTopic,
                                   onOpenTopic: topics.onOpenTopic,
                                   onOpenSession: () => {},
                                   onToggle: () => {},

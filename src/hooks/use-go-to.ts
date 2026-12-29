@@ -101,7 +101,9 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     askedWith.current = reading.ask;
     reading.ask('');
   };
+  const cancelEntry = useRef<() => void>(undefined);
   const reset = useCallback(() => {
+    cancelEntry.current?.();
     openMode.current = null;
     forgetFolders();
     forgetHostList();
@@ -122,6 +124,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     onEntered(tab);
   }, [close, onEntered]);
   const hostEntry = useHostEntry(hostId, entered);
+  useEffect(() => { cancelEntry.current = hostEntry.cancel; }, [hostEntry.cancel]);
   const pick = useGoToPick(hostId, useCallback(() => entered(null), [entered]));
 
   const sessions = useMemo(() => runningSessions(listing, topics) ?? [], [listing, topics]);
@@ -151,10 +154,11 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   const budget = useRowBudget(rows.length, mode !== null);
   const onShow = Math.min(highlighted, Math.max(rows.length - 1, 0));
 
-  const locked = pick.write.kind === 'running' || hostEntry.busy;
+  const locked = pick.write.kind === 'running';
   const openPath = (opening: PathOpening) => {
     if (locked) return;
     if (opening.kind === 'new') {
+      hostEntry.cancel?.();
       pick.make(opening);
       return;
     }

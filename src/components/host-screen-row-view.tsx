@@ -2,6 +2,7 @@ import type { ColorValue } from 'react-native';
 import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHidden,
+  background,
   accessibilityLabel,
   accessibilityValue,
   font,
@@ -81,6 +82,7 @@ export interface RowActions {
   onOpenBoardSession?: (row: BoardSessionRow) => void;
   /** Whether a card by its `cardKey`, or a Session row by its id, waits on something: its Session opening, or a write to the Host. */
   isBusy?: (id: string) => boolean;
+  waitingTopic?: string;
   /** Whether the Session of this name is opening from a tap on its row. */
   isOpening?: (name: string) => boolean;
   /** Wakes a Dormant card from its long-press menu. A screen that does not pass it gives a Dormant card no wake items. */
@@ -198,10 +200,11 @@ export function HostScreenRowView({
         </Text>
       );
     case 'topic': {
+      const waiting = actions.waitingTopic === row.id;
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...spokenState(status)]}>
+          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...(waiting ? [accessibilityValue('Waiting for link · Cancel')] : spokenState(status))]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
@@ -211,7 +214,14 @@ export function HostScreenRowView({
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
             <VStack spacing={2} alignment="leading">
-              <Text modifiers={[font({ textStyle: 'body' })]}>{row.label}</Text>
+              {waiting ? (
+                <HStack spacing={4}>
+                  <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1)]}>{row.label}</Text>
+                  <Text modifiers={[font({ textStyle: 'caption2' }), lineLimit(1), foregroundColor('#5c3200'), background('#ffd9a0')]}>
+                    Waiting for link · Cancel
+                  </Text>
+                </HStack>
+              ) : <Text modifiers={[font({ textStyle: 'body' })]}>{row.label}</Text>}
               {row.note === null ? null : (
                 <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>
                   {row.note}

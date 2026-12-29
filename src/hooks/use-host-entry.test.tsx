@@ -99,6 +99,28 @@ async function mount(fromAttach = false) {
   await act(async () => { renderer = create(<AttachProvider><Screen fromAttach={fromAttach} /></AttachProvider>); });
 }
 
+it('lets a Session on another Host replace a slow Topic read', async () => {
+  let other!: ReturnType<typeof useHostEntry>;
+  function Rows() {
+    const first = useHostEntry(host.id, mockEntered);
+    const second = useHostEntry('other', mockEntered);
+    React.useEffect(() => { actions = first; other = second; });
+    return null;
+  }
+  let answer!: (value: TopicRead) => void;
+  mockReadTopic.mockImplementationOnce(() => new Promise<TopicRead>((resolve) => { answer = resolve; }));
+  mockLoad.mockResolvedValue({ ...records, hosts: [host, { ...host, id: 'other' }] });
+  mockOpenAttach.mockReturnValue({ state: () => ({ phase: { kind: 'connecting' }, sessionName: 'next', topic: null }) });
+  await act(async () => { renderer = create(<AttachProvider><Rows /></AttachProvider>); });
+  await act(async () => { actions.openTopic({ ...topic, sessions: [] }); });
+  expect(actions.busyCard).toBe(topic.id);
+  await act(async () => { other.openSession('next'); });
+  expect(actions.busy).toBe(false);
+  await act(async () => { answer({ kind: 'shown', topic }); });
+  expect(mockOpenAttach).toHaveBeenCalledTimes(1);
+  expect(mockEntered).toHaveBeenCalledTimes(1);
+});
+
 it('does not deliver a Topic read after the originating screen loses focus', async () => {
   let answer!: (value: TopicRead) => void;
   mockReadTopic.mockImplementation(() => new Promise<TopicRead>((resolve) => { answer = resolve; }));

@@ -197,6 +197,9 @@ It is what the *app* holds, not what a screen does: one Attach owns the
 Connection, the Control Connection, the Client and its size, the Topology, the
 Session name, current Topic and its last read, and a view per Pane. It outlives
 every screen that draws it. A Session switch sets its Session and Topic together.
+A new Session or Topic pick replaces a waiting pick, even on another Host.
+The Title Sheet shows which pick waits for the link. Tap it again or leave
+to cancel it. A switch already sent finishes before the newest pick runs.
 A plain pick of the current Session changes nothing. A different Session keeps
 the Topic when the last Topic read includes it. An unrelated Session clears the
 Topic. An explicit Topic pick sets that Topic. Last Place stores the result.

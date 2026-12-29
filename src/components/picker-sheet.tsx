@@ -17,6 +17,8 @@ import {
 } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
+  accessibilityValue,
+  lineLimit,
   background,
   buttonStyle,
   clipShape,
@@ -69,6 +71,7 @@ export interface PreviewCard {
   current: boolean;
   /** Whether a switch to this card's Session is in progress. */
   busy?: boolean;
+  waiting?: boolean;
   /** What the Pane behind this card is showing, already trimmed to fit. */
   preview: string[];
   /** Where a Pane sits in the diagram, as fractions. Panes only. */
@@ -372,7 +375,8 @@ function PreviewButton({
     <Button
       key={card.id}
       onPress={() => onSelect(card.id)}
-      modifiers={[buttonStyle('plain'), frame({ width, height }), accessibilityLabel(card.title)]}>
+      modifiers={[buttonStyle('plain'), frame({ width, height }), accessibilityLabel(card.title),
+        ...(card.waiting ? [accessibilityValue('Waiting for link · Cancel')] : [])]}>
       <ZStack
         alignment="topLeading"
         modifiers={[
@@ -394,11 +398,12 @@ function PreviewButton({
               modifiers={[
                 font({ textStyle: 'caption2' }),
                 padding({ horizontal: 8, vertical: 5 }),
-                background(palette.scrim),
+                ...(card.waiting ? [lineLimit(2), foregroundColor('#5c3200')] : []),
+                background(card.waiting ? '#ffd9a0' : palette.scrim),
                 cornerRadius(7),
                 offset({ x: 8, y: -8 }),
               ]}>
-              {card.detail}
+              {card.waiting ? `${card.title}\nWaiting for link · Cancel` : card.detail}
             </Text>
             <Spacer />
             {card.busy ? <ProgressView modifiers={[padding({ all: 8 })]} /> : null}
