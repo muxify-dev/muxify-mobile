@@ -140,8 +140,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   useFocusEffect(useCallback(() => () => {
     stopHandover();
     closeChooser();
+  }, [closeChooser, stopHandover]));
+  useFocusEffect(useCallback(() => () => {
     if (attach?.state().heldPick) attach.cancelPick();
-  }, [attach, closeChooser, stopHandover]));
+  }, [attach]));
   const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false) => {
     closeChooser();
     stopHandover();

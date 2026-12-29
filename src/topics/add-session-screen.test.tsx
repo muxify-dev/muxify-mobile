@@ -345,7 +345,7 @@ describe('New Window in…', () => {
 
     expect(mockServer.writes()).toHaveLength(2);
     expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'project/fix' }) }));
-    expect(attach.selectWindow).toHaveBeenCalledWith(3);
+    expect(attach.selectWindow).toHaveBeenCalledWith('@7');
     expect(mockDismiss).toHaveBeenCalledWith('/terminal');
   });
 
