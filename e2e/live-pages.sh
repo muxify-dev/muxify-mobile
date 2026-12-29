@@ -230,6 +230,7 @@ fi
 agent-device press 'label="Not opened · Try again"' >/dev/null || fail "cannot retry"
 agent-device wait 'label="Opening /settings…"' 10000 >/dev/null || fail "no retry status"
 has_draft draft-a "the retry lost the form"
+agent-device wait 'label="Loading page"' 10000 >/dev/null || fail "slow link has no progress line"
 capture opening
 touch "$ROOT/www/ready"
 agent-device wait 'text="Saved settings page"' 20000 >/dev/null || fail "the retry did not open /settings"
