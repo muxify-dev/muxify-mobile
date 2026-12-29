@@ -47,10 +47,18 @@ ad wait stable 500 10000
 ad fill 'label="Topic Note" editable=true' F
 ad wait stable 500 8000
 capture before Save
+simulated=no
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; then
+  . "$HERE/../wait.sh"
+  simulated=yes
+  phase saving
+  link_fault on connection.slow '{"waitMs":6000}'
+fi
 tap Save
 capture saving 'Saving…'
 ad type T
 phase refuse
+if [ "$simulated" = yes ]; then link_fault off connection.slow; fi
 capture edited Save
 tap Save
 capture refused 'Try again'
