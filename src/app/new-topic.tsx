@@ -239,8 +239,10 @@ export default function NewTopicScreen() {
       <SheetWrite
         action={state}
         title={step.step === 'title' ? 'New Topic' : step.topic.label}
-        cancel={{ label: step.step === 'title' ? 'Cancel' : 'Add later', onPress: close }}
-        save={step.step === 'title' ? { label: 'Create', onPress: create } : undefined}
+        cancel={{ label: adding && step.made === null ? 'Add later' : 'Cancel', onPress: close }}
+        save={step.step === 'title'
+          ? { label: 'Create', onPress: create }
+          : step.made === null ? undefined : { label: 'Retry Attach', onPress: retryAdd }}
       >
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
