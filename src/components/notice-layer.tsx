@@ -3,7 +3,7 @@ import { PanResponder, StyleSheet, View, type ViewProps } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import {
-  nextChange, NOTE_STAYS_MS, noticeWords, pickNotice, styleOf, type NoticeAction, type NoticeTiming, type ScreenNotice,
+  nextChange, NOTE_STAYS_MS, pickNotice, type ScreenNotice,
 } from '@/domain/screen-notice';
 import { systemClock, type Clock, type Timer } from '@/lib/clock';
 import { useSettings } from '@/settings/settings-context';
@@ -33,8 +33,7 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
 /**
  * Picks one Screen Notice (D10), times it with the Clock, and draws it as a
  * Banner over the content. The content keeps its place and still takes
- * touches. A new Banner lets touches through for PASS_THROUGH_MS. A Wait is
- * timed from the first render that has its key.
+ * touches. A new Banner lets touches through for PASS_THROUGH_MS.
  */
 export function NoticeLayer({
   notices, bannerTop = 0, clock = systemClock, children, style, ...view
@@ -44,13 +43,8 @@ export function NoticeLayer({
   const [bannerShown, setBannerShown] = useState(false);
   // When the Banner on screen came; a Banner that changes in place keeps it.
   const [cameAt, setCameAt] = useState<number | null>(null);
-  const [starts] = useState(() => new Map<string, number>());
   const now = clock.now();
-  const waiting = new Set(notices.flatMap((notice) => (notice.kind === 'wait' ? [notice.key] : [])));
-  for (const key of starts.keys()) if (!waiting.has(key)) starts.delete(key);
-  for (const key of waiting) if (!starts.has(key)) starts.set(key, now);
-  const timing: NoticeTiming = { bannerShown, starts };
-  const picked = pickNotice(notices, now, timing);
+  const picked = pickNotice(notices, now);
   // A Banner on screen changes at once, so Try again and Retry answer in the render of the tap.
   if ((picked !== null) !== bannerShown) {
     setBannerShown(picked !== null);
@@ -60,7 +54,7 @@ export function NoticeLayer({
   const passesThrough = passThroughEnds !== null && now < passThroughEnds;
 
   useEffect(() => {
-    const changes = [nextChange(notices, now, timing), passesThrough ? passThroughEnds : null].filter((at) => at !== null);
+    const changes = [nextChange(notices, now), passesThrough ? passThroughEnds : null].filter((at) => at !== null);
     if (changes.length === 0) return;
     const at = Math.min(...changes);
     const timer: Timer = clock.after(at - now, () => setTick((tick) => tick + 1));
@@ -90,36 +84,37 @@ export function NoticeLayer({
         testID="notice-top"
         pointerEvents={passesThrough ? 'none' : 'box-none'}>
         <Presence shown={picked !== null}>
-          {picked ? <Notice notice={picked} words={noticeWords(picked, now, timing)} appearance={appearance} palette={palette} onSwipe={swipeOf(picked, leave)} /> : null}
+          {picked ? <Notice notice={picked} appearance={appearance} palette={palette} onSwipe={swipeOf(picked, leave)} /> : null}
         </Presence>
       </View>
     </View>
   );
 }
 
-function Notice({ notice, words, appearance, palette, onSwipe }: {
-  notice: ScreenNotice; words: ReturnType<typeof noticeWords>; appearance: 'light' | 'dark'; palette: Appearance; onSwipe: (() => void) | null;
+function Notice({ notice, appearance, palette, onSwipe }: {
+  notice: ScreenNotice; appearance: 'light' | 'dark'; palette: Appearance; onSwipe: (() => void) | null;
 }) {
-  const { title, body } = words;
+  const { title } = notice;
+  const body = notice.kind === 'event' ? notice.reason : undefined;
   const swipe = useSwipeUp(onSwipe);
-  const { leading, tone } = styleOf(notice);
-  const actions = actionsOf(notice);
+  const warning = notice.kind === 'event' && !notice.done;
+  const actions = notice.kind === 'event' ? notice.close.actions : [];
   // The first action is the one asked for, unless a notice marks its own.
   const marked = actions.some((action) => action.prominent !== undefined);
   return (
     <View {...swipe}>
       <Banner
         title={title}
-        code={notice.kind === 'blocker' || notice.kind === 'event' ? notice.code : undefined}
+        code={notice.kind === 'event' ? notice.code : undefined}
         body={body}
-        leading={leading === 'spinner' ? { busy: true } : { symbol: leading === 'info' ? 'info.circle.fill' : 'exclamationmark.triangle.fill' }}
-        tone={tone}
+        leading={{ symbol: warning ? 'exclamationmark.triangle.fill' : 'info.circle.fill' }}
+        tone={warning ? 'warning' : 'neutral'}
         actions={actions.map((action, index): BannerAction => ({
           id: action.id,
           label: action.label,
           onPress: action.onPress,
           prominent: action.prominent ?? (marked || index === 0 ? undefined : false),
-          disabled: action.disabled === true || (notice.kind === 'blocker' && notice.retrying === true),
+          disabled: action.disabled === true,
           testID: action.testID,
         }))}
         onClose={notice.kind === 'event' && notice.close.by === 'x' ? notice.close.onClose : undefined}
@@ -132,20 +127,6 @@ function Notice({ notice, words, appearance, palette, onSwipe }: {
   );
 }
 
-function actionsOf(notice: ScreenNotice): readonly NoticeAction[] {
-  switch (notice.kind) {
-    case 'blocker':
-      return notice.actions;
-    case 'event':
-      return notice.close.actions;
-    case 'wait':
-      return notice.actions ?? [];
-    case 'note':
-      return [];
-  }
-}
-
-/** What a swipe up does: closes an Event with a ✕, or sends a Note away. A Blocker and a Wait cannot be swiped (D12). */
 function swipeOf(notice: ScreenNotice, leave: (note: Extract<ScreenNotice, { kind: 'note' }>) => void): (() => void) | null {
   if (notice.kind === 'note') return () => leave(notice);
   if (notice.kind === 'event' && notice.close.by === 'x') return notice.close.onClose;
