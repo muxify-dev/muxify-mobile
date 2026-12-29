@@ -1,13 +1,17 @@
 import { HStack, Image, Text, VStack } from '@expo/ui/swift-ui';
 import { accessibilityElement, accessibilityLabel, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { useState } from 'react';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { LoadingPass, PaneLoading, usePaneLoading, type PaneAnimation } from '@/components/pane-loading';
 import { UnavailableView } from '@/components/unavailable-view';
 import type { Appearance } from '@/constants/app-theme';
 import { actionLabel, type Cover, type CoverAction, type Place, type StepMark, type Stop } from '@/domain/cover';
+import { loadingWords, signInRefused } from '@/domain/outage';
 import { reconnectStepLabel } from '@/domain/reconnect';
-import { useWaitNote } from '@/hooks/use-wait-note';
+import { useOutage } from '@/hooks/use-outage';
+import { systemClock } from '@/lib/clock';
+import { linkWait, UP, type Link } from '@/tmux/link-watch';
 
 interface ConnectionScreenProps {
   animation: PaneAnimation | null;
@@ -33,13 +37,23 @@ interface ConnectionScreenProps {
  * there at every step. A failure stays, with its reason and the actions for
  * it: nothing here tries again by itself.
  */
-export function ConnectionScreen({ cover, interrupt, ...props }: Omit<ConnectionScreenProps, 'cover' | 'animation'> & {
+export function ConnectionScreen({ cover, interrupt, hostId, link = UP, ...props }: Omit<ConnectionScreenProps, 'cover' | 'animation'> & {
   cover: ConnectionScreenProps['cover'] | null;
   interrupt?: boolean;
+  hostId?: string;
+  link?: Link;
 }) {
   const waiting = !!cover && !cover.failure;
   const animation = usePaneLoading(waiting);
-  const note = useWaitNote(waiting);
+  const opening = waiting ? hostId ?? '' : null;
+  const [start, setStart] = useState(() => ({ opening, since: systemClock.now() }));
+  if (start.opening !== opening) setStart({ opening, since: systemClock.now() });
+  const loss = linkWait(hostId ?? '', link);
+  const outage = useOutage(opening === null ? null : {
+    hostId: opening, cause: { kind: 'host' }, refused: false,
+    since: loss ? Math.min(start.since, loss.since) : start.since,
+  });
+  const note = outage ? loadingWords(outage.stage, props.place?.hostName) : null;
   return (
     <LoadingPass animation={animation} interrupt={interrupt || !!cover?.failure}>
       {cover ? <ConnectionContent {...props} cover={cover} animation={animation} note={note} /> : null}
@@ -56,9 +70,9 @@ function ConnectionContent({ cover, place, palette, appearance, onAction, animat
         kind: 'wait',
         content: <PaneLoading animation={animation} color={palette.controlAccent} />,
       }}
-      title={failure ? failure.title : cover.title}
+      title={failure?.stop === 'authentication' && place ? signInRefused(place.hostName) : failure?.title ?? cover.title}
       subtitle={place ? `${place.session} on ${place.hostName}` : null}
-      description={failure?.reason}
+      description={failure?.stop === 'authentication' ? undefined : failure?.reason}
       note={failure ? undefined : note}
       detail={steps && steps.length > 0 ? <Steps steps={steps} palette={palette} /> : null}
       actions={cover.actions.map((action) => ({ label: actionLabel(action), onPress: () => onAction(action) }))}

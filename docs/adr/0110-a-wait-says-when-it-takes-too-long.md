@@ -1,39 +1,42 @@
-# A Wait says when it takes too long
+# An Outage has a cause and a stage
 
-Decided on 2026-12-28, after Gleb asked for a note in "it is taking too long" variations, so that the user understands
-that there is an issue after a reasonable number of retries.
+Decided on 2026-12-28. This replaces the rule that all long waits show the same note.
 
 ## Problem
 
-A Wait had one text from its start to its end. A lost link said "Reconnecting to Dev Host" for as long as the Link Watch
-tried it, and the Connection Screen said "Connecting" until the failure came. The user could not tell a slow connect
-from one that will not work.
+A lost link could say "Reconnecting to Dev Host" for a minute. A screen that opened during the repair
+started the wait again. The user could not tell which records were affected or when to check the Host.
 
 ## Decision
 
-- **Every Wait says that it takes too long, under its title.** The words get stronger with time:
-  - after 8 s, "This is taking longer than usual."
-  - after 18 s, "This is taking too long. Something may be wrong."
-  - after 60 s, "Still no answer. Check that the Host is on and that this device is online."
-- **The times come from the retry policy of the Link Watch.** 8 s is `ASK_MS`, the silence after which the app asks
-  whether the link is alive. 18 s is the sum of the quick waits of the Backoff (0, 1, 2, 5 and 10 s): the quick tries
-  are used up, and the next ones are 30 s apart. A test keeps the numbers equal to the policy.
-- **It counts time, not tries.** One try can hang for many seconds, and most waits do not retry at all.
-- **`NoticeLayer` adds the note**, because it knows when each Wait began (ADR 0060). No screen words it. A source that
-  knows an earlier start gives it: the Link Watch counts from the loss, and a Host Write from its send.
-- **The Connection Screen shows the same words** in the style of its reason line (ADR 0093). It keeps the room of the
-  line empty from the start, so the steps do not move when the note comes.
-- **Work that is long when all is well opts out** with `takesLong`: the install and the update of the Host CLI.
+An Outage names the Host, the cause, the time the wait began and the stage. The first dial that has
+no answer starts the clock for the screens that share that dial. The Link Watch keeps the time of a
+lost link through each retry, including Try now. The Host Server uses the time it asked for a fresh
+Listing. The first answer ends that wait.
 
-## Considered Options
+| Elapsed time | Stage | Words under the M |
+| --- | --- | --- |
+| Less than 8 s | None | None |
+| From 8 s | Slow | This is taking longer than usual. |
+| From 18 s | Not answering | Dev Host does not answer. Trying again. |
+| From 60 s | Needs you | Still no answer. Check that Dev Host is on and that this phone is online. |
 
-- **A Banner of its own for the note.** Rejected: only one Banner shows at a time, so it would hide the Wait and its
-  Try now.
-- **An Event after some time.** Rejected: nothing has failed yet, and the user would have to close it.
-- **A count of tries, such as "Try 5".** Rejected: it says how the app works, not that there is an issue.
+The first threshold is the Link Watch probe time. The second is the sum of its quick waits
+(0, 1, 2, 5 and 10 s). A test keeps them equal. The Grace Time of an open Session stays at 10 s,
+unless an action of the user waits for the link.
+
+A refusal goes straight to Needs you. For example, a refused sign-in says "Dev Host did not accept
+the sign-in." and offers Edit Host. The Link Watch stops its retries. A changed host key remains a
+safety question. A Session that ends does not put its Host in an Outage.
+
+## Which records change
+
+A Host or sign-in problem affects every record of that Host. A tmux problem affects its Sessions
+and Windows. A Host Server problem affects its Topics and Browser Tabs. A page failure affects
+only its Browser Tab.
 
 ## Consequences
 
-- A read of the Host has a Deadline of 10 s, so its Wait shows only the first note before the failure.
-- The Chat View's line for a slow Agent start keeps its own words and time, because its fix is in the terminal.
-- Home shows no Wait for its own tries (ADR 0087, ADR 0090), so it shows no note.
+The loading screen, the Session title and the lists can use different words for one stage.
+A screen that opens during a repair can show the current stage at once. A source that takes
+a long time in normal use, such as a Host CLI install, can omit the note.

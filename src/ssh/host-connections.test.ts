@@ -687,6 +687,25 @@ describe('the Host CLI install', () => {
 });
 
 describe('the Host Problem', () => {
+  it('counts from the first dial for every screen until the Host answers', async () => {
+    let down = true;
+    const { connections, clock } = setup({ dialFails: () => down });
+    const onWaiting = jest.fn();
+    const first = clock.now();
+    await expect(connections.hold(HOST, { onWaiting })).rejects.toBeInstanceOf(HostProblem);
+    clock.advance(18_000);
+    await expect(connections.hold(HOST, { onWaiting })).rejects.toBeInstanceOf(HostProblem);
+    down = false;
+    const release = await connections.hold(HOST, { onWaiting });
+    release();
+    clock.advance(IDLE_MS + 1);
+    await settle();
+    const next = clock.now();
+    const leave = await connections.hold(HOST, { onWaiting });
+    leave();
+    expect(onWaiting.mock.calls).toEqual([[first], [first], [first], [next]]);
+  });
+
   it('is the reason a read could not reach the Host, until a read reaches it', async () => {
     let down = true;
     const { connections } = setup({ dialFails: () => down });

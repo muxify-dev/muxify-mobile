@@ -23,7 +23,7 @@ const says = (text: string) => screen.UNSAFE_root.findAll((node) => typeof node.
 const pass = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 
 const LONG = 'This is taking longer than usual.';
-const TOO_LONG = 'This is taking too long. Something may be wrong.';
+const TOO_LONG = 'The Host does not answer. Trying again.';
 
 describe('a connect on the Connection Screen that does not end', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -49,5 +49,33 @@ describe('a connect on the Connection Screen that does not end', () => {
     expect(says(LONG)).toBe(false);
     pass(200);
     expect(says(LONG)).toBe(true);
+  });
+});
+
+describe('the Outage of the open Host', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('uses the original loss on a late mount and after Try now', () => {
+    const since = Date.now() - 18_000;
+    const connect = (tries: number) => (
+      <ConnectionScreen hostId="dev" link={{ kind: 'down', since, tries, retryAt: since + 80_000 }}
+        cover={WAITING} place={{ hostName: 'Dev Host', session: 'api' }} palette={palette} appearance="dark" onAction={() => {}} />
+    );
+    const { rerender } = render(connect(5));
+    expect(says('Dev Host does not answer. Trying again.')).toBe(true);
+    pass(41_999);
+    rerender(connect(0));
+    expect(says('Dev Host does not answer. Trying again.')).toBe(true);
+    pass(1);
+    expect(says('Still no answer. Check that Dev Host is on and that this phone is online.')).toBe(true);
+  });
+
+  it('gives the refused sign-in in plain words with no technical detail', () => {
+    const cover: Shown = { ...WAITING, failure: { stop: 'authentication', title: 'Failure', reason: 'AUTH_FAILED', actions: ['edit-host'] } };
+    render(<ConnectionScreen hostId="dev" cover={cover} place={{ hostName: 'Dev Host', session: 'api' }}
+      palette={palette} appearance="dark" onAction={() => {}} />);
+    expect(says('Dev Host did not accept the sign-in.')).toBe(true);
+    expect(says('AUTH_FAILED')).toBe(false);
   });
 });
