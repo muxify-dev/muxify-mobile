@@ -50,8 +50,6 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
               }}>
                 <Text
                   numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
                   maxFontSizeMultiplier={1.1}
                   style={{ fontSize: 13, lineHeight: 16, fontWeight: '600', color: line.failed ? '#7a0a00' : '#5c3200' }}>
                   {retry ? <>{line.text.slice(0, -retry.length)}<Text style={{ textDecorationLine: 'underline' }}>{retry}</Text></> : line.text}
