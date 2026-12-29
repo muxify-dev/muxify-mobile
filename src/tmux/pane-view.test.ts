@@ -1647,6 +1647,21 @@ describe('a Pane drawn by the shared core', () => {
     expect(kit.errors).toEqual([]);
   });
 
+  it('keeps the resize warning off the Pane when a resync draws again before the retry', async () => {
+    const kit = nativePane();
+    kit.capture.mockRejectedValueOnce(new SurfaceChanged()).mockRejectedValueOnce(new SurfaceChanged());
+    await paints(kit);
+    kit.tick(400);
+    kit.view.resync();
+    await settle();
+    expect(kit.capture).toHaveBeenCalledTimes(2);
+    kit.tick(100);
+    kit.view.reportGrid({ cols: 38, rows: 29 });
+    await settle();
+    expect(kit.paints).toHaveLength(1);
+    expect(kit.errors).toEqual([]);
+  });
+
   it('reports a Surface that still cannot draw after the retry', async () => {
     const kit = nativePane();
     kit.capture.mockRejectedValue(new SurfaceChanged());

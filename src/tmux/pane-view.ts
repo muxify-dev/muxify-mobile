@@ -277,6 +277,9 @@ const SHOW_CURSOR = asciiBytes('\u001b[?25h');
  */
 export const OUTPUT_SETTLE_MS = 300;
 
+/** How long after a failed draw the Pane draws again. A Surface that misses one grid for this long is a problem to tell the user. */
+const DRAW_RETRY_MS = 1000;
+
 /**
  * One Pane, on the Surface it is painted on.
  *
@@ -384,7 +387,8 @@ export function createPaneView(
   let held: Uint8Array[] | null = null;
 
   let retry: Timer | null = null;
-  let missedGrid: Grid | null = null;
+  /** The grid that the Surface has not drawn since `at`. */
+  let missed: { grid: Grid; at: number } | null = null;
 
   /** A repaint in flight, and the position asked for behind it. */
   let painting = false;
@@ -434,7 +438,7 @@ export function createPaneView(
     wanted = false;
     held = null;
     painted = false;
-    missedGrid = null;
+    missed = null;
     wheelCarry = 0;
   }
 
@@ -647,18 +651,19 @@ export function createPaneView(
     } catch (error) {
       if (!current()) return;
       const delay = error && typeof error === 'object' && 'retryAfterMs' in error ? error.retryAfterMs : null;
-      retry = clock.after(typeof delay === 'number' && delay > 0 ? delay : 1000, () => {
+      retry = clock.after(typeof delay === 'number' && delay > 0 ? delay : DRAW_RETRY_MS, () => {
         retry = null;
         if (current()) armPaint();
       });
-      if (error instanceof SurfaceChanged && missedGrid !== size) {
-        missedGrid = size;
-        return;
+      if (error instanceof SurfaceChanged) {
+        if (missed?.grid !== size) missed = { grid: size, at: clock.now() };
+        // A resync can draw again before the retry. That miss does not tell the user of a problem yet.
+        if (clock.now() - missed.at < DRAW_RETRY_MS) return;
       }
       throw error;
     }
     if (!current()) return;
-    missedGrid = null;
+    missed = null;
     readState(next);
     painted = true;
     binding?.events.onPainted?.();
