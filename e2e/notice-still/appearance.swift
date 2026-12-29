@@ -97,6 +97,20 @@ struct Screen {
         case "red": guard red > 300 && amber < 20 else { fail("\(name): expected red") }
         default: guard amber + red < 20 else { fail("\(name): status colour left after recovery") }
         }
+        if colour != "none" {
+            let frame = frame("hosts-title")
+            let middle = frame.midY + 10.5
+            let rows = (-8...8).filter { offset in
+                var letters = 0
+                sample(CGRect(x: frame.minX, y: middle + CGFloat(offset), width: frame.width, height: 1)) { r, g, b in
+                    if r < 170 && g < 95 && b < 60 { letters += 1 }
+                }
+                return letters > 2
+            }
+            guard let first = rows.first, let last = rows.last, last - first >= 8, abs(first + last) <= 5 else {
+                fail("\(name): expected full-size centred status text, found ink on rows \(rows)")
+            }
+        }
         print("PASS \(name): \(words), \(amber) amber and \(red) red pixels")
     }
 }
