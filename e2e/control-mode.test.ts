@@ -1,5 +1,5 @@
 // e2e: seam:tmux-control
-// e2e proves: `src/tmux/exec-runner.ts` `src/tmux/attach.ts` `src/domain/late-run.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
+// e2e proves: `src/tmux/exec-runner.ts` `src/tmux/attach.ts` `src/domain/late-run.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/seen-text.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
 /**
  * The Attach module, against a real tmux on this machine.
  *
@@ -998,6 +998,35 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
     };
     return { ...kit, tap, paneId, screen, breakLink, freeze, replayLate };
   }
+
+  it('finds a marked line among repeated rows after the link breaks', async () => {
+    const { attach, paneId, breakLink } = await catPane(
+      'read first; yes same | head -30; echo ANCHOR; yes same | head -29; read next; yes same | head -40; echo DONE; cat',
+    );
+    const screen = recordingSurface();
+    attach.surfaceForPane(paneId, screen.surface);
+    attach.paneGridReported(paneId, GRID);
+    const enter = () => tmux(['send-keys', '-t', paneId, 'Enter']);
+    const live = () => tmux(['capture-pane', '-p', '-t', paneId]);
+    await until('the grid', () => tmux(['display-message', '-p', '-t', paneId, '#{pane_height}']).trim() === String(GRID.rows));
+    enter();
+    await until('the first sixty rows', () => live().split('same').length >= GRID.rows);
+    screen.written.length = 0;
+    attach.view(paneId).scroll(20, GRID);
+    await until('the marked row', () => screen.text().includes('ANCHOR'));
+    const before = attach.state().scrolled!;
+    const reopen = await breakLink();
+    enter();
+    await until('the new output', () => live().includes('DONE'));
+    screen.written.length = 0;
+    reopen();
+    await reaches(attach, 'connected');
+    await until('the restored row', () => screen.text().includes('ANCHOR'));
+    const after = attach.state().scrolled!;
+    check('the same row stays in view after reconnect', after.scrollbackLines - after.back, before.scrollbackLines - before.back);
+    expect(after.back).toBeGreaterThan(before.back);
+    await attach.close();
+  }, 40000);
 
   describe('a split and a New Window, across a break', () => {
     const panes = () => tmux(['list-panes', '-t', `${TYPED}:`]).split('\n').filter(Boolean).length;
