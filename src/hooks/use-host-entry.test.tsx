@@ -14,7 +14,8 @@ import type { BoardSessionRow } from '@/domain/host-screen';
 import type { BoardSessionId, TopicId, SessionId } from '@/topics/environment';
 import type { TopicDetail, TopicRead } from '@/topics/topic-detail';
 
-import { useHostEntry } from './use-host-entry';
+import { TOPIC_GONE } from '@/topics/topic-detail';
+import { useHostEntry, useReopenHere } from './use-host-entry';
 
 // The keyboard is the native module's, and nothing here moves it.
 const mockPalette = CHROME;
@@ -445,4 +446,36 @@ describe('Try again', () => {
     expect(mockOpenAttach).toHaveBeenCalledTimes(1);
     expect(noticeTexts(renderer)).toEqual([]);
   });
+});
+
+
+it('reopens a Settled Topic once, in place, and holds the result for a second', async () => {
+  jest.useFakeTimers();
+  try {
+    let line: ReturnType<typeof useReopenHere> = null;
+    function ScreenHere() {
+      line = useReopenHere(host.id, { id: topic.id, view: { kind: 'failed', error: TOPIC_GONE, last: topic } });
+      return null;
+    }
+    const shown = () : ReturnType<typeof useReopenHere> => line;
+    const send = sendCardOrder as jest.Mock;
+    send.mockResolvedValueOnce({ kind: 'failed', error: 'Busy' }).mockResolvedValueOnce({ kind: 'changed' });
+    await act(async () => { renderer = create(<ScreenHere />); });
+    expect(shown()?.text).toBe('Settled · Open again');
+    const tap = shown()!.onPress!;
+    await act(async () => { void tap(); void tap(); });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(host, { kind: 'topic', id: topic.id }, { kind: 'wake', wake: 'reopen' }, expect.any(Function));
+    await act(async () => { jest.advanceTimersByTime(999); });
+    expect(shown()?.text).toBe('Opening…');
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(shown()?.text).toBe('Not opened · Try again');
+    await act(async () => { void shown()!.onPress!(); });
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(shown()).toBeNull();
+    expect(mockOpenAttach).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });

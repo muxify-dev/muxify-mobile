@@ -41,6 +41,7 @@ export type OptionsItem =
   | { kind: 'divider'; id: string; title?: string };
 
 export interface TerminalHeaderProps {
+  statusTitle?: ReactNode;
   /** Starts the title's second line. Undefined while one Host is shown (ADR 0111). */
   hostName?: string;
   /** Null before anything is attached: the header then has no title to show. */
@@ -71,6 +72,7 @@ export interface TerminalHeaderProps {
 
 /** The Header, and the content area below it. */
 export function TerminalHeader({
+  statusTitle,
   hostName,
   title,
   terminal,
@@ -89,7 +91,7 @@ export function TerminalHeader({
   return (
     <HeaderBand color={band}>
       <Stack.Screen options={{ headerTintColor: tint }} />
-      <HeaderTitleButton title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />
+      {statusTitle ?? <HeaderTitleButton title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />}
       <Stack.Toolbar placement="right">
         {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
         {view === null ? null : (

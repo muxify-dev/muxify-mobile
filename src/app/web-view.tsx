@@ -1,3 +1,4 @@
+import { useReopenHere } from '@/hooks/use-host-entry';
 import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -228,7 +229,7 @@ export default function WebViewScreen() {
   /** Close Page: the Pane under it, and the page released, its form with it. */
   const closePage = useCallback(() => {
     if (!page || !leave()) return;
-    if (page.closedOnHost) return;
+    if (page.closedOnHost || page.ownerGone) return;
     const title = view?.title() || page.url;
     kept.sync.close(page.hostId, [{ window: page.window, id: page.tab, phone: phoneTabKey(page), title }]);
   }, [page, view, leave, kept]);
@@ -309,6 +310,7 @@ export default function WebViewScreen() {
     ? coverNotice({ key: 'web-host-key', cover, onAction: runCoverAction }) : null;
 
   const hostName = useHostName(hostId);
+  const settled = useReopenHere(hostId, state?.topic);
   const pageTitle = title || shown.title || shown.page;
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
@@ -333,7 +335,9 @@ export default function WebViewScreen() {
         {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
-      {closedLine ? (
+      {settled ? (
+        <PageStatusTitle title={pageTitle} {...settled} onTitle={chooser.openTitleSheet} />
+      ) : closedLine ? (
         <PageStatusTitle title={pageTitle} text={closedLine} onTitle={chooser.openTitleSheet}
           tone={reopened?.status === 'opening' ? 'busy' : reopened?.status === 'failed' ? 'problem' : 'info'}
           onPress={reopened?.status === 'opening' ? undefined : openAgain} />
