@@ -1,3 +1,4 @@
+import { TerminalResultSheet, useTerminalResult } from '@/components/terminal-result';
 import { useReopenHere } from '@/hooks/use-host-entry';
 import { PageStatusTitle } from '@/components/page-status-title';
 import { LoadingPass, PaneLoading, usePaneLoading } from '@/components/pane-loading';
@@ -1526,12 +1527,16 @@ export default function TerminalScreen() {
   const status = useTerminalStatus(hostId, place.hostName, state?.link, cover, runCoverAction, actionWaits);
   const ended = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'session-ended';
   const keyChanged = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed';
-  const notices = noticesOf(
+  const result = useTerminalResult(noticesOf(
     switchNotice,
-    keyChanged && coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     cover.kind !== 'connection-screen' && heldNotice,
     attach && !((moving || cover.kind === 'connection-screen') && state?.trouble?.text === BUSY) && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
+  ));
+  const line = keyChanged || state?.heldPick ? status : result.line ?? status;
+  // A write can finish after the form or row that started it has gone.
+  const notices = noticesOf(
+    keyChanged && coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     ...leftWrites,
     ...topicWrites.notices,
     ...chooser.notices,
@@ -1588,7 +1593,7 @@ export default function TerminalScreen() {
   return (
     <TerminalHeader
       hostName={hostName}
-      title={headerTitle && status && !state?.heldPick ? { ...headerTitle, notice: status } : headerTitle}
+      title={headerTitle && line && !state?.heldPick ? { ...headerTitle, notice: line } : headerTitle}
       approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
       statusTitle={settled && state ? (
         <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
@@ -1820,6 +1825,7 @@ export default function TerminalScreen() {
           />
         </NoticeLayer>
 
+        <TerminalResultSheet result={result.result} close={result.close} />
         <PickerSheet
           title="Panes"
           isPresented={picker.open}

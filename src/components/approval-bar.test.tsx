@@ -5,7 +5,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { useApprovalAnswers } from '@/chat/answer';
 import { parseConversationItem, type Approval } from '@/chat/conversation';
 import { emptyConversation, reduceConversation, type ConversationState } from '@/chat/conversation-store';
-import type { Appearance } from '@/constants/app-theme';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
@@ -33,7 +32,6 @@ const CODEX_TOOL = pinned[4]!;
 const CODEX_QUESTION = pinned[5]!;
 
 const state = (approvals: Approval[]): ConversationState => ({ ...emptyConversation, id: 'c1', agent: 'codex', status: 'blocked', approvals });
-const palette = { secondaryLabel: '#888', destructive: '#f00', toolbarTint: '#fff', controlAccent: '#0af', rowSurface: '#222', separator: '#333' } as Appearance;
 
 describe('heldApproval', () => {
   it('offers a Codex Approval that the terminal waits for, in the Terminal View only', () => {
