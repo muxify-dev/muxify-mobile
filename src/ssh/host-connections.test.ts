@@ -618,7 +618,7 @@ describe('the Host CLI install', () => {
   });
 
   it('keeps an old Connection’s install from speaking over the new one’s', async () => {
-    const { faults, links, connections } = setup({ channels: true });
+    const { faults, connections } = setup({ channels: true });
     await connections.read(HOST, ls);
 
     faults.start('connection.drops');
@@ -879,7 +879,7 @@ describe('the Host Server', () => {
   });
 
   it('gives the Listing of the Host’s latest Connection, and says when it changes', async () => {
-    const { faults, links, connections } = setup({ serverHello: CAPABLE });
+    const { faults, connections } = setup({ serverHello: CAPABLE });
     const heard: string[] = [];
     connections.subscribeListing((hostId) => heard.push(hostId));
     expect(connections.listing(HOST.id)).toBeNull();
