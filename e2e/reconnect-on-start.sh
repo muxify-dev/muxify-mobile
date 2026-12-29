@@ -74,7 +74,8 @@ host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPla
 # A Session that ends on the Host while it is on screen.
 tmux new-session -d -s "$SESSION-ends" || exit 1
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-ends\", \"topicId\": null}"
-agent-device test ./e2e/session-ends-open.ad "${device[@]}" || exit 1
+# The two replays share the open app. Separate test runs would relaunch it after the Session ended.
+agent-device replay ./e2e/session-ends-open.ad "${device[@]}" || exit 1
 tmux kill-session -t "$SESSION-ends" || exit 1
-agent-device test ./e2e/session-ended.ad "${device[@]}" || exit 1
+agent-device replay ./e2e/session-ended.ad "${device[@]}" || exit 1
 echo "Reconnect on start: all suites passed"
