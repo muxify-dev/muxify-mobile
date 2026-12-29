@@ -324,7 +324,7 @@ describe('the Chat View', () => {
     const list = renderer.root.find((node) => String(node.type) === 'NativeChatList');
     expect(list.props).toMatchObject({ topInset: 132, shown: true });
     const slot = list.findAll((node) => typeof node.type === 'string' && node.props.collapsable === false)[0]!;
-    expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingTop: 108 });
+    expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingTop: 140 });
   });
 
   it('sends harness Entries: a command bubble, its output closed after three lines, and a notice that opens to its result', async () => {
