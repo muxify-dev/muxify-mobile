@@ -103,7 +103,7 @@ capture accepted
 tap_tab accepted
 wait_until 8 "the accepted Tab to reach the Pane" test -s "$ROOT/keys" || fail "Tab never reached the Pane"
 printf '\t' | cmp - "$ROOT/keys" || fail "the Pane did not get exactly one Tab"
-swift "$(dirname "$0")/changed-host-key/appearance.swift" "$SHOTS" || fail "the warning or text did not match"
+{ cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/changed-host-key/appearance.swift"; } | swift - "$SHOTS" || fail "the warning or text did not match"
 echo "2/2  Go Home leaves without accepting the next key."
 accepted=$(trusted_key) || fail "the accepted key was not saved"
 [ "$accepted" != "$original" ] || fail "the original key stayed after acceptance"
