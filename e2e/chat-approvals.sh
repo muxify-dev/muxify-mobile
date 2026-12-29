@@ -325,6 +325,9 @@ for option in allow always deny terminal; do has "approval-option-$option" || fa
 texts=$(python3 -c 'import json,sys; print("\n".join(str(n.get("label") or "") for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT")
 grep -qF "You can also answer in the terminal" <<<"$texts" || echo "note: the card does not say the terminal also answers"
 grep -qF "Answer the Approval first" <<<"$texts" || fail "Send is on while the card is open"
+. "$HERE/lib/needs-link.sh"
+needs_link 'id="approval-option-allow"' approval-title
+[ ! -f "$HOOKS/tool.exit" ] || fail "an offline tap answered the Approval"
 press approval-option-allow
 hook_ends tool 5 || fail "the hook did not end after Allow once"
 [ "$(hook_out tool)" = "$ALLOW" ] || fail "the hook printed '$(hook_out tool)'"
