@@ -5,13 +5,11 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { formatBytes, textPieces } from '@/chat/chat-rows';
 import type { Entry } from '@/chat/conversation';
 import type { EntryRead } from '@/chat/older-entries';
-import { hostReadNotice, noticesOf } from '@/domain/screen-notice';
-import { useFailureEvent } from '@/hooks/use-failure-event';
 import { useHostRead, type HostReadHandle } from '@/hooks/use-host-read';
 import { readFailed } from '@/ssh/host-call';
 import { useSettings } from '@/settings/settings-context';
 
-import { NoticeLayer } from './notice-layer';
+import { ChatReadLine } from './chat-read-line';
 import { ReactSheet } from './react-sheet';
 
 /** The whole Entry that a sheet shows, and its read. */
@@ -95,7 +93,6 @@ function WholeEntryText({ whole }: { whole: WholeEntry }) {
   const shown = answer ?? tapped;
   const pieces = useMemo(() => (shown === null ? [] : textPieces(shown.text, SELECT_PIECE)), [shown]);
   const [copied, setCopied] = useState(false);
-  const failure = useFailureEvent(whole.read.error);
   const copy = useCallback(() => {
     if (answer === null) return;
     void Clipboard.setStringAsync(answer.text).then(() => setCopied(true));
@@ -119,11 +116,7 @@ function WholeEntryText({ whole }: { whole: WholeEntry }) {
           <Text style={[styles.action, styles.done, { color: palette.accent }]}>Done</Text>
         </Pressable>
       </View>
-      {/* The clipped text still reads while the whole one fails, so a failure is an Event. */}
-      <NoticeLayer
-        notices={noticesOf(!failure.closed && whole.tapped !== null && hostReadNotice({
-          key: 'whole-entry', read: whole.read, doing: 'Reading the whole text', failure: 'event', at: failure.at, onClose: failure.close,
-        }))}>
+      <ChatReadLine read={whole.read} loading="Reading the whole text…" />
       <FlatList
         style={styles.list}
         contentContainerStyle={styles.content}
@@ -142,7 +135,6 @@ function WholeEntryText({ whole }: { whole: WholeEntry }) {
         )}
         testID="whole-entry-text"
       />
-      </NoticeLayer>
     </View>
   );
 }

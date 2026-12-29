@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:chat-adapter
-# e2e proves: `src/chat/adapter-notice.ts` `src/chat/send-off.ts` `src/chat/pending.ts` `src/hooks/use-send-off.ts` `src/hooks/use-pending-messages.ts` `src/ssh/host-say.ts` `src/components/chat-view.tsx`
+# e2e proves: `src/components/chat-read-line.tsx` `src/chat/send-off.ts` `src/chat/pending.ts` `src/hooks/use-send-off.ts` `src/hooks/use-pending-messages.ts` `src/ssh/host-say.ts` `src/components/chat-view.tsx`
 #
 # An Agent that brings its own Chat Adapter, against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
@@ -134,7 +134,7 @@ echo "ok: the Adapter got the Say, the Pane got no paste, and the Entry shows on
 echo "== 3  the Adapter cannot start"
 echo "--die-after-hello 1" >"$MODE"
 pkill -f -- "--state $STATE" || fail "no Adapter process to stop"
-until_true 'exists "id=\"notice-blocker\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
+until_true 'exists "id=\"chat-adapter\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
 texts | grep -qF -- "$TEXT" || { screen; fail "the Chat View lost the Entry when the Adapter failed"; }
 exists 'id="notice-dimmed"' && { screen; fail "the failure dimmed the chat"; }
 shot adapter-failure
@@ -143,7 +143,7 @@ if shows "Restarting…"; then echo "ok: the reason and Restarting…"; else ech
 
 echo "== 4  the Adapter starts again"
 : >"$MODE"
-until_true '! exists "id=\"notice-blocker\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
+until_true '! exists "id=\"chat-adapter\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
 shot adapter-back
 echo "ok: the failure cleared and the chat stayed on screen"
 

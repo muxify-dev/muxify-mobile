@@ -1537,7 +1537,6 @@ export default function TerminalScreen() {
     ...topicWrites.notices,
     ...chooser.notices,
     saveNotice,
-    ...(chatLayer?.shown ? chat.notices : []),
   );
 
   const panes = mountedSlots.map((slot) => (

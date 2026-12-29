@@ -513,7 +513,7 @@ long_steps() {
   kill -STOP $server
   fling_up_to "Bash echo LONG-404, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
   # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
-  if until_true 'exists "id=\"notice-wait\""' 10; then
+  if until_true 'exists "id=\"chat-reading\""' 10; then
     shot chat-older
     echo "the progress line shows at the top while the page is on its way"
   else
@@ -525,7 +525,7 @@ long_steps() {
   # than 60 s can hang xctrace as it stops.
   trace_start page 60
   kill -CONT $server
-  until_true '! exists "id=\"notice-wait\""' 15 || fail "the page before Entry 404 did not come"
+  until_true '! exists "id=\"chat-reading\""' 15 || fail "the page before Entry 404 did not come"
   # The page mounts above the row in view and the list keeps the row's place: measure when nothing moves.
   wait_until 10 "the list to stop moving after the page" settled || fail "the list did not stop moving after the page came"
   read -r y1 _ <<<"$(row_top "Bash echo LONG-404, 13 B")"

@@ -19,7 +19,6 @@ import { usePendingMessages } from '@/hooks/use-pending-messages';
 import type { MessageId } from '@/outbox/key-lane';
 
 import { ChatView, useChatNotices, type ChatViewProps } from './chat-view';
-import { NoticeLayer } from './notice-layer';
 import { ReactSheet } from './react-sheet';
 
 const SENTINEL = 'SENTINEL-ENTRY-TEXT';
@@ -87,13 +86,10 @@ const conversation = (entries: Entry[], over: Partial<ConversationState> = {}): 
 
 const LEAVE = { label: 'Show Terminal', onPress: () => {} };
 
-/** The Terminal Screen's part: the notices of the Chat View in a layer of the screen's own. */
 function Chat({ onOlder = () => {}, ...props }: Omit<ChatViewProps, 'chat'> & { onOlder?: (id: string, older: ConversationEntries) => void }) {
   const chat = useChatNotices({ conversation: props.conversation, pending: props.pending, start: props.start, read: props.read, onOlder, onLeave: LEAVE });
   return (
-    <NoticeLayer notices={chat.notices}>
-      <ChatView {...props} chat={chat} />
-    </NoticeLayer>
+    <ChatView {...props} chat={chat} />
   );
 }
 let renderer: ReactTestRenderer;
@@ -216,14 +212,14 @@ describe('the Chat View', () => {
   it('shows a progress line while the head says there are Entries and none came', async () => {
     await mount(conversation([], { count: 40 }));
     await afterHalfSecond();
-    expect(byTestID('notice-wait').length).toBeGreaterThan(0);
+    expect(byTestID('chat-reading').length).toBeGreaterThan(0);
     expect(texts()).toContain('Loading the conversation');
   });
 
   it('shows the progress line, and no "Nothing said yet", before the feed of an Agent\'s Pane answers', async () => {
     await mount(null, true, null);
     await afterHalfSecond();
-    expect(byTestID('notice-wait').length).toBeGreaterThan(0);
+    expect(byTestID('chat-reading').length).toBeGreaterThan(0);
     expect(texts()).toContain('Loading the conversation');
     expect(emptyTitle()).toBe('');
   });
@@ -326,7 +322,7 @@ describe('the Chat View', () => {
     const view = renderer.root.find((node) => node.props.testID === 'chat-view');
     expect(StyleSheet.flatten(view.props.style)).toMatchObject({ top: -100 });
     const list = renderer.root.find((node) => String(node.type) === 'NativeChatList');
-    expect(list.props).toMatchObject({ topInset: 100, shown: true });
+    expect(list.props).toMatchObject({ topInset: 132, shown: true });
     const slot = list.findAll((node) => typeof node.type === 'string' && node.props.collapsable === false)[0]!;
     expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingTop: 108 });
   });
@@ -473,13 +469,13 @@ describe('the Chat View reads from the Host', () => {
     await reachTop();
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', from: 590, to: 789 } }]);
     await afterHalfSecond();
-    expect(byTestID('notice-wait')).toHaveLength(1);
+    expect(byTestID('chat-reading')).toHaveLength(1);
     expect(texts()).toContain('Loading earlier messages…');
     const started = new Date(2026, 11, 3, 18, 26, 28).toISOString();
     const ended = new Date(2026, 11, 3, 18, 27).toISOString();
     await act(async () => page.resolve({ ...wire(590, 789), turns: [{ turn: 1, started, ended, end: 'done', duration_ms: 32_000 }] }));
     await afterHalfSecond();
-    expect(byTestID('notice-wait')).toHaveLength(0);
+    expect(byTestID('chat-reading')).toHaveLength(0);
     expect(drawn()[0]!.key).toBe('entry 590');
     expect(said()).toContain('entry 789');
     expect(said()).toContain('Worked 32 s · 18:27');
@@ -563,23 +559,22 @@ describe('the Chat View reads from the Host', () => {
     await act(async () => page.resolve(wire(590, 789, () => SENTINEL)));
     expect(said()).not.toContain(SENTINEL);
     await afterHalfSecond();
-    expect(byTestID('notice-wait')).toHaveLength(0);
+    expect(byTestID('chat-reading')).toHaveLength(0);
   });
 
   it('says why a page failed and asks again from Try again', async () => {
     const fake = await mountScreen(newest(790));
     fake.on.conversation_entries = () => { throw new HostServerError('failed', 'no such conversation'); };
     await reachTop();
-    // The rows held still work, so it is an Event and the chat stays usable under it.
-    expect(byTestID('notice-event')).toHaveLength(1);
-    expect(byTestID('notice-blocker')).toHaveLength(0);
+    expect(byTestID('chat-read-error')).toHaveLength(1);
+    expect(byTestID('chat-adapter')).toHaveLength(0);
     expect(byTestID('notice-dimmed')).toHaveLength(0);
     expect(said()).toContain('entry 799');
     fake.on.conversation_entries = () => wire(590, 789);
     await press('Try again');
     expect(fake.requests).toHaveLength(2);
     await afterHalfSecond();
-    expect(byTestID('notice-event')).toHaveLength(0);
+    expect(byTestID('chat-read-error')).toHaveLength(0);
   });
 
   it('asks for nothing when the first Entry held is Entry 0', async () => {
@@ -602,10 +597,10 @@ describe('the Chat View reads from the Host', () => {
     expect(fake.requests).toEqual([{ conversation_entries: { conversation: 'c1', index: 1, whole: true } }]);
     expect(byTestID('whole-entry-sheet')).toHaveLength(1);
     await afterHalfSecond();
-    expect(byTestID('notice-wait')).toHaveLength(1);
+    expect(byTestID('chat-reading')).toHaveLength(1);
     await act(async () => whole.resolve({ entries: [{ ...entry(1), text: `${SENTINEL} whole text` }] }));
     await afterHalfSecond();
-    expect(byTestID('notice-wait')).toHaveLength(0);
+    expect(byTestID('chat-reading')).toHaveLength(0);
     expect(sheetText()).toBe(`${SENTINEL} whole text`);
     await press('Copy');
     expect(copied).toEqual([`${SENTINEL} whole text`]);
@@ -699,12 +694,12 @@ describe('the Chat View reads from the Host', () => {
     const held = conversation([entry(0, { role: 'user', text: 'what is on today?' })], { agent: 'membr', id: 'm-1' });
     await mountScreen({ ...held, adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true } });
     expect(texts()).toEqual(expect.arrayContaining(['The Adapter exited with status 1: boom', 'Restarting…']));
-    expect(byTestID('notice-blocker').length).toBeGreaterThan(0);
+    expect(byTestID('chat-adapter').length).toBeGreaterThan(0);
     expect(byTestID('notice-dimmed')).toHaveLength(0);
     expect(said()).toContain('what is on today?');
     await act(async () => { reset(held); });
     await afterHalfSecond();
-    expect(byTestID('notice-blocker')).toHaveLength(0);
+    expect(byTestID('chat-adapter')).toHaveLength(0);
     expect(byTestID('notice-dimmed')).toHaveLength(0);
     expect(said()).toContain('what is on today?');
   });
