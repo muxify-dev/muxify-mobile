@@ -6,12 +6,12 @@ context platform=ios kind=simulator
 # Run with:  bash e2e/reconnect-on-start.sh
 
 open "dev.muxify.app"
-wait "id=\"notice-blocker\"" 15000
+wait "id=\"choose-session\"" 15000
 is "absent" "id=\"notice-dimmed\""
-is "exists" "label=\"e2e-reconnect-ends has ended\""
-is "visible" "id=\"choose-session\""
-is "visible" "id=\"go-home\""
-is "absent" "id=\"reconnect\""
+is "absent" "id=\"notice-blocker\""
+is "text" "id=\"header-doing\"" "Ended"
+is "exists" "label=\"Ended · Choose a Session\""
+is "visible" "id=\"surface-area\""
 press "id=\"choose-session\""
 wait "label=\"e2e-reconnect\"" 15000
 press "label=\"e2e-reconnect\" role=button"

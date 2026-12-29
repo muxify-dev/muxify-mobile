@@ -89,17 +89,26 @@ echo "ok: Try now reads the Host again and shows Session 0"
 echo "2/5  Terminal Screen and Title Sheet after the link drops"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
+evidence=${MUXIFY_E2E_EVIDENCE:-$MUXIFY_E2E_ROOT/host-problem.failure}
+SHOTS=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+mkdir -p "$SHOTS" || exit 1
+capture() {
+  ad snapshot --json >"$SHOTS/$1.json" || fail "no screen tree for $1"
+  xcrun simctl io "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:?}}" screenshot "$SHOTS/$1.png" || fail "no picture for $1"
+}
+ad wait stable 500 8000 >/dev/null || fail "the Terminal did not settle"
+capture connected
 stop_sshd
-# A link that was up and is lost is the Link Watch's (R9): nothing shows for the Grace Time (10 s), then a Wait, and no Blocker.
-ad is exists 'id="notice-wait"' >/dev/null 2>&1 && fail "a Wait shows before the Grace Time has passed"
-ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "no Wait after the Grace Time of a lost link"
-ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers a link that can still come back"
-# Give a late Retry button time to show.
-ad wait 3000 >/dev/null 2>&1
-snap=$(ad snapshot 2>/dev/null)
-echo "$snap" | grep -E 'Reconnecting|Could not reach|\[button\]' | sed 's/^/     /'
-[ "$(count Retry "$(grep '\[button\]' <<<"$snap")")" = 0 ] || fail "the Terminal Screen has a Retry button"
-echo "ok: the Wait shows after the Grace Time, no Blocker, no Retry"
+ad is exists 'id="header-doing"' >/dev/null 2>&1 && fail "an idle Session reports a loss before the Grace Time"
+ad wait 'id="header-doing" label="Reconnecting"' 15000 >/dev/null || fail "no Reconnecting in the title"
+capture reconnecting
+ad wait 'id="header-doing" label="Host not answering"' 16000 >/dev/null || fail "no second stage"
+capture unanswered
+ad wait 'id="header-doing" label="No answer · Try now"' 55000 >/dev/null || fail "no Try now"
+capture try
+ad is exists 'id="notice-wait"' >/dev/null 2>&1 && fail "the read covers the surface"
+ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a message covers the surface"
+cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/host-problem/appearance.swift" | swift - "$SHOTS" || fail "title or Surface mismatch"
 
 # R10: the content stays usable while the link is down. Nothing dims or locks it.
 ad is exists 'id="notice-dimmed"' >/dev/null 2>&1 && fail "the content is dimmed while the link is down"
@@ -123,13 +132,12 @@ echo "3/5  Home under the Host Problem: the rows stay, and a tap opens the Attac
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
-# The time in the Terminal and Title Sheet counts toward the same outage.
-ad wait 'label="Dev Host not answering"' 30000 >/dev/null 2>&1 || fail "Home did not reach the second stage"
+ad wait 'label="No answer · Try now"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap opens the Terminal Screen at once. Its Attach was up before the sshd stopped, so the Link Watch still tries it
 # again, and says so with its Wait. No Blocker: only a refusal is one (R9).
-ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no Wait of its Attach"
+ad wait 'id="header-doing"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no Wait of its Attach"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers an Attach that the Link Watch still tries again"
 back_to_home
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
@@ -140,9 +148,9 @@ ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row afte
 echo "ok: a tap on the row opens the Session once the Host answers"
 # The Link Watch tries again by itself: the Wait shows after the Grace Time, and goes when the sshd is back (R9, N5).
 stop_sshd
-ad wait 'id="notice-wait"' 40000 >/dev/null 2>&1 || fail "no Wait after the link of the open Session dropped"
+ad wait 'id="header-doing"' 40000 >/dev/null 2>&1 || fail "no Wait after the link of the open Session dropped"
 start_sshd
-ad wait absent 'id="notice-wait"' 90000 >/dev/null 2>&1 || fail "the Wait stayed after the sshd came back"
+ad wait absent 'id="header-doing"' 90000 >/dev/null 2>&1 || fail "the Wait stayed after the sshd came back"
 ad is exists 'id="pane-command"' >/dev/null 2>&1 || fail "the Session is not on screen after the link came back"
 echo "ok: the Wait went when the link came back, with no tap"
 stop_sshd
@@ -200,12 +208,12 @@ typed() { on_host "tmux capture-pane -t 0 -p -J" | tr -d '\n' | grep -q 'zqx'; }
 stop_sshd
 ad type "zqx" >/dev/null 2>&1
 # A key that waits for the link says so at once, inside the Grace Time.
-ad wait 'id="notice-wait"' 8000 >/dev/null 2>&1 || fail "no Wait for the keys that wait for the link"
+ad wait 'id="header-doing"' 8000 >/dev/null 2>&1 || fail "no Wait for the keys that wait for the link"
 typed && fail "the keys reached the Pane through a link that is down"
 ad is exists 'id="notice-dimmed"' >/dev/null 2>&1 && fail "the content is dimmed while the keys wait"
 start_sshd
 wait_until 90 "the keys that waited in the Lane to reach the Pane" typed || fail "the keys typed while the link was down never reached the Pane"
-ad wait absent 'id="notice-wait"' 60000 >/dev/null 2>&1 || fail "the Wait stayed after the keys went"
+ad wait absent 'id="header-doing"' 60000 >/dev/null 2>&1 || fail "the Wait stayed after the keys went"
 echo "ok: keys typed while the link was down waited, and reached the Pane when it was back"
 
 WINDOW=$(on_host "tmux display-message -p -t 0 '#{window_id}'")
