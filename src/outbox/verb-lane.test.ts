@@ -1,3 +1,5 @@
+import { createTestClock } from '@/lib/test-clock';
+
 import { createLanes, type Lanes, type OutboxLink } from './outbox';
 import {
   IDLE,
@@ -33,16 +35,35 @@ function after(events: GuardEvent[], from: Guard = IDLE) {
   return { phase: guard.phase.kind, nextOp: guard.nextOp, effects };
 }
 
-const tapped = (guarded = true, serverPid: number | null = SERVER): GuardEvent => ({
+const tapped = (guarded = true, serverPid: number | null = SERVER): Extract<GuardEvent, { kind: 'tapped' }> => ({
   kind: 'tapped',
   verb: SPLIT,
   session: '$1',
   guarded,
   serverPid,
 });
-const sent = (op: number, guarded = true) => ({ op: op as Op, verb: SPLIT, session: '$1', guarded, serverPid: SERVER });
+const sent = (op: number, guarded = true) => ({ op: op as Op, tappedAt: 0, verb: SPLIT, session: '$1', guarded, serverPid: SERVER });
 
 describe('the Verb guard', () => {
+  it('checks the server before a waiting tap runs and expires it during a slow check', () => {
+    const wait = step(IDLE, { ...tapped(), connected: false, tappedAt: 123 }, 500);
+    expect(wait.guard.phase.kind).toBe('waiting');
+    const check = step(wait.guard, { kind: 'connected' }, 30_122);
+    expect(check.effects[0].kind).toBe('read');
+    expect(step(check.guard, { kind: 'answered', answer: read(0) }, 30_123).effects.at(-1))
+      .toMatchObject({ kind: 'settled', outcome: { kind: 'dropped' } });
+  });
+
+  it('a reply after 30 seconds can confirm the Op but cannot resend it', () => {
+    const first = step(IDLE, tapped(), 1);
+    const kept = step(first.guard, { kind: 'lost' }, 12);
+    const check = step(kept.guard, { kind: 'connected' }, 300_001);
+    for (const held of [0, 1]) {
+      const result = step(check.guard, { kind: 'answered', answer: read(held) }, 300_002);
+      expect(result.effects.at(-1)).toMatchObject({ kind: 'settled', outcome: { kind: held ? 'made' : 'dropped' } });
+    }
+  });
+
   it('sends a tapped verb with the next Op, and ends it when the Session shows that Op', () => {
     expect(after([tapped(), { kind: 'answered', answer: read(1) }])).toEqual({
       phase: 'idle',
@@ -200,11 +221,10 @@ describe('the Verb guard', () => {
 });
 
 /** Lanes of an Attach with no key to send: the verb Lane is what these tests run. */
-function createVerbGuard(options: { say: (line: string) => void; onRefused: (error: string) => void }): Lanes {
+function createVerbGuard(options: { say: (line: string) => void; onRefused: (error: string) => void }, clock = createTestClock()): Lanes {
   return createLanes({
-    now: () => 0,
-    // Deadlines never fire here: these tests answer by hand.
-    clock: { now: () => 0, after: () => null, cancel: () => {} },
+    now: clock.now,
+    clock,
     ttlMs: 0,
     onNotices: () => {},
     onMessage: () => {},
@@ -257,17 +277,7 @@ describe('the Verb guard on a Connection', () => {
     expect(fates).toEqual([{ kind: 'made', paneId: '%5' }]);
   });
 
-  it('tells a tap that was never sent that it was dropped, and a closed guard tells nothing', async () => {
-    const verbs = quiet();
-    const fates: VerbFate[] = [];
-    verbs.connected(link([]));
-    const first = verbs.runVerb(SPLIT, '$1', () => {});
-    const second = verbs.runVerb({ kind: 'new-window' }, '$1', (fate) => fates.push(fate));
-    await turn();
-    verbs.lost();
-    await Promise.all([first, second]);
-    expect(fates).toEqual([{ kind: 'dropped', reason: 'the Connection broke before it was sent' }]);
-
+  it('does not report a fate when the Lanes close', async () => {
     const closing = quiet();
     closing.connected(link([]));
     const heard: VerbFate[] = [];
@@ -278,20 +288,53 @@ describe('the Verb guard on a Connection', () => {
     expect(heard).toEqual([]);
   });
 
-  it('says in the Log that a tap waiting behind a kept verb was dropped at the break', async () => {
-    const said: string[] = [];
-    const verbs = createVerbGuard({ say: (line) => said.push(line), onRefused: () => {} });
-    verbs.connected({
-      ...NO_KEYS,
-      verbServer: async () => ({ guarded: true, serverPid: SERVER }),
-      runVerb: () => new Promise(() => {}),
-      readOp: () => new Promise(() => {}),
-    });
-    const first = verbs.runVerb(SPLIT, '$1');
-    const second = verbs.runVerb({ kind: 'new-window' }, '$1');
-    await new Promise((resolve) => setImmediate(resolve));
+  it('counts from each tap even when a previous verb is still in doubt', async () => {
+    const clock = createTestClock(100);
+    const verbs = createVerbGuard({ say: jest.fn(), onRefused: jest.fn() }, clock);
+    const first = jest.fn();
+    const second = jest.fn();
+    const watch = { signal: new AbortController().signal, show: jest.fn() };
+    verbs.connected(link([]));
+    const sent = verbs.runVerb(SPLIT, '$1', first, undefined, watch);
+    await turn();
+    clock.advance(1000);
+    const waiting = verbs.runVerb({ kind: 'new-window' }, '$1', second);
     verbs.lost();
-    await Promise.all([first, second]);
-    expect(said).toContainEqual('New Window in $1 dropped: the Connection broke before it was sent');
+    await sent;
+    clock.advance(29_000);
+    expect(watch.show).toHaveBeenLastCalledWith('unknown');
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    clock.advance(1000);
+    await waiting;
+    expect(second).toHaveBeenCalledWith({ kind: 'dropped', reason: 'tmux did not run it within 30 s' });
+    const runVerb = jest.fn();
+    verbs.connected({ ...link([read(0)]), runVerb });
+    await turn();
+    expect(first).toHaveBeenCalledWith({ kind: 'dropped', reason: 'tmux did not run it within 30 s' });
+    expect(runVerb).not.toHaveBeenCalled();
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('can close an unsent tap while the check is out, and ignores that answer on the next tap', async () => {
+    const verbs = quiet();
+    verbs.connected(link([]));
+    verbs.lost();
+    const stop = new AbortController();
+    const first = verbs.runVerb(SPLIT, '$1', jest.fn(), undefined, { signal: stop.signal, show: jest.fn() });
+    await turn();
+    let reply!: (answer: VerbAnswer) => void;
+    const runVerb = jest.fn(() => new Promise<VerbAnswer>(() => {}));
+    verbs.connected({ ...link([]), runVerb, readOp: () => new Promise((resolve) => { reply = resolve; }) });
+    stop.abort();
+    await first;
+    const confirmed = jest.fn();
+    void verbs.runVerb(SPLIT, '$1', confirmed);
+    await turn();
+    reply(read(0));
+    await turn();
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(runVerb).toHaveBeenCalledTimes(1);
+    verbs.close();
   });
 });

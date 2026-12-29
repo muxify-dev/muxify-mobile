@@ -6,8 +6,7 @@ Split and New Window went to tmux one time. When the Connection broke after
 the line left the phone, the app could not know if tmux ran it. The Alert said
 that the verb failed, and a second tap could make a second Pane or Window.
 
-These verbs change a Session, not the input of a Pane. So they do not go
-through the Outbox (ADR 0019), but they get the same kind of guard.
+These verbs change a Session. They use the verb Lane of the Outbox.
 
 ## The Op
 
@@ -28,14 +27,26 @@ the next Connection the guard reads the Session's Op, after the Outbox and
 before Zoom:
 
 - At or above the Op: tmux ran it. Nothing is sent.
-- Below: the guard sends the same line again, with the same Op. If a late line
-  of the lost Connection already ran it, the guard in tmux refuses the copy.
+- Below the Op before the limit, the guard sends the same line again with
+  the same Op. If a late line already ran it, tmux refuses the copy.
+- Below the Op at or after the limit, the guard reports that it did not run.
 - The Session is gone, or the tmux server started again: the verb is dropped,
   with a Log line. A new server can give a new Session the old id, and the verb
   must not go there.
 
-A tap made while no Connection is up does nothing. A verb is not a queue: it
-is one tap that the user made while the Connection was up.
+## Thirty seconds from the tap
+
+Each tap starts its own 30 s limit, even behind a tap with no answer.
+A Split or New Window can wait while the Link Watch tries a lost link.
+Before the first send on a new Connection, the guard checks the original
+server PID and the Session's Op. A check that finishes too late cannot send.
+
+At 30 s an unsent tap expires. Its Placeholder offers Try again and Close.
+Try again starts a new limit in the same frame. Close can cancel an unsent
+retry. If the line already left the phone, 30 s says “Not known yet”.
+The guard still reads the Op when the link comes back. An earlier deadline
+of 20 s marks a line in doubt without ending this check. When tmux refuses,
+its reason stays in the Placeholder until Close.
 
 Each Attach that runs a verb leaves its own `@muxify-op-<token>` option on
 the Session, and nothing removes it. A user option changes nothing, so the

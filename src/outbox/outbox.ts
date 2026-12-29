@@ -1,3 +1,4 @@
+import { LATE_RUN } from '@/domain/late-run';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { systemClock, type Clock } from '@/lib/clock';
@@ -28,13 +29,12 @@ import {
   type Typed,
 } from './key-lane';
 import {
-  describeVerb,
   IDLE,
   verbRule,
   type Guard,
   type GuardEffect,
   type GuardEvent,
-  type Op,
+  type VerbWatch,
   type SentVerb,
   type Verb,
   type VerbAnswer,
@@ -93,8 +93,8 @@ export interface Lanes {
   /**
    * Split or New Window, sent one time across a break. Ends when tmux confirms
    * the verb, or when the Connection breaks first: the Lane then keeps it for
-   * the next Connection. Rejects when tmux refuses it. With no Connection it
-   * does nothing.
+   * the next Connection. Rejects when tmux refuses it. A first send waits up to 30 seconds
+   * from the tap. A sent verb can still get an answer after that.
    *
    * `onFate` hears how the verb ended, once, also when that is after the
    * promise: a verb kept through a break ends with the next Connection. It
@@ -105,7 +105,7 @@ export interface Lanes {
    * failed: the promise ends as for a break, `onDoubt` hears it, and a late
    * answer still gives `onFate` its fate (R2).
    */
-  runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void, onDoubt?: (reason: string) => void): Promise<void>;
+  runVerb(verb: Verb, session: string, onFate?: (fate: VerbFate) => void, onDoubt?: (reason: string) => void, watch?: VerbWatch): Promise<void>;
   connected(link: OutboxLink): void;
   lost(): void;
   /** A failed split has no destination for the keys typed during it. */
@@ -269,28 +269,48 @@ export function createLanes(options: LanesOptions): Lanes {
 
   // The verb Lane: one unconfirmed verb at a time, whatever the Session.
   let guard: Guard = IDLE;
-  const taps = new Map<Op, { resolve: () => void; reject: (error: Error) => void }>();
-  /** Who hears how each sent verb ends. It outlives the tap's promise, which a break can end early. */
-  const fates = new Map<Op, (fate: VerbFate) => void>();
-  /** Who hears that a sent verb passed its Deadline, which is not an end. */
-  const doubts = new Map<Op, (reason: string) => void>();
-  /** The Deadline of each verb line that is out. */
-  const deadlines = new Map<Op, unknown>();
   const clock = options.clock ?? systemClock;
-  const stopDeadline = (op: Op): void => {
-    clock.cancel(deadlines.get(op) ?? null);
-    deadlines.delete(op);
+  // Every tap keeps the server it was meant for. A new server can reuse a Session id.
+  let server: Promise<VerbServer> | null = null;
+  type Tap = {
+    verb: Verb;
+    session: string;
+    epoch: number;
+    tappedAt: number;
+    server?: VerbServer;
+    sent: boolean;
+    released: boolean;
+    deadline: unknown;
+    limit: unknown;
+    watch?: VerbWatch;
+    cancel(): void;
+    resolve(): void;
+    reject(error: Error): void;
+    onFate?: (fate: VerbFate) => void;
+    onDoubt?: (reason: string) => void;
   };
-  const wake: (() => void)[] = [];
-  /** Taps run one after another: the Lane has one unconfirmed verb at a time. */
-  let queue: Promise<unknown> = Promise.resolve();
+  const queue: Tap[] = [];
+
+  function forget(tap: Tap): void {
+    clock.cancel(tap.deadline);
+    clock.cancel(tap.limit);
+    tap.watch?.signal.removeEventListener('abort', tap.cancel);
+    queue.splice(queue.indexOf(tap), 1);
+  }
+
+  function startNext(): void {
+    const tap = queue[0];
+    if (closed || guard.phase.kind !== 'idle' || !tap?.server) return;
+    const connected = link !== null && tap.epoch === epoch;
+    applyVerb({ kind: 'tapped', verb: tap.verb, session: tap.session, ...tap.server, connected, tappedAt: tap.tappedAt });
+    if (!connected && link && queue[0] === tap) applyVerb({ kind: 'connected' });
+  }
 
   function applyVerb(event: GuardEvent): void {
     if (closed) return;
     const next = verbRule.step(guard, event, { now: options.now(), ttlMs: options.ttlMs, maxBatchBytes: MAX_BATCH_BYTES, nextSeq });
     guard = next.state;
     for (const effect of next.effects) runVerbEffect(effect as GuardEffect);
-    for (const resolve of wake.splice(0)) resolve();
   }
 
   function runVerbEffect(effect: GuardEffect): void {
@@ -298,93 +318,79 @@ export function createLanes(options: LanesOptions): Lanes {
       options.sayVerb(effect.line);
       return;
     }
+    const tap = queue[0];
     if (effect.kind === 'doubt') {
-      doubts.get(effect.op)?.(effect.reason);
+      tap.onDoubt?.(effect.reason);
       return;
     }
     if (effect.kind === 'settled') {
-      stopDeadline(effect.op);
-      const tap = taps.get(effect.op);
-      taps.delete(effect.op);
+      clock.cancel(tap.deadline);
       const { outcome } = effect;
-      if (outcome.kind === 'refused') {
-        if (tap) tap.reject(new Error(outcome.error));
-        else options.onRefused(outcome.error);
-      } else {
-        tap?.resolve();
-      }
-      if (outcome.kind !== 'waits') {
-        const hear = fates.get(effect.op);
-        fates.delete(effect.op);
-        doubts.delete(effect.op);
-        hear?.(outcome);
-      }
+      if (outcome.kind === 'refused' && tap.released && !tap.onFate) options.onRefused(outcome.error);
+      if (outcome.kind === 'refused') tap.reject(new Error(outcome.error));
+      else tap.resolve();
+      if (outcome.kind === 'waits') { tap.released = true; return; }
+      forget(tap);
+      tap.onFate?.(outcome);
+      startNext();
       return;
     }
     const current = link;
     if (!current) return;
     const mine = epoch;
     if (effect.kind === 'send') {
-      stopDeadline(effect.sent.op);
-      deadlines.set(
-        effect.sent.op,
-        clock.after(DEADLINE_MS.verb, () => {
-          if (mine === epoch) applyVerb({ kind: 'deadline', op: effect.sent.op });
-        }),
-      );
+      tap.sent = true;
+      tap.watch?.show('sending');
+      clock.cancel(tap.deadline);
+      tap.deadline = clock.after(DEADLINE_MS.verb, () => {
+        if (mine === epoch && queue[0] === tap) applyVerb({ kind: 'deadline', op: effect.sent.op });
+      });
     }
     const asked = effect.kind === 'send' ? current.runVerb(effect.sent, token) : current.readOp(effect.sent.session, token);
-    asked.then(
-      (answer) => {
-        if (mine === epoch) applyVerb({ kind: 'answered', answer });
-      },
-      (error: unknown) => {
-        // `lost` comes before a Connection's commands fail, so a failure in
-        // the same epoch is not a break.
-        if (mine === epoch) applyVerb({ kind: 'answered', answer: { kind: 'failed', error: describeError(error) } });
-      },
-    );
-  }
-
-  async function runOne(
-    verb: Verb,
-    session: string,
-    onFate?: (fate: VerbFate) => void,
-    onDoubt?: (reason: string) => void,
-  ): Promise<void> {
-    const drop = (reason: string) => {
-      if (closed) return;
-      options.sayVerb(`${describeVerb(verb)} in ${session} dropped: ${reason}`);
-      onFate?.({ kind: 'dropped', reason });
+    // Expiry can release a waiting tap while its server check is still out.
+    const answer = (value: VerbAnswer) => {
+      if (mine === epoch && queue[0] === tap) applyVerb({ kind: 'answered', answer: value });
     };
-    // A verb kept from a lost Connection goes first.
-    while (guard.phase.kind !== 'idle') {
-      if (!link || closed) return drop('the Connection broke before it was sent');
-      await new Promise<void>((resolve) => wake.push(resolve));
-    }
-    const current = link;
-    if (!current || closed) return drop('there was no Connection');
-    const mine = epoch;
-    const server = await current.verbServer();
-    if (mine !== epoch) return drop('the Connection broke before it was sent');
-    if (closed) return;
-    if (guard.phase.kind !== 'idle') return drop('another verb was waiting for tmux');
-    const done = new Promise<void>((resolve, reject) => taps.set(guard.nextOp, { resolve, reject }));
-    if (onFate) fates.set(guard.nextOp, onFate);
-    if (onDoubt) doubts.set(guard.nextOp, onDoubt);
-    applyVerb({ kind: 'tapped', verb, session, ...server });
-    return done;
+    asked.then(answer, (error: unknown) => answer({ kind: 'failed', error: describeError(error) }));
   }
 
-  function runVerb(
+  function dropUnsent(tap: Tap, reason: string): void {
+    if (tap.sent || !queue.includes(tap)) return;
+    if (queue[0] === tap) guard = { ...guard, phase: { kind: 'idle' } };
+    forget(tap);
+    tap.resolve();
+    tap.onFate?.({ kind: 'dropped', reason });
+    startNext();
+  }
+
+  async function runVerb(
     verb: Verb,
     session: string,
     onFate?: (fate: VerbFate) => void,
     onDoubt?: (reason: string) => void,
+    watch?: VerbWatch,
   ): Promise<void> {
-    const turn = queue.then(() => runOne(verb, session, onFate, onDoubt));
-    queue = turn.catch(() => {});
-    return turn;
+    if (closed) return;
+    return new Promise<void>((resolve, reject) => {
+      const tap: Tap = {
+        verb, session, epoch, tappedAt: options.now(), sent: false, released: false, deadline: null, limit: null,
+        resolve, reject, onFate, onDoubt, watch, cancel: () => dropUnsent(tap, 'cancelled'),
+      };
+      queue.push(tap);
+      if (watch?.signal.aborted) return tap.cancel();
+      watch?.signal.addEventListener('abort', tap.cancel);
+      if (!link || queue.length > 1) watch?.show('waiting');
+      tap.limit = clock.after(LATE_RUN[verb.kind].ms, () => {
+        if (tap.sent) watch?.show('unknown');
+        else if (queue[0] === tap && guard.phase.kind !== 'idle') applyVerb({ kind: 'expired', op: guard.phase.sent.op });
+        else dropUnsent(tap, 'tmux did not run it within 30 s');
+      });
+      if (!server) return dropUnsent(tap, 'the tmux server is unknown');
+      void server.then((known) => {
+        tap.server = known;
+        startNext();
+      });
+    });
   }
 
   const paneOfKeysEntry = (id: EntryId) => id.split(':')[1] ?? '';
@@ -449,6 +455,7 @@ export function createLanes(options: LanesOptions): Lanes {
     connected(next: OutboxLink): void {
       if (closed) return;
       link = next;
+      server = next.verbServer().catch(() => ({ guarded: false, serverPid: null }));
       epoch += 1;
       everyLane({ kind: 'connected' });
       applyVerb({ kind: 'connected' });
@@ -458,6 +465,7 @@ export function createLanes(options: LanesOptions): Lanes {
       if (closed || link === null) return;
       link = null;
       epoch += 1;
+      for (const tap of queue) if (!tap.sent) tap.watch?.show('waiting');
       everyLane({ kind: 'lost' });
       applyVerb({ kind: 'lost' });
     },
@@ -492,14 +500,12 @@ export function createLanes(options: LanesOptions): Lanes {
       let count = 0;
       for (const lane of lanes.values()) count += lane.pending;
       lanes.clear();
-      for (const tap of taps.values()) tap.resolve();
-      taps.clear();
-      fates.clear();
-      doubts.clear();
-      for (const op of [...deadlines.keys()]) stopDeadline(op);
+      for (const tap of [...queue]) {
+        forget(tap);
+        tap.resolve();
+      }
       entries.clear();
       paneListeners.clear();
-      for (const resolve of wake.splice(0)) resolve();
       return count;
     },
   };

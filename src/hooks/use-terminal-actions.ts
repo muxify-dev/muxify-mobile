@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { busy } from '@/composer/composer';
 import { confirmRunLines } from '@/lib/confirm-run-lines';
@@ -6,7 +6,8 @@ import { describeError } from '@/lib/describe-error';
 import { shellWord } from '@/lib/shell-word';
 import type { Placeholder } from '@/domain/pending-action';
 import { takesKeys } from '@/domain/typing';
-import type { VerbFate } from '@/outbox/verb-lane';
+import { systemClock } from '@/lib/clock';
+import type { VerbFate, VerbProgress, VerbWatch } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
@@ -22,19 +23,19 @@ import { usePendingActions } from './use-pending-action';
  */
 const MENU_VERBS = {
   'split-right': {
-    label: 'split the Pane', onPane: true,
-    placeholder: (session: string): Placeholder => ({ kind: 'pane', session, direction: 'right' }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.split('right', onFate),
+    onPane: true,
+    placeholder: (session: string): Making['placeholder'] => ({ kind: 'pane', session, direction: 'right' }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.split('right', onFate, watch),
   },
   'split-down': {
-    label: 'split the Pane', onPane: true,
-    placeholder: (session: string): Placeholder => ({ kind: 'pane', session, direction: 'down' }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.split('down', onFate),
+    onPane: true,
+    placeholder: (session: string): Making['placeholder'] => ({ kind: 'pane', session, direction: 'down' }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.split('down', onFate, watch),
   },
   'new-window': {
-    label: 'add a Window', onPane: false,
-    placeholder: (session: string): Placeholder => ({ kind: 'window', session }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void) => on.newWindow(onFate),
+    onPane: false,
+    placeholder: (session: string): Making['placeholder'] => ({ kind: 'window', session }),
+    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.newWindow(onFate, watch),
   },
 } as const;
 
@@ -43,14 +44,16 @@ export type MenuVerb = keyof typeof MENU_VERBS;
 /** A verb that tmux has not answered yet, as the Terminal Screen draws it: a Placeholder, oldest first. */
 export interface Making {
   target: string;
+  order: number;
+  progress: VerbProgress | 'failed';
+  reason?: string;
+  retry?: () => void;
+  close: () => void;
+  retrying: boolean;
   placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>;
 }
 
-/**
- * The Terminal Screen's actions from its menu that end in an Event when they
- * fail. No sheet is open to show the failure, so the Event does, and its Try
- * again runs the action again on what the user first asked for.
- */
+/* Each Split or New Window keeps its failure and its retry in its own Placeholder. */
 export function useTerminalActions({ attach, holder, goHome, raise }: {
   attach: Attach | null;
   holder: AttachHolder;
@@ -59,16 +62,9 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
 }) {
   // One Pending Action for each tap: each has its own Target, so a second tap
   // is not ignored behind the first, and each tap has its own Placeholder.
-  const { api, states, placeholders } = usePendingActions();
+  const { api } = usePendingActions();
   const taps = useRef(0);
-  const making = useMemo((): Making[] => {
-    const list: Making[] = [];
-    for (const [target, write] of states) {
-      const placeholder = placeholders.get(target);
-      if (write.kind === 'running' && (placeholder?.kind === 'pane' || placeholder?.kind === 'window')) list.push({ target, placeholder });
-    }
-    return list;
-  }, [states, placeholders]);
+  const [making, setMaking] = useState<Making[]>([]);
 
   const origin = attach?.state();
   const sessionName = origin?.sessionName;
@@ -104,31 +100,75 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
    */
   const runVerb = useCallback((id: MenuVerb) => {
     if (!attach) return;
-    const { label, run, onPane, placeholder } = MENU_VERBS[id];
-    const { sessionName, topology } = attach.state();
-    const aim = { attach, session: sessionName, pane: onPane ? topology.activePane?.id : undefined };
-    const go = () => {
-      try {
-        aimAt(holder, aim);
-      } catch (error) {
-        raise.fail({ title: `Could not ${label}`, reason: describeError(error) });
-        return;
-      }
-      const target = `verb:${sessionName}:${(taps.current += 1)}`;
+    const { run, onPane, placeholder } = MENU_VERBS[id];
+    const { sessionName, topology, sessionId } = attach.state();
+    const aim = { attach, session: sessionName, sessionId, pane: onPane ? topology.activePane?.id : undefined };
+    const target = `verb:${sessionName}:${taps.current + 1}`;
+    const slot = placeholder(sessionName);
+    const remove = () => setMaking((list) => list.filter((row) => row.target !== target));
+    const update = (patch: Partial<Making>) => setMaking((list) => list.map((row) =>
+      row.target === target ? { ...row, ...patch } : row));
+    const go = (retrying: boolean) => {
+      if (api.busy(target)) return;
+      const controller = new AbortController();
+      let sent = false;
+      const close = () => {
+        // A press on Close may arrive just after the link came back and the line went out.
+        if (sent || controller.signal.aborted) return;
+        controller.abort();
+        remove();
+      };
+      const row: Making = {
+        target, order: (taps.current += 1), placeholder: slot,
+        progress: attach.state().typing.kind === 'open' ? 'sending' : 'waiting',
+        retrying, close,
+      };
+      setMaking((list) => retrying ? list.map((old) => old.target === target ? row : old) : [...list, row]);
+      const since = systemClock.now();
+      let retryable = true;
       void api.startAndReport(target, async (here) => {
-        let fate: VerbFate;
         try {
-          fate = await new Promise<VerbFate>((resolve, reject) => { run(attach, resolve).catch(reject); });
+          aimAt(holder, aim);
         } catch (error) {
+          retryable = false;
           return here.refuse(describeError(error));
         }
-        if (fate.kind === 'refused') here.refuse(fate.error);
-      }, { placeholder: placeholder(sessionName) }).then((end) => {
-        if (end?.kind === 'failed') raise.fail({ title: `Could not ${label}`, reason: end.reason, tryAgain: go });
+        const fate = await new Promise<VerbFate>((resolve, reject) => {
+          run(attach, resolve, {
+            signal: controller.signal,
+            show: (progress) => {
+              if (progress === 'sending') sent = true;
+              update({ progress });
+            },
+          }).catch(reject);
+        });
+        if (fate.kind === 'refused') {
+          retryable = false;
+          here.refuse(fate.error === 'no space for new pane' ? 'No space for a new Pane' : fate.error);
+        }
+        if (fate.kind === 'dropped' && fate.reason !== 'cancelled' && fate.reason !== 'the Session was left') {
+          retryable = fate.reason === 'tmux did not run it within 30 s';
+          here.refuse(retryable ? (slot.kind === 'pane' ? 'Not split: no link for 30 s' : 'Not opened: no link for 30 s') : fate.reason);
+        }
+      }, { placeholder: slot }).then((end) => {
+        if (!end || controller.signal.aborted) return;
+        const finish = () => {
+          if (end.kind !== 'failed') return remove();
+          const retry = () => {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            go(true);
+          };
+          sent = false;
+          update({ progress: 'failed', reason: end.reason, retry: retryable ? retry : undefined });
+        };
+        const left = retrying ? 1000 - (systemClock.now() - since) : 0;
+        if (left > 0) systemClock.after(left, finish);
+        else finish();
       });
     };
-    go();
-  }, [attach, holder, api, raise]);
+    go(false);
+  }, [attach, holder, api]);
 
   /**
    * Paste Path from the Go to sheet: the path goes into the active Pane, and
@@ -169,12 +209,15 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
  * left or a Pane that is gone throws `TargetGone`, so a verb never lands
  * somewhere the user did not ask for.
  */
-function aimAt(holder: AttachHolder, { attach, session, pane }: { attach: Attach; session: string; pane: string | undefined }): void {
+function aimAt(holder: AttachHolder, { attach, session, sessionId, pane }: {
+  attach: Attach; session: string; sessionId: string | null; pane: string | undefined;
+}): void {
   const now = attach.state();
-  if (holder.current() !== attach || now.sessionName !== session) throw new TargetGone(`The Terminal is no longer on ${session}.`);
+  const same = sessionId !== null && now.sessionId !== null ? now.sessionId === sessionId : now.sessionName === session;
+  if (holder.current() !== attach || !same || now.sessionName !== session) throw new TargetGone(`The Terminal is no longer on ${session}.`);
   if (pane === undefined || now.topology.activePane?.id === pane) return;
   if (!now.topology.panes.some((each) => each.id === pane)) throw new TargetGone('The Pane is gone.');
-  attach.selectPane(pane);
+  if (!attach.selectPane(pane)) throw new TargetGone('The Pane is no longer active.');
 }
 
 /**

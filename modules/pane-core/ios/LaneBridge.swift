@@ -101,16 +101,21 @@ enum LaneBridge {
     let current: Split.Phase
     switch phase["kind"] as? String {
     case "idle": current = .idle
+    case "waiting": current = .waiting(try sent(phase))
+    case "verifying": current = .verifying(try sent(phase))
     case "sending":
       current = .sending(try sent(phase), again: phase["again"] as? Bool == true, doubt: phase["doubt"] as? Bool == true)
     case "kept": current = .kept(try sent(phase))
     case "checking": current = .checking(try sent(phase))
     default: throw Invalid.event
     }
-    let result = Split.step(.init(nextOp: next, phase: current), try input(event))
+    guard let now = record["now"] as? Int else { throw Invalid.event }
+    let result = Split.step(.init(nextOp: next, phase: current), try input(event), at: .milliseconds(now))
     var out: Record
     switch result.state.phase {
     case .idle: out = ["kind": "idle"]
+    case .waiting(let sent): out = ["kind": "waiting", "sent": encode(sent)]
+    case .verifying(let sent): out = ["kind": "verifying", "sent": encode(sent)]
     case .kept(let sent): out = ["kind": "kept", "sent": encode(sent)]
     case .checking(let sent): out = ["kind": "checking", "sent": encode(sent)]
     case .sending(let sent, let again, let doubt):
@@ -123,6 +128,7 @@ enum LaneBridge {
   private static func encode(_ sent: Split.Sent) -> Record {
     let verb = sent.verb == .newWindow ? ["kind": "new-window"] : ["kind": "split", "direction": sent.verb.rawValue]
     return ["op": sent.op, "session": sent.session, "verb": verb, "guarded": sent.guarded,
+            "tappedAt": Int((sent.tappedAt / .milliseconds(1)).rounded()),
             "serverPid": (sent.serverPID as Any?) ?? NSNull()]
   }
 
@@ -139,7 +145,9 @@ enum LaneBridge {
   private static func sent(_ phase: Record) throws -> Split.Sent {
     guard let value = phase["sent"] as? Record, let op = value["op"] as? Int,
           let session = value["session"] as? String, let guarded = value["guarded"] as? Bool else { throw Invalid.event }
-    return Split.Sent(op: op, verb: try verb(value), session: session, guarded: guarded, serverPID: value["serverPid"] as? Int)
+    guard let tappedAt = value["tappedAt"] as? Int else { throw Invalid.event }
+    return Split.Sent(op: op, verb: try verb(value), session: session, guarded: guarded,
+                      serverPID: value["serverPid"] as? Int, tappedAt: .milliseconds(tappedAt))
   }
 
   private static func input(_ event: Record) throws -> LaneEvent<Split.Event> {
@@ -149,9 +157,14 @@ enum LaneBridge {
     case "deadline":
       guard let op = event["op"] as? Int else { throw Invalid.event }
       return .input(.deadline(op: op))
+    case "expired":
+      guard let op = event["op"] as? Int else { throw Invalid.event }
+      return .input(.expired(op: op))
     case "tapped":
       guard let session = event["session"] as? String, let guarded = event["guarded"] as? Bool else { throw Invalid.event }
-      return .input(.tapped(try verb(event), session: session, guarded: guarded, serverPID: event["serverPid"] as? Int))
+      let at = (event["tappedAt"] as? Int).map { Duration.milliseconds($0) }
+      return .input(.tapped(try verb(event), session: session, guarded: guarded, serverPID: event["serverPid"] as? Int,
+                            connected: event["connected"] as? Bool ?? true, tappedAt: at))
     case "answered":
       guard let answer = event["answer"] as? Record else { throw Invalid.event }
       switch answer["kind"] as? String {

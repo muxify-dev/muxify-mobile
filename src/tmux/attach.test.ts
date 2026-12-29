@@ -4464,6 +4464,40 @@ describe('a split or New Window across a break', () => {
     return { kit, sessions, server };
   }
 
+  it('holds a Split tapped offline, checks the server, and sends it when the link comes back', async () => {
+    const { kit, sessions } = await onServer();
+    kit.hosts[0].drop();
+    await settle();
+    const fate = jest.fn();
+    const watch = { signal: new AbortController().signal, show: jest.fn() };
+    const made = kit.attach.split('down', fate, watch);
+    await settle();
+    expect(watch.show).toHaveBeenCalledWith('waiting');
+    expect(sessions.ran).toEqual([]);
+    kit.hosts[1].accept();
+    await made;
+    expect(watch.show).toHaveBeenLastCalledWith('sending');
+    expect(fate).toHaveBeenCalledWith({ kind: 'made', paneId: '%2' });
+    expect(sessions.ran).toEqual(['split-window -v -t work:']);
+  });
+
+  it('drops a New Window 30 seconds from an offline tap and never sends it later', async () => {
+    const { kit, sessions } = await onServer();
+    kit.hosts[0].drop();
+    await settle();
+    const fate = jest.fn();
+    const made = kit.attach.newWindow(fate);
+    await settle();
+    kit.clock.advance(29_999);
+    expect(fate).not.toHaveBeenCalled();
+    kit.clock.advance(1);
+    await made;
+    expect(fate).toHaveBeenCalledWith({ kind: 'dropped', reason: 'tmux did not run it within 30 s' });
+    kit.hosts[1].accept();
+    await settle();
+    expect(sessions.ran).toEqual([]);
+  });
+
   it('splits once when tmux answers', async () => {
     const { kit, sessions } = await onServer();
 
@@ -4594,12 +4628,15 @@ describe('a split or New Window across a break', () => {
     expect(sessions.ran).toEqual(['split-window -v -t work:']);
   });
 
-  it('does nothing with no Connection', async () => {
+  it('cancels the unsent Split when the user closes its Placeholder', async () => {
     const { kit, sessions } = await onServer();
     kit.hosts[0].drop();
     await settle();
 
-    await kit.attach.split('right');
+    const stop = new AbortController();
+    const made = kit.attach.split('right', undefined, { signal: stop.signal, show: jest.fn() });
+    stop.abort();
+    await made;
     kit.hosts[1].accept();
     await settle();
 

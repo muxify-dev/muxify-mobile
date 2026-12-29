@@ -7,6 +7,10 @@
   "limit": 1,
   "proves": "A Note on Logs and a Host problem on Home keep the rows in place. Only the cards of unavailable Hosts become dim."
  },
+ "drawing:split-deadline": {
+  "limit": 1,
+  "proves": "A Split keeps its frame and shows the right words and colour when the link breaks before or after send, or tmux refuses"
+ },
  "drawing:surface": {
   "limit": 1,
   "proves": "The Surface fills the screen with nothing over it, tmux's Window takes its size, and the keyboard changes neither"

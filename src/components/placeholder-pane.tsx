@@ -1,31 +1,48 @@
-import { ActivityIndicator, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 
 import type { Placeholder } from '@/domain/pending-action';
 import { Fonts } from '@/constants/theme';
+import type { Making } from '@/hooks/use-terminal-actions';
 
-/** What a Placeholder says of what it stands for. */
 export function placeholderLabel(placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>): string {
   return placeholder.kind === 'window' ? 'New Window' : 'New Pane';
 }
 
-/**
- * The Placeholder of a Pane or a Window that tmux has not made yet (D1, N3): a
- * dashed frame with a spinner and its name, in the slot the Pane will take.
- * `typed` is what the user typed for it meanwhile, dimmed, since it goes to the
- * new Pane when tmux answers. The Pane's own Surface replaces it.
- */
-export function PlaceholderPane({ placeholder, typed, foreground, dim }: {
-  placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>;
+function action(label: string, press: () => void) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} hitSlop={8}>
+      <Text style={styles.action}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The frame keeps its size when a tap expires or tmux answers. */
+export function PlaceholderPane({ placeholder, typed, foreground, dim, background, status }: {
+  placeholder: Making['placeholder'];
   typed: string;
   foreground: ColorValue;
   dim: ColorValue;
+  background?: ColorValue;
+  status?: Making;
 }) {
-  const label = placeholderLabel(placeholder);
+  const name = placeholderLabel(placeholder);
+  const failed = status?.progress === 'failed';
+  const unknown = status?.progress === 'unknown';
+  const waiting = status?.progress === 'waiting';
+  const firstWait = waiting && !status.retrying;
+  const title = failed ? status.reason : unknown ? 'Not known yet' : firstWait ? `${name} waits` : name;
+  const verb = placeholder.kind === 'window' ? 'Opening…' : 'Splitting…';
+  const pill = failed ? styles.red : styles.amber;
+  const showStatus = !failed && !unknown && !firstWait;
   return (
-    <View style={[styles.frame, { borderColor: dim }]} testID="placeholder-pane">
-      <View style={styles.title}>
-        <ActivityIndicator size="small" color={foreground} />
-        <Text style={[styles.label, { color: foreground }]}>{label}</Text>
+    <View style={[styles.frame, { backgroundColor: background, borderColor: failed ? '#ff3b30' : '#ff9500' }]}
+      pointerEvents="box-none" testID="placeholder-pane">
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.label, { color: foreground }, !showStatus && pill]}>{title}</Text>
+      <View style={styles.row} pointerEvents="box-none">
+        {unknown ? <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: foreground }}>The app checks when the link is back.</Text> : null}
+        {showStatus ? <Text numberOfLines={1} style={[styles.label, pill]}>{waiting ? 'Waiting for link…' : verb}</Text> : null}
+        {failed && status.retry ? action('Try again', status.retry) : null}
+        {failed || (waiting && status.retrying) ? action('Close', status.close) : null}
       </View>
       {typed === '' ? null : (
         <Text style={[styles.typed, { color: dim }]} numberOfLines={3} testID="placeholder-typed">{typed}</Text>
@@ -40,14 +57,17 @@ const styles = StyleSheet.create({
     margin: 4,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderRadius: 6,
-    padding: 8,
+    borderRadius: 8,
+    paddingHorizontal: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
     overflow: 'hidden',
   },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { fontFamily: Fonts.mono, fontSize: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20, height: 24 },
+  action: { fontSize: 14, color: '#007aff', textDecorationLine: 'underline' },
+  label: { fontSize: 14, paddingHorizontal: 6, borderRadius: 6, overflow: 'hidden' },
+  amber: { backgroundColor: '#ffd9a0', color: '#5c3200' },
+  red: { backgroundColor: '#ffc9c5', color: '#7a0a00' },
   typed: { fontFamily: Fonts.mono, fontSize: 14, opacity: 0.7 },
 });
