@@ -120,7 +120,7 @@ fi
 DOCUMENTS="$container/Documents"
 RECORDS="$DOCUMENTS/muxify-records.json"
 SETTINGS="$DOCUMENTS/muxify-settings.json"
-GO_TO_CACHES=(muxify-go-to.json muxify-go-to-sections.json)
+ISOLATED_FILES=(muxify-go-to.json muxify-go-to-sections.json muxify-link-faults.json)
 # GameController's answer for a Debug build, which the run fixes (ADR 0065), and the key log.
 KEYBOARD_FIXTURE="$DOCUMENTS/muxify-e2e.json"
 
@@ -207,7 +207,7 @@ cleanup() {
   [ -f "$ROOT/saved/${SETTINGS##*/}.absent" ] && rm -f "$SETTINGS"
   rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-e2e-link-fault.json" "$DOCUMENTS/muxify-ui-state" "$DOCUMENTS/muxify-edge-pop"
   [ -s "$ROOT/ui-notes" ] && sed 's/^/sandbox: /' "$ROOT/ui-notes"
-  for name in "${GO_TO_CACHES[@]}"; do
+  for name in "${ISOLATED_FILES[@]}"; do
     if [ -f "$ROOT/saved/$name" ]; then
       mv -f "$ROOT/saved/$name" "$DOCUMENTS/$name"
     elif [ -f "$ROOT/saved/$name.absent" ]; then
@@ -299,8 +299,8 @@ cp "$RECORDS" "$ROOT/saved/" || exit 1
 if [ -f "$SETTINGS" ]; then cp "$SETTINGS" "$ROOT/saved/"; else touch "$ROOT/saved/${SETTINGS##*/}.absent"; fi || exit 1
 use_metro_of "$(dirname "$0")/.." "${MUXIFY_E2E_DEVICE:-booted}" "$container" || exit 1
 # The saved Dev Host and the sandbox use the same Host id. Give the sandbox
-# empty Go to caches, then return both caches to their state before the run.
-for name in "${GO_TO_CACHES[@]}"; do
+# empty Go to caches and no saved Tests, then restore the original files.
+for name in "${ISOLATED_FILES[@]}"; do
   if [ -f "$DOCUMENTS/$name" ]; then
     mv "$DOCUMENTS/$name" "$ROOT/saved/$name" || exit 1
   else

@@ -3,6 +3,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import type { HostFeedState } from '@/components/home-host-feed';
 import type { Appearance } from '@/constants/app-theme';
+import { menu, useProblemMenu } from '@/ssh/link-faults/menu';
 import { homeLine } from '@/domain/host-status';
 import { showWaitingText } from '@/domain/order-wait';
 import { useWaiting } from '@/hooks/use-touch-hold';
@@ -24,12 +25,18 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
   const { waiting, show } = useWaiting();
   const waitingNames = waiting === null ? [] : hosts.filter((host) => waiting.hosts.includes(host.id)).map((host) => host.displayName);
   const shown = waiting !== null && waitingNames.length > 0;
-  const line = homeLine(statuses);
-  const title = movingTitle != null ? `Moving ${movingTitle}` : 'Hosts';
+  const count = useProblemMenu().active.length;
+  const status = homeLine(statuses);
+  const canStop = !status && count > 0 && movingTitle == null;
+  const line = status ?? (canStop ? {
+    text: `${count} ${count === 1 ? 'problem' : 'problems'} on · Stop`,
+    retry: [], failed: false, edit: undefined,
+  } : null);
+  const title = movingTitle != null ? `Moving ${movingTitle}` : count ? 'Hosts · Test' : 'Hosts';
   const { width } = useWindowDimensions();
-  const retry = line?.retry.length && line.text.endsWith('Try now') ? 'Try now' : null;
+  const action = canStop ? 'Stop' : line?.retry.length && line.text.endsWith('Try now') ? 'Try now' : null;
   const edit = line?.edit;
-  const act = edit ? () => feedOf(edit)?.edit()
+  const act = canStop ? menu.stopAll : edit ? () => feedOf(edit)?.edit()
     : line?.retry.length ? () => line.retry.forEach((id) => feedOf(id)?.retry()) : undefined;
   return (
     <>
@@ -37,6 +44,7 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
         <Pressable
           testID="hosts-title"
           accessibilityLabel={line?.text ?? title}
+          accessibilityValue={count ? { text: title } : undefined}
           accessibilityRole={act ? 'button' : 'header'}
           disabled={!act}
           onPress={act}
@@ -46,13 +54,13 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
             {line && (
               <View style={{
                 maxWidth: '100%', borderRadius: 8, paddingHorizontal: 6,
-                backgroundColor: line.failed ? '#ffc9c5' : '#ffd9a0',
+                backgroundColor: canStop ? '#cfe3ff' : line.failed ? '#ffc9c5' : '#ffd9a0',
               }}>
                 <Text
                   numberOfLines={1}
                   maxFontSizeMultiplier={1.1}
-                  style={{ fontSize: 13, lineHeight: 16, fontWeight: '600', color: line.failed ? '#7a0a00' : '#5c3200' }}>
-                  {retry ? <>{line.text.slice(0, -retry.length)}<Text style={{ textDecorationLine: 'underline' }}>{retry}</Text></> : line.text}
+                  style={{ fontSize: 13, lineHeight: 16, fontWeight: '600', color: canStop ? '#003a80' : line.failed ? '#7a0a00' : '#5c3200' }}>
+                  {action ? <>{line.text.slice(0, -action.length)}<Text style={{ textDecorationLine: 'underline' }}>{action}</Text></> : line.text}
                 </Text>
               </View>
             )}

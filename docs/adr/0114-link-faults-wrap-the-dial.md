@@ -34,3 +34,16 @@ Host Server requests to match.
 The native iOS library reports CONNECT for a refused port and AUTH_FAILED for a refused
 password. It reports TIMEOUT after 30 seconds when the peer accepts TCP but does not
 answer the SSH handshake. A silent live Connection has a separate idle limit of 15 seconds.
+
+## Diagnostics
+
+Every build has Test a problem in Settings. The menu groups the problems by
+feature. Stop ends the Tests. Reset all problems also restores the defaults.
+
+Before the first Connection, the app reads `muxify-link-faults.json`. It keeps
+the original end time through a restart. It discards expired Tests and rejects
+a file saved in the future. Only menu Tests appear in that file and in the
+title Hosts · Test. An app message takes priority over the Stop action.
+
+The sandbox sets the user's file aside for the run and restores it afterwards.
+A command from the sandbox uses the separate file in ADR 0066.

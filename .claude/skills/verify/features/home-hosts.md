@@ -2,7 +2,7 @@
 
 Home lists the saved Hosts. The user adds and orders Hosts, opens a Connection to one, and sees one Host Problem when a Host cannot be reached. Settings holds Reconnect on start and the Logs, which the user copies to send. Under it is the Host Server link and the phone's Host CLI install.
 
-Suites: `hosts` `host-problem` `link-faults` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
+Suites: `hosts` `host-problem` `link-faults` `test-a-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
 
 ## Sub-features
 
@@ -43,3 +43,5 @@ Preconditions:
 - A sandbox suite can call `link_fault on connection.drops '{"downMs":"until-end"}'` and `link_fault off connection.drops`. Both wait for their own App Log message. For a cold start, call `link_fault prepare connection.drops` before launch and `link_fault_wait on connection.drops` after launch. A missing acknowledgement gives TOOL. The catalogue in `src/ssh/link-faults/catalogue.ts` lists the other names.
 - `host-problem` closes the sandbox's port on purpose. A Host Problem on another suite is a real failure.
 - The app replaces its logs after 5 launches. Read `app-logs/` in the failure folder, not the simulator.
+
+- `test-a-problem` starts Tests through Diagnostics, checks Home after a restart and resets the settings.

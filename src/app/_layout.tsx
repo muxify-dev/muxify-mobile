@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { LogBox } from 'react-native';
 
+import { restoreProblems } from '@/diagnostics/saved-problems';
 import { watchSandboxFaults } from '@/dev/sandbox-link-faults';
 import { LivePagesProvider } from '@/browser/live-pages-context';
 import { chromeHeaderColors } from '@/constants/app-theme';
@@ -15,6 +16,7 @@ import { AttachProvider } from '@/tmux/attach-context';
 import { appConnections } from '@/tmux/ssh-connection';
 import { keepListingsSaved } from '@/topics/saved-listings';
 
+restoreProblems();
 if (__DEV__) watchSandboxFaults();
 
 export const unstable_settings = { initialRouteName: 'index' };
@@ -124,6 +126,7 @@ function AppStack() {
         <Stack.Screen name="grip-actions" options={{ ...largeTitle, title: 'Grip Actions' }} />
         <Stack.Screen name="keyboard-shortcuts" options={{ ...largeTitle, title: 'Keyboard Shortcuts' }} />
         <Stack.Screen name="chooser-lists" options={{ ...largeTitle, title: 'Chooser' }} />
+        <Stack.Screen name="link-faults" options={{ ...glassBar, title: 'Test a problem' }} />
         <Stack.Screen name="logs" options={{ ...largeTitle, title: 'Logs' }} />
         {/* One Log's page has a small title: the title is the launch's name,
             which can be long. */}
