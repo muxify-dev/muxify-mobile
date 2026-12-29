@@ -52,9 +52,9 @@ it('keeps the form, retries the failed link once and shows the retry for at leas
   expect(reload).not.toHaveBeenCalled();
   act(() => first.props.onLoadStart({ nativeEvent: { url: settings } }));
   fail();
-  await app.idle(999);
+  act(() => jest.advanceTimersByTime(999));
   expect(screen.getByText('Opening /settings…')).toBeTruthy();
-  await app.idle(1);
+  act(() => jest.advanceTimersByTime(1));
   fireEvent.press(screen.getByText('Not opened · Try again'));
   act(() => first.props.onLoad({ nativeEvent: { url: settings } }));
   await app.idle(1000);

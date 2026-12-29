@@ -372,7 +372,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
         }}
         onHttpError={({ nativeEvent }) => say(`${nativeEvent.url} answered ${nativeEvent.statusCode}`)}
         // The screen owns both the first-load error and the title of a failed link.
-        renderError={() => null}
+        renderError={() => <View />}
       />
     </Portal>
   );
