@@ -334,14 +334,15 @@ export function useReopenHere(hostId: string | undefined, topic: AttachedTopic |
   const gone = topic?.view.kind === 'failed' && topic.view.error === TOPIC_GONE;
   const [status, setStatus] = useState<'ready' | 'opening' | 'still' | 'failed' | 'opened'>('ready');
   const current = useRef<object | null>(null);
-  useEffect(() => {
-    setStatus('ready');
-    return () => { current.current = null; };
-  }, [hostId, id]);
-  useEffect(() => {
-    if (!gone && !current.current) setStatus('ready');
-  }, [gone, status]);
+  const [owner, setOwner] = useState({ hostId, id });
   const busy = status === 'opening' || status === 'still';
+  if (owner.hostId !== hostId || owner.id !== id) {
+    setOwner({ hostId, id });
+    setStatus('ready');
+  } else if (!gone && !busy && status !== 'ready') {
+    setStatus('ready');
+  }
+  useEffect(() => () => { current.current = null; }, [hostId, id]);
   if (!hostId || !id || (!gone && !busy) || status === 'opened') return null;
   const reopen = async () => {
     if (current.current) return;
