@@ -137,6 +137,28 @@ export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = '
   const { width: windowWidth } = useWindowDimensions();
   const opens = onTitle !== undefined;
   const notice = title?.notice;
+  if (title && notice && notice.kind !== 'pick' && notice.kind !== 'pick-failed') {
+    const action = notice.kind === 'problem' ? notice.more.actions[0] : undefined;
+    const color = PlatformColor(notice.kind === 'problem' ? 'systemRed' : notice.kind === 'busy' ? 'systemOrange' : 'systemBlue');
+    return (
+      <Stack.Title asChild>
+        <View style={[styles.title, { maxWidth: windowWidth / 2 }]}>
+          <Pressable onPress={onTitle} accessibilityRole="button" accessibilityLabel="Open Terminal chooser"
+            testID={testID} style={styles.nameRow}>
+            <TitleName title={title} terminal={colors} chevron={opens} />
+          </Pressable>
+          <Pressable testID="header-doing" accessibilityRole={action ? 'button' : 'text'}
+            accessibilityLabel={notice.text} disabled={!action || action.disabled} onPress={action?.onPress}
+            style={styles.detail}>
+            {notice.kind === 'busy' && <ActivityIndicator size="small" color={color} style={styles.doing} />}
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.program, { color }]}>
+              {notice.text}
+            </Text>
+          </Pressable>
+        </View>
+      </Stack.Title>
+    );
+  }
   if (title && (notice?.kind === 'pick' || notice?.kind === 'pick-failed')) {
     const waiting = notice.kind === 'pick';
     return (
@@ -197,9 +219,6 @@ function TitleName({ title, terminal, chevron }: { title: HeaderTitle; terminal:
 
 function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { title: HeaderTitle; hostName: string | undefined; terminal: TitleColors; detailTestID: string; chevron: boolean }) {
   const { detail, session } = titleParts(title);
-  const status = title.notice;
-  const action = status?.kind === 'problem' ? status.more.actions[0] : undefined;
-  const color = PlatformColor(status?.kind === 'problem' ? 'systemRed' : status?.kind === 'busy' ? 'systemOrange' : 'systemBlue');
   const dot = <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.dot, { color: terminal.dim }]}> · </Text>;
   return (
     <>
@@ -207,24 +226,15 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         <TitleName title={title} terminal={terminal} chevron={chevron} />
       </View>
       <View style={styles.detail}>
-        {hostName === undefined || status ? null : (
+        {hostName === undefined ? null : (
           <>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
               {hostName}
             </Text>
-            {title.notice === undefined && detail === null && session === null ? null : dot}
+            {detail === null && session === null ? null : dot}
           </>
         )}
-        {title.notice === undefined ? null : (
-          <>
-            {title.notice.kind === 'busy' && <ActivityIndicator size="small" color={color} style={styles.doing} />}
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color }]} testID="header-doing"
-              onPress={action?.onPress} accessibilityRole={action ? 'button' : undefined}>
-              {title.notice.text}
-            </Text>
-          </>
-        )}
-        {title.notice !== undefined || detail === null ? null : (
+        {detail === null ? null : (
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
@@ -233,9 +243,9 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
             {detail}
           </Text>
         )}
-        {session === null || status ? null : (
+        {session === null ? null : (
           <>
-            {title.notice === undefined && detail === null ? null : dot}
+            {detail === null ? null : dot}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
