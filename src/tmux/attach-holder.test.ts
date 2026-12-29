@@ -613,3 +613,17 @@ describe('a physical keyboard that leaves', () => {
     expect(() => says('inUse', 'absent')).not.toThrow();
   });
 });
+
+it('cancels the old Window pick as soon as the user asks for another Session', async () => {
+  const { holder } = holderOn();
+  const first = await holder.open({ host: host('a'), destination: { sessionName: 'work', topic: null }, zoomed: true });
+  const state = first.state();
+  jest.spyOn(first, 'state').mockReturnValue({
+    ...state,
+    heldPick: { target: { kind: 'window', id: '@4' }, label: 'logs', serverPid: 12, since: 0 },
+  });
+  const cancel = jest.spyOn(first, 'cancelPick');
+  const next = holder.open({ host: host('a'), destination: { sessionName: 'next', topic: null }, zoomed: true });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await next;
+});

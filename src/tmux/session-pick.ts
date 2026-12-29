@@ -8,6 +8,8 @@ const moving = new WeakMap<AttachHolder, Promise<void>>();
 
 export function beginPick(holder: AttachHolder): AbortController {
   picks.get(holder)?.abort();
+  const attach = holder.current();
+  if (attach?.state().heldPick) attach.cancelPick();
   const pick = new AbortController();
   picks.set(holder, pick);
   return pick;
