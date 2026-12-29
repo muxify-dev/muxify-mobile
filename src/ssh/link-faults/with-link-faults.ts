@@ -112,8 +112,12 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
     function channel(onClosed: (code?: number) => void) {
       if (gone) throw closed();
       activity();
+      let reported = false;
       const end = (code?: number) => {
-        if (channels.delete(end)) onClosed(code);
+        if (reported) return;
+        reported = true;
+        channels.delete(end);
+        onClosed(code);
       };
       channels.add(end);
       return {
@@ -122,7 +126,10 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
         data(buffer: ArrayBuffer, receive: (data: ArrayBuffer) => void, test = delay()) {
           queue.send(end, test, () => { if (channels.has(end)) receive(buffer); });
         },
-        done(code?: number) { queue.send(end, delay(), () => end(code)); },
+        done(code?: number) {
+          if (!channels.has(end)) end(code);
+          else queue.send(end, delay(), () => end(code));
+        },
         forget() { channels.delete(end); },
       };
     }

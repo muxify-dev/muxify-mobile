@@ -300,3 +300,11 @@ it('delays a tunnel open but never intercepts an open page', async () => {
   await result;
   expect(forwarded).toHaveBeenCalledTimes(1);
 });
+
+it('passes the native close status exactly once after a requested close', async () => {
+  const { open, events, tty } = fixture();
+  const channel = await (await open()).transport.openControl('tmux', events);
+  await channel.close();
+  tty().onClosed(17);
+  expect(events.onClosed.mock.calls).toEqual([[17]]);
+});
