@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:webkit
-# e2e proves: `src/components/page-status-title.tsx` `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
+# e2e proves: `src/browser/tab-sync.ts` `src/components/page-status-title.tsx` `src/browser/live-pages.ts` `src/browser/live-pages-context.tsx` `src/app/web-view.tsx` `src/hooks/use-open-pages.ts`
 #
 # Live Pages: a page left and opened again is as the user left it, a form half
 # filled in included.
@@ -11,7 +11,8 @@
 #   2  Back to Home, then the Topic again: the page is on top with
 #      the text still in the form, and the page did not load again
 #
-#   3  a failed link leaves the form intact. Try again opens the failed address.
+#   3  the Mac closes a visible Tab and the phone opens it again
+#   4  a failed link leaves the form intact. Try again opens the failed address.
 #
 # Jest proves the rest, with the WebView as a host element
 # (src/browser/live-pages-context.test.tsx): each Topic has its own page of a
@@ -137,7 +138,7 @@ has_draft() {
   agent-device wait "text=\"typed: $1\"" 8000 >/dev/null 2>&1 || fail "$2"
 }
 
-echo "0/3  a Topic, and a page with a form at this Mac's Tailscale address"
+echo "0/4  a Topic, and a page with a form at this Mac's Tailscale address"
 ADDRESS=$(tailscale ip -4 2>/dev/null | head -1)
 [ -n "$ADDRESS" ] || fail "this Mac has no Tailscale address: start Tailscale"
 PORT=$(python3 -c 'import socket, sys; s = socket.socket(); s.bind((sys.argv[1], 0)); print(s.getsockname()[1])' "$ADDRESS")
@@ -185,7 +186,7 @@ agent-device close >/dev/null 2>&1
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 >/dev/null 2>&1 || fail "no Dev Host on Home"
 
-echo "1/3  a Tab in $TOPIC_A loads its page, and text goes into its form"
+echo "1/4  a Tab in $TOPIC_A loads its page, and text goes into its form"
 open_topic "$TOPIC_A"
 open_tab
 LOAD_A=$(load_id)
@@ -193,7 +194,7 @@ LOAD_A=$(load_id)
 type_draft draft-a
 echo "     $LOAD_A, with draft-a in the form"
 
-echo "2/3  Back, then $TOPIC_A again: the same page, the text still there"
+echo "2/4  Back, then $TOPIC_A again: the same page, the text still there"
 back_to_home
 open_topic "$TOPIC_A"
 page_on_top "$TOPIC_A opened again did not have its page on top"
@@ -201,9 +202,33 @@ has_draft draft-a "the form lost its text after Back and the Topic opened again"
 [ "$(load_id)" = "$LOAD_A" ] || fail "the page loaded again after Back: $(load_id), not $LOAD_A"
 echo "     $LOAD_A, draft-a"
 
-echo "3/3  a failed link keeps the form and Try again requests /settings"
 evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/live-pages.failure}
 shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+echo "3/4  The Mac closes the visible Tab, then the phone opens it again"
+pictures="$shots/closed"
+mkdir -p "$pictures" || fail "cannot save evidence"
+picture() {
+  agent-device snapshot --json >"$pictures/$1.json" || fail "cannot read $1"
+  xcrun simctl io "$MUXIFY_E2E_DEVICE" screenshot "$pictures/$1.png" || fail "cannot capture $1"
+}
+picture before-close
+for window in $(tmux list-windows -a -F '#{window_id}'); do
+  stored-tabs "$window" || fail "cannot close the Tab of $window"
+done
+agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "no Open again"
+picture closed
+has_draft draft-a "closing the Tab removed the form"
+agent-device press 'label="Closed · Open again"' >/dev/null || fail "could not tap Open again"
+agent-device wait 'label="Opening…"' 3000 >/dev/null || fail "no Opening status"
+picture opening
+agent-device wait 'id="web-view-title"' 20000 >/dev/null || fail "the Tab did not return"
+picture reopened
+has_draft draft-a "opening again lost the draft"
+[ "$(load_id)" = "$LOAD_A" ] || fail "opening again loaded a new page"
+tmux list-windows -a -F '#{@muxify_tabs}' | grep -qF "$URL" || fail "the Host has no reopened Tab"
+cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/live-pages/closed.swift" | swift - "$pictures" || fail "the page moved or the status had the wrong colour"
+
+echo "4/4  a failed link keeps the form and Try again requests /settings"
 mkdir -p "$shots" || fail "cannot make the evidence directory"
 capture() {
   agent-device wait stable 500 10000 >/dev/null || fail "the page did not settle"

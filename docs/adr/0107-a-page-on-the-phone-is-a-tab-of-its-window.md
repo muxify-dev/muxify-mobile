@@ -8,7 +8,8 @@ The phone and the Mac each had a list of pages. A page opened on the phone was n
 
 ## Decision
 
-- **A Window has one list of Tabs, on every client.** A link that the user opens on the phone becomes the last Tab of its Window. The Browser on the Mac still shows the Tab it showed, and takes no focus. A close on any client closes the Tab, and the page on the phone goes with its form text.
+- **A Window has one list of Tabs, on every client.** A link that the user opens on the phone becomes the last Tab of its Window. The Browser on the Mac still shows the Tab it showed, and takes no focus. A close on another client removes the Phone Tab record. A hidden page goes at once. A visible page keeps its form until the user leaves.
+- **Open again keeps the same Live Page.** The title says “Closed · Open again”. A tap opens a Tab at the address on screen. The phone keeps the page even if the Host refuses the request. Close Page on this phone still releases the page at once.
 - **A Phone Tab is only what the phone knows of a loaded Tab.** Its record keeps the page, the scroll and the title, and the id of the Tab. The id is null until the Window has the Tab.
 - **The phone compares, and keeps no list of work.** `tab-sync.ts` compares the records with the pushed Tabs at each push, edit and change of a record. A record with no id takes the Tab with the same match key, or sends one `open` with the page it shows now. A record whose Tab the Window has no more goes, unless the push is older than the record. So the pages of an older build, and a page that an app restart left unsent, need no path of their own.
 - **When two Phone Tabs become one Tab, the one that takes the id stays,** with its scroll, and the older record goes.

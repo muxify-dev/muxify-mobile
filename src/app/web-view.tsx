@@ -132,10 +132,33 @@ export default function WebViewScreen() {
     openedFor.current = shown;
   }, [kept, shown]);
   const shownKey = keyOf(shown);
-  const page = shownKey ? findLivePage(livePages, shownKey) : null;
+  // Opening the same page again gives it a new Tab id. Its WebView stays mounted.
+  const [reopening, setReopening] = useState<{ shown: ShownPage; id: number; status: 'opening' | 'failed' | 'opened' } | null>(null);
+  const reopened = reopening?.shown === shown ? reopening : null;
+  const page = (reopened && livePages.find((each) => each.id === reopened.id))
+    ?? (shownKey ? findLivePage(livePages, shownKey) : null);
   const view = page ? kept.view(page.id) : null;
   const pageId = page?.id;
   const { title, failure, hasContent, progress, reloading, retrying, page: livePage } = useLivePageState(view);
+
+  useLayoutEffect(() => pageId === undefined ? undefined : kept.pages.show(pageId), [kept, pageId]);
+  const pending = useRef(new Set<number>());
+  const openAgain = () => {
+    if (!page?.closedOnHost || pending.current.has(page.id)) return;
+    const id = page.id;
+    pending.current.add(id);
+    setReopening({ shown, id, status: 'opening' });
+    const minimum = new Promise<void>((resolve) => systemClock.after(1000, resolve));
+    const finish = async (status: 'opened' | 'failed') => {
+      await minimum;
+      pending.current.delete(id);
+      setReopening((last) => last?.id === id ? { shown, id, status } : last);
+    };
+    void kept.sync.openAgain(id).then(() => finish('opened'), () => finish('failed'));
+  };
+  const closedLine = reopened?.status === 'opening' ? 'Opening…'
+    : !page?.closedOnHost ? null
+      : reopened?.status === 'failed' ? 'Not opened · Try again' : 'Closed · Open again';
 
   // The Attach's token for this Tab. Back keeps the Tab in the Place; a pick
   // that leaves the page (see `leaving`) gives the token back, which clears the
@@ -152,7 +175,7 @@ export default function WebViewScreen() {
     // its Tab is closed (ADR 0107). A page released since is not kept.
     const keep = (where: typeof told) => {
       const now = live();
-      if (!now) return;
+      if (!now || now.closedOnHost) return;
       deviceHostStore().rememberPhoneTab({
         id: now.tab, hostId: page.hostId, owner: page.owner, window: page.window, url: page.url, ...where, title: view.title(), at: new Date(systemClock.now()).toISOString(),
       }).catch((error: unknown) => say(`could not keep the Phone Tab ${page.url}: ${describeError(error)}`));
@@ -179,7 +202,7 @@ export default function WebViewScreen() {
     return () => {
       stop();
       keep(view.where());
-      if (leaving.current) {
+      if (leaving.current || !live() || live()?.closedOnHost) {
         attach.leaveTab(mine);
       } else {
         attach.updateTab(mine, view.where());
@@ -205,6 +228,7 @@ export default function WebViewScreen() {
   /** Close Page: the Pane under it, and the page released, its form with it. */
   const closePage = useCallback(() => {
     if (!page || !leave()) return;
+    if (page.closedOnHost) return;
     const title = view?.title() || page.url;
     kept.sync.close(page.hostId, [{ window: page.window, id: page.tab, phone: phoneTabKey(page), title }]);
   }, [page, view, leave, kept]);
@@ -214,8 +238,8 @@ export default function WebViewScreen() {
   // read here and not the render's `page`, which a render opened no page for.
   useEffect(() => {
     const key = keyOf(shown);
-    if (key && openedFor.current === shown && !kept.pages.find(key)) leave();
-  }, [kept, livePages, shown, leave]);
+    if (key && openedFor.current === shown && !kept.pages.find(key) && !kept.pages.all().some((each) => each.id === reopened?.id)) leave();
+  }, [kept, livePages, shown, leave, reopened]);
 
   // Another Tab of the Title Sheet: its own Live Page. This one waits.
   const showTab = useCallback(({ tab, url, window, title, at }: TabToOpen) => {
@@ -309,7 +333,11 @@ export default function WebViewScreen() {
         {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
-      {failure?.kind === 'stopped' || reloading ? (
+      {closedLine ? (
+        <PageStatusTitle title={pageTitle} text={closedLine} onTitle={chooser.openTitleSheet}
+          tone={reopened?.status === 'opening' ? 'busy' : reopened?.status === 'failed' ? 'problem' : 'info'}
+          onPress={reopened?.status === 'opening' ? undefined : openAgain} />
+      ) : failure?.kind === 'stopped' || reloading ? (
         <PageStatusTitle
           title={pageTitle}
           onTitle={chooser.openTitleSheet}
