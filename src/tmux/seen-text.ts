@@ -18,12 +18,16 @@ export class SeenText {
     while (rows.length < height) rows.push('');
     const encoder = new TextEncoder();
     const lines = rows.map((row) => encoder.encode(row.trimEnd()));
-    this.add(0, lines, cols, selectionRows(rows, joined.split('\n'), 0, cols));
+    this.store(0, lines, selectionRows(rows, joined.split('\n'), 0, cols), true);
   }
 
   add(back: number, lines: Uint8Array[], cols: number, selection?: SelectionRow[]): void {
     if (!lines.length) return;
     const text = selection ?? selectionRows(lines.map((line) => decoder.decode(line)), [], 0, cols);
+    this.store(back, lines, text, false);
+  }
+
+  private store(back: number, lines: Uint8Array[], text: SelectionRow[], plain: boolean): void {
     // When new lines push the screen up, keep the lines that left the top.
     if (back === 0) {
       const was = this.read(0, lines.length);
@@ -31,7 +35,13 @@ export class SeenText {
         && was.slice(i).every((old, j) => old.copy.text === text[j].text));
       if (overlap > 0) this.shift(overlap);
     }
-    lines.forEach((paint, i) => this.rows.set(back - i, { paint, copy: text[i] }));
+    lines.forEach((paint, i) => {
+      const key = back - i;
+      const copy = text[i];
+      // The Surface gives us words only. Keep the paint from tmux until those words change.
+      const saved = plain ? this.rows.get(key) : undefined;
+      this.rows.set(key, { paint: saved && saved.copy.text === copy.text ? saved.paint : paint, copy });
+    });
     if (this.rows.size > LIMIT) {
       const oldest = [...this.rows.keys()].sort((a, b) => b - a);
       for (const key of oldest.slice(0, this.rows.size - LIMIT)) this.rows.delete(key);

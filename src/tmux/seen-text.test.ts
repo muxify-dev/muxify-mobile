@@ -17,3 +17,12 @@ it('retains the line pushed off the top of a live screen', () => {
   seen.add(0, ['b', 'c', 'd'].map(bytes), 80);
   expect(seen.read(1, 4).map(({ copy }) => copy.text)).toEqual(['a', 'b', 'c', 'd']);
 });
+
+it('keeps the colours of an unchanged row when the Surface returns plain text', () => {
+  const seen = new SeenText();
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const cyan = bytes('\x1b[36mkept\x1b[0m');
+  seen.add(1, [bytes('older'), cyan, bytes('old')], 80);
+  seen.viewport(['kept\nnew', 'kept\nnew'], 80, 2);
+  expect(seen.read(0, 2).map(row => row.paint)).toEqual([cyan, bytes('new')]);
+});

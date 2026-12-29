@@ -82,6 +82,12 @@ SH
 tmux send-keys -t 0:0.0 'bash reader' Enter || fail "could not start the reader"
 wait_until 10 "the reader to start" test -f "$ROOT/keys" || fail "the reader did not start"
 attach_session 0
+# Only rows read before the break are available without trusting the new key.
+agent-device gesture pan 200 390 0 135 300 >/dev/null || fail "could not read earlier rows"
+agent-device wait 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "no live Scrollback"
+capture earlier
+agent-device press 'role=button label="Jump to latest"' >/dev/null || fail "could not return to live output"
+agent-device wait absent 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "still reading earlier rows"
 capture before
 original=$(trusted_key) || fail "no saved key for Dev Host"
 echo "1/2  The changed Host key leaves the same text on screen, with local Scrollback."
@@ -90,6 +96,8 @@ capture changed
 tap_tab changed
 agent-device gesture pan 200 390 0 170 300 >/dev/null || fail "the Pane did not take a drag"
 agent-device wait 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "Scrollback did not move"
+agent-device gesture pan 200 390 0 220 300 >/dev/null || fail "could not reach the oldest saved row"
+agent-device wait 'label="Older output needs the link"' "$(attach_ms 8)" >/dev/null || fail "no limit at the oldest saved row"
 capture scrolled
 agent-device press 'role=button label="Jump to latest"' >/dev/null || fail "could not return to the prompt"
 agent-device wait absent 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "still in Scrollback"
