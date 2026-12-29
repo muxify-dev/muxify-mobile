@@ -34,6 +34,8 @@ import { TailscaleSection } from '@/components/tailscale-section';
 import { TitleChooserSection } from '@/components/title-chooser-section';
 import { DARK_THEME_IDS, LIGHT_THEME_IDS, Themes, type Appearance, type ThemeId } from '@/constants/app-theme';
 import { SettingsPage } from '@/components/settings-page';
+import { ResetProblems } from '@/components/reset-problems';
+import { useProblemMenu } from '@/ssh/link-faults/menu';
 import { PushRow } from '@/components/push-row';
 import { deviceHostStore } from '@/storage/device-store';
 import { useSettings } from '@/settings/settings-context';
@@ -69,6 +71,7 @@ const PREVIEW_LINES: { number: string; text: string }[] = [
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings: value, update, palette } = useSettings();
+  const testCount = useProblemMenu().active.length;
   const usesDefaultSize = value.fontSize === null;
   const shownSize = value.fontSize ?? DEFAULT_EXPLICIT_FONT_SIZE;
 
@@ -92,6 +95,9 @@ export default function SettingsScreen() {
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
           <PushRow title="Logs" systemImage="doc.text" palette={palette} onPress={() => router.push('/logs')} />
+          <PushRow title="Test a problem" systemImage="waveform.path.ecg" palette={palette}
+            value={testCount ? `${testCount} on` : undefined} onPress={() => router.push('/link-faults')} />
+          <ResetProblems />
           <Toggle
             label="Scroll logging"
             isOn={value.scrollLogging}

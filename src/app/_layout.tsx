@@ -126,6 +126,7 @@ function AppStack() {
         <Stack.Screen name="grip-actions" options={{ ...largeTitle, title: 'Grip Actions' }} />
         <Stack.Screen name="keyboard-shortcuts" options={{ ...largeTitle, title: 'Keyboard Shortcuts' }} />
         <Stack.Screen name="chooser-lists" options={{ ...largeTitle, title: 'Chooser' }} />
+        <Stack.Screen name="link-faults" options={{ ...glassBar, title: 'Test a problem' }} />
         <Stack.Screen name="logs" options={{ ...largeTitle, title: 'Logs' }} />
         {/* One Log's page has a small title: the title is the launch's name,
             which can be long. */}
