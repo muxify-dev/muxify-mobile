@@ -9,7 +9,6 @@ import { TitleSheet } from '@/components/title-sheet';
 import type { HostServer } from '@/ssh/host-server';
 import type { LiveListing } from '@/ssh/host-listing-feed';
 import { snapshotPush } from '@/test-support/fake-host-server';
-import { noticeButton, noticeTexts } from '@/test-support/notice';
 import { parseEnvironment } from '@/topics/environment';
 import type { Attach, AttachState } from '@/tmux/attach';
 import { TOPIC_GONE, settledTopic, TOPIC_UNASKED, type TopicRead } from '@/topics/topic-detail';
@@ -248,8 +247,8 @@ it('says that the Topic is gone on a null item', async () => {
   await mount();
   await fake.push(topicItem('Ship', 'claude', 'working'));
   await fake.push(null);
-  expect(noticeTexts(renderer)).toContain(TOPIC_GONE);
-  expect(noticeButton(renderer, 'Try again')).toBeDefined();
+  expect(texts()).toContain(`${TOPIC_GONE} · Try again`);
+  expect(labels()).toContain(`${TOPIC_GONE} · Try again`);
 });
 
 it('ends the subscription when the screen stops showing the Topic', async () => {

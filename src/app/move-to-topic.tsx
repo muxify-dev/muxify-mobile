@@ -1,3 +1,4 @@
+import { ReadHeader } from '@/components/read-header';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -19,13 +20,11 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { HostLine } from '@/components/host-line';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { useHostName } from '@/hooks/use-host-name';
-import { topicsReadNotice, useHostListing } from '@/hooks/use-host-listing';
+import { useHostListing } from '@/hooks/use-host-listing';
 import { sheetShown } from '@/hooks/use-host-write';
 import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
@@ -128,17 +127,8 @@ export default function MoveToTopicScreen() {
   const current = snapshot?.sessions.find((each) => each.id === session)?.topic;
 
   const readingTopics = topics === null && listing.topics.kind !== 'unavailable';
-  const topicsNotice = readingTopics ? topicsReadNotice('move-topics', listing) : null;
-
-  const notices = noticesOf(
-    state.kind === 'failed' && hostWriteNotice('move-write', hostWrite, {
-      sending: `Moving ${name}`,
-      mayHaveHappened: `${name} may be in the Topic.`,
-      onRetry: naming ? create : () => { if (sent) move(sent); },
-      onCheck: checkMoved,
-    }),
-    topicsNotice,
-  );
+  const readError = listing.topics.kind === 'failed' ? listing.topics.error
+    : listing.topics.kind === 'host-problem' ? listing.problem?.detail ?? 'No answer' : undefined;
 
   return (
     <View style={styles.fill}>
@@ -150,69 +140,69 @@ export default function MoveToTopicScreen() {
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: made ? 'Save' : 'Create', onPress: !naming && sent ? () => move(sent) : create }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            <Form modifiers={form}>
-              <HostLine hostName={hostName} palette={palette} />
-              {naming ? (
-                <Section
-                  header={<SectionHeader palette={palette}>Title</SectionHeader>}
-                  modifiers={[listRowBackground(palette.rowSurface)]}>
-                  <TextField
-                    text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                    autoFocus
-                    placeholder="Fix login"
-                    modifiers={[accessibilityLabel('Topic title'), submitLabel('done'), onSubmit(create)]}
+        <Host style={styles.fill} matchContents={false}>
+          <Form modifiers={form}>
+            <HostLine hostName={hostName} palette={palette} />
+            {naming ? (
+              <Section
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                  autoFocus
+                  placeholder="Fix login"
+                  modifiers={[accessibilityLabel('Topic title'), submitLabel('done'), onSubmit(create)]}
+                />
+                <FieldError reserved error={titleError ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+              </Section>
+            ) : (
+              <>
+                <Section modifiers={[listRowBackground(palette.rowSurface)]}>
+                  <Button
+                    label="New Topic…"
+                    systemImage="folder.badge.plus"
+                    onPress={() => setNaming(true)}
+                    modifiers={[accessibilityLabel('New Topic…'), disabled(locked)]}
                   />
-                  <FieldError reserved error={titleError} palette={palette} />
                 </Section>
-              ) : (
-                <>
-                  <Section modifiers={[listRowBackground(palette.rowSurface)]}>
-                    <Button
-                      label="New Topic…"
-                      systemImage="folder.badge.plus"
-                      onPress={() => setNaming(true)}
-                      modifiers={[accessibilityLabel('New Topic…'), disabled(locked)]}
-                    />
-                  </Section>
-                  <Section
-                    header={<SectionHeader palette={palette}>Open Topics</SectionHeader>}
-                    modifiers={[listRowBackground(palette.rowSurface)]}>
-                    {topics === null ? (
-                      listing.topics.kind === 'unavailable' ? (
-                        <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>
-                          {topicsUnavailable(listing.topics.host, listing.topics.reason)}
-                        </Text>
-                      ) : null
-                    ) : topics.length === 0 ? (
-                      <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>No open Topics</Text>
-                    ) : topics.map((topic) => {
-                      const selected = topic.id === current;
-                      return (
-                        <Button
-                          key={topic.id}
-                          // The Session is in this Topic already: a pick of it closes the sheet and sends nothing.
-                          onPress={() => (selected ? router.back() : move({ kind: 'topic', topic: topic.id }))}
-                          modifiers={[
-                            accessibilityLabel(`Topic ${topic.label}`),
-                            ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
-                            disabled(locked),
-                          ]}>
-                          <HStack spacing={8}>
-                            <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{topic.label}</Text>
-                            <Spacer />
-                            {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
-                          </HStack>
-                        </Button>
-                      );
-                    })}
-                  </Section>
-                </>
-              )}
-            </Form>
-          </Host>
-        </NoticeLayer>
+                <Section
+                  header={!naming && state.kind === 'failed' ? <FieldError reserved error={state.reason} palette={palette} /> :
+                    <ReadHeader palette={palette} doing="Reading Topics…" pending={listing.retrying || (readingTopics && !readError)}
+                    error={readError} retry={listing.retry}>Open Topics</ReadHeader>}
+                  modifiers={[listRowBackground(palette.rowSurface)]}>
+                  {topics === null ? (
+                    listing.topics.kind === 'unavailable' ? (
+                      <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>
+                        {topicsUnavailable(listing.topics.host, listing.topics.reason)}
+                      </Text>
+                    ) : null
+                  ) : topics.length === 0 ? (
+                    <Text modifiers={[foregroundColor(palette.secondaryLabel)]}>No open Topics</Text>
+                  ) : topics.map((topic) => {
+                    const selected = topic.id === current;
+                    return (
+                      <Button
+                        key={topic.id}
+                        // The Session is in this Topic already: a pick of it closes the sheet and sends nothing.
+                        onPress={() => (selected ? router.back() : move({ kind: 'topic', topic: topic.id }))}
+                        modifiers={[
+                          accessibilityLabel(`Topic ${topic.label}`),
+                          ...(selected ? [accessibilityAddTraits(['isSelected'])] : []),
+                          disabled(locked),
+                        ]}>
+                        <HStack spacing={8}>
+                          <Text modifiers={[foregroundColor(palette.toolbarTint)]}>{topic.label}</Text>
+                          <Spacer />
+                          {selected && <Image systemName="checkmark" size={17} color={palette.controlAccent} />}
+                        </HStack>
+                      </Button>
+                    );
+                  })}
+                </Section>
+              </>
+            )}
+          </Form>
+        </Host>
       </SheetWrite>
     </View>
   );

@@ -14,10 +14,8 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { sheetShown } from '@/hooks/use-host-write';
 import { useSheetWrite } from '@/hooks/use-sheet-write';
@@ -138,15 +136,6 @@ function EditForm({
     })).then(finished(fields));
   };
 
-  const notices = noticesOf(
-    state.kind === 'failed' && hostWriteNotice('topic-edit-write', hostWrite, {
-      sending: `Saving ${saved.title}`,
-      mayHaveHappened: 'The changes may be saved.',
-      onRetry: save,
-      onCheck: checkSaved,
-    }),
-  );
-
   return (
     <View style={styles.fill}>
       <SheetWrite
@@ -157,35 +146,33 @@ function EditForm({
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: 'Save', onPress: save }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            <Form
-              modifiers={[
-                environment('colorScheme', appearance),
-                scrollContentBackground('hidden'),
-                background(palette.background),
-                tint(palette.controlAccent),
-              ]}>
-              <Section
-                header={<SectionHeader palette={palette}>Title</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }} modifiers={[accessibilityLabel('Topic title')]} />
-                <FieldError reserved error={errors.title} palette={palette} />
-              </Section>
+        <Host style={styles.fill} matchContents={false}>
+          <Form
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<SectionHeader palette={palette}>Title</SectionHeader>}
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }} modifiers={[accessibilityLabel('Topic title')]} />
+              <FieldError reserved error={errors.title ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+            </Section>
 
-              <Section
-                header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={note} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                  placeholder="No Note"
-                  modifiers={[accessibilityLabel('Topic Note')]}
-                />
-                <FieldError reserved error={errors.note} palette={palette} />
-              </Section>
-            </Form>
-          </Host>
-        </NoticeLayer>
+            <Section
+              header={<SectionHeader palette={palette}>Topic Note</SectionHeader>}
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={note} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                placeholder="No Note"
+                modifiers={[accessibilityLabel('Topic Note')]}
+              />
+              <FieldError reserved error={errors.note} palette={palette} />
+            </Section>
+          </Form>
+        </Host>
       </SheetWrite>
     </View>
   );

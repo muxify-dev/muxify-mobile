@@ -14,10 +14,8 @@ import {
 
 import { FieldError } from '@/components/field-error';
 import { SectionHeader } from '@/components/section-header';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { sheetShown } from '@/hooks/use-host-write';
 import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
@@ -75,15 +73,6 @@ export default function TopicFormScreen() {
     void check(checkTitle(madeTopic, sent)).then((topic) => opened(topic, sent));
   };
 
-  const notices = noticesOf(
-    state.kind === 'failed' && hostWriteNotice('topic-form-write', hostWrite, {
-      sending: `Creating ${title.value.trim()}`,
-      mayHaveHappened: 'The Topic may exist.',
-      onRetry: save,
-      onCheck: checkMade,
-    }),
-  );
-
   return (
     <View style={styles.fill}>
       <SheetWrite
@@ -94,28 +83,26 @@ export default function TopicFormScreen() {
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: 'Save', onPress: save }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            <Form
-              modifiers={[
-                environment('colorScheme', appearance),
-                scrollContentBackground('hidden'),
-                background(palette.background),
-                tint(palette.controlAccent),
-              ]}>
-              <Section
-                header={<SectionHeader palette={palette}>Title</SectionHeader>}
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                  placeholder="Fix login"
-                  modifiers={[accessibilityLabel('Topic title')]}
-                />
-                <FieldError reserved error={titleError} palette={palette} />
-              </Section>
-            </Form>
-          </Host>
-        </NoticeLayer>
+        <Host style={styles.fill} matchContents={false}>
+          <Form
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<SectionHeader palette={palette}>Title</SectionHeader>}
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                placeholder="Fix login"
+                modifiers={[accessibilityLabel('Topic title')]}
+              />
+              <FieldError reserved error={titleError ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+            </Section>
+          </Form>
+        </Host>
       </SheetWrite>
     </View>
   );

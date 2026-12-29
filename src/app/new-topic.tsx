@@ -1,3 +1,4 @@
+import { ReadHeader } from '@/components/read-header';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -19,10 +20,8 @@ import {
 import { FieldError } from '@/components/field-error';
 import { GoToList, type FolderRow } from '@/components/go-to-list';
 import { HostRow } from '@/components/host-row';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostReadNotice, hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { goToRows, type RankedPaths } from '@/domain/go-to';
 import { rankedPaths, useGoToPaths } from '@/hooks/use-go-to-paths';
@@ -219,25 +218,6 @@ export default function NewTopicScreen() {
     'list-close': close,
   } : {});
 
-  const notices = noticesOf(
-    step.step === 'title'
-      ? state.kind === 'failed' && hostWriteNotice('new-topic-write', hostWrite, {
-          sending: `Creating ${title.value.trim()}`,
-          mayHaveHappened: 'The Topic may exist.',
-          onRetry: create,
-          onCheck: checkCreated,
-        })
-      : state.kind === 'failed' && hostWriteNotice('new-topic-write', hostWrite, {
-          sending: `Creating a Session in ${step.topic.label}`,
-          attaching: step.made === null ? undefined : `Opening ${step.made}`,
-          mayHaveHappened: 'The Session may exist.',
-          onRetry: retryAdd,
-          retryLabel: step.made === null ? 'Retry' : 'Retry Attach',
-          onCheck: checkAdded,
-        }),
-    step.step === 'title' ? false : hostReadNotice({ key: 'new-topic-folders', read: folders, doing: 'Reading folders', failure: 'blocker' }),
-  );
-
   const form = [
     environment('colorScheme', appearance),
     scrollContentBackground('hidden'),
@@ -258,64 +238,64 @@ export default function NewTopicScreen() {
           : step.made === null && !locked && state.kind !== 'failed' ? undefined
             : { label: step.made === null ? 'Add' : state.kind === 'done' ? 'Open Session' : 'Retry Attach', onPress: retryAdd }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            {step.step === 'title' ? (
-              <Form modifiers={form}>
-                <HostRow hosts={hosts} picked={hostId} onPick={pickHost} palette={palette} />
-                <Section
-                  header={<SectionHeader palette={palette}>Title</SectionHeader>}
-                  modifiers={[listRowBackground(palette.rowSurface)]}>
-                  <TextField
-                    text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                    autoFocus
-                    placeholder="Fix login"
-                    modifiers={[accessibilityLabel('Topic title'), submitLabel('next'), onSubmit(create)]}
-                  />
-                  <FieldError reserved error={titleError} palette={palette} />
-                </Section>
-              </Form>
-            ) : (
-              <Form modifiers={form}>
-                <Section
-                  header={<SectionHeader palette={palette}>Add a Session</SectionHeader>}
-                  modifiers={[listRowBackground(palette.rowSurface)]}>
-                  <TextField
-                    text={folder}
-                    autoFocus
-                    onTextChange={(value) => {
-                      setQuery(value);
-                      setHighlighted(0);
-                      ask(value);
-                    }}
-                    placeholder="Search folders or type a path"
-                    modifiers={[
-                      accessibilityLabel('Search folders'),
-                      textInputAutocapitalization('never'),
-                      autocorrectionDisabled(),
-                      submitLabel('go'),
-                      onSubmit(() => {
-                        // Return picks the best match for the text typed, so it waits for the read of that text.
-                        if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
-                        else addAt(pathRow(rows[onShow]), false);
-                      }),
-                    ]}
-                  />
-                </Section>
-                <GoToList
-                  rows={rows}
-                  highlighted={onShow}
-                  reading={{ isPending: folders.isPending, failed: folders.error !== null }}
-                  palette={palette}
-                  now={listedAt}
-                  locked={locked || step.made !== null}
-                  onPick={(row) => addAt(pathRow(row), false)}
-                  folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
+        <Host style={styles.fill} matchContents={false}>
+          {step.step === 'title' ? (
+            <Form modifiers={form}>
+              <HostRow hosts={hosts} picked={hostId} onPick={pickHost} palette={palette} />
+              <Section
+                header={<SectionHeader palette={palette}>Title</SectionHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                  autoFocus
+                  placeholder="Fix login"
+                  modifiers={[accessibilityLabel('Topic title'), submitLabel('next'), onSubmit(create)]}
                 />
-              </Form>
-            )}
-          </Host>
-        </NoticeLayer>
+                <FieldError reserved error={titleError ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+              </Section>
+            </Form>
+          ) : (
+            <Form modifiers={form}>
+              <Section
+                header={<ReadHeader palette={palette} doing="Reading folders…" pending={folders.isPending}
+                  error={folders.error?.reason} retry={folders.retry}>Add a Session</ReadHeader>}
+                modifiers={[listRowBackground(palette.rowSurface)]}>
+                <TextField
+                  text={folder}
+                  autoFocus
+                  onTextChange={(value) => {
+                    setQuery(value);
+                    setHighlighted(0);
+                    ask(value);
+                  }}
+                  placeholder="Search folders or type a path"
+                  modifiers={[
+                    accessibilityLabel('Search folders'),
+                    textInputAutocapitalization('never'),
+                    autocorrectionDisabled(),
+                    submitLabel('go'),
+                    onSubmit(() => {
+                      // Return picks the best match for the text typed, so it waits for the read of that text.
+                      if (folders.isPending && onShow === 0) folders.whenAnswered((found) => addAt(pathRow(rowsOf({ query: query.trim(), rows: found })[0]), false));
+                      else addAt(pathRow(rows[onShow]), false);
+                    }),
+                  ]}
+                />
+              </Section>
+              <FieldError reserved error={state.kind === 'failed' ? state.reason : undefined} palette={palette} />
+              <GoToList
+                rows={rows}
+                highlighted={onShow}
+                reading={{ isPending: folders.isPending, failed: folders.error !== null }}
+                palette={palette}
+                now={listedAt}
+                locked={locked || step.made !== null}
+                onPick={(row) => addAt(pathRow(row), false)}
+                folderMenu={{ label: 'In a new Worktree', icon: 'arrow.triangle.branch', onPress: (row) => addAt(row, true) }}
+              />
+            </Form>
+          )}
+        </Host>
       </SheetWrite>
     </View>
   );

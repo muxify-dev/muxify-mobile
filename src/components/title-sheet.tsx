@@ -11,13 +11,11 @@ import {
   List,
   Picker,
   ProgressView,
-  RNHostView,
   Section,
   Spacer,
   Text,
   useNativeState,
   VStack,
-  ZStack,
 } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
@@ -50,7 +48,6 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, useWindowDimensions, type ColorValue } from 'react-native';
 
-import { NoticeLayer } from './notice-layer';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
@@ -106,6 +103,7 @@ export interface TitleSheetProps {
   isRowBusy?: (pick: TitlePick) => boolean;
   /** The Tabs of the Window on screen, and those of the others that are loaded on the phone: see sheetTabs. */
   tabs: readonly TabRow[];
+  closed?: { rows: readonly TabRow[]; before: readonly TabRow[]; title: string; undo: () => void };
   onOpenTab: (row: TabRow) => void;
   /** Closes the Tabs on every client, in one step. */
   onCloseTabs: (rows: readonly TabRow[]) => void;
@@ -150,6 +148,7 @@ export function TitleSheet({
   onWindowAction,
   isRowBusy = () => false,
   tabs,
+  closed,
   onOpenTab,
   onCloseTabs,
   waiting,
@@ -192,7 +191,26 @@ export function TitleSheet({
   const height = screen.height * 0.65;
   const failed = notices.length > 0;
   const windows = titleWindows(rows);
-  const layerNotices = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
+  const messages = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
+  const message = messages[0];
+  const action = message?.kind === 'event' ? message.close.actions[0]
+    : message?.kind === 'note' ? undefined : message?.actions?.[0];
+  const dismiss = message?.kind === 'event' && message.close.by === 'x' ? message.close.onClose : undefined;
+  const answer = message && {
+    text: message.kind === 'blocker' && message.retrying ? 'Trying again…'
+      : action ? `${message.title} · ${action.label}` : message.title,
+    onPress: message.kind === 'blocker' && message.retrying ? undefined : action?.onPress ?? dismiss,
+    busy: message.kind === 'wait' || (message.kind === 'blocker' && message.retrying === true),
+  };
+  const display = [...tabs];
+  const removed = new Set<string>();
+  if (closed) {
+    for (const [index, row] of closed.before.entries()) {
+      if (!closed.rows.some((item) => item.key === row.key) || tabs.some((item) => item.key === row.key)) continue;
+      display.splice(index, 0, row);
+      removed.add(row.key);
+    }
+  }
 
   return (
     <Host matchContents style={styles.host}>
@@ -225,186 +243,188 @@ export function TitleSheet({
               frame({ minWidth: 0, maxWidth: Infinity }),
               onGeometryChange(({ width }) => { if (width > 0) setMeasuredWidth(width); }),
             ]}>
-            <SheetHeader title="Choose" detail={hostName} onDismiss={onDismiss} />
+            <SheetHeader title="Choose" detail={hostName} answer={answer} onDismiss={onDismiss} />
 
-            {/* The sheet is its own screen: its Banner is drawn here, below the header that dismisses it. */}
-            <ZStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
-              <RNHostView>
-                <NoticeLayer notices={layerNotices} style={styles.fill} testID="title-sheet-layer">
-                  <Host style={styles.fill} matchContents={false} modifiers={[DENSE_ROW_TEXT]}>
-                  <SheetLists>
-                    {lists.length > 1 ? <Picker
-                      selection={selectedTab}
-                      onSelectionChange={(list) => { setSelectedTab(list); setChecked(null); }}
-                      modifiers={[pickerStyle('segmented'), accessibilityLabel('Terminal chooser'), padding({ bottom: 12 })]}>
-                      {lists.map((list) => <Text key={list} modifiers={[tag(list)]}>{CHOOSER_LIST_NAMES[list]}</Text>)}
-                    </Picker> : null}
+            <VStack modifiers={[DENSE_ROW_TEXT, frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
+              <SheetLists>
+                {lists.length > 1 ? <Picker
+                  selection={selectedTab}
+                  onSelectionChange={(list) => { setSelectedTab(list); setChecked(null); }}
+                  modifiers={[pickerStyle('segmented'), accessibilityLabel('Terminal chooser'), padding({ bottom: 12 })]}>
+                  {lists.map((list) => <Text key={list} modifiers={[tag(list)]}>{CHOOSER_LIST_NAMES[list]}</Text>)}
+                </Picker> : null}
 
-                    {selectedTab === 'sessions' && <>
-                      {sessions.loading && sessions.cards.length === 0 ? <SheetNote palette={palette}>Reading…</SheetNote> : null}
-                      {!sessions.loading && sessions.cards.length === 0 && !failed ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
-                      {sessions.cards.length > 0 ? (
-                        <List modifiers={SHEET_LIST}>
-                          <Section modifiers={[...CARD_ROWS(palette), opacity(dimSessions ? 0.5 : 1)]}>
-                            <SessionPreviews
-                              cards={sessions.cards}
-                              width={measuredWidth ?? screen.width}
-                              onSelect={sessions.onSelect}
-                              onAction={sessions.onAction}
+                {selectedTab === 'sessions' && <>
+                  {sessions.loading && sessions.cards.length === 0 ? <SheetNote palette={palette}>Reading…</SheetNote> : null}
+                  {!sessions.loading && sessions.cards.length === 0 && !failed ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
+                  {sessions.cards.length > 0 ? (
+                    <List modifiers={SHEET_LIST}>
+                      <Section modifiers={[...CARD_ROWS(palette), opacity(dimSessions ? 0.5 : 1)]}>
+                        <SessionPreviews
+                          cards={sessions.cards}
+                          width={measuredWidth ?? screen.width}
+                          onSelect={sessions.onSelect}
+                          onAction={sessions.onAction}
+                        />
+                      </Section>
+                    </List>
+                  ) : null}
+                </>}
+                {selectedTab === 'topics' && <>
+                  {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
+                  {topics && topics.sections.length > 0 ? (
+                    <List modifiers={SHEET_LIST}>
+                      {topics.sections.map((section) => (
+                        <Section
+                          key={section.id}
+                          header={section.title ? <GroupHeader palette={palette}>{section.title}</GroupHeader> : undefined}
+                          modifiers={LIST_ROWS(palette)}>
+                          {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 }), opacity(topics.dimmed ? 0.5 : 1)]}>
+                            <HostScreenRowView row={row} palette={topics.palette} actions={{
+                              isBusy: topics.isBusy,
+                              waitingTopic: topics.waitingTopic,
+                              onOpenTopic: topics.onOpenTopic,
+                              onOpenSession: () => {},
+                              onToggle: () => {},
+                            }} />
+                          </HStack>)}
+                        </Section>
+                      ))}
+                    </List>
+                  ) : null}
+                </>}
+                {selectedTab === 'windows' && <>
+                  {loading && rows.length === 0 ? (
+                    <SheetNote palette={palette}>Reading…</SheetNote>
+                  ) : null}
+                  {!loading && rows.length === 0 && !failed ? (
+                    <SheetNote palette={palette}>No Windows</SheetNote>
+                  ) : null}
+
+                  {topic || rows.length > 0 || display.length > 0 ? (
+                    <List modifiers={[...SHEET_LIST, scrollPosition(scrolledTo, { anchor: 'top' })]}>
+                      <Section modifiers={LIST_ROWS(palette)}>
+                        {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
+                          <Text modifiers={[font({ textStyle: 'title3', weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
+                          {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
+                        </VStack> : null}
+                        {rows.map((row) =>
+                          row.kind === 'window' ? (
+                            <WindowRow
+                              key={row.session === undefined ? row.id : `${row.session}:${row.id}`}
+                              row={row}
+                              dimmed={dimSessions}
+                              palette={palette}
+                              chrome={chrome}
+                              busy={isRowBusy({ session: row.session ?? null, window: row.id })}
+                              onPress={() => onPick({ session: row.session ?? null, window: row.id })}
+                              onAction={onWindowAction}
                             />
-                          </Section>
-                        </List>
-                      ) : null}
-                    </>}
-                    {selectedTab === 'topics' && <>
-                      {topics && topics.sections.length === 0 && topics.notices.length === 0 && !failed ? <SheetNote palette={palette}>No Topics</SheetNote> : null}
-                      {topics && topics.sections.length > 0 ? (
-                        <List modifiers={SHEET_LIST}>
-                          {topics.sections.map((section) => (
-                            <Section
-                              key={section.id}
-                              header={section.title ? <GroupHeader palette={palette}>{section.title}</GroupHeader> : undefined}
-                              modifiers={LIST_ROWS(palette)}>
-                              {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 }), opacity(topics.dimmed ? 0.5 : 1)]}>
-                                <HostScreenRowView row={row} palette={topics.palette} actions={{
-                                  isBusy: topics.isBusy,
-                                  waitingTopic: topics.waitingTopic,
-                                  onOpenTopic: topics.onOpenTopic,
-                                  onOpenSession: () => {},
-                                  onToggle: () => {},
-                                }} />
-                              </HStack>)}
-                            </Section>
-                          ))}
-                        </List>
-                      ) : null}
-                    </>}
-                    {selectedTab === 'windows' && <>
-                      {loading && rows.length === 0 ? (
-                        <SheetNote palette={palette}>Reading…</SheetNote>
-                      ) : null}
-                      {!loading && rows.length === 0 && !failed ? (
-                        <SheetNote palette={palette}>No Windows</SheetNote>
-                      ) : null}
-
-                      {topic || rows.length > 0 || tabs.length > 0 ? (
-                        <List modifiers={[...SHEET_LIST, scrollPosition(scrolledTo, { anchor: 'top' })]}>
-                          <Section modifiers={LIST_ROWS(palette)}>
-                            {topic ? <VStack spacing={6} alignment="leading" modifiers={[padding({ vertical: 12 }), frame({ maxWidth: Infinity, alignment: 'leading' })]}>
-                              <Text modifiers={[font({ textStyle: 'title3', weight: 'semibold' }), foregroundColor(palette.primary)]}>{topic.label}</Text>
-                              {topic.note ? <Text modifiers={[foregroundColor(palette.secondary), accessibilityLabel(`Note ${topic.note}`)]}>{topic.note}</Text> : null}
-                            </VStack> : null}
-                            {rows.map((row) =>
-                              row.kind === 'window' ? (
+                          ) : (
+                            <Fragment key={row.name}>
+                              <Button
+                                onPress={() => onPick({ session: row.name, window: null })}
+                                modifiers={[accessibilityLabel(`Session ${row.name}`), opacity(dimSessions ? 0.5 : 1)]}>
+                                <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }), TAPPABLE_ROW]}>
+                                  {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
+                                    systemName="terminal"
+                                    size={17}
+                                    color={row.current ? palette.accent : palette.secondary}
+                                  />}
+                                  <Text
+                                    modifiers={[
+                                      font({ textStyle: 'headline' }),
+                                      foregroundColor(row.current ? palette.accent : palette.primary),
+                                    ]}>
+                                    {row.name}
+                                  </Text>
+                                  <Spacer />
+                                </HStack>
+                              </Button>
+                              {row.windows.map((window) => (
                                 <WindowRow
-                                  key={row.session === undefined ? row.id : `${row.session}:${row.id}`}
-                                  row={row}
+                                  key={window.id}
+                                  row={window}
                                   dimmed={dimSessions}
                                   palette={palette}
                                   chrome={chrome}
-                                  busy={isRowBusy({ session: row.session ?? null, window: row.id })}
-                                  onPress={() => onPick({ session: row.session ?? null, window: row.id })}
+                                  indented
+                                  busy={isRowBusy({ session: row.name, window: window.id })}
+                                  onPress={() => onPick({ session: row.name, window: window.id })}
                                   onAction={onWindowAction}
                                 />
-                              ) : (
-                                <Fragment key={row.name}>
-                                  <Button
-                                    onPress={() => onPick({ session: row.name, window: null })}
-                                    modifiers={[accessibilityLabel(`Session ${row.name}`), opacity(dimSessions ? 0.5 : 1)]}>
-                                    <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }), TAPPABLE_ROW]}>
-                                      {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
-                                        systemName="terminal"
-                                        size={17}
-                                        color={row.current ? palette.accent : palette.secondary}
-                                      />}
-                                      <Text
-                                        modifiers={[
-                                          font({ textStyle: 'headline' }),
-                                          foregroundColor(row.current ? palette.accent : palette.primary),
-                                        ]}>
-                                        {row.name}
-                                      </Text>
-                                      <Spacer />
-                                    </HStack>
-                                  </Button>
-                                  {row.windows.map((window) => (
-                                    <WindowRow
-                                      key={window.id}
-                                      row={window}
-                                      dimmed={dimSessions}
-                                      palette={palette}
-                                      chrome={chrome}
-                                      indented
-                                      busy={isRowBusy({ session: row.name, window: window.id })}
-                                      onPress={() => onPick({ session: row.name, window: window.id })}
-                                      onAction={onWindowAction}
-                                    />
-                                  ))}
-                                </Fragment>
-                              ),
-                            )}
-                          </Section>
-                          {waiting === null ? null : (
-                            <Section modifiers={LIST_ROWS(palette)}>
-                              <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>{waiting}</Text>
-                            </Section>
-                          )}
-                          {tabs.length > 0 ? (
-                            <Section
-                              header={
-                                <GroupHeader
-                                  symbol="square.on.square"
+                              ))}
+                            </Fragment>
+                          ),
+                        )}
+                      </Section>
+                      {waiting === null ? null : (
+                        <Section modifiers={LIST_ROWS(palette)}>
+                          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondary)]}>{waiting}</Text>
+                        </Section>
+                      )}
+                      {display.length > 0 ? (
+                        <Section
+                          header={
+                            <GroupHeader
+                              symbol="square.on.square"
+                              palette={palette}
+                              action={closable.length === 0 ? undefined : selecting
+                                ? { label: 'Done', says: 'Done Selecting', onPress: () => setChecked(null) }
+                                : { label: 'Select', says: 'Select Tabs', onPress: () => setChecked(new Set()) }}>
+                              Tabs
+                            </GroupHeader>
+                          }
+                          modifiers={[...LIST_ROWS(palette), id(TABS_ID)]}>
+                          {display.map((row) => {
+                            if (closed && removed.has(row.key)) return (
+                              <Button key={row.key} onPress={closed.undo} modifiers={[accessibilityLabel(`Undo closing ${row.title}`)]}>
+                                <HStack modifiers={[frame({ maxWidth: Infinity, minHeight: PAGE_ROW_HEIGHT }), TAPPABLE_ROW]}>
+                                  <Text modifiers={[foregroundColor(palette.accent), lineLimit(1)]}>{closed.title}</Text>
+                                  <Spacer />
+                                  <Text modifiers={[foregroundColor(palette.accent)]}>Undo</Text>
+                                </HStack>
+                              </Button>
+                            );
+                            const window = windows.find((candidate) => candidate.id === row.window);
+                            return (
+                              <HStack key={row.key} modifiers={[opacity(dimTab?.(row) ? 0.5 : 1)]}>
+                                <BrowserTabRow
+                                  row={row}
+                                  elsewhere={window?.current === false ? window : null}
                                   palette={palette}
-                                  action={closable.length === 0 ? undefined : selecting
-                                    ? { label: 'Done', says: 'Done Selecting', onPress: () => setChecked(null) }
-                                    : { label: 'Select', says: 'Select Tabs', onPress: () => setChecked(new Set()) }}>
-                                  Tabs
-                                </GroupHeader>
-                              }
-                              modifiers={[...LIST_ROWS(palette), id(TABS_ID)]}>
-                              {tabs.map((row) => {
-                                const window = windows.find((candidate) => candidate.id === row.window);
-                                return (
-                                  <HStack key={row.key} modifiers={[opacity(dimTab?.(row) ? 0.5 : 1)]}>
-                                    <BrowserTabRow
-                                      row={row}
-                                      elsewhere={window?.current === false ? window : null}
-                                      palette={palette}
-                                      checked={selecting ? checked.has(row.key) : undefined}
-                                      onPress={() => (selecting ? check(row) : onOpenTab(row))}
-                                      onClose={() => onCloseTabs([row])}
-                                    />
-                                  </HStack>
-                                );
-                              })}
-                            </Section>
-                          ) : null}
-                        </List>
+                                  checked={selecting ? checked.has(row.key) : undefined}
+                                  onPress={() => (selecting ? check(row) : onOpenTab(row))}
+                                  onClose={() => onCloseTabs([row])}
+                                />
+                              </HStack>
+                            );
+                          })}
+                        </Section>
                       ) : null}
-                      {selecting ? (
-                        <HStack modifiers={[padding({ top: 12 })]}>
-                          <Button
-                            label={chosen.length === closable.length ? 'Deselect All' : 'Select All'}
-                            onPress={() => setChecked(new Set(chosen.length === closable.length ? [] : closable.map((row) => row.key)))}
-                          />
-                          <Spacer />
-                          <Button
-                            label={`Close ${chosen.length} ${chosen.length === 1 ? 'Tab' : 'Tabs'}`}
-                            role="destructive"
-                            onPress={() => {
-                              setChecked(null);
-                              onCloseTabs(chosen);
-                            }}
-                            modifiers={[disabled(chosen.length === 0)]}
-                          />
-                        </HStack>
-                      ) : null}
-                    </>}
-                  </SheetLists>
-                  </Host>
-                </NoticeLayer>
-              </RNHostView>
-            </ZStack>
+                    </List>
+                  ) : null}
+                  {selecting ? (
+                    <HStack modifiers={[padding({ top: 12 })]}>
+                      <Button
+                        label={chosen.length === closable.length ? 'Deselect All' : 'Select All'}
+                        onPress={() => setChecked(new Set(chosen.length === closable.length ? [] : closable.map((row) => row.key)))}
+                      />
+                      <Spacer />
+                      <Button
+                        label={`Close ${chosen.length} ${chosen.length === 1 ? 'Tab' : 'Tabs'}`}
+                        role="destructive"
+                        onPress={() => {
+                          setChecked(null);
+                          onCloseTabs(chosen);
+                        }}
+                        modifiers={[disabled(chosen.length === 0)]}
+                      />
+                    </HStack>
+                  ) : null}
+                </>}
+              </SheetLists>
+            </VStack>
           </VStack>
         </Group>
       </BottomSheet>
@@ -603,7 +623,7 @@ function BrowserTabRow({ row, elsewhere, checked, palette, onPress, onClose }: {
   );
 }
 
-/** The sheet's lists, below the header gap. A Banner floats over them (ADR 0071). */
+/** The sheet's lists, below the header gap. */
 function SheetLists({ children }: { children: ReactNode }) {
   const { appearance } = useSettings();
   return (
@@ -614,7 +634,6 @@ function SheetLists({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   host: {
     position: 'absolute',
     width: 0,

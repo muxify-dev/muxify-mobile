@@ -5,7 +5,6 @@ import { BottomSheet, Button, Picker, Text } from '@expo/ui/swift-ui';
 import { CHROME } from '@/constants/app-theme';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
-import { NoticeLayer } from './notice-layer';
 import { TitleSheet, type TitleSheetProps } from './title-sheet';
 import type { TabRow } from '@/domain/window-pages';
 import type { TabId } from '@/domain/window-tabs';
@@ -207,14 +206,13 @@ it('shows a remaining list when the selected list is disabled', async () => {
 
 const noop = () => {};
 const retry = (key: string): ScreenNotice => ({ kind: 'blocker', key, title: 'Could not reach Dev', actions: [{ id: 'try-again', label: 'Try again', onPress: noop, testID: 'try-again' }] });
-const layerNotices = () => renderer.root.findByType(NoticeLayer).props.notices as ScreenNotice[];
 
-it('says a failure in the sheet\'s own layer, with one Try again, and not No Sessions', async () => {
+it('says a failure in the sheet\'s header, with one Try again, and not No Sessions', async () => {
   props.sessions = { ...props.sessions, cards: [], loading: false };
   await act(async () => { renderer = create(<TitleSheet {...props} notices={[retry('title-sheet-read')]} />); });
   const texts = renderer.root.findAllByType(Text).map((node) => node.props.children);
   expect(texts).not.toContain('No Sessions');
-  expect(layerNotices().map((notice) => notice.key)).toEqual(['title-sheet-read']);
+  expect(texts).toContain('Could not reach Dev · Try again');
 });
 
 describe('the Topics tab', () => {
@@ -231,13 +229,12 @@ describe('the Topics tab', () => {
     expect(texts()).toContain('No Topics');
   });
 
-  it('says the wait or the refusal of the Topics read in the layer, and not No Topics', async () => {
+  it('says the wait or the refusal of the Topics read in the header, and not No Topics', async () => {
     props.lists = ['sessions', 'topics'];
     props.topics = topics([{ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' }]);
     await mount();
-    expect(layerNotices()).toEqual([]);
     await select('topics');
-    expect(layerNotices().map((notice) => notice.key)).toEqual(['host-checking-topics']);
+    expect(texts()).toContain('Checking Topics…');
     expect(texts()).not.toContain('No Topics');
   });
 });
@@ -369,4 +366,17 @@ describe('Select', () => {
     await act(async () => renderer.update(<TitleSheet {...props} />));
     expect(button('Select Tabs') === undefined).toBe(true);
   });
+});
+
+it('keeps Undo where the closed Tabs were, including the last Tab', async () => {
+  const before = [tabRow('Docs'), tabRow('Web')];
+  const undo = jest.fn();
+  props.closed = { before, rows: before, title: 'Closed 2 Tabs', undo };
+  props.tabs = [];
+  await mount();
+  await select('windows');
+  expect(button('Tab Docs')).toBeUndefined();
+  expect(button('Undo closing Web')).toBeDefined();
+  await act(async () => button('Undo closing Docs')!.props.onPress());
+  expect(undo).toHaveBeenCalledTimes(1);
 });

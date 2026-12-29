@@ -294,10 +294,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionName = state?.sessionName;
   const tabsFailure = useRaisedNotices('browser-tabs');
   const tabsRaise = tabsFailure.raise;
-  const closedTabs = useRaisedNotices('closed-tabs');
-  const closedRaise = closedTabs.raise;
-  // The Undo belongs to the open sheet: the next one starts without it.
-  useEffect(() => { if (!titleSheet.open) closedRaise.clear(); }, [titleSheet.open, closedRaise]);
+  const [closed, setClosed] = useState<{ rows: readonly TabRow[]; before: readonly TabRow[]; title: string; undo: () => void } | null>(null);
+  useEffect(() => { if (!titleSheet.open) setClosed(null); }, [titleSheet.open]);
   const { sync } = useLivePages();
   useEffect(() => sync.onRefusal((refused) => {
     if (refused.hostId === hostId) tabsRaise.fail({ title: refused.title, reason: refused.reason });
@@ -575,7 +573,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const linkWait = titleSheet.open && titleSheet.via === 'sheet' && state && attach
     ? linkNotice(state.link, systemClock.now(), false, { host: attach.hostName, onTryNow: tryHostAgain })
     : null;
-  const sheetNotices = noticesOf(...toSheet, ...closedTabs.notices, linkWait, titleSheetScreenNotice(notice, {
+  const sheetNotices = noticesOf(...toSheet, linkWait, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
@@ -622,9 +620,12 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       if (hostId === undefined) return;
       say(`closing ${rows.length === 1 ? `Tab ${rows[0]!.phone?.url ?? rows[0]!.tab?.url}` : `${rows.length} Tabs`}`);
       const undo = sync.close(hostId, rows.map(({ window, tab, phone, title }) => ({ window, id: tab?.id ?? null, phone, title })));
-      if (undo) closedRaise.offer(`Closed ${tabsNamed(rows)}`, { label: 'Undo', onPress: undo });
-      else closedRaise.clear();
-    }, [hostId, sync, closedRaise]),
+      setClosed(undo ? { rows, before: tabs, title: `Closed ${tabsNamed(rows)}`, undo: () => {
+        setClosed(null);
+        undo();
+      } } : null);
+    }, [hostId, sync, tabs]),
+    closed: closed ?? undefined,
     waiting: edits.waiting === 0 ? null : `${edits.waiting} ${plural(edits.waiting, 'change')} ${edits.waiting === 1 ? 'waits' : 'wait'} for ${attach?.hostName ?? 'the Host'}`,
   };
 

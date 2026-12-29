@@ -250,8 +250,8 @@ Tab E2E b|selected" "the two Tabs are not checked"
 agent-device press 'label="Close 2 Tabs"' >/dev/null 2>&1
 expect_host "Close 2 Tabs to close both" "$OTHER_TAB"
 expect_rows "Tab ${OTHER_TAB#*://}|" "a closed Tab is still listed"
-agent-device wait 'text="Closed 2 Tabs"' 8000 >/dev/null 2>&1 || fail "no Banner says that two Tabs are closed"
-agent-device press 'label="Undo"' >/dev/null 2>&1
+agent-device wait 'text="Closed 2 Tabs"' 8000 >/dev/null 2>&1 || fail "no row says that two Tabs are closed"
+agent-device press 'label="Undo closing E2E mac"' >/dev/null 2>&1
 expect_host "Undo to bring both Tabs back to their places" "$MAC_TAB" "$OTHER_TAB" "$NEXT"
 expect_rows "$ALL_ROWS" "Undo did not bring the rows back"
 close_sheet

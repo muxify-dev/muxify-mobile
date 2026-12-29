@@ -5,7 +5,7 @@ import TopicFormScreen from '@/app/topic-form';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, inDoubt, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
 import { automaticCheck, finishStatus } from '@/test-support/sheet';
-import { toolbarSide } from '@/test-support/toolbar';
+import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
 const mockLoad = jest.fn();
 const mockCreate = jest.fn();
@@ -76,7 +76,7 @@ it('sends one create for two taps, and shows it runs', async () => {
   await finishStatus();
   expect(text()).toContain('The Config is locked.');
   expect(mockReplace).not.toHaveBeenCalled();
-  await act(async () => { button('Retry')!.props.onPress(); });
+  await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
 });
 
@@ -126,7 +126,7 @@ describe('the Request id of a Save', () => {
 
   it('stays the same for a Retry after a create that the Host did not answer', async () => {
     await unanswered('Fix login');
-    await act(async () => { button('Retry')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
     expect(mockCreate).toHaveBeenCalledTimes(3);
     expect(sentId(1)).toBe(sentId(0));
     expect(sentId(2)).toBe(sentId(0));
@@ -144,7 +144,7 @@ describe('the Request id of a Save', () => {
     await mount('Fix login');
     await act(async () => { save().props.onPress(); });
     await finishStatus();
-    await act(async () => { button('Retry')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
     expect(sentId(1)).not.toBe(sentId(0));
   });
 

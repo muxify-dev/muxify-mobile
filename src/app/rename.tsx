@@ -17,10 +17,8 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { sheetShown } from '@/hooks/use-host-write';
 import { useSheetWrite } from '@/hooks/use-sheet-write';
@@ -94,13 +92,6 @@ export default function RenameScreen() {
     })).then(finished(typed));
   };
 
-  const notices = noticesOf(state.kind === 'failed' && hostWriteNotice('rename-write', hostWrite, {
-    sending: `Renaming ${was}`,
-    mayHaveHappened: `The ${what} may have its new name.`,
-    onRetry: save,
-    onCheck: checkRenamed,
-  }));
-
   return (
     <View style={styles.fill}>
       <SheetWrite
@@ -111,39 +102,37 @@ export default function RenameScreen() {
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: 'Save', onPress: save }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            <Form
-              modifiers={[
-                environment('colorScheme', appearance),
-                scrollContentBackground('hidden'),
-                background(palette.background),
-                tint(palette.controlAccent),
-              ]}>
-              <Section
-                header={<SectionHeader palette={palette}>Name</SectionHeader>}
-                footer={
-                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-                    {kind === 'window'
-                      ? 'Every tmux client on the Host sees the new name.'
-                      : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
-                  </Text>
-                }
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                  modifiers={[
-                    font({ textStyle: 'body', design: 'monospaced' }),
-                    textInputAutocapitalization('never'),
-                    autocorrectionDisabled(),
-                    accessibilityLabel(`${what} name`),
-                  ]}
-                />
-                <FieldError reserved error={nameError} palette={palette} />
-              </Section>
-            </Form>
-          </Host>
-        </NoticeLayer>
+        <Host style={styles.fill} matchContents={false}>
+          <Form
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<SectionHeader palette={palette}>Name</SectionHeader>}
+              footer={
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+                  {kind === 'window'
+                    ? 'Every tmux client on the Host sees the new name.'
+                    : "A Session in a Topic keeps the Topic's name after it, and a name that another Session has gets +2."}
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                modifiers={[
+                  font({ textStyle: 'body', design: 'monospaced' }),
+                  textInputAutocapitalization('never'),
+                  autocorrectionDisabled(),
+                  accessibilityLabel(`${what} name`),
+                ]}
+              />
+              <FieldError reserved error={nameError ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+            </Section>
+          </Form>
+        </Host>
       </SheetWrite>
     </View>
   );
