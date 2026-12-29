@@ -76,3 +76,39 @@ it('rejects broken files, excessive durations and a clock that went back', () =>
     expect(launch(5100).faults.tests()).toEqual([]);
   }
 });
+
+it.each([30000, 120000, 600000])('keeps the original %i ms limit across repeated launches', endsAfterMs => {
+  const { launch } = setup();
+  const { menu } = launch(500);
+  menu.change('terminal.stops', { endsAfterMs });
+  menu.start('terminal.stops');
+  const end = 500 + endsAfterMs;
+  expect(launch(1000).faults.tests()[0].ends).toBe(end);
+  const last = launch(end - 1);
+  expect(last.faults.tests()).toHaveLength(1);
+  last.clock.advance(1);
+  expect(last.faults.tests()).toEqual([]);
+  expect(launch(end).menu.snapshot().active).toEqual([]);
+});
+
+it('takes all Tests off when an active file cannot be read', () => {
+  const { launch } = setup();
+  const { faults, menu, clock } = launch(0);
+  menu.start('connection.silent');
+  menu.start('go-to.slow');
+  menu.load({ read: () => { throw new Error('unreadable'); }, write: jest.fn() }, jest.fn());
+  expect(faults.tests()).toEqual([]);
+  expect(clock.pending()).toBe(0);
+  expect(menu.snapshot().canReset).toBe(false);
+});
+
+it('ends a Test if the clock moves back while the app is in the background', () => {
+  const clock = createTestClock(500);
+  const faults = createLinkFaults(clock);
+  const menu = problemMenu(faults, clock);
+  menu.start('connection.drops');
+  clock.now = () => 400;
+  faults.refresh();
+  expect(faults.tests()).toEqual([]);
+  expect(menu.snapshot().active).toEqual([]);
+});
