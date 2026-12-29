@@ -60,7 +60,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   const holder = useAttachHolder();
   const deliverSession = useOpenSession();
   // What is opening: the card by its `cardKey`, or a plain Session by its name, so the row tapped shows a spinner.
-  const [entry, setEntry] = useState<{ card: string | null; session: string | null } | null>(null);
+  const [entry, setEntry] = useState<{ since: number; card: string | null; session: string | null } | null>(null);
   const running = useRef<symbol | null>(null);
   const cancelPick = useRef<(() => void) | null>(null);
   // The failure of an entry: an Event on the screen that holds this hook, from `notices`.
@@ -127,6 +127,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     const origin = captureAttachOrigin(holder.current());
     const changesSession = origin.attach && session !== null && session !== origin.sessionName;
     const token = earlyPick ?? (fromAttach && changesSession ? sessionSwitch(holder).pick() : undefined);
+    origin.tappedAt = (token && sessionSwitch(holder).snapshot().since) ?? systemClock.now();
     if (token) origin.switchToken = token;
     cancelPick.current = token ? () => sessionSwitch(holder).cancel(token) : null;
     const operation = Symbol();
@@ -134,7 +135,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     running.current = operation;
     const isCurrent = () => focused.current && focusRevision.current === revision && running.current === operation && (feedback?.isCurrent() ?? true);
     const delivery = { origin, isCurrent };
-    setEntry({ card: card?.key ?? null, session });
+    setEntry({ since: origin.tappedAt, card: card?.key ?? null, session });
     void work(delivery, againWith(work)).catch((error) => {
       if (token) sessionSwitch(holder).cancel(token);
       if (!isCurrent()) return;
@@ -266,6 +267,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
 
   return {
     openTopic, openSession, openBoardSession, reopenSettled, wakeSession, notices,
+    openingSince: entry?.since ?? null,
     busyCard: entry?.card ?? null, busySession: entry?.session ?? null, busy: entry !== null,
   };
 }

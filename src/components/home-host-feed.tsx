@@ -25,6 +25,7 @@ import { noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { useWaitRule } from '@/hooks/use-wait-rule';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { useHostEntry } from '@/hooks/use-host-entry';
+import { useOutage } from '@/hooks/use-outage';
 import { useHostListing } from '@/hooks/use-host-listing';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
@@ -164,7 +165,11 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
 
   const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
-  const { outage, retryText } = hostListing;
+  const { outage: listingOutage, retryText } = hostListing;
+  const since = hostEntry.openingSince ?? attachedHere?.openingSince;
+  const opening = useOutage(since == null ? null : { hostId, cause: { kind: 'host' }, since, refused: false });
+  const outage = !listingOutage || (opening && opening.since < listingOutage.since && listingOutage.stage !== 'needs-you')
+    ? opening : listingOutage;
   const status = useStatus(quiet && !outage && !retryText ? null : hostStatus({
     hostId, name: host.displayName, state, problem: problem !== null, topics, outage, trying: retryText,
   }));

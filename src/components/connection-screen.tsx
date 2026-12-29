@@ -1,6 +1,7 @@
 import { HStack, Image, Text, VStack } from '@expo/ui/swift-ui';
 import { accessibilityElement, accessibilityLabel, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
+import { PlatformColor, StyleSheet, Text as Label, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { LoadingPass, PaneLoading, usePaneLoading, type PaneAnimation } from '@/components/pane-loading';
@@ -37,31 +38,50 @@ interface ConnectionScreenProps {
  * there at every step. A failure stays, with its reason and the actions for
  * it: nothing here tries again by itself.
  */
-export function ConnectionScreen({ cover, interrupt, hostId, link = UP, ...props }: Omit<ConnectionScreenProps, 'cover' | 'animation'> & {
+export function ConnectionScreen({ cover, interrupt, switching, tappedAt, hostId, link = UP, ...props }: Omit<ConnectionScreenProps, 'cover' | 'animation'> & {
   cover: ConnectionScreenProps['cover'] | null;
   interrupt?: boolean;
+  switching?: boolean;
+  tappedAt?: number;
   hostId?: string;
   link?: Link;
 }) {
-  const waiting = !!cover && !cover.failure;
-  const animation = usePaneLoading(waiting);
+  const waiting = !!(switching || cover) && !cover?.failure;
+  const animation = usePaneLoading(waiting && !switching);
   const opening = waiting ? hostId ?? '' : null;
-  const [start, setStart] = useState(() => ({ opening, since: systemClock.now() }));
-  if (start.opening !== opening) setStart({ opening, since: systemClock.now() });
+  // Keep the tap time when the switch picture hands the same open to the Connection Screen.
+  const [start, setStart] = useState(() => ({ opening, since: tappedAt ?? systemClock.now() }));
+  if (start.opening !== opening || (tappedAt !== undefined && tappedAt !== start.since)) {
+    setStart({ opening, since: tappedAt ?? systemClock.now() });
+  }
   const loss = linkWait(hostId ?? '', link);
   const outage = useOutage(opening === null ? null : {
     hostId: opening, cause: { kind: 'host' }, refused: false,
     since: loss ? Math.min(start.since, loss.since) : start.since,
   });
   const note = outage ? loadingWords(outage.stage, props.place?.hostName) : null;
+  const needsHelp = outage?.stage === 'needs-you';
+  if (switching && !cover?.failure) {
+    return note ? (
+      <View style={styles.below} pointerEvents="box-none" testID="switch-status">
+        <Label style={{ color: needsHelp ? props.palette.destructive : PlatformColor('systemOrange'), textAlign: 'center' }}>{note}</Label>
+        <View style={styles.actions}>
+          {needsHelp && <Label accessibilityRole="button" onPress={() => props.onAction('try-again')}
+            style={[styles.action, { color: props.palette.controlAccent }]}>Try now</Label>}
+          <Label accessibilityRole="button" onPress={() => props.onAction('go-home')}
+            style={[styles.action, { color: props.palette.controlAccent }]}>Go Home</Label>
+        </View>
+      </View>
+    ) : null;
+  }
   return (
     <LoadingPass animation={animation} interrupt={interrupt || !!cover?.failure}>
-      {cover ? <ConnectionContent {...props} cover={cover} animation={animation} note={note} /> : null}
+      {cover ? <ConnectionContent {...props} cover={cover} animation={animation} note={note} needsHelp={needsHelp} /> : null}
     </LoadingPass>
   );
 }
 
-function ConnectionContent({ cover, place, palette, appearance, onAction, animation, note }: ConnectionScreenProps & { note: string | null }) {
+function ConnectionContent({ cover, place, palette, appearance, onAction, animation, note, needsHelp }: ConnectionScreenProps & { note: string | null; needsHelp: boolean }) {
   const { failure } = cover;
   const steps = failure ? cover.steps?.filter((mark) => mark.state !== 'waiting') : cover.steps;
   return (
@@ -74,8 +94,12 @@ function ConnectionContent({ cover, place, palette, appearance, onAction, animat
       subtitle={place ? `${place.session} on ${place.hostName}` : null}
       description={failure?.stop === 'authentication' ? undefined : failure?.reason}
       note={failure ? undefined : note}
+      noteColor={needsHelp ? '#ff3b30' : '#ff9500'}
       detail={steps && steps.length > 0 ? <Steps steps={steps} palette={palette} /> : null}
-      actions={cover.actions.map((action) => ({ label: actionLabel(action), onPress: () => onAction(action) }))}
+      actions={[
+        ...(needsHelp ? [{ label: 'Try now', onPress: () => onAction('try-again') }] : []),
+        ...cover.actions.map((action) => ({ label: actionLabel(action), onPress: () => onAction(action) })),
+      ]}
       background={palette.background}
       accent={palette.controlAccent}
       appearance={appearance}
@@ -142,3 +166,9 @@ const STATE_SYMBOLS: Record<StepMark['state'], SFSymbol> = {
 };
 
 const STATE_WORDS = { done: 'done', at: 'in progress', failed: 'failed', waiting: 'waiting' };
+
+const styles = StyleSheet.create({
+  below: { position: 'absolute', top: '50%', marginTop: 104, left: 12, right: 12, alignItems: 'center' },
+  actions: { flexDirection: 'row', justifyContent: 'center' },
+  action: { paddingHorizontal: 10, minHeight: 44, lineHeight: 44 },
+});
