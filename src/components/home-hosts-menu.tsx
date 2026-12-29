@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { PlatformColor, Pressable, Text, useWindowDimensions } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import type { HostFeedState } from '@/components/home-host-feed';
 import type { Appearance } from '@/constants/app-theme';
@@ -27,6 +27,7 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
   const line = homeLine(statuses);
   const title = movingTitle != null ? `Moving ${movingTitle}` : 'Hosts';
   const { width } = useWindowDimensions();
+  const retry = line?.retry.length && line.text.endsWith('Try now') ? 'Try now' : null;
   const edit = line?.edit;
   const act = edit ? () => feedOf(edit)?.edit()
     : line?.retry.length ? () => line.retry.forEach((id) => feedOf(id)?.retry()) : undefined;
@@ -41,7 +42,21 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
           onPress={act}
           style={{ height: 44, width: width / 2, alignItems: 'center', justifyContent: 'center' }}>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: palette.toolbarTint, fontSize: 17, fontWeight: '600', lineHeight: 21 }}>{title}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={{ height: 17, fontSize: 13, lineHeight: 16, color: line?.failed ? palette.destructive : PlatformColor('systemOrange') }}>{line?.text ?? ''}</Text>
+          <View style={{ height: 17, maxWidth: '100%', justifyContent: 'center' }}>
+            {line && (
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={1.1}
+                style={{
+                  overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, fontSize: 13, lineHeight: 16, fontWeight: '600',
+                  backgroundColor: line.failed ? '#ffc9c5' : '#ffd9a0',
+                  color: line.failed ? '#7a0a00' : '#5c3200',
+                }}>
+                {retry ? <>{line.text.slice(0, -retry.length)}<Text style={{ textDecorationLine: 'underline' }}>{retry}</Text></> : line.text}
+              </Text>
+            )}
+          </View>
         </Pressable>
       </Stack.Title>
       <Stack.Toolbar placement="right">

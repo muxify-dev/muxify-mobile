@@ -89,12 +89,12 @@ struct Screen {
         }
         var amber = 0, red = 0
         sample(frame("hosts-title")) { r, g, b in
-            if r > 190 && g > 105 && g < 205 && b < 90 { amber += 1 }
-            if r > 190 && g < 100 && b < 110 { red += 1 }
+            if r > 245 && abs(g - 217) < 7 && abs(b - 160) < 7 { amber += 1 }
+            if r > 245 && abs(g - 201) < 7 && abs(b - 197) < 7 { red += 1 }
         }
         switch colour {
-        case "amber": guard amber > 30 && red < 20 else { fail("\(name): expected amber") }
-        case "red": guard red > 30 && amber < 20 else { fail("\(name): expected red") }
+        case "amber": guard amber > 300 && red < 20 else { fail("\(name): expected amber") }
+        case "red": guard red > 300 && amber < 20 else { fail("\(name): expected red") }
         default: guard amber + red < 20 else { fail("\(name): status colour left after recovery") }
         }
         print("PASS \(name): \(words), \(amber) amber and \(red) red pixels")
@@ -110,7 +110,9 @@ for (name, words, colour) in [
     ("down", "Dev Host not answering", "amber"),
     ("needs", "No answer · Try now", "red"),
     ("trying", "Trying now…", "amber"),
-    ("recovered", "Hosts", "none")
+    ("recovered", "Hosts", "none"),
+    ("both", "No answer · Try now", "red"),
+    ("restored", "Hosts", "none")
 ] {
     let screen = try Screen(name)
     screen.checkTitle(words, colour)
@@ -121,11 +123,11 @@ for (name, words, colour) in [
     for card in cards {
         let normal = before.contrast(card), current = screen.contrast(card)
         guard normal > 80 else { fail("no text in \(card)") }
-        let dimmed = colour != "none" && card.hasSuffix("Dev Host")
+        let dimmed = name == "both" || (colour != "none" && card.hasSuffix("Dev Host"))
         let ratio = Double(current) / Double(normal)
         guard (dimmed ? 0.2...0.8 : 0.9...1.1).contains(ratio) else {
             fail("\(name): \(card) had contrast \(current) instead of \(normal), dimmed=\(dimmed)")
         }
     }
 }
-print("PASS: fixed title, view control and four cards. Only the Dev Host cards became dim.")
+print("PASS: fixed title, view control and four cards. Only the cards of unavailable Hosts became dim.")

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
@@ -9,7 +9,7 @@
 #   1  A Log's page: a tap on Copy log in the bar shows the Note "Log
 #      copied". The bar and the top of the page keep their frames while the
 #      Note shows and after it goes.
-#   2  Home keeps the frames of four cards, including while one Host
+#   2  Home keeps the frames of four cards, including while one or both Hosts
 #      cannot answer. Check the stage words, colour and which rows dim.
 #
 # Jest proves that a new Banner lets touches through for 0.5 s
@@ -130,6 +130,17 @@ link_fault off connection.slow || fail "could not end the delay"
 ad wait 'id="hosts-title" label="Hosts"' 30000 >/dev/null 2>&1 || fail "the status stayed after recovery"
 ad wait stable 500 8000 >/dev/null 2>&1
 capture recovered
+
+# Both Hosts share one line. The four dim cards show which Hosts need a retry.
+link_fault on connection.drops '{"downMs":"until-end"}' || fail "could not drop both Hosts"
+ad wait 'label="No answer · Try now"' 85000 >/dev/null || fail "no shared retry"
+ad wait stable 500 8000 >/dev/null || fail "the rows did not settle"
+capture both
+link_fault off connection.drops || fail "could not restore the Hosts"
+ad press 'label="No answer · Try now"' >/dev/null || fail "could not retry both Hosts"
+ad wait 'id="hosts-title" label="Hosts"' 30000 >/dev/null || fail "both Hosts did not recover"
+ad wait stable 500 8000 >/dev/null || fail "the rows did not settle after recovery"
+capture restored
 swift "$(dirname "$0")/notice-still/appearance.swift" "$shots" || fail "Home did not match the stages"
 ad close >/dev/null 2>&1
 echo "PASS: Home kept the rows still. Pictures in $shots"
