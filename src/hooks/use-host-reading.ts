@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { answered, asking, HOST_PROBLEM, refused, UNASKED, type Listing } from '@/domain/host-listing';
+import { answered, asking, hostProblem, refused, UNASKED, type Listing } from '@/domain/host-listing';
 import { useLiveReading } from '@/hooks/use-host-listing';
 import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import { HostProblem } from '@/ssh/failures';
@@ -33,7 +33,7 @@ export function useHostReading(hostId: string) {
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [failure, setFailure] = useState<string | null>(null);
   const [hostName, setHostName] = useState('this Host');
-  const { topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName });
+  const { topics, problem, last } = useLiveReading(hostId, { sessions, failure, host: hostName });
   /** Whether the last read met the Host Problem, so that its clearing reads again. */
   const metProblem = useRef(false);
 
@@ -63,11 +63,11 @@ export function useHostReading(hostId: string) {
       say(`${found.displayName} refused the listing: ${message}`);
       if (error instanceof HostProblem) {
         metProblem.current = true;
-        setSessions(HOST_PROBLEM);
+        setSessions(hostProblem);
         setFailure(null);
         return;
       }
-      setSessions(refused(message));
+      setSessions((previous) => refused(message, previous));
       setFailure(message);
     }
   }, [hostId]);
@@ -79,5 +79,5 @@ export function useHostReading(hostId: string) {
     });
   }, [hostId, read]);
 
-  return { listing: sessions, topics, read, problem };
+  return { listing: sessions, topics, read, problem, last };
 }

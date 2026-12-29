@@ -19,11 +19,11 @@ export type HostScreenTab = 'board' | 'sessions';
  * The tabs the Host Screen shows, in their order. The Host's Config decides,
  * through `sidebar` in the snapshot, so the Mac and the phone show the same
  * views. A Host CLI that does not say shows both. A Host with no Topics to
- * read (no Host CLI, one being updated, or no snapshot yet) shows the Sessions only.
+ * read (no snapshot yet) shows the Sessions only.
  */
 export function hostScreenTabs(topics: HostTopics): readonly [HostScreenTab, ...HostScreenTab[]] {
   const snapshot = lastSnapshot(topics);
-  if (snapshot === null || topics.kind === 'updating') return ['sessions'];
+  if (snapshot === null) return ['sessions'];
   const { sidebar } = snapshot;
   if (sidebar === null || sidebar.topics === sidebar.sessions) return ['board', 'sessions'];
   return sidebar.topics ? ['board'] : ['sessions'];
@@ -219,7 +219,7 @@ function withStatus(status: HostScreenRow[], sections: HostScreenSection[]): Hos
  */
 export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'listing' | 'topics'>): boolean {
   if (listing.phase === 'failed' || listing.phase === 'host-problem') return true;
-  if (listing.sessions === undefined) return false;
+  if (listing.sessions === undefined) return lastSnapshot(topics) !== null;
   return !(topics.kind === 'loading' && topics.last === null);
 }
 
@@ -232,8 +232,6 @@ export function firstReadAnswered({ listing, topics }: Pick<HostScreenInput, 'li
 export function topicSections(
   topics: HostTopics,
 ): { sections: HostScreenSection[]; notices: HostScreenNotice[] } {
-  // The Title Sheet has no dimmed rows to keep: a Host Problem leaves it empty.
-  if (topics.kind === 'host-problem') return { sections: [], notices: [] };
   const { status, sections, notices } = boardSections(topics, { opened: BENCH_OPENED, withNoTopic: false, freshness: { kind: 'current' } });
   return {
     sections: withStatus(status, sections)
@@ -283,7 +281,7 @@ function boardSections(topics: HostTopics, context: CardsContext): TabSections {
     notices,
     sections: [topicsSection('topics', 'Board', rows)],
   });
-  if (topics.kind === 'absent') return board([{ kind: 'note', text: 'No Topics on this Host' }], []);
+  if (topics.kind === 'absent' && last === null) return board([{ kind: 'note', text: 'No Topics on this Host' }], []);
   if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' }]);
   const said = freshnessNotices(context.freshness);
   // With no snapshot the Board has nothing to show, so a refusal blocks; with one, its cards still work.
@@ -321,7 +319,7 @@ function topicsStatus(topics: HostTopics, blocks: boolean): { rows: HostScreenRo
     case 'failed':
       return { rows: [], notices: [{ kind: 'refused', key: 'host-refused-topics', message: topics.error, blocks }] };
     case 'unavailable':
-      return { rows: [{ kind: 'note', text: topicsUnavailable(topics.host, topics.reason) }], notices: [] };
+      return { rows: topics.last !== null ? [] : [{ kind: 'note', text: topicsUnavailable(topics.host, topics.reason) }], notices: [] };
     case 'absent':
     case 'loading':
     case 'listed':

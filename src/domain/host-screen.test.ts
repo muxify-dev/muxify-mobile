@@ -392,24 +392,24 @@ describe('the Board tab of the Host Screen', () => {
     },
     {
       name: 'says there are no Topics on a Host with no Host CLI',
-      topics: { kind: 'absent' },
+      topics: { kind: 'absent', last: null },
       sections: [topicsSection(note('No Topics on this Host'))],
     },
     {
       name: 'says the Host CLI is being installed on a Host with none',
-      topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING),
+      topics: withHostCli({ kind: 'absent', last: null }, INSTALL_RUNNING),
       notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true }],
       sections: [],
     },
     {
       name: 'says a Host CLI too old for a Host Server is being updated, with nothing under it',
-      topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING),
+      topics: withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, INSTALL_RUNNING),
       notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true }],
       sections: [],
     },
     {
       name: 'says why the Host CLI could not be installed on a Host with none',
-      topics: withHostCli({ kind: 'absent' }, installDone('failed', 'neither curl nor wget')),
+      topics: withHostCli({ kind: 'absent', last: null }, installDone('failed', 'neither curl nor wget')),
       notices: [{ kind: 'refused', key: 'host-refused-topics', message: 'Could not install Muxify on this Host: neither curl nor wget', blocks: true }],
       sections: [],
     },
@@ -424,7 +424,7 @@ describe('the Board tab of the Host Screen', () => {
     ...(['current', 'kept', 'skipped'] as const).flatMap((outcome) => [
       {
         name: `says there are no Topics on a Host with no Host CLI after an install that answered ${outcome}`,
-        topics: withHostCli({ kind: 'absent' }, installDone(outcome, 'x')),
+        topics: withHostCli({ kind: 'absent', last: null }, installDone(outcome, 'x')),
         sections: [topicsSection(note('No Topics on this Host'))],
       },
     ]),
@@ -521,7 +521,7 @@ describe('firstReadAnswered, which the Host Screen waits for before it draws the
     { name: 'waits while the first read is in flight', listing: UNASKED, topics: TOPICS_UNASKED, answered: false },
     { name: 'waits for the Topics, which say the tabs', listing: answered([running('main')]), topics: TOPICS_UNASKED, answered: false },
     { name: 'draws once both have answered', listing: answered([running('main')]), topics: listed, answered: true },
-    { name: 'draws a Host with no Host CLI', listing: answered([running('main')]), topics: { kind: 'absent' }, answered: true },
+    { name: 'draws a Host with no Host CLI', listing: answered([running('main')]), topics: { kind: 'absent', last: null }, answered: true },
     { name: 'does not wait again on a later read', listing: asking(answered([running('main')])), topics: { kind: 'loading', last: got(parseEnvironment(benchLineFixture)) }, answered: true },
     { name: 'takes a refusal as the answer', listing: refused('This Host is no longer saved.'), topics: TOPICS_UNASKED, answered: true },
   ])('$name', ({ listing, topics, answered: expected }) => {
@@ -538,9 +538,9 @@ describe('the tabs of the Host Screen', () => {
     { name: 'shows only the Board when the Config has Sessions off', topics: withSidebar({ topics: true, sessions: false }), tabs: ['board'] },
     { name: 'shows only Sessions when the Config has Topics off', topics: withSidebar({ topics: false, sessions: true }), tabs: ['sessions'] },
     { name: 'shows both when the Config has both off, which leaves no view', topics: withSidebar({ topics: false, sessions: false }), tabs: ['board', 'sessions'] },
-    { name: 'shows only Sessions on a Host with no Host CLI', topics: { kind: 'absent' }, tabs: ['sessions'] },
-    { name: 'shows only Sessions while the Host CLI is installed', topics: { kind: 'installing' }, tabs: ['sessions'] },
-    { name: 'shows only Sessions while an old Host CLI is updated', topics: { kind: 'updating', last: got(snapshot()) }, tabs: ['sessions'] },
+    { name: 'shows only Sessions on a Host with no Host CLI', topics: { kind: 'absent', last: null }, tabs: ['sessions'] },
+    { name: 'shows only Sessions while the Host CLI is installed', topics: { kind: 'installing', last: null }, tabs: ['sessions'] },
+    { name: 'keeps the Board while an old Host CLI is updated', topics: { kind: 'updating', last: got(snapshot()) }, tabs: ['board', 'sessions'] },
     { name: 'shows only Sessions when the Topics read failed and there is no snapshot', topics: { kind: 'failed', error: 'no route', last: null }, tabs: ['sessions'] },
     { name: 'keeps the tabs of the last snapshot through a failed read', topics: { kind: 'failed', error: 'no route', last: got(snapshot()) }, tabs: ['board', 'sessions'] },
     { name: 'keeps the tabs of the last snapshot while it reads again', topics: { kind: 'loading', last: got(lastSnapshot(withSidebar({ topics: true, sessions: false }))!) }, tabs: ['board'] },
@@ -583,7 +583,7 @@ describe('the Sessions tab of the Host Screen', () => {
 
   it('says nothing about Topics for a Session the Host has not placed, or on a Host with none', () => {
     expect(sessions(answered([running('new')]), withTopics)).toEqual([sessionsSection(sessionRow('new', null, 1))]);
-    expect(sessions(answered([running('main', 2)]), { kind: 'absent' })).toEqual([sessionsSection(sessionRow('main', null, 2))]);
+    expect(sessions(answered([running('main', 2)]), { kind: 'absent', last: null })).toEqual([sessionsSection(sessionRow('main', null, 2))]);
   });
 
   it('counts the Windows from the snapshot when the Listing came from it', () => {
@@ -611,11 +611,11 @@ describe('the Sessions tab of the Host Screen', () => {
   });
 
   it.each<{ name: string; topics: HostTopics; notice: HostScreenNotice }>([
-    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true } },
-    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true } },
+    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent', last: null }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true } },
+    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true } },
     {
       name: 'the Host CLI could not be installed',
-      topics: withHostCli({ kind: 'absent' }, installDone('failed', 'neither curl nor wget')),
+      topics: withHostCli({ kind: 'absent', last: null }, installDone('failed', 'neither curl nor wget')),
       notice: { kind: 'refused', key: 'host-refused-topics', message: 'Could not install Muxify on this Host: neither curl nor wget', blocks: false },
     },
   ])('says in a notice why the Host has no Board tab, when $name', ({ topics, notice }) => {
@@ -624,14 +624,14 @@ describe('the Sessions tab of the Host Screen', () => {
   });
 
   it('says above the Sessions why a Host with no Host Server has no Board tab', () => {
-    const topics: HostTopics = { kind: 'unavailable', host: 'Mac', reason: 'x' };
+    const topics: HostTopics = { kind: 'unavailable', last: null, host: 'Mac', reason: 'x' };
     expect(sessions(answered([running('main')]), topics)).toEqual([
       sessionsSection(note(topicsUnavailable('Mac', 'x')), sessionRow('main', null, 1)),
     ]);
   });
 
   it('says nothing above the Sessions of a Host with no Host CLI, or of one whose Board tab has the error', () => {
-    expect(sessions(answered([running('main')]), { kind: 'absent' })[0]?.rows).toHaveLength(1);
+    expect(sessions(answered([running('main')]), { kind: 'absent', last: null })[0]?.rows).toHaveLength(1);
     expect(sessions(answered([]), { kind: 'failed', error: 'no route', last: got(snapshot()) })[0]?.rows).toEqual([
       note('No Sessions on this Host.'),
     ]);
@@ -783,8 +783,16 @@ describe('the Host Problem on the Host Screen', () => {
     expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }, { kind: 'wait', key: 'host-updating', text: 'Updating…' }]);
   });
 
-  it('drops the cached Topics from the Title Sheet too', () => {
-    expect(topicSections(cached).sections).toEqual([]);
+  it.each<HostTopics>([
+    cached,
+    { kind: 'absent', last: cached.last },
+    { kind: 'unavailable', host: 'Mac', reason: 'too old', last: cached.last },
+    { kind: 'installing', last: cached.last },
+    { kind: 'updating', last: cached.last },
+  ])('keeps the same Topics on Home and the Title Sheet during $kind', (topics) => {
+    const input = { tab: 'board', listing: HOST_PROBLEM, topics, opened: CLOSED, problem, freshness: CURRENT } as const;
+    expect(hostScreen(input).map((section) => section.id)).toEqual(['pinned', 'unbenched']);
+    expect(topicSections(topics).sections.map((section) => section.id)).toEqual(['pinned', 'unbenched']);
   });
 
   it('leaves a refusal from a Host that answered as its own notice, with no Host Problem', () => {

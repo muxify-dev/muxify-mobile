@@ -26,7 +26,14 @@ DATA=$DOCUMENTS
 MUXIFY_E2E_SLOW_LINK_SECONDS=0
 
 fail() { echo "FAIL: $1"; exit 1; }
-trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
+driver="$ROOT/replay"
+cleanup() {
+  if [ -d "$driver" ]; then
+    agent-device daemon stop --state-dir "$driver" >/dev/null 2>&1
+  fi
+  [ -z "$RELAY" ] || kill "$RELAY" 2>/dev/null
+}
+trap cleanup EXIT
 
 tmux new-session -d -s "$SESSION" || exit 1
 
@@ -74,7 +81,8 @@ host=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lastPla
 # A Session that ends on the Host while it is on screen.
 tmux new-session -d -s "$SESSION-ends" || exit 1
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-ends\", \"topicId\": null}"
-agent-device test ./e2e/session-ends-open.ad "${device[@]}" || exit 1
+# The two replays share the open app. Separate test runs would relaunch it after the Session ended.
+agent-device replay --state-dir "$driver" --session reconnect ./e2e/session-ends-open.ad "${device[@]}" || exit 1
 tmux kill-session -t "$SESSION-ends" || exit 1
-agent-device test ./e2e/session-ended.ad "${device[@]}" || exit 1
+agent-device replay --state-dir "$driver" --session reconnect ./e2e/session-ended.ad "${device[@]}" || exit 1
 echo "Reconnect on start: all suites passed"

@@ -1,4 +1,4 @@
-import { answered, HOST_PROBLEM, refused, type Listing, type ListedSession } from '@/domain/host-listing';
+import { answered, asking as askingSessions, hostProblem, refused, type Listing, type ListedSession } from '@/domain/host-listing';
 import type { Doubt, LiveListing, Received } from '@/ssh/host-listing-feed';
 import type { Unavailable } from '@/ssh/host-server';
 
@@ -13,10 +13,6 @@ import type { HostCliState } from './host-cli-install';
  * the phone's doubt of it, so the screen can say when it may be old: see
  * `freshness`.
  *
- * It differs from the Listing in one place, on purpose. A failure keeps the
- * last snapshot: the Topics already on screen are still the best account of
- * the Host's work, and the error sits above them.
- *
  * `installing` and `updating` are never pushed: they are what `withHostCli`
  * makes of `absent` and `unavailable` while the Host CLI install runs.
  */
@@ -24,9 +20,9 @@ export type HostTopics =
   /** A new Connection, before its first push. `last` is from an earlier Connection. */
   | { kind: 'loading'; last: Shown | null }
   /** No Host CLI on this Host. */
-  | { kind: 'absent' }
+  | { kind: 'absent'; last: Shown | null }
   /** No Host CLI on this Host, and the install is putting one there. */
-  | { kind: 'installing' }
+  | { kind: 'installing'; last: Shown | null }
   /** A Host CLI too old for a Host Server, and the install is updating it. */
   | { kind: 'updating'; last: Shown | null }
   | { kind: 'failed'; error: string; last: Shown | null }
@@ -35,10 +31,9 @@ export type HostTopics =
   /** This Connection's latest push. */
   | ({ kind: 'listed' } & Shown)
   /**
-   * No Host Server can run on this Connection: the Host Screen shows Sessions
-   * only and says "Topics are unavailable on <host>: <reason>".
+   * No Host Server can run on this Connection. tmux can still list Sessions.
    */
-  | ({ kind: 'unavailable'; host: string } & Unavailable);
+  | ({ kind: 'unavailable'; last: Shown | null; host: string } & Unavailable);
 
 /** A list the Host pushed, and the phone's doubt of it: null while it is the Host's now. */
 export interface Shown {
@@ -67,12 +62,12 @@ export function withHostCli(topics: HostTopics, hostCli: HostCliState): HostTopi
     hostCli.kind === 'done' && hostCli.result.kind === 'failed' ? hostCli.result.text : null;
   switch (topics.kind) {
     case 'absent':
-      if (hostCli.kind === 'running') return { kind: 'installing' };
+      if (hostCli.kind === 'running') return { kind: 'installing', last: topics.last };
       if (failure === null) return topics;
-      return { kind: 'failed', error: `Could not install Muxify on this Host: ${failure}`, last: null };
+      return { kind: 'failed', error: `Could not install Muxify on this Host: ${failure}`, last: topics.last };
     case 'unavailable':
       // A Host CLI too old for a Host Server, which the install is updating.
-      return hostCli.kind === 'running' && topics.tooOld !== 'phone' ? { kind: 'updating', last: null } : topics;
+      return hostCli.kind === 'running' && topics.tooOld !== 'phone' ? { kind: 'updating', last: topics.last } : topics;
     default:
       return topics;
   }
@@ -85,19 +80,11 @@ export function lastSnapshot(topics: HostTopics): EnvironmentSnapshot | null {
 
 /** What the Host last said and when the phone received it, or null before it has said anything. */
 export function lastReceived(topics: HostTopics): Received | null {
-  switch (topics.kind) {
-    case 'listed':
-      return topics.received;
-    case 'loading':
-    case 'failed':
-    case 'host-problem':
-    case 'updating':
-      return topics.last?.received ?? null;
-    case 'absent':
-    case 'installing':
-    case 'unavailable':
-      return null;
-  }
+  return topics.kind === 'listed' ? topics.received : topics.last?.received ?? null;
+}
+
+export function topicsDimmed(topics: HostTopics): boolean {
+  return topics.kind !== 'loading' && topics.kind !== 'listed' && lastSnapshot(topics) !== null;
 }
 
 /** How long the phone may go without knowing the list before the Host Screen says so. */
@@ -195,19 +182,22 @@ export function liveReading(input: {
   host: string;
 }): { listing: Listing; topics: HostTopics } {
   const { live, last, sessions, failure, problem, host } = input;
-  if (failure !== null) return { listing: refused(failure), topics: { kind: 'failed', error: failure, last } };
-  if (problem) return { listing: HOST_PROBLEM, topics: { kind: 'host-problem', last } };
+  const held = sessions.sessions === undefined && last !== null
+    ? { ...sessions, sessions: listedSessions(last.received.snapshot) }
+    : sessions;
+  if (failure !== null) return { listing: refused(failure, held), topics: { kind: 'failed', error: failure, last } };
+  if (problem) return { listing: hostProblem(held), topics: { kind: 'host-problem', last } };
   if (live?.server.kind === 'sessions-only') {
     const { reason, tooOld } = live.server;
-    return { listing: sessions, topics: { kind: 'unavailable', host, reason, tooOld } };
+    return { listing: held, topics: { kind: 'unavailable', last, host, reason, tooOld } };
   }
-  if (live?.server.kind === 'installing') return { listing: sessions, topics: { kind: 'absent' } };
+  if (live?.server.kind === 'installing') return { listing: held, topics: { kind: 'absent', last } };
   if (live !== null && live.received !== null && live.server.kind !== 'closed') {
     const { received, doubt } = live;
     return { listing: answered(listedSessions(received.snapshot)), topics: { kind: 'listed', received, doubt } };
   }
   return {
-    listing: last === null ? { phase: 'reading' } : { phase: 'reading', sessions: listedSessions(last.received.snapshot) },
+    listing: askingSessions(held),
     topics: { kind: 'loading', last },
   };
 }

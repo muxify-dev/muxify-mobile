@@ -828,10 +828,11 @@ describe('saved Listings', () => {
     const two = (await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' })).id;
     await store.saveListing(listing(one, 'Old', 1));
     await store.saveListing(listing(two, 'Other', 2));
-    await store.saveListing(listing(one, 'New', 3));
+    const latest = { ...listing(one, 'New', 3), topicWindows: true, goTo: true } as const;
+    await store.saveListing(latest);
 
     const relaunched = createHostStore(file, secrets, ids());
-    expect(await relaunched.listingFor(one)).toEqual(listing(one, 'New', 3));
+    expect(await relaunched.listingFor(one)).toEqual(latest);
     expect(await relaunched.listingFor(two)).toEqual(listing(two, 'Other', 2));
     expect(await relaunched.listingFor('host3')).toBeNull();
     expect((await relaunched.load()).listings).toHaveLength(2);

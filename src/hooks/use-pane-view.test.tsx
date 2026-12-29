@@ -13,7 +13,7 @@ let mockAgents: PaneAgent[] | null = null;
 const mockWatches: boolean[] = [];
 const mockAgentKnown: boolean[] = [];
 
-jest.mock('./use-host-listing', () => ({
+jest.mock('@/topics/last-served', () => ({
   useLiveListing: () => ({
     server: { kind: 'live' },
     received: {

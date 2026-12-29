@@ -78,6 +78,7 @@ function stateOf(hostId: 'a' | 'b', listed: HostBoard, writes = 0, status: HostF
     answered: true,
     refreshes: 0,
     problem: false,
+    dimTopics: false,
     status,
     retry: jest.fn(),
     sessionsOnly: false,

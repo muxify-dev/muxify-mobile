@@ -30,11 +30,11 @@ const cases: [string, Partial<HostHeaderInput>, { text: string; tryAgain: boolea
     { text: 'Could not reach Dev Host', tryAgain: true },
   ],
   ['a Host Problem with nothing kept says its title too', { topics: { kind: 'host-problem', last: null }, listing: HOST_PROBLEM, problem: { title: 'Could not reach Dev Host' } }, { text: 'Could not reach Dev Host', tryAgain: true }],
-  ['the Host CLI install is Installing Muxify…', { topics: { kind: 'installing' } }, { text: 'Installing Muxify…', tryAgain: false, busy: true }],
+  ['the Host CLI install is Installing Muxify…', { topics: { kind: 'installing', last: null } }, { text: 'Installing Muxify…', tryAgain: false, busy: true }],
   ['a Host CLI update is Installing Muxify…', { topics: { kind: 'updating', last: null } }, { text: 'Installing Muxify…', tryAgain: false, busy: true }],
   [
     'a Host with no Host Server says Topics unavailable',
-    { topics: { kind: 'unavailable', host: 'Dev Host', reason: 'no muxify' }, listing: answered([]) },
+    { topics: { kind: 'unavailable', last: null, host: 'Dev Host', reason: 'no muxify' }, listing: answered([]) },
     { text: 'Topics unavailable', tryAgain: false },
   ],
 ];

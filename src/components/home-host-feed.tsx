@@ -34,7 +34,7 @@ import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach
 import type { BoardCard } from '@/topics/board-card';
 import type { CardOrder } from '@/topics/act-on-card';
 import { sortKeyed } from '@/topics/environment';
-import { lastReceived, lastSnapshot } from '@/topics/host-topics';
+import { topicsDimmed, lastReceived, lastSnapshot } from '@/topics/host-topics';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { fieldsParam } from '@/topics/topic-edit';
 
@@ -53,6 +53,7 @@ export interface HostFeedState {
   refreshes: number;
   /** Whether the Host has a Host Problem: its rows dim. */
   problem: boolean;
+  dimTopics: boolean;
   /** What the Host shows on its cards and in the status button, or null while it is live. Work shows only after the Wait rule. */
   status: HostStatus | null;
   retry: () => void;
@@ -107,7 +108,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   const stableTopics = useShallowStable(topics);
   const stableFreshness = useShallowStable(freshness);
   const stableWords = useShallowStable(words);
-  const listingKey = lastReceived(topics) ?? ('sessions' in listing ? listing.sessions : null);
+  const listingKey = topics.kind !== 'listed' && listing.phase === 'read' ? listing.sessions : lastReceived(topics) ?? listing.sessions;
   const { board, answered } = useMemo(() => {
     const input: HostScreenInput = {
       tab: tabInView(view, hostScreenTabs(stableTopics)),
@@ -183,7 +184,8 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
       board,
       answered,
       refreshes: refreshes.count,
-      problem: problem !== null,
+      problem: problem !== null || listing.phase === 'failed' || listing.phase === 'host-problem',
+      dimTopics: topicsDimmed(topics),
       status,
       retry,
       sessionsOnly,

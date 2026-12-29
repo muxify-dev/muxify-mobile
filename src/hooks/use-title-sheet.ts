@@ -28,7 +28,6 @@ import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { usePendingAction } from '@/hooks/use-pending-action';
 import { useOpenPages } from '@/hooks/use-open-pages';
-import { useLiveListing } from '@/hooks/use-host-listing';
 import { useHostReading } from '@/hooks/use-host-reading';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
 import { systemClock } from '@/lib/clock';
@@ -41,7 +40,8 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
 import { sessionOptionsMenu } from '@/topics/card-menu';
-import type { EnvironmentSnapshot, TopicId } from '@/topics/environment';
+import { topicsDimmed } from '@/topics/host-topics';
+import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
 import { sessionMenuCard, topicMenuCard } from '@/topics/topic-action';
@@ -114,7 +114,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const topicsOn = chooserLists.includes('topics');
   const windowsOn = chooserLists.includes('windows');
   const sessionsOn = chooserLists.includes('sessions');
-  const { topics: hostTopics, listing, read: readHost, problem } = useHostReading(hostId ?? '');
+  const { topics: hostTopics, listing, read: readHost, problem, last } = useHostReading(hostId ?? '');
   const pickerTopics = useMemo(
     () => (topicsOn ? topicSections(hostTopics) : { sections: [], notices: [] }),
     [topicsOn, hostTopics],
@@ -166,18 +166,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     }, !!attach && changesSession);
   }, [attach, closeChooser, afterDismissal, holder, hostEntry, navigation, state?.sessionName, state?.topic?.id]);
 
-  /**
-   * The Session and Window Actions, offered while the Host Server is live: it
-   * knows each Session's id and Topic. Sessions only offers none.
-   */
-  const live = useLiveListing(hostId ?? '');
-  const served = live?.server.kind === 'live' ? live.received?.snapshot ?? null : null;
-  // A new Connection has no snapshot until its first push. Until then the Tabs of the last one stay on the list.
-  const [lastServed, setLastServed] = useState<{ hostId: string | undefined; snapshot: EnvironmentSnapshot } | null>(null);
-  if (served && (lastServed?.snapshot !== served || lastServed.hostId !== hostId)) setLastServed({ hostId, snapshot: served });
-  const servedTabs = served ?? (live?.server.kind !== 'sessions-only' && lastServed?.hostId === hostId ? lastServed?.snapshot ?? null : null);
-  /** The Host declared `topic-windows`: an open Topic's Windows are one flat list, with no Session rows. */
-  const topicWindows = live?.server.kind === 'live' && live.server.topicWindows === true;
+  const served = last?.received.snapshot ?? null;
+  const topicWindows = last?.received.topicWindows === true;
   const onHost = useMemo(
     () => new Map<string, SessionOnHost>(served?.sessions.map((session) => [session.name, sessionOnHost(served, session)])),
     [served],
@@ -230,27 +220,20 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
    */
   const sessionsFromHost = state?.typing.kind !== 'open' && state?.typing.kind !== 'waiting';
   const sessionCards = useMemo((): PreviewCard[] => {
-    if (sessionsFromHost) {
-      return (lastAnswer(listing) ?? []).map((session) => ({
-        id: session.name,
-        title: session.name,
-        detail: session.windowCount === undefined
-          ? session.name
-          : `${session.name} · ${session.windowCount} ${plural(session.windowCount, 'window')}`,
-        current: false,
-        preview: [],
-      }));
-    }
-    if (!state) return [];
-    return (state.sessions ?? []).map((session) => ({
+    const fromHost = lastAnswer(listing);
+    const known = sessionsFromHost ? fromHost ?? state?.sessions : state?.sessions ?? fromHost;
+    const shown = known ?? served?.sessions.map(({ name, windows }) => ({ name, windowCount: windows?.length }));
+    return (shown ?? []).map((session) => ({
       id: session.name,
       title: session.name,
-      detail: `${session.name} · ${session.windowCount} ${plural(session.windowCount, 'window')}`,
-      current: session.name === state?.sessionName,
-      busy: session.name === switchingTo,
-      preview: previewOf(state.previews, `${session.name}:`),
+      detail: session.windowCount === undefined
+        ? session.name
+        : `${session.name} · ${session.windowCount} ${plural(session.windowCount, 'window')}`,
+      current: !sessionsFromHost && session.name === state?.sessionName,
+      busy: !sessionsFromHost && session.name === switchingTo,
+      preview: state ? previewOf(state.previews, `${session.name}:`) : [],
     }));
-  }, [state, sessionsFromHost, listing, switchingTo]);
+  }, [state, sessionsFromHost, listing, switchingTo, served]);
 
   const topicView = state?.topic?.view;
   const topic = topicView ? lastTopic(topicView) : null;
@@ -278,7 +261,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const tabEdits = tabEditsOf(hostId ?? '');
   const edits = useSyncExternalStore(tabEdits.subscribe, tabEdits.state);
   /** The Tabs that the Host Server pushed for each Window, the Topic's over the Listing's, with the phone's own edits on top. */
-  const pushed = useMemo(() => tabsWithEdits(pushedTabsByWindow(servedTabs, topic), edits), [servedTabs, topic, edits]);
+  const pushed = useMemo(() => tabsWithEdits(pushedTabsByWindow(served, topic), edits), [served, topic, edits]);
   const pushedActive = activeWindowId === undefined ? null : pushedWebTabs(pushed, activeWindowId);
   const needsRead = pushedActive === null;
   useEffect(() => {
@@ -549,6 +532,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       onAction: actOnSession,
     },
     topics: topicsOn ? {
+      dimmed: topicsDimmed(hostTopics),
       sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic,
       isBusy: (id) => hostEntry.busyCard === id,
     } : undefined,

@@ -8,6 +8,9 @@ import type { HostServer, HostServerCall, HostServerState } from './host-server'
 export interface Received {
   snapshot: EnvironmentSnapshot;
   at: number;
+  /** Features that affect the menus and lists built from this snapshot. */
+  topicWindows?: true;
+  goTo?: true;
 }
 
 /**
@@ -27,6 +30,8 @@ export interface LiveListing {
   server: HostServerState;
   /** The latest snapshot of this feed, with `sidebar`, kept across subscriptions; null before the first push of this Connection. */
   received: Received | null;
+  /** The previous Connection can outlive a screen and a pending save. */
+  previous?: Received;
   /**
    * Null while the list is the Host's now: a subscription made after the last
    * doubt delivered it, and runs on in an active app.
@@ -70,10 +75,11 @@ export function followListing(
   server: HostServer,
   say: (line: string) => void = () => {},
   clock: Clock = systemClock,
+  previous?: Received,
 ): ListingFeed {
   const listeners = new Set<() => void>();
   const started = clock.now();
-  let current: LiveListing = { server: server.state(), received: null, doubt: { since: started, asked: started } };
+  let current: LiveListing = { server: server.state(), previous, received: null, doubt: { since: started, asked: started } };
   /** `vouches`: its items show the Host's state now. One that ran before a background does not. */
   let subscription: { call: HostServerCall<unknown>; vouches: boolean } | null = null;
   let paused = false;
@@ -100,8 +106,13 @@ export function followListing(
         if (subscription !== mine) return;
         delivered = true;
         try {
-          const received = { snapshot: parseEnvironment(item), at: clock.now() };
-          publish({ ...current, received, doubt: mine.vouches ? null : current.doubt });
+          const { server } = current;
+          const received: Received = {
+            snapshot: parseEnvironment(item), at: clock.now(),
+            ...(server.kind === 'live' && server.topicWindows ? { topicWindows: true } : {}),
+            ...(server.kind === 'live' && server.goTo ? { goTo: true } : {}),
+          };
+          publish({ server, received, doubt: mine.vouches ? null : current.doubt });
         } catch (error) {
           say(`a snapshot this phone cannot read: ${describeError(error)}`);
         }

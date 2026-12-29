@@ -36,6 +36,7 @@ import {
   listRowInsets,
   listRowSeparator,
   listStyle,
+  opacity,
   padding,
   pickerStyle,
   scrollContentBackground,
@@ -111,6 +112,7 @@ export interface TitleSheetProps {
 }
 
 export interface SheetTopics {
+  dimmed?: boolean;
   sections: HostScreenSection[];
   palette: Appearance;
   onOpenTopic: (row: TopicRow) => void;
@@ -258,7 +260,7 @@ export function TitleSheet({
                               key={section.id}
                               header={section.title ? <GroupHeader palette={palette}>{section.title}</GroupHeader> : undefined}
                               modifiers={LIST_ROWS(palette)}>
-                              {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 })]}>
+                              {section.rows.map((row, index) => <HStack key={rowKey(row, index)} modifiers={[frame({ minHeight: 56 }), opacity(topics.dimmed ? 0.5 : 1)]}>
                                 <HostScreenRowView row={row} palette={topics.palette} actions={{
                                   isBusy: topics.isBusy,
                                   onOpenTopic: topics.onOpenTopic,

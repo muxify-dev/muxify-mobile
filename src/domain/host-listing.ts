@@ -24,16 +24,15 @@ export interface ListedSession {
  * nothing at all — which is what it should look like, because nothing the user
  * did was about the Host's Session list.
  *
- * A refusal is the exception and drops the list on purpose. A Host that cannot
- * be reached has no Sessions to offer, and leaving the last ones on screen
- * under an error would be offering Sessions that may not be there.
+ * A refusal says nothing about which Sessions still exist. Only an answer
+ * can remove a row.
  */
 export type Listing =
   | { phase: 'reading'; sessions?: ListedSession[] }
   | { phase: 'read'; sessions: ListedSession[] }
-  | { phase: 'failed'; message: string }
+  | { phase: 'failed'; message: string; sessions?: ListedSession[] }
   /** The Host could not be used. Its Host Problem says why, so the Listing says nothing. */
-  | { phase: 'host-problem' };
+  | { phase: 'host-problem'; sessions?: ListedSession[] };
 
 /** Before the Host has been asked anything. */
 export const UNASKED: Listing = { phase: 'reading' };
@@ -50,14 +49,18 @@ export function answered(sessions: ListedSession[]): Listing {
 }
 
 /** The Host could not be asked, or refused. */
-export function refused(message: string): Listing {
-  return { phase: 'failed', message };
+export function refused(message: string, previous: Listing = UNASKED): Listing {
+  return { ...asking(previous), phase: 'failed', message };
 }
 
-/** The Host could not be asked. Like a refusal, it drops the list. */
+/** The Host could not be asked. It has not answered yet. */
 export const HOST_PROBLEM: Listing = { phase: 'host-problem' };
+
+export function hostProblem(previous: Listing): Listing {
+  return { ...asking(previous), phase: 'host-problem' };
+}
 
 /** What the Host last said, or undefined before it has said anything. */
 export function lastAnswer(listing: Listing): ListedSession[] | undefined {
-  return listing.phase === 'failed' || listing.phase === 'host-problem' ? undefined : listing.sessions;
+  return listing.sessions;
 }

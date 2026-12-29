@@ -82,7 +82,7 @@ export function GoToRows({ go, palette, paths, highlightShown = true, group }: {
           {null}
         </Section>
       ) : null}
-      <HostGoToList sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} paths={paths} highlighted={rows.onShow}
+      <HostGoToList dimTopics={go.dimTopics} dimSessions={go.dimSessions} sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} paths={paths} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;
@@ -92,6 +92,7 @@ export function GoToRows({ go, palette, paths, highlightShown = true, group }: {
           return false;
         }} />
       <GoToList
+        dimSessions={go.dimSessions}
         listed={rows.total}
         rows={local}
         group={ranked.length === 0 ? group : undefined}

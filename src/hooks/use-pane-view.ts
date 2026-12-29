@@ -5,7 +5,7 @@ import { chatViewChoices, otherView, type PaneView } from '@/chat/chat-view-choi
 import { systemClock } from '@/lib/clock';
 import { paneAgentIn, type PaneAgentAnswer } from '@/topics/environment';
 
-import { useLiveListing } from './use-host-listing';
+import { useLiveListing } from '@/topics/last-served';
 import { paneHasAgent, useConversation, type ConversationHandle, type PaneConversation } from './use-conversation';
 
 export interface PaneViewState extends Pick<ConversationHandle, 'readEntries' | 'addOlder'> {
