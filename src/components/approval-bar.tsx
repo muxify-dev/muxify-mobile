@@ -63,11 +63,11 @@ export function ApprovalBar({ held, answers, appearance, palette }: {
       body={failure ?? undefined}
       leading={pending ? { busy: true } : { symbol: 'hand.raised.fill' }}
       tone={state.kind === 'open' && state.failure !== null ? 'warning' : 'neutral'}
-      actions={[state.kind === 'unsure' ? check : answerHere]}
+      actions={[answers.needsLink ? { ...answerHere, label: 'Needs the link', disabled: true } : state.kind === 'unsure' ? check : answerHere]}
       appearance={appearance}
       shape="bar"
       palette={palette}
-      accessibilityLabel={`${TITLE} · Answer here`}
+      accessibilityLabel={`${TITLE} · ${answers.needsLink ? 'Needs the link' : 'Answer here'}`}
       testID="approval-bar"
     />
   );

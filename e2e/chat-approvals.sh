@@ -96,7 +96,7 @@ stop_tree() {
   for child in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$child"; done
   kill "$1" 2>/dev/null
 }
-cleanup() { local pid; for pid in "${HOOK_PIDS[@]}"; do stop_tree "$pid"; done; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
+cleanup() { local pid; if [[ -n ${watcher:-} ]]; then stop_tree "$watcher"; fi; for pid in "${HOOK_PIDS[@]}"; do stop_tree "$pid"; done; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 trap cleanup EXIT
 fail() { echo "FAIL: $*"; shot "fail-$(date +%H%M%S)"; exit 1; }
 
@@ -318,18 +318,38 @@ card_gone() { ! has approval-card; }
 
 echo "== 1  Tool: the card, and Allow once"
 CMD="touch $MUXIFY_E2E_ROOT/x-tool"
+# The Host releases an Approval when its last watcher leaves. Keep it open for the returning phone.
+python_bin=$(python3 -c 'import sys; print(sys.executable)')
+HOME=$SANDBOX_HOME "$python_bin" -I "$HERE/lib/watcher.py" watch "$PANE_A" "$HOOKS/watcher.jsonl" &
+watcher=$!
+two_clients() { [ "$(ls "$MUXIFY_E2E_ROOT/run/watching" | grep -c "^$CONVERSATION_ID\.")" -ge 2 ]; }
+wait_until 10 "the phone and a second client to watch Ship" two_clients || fail "no second watcher"
 hook tool "$(payload tool "$CMD")"
-ms=$(poll card_up 2 "$HOOK_START") || fail "no card within 2 s of the hook's start"
+tool_card_ready() {
+  python3 - "$SNAPSHOT" <<'OPTIONS'
+import json, sys
+ids = {node.get("identifier") for node in json.load(open(sys.argv[1]))["data"]["nodes"]}
+options = {"approval-option-" + option for option in ("allow", "always", "deny", "terminal")}
+sys.exit(0 if "approval-card" in ids and options <= ids else 1)
+OPTIONS
+}
+ms=$(poll tool_card_ready 2 "$HOOK_START") || fail "no card with all four options within 2 s of the hook's start"
 words_of approval-title | grep -qF "Allow Bash: $CMD" || fail "the title is '$(words_of approval-title)'"
 for option in allow always deny terminal; do has "approval-option-$option" || fail "the card has no option $option"; done
 texts=$(python3 -c 'import json,sys; print("\n".join(str(n.get("label") or "") for n in json.load(open(sys.argv[1]))["data"]["nodes"]))' "$SNAPSHOT")
 grep -qF "You can also answer in the terminal" <<<"$texts" || echo "note: the card does not say the terminal also answers"
 grep -qF "Answer the Approval first" <<<"$texts" || fail "Send is on while the card is open"
+. "$HERE/lib/needs-link.sh"
+needs_link 'id="approval-option-allow"' approval-title
+[ ! -f "$HOOKS/tool.exit" ] || fail "an offline tap answered the Approval"
 press approval-option-allow
 hook_ends tool 5 || fail "the hook did not end after Allow once"
 [ "$(hook_out tool)" = "$ALLOW" ] || fail "the hook printed '$(hook_out tool)'"
 [ "$(cat "$HOOKS/tool.exit")" = 0 ] || fail "the hook exited $(cat "$HOOKS/tool.exit")"
 poll card_gone 2 >/dev/null || fail "the card stayed 2 s after its answer"
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null || true
+unset watcher
 echo "ok: card in $ms ms, allow printed, card gone"
 
 echo "== 2  Questions"

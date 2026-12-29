@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -78,6 +78,7 @@ export type CardAnswer =
   | { kind: 'unsure'; write: HostWrite };
 
 export interface ApprovalAnswers {
+  readonly needsLink?: boolean;
   of(approval: string): CardAnswer;
   /**
    * Sends one answer to the Approval's hook. The first answer wins: a second
@@ -115,7 +116,9 @@ const pickName = (pick: AnswerPick) => (pick.kind === 'option' ? `option ${pick.
  * applies it once. The Log gets the Approval id, the option ids and the end,
  * never a title, a body or a typed text.
  */
-export function useApprovalAnswers(hostId: string, connections: ServerConnections = appConnections()): ApprovalAnswers {
+export function useApprovalAnswers(hostId: string, connections: ServerConnections = appConnections(), linked = true, canSend?: () => boolean): ApprovalAnswers {
+  const available = useRef(linked);
+  useLayoutEffect(() => { available.current = linked; }, [linked]);
   const writes = useHostWrites(hostId);
   const sent = useRef(new Map<string, Sent>());
   const [version, setVersion] = useState(0);
@@ -152,6 +155,7 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
   const answer = useCallback((approval: Approval, pick: AnswerPick, then: () => void = () => {}) => {
     const held = sent.current.get(approval.id);
     // `busy` reads the write as the last tap left it, not as this render saw it.
+    if (!available.current || canSend?.() === false) return false;
     if (writes.busy(approval.id) || held?.outcome) return false;
     // The same pick sent again after a break keeps its Request id, so a send that reached the Host finds its first end.
     const intent = intentFor(held?.reusable ? held.intent : null, JSON.stringify(pick));
@@ -160,14 +164,14 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
     say(`answers Approval ${approval.id} (${approval.kind ?? 'unknown kind'}) with ${pickName(pick)}`);
     void writes.send(approval.id, (run) => deliver(approval.id, next, run), { placeholder: { kind: 'row', row: approval.id, doing: 'Answering' } });
     return true;
-  }, [writes, deliver]);
+  }, [writes, deliver, canSend]);
 
   const check = useCallback((id: string) => {
     const held = sent.current.get(id);
-    if (!held) return;
+    if (!held || !available.current || canSend?.() === false) return;
     say(`checks the answer to Approval ${id}`);
     void writes.check(id, (run) => deliver(id, held, run));
-  }, [writes, deliver]);
+  }, [writes, deliver, canSend]);
 
   const of = useCallback((id: string): CardAnswer => {
     const write = writes.state(id);
@@ -181,5 +185,5 @@ export function useApprovalAnswers(hostId: string, connections: ServerConnection
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writes, version]);
 
-  return useMemo(() => ({ of, answer, check, hostName: writes.hostName }), [of, answer, check, writes.hostName]);
+  return useMemo(() => ({ of, answer, check, needsLink: !linked, hostName: writes.hostName }), [of, answer, check, linked, writes.hostName]);
 }

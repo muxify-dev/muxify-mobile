@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CHAT_COLOURS } from '@/constants/app-theme';
 import { useSettings } from '@/settings/settings-context';
 
 import { ReactSheet } from './react-sheet';
@@ -25,7 +26,8 @@ export interface TextAsk {
  * It opens at half height, which holds the field over the keyboard, and pulls
  * up to the full height for a long answer. A drag down cancels.
  */
-export function AnswerTextSheet({ ask, onSend, onCancel }: {
+export function AnswerTextSheet({ ask, onSend, onCancel, needsLink }: {
+  needsLink?: boolean;
   /** What the open sheet asks for; null while no sheet shows. */
   ask: TextAsk | null;
   onSend: (text: string) => void;
@@ -33,7 +35,7 @@ export function AnswerTextSheet({ ask, onSend, onCancel }: {
 }) {
   return (
     <ReactSheet isPresented={ask !== null} detents={['medium', 'large']} onClose={onCancel}>
-      <AnswerText ask={ask} onSend={onSend} onCancel={onCancel} />
+      <AnswerText needsLink={needsLink} ask={ask} onSend={onSend} onCancel={onCancel} />
     </ReactSheet>
   );
 }
@@ -42,13 +44,14 @@ const sameAsk = (a: TextAsk, b: TextAsk) =>
   a.title === b.title && a.placeholder === b.placeholder && a.send === b.send && a.required === b.required;
 
 /** The sheet's content, which mounts with the sheet's open: it keeps the last ask while the sheet slides away. */
-function AnswerText({ ask: asked, onSend, onCancel }: { ask: TextAsk | null; onSend: (text: string) => void; onCancel: () => void }) {
+function AnswerText({ ask: asked, onSend, onCancel, needsLink }: { needsLink?: boolean; ask: TextAsk | null; onSend: (text: string) => void; onCancel: () => void }) {
   const { sheetPalette: palette } = useSettings();
   const [ask, setAsk] = useState(asked);
   if (asked !== null && (ask === null || !sameAsk(asked, ask))) setAsk(asked);
   const [text, setText] = useState('');
   if (ask === null) return <View />;
-  const sends = !ask.required || text.trim() !== '';
+  const sends = !needsLink && (!ask.required || text.trim() !== '');
+  const label = needsLink ? 'Needs the link' : ask.send;
   return (
     <View style={styles.sheet} testID="answer-text-sheet">
       <View style={styles.bar}>
@@ -60,11 +63,11 @@ function AnswerText({ ask: asked, onSend, onCancel }: { ask: TextAsk | null; onS
           onPress={() => { if (sends) onSend(text); }}
           disabled={!sends}
           accessibilityRole="button"
-          accessibilityLabel={ask.send}
+          accessibilityLabel={label}
           accessibilityState={{ disabled: !sends }}
           hitSlop={8}
           testID="approval-text-send">
-          <Text style={[styles.action, styles.send, { color: palette.accent, opacity: sends ? 1 : 0.4 }]}>{ask.send}</Text>
+          <Text style={[styles.action, styles.send, { color: needsLink ? CHAT_COLOURS.destructive : palette.accent, opacity: sends || needsLink ? 1 : 0.4 }]}>{label}</Text>
         </Pressable>
       </View>
       <TextInput

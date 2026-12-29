@@ -69,7 +69,7 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
     return () => systemClock.cancel(timer);
   }, [confirming]);
 
-  const off = state.kind !== 'open';
+  const off = !!answers.needsLink || state.kind !== 'open';
   // A won "… in Terminal" can leave the Approval open, as a Codex question stays open until the terminal answers it.
   // Its option then shows the Terminal View again, with no second answer.
   const handed = state.kind === 'won' && approval.options.some((option) => option.id === state.option && option.toTerminal);
@@ -105,6 +105,7 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
     else setWriting({ kind: 'other', question });
   };
   const written = (text: string) => {
+    if (answers.needsLink) return;
     const done = writing;
     setWriting(null);
     if (done === null || off) return;
@@ -130,27 +131,37 @@ export const ApprovalCard = memo(function ApprovalCard({ approval, answers, onTo
       <Text style={[styles.kind, { color: CHAT_COLOURS.secondaryLabel }]}>{approval.kind === null ? 'Approval' : KIND_WORD[approval.kind]}</Text>
       <Text selectable style={[styles.title, { color: CHAT_COLOURS.label }]} testID="approval-title">{approval.title}</Text>
       <ApprovalBody approval={approval} onLink={onLink} />
-      {known && approval.questions.length > 0 ? (
-        <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other}
-          onSend={() => send('send-answers', { kind: 'answers', ...answersOf(picks) })} />
+      <View>
+        <View style={answers.needsLink ? styles.hidden : undefined} pointerEvents={answers.needsLink ? 'none' : 'auto'}
+          accessibilityElementsHidden={answers.needsLink} importantForAccessibility={answers.needsLink ? 'no-hide-descendants' : 'auto'}>
+          {known && approval.questions.length > 0 ? (
+            <Questions approval={approval} picks={picks} off={off} spins={spins} onTap={tap} onOther={other}
+              onSend={() => send('send-answers', { kind: 'answers', ...answersOf(picks) })} />
+          ) : null}
+          {known ? (
+            <View style={styles.options}>
+              {approval.options.map((option) => (
+                <OptionButton key={option.id} option={option} confirming={confirming === option.id}
+                  pending={spins(option.id)} off={off && !(handed && option.toTerminal)} onPress={() => pick(option)} />
+              ))}
+            </View>
+          ) : (
+            <View style={styles.options}>
+              <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off && !handed} pending={spins('terminal')}
+                onPress={() => (toTerminal && !handed ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
+            </View>
+          )}
+          {known ? <Effects options={approval.options} /> : null}
+          {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} /> : null}
+          <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} />
+        </View>
+      {answers.needsLink ? (
+        <View style={styles.offline}>
+          <Text style={{ color: CHAT_COLOURS.destructive }}>Needs the link</Text>
+        </View>
       ) : null}
-      {known ? (
-        <View style={styles.options}>
-          {approval.options.map((option) => (
-            <OptionButton key={option.id} option={option} confirming={confirming === option.id}
-              pending={spins(option.id)} off={off && !(handed && option.toTerminal)} onPress={() => pick(option)} />
-          ))}
-        </View>
-      ) : (
-        <View style={styles.options}>
-          <CardButton label="Answer in Terminal" testID="approval-option-terminal" off={off && !handed} pending={spins('terminal')}
-            onPress={() => (toTerminal && !handed ? send('terminal', { kind: 'option', option: toTerminal.id, text: null }, true) : onToTerminal())} />
-        </View>
-      )}
-      {known ? <Effects options={approval.options} /> : null}
-      {known ? <TerminalLine terminal={approval.terminal} readOnly={readOnly} /> : null}
-      <AnswerLine state={state} handed={handed} hostName={answers.hostName} onCheck={() => answers.check(approval.id)} />
-      <AnswerTextSheet ask={writing ? askOf(approval, writing) : null} onSend={written} onCancel={() => setWriting(null)} />
+      </View>
+      <AnswerTextSheet needsLink={answers.needsLink} ask={writing ? askOf(approval, writing) : null} onSend={written} onCancel={() => setWriting(null)} />
     </View>
   );
 }, (was, now) => was.approval === now.approval && was.answers === now.answers && was.onToTerminal === now.onToTerminal);
@@ -386,6 +397,8 @@ function useSecondTick(ticking: boolean): number {
 }
 
 const styles = StyleSheet.create({
+  hidden: { opacity: 0 },
+  offline: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   card: { marginHorizontal: 12, marginVertical: 6, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1 },
   kind: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   title: { fontSize: 15, fontWeight: '600' },

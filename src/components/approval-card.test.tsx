@@ -60,8 +60,8 @@ let onSheet: jest.Mock;
 const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
 
 /** The Chat View with the answers of the Terminal Screen, on a fake Host Server. */
-function Screen({ approvals, conversation = state(approvals) }: { approvals: Approval[]; conversation?: ConversationState }) {
-  const answers = useApprovalAnswers('host', fake);
+function Screen({ approvals, conversation = state(approvals), linked = true }: { linked?: boolean; approvals: Approval[]; conversation?: ConversationState }) {
+  const answers = useApprovalAnswers('host', fake, linked);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
   const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
@@ -98,6 +98,21 @@ beforeEach(() => {
 afterEach(() => act(async () => renderer?.unmount()));
 
 describe('an Approval card', () => {
+  it('keeps the question but refuses a late tap until the link returns', async () => {
+    await mount([TOOL]);
+    const allow = byTestID('approval-option-allow')[0]!.props.onPress;
+    await act(async () => { renderer.update(<Screen approvals={[TOOL]} linked={false} />); });
+    expect(texts()).toContain('Needs the link');
+    expect(texts()).toContain(TOOL.title);
+    await act(async () => { allow(); });
+    await update([TOOL]);
+    expect(answers()).toEqual([]);
+    expect(texts()).not.toContain('Needs the link');
+    await press('approval-option-allow');
+    await settle();
+    expect(answers()).toHaveLength(1);
+  });
+
   it('draws exactly the options of the Approval, in its order, with its title, its body and what "Always allow…" changes', async () => {
     await mount([TOOL]);
     const options = renderer.root.findAll((node) => String(node.props.testID).startsWith('approval-option-') && typeof node.type !== 'string' && node.props.onPress && node.props.accessibilityLabel)

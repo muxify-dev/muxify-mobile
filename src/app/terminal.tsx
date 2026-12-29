@@ -1442,7 +1442,9 @@ export default function TerminalScreen() {
   const chatLayer = leavingPaneId === null ? liveChat : lastLiveChat;
   const readEntries = paneView.readEntries;
   // An answer "… in Terminal" shows the Terminal View of the Pane whose card it was, where the dialog is (interaction choice 9).
-  const answers = useApprovalAnswers(hostId ?? '');
+  const canAnswer = useCallback(() => !!attach && holder.current() === attach &&
+    attach.state().typing.kind === 'open' && attach.state().topology.activePane?.id === activePaneId, [attach, holder, activePaneId]);
+  const answers = useApprovalAnswers(hostId ?? '', undefined, linkUp, canAnswer);
   const chatLayerKey = chatLayer?.key ?? null;
   const toTerminal = useCallback(() => {
     const [host, pane] = (chatLayerKey ?? '').split('\u0000');
@@ -1452,7 +1454,9 @@ export default function TerminalScreen() {
   // With no card, the Composer's line is the way to the Approval in the terminal, by the same switch.
   const sendOff = useSendOff(chatKey, chatShown && feed ? feed.conversation : null, chatShown ? start : null, toTerminal);
   // Stop sends Esc into the Pane through its Lane, from the Scrollback too: the Chat View shows none.
-  const pressIntoPane = useCallback((key: string) => attach?.view(activePaneId).pressNow(key), [attach, activePaneId]);
+  const pressIntoPane = useCallback((key: string) => {
+    if (canAnswer()) attach?.view(activePaneId).pressNow(key);
+  }, [attach, activePaneId, canAnswer]);
   const stop = useStop(chatKey, chatShown && feed ? feed.conversation : null, linkUp, pressIntoPane);
   // VoiceOver says each new Approval of the Pane once, in whichever view shows.
   const announced = useRef(new Set<string>());

@@ -38,6 +38,7 @@ export function useStop(
     void sendStop(conversation.agent, press);
   }, [conversation, connected, next.kind, press, scope]);
 
-  const offered = conversation !== null && connected && stopOffered(conversation);
+  const offered = conversation !== null && stopOffered(conversation);
+  if (offered && !connected) return { button: 'needs-link', stop };
   return { button: stopButton(next, offered), stop };
 }

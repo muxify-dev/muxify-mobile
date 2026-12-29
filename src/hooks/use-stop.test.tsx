@@ -61,9 +61,9 @@ it('offers Stop again when no Agent answered the Esc in time', async () => {
   expect(shown.button).toBe('stop');
 });
 
-it('offers no Stop while disconnected, and starts again for another Pane', async () => {
+it('shows why Stop is unavailable while disconnected, and starts again for another Pane', async () => {
   await mount(conversation(), '%1', false);
-  expect(shown.button).toBeNull();
+  expect(shown.button).toBe('needs-link');
   await act(async () => { shown.stop(); });
   expect(press).not.toHaveBeenCalled();
 
