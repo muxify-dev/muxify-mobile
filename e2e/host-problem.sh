@@ -123,7 +123,8 @@ echo "3/5  Home under the Host Problem: the rows stay, and a tap opens the Attac
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
-ad wait 'label="Dev Host is slow"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
+# The time in the Terminal and Title Sheet counts toward the same outage.
+ad wait 'label="Dev Host not answering"' 30000 >/dev/null 2>&1 || fail "Home did not reach the second stage"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap opens the Terminal Screen at once. Its Attach was up before the sshd stopped, so the Link Watch still tries it
