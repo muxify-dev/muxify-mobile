@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:place
-# e2e proves: `src/domain/reconnect.ts` `src/app/index.tsx` `src/storage/store.ts` `src/storage/records.ts` `src/domain/cover.ts` `src/components/notice-layer.tsx` `src/components/connection-screen.tsx` `src/components/unavailable-view.tsx`
+# e2e proves: `src/domain/reconnect.ts` `src/domain/outage.ts` `src/hooks/use-outage.ts` `src/app/index.tsx` `src/storage/store.ts` `src/storage/records.ts` `src/domain/cover.ts` `src/components/notice-layer.tsx` `src/components/connection-screen.tsx` `src/components/unavailable-view.tsx`
 #
 # Runs the Reconnect on start suites against a sandboxed Muxify on this Mac,
 # the dev Host (see e2e/sandbox.sh), in a Session named e2e-reconnect. The
@@ -54,13 +54,15 @@ agent-device test ./e2e/reconnect-on-start.ad "${device[@]}" || exit 1
 
 # A relaunch shows "Trying to reconnect" with Go Home, and ends on that Session, Connected. Back from there to Home,
 # Jest proves (src/navigation/reconnect-back-journey.test.tsx). The app connects in about 2 s, and agent-device can
-# need 10 s for its first look, so the link is held until the Connection Screen was seen.
+# need 10 s for its first look, so the link is held through both stages of the wait.
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 slow_link
 hold_link
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null || fail "the app did not start again"
 agent-device wait 'id="connection-screen"' 30000 >/dev/null || fail "no Connection Screen on a cold start"
 agent-device is visible 'role=button label="Go Home"' >/dev/null || fail "the Connection Screen has no Go Home"
+agent-device wait 'label="This is taking longer than usual."' 15000 >/dev/null || fail "the slow stage did not appear"
+agent-device wait 'label="Dev Host does not answer. Trying again."' 15000 >/dev/null || fail "the next stage did not name Dev Host"
 release_link
 agent-device wait 'id="pane-command"' 20000 >/dev/null || fail "the cold start did not attach"
 agent-device is text 'id="attached-session"' "$SESSION" >/dev/null || fail "the cold start is not on $SESSION"
