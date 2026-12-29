@@ -29,9 +29,9 @@ function Decision({ host, fingerprint, onAction, palette, appearance }: {
   const [review, setReview] = useState(false);
   const title = review ? 'Check this fingerprint with the Host owner' : `The host key of ${host} changed`;
   return (
-    <Banner title={title} body={review ? fingerprint : undefined} tone="warning"
+    <Banner title={title} body={review ? fingerprint : undefined} showFullBody tone="warning"
       leading={{ symbol: 'exclamationmark.triangle.fill' }} palette={palette} appearance={appearance}
-      accessibilityLabel={title} testID="host-key-question"
+      accessibilityLabel={review ? title + '. ' + fingerprint : title} testID="host-key-question"
       actions={[
         { id: 'review', label: review ? 'Accept new key' : 'Review', disabled: !fingerprint,
           onPress: () => review ? onAction('accept-key') : setReview(true) },
