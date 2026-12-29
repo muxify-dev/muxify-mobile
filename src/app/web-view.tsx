@@ -390,7 +390,7 @@ export default function WebViewScreen() {
             appearance={appearance}
           />
         )}
-        {coldStart && cover.kind === 'content' && <HostKeyQuestion cover={cover} host={place.hostName}
+        {(!coldStart || cover.kind === 'content') && <HostKeyQuestion cover={cover} host={place.hostName}
           fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint} onAction={runCoverAction} />}
       </NoticeLayer>
       <EdgeGrip
