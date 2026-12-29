@@ -313,6 +313,8 @@ Home reserves a line below **Hosts** (ADR 0087). At 8 s the line names the slow 
 At 18 s it says the Host does not answer. At 60 s it shows "No answer · Try now" in red.
 The line applies to every Host with the same problem, even one with no cards. A tap starts one
 try per affected Host. The line says "Trying now…" for at least 1 s and "Still trying…" from 8 s.
+A Topic that takes 8 s to open counts as a Host Outage even if the Listing keeps arriving.
+Home, the Session switch and the Connection Screen count from the same tap.
 An Outage dims only the rows of the affected service. Each card keeps its icon, its menu and its tap.
 A dimmed card opens immediately. The Attach tests the Connection when it opens.
 While a card moves, the

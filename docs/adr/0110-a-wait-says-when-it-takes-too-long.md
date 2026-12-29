@@ -14,6 +14,11 @@ no answer starts the clock for the screens that share that dial. The Link Watch 
 lost link through each retry, including Try now. The Host Server uses the time it asked for a fresh
 Listing. The first answer ends that wait.
 
+A Topic open has its own clock from the tap. Both the switch picture and the Connection
+Screen use that time. From 8 s Home dims the records of the Host until the open ends,
+even when the Host sends updates to its Listing. The first paint ends the wait on screen.
+When the user goes Home before that paint, the Attach can finish off screen.
+
 | Elapsed time | Stage | Words under the M |
 | --- | --- | --- |
 | Less than 8 s | None | None |

@@ -19,6 +19,18 @@ capture() {
   ad snapshot --json >"$shots/$1.json" || fail "no tree for $1"
   xcrun simctl io "$deviceId" screenshot "$shots/$1.png" || fail "no picture for $1"
 }
+# The Back button grows during the push. Take the baseline after it reaches its full size.
+header_ready() {
+  ad snapshot --json | python3 -c '
+import json,sys
+nodes=json.load(sys.stdin)["data"]["nodes"]
+sys.exit(0 if any(n.get("identifier")=="BackButton" and abs(n["rect"]["width"]-44)<0.01 for n in nodes) else 1)'
+}
+baseline() {
+  wait_until 4 "the open header" header_ready || fail "header still moving"
+  capture "$1"
+  (( $(now_ms) - start < 8000 )) || fail "no picture before the slow stage"
+}
 slow() {
   link_fault on connection.slow "{\"host\":\"e2e-dev\",\"waitMs\":$delay}" || fail "no slow connection"
 }
@@ -65,7 +77,7 @@ for delay in 3000 6000; do
   slow
   tap One "Dev Host"
   ad wait 'id="connection-screen"' 5000 >/dev/null || fail "missing first open"
-  capture connecting
+  baseline connecting
   stage first "This is taking longer than usual." 12000 8000
   back_to_home
   ad wait 'label="Dev Host is slow"' 4000 >/dev/null || fail "Home did not count the open"
@@ -87,7 +99,7 @@ for delay in 3000 6000; do
   tap Two "Dev Host"
   ad wait 'id="switch-loading"' 6000 >/dev/null || fail "missing switch"
   ad wait 'id="topic-title" label="Two"' 5000 >/dev/null || fail "wrong destination"
-  capture switching
+  baseline switching
   stage longer "This is taking longer than usual." 12000 8000
   stage down "Dev Host does not answer. Trying again." 15000 18000
   stage needs "Still no answer. Check that Dev Host is on and that this phone is online." 50000 60000
@@ -97,8 +109,8 @@ for delay in 3000 6000; do
   ad wait absent 'id="switch-loading"' 30000 >/dev/null || fail "switch did not finish"
   ad wait absent 'id="switch-status"' 5000 >/dev/null || fail "status stayed"
   back_to_home
-  ad close >/dev/null
   cat "$HERE/lib/Screen.swift" "$HERE/lib/SlowTopic.swift" >"$ROOT/slow-topic.swift"
   swift "$ROOT/slow-topic.swift" "$shots" || fail "the opening picture changed"
+  ad close >/dev/null
 done
 echo "PASS: both Topic opens and Home count from the tap with 3 s and 6 s replies"
