@@ -46,7 +46,7 @@ export function actionOf<A>(write: HostWrite, target: Target, placeholder: Place
   }
 }
 
-/** Whether the Target waits for an end: a sheet that holds a Pending Action keeps its form shut, and a failed one is open again. */
+/** Only the Target waits for an answer. The form stays editable. */
 export function holds(action: Pick<PendingAction<unknown>, 'kind'>): boolean {
   return action.kind === 'pending' || action.kind === 'unsure';
 }

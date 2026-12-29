@@ -238,6 +238,11 @@ export function createSessionCommand(name: string): TmuxArgv {
   return ['new-session', '-d', '-s', name];
 }
 
+/** An exact target prevents a later edit from renaming a Session with a matching prefix. */
+export function renameSessionCommand(previous: string, name: string): TmuxArgv {
+  return ['rename-session', '-t', `=${previous}`, '--', name];
+}
+
 /** Addresses a Window as tmux writes it: `session:window`. */
 function windowTarget(sessionName: string, windowIndex: number): string {
   return `${sessionName}:${windowIndex}`;

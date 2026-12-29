@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:topic-life
-# e2e proves: `src/app/terminal.tsx` `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts`
+# e2e proves: `src/components/sheet-write.tsx` `src/domain/save-button.ts` `src/hooks/use-sheet-write.ts` `src/app/terminal.tsx` `src/app/topic-edit.tsx` `src/app/topic-form.tsx` `src/topics/topic-edit.ts` `src/topics/topic-detail.ts`
 #
 # Runs e2e/edit-topic.ad against a live Topic in a sandboxed Muxify on this
 # Mac, the dev Host (see e2e/sandbox.sh): the Topic Screen attaches the Topic's
@@ -48,6 +48,9 @@ muxify topic add-session "$MUXIFY_E2E_ROOT/edit-topic" --topic "$id" --json >/de
 
 agent-device test ./e2e/edit-topic.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == '-x e2e second note'" || exit 1
+
+bash ./e2e/lib/save-edit.sh "$RENAMED" || exit 1
+mac_has "topic['title'] == \"$RENAMED\" and topic['note'] == 'FT'" || exit 1
 
 agent-device test ./e2e/settle-from-options.ad ${MUXIFY_E2E_DEVICE:+--udid "$MUXIFY_E2E_DEVICE"} || exit 1
 muxify topic list --json | python3 -c '

@@ -31,7 +31,8 @@ import { speakingAs } from '@/diagnostics/log';
 import { useHostName } from '@/hooks/use-host-name';
 import { useHostRead } from '@/hooks/use-host-read';
 import { readFailed } from '@/ssh/host-call';
-import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown } from '@/hooks/use-host-write';
+import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
 import { deviceHostStore } from '@/storage/device-store';
 import type { TopicId } from '@/topics/environment';
@@ -69,7 +70,7 @@ export default function TopicAddSessionScreen() {
     const attach = holder.current();
     return fromAttach ? captureAttachOrigin(attach) : undefined;
   });
-  const hostWrite = useHostWrite(hostId);
+  const hostWrite = useSheetWrite(hostId);
   const { state, start, check } = hostWrite;
   const locked = holds(state);
   /** The Session this sheet made. Once there is one, the folder choices stay off and Retry Attach sends no second write. */
@@ -83,6 +84,8 @@ export default function TopicAddSessionScreen() {
 
   const folder = useNativeState('');
   const [query, setQuery] = useState('');
+  const submitted = useRef('');
+  const [sentQuery, setSentQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const folders = useHostRead<string, SessionPathChoice[]>({
     read: async (topic, signal) => {
@@ -126,13 +129,13 @@ export default function TopicAddSessionScreen() {
     madeWindow.current = window;
     setMade(session);
     // A sheet that you left opens nothing: its end is an Event.
-    if (gone()) return true as const;
+    if (gone() || submitted.current !== folder.value) return true as const;
     if (origin && !origin.attach) throw new Error('The Attach has ended. Open the Session from Home.');
     const attached = await openSession({ hostId, destination: { sessionName: session, topic: { id: topicId as TopicId, seed } }, origin, keyboard: 'up' });
     if (window !== null && !(await showWindow(attached, window))) say(`Window ${window} is not in ${session}; showing the Session`);
     return true as const;
   });
-  const opened = (done: true | undefined) => { if (done && !closed.current) router.dismissTo('/terminal'); };
+  const opened = (done: true | undefined) => { if (done && !closed.current && submitted.current === folder.value) router.dismissTo('/terminal'); };
 
   const addFolder = (wanted: string, newWorktree = false) => {
     if (closed.current || madeRef.current !== null || hostWrite.busy()) return;
@@ -140,6 +143,8 @@ export default function TopicAddSessionScreen() {
       setFolderError('Give a folder on the Host.');
       return;
     }
+    submitted.current = folder.value;
+    setSentQuery(folder.value);
     setFolderError(undefined);
     if (windowMode) setWindowPick({ folder: wanted, newWorktree });
     if (windowMode && !newWorktree) {
@@ -171,13 +176,16 @@ export default function TopicAddSessionScreen() {
   const retryAttach = () => {
     const session = madeRef.current;
     if (session === null || closed.current) return;
+    if (hostWrite.busy()) return;
+    submitted.current = folder.value;
+    setSentQuery(folder.value);
     void start(attach(session), shown).then(opened);
   };
 
   const create = () => (made === null ? addFolder(selectedFolder ?? folder.value.trim()) : retryAttach());
 
   const retry = () => {
-    if (windowPick && made === null) addFolder(windowPick.folder, windowPick.newWorktree);
+    if (windowPick && made === null && query === sentQuery) addFolder(windowPick.folder, windowPick.newWorktree);
     else create();
   };
 
@@ -222,8 +230,11 @@ export default function TopicAddSessionScreen() {
     router.back();
   };
 
+  const saveLabel = made === null
+    ? windowMode ? 'Open Window' : 'Create and open'
+    : state.kind === 'done' ? 'Open Session' : 'Retry Attach';
   const notices = noticesOf(
-    hostWriteNotice('add-session-write', hostWrite, {
+    state.kind === 'failed' && hostWriteNotice('add-session-write', hostWrite, {
       sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
       attaching: made === null ? undefined : `Opening ${made}`,
       mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.',
@@ -238,9 +249,15 @@ export default function TopicAddSessionScreen() {
     <View style={styles.fill}>
       <SheetWrite
         action={state}
+        edited={query !== sentQuery}
+        onCheck={checkMade}
         title={windowMode ? 'New Window in…' : 'Add a Session'}
         cancel={{ label: created === '1' && made === null ? 'Add later' : 'Cancel', onPress: cancel }}
-        save={{ label: made === null ? windowMode ? 'Open Window' : 'Create and open' : 'Retry Attach', onPress: create, disabled: made === null && selectedFolder === null && query.trim() === '' }}
+        save={{
+          label: saveLabel,
+          onPress: state.kind === 'failed' && query === sentQuery ? retry : create,
+          disabled: made === null && selectedFolder === null && query.trim() === '',
+        }}
       >
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
@@ -270,10 +287,9 @@ export default function TopicAddSessionScreen() {
                     accessibilityLabel('Search folders'),
                     textInputAutocapitalization('never'),
                     autocorrectionDisabled(),
-                    disabled(!choosing),
                   ]}
                 />
-                <FieldError error={folderError} palette={palette} />
+                <FieldError reserved error={folderError} palette={palette} />
                 {folders.data !== undefined && sections.length === 0 && <Text>No matching folders.</Text>}
               </Section>
               {sections.map((section) => <Section

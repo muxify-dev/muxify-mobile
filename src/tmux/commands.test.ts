@@ -5,6 +5,7 @@ import {
   capturePanesCommand,
   controlAttachCommand,
   createSessionCommand,
+  renameSessionCommand,
   deliverCommands,
   describeCommand,
   guardsLateLines,
@@ -392,4 +393,8 @@ describe('a split or New Window that runs one time', () => {
   ])('reads %j as %j', (line, op) => {
     expect(parseSessionOp(line)).toEqual(op);
   });
+});
+
+it('renames the exact Session and passes the new name as one argument', () => {
+  expect(renameSessionCommand('notes', '-new')).toEqual(['rename-session', '-t', '=notes', '--', '-new']);
 });

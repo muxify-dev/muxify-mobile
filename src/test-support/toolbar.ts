@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
 
 function Toolbar({ children }: { children?: ReactNode }) {
@@ -14,6 +14,9 @@ function ToolbarMenuAction() {
   return null;
 }
 Toolbar.Button = ToolbarButton;
+Toolbar.View = function ToolbarView({ children }: { children: ReactElement<{ accessibilityLabel?: string }> }) {
+  return createElement(ToolbarButton, children.props, children.props.accessibilityLabel);
+};
 Toolbar.Menu = ToolbarMenu;
 Toolbar.MenuAction = ToolbarMenuAction;
 function Nothing() {

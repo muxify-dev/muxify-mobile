@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Button, TextField } from '@expo/ui/swift-ui';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, sessionPathChoicesJson, snapshotPush, topicPush } from '@/test-support/fake-host-server';
+import { automaticCheck, finishStatus } from '@/test-support/sheet';
 import { toolbarSide } from '@/test-support/toolbar';
 
 import TopicAddSessionScreen from '@/app/topic-add-session';
@@ -52,6 +53,7 @@ const listed = sessionPathChoicesJson({ id: 'topic', label: 'Fix login' }, [
 let renderer: ReactTestRenderer;
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockCreated = undefined;
   mockSeed = undefined;
@@ -129,7 +131,8 @@ it('selects without a write, then creates once and reuses the Session after Atta
   await act(async () => { finish(added('new-session')); });
   await act(async () => { pick(); });
   expect(mockAdd).toHaveBeenCalledTimes(1);
-  expect(right().props.children).toBe('Retry Attach');
+  await finishStatus();
+  expect(right().props.children).toBe('Try again');
   mockOpen.mockResolvedValue(undefined);
   const retry = right().props.onPress;
   await act(async () => { retry(); retry(); });
@@ -137,6 +140,7 @@ it('selects without a write, then creates once and reuses the Session after Atta
   expect(mockOpen.mock.calls[1][0].destination.sessionName).toBe('new-session');
   expect(mockOpen.mock.calls[1][0].keyboard).toBe('up');
   expect(mockAdd).toHaveBeenCalledTimes(1);
+  await finishStatus();
   expect(mockDismiss).toHaveBeenCalledWith('/terminal');
 });
 
@@ -145,6 +149,7 @@ it('allows a deliberate new folder attempt after a refused write', async () => {
   await mount();
   await act(async () => { row().props.onPress(); });
   await submit();
+  await finishStatus();
   await act(async () => { row().props.onPress(); });
   await submit();
   expect(mockAdd).toHaveBeenCalledTimes(2);
@@ -172,7 +177,8 @@ it('ignores a late read after a successful write', async () => {
   await act(async () => { renderer.root.findByType(Button).props.onPress(); });
   await submit();
   await act(async () => { finish(listed); });
-  expect(right().props.children).toBe('Retry Attach');
+  await finishStatus();
+  expect(right().props.children).toBe('Try again');
   expect(renderer.root.findByType(TextField).props.placeholder).toBe('Search folders or type a path');
   expect(mockAdd).toHaveBeenCalledTimes(1);
 });
@@ -231,8 +237,7 @@ it('checks a write the Host did not answer, and opens the new Session of the Top
   await act(async () => { row().props.onPress(); });
   await submit();
   expect(right().props.disabled).toBe(true);
-  const check = renderer.root.findAllByType(Button).find((button) => button.props.label === 'Check') ?? noticeButton(renderer, 'Check')!;
-  await act(async () => { check.props.onPress(); });
+  await automaticCheck();
   expect(mockAdd).toHaveBeenCalledTimes(2);
   expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('fix-login');
   expect(mockDismiss).toHaveBeenCalledWith('/terminal');
@@ -266,7 +271,7 @@ describe('the Session name and the Request id', () => {
     await act(async () => { row().props.onPress(); });
     await submit();
     mockServer.pushes.snapshot = sessions('project/fix-login');
-    await act(async () => { button('Check').props.onPress(); });
+    await automaticCheck();
     await act(async () => { button('Retry').props.onPress(); });
 
     const [first, second, retry] = mockServer.writes();
@@ -281,7 +286,6 @@ it('shows that it reads the folders, and that Try again runs, until the Host ans
   const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children);
   let fail!: (error: unknown) => void;
   mockPaths.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
-  jest.useFakeTimers();
   await mount();
   await act(async () => { jest.advanceTimersByTime(500); });
   expect(texts()).toContain('Reading folders…');
@@ -341,7 +345,7 @@ describe('New Window in…', () => {
       { id: '$2', name: 'other/fix', directory: '/other', windows: [{ ...old, id: '@6' }] },
       { ...session, windows: [old, { ...old, id: '@7', index: 3 }] },
     ] } };
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
 
     expect(mockServer.writes()).toHaveLength(2);
     expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'project/fix' }) }));
@@ -352,7 +356,7 @@ describe('New Window in…', () => {
   it('keeps the sheet when no Window appeared and retries the same folder and Request only on Retry', async () => {
     const { topic } = await lostWindow();
     mockServer.pushes.topic = { topic };
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
     expect(mockOpen).not.toHaveBeenCalled();
     expect(mockDismiss).not.toHaveBeenCalled();
     expect(mockServer.writes()).toHaveLength(2);
@@ -388,7 +392,7 @@ describe('New Window in…', () => {
     mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
       { id: '$1', name: 'chosen', directory, windows: [{ id: '@7', index: 0, name: 'shell', mark: null }] },
     ] } };
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
     expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'chosen' }) }));
     expect(mockServer.writes()).toHaveLength(2);
   });
@@ -400,7 +404,7 @@ describe('New Window in…', () => {
     mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
       { id: '$1', name: 'chosen', directory: checkout.directory, windows: [{ id: '@7', index: 0, name: 'shell', mark: null }] },
     ] } };
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
     expect(mockOpen).toHaveBeenCalledTimes(1);
     expect(mockServer.writes()).toHaveLength(2);
   });
@@ -414,11 +418,11 @@ describe('New Window in…', () => {
     const add = renderer.root.findAllByType(Button).find((button) => button.props.label === 'New Worktree…')!;
     await act(async () => { add.props.onPress(); });
     mockServer.pushes.topic = topicPush('topic', 'Fix login', [...sessions]);
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
     expect(mockOpen).not.toHaveBeenCalled();
     expect(mockDismiss).not.toHaveBeenCalled();
     expect(mockServer.writes()).toHaveLength(2);
-    expect(noticeButton(renderer, 'Check')).toBeTruthy();
+    expect(right().props.children).toBe('Check');
   });
 
   it.each([
@@ -433,11 +437,11 @@ describe('New Window in…', () => {
       { id: '$1', name: base + '/fix-login', base_name: base, directory, windows: [],
         worktree: { path: directory, branch: 'fix-login', base: '6f72982d49f6af9bd1c5bf4b5eb8a925d6652072' } },
     ] } };
-    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    await automaticCheck();
     expect(mockOpen).toHaveBeenCalledTimes(matches ? 1 : 0);
     expect(mockDismiss).toHaveBeenCalledTimes(matches ? 1 : 0);
     expect(mockServer.writes()).toHaveLength(2);
-    if (!matches) expect(noticeButton(renderer, 'Check')).toBeTruthy();
+    if (!matches) expect(right().props.children).toBe('Check');
   });
 
   it('goes to the new Window of the Session the Topic already shows', async () => {
@@ -446,6 +450,7 @@ describe('New Window in…', () => {
 
     expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
     expect(attach.selectWindow).toHaveBeenCalledWith('@7');
+    await finishStatus();
     expect(mockDismiss).toHaveBeenCalledWith('/terminal');
   });
 
@@ -455,6 +460,7 @@ describe('New Window in…', () => {
 
     expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('web/fix');
     expect(attach.selectWindow).not.toHaveBeenCalled();
+    await finishStatus();
     expect(mockDismiss).toHaveBeenCalledWith('/terminal');
   });
 
@@ -464,6 +470,7 @@ describe('New Window in…', () => {
 
     expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
     expect(attach.selectWindow).not.toHaveBeenCalled();
+    await finishStatus();
     expect(mockDismiss).toHaveBeenCalledWith('/terminal');
   });
 
@@ -476,4 +483,24 @@ describe('New Window in…', () => {
     expect(mockOpen).not.toHaveBeenCalled();
     expect(mockDismiss).not.toHaveBeenCalled();
   });
+});
+
+it('keeps a changed search on screen and opens the Session already made on the next tap', async () => {
+  let finish!: (value: unknown) => void;
+  mockAdd.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  mockOpen.mockResolvedValue(undefined);
+  await mount();
+  await type('/work/api');
+  await submit();
+  expect(renderer.root.findByType(TextField).props.modifiers).not.toContainEqual({ name: 'disabled', value: true });
+  await type('/work/web');
+  await act(async () => { finish(added('api/fix')); });
+  await finishStatus();
+  expect(mockDismiss).not.toHaveBeenCalled();
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(right().props.children).toBe('Open Session');
+  await submit();
+  await finishStatus();
+  expect(mockAdd).toHaveBeenCalledTimes(1);
+  expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/fix');
 });
