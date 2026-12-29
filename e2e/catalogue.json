@@ -5,7 +5,7 @@
  },
  "drawing:notice-still": {
   "limit": 1,
-  "proves": "A Banner floats over the content: a row and the tab control keep their frames when a Note or a Blocker comes and goes"
+  "proves": "A Note on Logs and a Host problem on Home keep the rows in place. Only the cards of unavailable Hosts become dim."
  },
  "drawing:surface": {
   "limit": 1,

@@ -1,5 +1,5 @@
 import { hostHeaderState } from '@/domain/host-header';
-import { hostStatus, statusSpoken, onCards, statusButtonHint, statusButtonSymbol, statusItemText, type HostStatus } from '@/domain/host-status';
+import { hostStatus, statusSpoken, onCards, homeLine, statusItemText, type HostStatus } from '@/domain/host-status';
 import { TOPICS_UNASKED, type HostTopics } from '@/topics/host-topics';
 
 const status = (kind: HostStatus['kind'], text: string, tryAgain = true, name = 'Dev Host'): HostStatus => ({ hostId: name, name, kind, text, tryAgain });
@@ -21,10 +21,10 @@ describe('hostStatus', () => {
     expect(hostStatus(input({ text: 'Not updated · 3 min', tryAgain: true }))).toMatchObject({ kind: 'not-updated', tryAgain: true });
   });
 
-  it('calls a read, an update, an install and a try work, with no Try again', () => {
+  it('keeps the first read quiet and shows an update, install or try as work', () => {
     expect(hostStatus(input({ text: 'Updating…', tryAgain: false, busy: true }))).toMatchObject({ kind: 'working', tryAgain: false });
     expect(hostStatus(input({ text: 'Connecting to 10.0.0.2…', tryAgain: false, busy: true }))).toMatchObject({ kind: 'working' });
-    expect(hostStatus(input({ text: hostHeaderTextOfFirstRead(), tryAgain: false }))).toMatchObject({ kind: 'working' });
+    expect(hostStatus(input({ text: hostHeaderTextOfFirstRead(), tryAgain: false }))).toBeNull();
   });
 });
 
@@ -50,20 +50,30 @@ describe('statusSpoken', () => {
   });
 });
 
-describe('statusButtonHint', () => {
-  it('says the worst state, then the order changes that wait', () => {
-    expect(statusButtonHint([status('working', 'x', false), status('not-updated', 'y')], 0)).toBe('A Host is not updated');
-    expect(statusButtonHint([status('not-updated', 'y'), status('problem', 'z')], 0)).toBe('A Host has a problem');
-    expect(statusButtonHint([status('working', 'x', false)], 1)).toBe('A Host is working. 1 change waits for Show');
-    expect(statusButtonHint([], 3)).toBe('3 changes wait for Show');
-  });
-});
+describe('the line below Hosts', () => {
+  const wait = (stage: 'slow' | 'not-answering' | 'needs-you', name = 'Dev Host') =>
+    hostStatus({ ...input({ text: '', tryAgain: false }), hostId: name, name,
+      outage: { hostId: name, cause: { kind: 'host' }, since: 0, stage } })!;
 
-describe('statusButtonSymbol', () => {
-  it('shows the worst state', () => {
-    expect(statusButtonSymbol([status('working', 'x', false), status('not-updated', 'y')])).toBe('clock.badge.exclamationmark');
-    expect(statusButtonSymbol([status('not-updated', 'y'), status('problem', 'z')])).toBe('exclamationmark.triangle');
-    expect(statusButtonSymbol([status('working', 'x', false)])).toBe('arrow.triangle.2.circlepath');
+  it('uses the worst stage, with a single action for all the Hosts at that stage', () => {
+    const slow = wait('slow');
+    const down = wait('not-answering');
+    const first = wait('needs-you');
+    const second = wait('needs-you', 'Mini');
+    expect(homeLine([])).toBeNull();
+    expect(homeLine([slow])).toMatchObject({ text: 'Dev Host is slow', retry: [] });
+    expect(homeLine([slow, down])).toMatchObject({ text: 'Dev Host not answering', retry: [] });
+    expect(homeLine([slow, first, second])).toEqual({ text: 'No answer · Try now', failed: true, retry: ['Dev Host', 'Mini'] });
+  });
+
+  it('dims only the records of the affected service', () => {
+    const record = wait('slow');
+    const tmux = { ...record, outage: { ...record.outage!, cause: { kind: 'tmux' as const } } };
+    expect(onCards(tmux, 'topic')).toBeUndefined();
+    expect(onCards(tmux, 'session')).toBe(tmux);
+    const server = { ...record, outage: { ...record.outage!, cause: { kind: 'host-server' as const } } };
+    expect(onCards(server, 'topic')).toBe(server);
+    expect(onCards(server, 'session')).toBeUndefined();
   });
 });
 

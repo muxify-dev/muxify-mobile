@@ -10,8 +10,8 @@ import { pacedSteps } from '@/domain/paced-steps';
 import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
 import { useOutage } from '@/hooks/use-outage';
 import { systemClock } from '@/lib/clock';
-import { HostProblem } from '@/ssh/failures';
 import type { LiveListing } from '@/ssh/host-listing-feed';
+import { HostProblem } from '@/ssh/failures';
 import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { useLastServed } from '@/topics/last-served';
@@ -43,9 +43,7 @@ const say = speakingAs(deviceLog(), 'host');
  * which `problem` is. The screen holds the Connection again when any use
  * reaches the Host and clears it. A Host that did not answer is also held
  * again when the app comes back to the foreground, and after each wait of
- * the Link Watch's Backoff, with nothing on screen until it answers (ADR 0090).
- * Its Host Problem shows only after the Grace Time (D6): a Host that was off for
- * a moment shows no "Could not reach".
+ * the Link Watch's Backoff. Home shows the Outage after 8 s (ADR 0090).
  *
  * With `held` false the screen is as if unfocused: it holds no Connection and
  * reads nothing, and the Listing saved from the last run is what it shows.
@@ -84,6 +82,13 @@ export function useHostListing(hostId: string, held = true) {
   const { live, last, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName, quiet });
 
   const [trying, setTrying] = useState<TryStep | null>(null);
+  const [stillTrying, setStillTrying] = useState(false);
+  const active = trying !== null;
+  useEffect(() => {
+    if (!active) return;
+    const timer = systemClock.after(8000, () => setStillTrying(true));
+    return () => systemClock.cancel(timer);
+  }, [active]);
   const [lastTry, setLastTry] = useState<number | null>(null);
   /** The hold succeeded and the try waits for the Listing. */
   const [reading, setReading] = useState(false);
@@ -92,6 +97,7 @@ export function useHostListing(hostId: string, held = true) {
       setTrying(shown.step);
       return;
     }
+    setStillTrying(false);
     setTrying(null);
     setLastTry(shown.result.failed ? systemClock.now() : null);
   }));
@@ -127,7 +133,7 @@ export function useHostListing(hostId: string, held = true) {
       try {
         const held = await appConnections().hold(host, {
           progress: (step) => pacer.step(step),
-          onWaiting: (since) => { if (!left) setHoldSince(since); },
+          onWaiting: (since) => { if (!left) setHoldSince((first) => first ?? since); },
         }).finally(() => { if (!left) setRetrying(false); });
         if (left) held();
         else {
@@ -214,16 +220,18 @@ export function useHostListing(hostId: string, held = true) {
   }, [focused, hostId, fallback, attempt]);
 
   const retry = useCallback(() => {
-    if (retrying || trying !== null) return;
+    if (!pacer.start('connecting')) return;
     setRetrying(true);
     setReading(false);
     watching(retryNow(watch.current, systemClock.now()));
-    pacer.start('connecting');
     setAttempt((count) => count + 1);
-  }, [retrying, trying]);
-  const outage = useOutage(focused ? listingWait(hostId, link, holdSince, live) : null);
+  }, [pacer]);
+  const wait = focused ? listingWait(hostId, link, holdSince, live) : null;
+  const installing = topics.kind === 'installing' || topics.kind === 'updating';
+  const outage = useOutage(installing && wait?.cause.kind === 'host-server' ? { ...wait, refused: false } : wait);
   return {
     outage,
+    retryText: active ? (stillTrying ? 'Still trying…' : 'Trying now…') : null,
     listing,
     topics,
     freshness: useFreshness(topics),
@@ -243,7 +251,7 @@ export function useHostListing(hostId: string, held = true) {
 }
 
 /** The first dial can itself be slow. Its clock survives a restart of the Backoff. */
-function listingWait(hostId: string, link: Link, holdSince: number | null, live: LiveListing | null): OutageWait | null {
+export function listingWait(hostId: string, link: Link, holdSince: number | null, live: LiveListing | null): OutageWait | null {
   const loss = linkWait(hostId, link);
   if (loss) return { ...loss, since: holdSince ?? loss.since };
   if (link.kind === 'refused') return null;

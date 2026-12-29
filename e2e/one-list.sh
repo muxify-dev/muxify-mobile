@@ -10,7 +10,7 @@
 #
 # It proves, with the Host CLI that has sort keys (desktop ADR 0138):
 # - the Board is one list with no Host header, the copies of a Topic next to
-#   each other, in the order of the Mac, with the Down Host in the bar's status button and
+#   each other, in the order of the Mac, with the Down Host below Hosts and
 #   no row for it;
 # - a Move to a target of the other Host's copy sends put_card with a key
 #   between the two neighbours, and the Mac has the new order;
@@ -101,14 +101,11 @@ agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Home"
 echo "== The one list"
 # Two copies of each Topic, side by side, in the Mac's order; no Host header.
 wait_until 60 "each Topic twice in the Mac's order" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)'"
-# The Down Host is not live: the status button in the bar says so, with its Try again, and no row of the list changes (ADR 0087).
-agent-device wait 'label="Host status"' 30000 >/dev/null || fail "no status button for Down Host"
-agent-device press 'label="Host status"' --settle >/dev/null
-agent-device wait 'label="Could not reach Down Host · Try again"' 5000 >/dev/null || fail "the status button does not list Down Host with Try again"
-# Its Try again closes the menu: the Down Host stays down, and its state comes back.
-agent-device press 'label="Could not reach Down Host · Try again"' --settle >/dev/null
+# A Host with no saved cards still has its own words in the title.
+agent-device wait 'label="Down Host is slow"' 30000 >/dev/null || fail "no line for Down Host"
+agent-device is exists 'label="Host status"' >/dev/null 2>&1 && fail "Home still has a status menu"
 wait_until 10 "the same order after the Down Host showed" screen_is "TA TA TB TB TC TC" || fail "the screen shows '$(order_on_screen)' after the Down Host showed"
-echo "ok: one list, copies side by side, the Down Host in the status button and no row moved"
+echo "ok: one list, copies side by side, the Down Host in the title and no row moved"
 
 echo "== A move to a copy of the other Host"
 # Picks the first TA, then the last target "Move below TC": TA goes below both copies of TC.

@@ -5,8 +5,6 @@ import { Button } from '@expo/ui/swift-ui';
 
 import { CHROME } from '@/constants/app-theme';
 import Home from '@/app/index';
-import { MIN_TRY_MS } from '@/domain/paced-steps';
-import { GRACE_MS } from '@/tmux/link-watch';
 import { QUIET_MS } from '@/domain/viewport-probe';
 import { CAP_MS, OWN_PUSH_MS, SETTLE_MS } from '@/domain/touch-hold';
 import { SLIDE_MS } from '@/hooks/use-touch-hold';
@@ -280,8 +278,6 @@ const button = (label: string) => shownRoot().findAllByType(Button)
   .find((node) => node.props.modifiers?.some((modifier: { name: string; value: unknown }) => modifier.name === 'accessibilityLabel' && modifier.value === label)) ?? noticeButton(renderer, label)!;
 /** The Wait shows 0.5 s after it starts (ADR 0060). */
 const waitShows = () => act(async () => { jest.advanceTimersByTime(500); });
-/** A Host that did not answer says so only after the Grace Time (D6). */
-const graceEnds = () => act(async () => { jest.advanceTimersByTime(GRACE_MS); });
 /** A change that moves a row shows SETTLE_MS after it arrives (ADR 0078). Needs fake timers. */
 const rowsSettle = () => act(async () => { jest.advanceTimersByTime(SETTLE_MS); });
 const labelled = (label: string) => shownRoot().findAllByType(Button)
@@ -296,71 +292,96 @@ const rowLabels = (header: readonly string[] = HEADER) => {
   expect(all.slice(0, header.length)).toEqual(header);
   return all.slice(header.length);
 };
-/** The status button's items (ADR 0087): what each Host that is not live says, with its Try again. */
-const statusTexts = () => [...toolbarMenuActions(renderer).keys()].filter((text) => text.startsWith('Dev Host ·') || text.startsWith('Could not reach'));
+const title = () => renderer.root.findByProps({ testID: 'hosts-title' });
+const statusTexts = () => title().props.accessibilityLabel === 'Hosts' ? [] : [title().props.accessibilityLabel as string];
 const statusItem = (text: string) => toolbarMenuActions(renderer).get(text);
 const PROBLEM_ITEM = 'Could not reach Dev Host · Try again';
-const isDisabled = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
-  node.props.modifiers?.some((modifier) => modifier.name === 'disabled' && modifier.value === true) ?? false;
 
 describe('a live Host on Home', () => {
   it('says once that it cannot reach the Host, and holds it again when any use reaches it', async () => {
     const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
-    connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
-    (mockConnections.hold as jest.Mock).mockImplementationOnce(async () => {
+    const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    (mockConnections.hold as jest.Mock).mockImplementation(async () => {
       setProblem(unreachable);
       throw new HostProblem(unreachable);
     });
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     await mount();
 
-    // Inside the Grace Time the Host says nothing (R9).
+    await act(async () => { jest.advanceTimersByTime(7999); });
     expect(statusTexts()).toEqual([]);
-    await graceEnds();
-    expect(statusTexts()).toEqual([PROBLEM_ITEM]);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(statusTexts()).toEqual(['Dev Host is slow']);
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(statusTexts()).toEqual(['Dev Host not answering']);
     expect(labels().filter((label) => label === 'Try again' || label === 'Retry')).toEqual([]);
     // No line of the list says it, and no row moves for it.
     expect(texts()).not.toContain('Could not reach Dev Host');
 
+    const calls = (mockConnections.hold as jest.Mock).mock.calls.length;
+    (mockConnections.hold as jest.Mock).mockResolvedValue(mockRelease);
     await act(async () => { setProblem(null); });
     await rowsSettle();
 
-    expect(mockConnections.hold).toHaveBeenCalledTimes(2);
-    expect(statusTexts().some((text) => text.includes('Could not reach'))).toBe(false);
+    expect(mockConnections.hold).toHaveBeenCalledTimes(calls + 1);
+    expect(statusTexts()).toEqual(['Host Server not answering']);
+    await server.push(snapshotItem('Ship'));
+    expect(statusTexts()).toEqual([]);
   });
 
   it('keeps the problem in the header while it tries again, and takes no second tap until the hold ends', async () => {
     const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
     connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
-    (mockConnections.hold as jest.Mock).mockImplementationOnce(async () => {
+    (mockConnections.hold as jest.Mock).mockImplementation(async () => {
       setProblem(unreachable);
       throw new HostProblem(unreachable);
     });
     jest.useFakeTimers();
     await mount();
-    await graceEnds();
+    await act(async () => { jest.advanceTimersByTime(60000); });
+    expect(statusTexts()).toEqual(['No answer · Try now']);
     const tried = (mockConnections.hold as jest.Mock).mock.calls.length;
     let fail!: () => void;
     (mockConnections.hold as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => {
       fail = () => reject(new HostProblem(unreachable));
     }));
-
-    act(() => { statusItem(PROBLEM_ITEM)!.props.onPress(); });
-    // Work shows after the Wait rule (ADR 0060): until then the Host keeps saying its problem.
-    expect(statusTexts()).toEqual([PROBLEM_ITEM]);
-    await waitShows();
-    // The status says the step of the dial, and has no Try again to tap a second time.
-    expect(statusTexts().some((text) => text.includes('Connecting to'))).toBe(true);
-    expect(statusTexts().some((text) => text.endsWith('Try again'))).toBe(false);
-    await act(async () => {});
+    const retry = title().props.onPress;
+    await act(async () => { retry(); retry(); });
+    expect(statusTexts()).toEqual(['Trying now…']);
+    expect(title().props.disabled).toBe(true);
     expect(mockConnections.hold).toHaveBeenCalledTimes(tried + 1);
-
+    await act(async () => { jest.advanceTimersByTime(8000); });
+    expect(statusTexts()).toEqual(['Still trying…']);
     await act(async () => { fail(); });
-    // A try that fails at once still shows for a moment, so it reads as a try.
-    expect(statusTexts().some((text) => text.endsWith('Try again'))).toBe(false);
-    await act(async () => { jest.advanceTimersByTime(MIN_TRY_MS); });
-    expect(statusItem('Could not reach Dev Host · just now · Try again')).toBeDefined();
-    expect(statusItem('Could not reach Dev Host · just now · Try again')!.props.disabled).toBe(false);
+    expect(statusTexts()).toEqual(['No answer · Try now']);
+    expect(title().props.disabled).toBe(false);
+  });
+
+  it('keeps the tapped line busy for one second even if the answer is immediate', async () => {
+    const unreachable = { kind: 'host-unreachable', detail: 'Connection refused' } as const;
+    connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    (mockConnections.hold as jest.Mock).mockImplementation(async () => { throw new HostProblem(unreachable); });
+    jest.useFakeTimers();
+    await mount();
+    await act(async () => { jest.advanceTimersByTime(60000); });
+    await act(async () => { title().props.onPress(); });
+    await act(async () => { jest.advanceTimersByTime(999); });
+    expect(statusTexts()).toEqual(['Trying now…']);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(statusTexts()).toEqual(['No answer · Try now']);
+  });
+
+  it('edits the Host after a sign-in refusal and never tries again by itself', async () => {
+    const refusal = { kind: 'authentication', detail: 'Not accepted' } as const;
+    connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
+    (mockConnections.hold as jest.Mock).mockImplementation(async () => { throw new HostProblem(refusal); });
+    jest.useFakeTimers();
+    await mount();
+    expect(statusTexts()).toEqual(['Sign-in refused · Edit Host']);
+    await act(async () => { jest.advanceTimersByTime(90000); });
+    expect(mockConnections.hold).toHaveBeenCalledTimes(1);
+    await act(async () => { title().props.onPress(); });
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/host-form', params: { id: 'host' } });
   });
 
   describe('the Touch hold', () => {
@@ -456,7 +477,7 @@ describe('a live Host on Home', () => {
 
     describe('the order wait (ADR 0083)', () => {
       const SHOW_ONE = 'Show 1 change from Dev Host';
-      it('keeps a reorder of the rows on screen behind Show in the status button until Show, and draws the marks at once', async () => {
+      it('keeps a reorder of the rows on screen in the Waiting changes menu until Show, and draws the marks at once', async () => {
         const server = await started(ship, docs);
         await listAppears();
         await server.push(board(docs, ship));
@@ -465,7 +486,7 @@ describe('a live Host on Home', () => {
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
         expect(statusItem(SHOW_ONE)).toBeDefined();
         // The count is the button's badge, and no row says it (ADR 0088).
-        expect(toolbarBadge(renderer, 'Host status')).toBe('1');
+        expect(toolbarBadge(renderer, 'Waiting changes')).toBe('1');
         expect(topics()).toEqual(['Topic Ship', 'Topic Docs']);
         await server.push(board(docs, card('ship', 'Ship', null, 'unread')));
         expect(marks()).toEqual(['unread']);
@@ -473,7 +494,7 @@ describe('a live Host on Home', () => {
         await act(async () => { statusItem(SHOW_ONE)!.props.onPress(); });
         expect(topics()).toEqual(['Topic Docs', 'Topic Ship']);
         expect(statusItem(SHOW_ONE)).toBeUndefined();
-        expect(toolbarBadge(renderer, 'Host status')).toBeUndefined();
+        expect(toolbarBadge(renderer, 'Waiting changes')).toBeUndefined();
       });
 
       it('keeps a reorder behind Show after a new subscription that no line on the strip showed', async () => {
@@ -1167,7 +1188,7 @@ describe('a Host on Home after a return from the background', () => {
 
     expect(statusTexts()).toEqual(['Dev Host · Not updated · 2 hr ago · Try again']);
     expect(topics()).toEqual(['Topic Ship']);
-    // The status button and the card's glyph, not a Blocker: the old list still works.
+    // The old list still works under the title.
     expect(renderer.root.findAllByProps({ testID: 'notice-dimmed' })).toEqual([]);
     expect(labels()).toContain('Try Dev Host again');
   });

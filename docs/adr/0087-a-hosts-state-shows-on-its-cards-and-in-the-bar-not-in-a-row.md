@@ -16,32 +16,25 @@ sign.
 
 ## Decision
 
-- **No row of the list says a Host's state.** The strip line, and every other row that a Host's state adds or removes,
-  is removed, in the Board view and in the Sessions view, on iPhone and iPad. The old-Host block at the end of the list
-  moves no row above it and stays.
-- **The Host's cards carry its state.** A Host Problem dims its cards (as before) and a state glyph replaces the kind
-  icon in the fixed 24 pt icon frame, where a busy card's spinner already goes: `exclamationmark.triangle.fill` for a
-  Host Problem or a failed read, `clock.badge.exclamationmark` for a Listing that is not updated (not dimmed: its
-  content still works). The card's long-press menu begins with a section that says the state and has Try again. A tap
-  on a dimmed card still tries again and then opens the card.
-- **Work shows on no card.** A read, an update, an install and a try are short: they show only in the status button,
-  and only after 0.5 s (the Wait rule of [ADR 0060](0060-a-screen-notice-has-a-kind-that-sets-how-it-shows.md)), so a quick answer
-  shows nothing. Until that, a Host that was lost keeps its state.
-- **One status button in the bar**, left of ⋯, shown only while some Host is not live or works. Its glyph is the
-  worst state of any Host. Its menu has one item for each such Host, with the Host's words and Try again: "Could not
-  reach Hetzner · Try again", "Hetzner · Not updated · 3 min · Try again", "Hetzner · Installing Muxify…". A Host with
-  no card on screen (it never answered, or it is an old Host) shows in this button only. A bar item that comes or goes
-  moves no row.
-- **"Moving …" goes to the bar's title** while a card moves ("Moving Billing API"). Cancel Move stays in the bar in
-  place of ⋯ ([ADR 0082](0082-home-shows-one-list-of-the-topics-of-every-host.md)).
-- **The Touch hold has no line slot.** `describe` of a row no longer says whether it is the line, and the order wait
-  no longer leaves such a row out. A glyph is content, not order: it shows at once and no row changes size.
+Updated on 2026-12-29 for the confirmed failure behaviour.
+
+Home reserves a second line in its title on both Board and Sessions. The line stays the same
+height even when empty. No status adds a row or covers the list. A card keeps its own icon.
+
+- The line says "Dev Host is slow" from 8 s and "Dev Host not answering" from 18 s in amber.
+  At 60 s it says "No answer · Try now" in red. A refusal skips the wait. Edit Host opens
+  the Host form for a sign-in refusal or an unavailable tmux.
+- The most severe stage wins. Hosts at the same stage share one Try now for the same problem.
+  A tap starts one try for each of those Hosts. It takes precedence over other messages until
+  the try ends. The line says "Trying now…" for at least 1 s and "Still trying…" from 8 s.
+- A Host Outage dims that Host's rows. A tmux Outage affects its Sessions and Windows.
+  A Host Server Outage affects Topics and Browser Tabs. Each row keeps its tap and its menu.
+  VoiceOver reads the state after the label. A tap opens the row immediately.
+- During a move the title names the card and Cancel Move takes the place of ⋯.
+  Waiting order changes have their own Show menu (ADR 0088).
 
 ## Consequences
 
-- No row moves when a Host is lost, comes back, installs or updates. The order wait (ADR 0083) now sees only the
-  changes that Hosts make to their own cards.
-- The user must open the bar menu or long-press a card to read the words of a state. The glyph says only that a Host
-  needs a look.
-- The Host's name still marks its cards ([ADR 0086](0086-a-hosts-name-marks-its-cards-on-home-not-a-colour.md)); the
-  menu section for a state names the Host in its title while more than one Host shows.
+The title tells the user about a Host even when it has no card. The Touch hold handles order
+changes only. The simulator checks the position and contrast of four cards, the title and
+the view control during a loss and recovery in `e2e/notice-still.sh`.

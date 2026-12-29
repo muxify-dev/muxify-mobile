@@ -16,7 +16,7 @@ import { actionsFor } from '@/domain/cover';
 import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
-import { linkNotice } from '@/tmux/link-watch';
+import { linkNotice, UP } from '@/tmux/link-watch';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
 import type { DestinationRow, OnScreen } from '@/domain/destinations';
 import { sessionTitleRows, titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
@@ -28,6 +28,8 @@ import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useHostEntry } from '@/hooks/use-host-entry';
 import { usePendingAction } from '@/hooks/use-pending-action';
 import { useOpenPages } from '@/hooks/use-open-pages';
+import { listingWait } from '@/hooks/use-host-listing';
+import { useOutage } from '@/hooks/use-outage';
 import { useHostReading } from '@/hooks/use-host-reading';
 import { useSessionActions, type SessionSheet } from '@/hooks/use-session-actions';
 import { systemClock } from '@/lib/clock';
@@ -40,7 +42,7 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
 import { sessionOptionsMenu } from '@/topics/card-menu';
-import { topicsDimmed } from '@/topics/host-topics';
+import { touches } from '@/domain/outage';
 import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
@@ -114,7 +116,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const topicsOn = chooserLists.includes('topics');
   const windowsOn = chooserLists.includes('windows');
   const sessionsOn = chooserLists.includes('sessions');
-  const { topics: hostTopics, listing, read: readHost, problem, last } = useHostReading(hostId ?? '');
+  const { topics: hostTopics, listing, read: readHost, problem, last, live } = useHostReading(hostId ?? '');
+  const outage = useOutage(titleSheet.open && hostId ? listingWait(hostId, state?.link ?? UP, null, live) : null);
+  const dimmed = (kind: 'session' | 'topic' | 'tab', id = '') =>
+    outage !== null && touches(outage, { hostId: hostId ?? '', kind, id });
   const pickerTopics = useMemo(
     () => (topicsOn ? topicSections(hostTopics) : { sections: [], notices: [] }),
     [topicsOn, hostTopics],
@@ -525,6 +530,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     topic,
     loading: titleSheet.open && topicView?.kind === 'loading',
     notices: sheetNotices,
+    dimSessions: dimmed('session'),
+    dimTab: (row) => dimmed('tab', row.tab?.id ?? row.key),
     sessions: {
       cards: sessionCards.map(withActions),
       loading: sessionsFromHost ? listing.phase === 'reading' : state?.sessions == null,
@@ -532,7 +539,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       onAction: actOnSession,
     },
     topics: topicsOn ? {
-      dimmed: topicsDimmed(hostTopics),
+      dimmed: dimmed('topic'),
       sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic,
       isBusy: (id) => hostEntry.busyCard === id,
     } : undefined,

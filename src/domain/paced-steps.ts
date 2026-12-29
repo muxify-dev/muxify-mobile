@@ -3,15 +3,15 @@ import type { Clock, Timer } from '@/lib/clock';
 /** How long a step stays on screen before a newer one may replace it. */
 export const MIN_STEP_MS = 1000;
 /** The soonest the end shows after the start, so a quick answer still reads as work done. */
-export const MIN_TRY_MS = 600;
+export const MIN_TRY_MS = 1000;
 
 /** What the screen shows of a try: its step, or that it is over. */
 export type PacedShown<S, R> = { kind: 'trying'; step: S } | { kind: 'done'; result: R };
 
 /** The events of one try, which the screen's `show` hears at a readable pace. */
 export interface PacedSteps<S, R> {
-  /** Begins a try and shows `first` at once, as a placeholder that the first `step` replaces at once. A second `start` before the end does nothing. */
-  start(first: S): void;
+  /** Begins a try and shows `first` at once, as a placeholder that the first `step` replaces at once. A second `start` before the end returns false. */
+  start(first: S): boolean;
   /** The try has reached `step`. It shows when the shown step has had its time; a step that a newer one overtakes never shows. */
   step(step: S): void;
   /** The try is over: `done` shows at once, with `result`, but not before MIN_TRY_MS from `start`. */
@@ -76,9 +76,10 @@ export function pacedSteps<S, R>(clock: Clock, show: (shown: PacedShown<S, R>) =
 
   return {
     start(first) {
-      if (state.kind === 'running') return;
+      if (state.kind === 'running') return false;
       state = { kind: 'running', startedAt: clock.now(), shown: { step: first, since: clock.now(), provisional: true }, pending: null, ending: null, timer: null };
       show({ kind: 'trying', step: first });
+      return true;
     },
     step(step) {
       if (state.kind !== 'running' || state.ending !== null) return;

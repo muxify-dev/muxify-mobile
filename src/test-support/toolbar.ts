@@ -32,7 +32,7 @@ function SearchBar() {
 }
 
 /** expo-router's `Stack` for a screen test: the toolbar keeps its buttons in the tree, so a test can press them by their words. */
-export const mockStack = { Stack: { Screen: () => null, Toolbar, SearchBar } };
+export const mockStack = { Stack: { Screen: () => null, Title: Toolbar, Toolbar, SearchBar } };
 
 /** The top bar button with these words, or with this accessibility label. */
 export function toolbarButton(renderer: ReactTestRenderer, label: string): ReactTestInstance {

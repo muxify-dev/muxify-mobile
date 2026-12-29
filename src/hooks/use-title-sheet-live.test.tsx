@@ -213,6 +213,20 @@ const labels = () => renderer.root.findAllByType(Button).map((node) =>
   node.props.modifiers?.find((modifier: { name: string }) => modifier.name === 'accessibilityLabel')?.value);
 const marks = () => renderer.root.findAllByType('MarkImage' as never).map((node) => (node.props as { mark: string }).mark);
 
+it('dims Windows and Sessions for tmux alone, and Tabs for the Host Server alone', async () => {
+  const attach = fakeAttach();
+  attach.state().link = { kind: 'refused', since: 0, reason: { kind: 'tmux-unavailable', detail: 'no tmux' } };
+  await mount(attach);
+  const sheet = () => renderer.root.findByType(TitleSheet).props;
+  expect(sheet().dimSessions).toBe(true);
+  expect(sheet().dimTab({ key: 'preview' })).toBe(false);
+  const next = fakeAttach();
+  mockListing = { server: { kind: 'sessions-only', reason: 'host server failed' }, received: null, doubt: { since: 0, asked: 0 } };
+  await act(async () => { renderer.update(<Screen attach={next} />); });
+  expect(sheet().dimSessions).toBe(false);
+  expect(sheet().dimTab({ key: 'preview' })).toBe(true);
+});
+
 it("draws the Topic, its Windows and Agent marks from each push while the sheet is open", async () => {
   await mount();
   expect(fake.subscriptions.map((entry) => entry.payload)).toEqual([{ topic: { id: 't' } }]);

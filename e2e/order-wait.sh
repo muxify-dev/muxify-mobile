@@ -7,14 +7,14 @@
 # list is longer than the screen. It proves, with the Host CLI that has sort
 # keys (MUXIFY_HOST_CLI_DIR, as `one-list`):
 # - a reorder of cards below the rows on screen shows by itself, with no line;
-# - a reorder of a card on screen does not move any row, and the status button
+# - a reorder of a card on screen does not move any row, and the Waiting changes button
 #   in the bar shows, with Show in its menu (label "Show 1 change from Dev
 #   Host", ADR 0088), until a tap on Show; the button moves no row when it
 #   comes or goes;
 # - the changes that wait show when the user leaves Home;
 # - with the list scrolled to the middle, a card that the Host adds above the
 #   rows on screen waits behind Show and moves no row, until Show;
-# - a pull to refresh applies the changes that wait, and the status button goes.
+# - a pull to refresh applies the changes that wait, and the Waiting changes button goes.
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -58,8 +58,8 @@ mac_starts() { [[ "$(mac_listing)" == "$1"* ]]; }
 screen_ends() { [[ "$(order_on_screen)" == *"$1" ]]; }
 screen_starts() { [[ "$(order_on_screen)" == "$1"* ]]; }
 shot() { [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" >/dev/null 2>&1; }; }
-# The status button shows while a change waits, and its menu has Show.
-line_shows() { agent-device is exists 'label="Host status"' >/dev/null 2>&1; }
+# The Waiting changes button shows while a change waits, and its menu has Show.
+line_shows() { agent-device is exists 'label="Waiting changes"' >/dev/null 2>&1; }
 # The top edge of each Topic card that is on screen, top to bottom: rows that do not move keep these.
 card_edges() {
   snap || return 1
@@ -75,7 +75,7 @@ at_top() {
   agent-device swipe 200 300 200 700 >/dev/null 2>&1
   screen_starts "$1"
 }
-no_line() { ! agent-device is exists 'label="Host status"' >/dev/null 2>&1; }
+no_line() { ! agent-device is exists 'label="Waiting changes"' >/dev/null 2>&1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
@@ -123,14 +123,14 @@ wait_until 20 "the line of the waiting change" line_shows || fail "no Show for t
 # absence: the rows on screen must not move while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
 [ "$(order_on_screen | cut -c1-11)" = "T01 T02 T03" ] || fail "rows moved before Show: '$(order_on_screen)'"
-# the status button is no row: with it on screen, each card keeps its edge
-[ "$(card_edges)" = "$first_edges" ] || fail "the status button moved a row: '$(card_edges)' was '$first_edges'"
-line_shows || fail "the status button went before Show"
+# the Waiting changes button is no row: with it on screen, each card keeps its edge
+[ "$(card_edges)" = "$first_edges" ] || fail "the Waiting changes button moved a row: '$(card_edges)' was '$first_edges'"
+line_shows || fail "the Waiting changes button went before Show"
 press_show || fail "no tap on Show"
 wait_until 15 "the new order after Show" screen_starts "T03 T01 T02" || fail "Show left '$(order_on_screen)'"
-wait_until 10 "the status button gone after Show" no_line || fail "the status button stays after Show"
-[ "$(card_edges)" = "$first_edges" ] || fail "the status button going moved a row: '$(card_edges)' was '$first_edges'"
-echo "ok: the change waited behind Show, the status button moved no row, and Show applied the change"
+wait_until 10 "the Waiting changes button gone after Show" no_line || fail "the Waiting changes button stays after Show"
+[ "$(card_edges)" = "$first_edges" ] || fail "the Waiting changes button going moved a row: '$(card_edges)' was '$first_edges'"
+echo "ok: the change waited behind Show, the Waiting changes button moved no row, and Show applied the change"
 
 echo "== Leaving Home"
 muxify topic move --topic T05 --before T03 --json >/dev/null || fail "no move of T05"
@@ -156,14 +156,14 @@ mkdir -p "$MUXIFY_E2E_ROOT/TNEW"
 muxify topic add-session "$MUXIFY_E2E_ROOT/TNEW" --topic "$id" --json >/dev/null || fail "no Session for TNEW"
 muxify topic move --topic TNEW --before T05 --json >/dev/null || fail "no move of TNEW"
 wait_until 10 "the Mac has TNEW first" mac_starts "TNEW T05" || fail "the Mac has '$(mac_listing)'"
-wait_until 20 "the status button, with the list scrolled" line_shows || fail "no status button for the card added above the rows on screen"
+wait_until 20 "the Waiting changes button, with the list scrolled" line_shows || fail "no Waiting changes button for the card added above the rows on screen"
 # absence: no row moves while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
 shot show-mid-list
 [ "$(order_on_screen)" = "$mid_order" ] || fail "rows moved before Show: '$(order_on_screen)' was '$mid_order'"
-[ "$(card_edges)" = "$mid_edges" ] || fail "the status button moved a row: '$(card_edges)' was '$mid_edges'"
+[ "$(card_edges)" = "$mid_edges" ] || fail "the Waiting changes button moved a row: '$(card_edges)' was '$mid_edges'"
 press_show || fail "no tap on Show"
-wait_until 10 "the status button gone after Show" no_line || fail "the status button stays after Show"
+wait_until 10 "the Waiting changes button gone after Show" no_line || fail "the Waiting changes button stays after Show"
 # the list keeps the rows that the user reads, so what Show applied is at the top
 wait_until 30 "the new card at the top" at_top "TNEW T05" || fail "the top shows '$(order_on_screen)' after Show"
 echo "ok: a card added above the rows on screen waited behind Show and moved no row"
@@ -171,7 +171,7 @@ echo "ok: a card added above the rows on screen waited behind Show and moved no 
 echo "== A pull to refresh"
 muxify topic move --topic T03 --before TNEW --json >/dev/null || fail "no move of T03"
 wait_until 10 "the Mac has T03 first" mac_starts "T03 TNEW" || fail "the Mac has '$(mac_listing)'"
-wait_until 20 "the status button of the waiting change" line_shows || fail "no status button for the move of T03"
+wait_until 20 "the Waiting changes button of the waiting change" line_shows || fail "no Waiting changes button for the move of T03"
 # absence: the rows on screen must not move while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
 screen_starts "TNEW T05" || fail "rows moved before the pull: '$(order_on_screen)'"
@@ -186,7 +186,7 @@ pulled() {
   return 1
 }
 wait_until 45 "the new order after a pull" pulled || fail "the pull left '$(order_on_screen)' after $(wc -l <"$PULLS") pulls"
-wait_until 10 "the status button gone after the pull" no_line || fail "the status button stays after the pull"
+wait_until 10 "the Waiting changes button gone after the pull" no_line || fail "the Waiting changes button stays after the pull"
 echo "ok: a pull to refresh applied the change that waited behind Show"
 
 agent-device close >/dev/null 2>&1

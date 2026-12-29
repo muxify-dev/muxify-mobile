@@ -56,8 +56,8 @@ mac_starts() { [[ "$(mac_listing)" == "$1"* ]]; }
 screen_ends() { [[ "$(order_on_screen)" == *"$1" ]]; }
 screen_starts() { [[ "$(order_on_screen)" == "$1"* ]]; }
 shot() { [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" >/dev/null 2>&1; }; }
-# The status button shows while a change waits, and its menu has Show.
-line_shows() { agent-device is exists 'label="Host status"' >/dev/null 2>&1; }
+# The Waiting changes button shows while a change waits, and its menu has Show.
+line_shows() { agent-device is exists 'label="Waiting changes"' >/dev/null 2>&1; }
 # The top edge of each Topic card that is on screen, top to bottom: rows that do not move keep these.
 card_edges() {
   snap || return 1
@@ -73,7 +73,7 @@ at_top() {
   agent-device swipe 200 300 200 700 >/dev/null 2>&1
   screen_starts "$1"
 }
-no_line() { ! agent-device is exists 'label="Host status"' >/dev/null 2>&1; }
+no_line() { ! agent-device is exists 'label="Waiting changes"' >/dev/null 2>&1; }
 # Two lists of edges from card_edges are the same rows in the same places: as many
 # edges, each within EDGE_SLACK pt. It prints the largest difference.
 same_edges() {
@@ -130,7 +130,7 @@ for name in TA TB TC; do
   muxify topic move --topic "$name" --before T01 --json >/dev/null || fail "no move of $name"
 done
 wait_until 10 "the Mac has the new cards first" mac_starts "TA TB TC T01" || fail "the Mac has '$(mac_listing)'"
-wait_until 20 "the status button" line_shows || fail "no status button for the cards added above the rows on screen"
+wait_until 20 "the Waiting changes button" line_shows || fail "no Waiting changes button for the cards added above the rows on screen"
 # absence: no row moves while the change waits, longer than the Touch hold's cap (2 s)
 sleep 4
 [ "$(order_on_screen)" = "$mid_order" ] || fail "rows moved before Show: '$(order_on_screen)' was '$mid_order'"
@@ -138,7 +138,7 @@ now_edges="$(card_edges)"
 same_edges "$now_edges" "$mid_edges" || fail "rows moved before Show: '$now_edges' was '$mid_edges'"
 shot before-show
 press_show || fail "no tap on Show"
-wait_until 10 "the status button gone after Show" no_line || fail "the status button stays after Show"
+wait_until 10 "the Waiting changes button gone after Show" no_line || fail "the Waiting changes button stays after Show"
 agent-device wait stable 500 8000 >/dev/null 2>&1
 # absence: a row that Show would move moves within this time
 sleep 2

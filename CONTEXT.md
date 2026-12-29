@@ -307,14 +307,13 @@ that the Attach is on looks like any other, and a swipe on it or its menu
 offers Disconnect. It is found by tmux's id of the Session, so a rename on the
 Mac keeps it.
 
-The **status button** is one item in Home's bar, left of ⋯, shown only while some Host is not live or works. Its menu
-has one item for each such Host with its words and Try again: "Could not reach Hetzner · Try again", "Studio Mac · Not
-updated · 3 min · Try again", "Hetzner · Installing Muxify…" (ADR 0087). Work (a read, an update, an install, a try)
-shows in it after 0.5 s only. Home has no row for a Host's state, so a Host that is lost, comes back or installs moves
-no row. A Host Problem on Home is not a Blocker: the cards of that Host stay, dimmed, with a state glyph in place of
-their kind icon in the same 24 pt frame (`clock.badge.exclamationmark`, not dimmed, for a Listing that is not updated),
-and their long-press menu begins with the state and Try again. A tap on a dimmed card opens it at once, as on a live Host:
-the Attach is the test of the connection, and its own failure says why it failed. A Host with no card on screen shows in the status button only. While a card moves, the
+Home reserves a line below **Hosts** (ADR 0087). At 8 s the line names the slow Host in amber.
+At 18 s it says the Host does not answer. At 60 s it shows "No answer · Try now" in red.
+The line applies to every Host with the same problem, even one with no cards. A tap starts one
+try per affected Host. The line says "Trying now…" for at least 1 s and "Still trying…" from 8 s.
+An Outage dims only the rows of the affected service. Each card keeps its icon, its menu and its tap.
+A dimmed card opens immediately. The Attach tests the Connection when it opens.
+While a card moves, the
 bar's title says "Moving {title}", and Cancel is in the bar in place of ⋯. A row that stands in for a list that has
 nothing to show yet, as "Checking Topics…", stays where the list will be. The line that says why a Host shows only
 Sessions stays above the Sessions, because it does not go away.
@@ -345,7 +344,7 @@ another height) shows only 0.5 s after the last change that moved rows, at most
 2 s after the first. The user's own action, and the Listing that a write of
 the user brought, show at once (the second at the write's answer). The header of a section is not held.
 On the Board's one list, a change of order that would move a row on screen (or a row above that shifts one, or whose
-height changes) waits whatever the time, behind Show in the menu of the status button, whose badge counts the waiting changes (ADR 0083, ADR 0088);
+height changes) waits whatever the time, behind Show in the Waiting changes menu, whose badge counts the waiting changes (ADR 0083, ADR 0088);
 nothing is drawn over the list. A change that moves no row on
 screen shows by itself. Show, a pull to refresh, and leaving Home, apply them, and so does a tap on a card that the Host removed. A Host that has not answered yet is not seen by the hold: its first answer joins the list at once, or at the lift under a finger (ADR 0089). A Listing
 that the user saw as old (a cached start, a Host that showed as not live) shows at once on its first push; a new
@@ -364,18 +363,10 @@ Host's now while a subscription made after the last doubt has delivered it and
 still runs. The doubt begins when the app goes to the background, when the
 subscription ends, when the Host Server stops being live, or when the
 Connection closes. A push from a subscription that ran before the background
-does not end the doubt: only the first item of a new subscription does. The
-header of the Host's section on Home says "Updating…" only when the phone has
-not known the list for 30 s and has asked again for at least 1 s, so a short
-absence or a quick answer shows nothing. When the update fails with the list
-still on screen, the header says "Not updated · <age>" with Try again: the old
-list still works, so it is not a Blocker. The age is from
-the last moment the phone knew the list, not from the last push: a Host where
-nothing changed for hours sends no push. A tap on a Topic that the newest Listing no
-longer has says that the Topic was closed. A refusal with no Listing drops the
-list, because a Host that cannot be reached has no Sessions to offer. A Host
-that could not be asked at all drops the list too, and the Host Problem says
-why.
+does not end the doubt: only the first item of a new subscription does. Home reports an
+Outage below Hosts. The rows stay available until the Host answers, even if a read fails or the
+Host Server cannot run. A saved Listing supplies the rows after a restart. A tap on a Topic
+that the newest Listing no longer has says that the Topic was closed.
 _Avoid_: sessions (which are the Sessions themselves), fetch, cache
 
 **Host Problem**:
@@ -383,9 +374,7 @@ Why the phone could not use a Host the last time it tried: the Host did not
 answer, refused the Identity, or presented a key that was refused. One per
 Host. The Connections keep it, because every use of a Host goes through them.
 Any use that reaches the Host clears it, even one the Host refuses. While Home is in focus, a Host that did not answer
-is tried again by itself, by the Link Watch's Backoff and on each return to the foreground (ADR 0090). A screen shows it in one place with one Try again: on Home, the
-header of the Host's section, over its dimmed rows (ADR 0078); on the Title
-Sheet, a Blocker. Try again reads the Host again, and the
+is tried again by itself, by the Link Watch's Backoff and on each return to the foreground (ADR 0090). Home shows it below Hosts (ADR 0087). Try again reads the Host again, and the
 reads that met the Host Problem do not show it a second time. On the Terminal
 Screen the Cover says why the Attach stopped. A refusal from a Host that
 answered is not a Host Problem: the screen that asked shows it.

@@ -34,7 +34,7 @@ import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach
 import type { BoardCard } from '@/topics/board-card';
 import type { CardOrder } from '@/topics/act-on-card';
 import { sortKeyed } from '@/topics/environment';
-import { topicsDimmed, lastReceived, lastSnapshot } from '@/topics/host-topics';
+import { lastReceived, lastSnapshot } from '@/topics/host-topics';
 import { topicSeedParam } from '@/topics/topic-detail';
 import { fieldsParam } from '@/topics/topic-edit';
 
@@ -51,12 +51,10 @@ export interface HostFeedState {
   answered: boolean;
   /** How many times the Host has answered anew rows that the user saw as old (ADR 0083): each shows at once, as no order change of the Host. */
   refreshes: number;
-  /** Whether the Host has a Host Problem: its rows dim. */
-  problem: boolean;
-  dimTopics: boolean;
-  /** What the Host shows on its cards and in the status button, or null while it is live. Work shows only after the Wait rule. */
+  /** What the Host shows on its cards and below Hosts, or null while it is live. Work shows only after the Wait rule. */
   status: HostStatus | null;
   retry: () => void;
+  edit: () => void;
   sessionsOnly: boolean;
   hasTopics: boolean;
   /** The row actions of this Host. `onToggle` is Home's, not the feed's. */
@@ -89,8 +87,7 @@ const ALL_OPEN: ReadonlySet<OpenableRow> = new Set(['bench', 'no-topic']);
  * One Host's reading for Home's one list: it draws nothing. It holds the Host's
  * Connection as the Host's section does, builds the rows that the Host
  * contributes, and wires their actions, and tells Home each time something
- * changes. A tap on a row of a Host that has a Host Problem tries the Host
- * again, and then opens the row when the Host answers.
+ * changes. A tap on a dimmed row opens it immediately.
  */
 export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMove }: HostFeedProps) {
   const router = useRouter();
@@ -167,7 +164,10 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
 
   const notices = noticesOf(...hostEntry.notices, ...cardWrites.notices, ...sessionActions.notices);
   const state = hostHeaderState({ listing, topics, freshness, problem: words, held, now: systemClock.now(), trying, address: host.address, lastTry });
-  const status = useStatus(useShallowStable(quiet ? null : hostStatus({ hostId, name: host.displayName, state, problem: problem !== null, topics })));
+  const { outage, retryText } = hostListing;
+  const status = useStatus(quiet && !outage && !retryText ? null : hostStatus({
+    hostId, name: host.displayName, state, problem: problem !== null, topics, outage, trying: retryText,
+  }));
   // A Listing in doubt is an earlier one: a new Connection's first push settles it.
   const refreshes = useRefreshes({
     cached: topics.kind === 'listed' ? topics.doubt !== null : lastReceived(topics) !== null,
@@ -184,8 +184,7 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
       board,
       answered,
       refreshes: refreshes.count,
-      problem: problem !== null || listing.phase === 'failed' || listing.phase === 'host-problem',
-      dimTopics: topicsDimmed(topics),
+      edit: () => router.push({ pathname: '/host-form', params: { id: hostId } }),
       status,
       retry,
       sessionsOnly,
@@ -203,17 +202,11 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
   return null;
 });
 
-/**
- * What the Host shows (ADR 0087). Work shows after the Wait rule of ADR 0060,
- * and until then the Host shows what it showed before, so a try on a lost Host
- * keeps its state, and a quick read shows nothing.
- */
+/** The user sees a tap at once. A quick background update stays quiet. */
 function useStatus(raw: HostStatus | null): HostStatus | null {
-  const [shown, setShown] = useState<HostStatus | null>(null);
-  const workShows = useWaitRule(raw?.kind === 'working');
-  const next = raw?.kind === 'working' && !workShows ? (shown?.kind === 'working' ? null : shown) : raw;
-  if (next !== shown) setShown(next);
-  return next;
+  const background = raw?.kind === 'working' && !raw.trying;
+  const workShows = useWaitRule(background);
+  return background && !workShows ? null : raw;
 }
 
 /** The refresh rule of ADR 0083, kept as state that is set in the render that sees the change, so no ref is read in render. */

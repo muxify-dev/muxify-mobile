@@ -1,26 +1,17 @@
 import { Stack } from 'expo-router';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import type { HostFeedState } from '@/components/home-host-feed';
-import { statusButtonHint, statusButtonSymbol, statusItemText } from '@/domain/host-status';
+import type { Appearance } from '@/constants/app-theme';
+import { homeLine } from '@/domain/host-status';
 import { showWaitingText } from '@/domain/order-wait';
 import { useWaiting } from '@/hooks/use-touch-hold';
 import type { Host as HostRecord } from '@/storage/records';
 
-/**
- * Home's bar: a status button, only while a Host is not live or works or an
- * order change waits, and the ⋯ menu. The button's menu lists each such Host's
- * state with its Try again (ADR 0087), also a Host that has no card on screen,
- * and Show for the order changes that wait, which the button's badge counts
- * (ADR 0088). It is in the bar, so it moves no row.
- *
- * The ⋯ menu: one submenu for each Host with its own items, and Show for
- * each Host that is hidden. A hidden Host shows no cards and holds no
- * Connection.
- *
- * While a card moves, Cancel takes the place of the ⋯ menu, and the status
- * button stays, so a Host's state and the waiting changes are in reach.
- */
-export function HostsMenu({ feeds, hosts, hiddenHosts, onHide, onCancelMove = null }: {
+/** Order changes still have Show. A Host problem has its own line in the title. */
+export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onHide, onCancelMove = null }: {
+  palette: Appearance;
+  movingTitle?: string | null;
   feeds: readonly HostFeedState[];
   hosts: readonly HostRecord[];
   hiddenHosts: readonly HostRecord[];
@@ -33,47 +24,73 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, onHide, onCancelMove = nu
   const { waiting, show } = useWaiting();
   const waitingNames = waiting === null ? [] : hosts.filter((host) => waiting.hosts.includes(host.id)).map((host) => host.displayName);
   const shown = waiting !== null && waitingNames.length > 0;
+  const line = homeLine(statuses);
+  const title = movingTitle != null ? `Moving ${movingTitle}` : 'Hosts';
+  const { width } = useWindowDimensions();
+  const retry = line?.retry.length && line.text.endsWith('Try now') ? 'Try now' : null;
+  const edit = line?.edit;
+  const act = edit ? () => feedOf(edit)?.edit()
+    : line?.retry.length ? () => line.retry.forEach((id) => feedOf(id)?.retry()) : undefined;
   return (
-    <Stack.Toolbar placement="right">
-      {statuses.length === 0 && !shown ? null : (
-        <Stack.Toolbar.Menu icon={statusButtonSymbol(statuses)} accessibilityLabel="Host status" accessibilityHint={statusButtonHint(statuses, shown ? waiting.count : 0)}>
-          {shown ? <Stack.Toolbar.Badge>{String(waiting.count)}</Stack.Toolbar.Badge> : null}
-          {shown ? <Stack.Toolbar.MenuAction icon="arrow.up.arrow.down" onPress={show}>{showWaitingText(waitingNames, waiting.count)}</Stack.Toolbar.MenuAction> : null}
-          {statuses.map((status) => (
-            <Stack.Toolbar.MenuAction
-              key={status.hostId}
-              icon={status.tryAgain ? 'arrow.clockwise' : undefined}
-              disabled={!status.tryAgain}
-              onPress={() => feedOf(status.hostId)?.retry()}>
-              {statusItemText(status)}
-            </Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
-      )}
-      {onCancelMove !== null ? (
-        <Stack.Toolbar.Button accessibilityLabel="Cancel Move" onPress={onCancelMove}>Cancel</Stack.Toolbar.Button>
-      ) : (
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Hosts">
-          {hosts.map((host) => {
-            const feed = feedOf(host.id);
-            return (
-              <Stack.Toolbar.Menu key={host.id} title={host.displayName} accessibilityLabel={`Options for ${host.displayName}`}>
-                <Stack.Toolbar.MenuAction icon="terminal" onPress={() => feed?.newSession()}>New Session</Stack.Toolbar.MenuAction>
-                {feed?.sessionsOnly === true ? null : (
-                  <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={() => feed?.newTopic()}>New Topic</Stack.Toolbar.MenuAction>
-                )}
-                {feed?.hasTopics === true ? (
-                  <Stack.Toolbar.MenuAction icon="envelope.open" onPress={() => feed.markAllRead()}>Mark All as Read</Stack.Toolbar.MenuAction>
-                ) : null}
-                <Stack.Toolbar.MenuAction icon="eye.slash" onPress={() => onHide(host.id, true)}>Hide</Stack.Toolbar.MenuAction>
-              </Stack.Toolbar.Menu>
-            );
-          })}
-          {hiddenHosts.map((host) => (
-            <Stack.Toolbar.MenuAction key={host.id} icon="eye" onPress={() => onHide(host.id, false)}>{`Show ${host.displayName}`}</Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
-      )}
-    </Stack.Toolbar>
+    <>
+      <Stack.Title asChild>
+        <Pressable
+          testID="hosts-title"
+          accessibilityLabel={line?.text ?? title}
+          accessibilityRole={act ? 'button' : 'header'}
+          disabled={!act}
+          onPress={act}
+          style={{ height: 44, width: width / 2, alignItems: 'center', justifyContent: 'center' }}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: palette.toolbarTint, fontSize: 17, fontWeight: '600', lineHeight: 21 }}>{title}</Text>
+          <View style={{ height: 17, maxWidth: '100%', justifyContent: 'center' }}>
+            {line && (
+              <View style={{
+                maxWidth: '100%', borderRadius: 8, paddingHorizontal: 6,
+                backgroundColor: line.failed ? '#ffc9c5' : '#ffd9a0',
+              }}>
+                <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.1}
+                  style={{ fontSize: 13, lineHeight: 16, fontWeight: '600', color: line.failed ? '#7a0a00' : '#5c3200' }}>
+                  {retry ? <>{line.text.slice(0, -retry.length)}<Text style={{ textDecorationLine: 'underline' }}>{retry}</Text></> : line.text}
+                </Text>
+              </View>
+            )}
+          </View>
+        </Pressable>
+      </Stack.Title>
+      <Stack.Toolbar placement="right">
+        {shown ? (
+          <Stack.Toolbar.Menu icon="arrow.up.arrow.down" accessibilityLabel="Waiting changes">
+            <Stack.Toolbar.Badge>{String(waiting.count)}</Stack.Toolbar.Badge>
+            <Stack.Toolbar.MenuAction icon="arrow.up.arrow.down" onPress={show}>{showWaitingText(waitingNames, waiting.count)}</Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        ) : null}
+        {onCancelMove !== null ? (
+          <Stack.Toolbar.Button accessibilityLabel="Cancel Move" onPress={onCancelMove}>Cancel</Stack.Toolbar.Button>
+        ) : (
+          <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Hosts">
+            {hosts.map((host) => {
+              const feed = feedOf(host.id);
+              return (
+                <Stack.Toolbar.Menu key={host.id} title={host.displayName} accessibilityLabel={`Options for ${host.displayName}`}>
+                  <Stack.Toolbar.MenuAction icon="terminal" onPress={() => feed?.newSession()}>New Session</Stack.Toolbar.MenuAction>
+                  {feed?.sessionsOnly === true ? null : (
+                    <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={() => feed?.newTopic()}>New Topic</Stack.Toolbar.MenuAction>
+                  )}
+                  {feed?.hasTopics === true ? (
+                    <Stack.Toolbar.MenuAction icon="envelope.open" onPress={() => feed.markAllRead()}>Mark All as Read</Stack.Toolbar.MenuAction>
+                  ) : null}
+                  <Stack.Toolbar.MenuAction icon="eye.slash" onPress={() => onHide(host.id, true)}>Hide</Stack.Toolbar.MenuAction>
+                </Stack.Toolbar.Menu>
+              );
+            })}
+            {hiddenHosts.map((host) => (
+              <Stack.Toolbar.MenuAction key={host.id} icon="eye" onPress={() => onHide(host.id, false)}>{`Show ${host.displayName}`}</Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        )}
+      </Stack.Toolbar>
+    </>
   );
 }

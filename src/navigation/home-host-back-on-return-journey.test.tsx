@@ -29,7 +29,8 @@ it('clears the Host Problem with no tap when the app comes back and the Host ans
   await app.pushSnapshot(snapshotPush({ topics: [topic('a', 'Alpha')] }));
   await app.waitFor('Topic Alpha');
   await app.waitFor('Topic Cached');
-  await app.waitFor('Host status');
+  await app.idle(60000);
+  await app.waitFor('No answer · Try now');
   const rows = app.order(['Topic Alpha', 'Topic Cached']);
 
   // The Host answers with the Topics it had, so a row that moved would be the try's.
@@ -39,7 +40,7 @@ it('clears the Host Problem with no tap when the app comes back and the Host ans
   await act(async () => { for (const change of appStates) change('active'); });
   await app.idle(0);
 
-  expect(app.shows('Host status')).toBe(false);
+  expect(app.shows('No answer · Try now')).toBe(false);
   expect(await app.symbolsIn('Topic Cached')).not.toContain('exclamationmark.triangle.fill');
   expect(app.order(['Topic Alpha', 'Topic Cached'])).toEqual(rows);
 });

@@ -4,7 +4,6 @@ import {
   accessibilityHidden,
   accessibilityLabel,
   accessibilityValue,
-  disabled,
   font,
   foregroundColor,
   frame,
@@ -49,18 +48,8 @@ function HostName({ host, palette }: { host: HostNaming | undefined; palette: Ap
   return <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1), accessibilityHidden(true)]}>{host.name}</Text>;
 }
 
-/**
- * The icon slot of a card or Session row: a spinner while the row waits on
- * something, then the glyph of its Host's state (ADR 0087), then the row's own
- * icon. All three fill the same 24 pt frame, so a Host that is lost or comes
- * back moves nothing.
- */
-function IconSlot({ busy, status, palette, symbol, color }: { busy: boolean; status: HostStatus | undefined; palette: Appearance; symbol: SFSymbol; color: ColorValue }) {
+function IconSlot({ busy, symbol, color }: { busy: boolean; symbol: SFSymbol; color: ColorValue }) {
   if (busy) return <ProgressView modifiers={ROW_ICON} />;
-  if (status !== undefined) {
-    const problem = status.kind === 'problem';
-    return <Image systemName={problem ? 'exclamationmark.triangle.fill' : 'clock.badge.exclamationmark'} size={20} modifiers={ROW_ICON} color={problem ? palette.destructive : palette.secondaryLabel} />;
-  }
   return <Image systemName={symbol} size={20} modifiers={ROW_ICON} color={color} />;
 }
 
@@ -218,8 +207,6 @@ export function HostScreenRowView({
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
             <IconSlot
               busy={actions.isBusy?.(row.id) === true}
-              status={status}
-              palette={palette}
               symbol={row.pinned ? 'pin.fill' : 'rectangle.stack'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
@@ -254,8 +241,6 @@ export function HostScreenRowView({
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             <IconSlot
               busy={actions.isBusy?.(cardKey(row.card)) === true}
-              status={status}
-              palette={palette}
               symbol={row.pinned ? 'pin.fill' : 'terminal'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
@@ -564,7 +549,7 @@ function SessionRowView({
       onPress={onPress}
       modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
-        <IconSlot busy={busy} status={status} palette={palette} symbol="terminal" color={palette.rowIcon} />
+        <IconSlot busy={busy} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">
           <Text modifiers={[font({ textStyle: 'body' })]}>{row.name}</Text>
           {about === '' ? null : (

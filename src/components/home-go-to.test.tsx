@@ -263,13 +263,11 @@ describe('a Host that cannot be reached', () => {
     // The Host's feed reads its hooks once for each change they announce, and the fake announces none: mount again.
     await act(async () => { renderer.unmount(); renderer = create(<Home />); });
 
-    // No row of the list says it (ADR 0087): the status button in the bar has the one Try again, and each card of the Host has its own in its menu.
-    expect(menu().filter((item) => item.endsWith('Try again'))).toEqual(['Could not reach Dev Host · Try again']);
-    expect(labels().filter((label) => label === 'Retry')).toEqual([]);
-    // The last rows stay, each with the glyph of the state and Try again in its menu.
+    expect(menu().filter((item) => item.endsWith('Try again'))).toEqual([]);
+    expect(renderer.root.findByProps({ testID: 'hosts-title' }).props.accessibilityLabel).toBe('Could not reach Dev Host · Try again');
     if (tab === 'board') expect(labels()).toContain('Topic Fix login');
     expect(labels().filter((label) => label === 'Try Dev Host again').length).toBeGreaterThan(0);
-    await act(async () => toolbarMenuActions(renderer).get('Could not reach Dev Host · Try again')!.props.onPress());
+    await act(async () => renderer.root.findByProps({ testID: 'hosts-title' }).props.onPress());
     expect(mockReading.retry).toHaveBeenCalled();
     mockReading.retry.mockClear();
     await act(async () => row('Try Dev Host again').props.onPress());

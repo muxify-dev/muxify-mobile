@@ -97,6 +97,8 @@ export interface TitleSheetProps {
   /** `onAction` is an item of a Session card's long-press menu, which `PreviewCard.menu` holds. */
   sessions: { cards: PreviewCard[]; loading: boolean; onSelect: (id: string) => void; onAction?: (id: string, action: string) => void };
   topics?: SheetTopics;
+  dimSessions?: boolean;
+  dimTab?: (row: TabRow) => boolean;
   onPick: (pick: TitlePick) => void;
   /** An Action of a Window row's long-press menu. Undefined while the Host Server offers none, as in Sessions only. */
   onWindowAction?: (row: TitleWindowRow, action: WindowAction) => void;
@@ -141,6 +143,8 @@ export function TitleSheet({
   notices,
   sessions,
   topics,
+  dimSessions,
+  dimTab,
   onPick,
   onWindowAction,
   isRowBusy = () => false,
@@ -240,7 +244,7 @@ export function TitleSheet({
                       {!sessions.loading && sessions.cards.length === 0 && !failed ? <SheetNote palette={palette}>No Sessions</SheetNote> : null}
                       {sessions.cards.length > 0 ? (
                         <List modifiers={SHEET_LIST}>
-                          <Section modifiers={CARD_ROWS(palette)}>
+                          <Section modifiers={[...CARD_ROWS(palette), opacity(dimSessions ? 0.5 : 1)]}>
                             <SessionPreviews
                               cards={sessions.cards}
                               width={measuredWidth ?? screen.width}
@@ -293,6 +297,7 @@ export function TitleSheet({
                                 <WindowRow
                                   key={row.session === undefined ? row.index : `${row.session}:${row.id}`}
                                   row={row}
+                                  dimmed={dimSessions}
                                   palette={palette}
                                   chrome={chrome}
                                   busy={isRowBusy({ session: row.session ?? null, window: row.index }, row.id)}
@@ -303,7 +308,7 @@ export function TitleSheet({
                                 <Fragment key={row.name}>
                                   <Button
                                     onPress={() => onPick({ session: row.name, window: null })}
-                                    modifiers={[accessibilityLabel(`Session ${row.name}`)]}>
+                                    modifiers={[accessibilityLabel(`Session ${row.name}`), opacity(dimSessions ? 0.5 : 1)]}>
                                     <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity, minHeight: ROW_HEIGHT }), TAPPABLE_ROW]}>
                                       {isRowBusy({ session: row.name, window: null }) ? <ProgressView /> : <Image
                                         systemName="terminal"
@@ -324,6 +329,7 @@ export function TitleSheet({
                                     <WindowRow
                                       key={window.index}
                                       row={window}
+                                      dimmed={dimSessions}
                                       palette={palette}
                                       chrome={chrome}
                                       indented
@@ -357,15 +363,16 @@ export function TitleSheet({
                               {tabs.map((row) => {
                                 const window = windows.find((candidate) => candidate.id === row.window);
                                 return (
-                                  <BrowserTabRow
-                                    key={row.key}
-                                    row={row}
-                                    elsewhere={window?.current === false ? window : null}
-                                    palette={palette}
-                                    checked={selecting ? checked.has(row.key) : undefined}
-                                    onPress={() => (selecting ? check(row) : onOpenTab(row))}
-                                    onClose={() => onCloseTabs([row])}
-                                  />
+                                  <HStack key={row.key} modifiers={[opacity(dimTab?.(row) ? 0.5 : 1)]}>
+                                    <BrowserTabRow
+                                      row={row}
+                                      elsewhere={window?.current === false ? window : null}
+                                      palette={palette}
+                                      checked={selecting ? checked.has(row.key) : undefined}
+                                      onPress={() => (selecting ? check(row) : onOpenTab(row))}
+                                      onClose={() => onCloseTabs([row])}
+                                    />
+                                  </HStack>
                                 );
                               })}
                             </Section>
@@ -409,6 +416,7 @@ function WindowRow({
   palette,
   chrome,
   indented,
+  dimmed,
   onPress,
   onAction,
   busy = false,
@@ -417,6 +425,7 @@ function WindowRow({
   palette: SheetPalette;
   chrome: Appearance;
   indented?: boolean;
+  dimmed?: boolean;
   /** Its pick or a Window Action on it runs. */
   busy?: boolean;
   onPress: () => void;
@@ -424,7 +433,7 @@ function WindowRow({
   onAction?: (row: TitleWindowRow, action: WindowAction) => void;
 }) {
   const button = (
-    <Button onPress={onPress} modifiers={[accessibilityLabel(row.name)]}>
+    <Button onPress={onPress} modifiers={[accessibilityLabel(row.name), opacity(dimmed ? 0.5 : 1)]}>
       <HStack
         spacing={10}
         modifiers={[

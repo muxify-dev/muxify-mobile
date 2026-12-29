@@ -15,16 +15,14 @@ again. So one short failure, such as a dial during a network change, left the Ho
   `host-unreachable` makes the hold try again by the Link Watch's Backoff: at once, then after 1, 2, 5 and 10 s, then
   every 30 s with jitter (`BACKOFF_MS` in `src/tmux/link-watch.ts`, `useHostListing`). A hold that reaches the Host and
   Try again start the waits from the first one again.
-- **The Host Problem shows only after the Grace Time** (10 s from the first loss, `GRACE_MS`). Until then the Link Watch
-  has the Host as suspect: the cards, the glyph and the status button say nothing, and the tries go on. A Host that
-  refused (not `host-unreachable`) shows its Host Problem at once.
+- **Home uses the Outage clock.** The line below Hosts and dimmed rows start at 8 s (ADR 0087).
+  A refusal shows at once. The open Session keeps its own 10 s Grace Time (ADR 0110).
 - **A return to the foreground tries at once**, and starts the waits from the first one again. The app's Connections
   forward the app state (`subscribeLifecycle`); the project has no signal for a change of network.
 - **A Host that refused does not get a try by itself.** A refused sign-in or a refused Host key does not pass with time,
   and a sign-in that the Host refuses again and again can lock the user out.
-- **A try by itself shows nothing** until it ends: no step in the status button, no "just now". A try that fails keeps
-  the same Host Problem, so the cards, the glyph and the status button do not change. A try that reaches the Host clears
-  the Host Problem, as any use does (ADR 0026), and its Listing goes through the Touch hold as any other (ADR 0083).
+- **A background try keeps the Outage clock.** The first loss sets the stage, even when the
+  Backoff restarts. A fresh Listing clears the state and goes through the Touch hold (ADR 0083).
 
 ## Considered
 
@@ -38,5 +36,5 @@ again. So one short failure, such as a dial during a network change, left the Ho
 
 - Home in focus with a Host that is off dials it every 30 s after the first minute.
 - Amended in the Link Watch change (PR 9 of the bad-connection work): the waits were 5, 10, 20, 40 and then 60 s, and a
-  Host Problem showed at once. The Terminal Screen uses the same Backoff and Grace Time through the Attach.
+  Host Problem showed at once. The Terminal Screen uses the same Backoff through the Attach.
 - ADR 0033's "Nothing retries on a timer" is about Sessions only on a Connection that works, and does not change.

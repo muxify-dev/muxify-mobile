@@ -1,18 +1,16 @@
 import { READING, type HostHeaderState } from '@/domain/host-header';
+import { outageNotice, touches, type Outage } from '@/domain/outage';
 import type { HostTopics } from '@/topics/host-topics';
 
-/**
- * What a Host that is not live shows on its cards and in Home's status button
- * (ADR 0087): a Host Problem or a failed first read, a Listing that is not
- * updated, or work that runs (a read, an update, an install, a try).
- */
+/** The line below Hosts and the state of the rows it names (ADR 0087). */
 export type HostStatusKind = 'problem' | 'not-updated' | 'working';
 
 export interface HostStatus {
   hostId: string;
   name: string;
   kind: HostStatusKind;
-  /** The Host's state line: "Could not reach Hetzner · 2 min", "Not updated · 3 min", "Installing Muxify…". */
+  outage?: Outage;
+  trying?: boolean;
   text: string;
   /** Whether the Host can be tried again. */
   tryAgain: boolean;
@@ -22,19 +20,27 @@ export interface HostStatusInput {
   hostId: string;
   name: string;
   state: HostHeaderState;
+  outage?: Outage | null;
+  trying?: string | null;
   /** Whether the Host has a Host Problem. */
   problem: boolean;
   topics: HostTopics;
 }
 
-/** What the Host shows, or null while it is live. A first read ("Reading…") is work; a collapsed or unavailable Host shows nothing. */
-export function hostStatus({ hostId, name, state, problem, topics }: HostStatusInput): HostStatus | null {
+export function hostStatus({ hostId, name, state, problem, topics, outage, trying }: HostStatusInput): HostStatus | null {
+  if (trying) return { hostId, name, kind: 'working', text: trying, tryAgain: false, trying: true, outage: outage ?? undefined };
+  if (outage) {
+    const { text } = outageNotice(outage, name);
+    const edit = outage.cause.kind === 'sign-in' || outage.cause.kind === 'tmux';
+    return { hostId, name, kind: 'problem', text, tryAgain: !edit && outage.stage === 'needs-you', outage };
+  }
+  if (state.text === READING) return null;
   const kind = statusKind(state, problem, topics);
   return kind === null ? null : { hostId, name, kind, text: state.text, tryAgain: state.tryAgain };
 }
 
 function statusKind(state: HostHeaderState, problem: boolean, topics: HostTopics): HostStatusKind | null {
-  if (state.busy === true || state.text === READING) return 'working';
+  if (state.busy === true) return 'working';
   if (!state.tryAgain) return null;
   return problem || (topics.kind === 'failed' && topics.last === null) ? 'problem' : 'not-updated';
 }
@@ -44,33 +50,41 @@ export function statusWords(status: HostStatus): string {
   return status.text.includes(status.name) ? status.text : `${status.name} · ${status.text}`;
 }
 
-/** The words of a Host's status in the bar menu: its name with its state, and Try again at the end when it has one. */
 export function statusItemText(status: HostStatus): string {
+  if (status.outage || status.trying) return status.text;
   const words = statusWords(status);
   return status.tryAgain ? `${words} · Try again` : words;
 }
 
-/** What VoiceOver reads after the label of a row of this Host, which the glyph in the row's icon slot shows to the eye only: "Could not reach Dev Host, 2 min". The row's label stays the same, so a Host that is lost or comes back changes no name. */
 export function statusSpoken(status: HostStatus): string {
   return statusWords(status).replaceAll(' · ', ', ');
 }
 
-/** What the status button's accessibility hint says after its label "Host status": the worst state of any Host, and how many order changes wait for Show. */
-export function statusButtonHint(statuses: readonly HostStatus[], waiting: number): string {
-  const state = statuses.some((status) => status.kind === 'problem') ? 'A Host has a problem'
-    : statuses.some((status) => status.kind === 'not-updated') ? 'A Host is not updated'
-      : statuses.length > 0 ? 'A Host is working' : null;
-  const changes = waiting === 0 ? null : `${waiting} ${waiting === 1 ? 'change waits' : 'changes wait'} for Show`;
-  return [state, changes].filter((part) => part !== null).join('. ');
+function priority(status: HostStatus): number {
+  if (status.trying) return 5;
+  switch (status.outage?.stage) {
+    case 'needs-you': return 4;
+    case 'not-answering': return 3;
+    case 'slow': return 2;
+    default: return status.tryAgain ? 4 : 1;
+  }
 }
 
-/** The SF Symbol of the status button: the worst state of any Host. Order changes that wait have their own symbol, when no Host has a state. */
-export function statusButtonSymbol(statuses: readonly HostStatus[]): 'exclamationmark.triangle' | 'clock.badge.exclamationmark' | 'arrow.triangle.2.circlepath' | 'arrow.up.arrow.down' {
-  if (statuses.length === 0) return 'arrow.up.arrow.down';
-  if (statuses.some((status) => status.kind === 'problem')) return 'exclamationmark.triangle';
-  if (statuses.some((status) => status.kind === 'not-updated')) return 'clock.badge.exclamationmark';
-  return 'arrow.triangle.2.circlepath';
+/** A tap tries every Host that shares the same action, even one without a card. */
+export function homeLine(statuses: readonly HostStatus[]) {
+  const first = statuses.reduce<HostStatus | null>((best, next) => !best || priority(next) > priority(best) ? next : best, null);
+  if (!first) return null;
+  const text = statusItemText(first);
+  const retry = statuses.filter((it) => it.tryAgain && statusItemText(it) === text).map((it) => it.hostId);
+  const cause = first.outage?.cause.kind;
+  const edit = first.outage?.stage === 'needs-you' && (cause === 'sign-in' || cause === 'tmux');
+  return { text, failed: priority(first) === 4, retry, ...(edit ? { edit: first.hostId } : {}) };
 }
 
-/** What a Host's cards show of its status: work shows only in the bar, as it is short. */
-export const onCards = (status: HostStatus | null): HostStatus | undefined => (status === null || status.kind === 'working' ? undefined : status);
+export function onCards(status: HostStatus | null, kind?: 'topic' | 'session'): HostStatus | undefined {
+  if (!status) return undefined;
+  if (status.outage) {
+    return !kind || touches(status.outage, { kind, hostId: status.hostId, id: '' }) ? status : undefined;
+  }
+  return status.kind === 'working' ? undefined : status;
+}

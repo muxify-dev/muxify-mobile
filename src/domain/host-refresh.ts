@@ -2,7 +2,7 @@
  * What the phone shows of one Host's Listing, for the refresh rule of ADR 0083:
  * `cached` rows are an earlier Listing that the Host has not answered again,
  * `listed` says its Listing is the newest, and `seenNotLive` says the Host shows
- * itself as not live (a glyph on its cards, an item in the status button).
+ * dimmed cards and a line below Hosts.
  */
 export interface RefreshInput {
   cached: boolean;

@@ -60,7 +60,7 @@ export interface HomeBoardProps {
  * next to any card in its group, through the card's own Host.
  *
  * The list has no row of its own for a Host's state or for a move: a Host that
- * is not live shows it on its cards and in the bar's status button, and a move
+ * is not live shows it on its cards and below Hosts, and a move
  * says its card in the bar's title, with its Cancel (ADR 0087).
  */
 export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide, onMoving }: HomeBoardProps) {
@@ -177,14 +177,14 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
       actions.onOpenTopic = applied;
       actions.onOpenBoardSession = applied;
     }
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} status={onCards(feed.status)} />;
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} status={onCards(feed.status, row.kind === 'topic' ? 'topic' : 'session')} />;
   };
 
   return (
     <>
       {holding ? (
-        // The bar stays on screen while the list scrolls to a target: Cancel is in it, next to the status button.
-        <HostsMenu feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} onCancelMove={movingTitle !== null ? () => setMoving(null) : null} />
+        // The bar stays on screen while the list scrolls to a target: Cancel is in it, next to the title.
+        <HostsMenu palette={palette} movingTitle={movingTitle} feeds={live} hosts={hosts} hiddenHosts={hiddenHosts} onHide={onHide} onCancelMove={movingTitle !== null ? () => setMoving(null) : null} />
       ) : null}
       {hosts.map((host) => (
         // A held Connection for each shown Host: Board has no collapse.
@@ -194,7 +194,7 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
         const feed = item.hostId ? feeds[item.hostId] : undefined;
-        const dimmed = feed?.problem === true || (item.row.kind === 'topic' && feed?.dimTopics === true);
+        const dimmed = onCards(feed?.status ?? null, item.row.kind === 'topic' ? 'topic' : 'session') !== undefined;
         return (
           <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
             {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}
