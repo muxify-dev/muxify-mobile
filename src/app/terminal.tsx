@@ -1532,7 +1532,7 @@ export default function TerminalScreen() {
     cover.kind !== 'connection-screen' && heldNotice,
     attach && !((moving || cover.kind === 'connection-screen') && state?.trouble?.text === BUSY) && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
-  ));
+  ), [hostId, sessionName, activePaneId]);
   const line = state?.keyChanged || ended ? status : result.line ?? status;
   // A write can finish after the form or row that started it has gone.
   const notices = noticesOf(

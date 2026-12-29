@@ -10,8 +10,8 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({}) }));
 
 let shown: ReturnType<typeof useTerminalResult>;
 let tree: ReactTestRenderer;
-function Screen({ items }: { items: ScreenNotice[] }) {
-  const view = useTerminalResult(items);
+function Screen({ items, pane = '%1' }: { items: ScreenNotice[]; pane?: string }) {
+  const view = useTerminalResult(items, ['host', 'session', pane]);
   React.useLayoutEffect(() => { shown = view; });
   return null;
 }
@@ -60,4 +60,12 @@ it('expires a copy result at the original deadline even after another render', (
   expect(copied.onGone).not.toHaveBeenCalled();
   act(() => { jest.advanceTimersByTime(1); });
   expect(copied.onGone).toHaveBeenCalledTimes(1);
+});
+
+it('requires a new review for the same draft on a different Pane', () => {
+  act(() => { tree = create(<Screen items={[message(10)]} />); });
+  tap();
+  expect(shown.result?.title).toBe('private draft');
+  act(() => tree.update(<Screen items={[message(10)]} pane="%2" />));
+  expect(shown.result).toBeNull();
 });

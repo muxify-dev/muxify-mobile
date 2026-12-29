@@ -22,11 +22,11 @@ export function resultLine(result: Result, review: () => void): InlineNotice {
 }
 
 /** The decision always uses the current Pane and link. A replacement must be reviewed again. */
-export function useTerminalResult(notices: ScreenNotice[]) {
+export function useTerminalResult(notices: ScreenNotice[], target: readonly [host: string, session: string | undefined, pane: string]) {
   const [opened, setOpened] = useState<string | null>(null);
   const now = systemClock.now();
   const result = pickNotice(notices, now);
-  const id = result && JSON.stringify([result.key, result.at, result.title, result.kind === 'event' && result.reason]);
+  const id = result && JSON.stringify([target, result.key, result.at, result.title, result.kind === 'event' && result.reason]);
   if (opened && opened !== id) setOpened(null);
   useEffect(() => {
     const timers = notices.flatMap((item) => {
