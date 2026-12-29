@@ -8,6 +8,7 @@ export interface Test {
   started: number;
   ends: number;
   consumed?: boolean;
+  sandbox?: true;
 }
 
 export type LinkFaults = ReturnType<typeof createLinkFaults>;
@@ -42,12 +43,16 @@ export function createLinkFaults(clock: Clock) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    start(id: LinkFaultId, options: Partial<TestSettings> = {}) {
+    replaceMenuTests(active: Test[]) {
+      publish([...tests.filter(t => t.sandbox), ...active]);
+    },
+    refresh() { if (tests.length) publish(tests); },
+    start(id: LinkFaultId, options: Partial<TestSettings> = {}, source: 'menu' | 'sandbox' = 'menu') {
       const settings = { ...defaults(id), ...options };
       const started = clock.now();
       const down = id === 'connection.drops' && settings.downMs !== 'until-end' ? settings.downMs : Infinity;
       const ends = started + Math.min(settings.endsAfterMs, down, 600000);
-      publish([...tests.filter(t => t.id !== id), { id, settings, started, ends }]);
+      publish([...tests.filter(t => t.id !== id), { id, settings, started, ends, ...(source === 'sandbox' ? { sandbox: true as const } : {}) }]);
     },
     stop,
     resetAll: () => publish([]),

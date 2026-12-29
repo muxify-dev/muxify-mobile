@@ -23,7 +23,7 @@ export function sandboxCommands(faults: LinkFaults, log: (line: string) => void)
       if ([1000, 3000, 6000].includes(settings?.waitMs)) options.waitMs = settings.waitMs;
       if ([30000, 120000, 600000].includes(settings?.endsAfterMs)) options.endsAfterMs = settings.endsAfterMs;
       if ([10000, 30000, 'until-end'].includes(settings?.downMs)) options.downMs = settings.downMs;
-      faults.start(id, options);
+      faults.start(id, options, 'sandbox');
     } else if (action === 'off') faults.stop(id);
     else return;
     last = token;
