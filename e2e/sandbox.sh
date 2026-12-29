@@ -205,7 +205,7 @@ cleanup() {
     [ -f "$ROOT/saved/${file##*/}" ] && cp "$ROOT/saved/${file##*/}" "$file"
   done
   [ -f "$ROOT/saved/${SETTINGS##*/}.absent" ] && rm -f "$SETTINGS"
-  rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-ui-state" "$DOCUMENTS/muxify-edge-pop"
+  rm -f "$KEYBOARD_FIXTURE" "$DOCUMENTS/muxify-e2e-link-fault.json" "$DOCUMENTS/muxify-ui-state" "$DOCUMENTS/muxify-edge-pop"
   [ -s "$ROOT/ui-notes" ] && sed 's/^/sandbox: /' "$ROOT/ui-notes"
   for name in "${GO_TO_CACHES[@]}"; do
     if [ -f "$ROOT/saved/$name" ]; then
@@ -382,6 +382,40 @@ export -f agent-device agent_device_quiet
 # The app writes whether its screen still moves to this file, once the file is there (e2e/lib/agent-device.sh).
 export MUXIFY_E2E_UI_STATE="$DOCUMENTS/muxify-ui-state" MUXIFY_E2E_UI_NOTES="$ROOT/ui-notes"
 : >"$MUXIFY_E2E_UI_STATE" || exit 1
+
+# Only the sandbox writes this file. Keep its inode so File.watch sees the next command.
+link_fault() { # on|off|prepare <name> [settings JSON]
+  local action=$1 name=$2 settings=${3:-'{}'} file token
+  file="$(dirname "$MUXIFY_E2E_UI_STATE")/muxify-e2e-link-fault.json"
+  token=$(python3 - "$file" "$action" "$name" "$settings" <<'PY'
+import json, sys, uuid
+file, action, name, settings = sys.argv[1:]
+assert action in ('on', 'off', 'prepare')
+token = uuid.uuid4().hex
+command = dict(action='on' if action == 'prepare' else action, id=name, token=token, settings=json.loads(settings))
+with open(file, 'w') as stream:
+    stream.write(json.dumps(command))
+print(token)
+PY
+  ) || return 1
+  if [ "$action" = prepare ]; then
+    export MUXIFY_E2E_FAULT_TOKEN=$token
+    return 0
+  fi
+  link_fault_wait "$action" "$name" "$token"
+}
+
+link_fault_wait() {
+  local line="link fault: $2 $1 (set by the e2e sandbox) ${3:-${MUXIFY_E2E_FAULT_TOKEN:?}}"
+  local logs="$(dirname "$MUXIFY_E2E_UI_STATE")/muxify-logs"
+  if ! wait_until 12 "$line" grep -rqF "$line" "$logs"; then
+    echo "FAIL: no sandbox Link Fault acknowledgement: $line" >&2
+    return 1
+  fi
+  echo "ok: $line"
+}
+export -f link_fault link_fault_wait
+: >"$DOCUMENTS/muxify-e2e-link-fault.json" || exit 1
 
 echo "sandbox: $ROOT, sshd on 127.0.0.1:$PORT"
 sandboxed "$@"

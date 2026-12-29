@@ -119,6 +119,10 @@
   "limit": 1,
   "proves": "The Log of the launch before stays after a relaunch, and the copied Log tells a Connection's connect"
  },
+ "seam:link-faults": {
+  "limit": 1,
+  "proves": "A sandbox command drops a live SSH Connection and the app returns to the same Pane"
+ },
  "seam:ssh": {
   "limit": 1,
   "proves": "A Host that SSH cannot reach shows one Host Problem, and Try again connects when sshd is back"

@@ -43,6 +43,7 @@ CAUSES = (
 # on the simulator to press and type for it. Environment causes are checked first: a full disk (ENOSPC) also shows as an
 # agent-device Error line, and it is the disk's fault.
 TOOL_CAUSES = (
+    ('the sandbox Link Fault was not acknowledged', re.compile(r'FAIL: no sandbox Link Fault acknowledgement: ')),
     ('the agent-device runner crashed', re.compile(
         r'AgentDeviceRunnerUITests-Runner encountered an error \(Test crashed with signal')),
     ('the agent-device runner could not clear a text field', re.compile(r'Error \(TEXT_INPUT_CLEAR_NOT_OBSERVED\)')),

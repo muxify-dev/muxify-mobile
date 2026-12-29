@@ -28,6 +28,10 @@ CLEAR_FAILED = ('== 5  Plans\n'
 
 
 class ToolCauseTest(unittest.TestCase):
+    def test_only_a_missing_link_fault_acknowledgement_is_a_tool_failure(self):
+        self.assertIn('Link Fault', tool_cause(log('FAIL: no sandbox Link Fault acknowledgement: link fault: connection.drops on')))
+        self.assertIsNone(tool_cause(log('FAIL: the link stayed open')))
+
     def test_a_crashed_runner(self):
         self.assertIn('runner crashed', tool_cause(RUNNER_CRASH))
 
