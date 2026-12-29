@@ -529,7 +529,13 @@ export function openAttach(options: AttachOptions): Attach {
   let currentSessionId: string | null = null;
 
   function canType(): boolean {
-    return !state.keyChanged && takesKeys(state.typing);
+    return !state.keyChanged && !switchHolds() && takesKeys(state.typing);
+  }
+
+  // The keyboard can deliver its last keys after the server stops. The Lane
+  // checks the Pane mark on reconnect and counts keys lost with the old Pane.
+  function takesSurfaceKey(): boolean {
+    return !state.keyChanged && !switchHolds() && (takesKeys(state.typing) || state.phase.kind === 'disconnected');
   }
 
   /**
@@ -908,12 +914,12 @@ export function openAttach(options: AttachOptions): Attach {
       {
         type: (bytes, gesture) => {
           if (gesture && answerAct('scroll-program', state.typing) !== 'now') return;
-          if (!canType()) return;
+          if (!takesSurfaceKey()) return;
           if (sizing.reclaim() || taken) reclaimColours();
           input.type(bytes, gesture);
         },
         press: (key) => {
-          if (!canType()) return;
+          if (!takesSurfaceKey()) return;
           if (sizing.reclaim() || taken) reclaimColours();
           input.press(key);
         },
