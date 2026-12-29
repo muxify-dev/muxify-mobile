@@ -12,20 +12,20 @@ export function useTerminalStatus(hostId: string | undefined, hostName: string, 
   cover: Cover, act: (action: CoverAction) => void, waiting: boolean): InlineNotice | undefined {
   const wait = link && hostId ? linkWait(hostId, link) : null;
   const outage = useOutage(wait);
-  const [attempt, setAttempt] = useState<{ since: number; slow: boolean; minimum: boolean } | null>(null);
+  const [attempt, setAttempt] = useState<{ hostId?: string; since: number; slow: boolean; minimum: boolean } | null>(null);
   const active = useRef(false);
   const timers = useRef<Timer[]>([]);
   useEffect(() => () => {
     for (const timer of timers.current) systemClock.cancel(timer);
     active.current = false;
   }, [hostId]);
-  const trying = attempt && (attempt.minimum || (link && 'retryAt' in link && link.retryAt <= systemClock.now()));
+  const trying = attempt && hostId === attempt.hostId && (attempt.minimum || (link && 'retryAt' in link && link.retryAt <= systemClock.now()));
   if (attempt && !trying) setAttempt(null);
   const retry = () => {
     if (active.current || trying) return;
     active.current = true;
     const since = systemClock.now();
-    setAttempt({ since, slow: false, minimum: true });
+    setAttempt({ hostId, since, slow: false, minimum: true });
     timers.current.forEach(systemClock.cancel);
     timers.current = [
       systemClock.after(1000, () => {
@@ -48,7 +48,9 @@ export function useTerminalStatus(hostId: string | undefined, hostName: string, 
     const edit = outage.cause.kind === 'sign-in' || outage.cause.kind === 'tmux';
     const action = edit ? { id: 'edit-host', label: 'Edit Host', onPress: () => act('edit-host') }
       : { id: 'try-now', label: 'Try now', onPress: retry };
-    return outageNotice(outage, hostName, [action], 'session');
+    const line = outageNotice(outage, hostName, [], 'session');
+    if (line.kind !== 'problem') return line;
+    return { ...line, more: { ...line.more, actions: [action] } };
   }
   if (failure) {
     return { kind: 'problem', key: failure.stop, text: 'No answer · Try now', at: 0,
