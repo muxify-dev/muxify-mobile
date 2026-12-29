@@ -653,13 +653,14 @@ describe('the Attach, against a real tmux', () => {
     writeFileSync(asker, [
       'import os, sys, tty, time, select',
       'tty.setraw(0)',
+      "heard = open(sys.argv[1], 'a', buffering=1)",
       "os.write(1, b'\\x1b[?2031h')",
       'while True:',
       "    os.write(1, b'\\x1b]11;?\\x1b\\\\')",
       '    end = time.time() + 0.3',
       '    while time.time() < end:',
       '        if select.select([0], [], [], 0.05)[0]:',
-      "            open(sys.argv[1], 'a').write(repr(os.read(0, 4096)) + '\\n')",
+      "            heard.write(repr(os.read(0, 4096)) + '\\n')",
     ].join('\n'));
     tmux(['new-window', '-d', '-t', `${SESSION}:`, `python3 ${asker} ${heard}`]);
     const answers = () => {
@@ -714,12 +715,13 @@ describe('the colours of the screen in use, against a real tmux', () => {
     writeFileSync(asker, [
       'import os, sys, tty, time, select',
       'tty.setraw(0)',
+      "heard = open(sys.argv[1], 'a', buffering=1)",
       'while True:',
       "    os.write(1, b'\\x1b]11;?\\x1b\\\\')",
       '    end = time.time() + 0.2',
       '    while time.time() < end:',
       '        if select.select([0], [], [], 0.05)[0]:',
-      "            open(sys.argv[1], 'a').write(repr(os.read(0, 4096)) + '\\n')",
+      "            heard.write(repr(os.read(0, 4096)) + '\\n')",
     ].join('\n'));
     const shell = tmux(['new-session', '-d', '-s', SCREENS, '-x', '80', '-y', '24', '-P', '-F', '#{pane_id}']).trim();
     const probe = tmux(['split-window', '-d', '-t', `${SCREENS}:`, '-P', '-F', '#{pane_id}', `python3 ${asker} ${heard}`]).trim();
