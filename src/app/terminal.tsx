@@ -18,7 +18,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApprovalBar, heldApproval } from '@/components/approval-bar';
 import { NoticeLayer } from '@/components/notice-layer';
-import { Presence } from '@/components/presence';
 import { TrackpadScroll, TrackpadSwipe } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';
@@ -1589,7 +1588,8 @@ export default function TerminalScreen() {
   return (
     <TerminalHeader
       hostName={hostName}
-      title={headerTitle && status ? { ...headerTitle, notice: status } : headerTitle}
+      title={headerTitle && status && !state?.heldPick ? { ...headerTitle, notice: status } : headerTitle}
+      approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
       statusTitle={settled && state ? (
         <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
       ) : null}
@@ -1809,12 +1809,6 @@ export default function TerminalScreen() {
               {...(layoutMap === 'kept' ? { onPress: openPanes } : { shown: switchFlashed })}
             />
           ) : null}
-
-          <View style={[styles.top, styles.barArea]} pointerEvents="box-none">
-            <Presence shown={held !== null}>
-              {held ? <ApprovalBar held={held} answers={answers} appearance={appearance} palette={chrome} /> : null}
-            </Presence>
-          </View>
 
           <EdgeGrip
             enabled={!selecting && !sheetOpen}
@@ -2717,16 +2711,5 @@ const styles = StyleSheet.create({
   /** Laid out and measuring, but not seen, not touched and not read out. */
   unseen: {
     opacity: 0,
-  },
-  /** The last content at about 40%: the terminal's own background over it. */
-  top: {
-    position: 'absolute',
-    // Inset from the sides as far as the Key Row is from the bottom.
-    left: 8,
-    right: 8,
-    gap: 8,
-  },
-  barArea: {
-    top: 8,
   },
 });
