@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:slow-link
-# e2e proves: `src/app/terminal.tsx` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `src/outbox/say-lane.ts` `src/composer/*` `src/tmux/attach-context.tsx` `e2e/lib/adapter.sh` `e2e/slow-relay.py` `e2e/slow-launch.sh`
+# e2e proves: `src/app/terminal.tsx` `src/domain/inline-notice.ts` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `src/outbox/say-lane.ts` `src/composer/*` `src/tmux/attach-context.tsx` `e2e/lib/adapter.sh` `e2e/slow-relay.py` `e2e/slow-launch.sh`
 #
 # What the screen does on a slowed link, against a sandboxed Muxify on this Mac
 # (e2e/sandbox.sh), with e2e/slow-relay.py holding each chunk between the app
