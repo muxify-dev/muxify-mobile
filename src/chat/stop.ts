@@ -21,7 +21,7 @@ export type StopState =
 export const STOP_IDLE: StopState = { kind: 'idle' };
 
 /** What the Composer's round button shows for Stop: a button, the same button off ("Stopping…"), or nothing. */
-export type StopButton = 'stop' | 'stopping' | null;
+export type StopButton = 'stop' | 'stopping' | 'needs-link' | null;
 
 /**
  * How long a request waits for the feed. Esc that no Agent answered must not

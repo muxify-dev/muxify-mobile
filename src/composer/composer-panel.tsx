@@ -304,6 +304,8 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
                 <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
               ) : hasContent && !held ? (
                 <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
+              ) : stop?.button === 'needs-link' ? (
+                <Text numberOfLines={1} style={{ color: palette.destructive, lineHeight: ONE_LINE, marginRight: 10 }}>Needs the link</Text>
               ) : stop?.button ? (
                 <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.destructive}
                   disabled={stop.button === 'stopping'} onPress={stop.onStop} />

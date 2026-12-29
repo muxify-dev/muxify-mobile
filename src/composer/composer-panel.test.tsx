@@ -219,6 +219,13 @@ it('turns the round button into Stop while the field holds nothing, and into Sen
   expect(byLabel('Stop')).toHaveLength(1);
 });
 
+it('uses the Stop button space to explain why it cannot send Esc', async () => {
+  await mount(panel({ docked: true, stop: { button: 'needs-link', onStop: jest.fn() } }));
+  const label = renderer.root.findAllByType(Text).find((node) => node.props.children === 'Needs the link');
+  expect(StyleSheet.flatten(label?.props.style).color).toBe(CHROME.destructive);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: 'Stop' })).toHaveLength(0);
+});
+
 it('shows Stopping… off while a Stop request waits, and no Stop when it is not on offer', async () => {
   const byLabel = (label: string) => renderer.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function');
   await mount(panel({ docked: true, stop: { button: 'stopping', onStop: jest.fn() } }));
