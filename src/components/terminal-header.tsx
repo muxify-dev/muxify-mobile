@@ -176,7 +176,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         )}
         {title.notice === undefined ? null : (
           <>
-            <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />
+            {title.notice.kind === 'busy' && <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />}
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]} testID="header-doing">
               {title.notice.text}
             </Text>

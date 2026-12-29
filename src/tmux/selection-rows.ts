@@ -1,8 +1,8 @@
 /**
  * The text of a Pane, as the Selection Layer needs it.
  *
- * The Surface draws glyphs and keeps no text that can be asked for, so a
- * Selection reads its text from tmux, the same place the picture came from.
+ * With a Connection a Selection reads its text from tmux. Without one,
+ * the phone uses kept rows, including the last read of the Ghostty grid.
  * One capture gives both: the rows with their colours are painted, and the
  * same rows without them are the text. A second capture with the wrapped rows
  * joined says which rows tmux wrapped, which nothing else reports.
@@ -57,6 +57,10 @@ export interface SelectionRows {
  */
 const SEQUENCES = /\u001b\[[0-9;:]*m|\u001b\]8;[^\u001b\u0007]*(?:\u001b\\|\u0007)|[\u000e\u000f]/g;
 
+export function rowText(row: string): string {
+  return row.replace(SEQUENCES, '');
+}
+
 /**
  * Rows for the Selection Layer from one capture.
  *
@@ -70,7 +74,7 @@ export function selectionRows(
   top: number,
   cols: number,
 ): SelectionRow[] {
-  const plain = painted.map((row) => row.replace(SEQUENCES, ''));
+  const plain = painted.map(rowText);
   const wraps = wrappedRows(plain, joined);
   return withLinks(plain.map((text, at) => rowOf(top + at, text, wraps[at], cols)));
 }

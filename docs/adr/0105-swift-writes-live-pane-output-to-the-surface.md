@@ -19,6 +19,12 @@ gets an activity notice so it can update the Pane state. A Selection or a
 view of Scrollback suspends live output. Those reads still return text or
 bytes to the caller.
 
+For a Selection without a Connection (ADR 0014), Mobile reads the local
+Ghostty grid after paint, when output settles and when the Connection ends.
+The last read waits for Ghostty to process the queued bytes. Copy and the
+first repaint on reconnect wait for this read. It sends nothing to tmux
+and leaves the Surface in place.
+
 ## A Surface can go away while a read is in flight
 
 The read belongs to one Surface and grid. A new read replaces the binding.

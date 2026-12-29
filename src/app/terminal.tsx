@@ -111,6 +111,7 @@ import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/termin
 import type { Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
+import { readSurfaceRows } from '@/tmux/native-control';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
 import type { Grid, Pane } from '@/tmux/tmux-client';
@@ -720,7 +721,7 @@ export default function TerminalScreen() {
   const sessionName = state?.sessionName;
   useEffect(
     () => endSelection,
-    [endSelection, activePaneId, activeWindowIndex, sessionName, open],
+    [endSelection, activePaneId, activeWindowIndex, sessionName, attach],
   );
 
   /** A handle held at the top or bottom edge of a Selection: one more line. */
@@ -1143,11 +1144,12 @@ export default function TerminalScreen() {
   const kind = newest?.placeholder.kind;
   const going = chooser.going;
   const notice = useMemo((): HeaderTitle['notice'] => {
+    if (state?.olderUnavailable) return { kind: 'note', text: 'Older output needs the link' };
     const text = kind ? (kind === 'window' ? 'Adding a Window' : 'Splitting the Pane')
       : going !== null ? `Going to ${going}` : settling ? 'Settling the Topic' : undefined;
     if (text === undefined) return undefined;
     return { kind: 'busy', key: target ?? text, text: `${text}…`, since: systemClock.now() };
-  }, [target, kind, going, settling]);
+  }, [target, kind, going, settling, state?.olderUnavailable]);
 
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
@@ -1903,6 +1905,7 @@ interface ScreenSurface extends PaneSurface {
 function surfaceFor(ref: TerminalViewRef): ScreenSurface {
   return {
     nativeTag: () => ref.nativeTag(),
+    readRows: readSurfaceRows,
     write: (bytes) => void ref.write(bytesToBase64(bytes)),
     showSelection: (rows, press) => void ref.showSelection(rows.rows, rows.top, press),
     endSelection: () => void ref.endSelection(),

@@ -80,3 +80,9 @@ describe('the view icon', () => {
     expect(renderer.root.findAll((node) => node.props.accessibilityLabel === 'Options').length).toBeGreaterThan(0);
   });
 });
+
+it('says why scrolling stopped without showing a running command', async () => {
+  await mount({ kind: 'session', session: 'work', program: 'vim', notice: { kind: 'note', text: 'Older output needs the link' } });
+  expect(lines()).toEqual(['work', 'Older output needs the link']);
+  expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
+});

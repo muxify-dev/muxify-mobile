@@ -176,16 +176,17 @@ way past, so the user saw "Reconnecting" where `remux` says "Restoring" and the
 foreground source was never spent. The source is now decided by whoever noticed
 the ending rather than by the ending itself.
 
-**A replacement had to re-create the Pane views, and nothing was doing it.**
-The views belong to the Connection and are let go with it; the Surfaces belong
-to the screen and do not move. The first cut disposed the views and waited for
-the screen to hand a Surface over again — which on a reconnect it never does,
-because nothing re-mounted. A reconnect therefore ended `connected` with every
-Pane blank. The Attach now keeps each Pane's Surface *and the last grid it
-reported*, and builds a view over both whenever the Topology says the Pane is
-still there. Both halves, or the new view waits forever for a grid that was
-thrown away with the old one — the same bug the Pane view was deepened to
-close, one level up.
+**A Pane view belongs to the Attach.** A lost Connection leaves each
+Surface, grid, Selection and Scrollback position in place. The view drops
+its reader and ignores replies from that Connection. When the Session ends,
+the phone can still show and copy the text until the user leaves.
+
+A new Connection can give the view another reader only for the same Host
+key, tmux server process, Session id and Pane id. The phone compares the
+words on the screen with tmux's current rows because `history-limit` can
+keep the row count fixed as text moves. Of several matches, it takes the
+one nearest the old position. If the words are gone, it shows the oldest
+line tmux still has. See ADR 0014 for the local copy.
 
 **"Cancel the in-flight reads" means dropping the answer, not only declining
 to ask.** A preview or Session-list read already on the wire when the app is

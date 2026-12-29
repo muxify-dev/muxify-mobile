@@ -3067,20 +3067,49 @@ describe('the Panes on screen', () => {
     expect(kit.attach.state().trouble).toBeNull();
   });
 
-  it('tells the person that a long press could not read the Pane, also while the Connection is gone', async () => {
-    const kit = attachOn({ hosts: [fakeHost()] });
+  it('keeps the layout and lets a long press select the kept rows after the Session ends', async () => {
+    const host = fakeHost();
+    host.answering('capture-pane', ['still here']);
+    const kit = attachOn({ hosts: [host] });
     await connected(kit);
-    kit.attach.surfaceForPane('%0', fakeSurface());
-    kit.attach.paneGridReported('%0', GRID);
-    kit.clock.advance(1000);
+    const screen = fakeSurface();
+    const copy = jest.spyOn(screen, 'showSelection');
+    kit.attach.surfaceForPane('%0', screen, GRID);
     await settle();
-    kit.hosts[0].exit('server exited unexpectedly');
+    const layout = kit.attach.state().topology;
+    const view = kit.attach.view('%0');
+    host.exit('server exited unexpectedly');
     await settle();
+    expect(kit.attach.state().topology).toBe(layout);
+    expect(kit.attach.view('%0')).toBe(view);
+    const before = host.commands.length;
+    expect(view.beginSelection({ x: 10, y: 5 })).toBe(true);
+    expect(copy).toHaveBeenCalledWith(expect.objectContaining({
+      rows: [expect.objectContaining({ text: 'still here' })],
+    }), { x: 10, y: 5 });
+    view.scroll(1, GRID);
+    expect(kit.attach.state().olderUnavailable).toBe(true);
+    expect(host.commands).toHaveLength(before);
+    expect(kit.attach.state().trouble).toBeNull();
+  });
 
-    expect(kit.attach.view('%0').beginSelection({ x: 10, y: 5 })).toBe(true);
+  it.each(['same', 'other Session', 'other server'])('reuses a Pane only on the same server and Session (%s)', async (destination) => {
+    const server = fakeServer();
+    const hosts = [fakeHost(server), fakeHost(server)];
+    const kit = attachOn({ hosts });
+    await connected(kit);
+    hosts[0].notify('%session-changed $1 work');
     await settle();
-
-    expect(kit.attach.state().trouble).toMatchObject({ text: SELECTION_READ_FAILED, note: true });
+    kit.attach.surfaceForPane('%0', fakeSurface(), GRID);
+    await settle();
+    const view = kit.attach.view('%0');
+    hosts[0].drop();
+    await settle();
+    if (destination === 'other server') server.restart();
+    hosts[1].accept();
+    hosts[1].notify(destination === 'other Session' ? '%session-changed $2 work' : '%session-changed $1 work');
+    await settle();
+    expect(kit.attach.view('%0') === view).toBe(destination === 'same');
   });
 
   it('tells the person that a long press could not read the Pane when tmux refuses the read', async () => {
@@ -5048,4 +5077,38 @@ it('records Session visits on arrival, opening the held Session, and switching S
   await kit.attach.switchSession({ sessionName: 'play', topic: null });
   expect(visited).toEqual(['work', 'work', 'play']);
   await kit.attach.close();
+});
+
+it('scrolls and copies the original Pane locally after a changed Host key', async () => {
+  const server = fakeServer();
+  const hosts = [fakeHost(server), fakeHost(server)];
+  hosts[0].answering('capture-pane', (command) => command.includes("'-S'") ? ['prior', 'kept'] : ['kept', 'latest']);
+  const options: Parameters<typeof attachOn>[0] = { hosts };
+  const kit = attachOn(options);
+  await connected(kit);
+  hosts[0].notify('%session-changed $1 work');
+  await settle();
+  const surface = fakeSurface();
+  const copy = jest.spyOn(surface, 'showSelection');
+  const grid = { rows: 2, cols: 49 };
+  kit.attach.surfaceForPane('%0', surface, grid);
+  await settle();
+  const view = kit.attach.view('%0');
+  view.scroll(1, grid);
+  await settle();
+  options.verdict = { kind: 'changed', stored: 'old' };
+  hosts[0].drop();
+  await settle();
+  hosts[1].accept();
+  hosts[1].notify('%session-changed $1 work');
+  await settle();
+  const before = hosts[1].commands.length;
+  expect(kit.attach.state().keyChanged).toBe(true);
+  expect(kit.attach.view('%0')).toBe(view);
+  view.scroll(-1, grid);
+  view.beginSelection({ x: 1, y: 1 });
+  expect(copy).toHaveBeenLastCalledWith(expect.objectContaining({
+    rows: [expect.objectContaining({ text: 'kept' }), expect.objectContaining({ text: 'latest' })],
+  }), { x: 1, y: 1 });
+  expect(hosts[1].commands).toHaveLength(before);
 });

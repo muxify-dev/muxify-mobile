@@ -59,6 +59,8 @@ import {
   SelectionCaptureFailed,
   type PaneSurface,
   type PaneView,
+  type PaneReader,
+  type PaneViewEvents,
   type ScrollPosition,
 } from './pane-view';
 import type { Extent } from './pane-layout';
@@ -226,6 +228,7 @@ export interface AttachState {
    * them, and an indicator per Pane says otherwise.
    */
   scrolled: ScrollPosition | null;
+  olderUnavailable?: boolean;
   /** Whether the application in the active Pane is listening for the mouse. */
   mouseTracking: boolean;
   /**
@@ -493,12 +496,9 @@ export interface AttachOptions {
  * used to do, and it is what makes "nothing fires after `close()`" a test
  * rather than a hope.
  *
- * **A reconnect is a replacement, not a repair.** The Connection, Control
- * Connection, Client and Topology store are closed and remade and the Pane
- * views re-created; the new Client is sized from the last *stable* grid, and
- * the Zoom preference is re-applied. To a subscriber it is a phase change.
- * Copied from `remux`, which makes a new runtime with a new instance id for
- * exactly this reason: nothing from the dead Connection survives to be believed.
+ * **A reconnect keeps the screen.** Each Pane view releases its reader.
+ * A new Client gets the last stable grid and the Zoom preference. Only a
+ * matching server, Session and Pane can give a kept view its next reader.
  */
 export function openAttach(options: AttachOptions): Attach {
   const { openConnection, store } = options;
@@ -620,8 +620,7 @@ export function openAttach(options: AttachOptions): Attach {
    * What the screen has put on screen for each Pane: its Surface, and the last
    * grid that Surface reported.
    *
-   * Kept here rather than in the screen because a replacement re-creates every
-   * view, and a fresh view knows neither. Both halves or neither: a view given
+   * A new view needs both. Both halves or neither: a view given
    * a Surface and never told a grid is a view that waits forever, which is the
    * same bug the Pane view was deepened to close — only one level up.
    */
@@ -878,9 +877,13 @@ export function openAttach(options: AttachOptions): Attach {
     };
   }
 
-  function viewFor(paneId: string): PaneView {
+  let detached = false;
+  let viewsFor: string | null = null;
+  let serverPid: number | null = null;
+
+  function viewFor(paneId: string, reconnect = false): PaneView {
     const existing = views.get(paneId);
-    if (existing) return existing;
+    if (existing && !reconnect) return existing;
 
     const mine = generation;
     /**
@@ -894,21 +897,48 @@ export function openAttach(options: AttachOptions): Attach {
       if (stale(mine) || !client) throw new NoConnection();
       return client;
     };
+    const reader: PaneReader = {
+      paneState: (id) => reading().then((current) => current.paneState(id)),
+      captureNative: control?.captureNative && (async (id, tag, grid, cursor) => {
+        if (stale(mine) || !client) throw new NoConnection();
+        return client.captureNative(id, tag, grid, cursor);
+      }),
+      nativeSurface: control?.nativeSurface,
+      captureScreen: (id, captured) => reading().then((current) => current.captureScreen(id, captured)),
+      captureScrollback: (id, start, end) => reading().then((current) => current.captureScrollback(id, start, end)),
+      captureSelection: (id, start, end) => reading().then((current) => current.captureSelection(id, start, end)),
+    };
+    const events: PaneViewEvents = {
+      onScroll: (position) => paneSaid(generation, paneId, { scrolled: position }),
+      onOlderUnavailable: (blocked) => {
+        if (state.olderUnavailable !== blocked) change({ olderUnavailable: blocked });
+      },
+      onMouseTracking: (wanted) => paneSaid(mine, paneId, { mouseTracking: wanted }),
+      onRowInSight: (row) => paneSaid(mine, paneId, { rowInSight: row }),
+      onAlternate: (alternate) => paneSaid(mine, paneId, { alternate }),
+      onPainted: () => {
+        if (!stale(mine)) change(paintedChange(paneId, true));
+      },
+      onError: (error) => {
+        if (stale(mine)) return;
+        // A failed read for a Selection is told even with no Connection: the
+        // Banner says the link is down, but not that the long press is lost.
+        if (error instanceof SelectionCaptureFailed) {
+          say(`pane ${paneId}: the Selection read failed: ${describeError(error.reason)}`);
+          raiseTrouble(SELECTION_READ_FAILED, true);
+        } else if (!(error instanceof NoConnection)) {
+          raiseTrouble(describeError(error));
+        }
+      },
+    };
+    if (existing) {
+      existing.reattach(reader, events);
+      return existing;
+    }
     const input = inputFor(paneId);
-
     const view = createPaneView(
       paneId,
-      {
-        paneState: (id) => reading().then((current) => current.paneState(id)),
-        captureNative: control?.captureNative && (async (id, tag, grid, cursor) => {
-          if (stale(mine) || !client) throw new NoConnection();
-          return client.captureNative(id, tag, grid, cursor);
-        }),
-        nativeSurface: control?.nativeSurface,
-        captureScreen: (id, captured) => reading().then((current) => current.captureScreen(id, captured)),
-        captureScrollback: (id, start, end) => reading().then((current) => current.captureScrollback(id, start, end)),
-        captureSelection: (id, start, end) => reading().then((current) => current.captureSelection(id, start, end)),
-      },
+      reader,
       // Input is what says the phone is the one in use, so it is what takes
       // the Window back from a laptop that resized it, and its colours with it.
       {
@@ -924,29 +954,12 @@ export function openAttach(options: AttachOptions): Attach {
           input.press(key);
         },
       },
-      {
-        onScroll: (position) => paneSaid(mine, paneId, { scrolled: position }),
-        onMouseTracking: (wanted) => paneSaid(mine, paneId, { mouseTracking: wanted }),
-        onRowInSight: (row) => paneSaid(mine, paneId, { rowInSight: row }),
-        onAlternate: (alternate) => paneSaid(mine, paneId, { alternate }),
-        onPainted: () => {
-          if (!stale(mine)) change(paintedChange(paneId, true));
-        },
-        onError: (error) => {
-          if (stale(mine)) return;
-          // A failed read for a Selection is told even with no Connection: the
-          // Banner says the link is down, but not that the long press is lost.
-          if (error instanceof SelectionCaptureFailed) {
-            say(`pane ${paneId}: the Selection read failed: ${describeError(error.reason)}`);
-            raiseTrouble(SELECTION_READ_FAILED, true);
-          } else if (!(error instanceof NoConnection)) {
-            raiseTrouble(describeError(error));
-          }
-        },
-      },
+      events,
       { clock, log, scrollLog: options.scrollLog },
     );
     views.set(paneId, view);
+    if (!client) detached = true;
+    if (detached) view.detach();
     unheard.delete(paneId);
     const shown = onScreen.get(paneId);
     say(
@@ -984,9 +997,19 @@ export function openAttach(options: AttachOptions): Attach {
    * Pane showing nothing that no tap or byte could ever reach again.
    */
   function pruneViews(next: Topology): void {
+    // A replacement server can use both the old Pane number and the old Session name.
+    const identity = serverPid !== null && currentSessionId !== null
+      ? JSON.stringify([state.fingerprint, serverPid, currentSessionId]) : null;
+    if (detached && (!identity || identity !== viewsFor)) releaseViews();
+    viewsFor = identity;
+    const reconnect = detached;
+    detached = false;
     const wanted = new Set(next.panes.map((pane) => pane.id));
     for (const [id, view] of [...views]) {
-      if (wanted.has(id)) continue;
+      if (wanted.has(id)) {
+        if (reconnect) viewFor(id, true);
+        continue;
+      }
       say(`${id} left the Topology; its view is released${onScreen.has(id) ? ', Surface kept' : ''}`);
       view.dispose();
       views.delete(id);
@@ -1567,6 +1590,7 @@ export function openAttach(options: AttachOptions): Attach {
       };
       topology.subscribe((next) => {
         if (stale(mine)) return;
+        if (detached && state.keyChanged) return;
         pruneViews(next);
         keepZoom(next);
         if (next.panes.some((pane) => !coloured.has(pane.id))) reportColours();
@@ -1597,7 +1621,7 @@ export function openAttach(options: AttachOptions): Attach {
       everConnected = true;
       failedAttachments = 0;
       link = UP;
-      change({ phase: { kind: 'connected' }, link: UP, ...noTrouble() });
+      change({ phase: { kind: 'connected' }, link: UP, olderUnavailable: false, ...noTrouble() });
 
       // Stamped on a Session that actually opened, not on one that was only
       // tapped: the Host Screen's order is a record of where you have been,
@@ -1617,7 +1641,8 @@ export function openAttach(options: AttachOptions): Attach {
       // only when tmux did not run it.
       // A reconnect can find a different Host. Do not replay a Lane until the user accepts its key.
       if (!state.keyChanged) lanes.connected(client);
-      void client.guardsLateLines().then((guarded) => {
+      void client.verbServer().then(({ serverPid: pid, guarded }) => {
+        if (!stale(mine)) serverPid = pid;
         if (!guarded && !stale(mine)) {
           say('this tmux is older than 3.2: a line from a lost Connection that arrives late can type its keys twice');
         }
@@ -1707,7 +1732,7 @@ export function openAttach(options: AttachOptions): Attach {
   }
 
   /**
-   * Closes the Connection and everything made from it. Keeps the sizing.
+   * Releases the Connection. The views and sizing belong to the Attach.
    *
    * Answers when the socket is actually shut, which `close()` waits for and a
    * replacement does not: the holder promises that a Session is gone before
@@ -1731,7 +1756,12 @@ export function openAttach(options: AttachOptions): Attach {
     currentSessionId = null;
     topology?.dispose();
     topology = null;
-    releaseViews();
+    serverPid = null;
+    if (closed) releaseViews();
+    else {
+      detached = views.size > 0;
+      for (const view of views.values()) view.detach();
+    }
     // Errors on the way out go nowhere on purpose: this Connection is already
     // over, and a Host that will not be said goodbye to politely is a Host the
     // socket drops anyway.

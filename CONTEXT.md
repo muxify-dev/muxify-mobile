@@ -183,6 +183,8 @@ The lines a Pane has scrolled off the top, kept by tmux and bounded by its
 ever holds what it has been painted, so there is nothing behind what is on
 screen for it to scroll. Reached by dragging, which paints a window of the
 Scrollback over the Surface and puts the live Pane back at the bottom.
+Without a Connection a Pane can scroll through the newest 2,000 rows the
+phone has shown for that Pane. The phone keeps those rows only in memory.
 _Avoid_: history (which is the shell's), buffer
 
 **Attach**:
@@ -833,7 +835,7 @@ held at the top or bottom edge does the same, so a Selection can be longer
 than the screen. The keyboard goes down for a Selection and comes back after
 it if it was up. A Selection ends on a tap outside it, after Copy or Paste, on a key
 from the Key Row, on a change of Pane, Window or Session, and when the Attach
-is lost. Copy gives the text as it was typed: rows that tmux wrapped are
+closes. A broken Connection or an ended Session leaves the Selection in place. Copy gives the text as it was typed: rows that tmux wrapped are
 joined, and the spaces at the end of a row are dropped. A long press where
 there is no text selects nothing and offers Paste. In a Pane whose program
 listens for the mouse, the long press starts a Selection and sends no click.

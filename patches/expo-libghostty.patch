@@ -501,7 +501,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..dfea00fcb8ec081b3d0af7255b4c9293
    @Field var background: String?
    @Field var foreground: String?
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a242406e0 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..928ca6e6c497e94992716f36508ca0637327b1ae 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
 @@ -1,32 +1,113 @@
@@ -755,7 +755,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a
        }
      )
      self.session = session
-@@ -66,21 +238,506 @@ class ExpoLibghosttyView: ExpoView {
+@@ -66,21 +238,520 @@ class ExpoLibghosttyView: ExpoView {
      terminalView.controller = TerminalController.shared
      terminalView.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
      terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1086,6 +1086,15 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a
 +    }
 +  }
 +
++  fileprivate func readRows(_ complete: @escaping ([String]?) -> Void) {
++    guard let session, canDraw else { return complete(nil) }
++    session.afterPendingOutput { [weak session] in
++      guard let rows = session?.readViewportText(rectangle: true),
++            let joined = session?.readViewportText() else { return complete(nil) }
++      complete([rows, joined])
++    }
++  }
++
 +  fileprivate func onScreenDrawn(_ completion: @escaping (Bool) -> Void) {
 +    guard let pendingDraw else { return completion(false) }
 +    pendingDraw.observe(completion)
@@ -1233,7 +1242,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a
 +      }
 +    #endif
 +  }
- }
++}
 +
 +@MainActor private final class ScreenDraw {
 +  private var result: Bool?
@@ -1259,11 +1268,16 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..1d103e5e07d821e4dfb46eb4300b123a
 +    return view.writePane(bytes, isScreen: isScreen, columns: columns, rows: rows)
 +  }
 +
++  public static func readRows(context: AppContext?, tag: Int, completion: @escaping ([String]?) -> Void) {
++    guard let view = context?.findView(withTag: tag, ofType: ExpoLibghosttyView.self) else { return completion(nil) }
++    view.readRows(completion)
++  }
++
 +  public static func drawn(context: AppContext?, tag: Int, completion: @escaping (Bool) -> Void) {
 +    guard let view = context?.findView(withTag: tag, ofType: ExpoLibghosttyView.self) else { return completion(false) }
 +    view.onScreenDrawn(completion)
 +  }
-+}
+ }
 diff --git a/ios/TerminalSelectionLayer.swift b/ios/TerminalSelectionLayer.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..281c60713534a0e620600681e309def03e439032
@@ -3737,10 +3751,29 @@ index 184f7177fa4f14dc4a4f61e43d0c5ea2ecce4f0b..4fbbcc7c80c0272f5fce583359277ac9
    # Swift/Objective-C compatibility
    s.pod_target_xcconfig = {
 diff --git a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
-index 3dd574c4592cebb5f501e7e3be6fd6cb82451938..0822eca27c77623449aac0fb37c2e65bd29d757b 100644
+index 3dd574c4592cebb5f501e7e3be6fd6cb82451938..19713fb9c36f5477984ad38aed67e57f400fa366 100644
 --- a/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
 +++ b/ios/vendor/GhosttyTerminal/InMemory/InMemoryTerminalSession.swift
-@@ -257,6 +257,11 @@
+@@ -84,7 +84,7 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
+     ///
+     /// Thread-safe: keeps the surface alive for the duration of the read,
+     /// preventing access against a surface mid-replacement.
+-    public func readViewportText() -> String? {
++    public func readViewportText(rectangle: Bool = false) -> String? {
+         surfaceAccess.withCurrentSurface { surface in
+             let topLeft = ghostty_point_s(
+                 tag: GHOSTTY_POINT_VIEWPORT,
+@@ -101,7 +101,7 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
+             let selection = ghostty_selection_s(
+                 top_left: topLeft,
+                 bottom_right: bottomRight,
+-                rectangle: false
++                rectangle: rectangle
+             )
+-
++
+             var out = ghostty_text_s()
+@@ -257,6 +257,11 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
          )
      }
 -
