@@ -147,7 +147,7 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
         });
         if (fate.kind === 'refused') {
           retryable = false;
-          here.refuse(fate.error === 'no space for new pane' ? 'No space for a new Pane' : fate.error);
+          here.refuse(/^no space for (?:a )?new pane$/.test(fate.error) ? 'No space for a new Pane' : fate.error);
         }
         if (fate.kind === 'dropped' && fate.reason !== 'cancelled' && fate.reason !== 'the Session was left') {
           retryable = fate.reason === 'tmux did not run it within 30 s';

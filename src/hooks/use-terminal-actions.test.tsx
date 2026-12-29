@@ -140,10 +140,10 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'window', session: 'work' }]);
   });
 
-  it('keeps the reason in the Placeholder until Close when tmux refuses the split', async () => {
+  it.each(['no space for new pane', 'no space for a new pane'])('keeps the refusal in the Placeholder until Close: %s', async (error) => {
     const tmux = held();
     act(() => actions.runVerb('split-right'));
-    await tmux.answer(0, { kind: 'refused', error: 'no space for new pane' });
+    await tmux.answer(0, { kind: 'refused', error });
     await settle();
     expect(actions.making).toHaveLength(1);
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
