@@ -13,6 +13,14 @@ open_chooser() {
   ad scroll down 0.5 --until 'label="Dev Host chooser" hittable=true' --max-passes 8 --settle
   ad press 'label="Dev Host chooser" hittable=true'
 }
+# Both screens call the button Back. Check which screen opened after each press.
+return_home() {
+  ad press 'role=button label="Back"' --settle
+  ad wait 'label="Dev Host chooser"' 8000
+  ad press 'role=button label="Back"' --settle
+  ad wait 'label="Home view"' 15000
+  ad wait 'label="Session 0"' 15000
+}
 DOCUMENTS="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents"
 python3 - "$DOCUMENTS" <<'PY'
 import json, pathlib, sys
@@ -53,9 +61,7 @@ open_chooser
 ad wait 'id="chooser-hidden-sessions"' 8000
 ad press 'id="chooser-hidden-sessions"'
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back
-ad back
-ad wait 'label="Session 0"' 15000
+return_home
 ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # A press while the push still moves can be lost.
@@ -81,9 +87,7 @@ ad wait 'role=button label="Settings"' 8000
 ad press 'role=button label="Settings"'
 open_chooser
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back
-ad back
-ad wait 'label="Session 0"' 15000
+return_home
 ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 ad press 'id="header-title"'
