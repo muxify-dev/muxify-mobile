@@ -1,6 +1,8 @@
 import { createLinkFaults } from './link-faults/link-faults';
 import { withLinkFaults } from './link-faults/with-link-faults';
 import { createTestClock } from '@/lib/test-clock';
+import { createOutbox } from '@/outbox/outbox';
+import { hostDoor } from '@/ssh/host-call';
 import { HostProblem } from '@/ssh/failures';
 import type { KeyVerdict } from '@/ssh/host-key';
 import type { Host } from '@/storage/records';
@@ -1065,6 +1067,90 @@ describe('the Host Server', () => {
   const answer = (channel: FakeChannel, id: unknown, ok: unknown) => channel.print(`${JSON.stringify({ end: { ok }, id, kind: 'end' })}\n`);
   const RENAME = { command: { rename: { title: 'Fix login' } }, target: { topic: 't1' as TopicId }, request: newRequestId() };
   const RENAMED = { environment: { version: 2, command: { rename: { title: 'Fix login' } }, target: { topic: { id: 't1' } }, request: RENAME.request } };
+
+  const CHAT = CAPABLE.replace('"request"', '"request","conversation","say-request","approvals"');
+  const changed: KeyVerdict = { kind: 'changed', stored: 'old' };
+
+  it('refuses a queued Say when the Attach closes without accepting the changed Host key', async () => {
+    const { clock, links, connections } = setup({ serverHello: CHAT, verdict: changed });
+    const outbox = createOutbox(HOST, clock);
+    const lanes = outbox.attach({
+      now: clock.now, clock, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {},
+      onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {},
+    });
+    lanes.lost();
+    const queued = outbox.send({
+      kind: 'say', target: 'chat', via: hostDoor(connections, clock),
+      say: { conversation: 'chat', text: 'held', request: newRequestId() },
+    }).catch((error: unknown) => error);
+    const attach = await connections.openConnection(HOST);
+    expect(links[0].servers).toEqual([]);
+    lanes.close();
+    await attach.close();
+    await settle();
+    await settle();
+    expect(links[0].servers).toEqual([]);
+    await expect(queued).resolves.toMatchObject({ reason: { kind: 'host-key' } });
+  });
+
+  it('sends an Approval and a Say on the same Connection only after Host key acceptance', async () => {
+    const { clock, links, connections } = setup({ serverHello: CHAT, verdict: changed });
+    const attach = await connections.openConnection(HOST);
+    const via = hostDoor(connections, clock);
+    const outbox = createOutbox(HOST, clock);
+    const answerApproval = () => outbox.send({
+      kind: 'write', target: 'approval:a', via,
+      write: { answer: { request: newRequestId(), approval: 'a', option: 'allow' } },
+    });
+    const say = () => outbox.send({
+      kind: 'say', target: 'chat', via, say: { conversation: 'chat', text: 'go', request: newRequestId() },
+    });
+    const blocked = Promise.allSettled([answerApproval(), say()]);
+    await settle();
+    await settle();
+    expect(links[0].servers).toEqual([]);
+    expect(links[0].disconnected).toBe(false);
+    expect(await blocked).toMatchObject([
+      { status: 'rejected', reason: { reason: { kind: 'host-key' } } },
+      { status: 'rejected', reason: { reason: { kind: 'host-key' } } },
+    ]);
+
+    attach.hostKeyAccepted?.();
+    const sent = Promise.all([answerApproval(), say()]);
+    await settle();
+    await settle();
+    expect(links).toHaveLength(1);
+    const server = links[0].servers[0];
+    const frames = requests(server);
+    expect(frames.map((frame) => frame.request)).toEqual(expect.arrayContaining([
+      { answer: expect.objectContaining({ approval: 'a', option: 'allow' }) },
+      { say: expect.objectContaining({ conversation: 'chat', text: 'go' }) },
+    ]));
+    expect(frames).toHaveLength(2);
+    for (const frame of frames) answer(server, frame.id, {});
+    await expect(sent).resolves.toEqual([{}, {}]);
+  });
+
+  it('does not repeat a Say on a replacement Connection that presents a changed Host key', async () => {
+    const options = { serverHello: CHAT, verdict: { kind: 'known' } as KeyVerdict };
+    const { clock, links, connections, faults } = setup(options);
+    const sent = createOutbox(HOST, clock).send({
+      kind: 'say', target: 'chat', via: hostDoor(connections, clock),
+      say: { conversation: 'chat', text: 'go', request: newRequestId() },
+    }).catch((error: unknown) => error);
+    await settle();
+    await settle();
+    expect(requests(links[0].servers[0])).toHaveLength(1);
+    options.verdict = changed;
+    faults.start('connection.drops');
+    faults.stop('connection.drops');
+    await settle();
+    await settle();
+    expect(links[1].servers).toEqual([]);
+    await expect(sent).resolves.toMatchObject({
+      name: 'WriteOutcomeUnknown', cause: { reason: { kind: 'host-key' } },
+    });
+  });
 
   it('runs a request on the Host Server of the Connection, and holds the Connection while it runs', async () => {
     const { clock, links, connections } = setup({ serverHello: CAPABLE });

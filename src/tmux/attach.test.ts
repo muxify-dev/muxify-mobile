@@ -23,6 +23,7 @@ import {
   type AttachState,
   type HostConnection,
 } from './attach';
+import { showWindow } from './show-window';
 import { linkNotice } from './link-watch';
 import { createAttachHolder, type AttachRequest } from './attach-holder';
 import { GRID_SETTLE_MS } from './client-sizing';
@@ -472,6 +473,7 @@ function attachOn(
     colours?: PaneColours;
     verdict?: KeyVerdict;
     fingerprint?: string;
+    hostKeyAccepted?: () => void;
     keyboard?: AttachOptions['keyboard'];
     host?: Host;
     composers?: Composers;
@@ -518,6 +520,7 @@ function attachOn(
         transport: host.transport,
         fingerprint: options.fingerprint ?? 'SHA256:abcdef',
         verdict: options.verdict ?? { kind: 'first-sight' },
+        hostKeyAccepted: options.hostKeyAccepted,
         upload: options.upload,
         close: () => {
           letGo.push('close');
@@ -660,14 +663,113 @@ describe('whether keys reach the active Pane', () => {
   });
 
   it('stays closed on a changed Host key until the user accepts it', async () => {
-    const kit = attachOn({ verdict: { kind: 'changed', stored: 'SHA256:old' } });
+    const hostKeyAccepted = jest.fn();
+    const kit = attachOn({ verdict: { kind: 'changed', stored: 'SHA256:old' }, hostKeyAccepted });
     await connected(kit);
     expect(kit.attach.state().typing).toEqual({ kind: 'waiting', for: 'host-key' });
+    expect(hostKeyAccepted).not.toHaveBeenCalled();
 
     await kit.attach.acceptHostKey();
+    expect(hostKeyAccepted).toHaveBeenCalledTimes(1);
 
     expect(kit.attach.state().typing).toEqual({ kind: 'open' });
     expect(kit.wrote).toContain('fingerprint host-1 SHA256:abcdef');
+  });
+
+  it.each(['host-key', 'switching'] as const)('refuses picks and program gestures while waiting for %s', async (reason) => {
+    const host = fakeHost(fakeServer());
+    const layout = 'b25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]';
+    host.answering('list-panes', [
+      `0\t%0\tzsh\t1\t/home/user\t${layout}`,
+      `1\t%2\tzsh\t0\t/home/user\t${layout}`,
+    ]);
+    host.answering('display-message', ['0\t0\t1\t0\t49\t41\t1\t1\t1']);
+    const kit = attachOn({ hosts: [host], verdict: reason === 'host-key' ? { kind: 'changed', stored: 'old' } : undefined });
+    await connected(kit);
+    await painted(kit);
+    const { attach } = kit;
+    host.hold('switch-client');
+    const switching = reason === 'switching' ? attach.switchSession({ sessionName: 'play', topic: null }) : null;
+    await settle();
+    expect(attach.state().typing).toEqual({ kind: 'waiting', for: reason });
+    if (reason === 'host-key') expect(host.verbs()).not.toContain('resize-pane');
+
+    attach.view('%0').scroll(5, GRID);
+    attach.view('%0').click(4, 5);
+    attach.selectPaneToward('down');
+    const moved = attach.selectPane('%2');
+    const pick = expect(attach.selectWindow(3)).rejects.toThrow(reason === 'host-key' ? 'Host key' : 'Session switch');
+    await settle();
+    host.release();
+    await switching;
+    await pick;
+    expect(moved).toBe(false);
+    expect(attach.state().topology.activePane?.id).toBe('%0');
+    expect(host.verbs()).not.toContain('select-pane');
+    if (reason === 'host-key') expect(host.verbs()).not.toContain('resize-pane');
+    expect(host.commands.join('\n')).not.toContain("'select-window' '-t'");
+    expect(host.verbs()).not.toContain('if-shell');
+
+    if (reason === 'host-key') await attach.acceptHostKey();
+    await settle();
+    expect(host.verbs()).not.toContain('if-shell');
+    attach.view('%0').scroll(5, GRID);
+    await settle();
+    expect(host.verbs()).toContain('if-shell');
+    if (reason === 'host-key') expect(host.verbs()).toContain('resize-pane');
+    expect(attach.selectPane('%2')).toBe(true);
+  });
+
+  it('refuses Split, New Window and Paste before the user accepts a changed Host key', async () => {
+    const host = fakeHost(fakeServer());
+    const kit = attachOn({ hosts: [host], verdict: { kind: 'changed', stored: 'old' } });
+    await connected(kit);
+    const fate = jest.fn();
+    await kit.attach.split('down', fate);
+    await kit.attach.newWindow(fate);
+    expect(fate.mock.calls).toEqual([
+      [{ kind: 'dropped', reason: 'the Host key changed' }],
+      [{ kind: 'dropped', reason: 'the Host key changed' }],
+    ]);
+    await expect(kit.attach.paste({ kind: 'text', text: 'hello' }, async () => true)).rejects.toThrow('Connection changed');
+    kit.attach.composer.edit('%0', 'kept');
+    await kit.attach.composer.send('%0');
+    expect(kit.attach.composer.draft('%0').text).toBe('kept');
+    await kit.attach.acceptHostKey();
+    await settle();
+    expect(host.sessions.ran).toEqual([]);
+  });
+
+  it('keeps the Scrollback available before the user accepts a changed Host key', async () => {
+    const kit = attachOn({ verdict: { kind: 'changed', stored: 'old' } });
+    await connected(kit);
+    await painted(kit);
+    kit.attach.view('%0').scroll(5, GRID);
+    await settle();
+    expect(kit.attach.state().scrolled?.back).toBe(5);
+  });
+
+  it('keeps keys from the lost link off a Host with a changed key until the user accepts it', async () => {
+    const server = fakeServer();
+    const hosts = [fakeHost(server), fakeHost(server)];
+    const options: Parameters<typeof attachOn>[0] = { hosts };
+    const kit = attachOn(options);
+    await connected(kit);
+    await painted(kit);
+    hosts[0].hold('if-shell');
+    kit.attach.view('%0').type(new TextEncoder().encode('held'));
+    await settle();
+    options.verdict = { kind: 'changed', stored: 'old' };
+    hosts[0].drop();
+    await settle();
+    hosts[1].accept();
+    await settle();
+    expect(server.typed()).toBe('');
+    kit.attach.view('%0').press('Enter');
+    await expect(kit.attach.switchSession({ sessionName: 'play', topic: null })).rejects.toThrow('Host key');
+    await kit.attach.acceptHostKey();
+    await settle();
+    expect(server.typed()).toBe('held');
   });
 
   it('waits for the link at once and never stops while it reconnects', async () => {
@@ -1538,6 +1640,15 @@ describe('the Theme’s colours', () => {
         return `${pane} ${osc}`;
       });
   }
+
+  it('waits for Host key acceptance before it writes colours to a Pane', async () => {
+    const kit = attachOn({ colours: SOLARIZED, verdict: { kind: 'changed', stored: 'old' } });
+    await connected(kit);
+    expect(reports(kit.hosts[0])).toEqual([]);
+    await kit.attach.acceptHostKey();
+    await settle();
+    expect(reports(kit.hosts[0]).sort()).toEqual(['%0 10', '%0 11', '%5 10', '%5 11']);
+  });
 
   it('tells tmux the colours of every Pane in the Session once attached', async () => {
     const kit = attachOn({ colours: SOLARIZED });
@@ -3320,6 +3431,32 @@ describe('the current Topic belongs to the Attach', () => {
     expect(lastTopic(kit.attach.state().topic!.view)?.label).toBe('Saved title');
   });
 
+  it('follows the shown Topic once the user accepts a changed Host key', async () => {
+    const feeds = topicFeeds();
+    const options: Parameters<typeof attachOn>[0] = {
+      hosts: [fakeHost(), fakeHost()], topicId: 'a', followTopic: feeds.follow,
+    };
+    const kit = attachOn(options);
+    kit.attach.showTopic();
+    await connected(kit);
+    feeds.live()[0].onRead({ kind: 'shown', topic: { ...topic('a'), label: 'First' } });
+
+    options.verdict = { kind: 'changed', stored: 'old' };
+    kit.hosts[0].drop();
+    await settle();
+    kit.hosts[1].accept();
+    await settle();
+    kit.attach.refreshTopic();
+    expect(feeds.held).toHaveLength(1);
+    expect(feeds.live()).toHaveLength(0);
+    expect(lastTopic(kit.attach.state().topic!.view)?.label).toBe('First');
+
+    await kit.attach.acceptHostKey();
+    expect(feeds.live().map((feed) => feed.topicId)).toEqual(['a']);
+    feeds.live()[0].onRead({ kind: 'shown', topic: { ...topic('a'), label: 'Updated' } });
+    expect(lastTopic(kit.attach.state().topic!.view)?.label).toBe('Updated');
+  });
+
   it('holds a subscription only while a screen shows the Topic of a connected Attach', async () => {
     const feeds = topicFeeds();
     const kit = attachOn({ topicId: 'a', followTopic: feeds.follow, hosts: [fakeHost(), fakeHost()] });
@@ -4363,6 +4500,17 @@ describe('the Place', () => {
 
     expect(where(kit)).toBe('@1 %3');
     expect(written(kit)).toEqual(['a work @1 %3 no Tab']);
+  });
+
+  it('waits for the user to accept the changed Host key before restoring the saved Window and Pane', async () => {
+    const kit = attachOn({ hosts: [twoWindows()], topicId: 'a', restore: place(), verdict: { kind: 'changed', stored: 'old' } });
+    await connected(kit);
+    expect(where(kit)).toBe('@0 %0');
+    await expect(showWindow(kit.attach, '@1')).rejects.toThrow('Host key');
+    expect(kit.hosts[0].commands.join('\n')).not.toContain("'select-window' '-t'");
+    await kit.attach.acceptHostKey();
+    await settle();
+    expect(where(kit)).toBe('@1 %3');
   });
 
   it('finds the Window by index and name after Reopen gave it a new id, and keeps tmux’s Pane for one that is gone', async () => {
