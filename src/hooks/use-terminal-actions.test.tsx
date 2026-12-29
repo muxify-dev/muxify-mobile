@@ -10,6 +10,7 @@ import { createTestClock } from '@/lib/test-clock';
 import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
+import { sessionSwitch } from '@/tmux/session-switch';
 
 import { useRaisedNotices, type Raise } from './use-raised-notices';
 import { pasteInto, useTerminalActions } from './use-terminal-actions';
@@ -27,12 +28,17 @@ const mockPalette = CHROME;
 
 /** An Attach on Session `work`, with the Panes %1 and %2 of one Window. Each test sets what its verbs do. */
 function fakeAttach() {
-  const live = { sessionName: 'work', active: '%1', panes: ['%1', '%2'], typing: 'open' };
+  const live = {
+    sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login', view: { kind: 'shown', topic: { sessions: [{ id: '$1', name: 'work' }] } } },
+    active: '%1', panes: ['%1', '%2'], typing: 'open',
+  };
   const attach = {
     live,
     composer: createComposer(() => ({}) as ComposerDestination),
     state: () => ({
       sessionName: live.sessionName,
+      sessionId: live.sessionId,
+      topic: live.topic,
       typing: { kind: live.typing },
       topology: {
         panes: live.panes.map((id) => ({ id })),
@@ -187,8 +193,88 @@ describe('Try again on the Terminal menu', () => {
     expect(attach.selectPane).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['another Attach', () => { attach = fakeAttach(); }],
+    ['another Session before tmux names its id', () => { attach.live.sessionName = 'logs'; attach.live.sessionId = null; }],
+    ['a replacement Session with the same name', () => { attach.live.sessionId = '$2'; }],
+    ['another Topic', () => { attach.live.topic.id = 'search'; }],
+  ] as const)('a late Settle leaves %s open', async (_, move) => {
+    const done = actions.disconnect;
+    move();
+    act(done);
+    await settle();
+    expect(holder.disconnect).not.toHaveBeenCalled();
+    expect(goHome).not.toHaveBeenCalled();
+  });
+
+  it('a late Settle does not cancel a Session pick that is still in progress', async () => {
+    const move = sessionSwitch(holder as unknown as AttachHolder);
+    move.pick();
+    act(actions.disconnect);
+    move.cancel();
+    await settle();
+    expect(holder.disconnect).not.toHaveBeenCalled();
+    expect(goHome).not.toHaveBeenCalled();
+  });
+
+  it('a retry after Settle leaves the next Session open', async () => {
+    holder.disconnect.mockRejectedValueOnce(new Error('Broken pipe'));
+    act(actions.disconnect);
+    await settle();
+    attach = fakeAttach();
+    pressOnBanner('Try again');
+    await settle();
+    expect(holder.disconnect).toHaveBeenCalledTimes(1);
+    expect(goHome).not.toHaveBeenCalled();
+  });
+
+  it('stays on an Attach opened before the old disconnect finishes', async () => {
+    holder.disconnect.mockResolvedValueOnce();
+    act(() => {
+      actions.disconnect();
+      attach = fakeAttach();
+    });
+    await settle();
+    expect(holder.disconnect).toHaveBeenCalledTimes(1);
+    expect(goHome).not.toHaveBeenCalled();
+  });
+
+  it('recognizes the Session that Settle renames when only the Topic knew its id', async () => {
+    attach.live.sessionId = null;
+    screen.rerender(<Screen />);
+    const done = actions.disconnect;
+    attach.live.sessionId = '$1';
+    attach.live.sessionName = 'short';
+    holder.disconnect.mockImplementationOnce(async () => { holder.current = () => null; });
+    act(done);
+    await settle();
+    expect(goHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes Home when Settle stops the Session before the Host replies', async () => {
+    attach.live.sessionId = null;
+    holder.disconnect.mockImplementationOnce(async () => { holder.current = () => null; });
+    act(actions.disconnect);
+    await settle();
+    expect(goHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes Home on Try again when the holder cleared the Attach before close failed', async () => {
+    holder.disconnect.mockImplementationOnce(async () => {
+      holder.current = () => null;
+      throw new Error('Broken pipe');
+    });
+    act(actions.disconnect);
+    await settle();
+    expect(goHome).not.toHaveBeenCalled();
+    pressOnBanner('Try again');
+    await settle();
+    expect(goHome).toHaveBeenCalledTimes(1);
+    expect(holder.disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('disconnects on Try again, and then goes to the Host', async () => {
-    holder.disconnect.mockRejectedValueOnce(new Error('Broken pipe')).mockResolvedValueOnce();
+    holder.disconnect.mockRejectedValueOnce(new Error('Broken pipe')).mockImplementationOnce(async () => { holder.current = () => null; });
     act(() => actions.disconnect());
     await settle();
     expect(screen.getByText('Could not disconnect')).toBeTruthy();

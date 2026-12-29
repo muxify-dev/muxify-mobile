@@ -9,6 +9,8 @@ import { takesKeys } from '@/domain/typing';
 import type { VerbFate } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
+import { sessionSwitch } from '@/tmux/session-switch';
+import { lastTopic } from '@/topics/topic-detail';
 
 import { TargetGone, type Raise } from './use-raised-notices';
 import { usePendingActions } from './use-pending-action';
@@ -68,9 +70,32 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
     return list;
   }, [states, placeholders]);
 
+  const origin = attach?.state();
+  const sessionName = origin?.sessionName;
+  // Settle renames the Session. The Topic can know its id before tmux reports it.
+  const sessionId = origin?.sessionId ?? (origin?.topic
+    ? lastTopic(origin.topic.view)?.sessions.find((session) => session.name === sessionName)?.id
+    : undefined);
+  const topicId = origin?.topic?.id;
   const disconnect = useCallback(() => {
-    void raise.attempt(() => holder.disconnect().then(goHome), (error) => ({ title: 'Could not disconnect', reason: describeError(error) }));
-  }, [holder, goHome, raise]);
+    if (!attach) return;
+    let started = false;
+    void raise.attempt(async () => {
+      if (sessionSwitch(holder).snapshot().phase !== 'idle') return;
+      const held = holder.current();
+      if (started && held === null) return goHome();
+      if (held !== attach) return;
+      const current = attach.state();
+      // Stopping the Session can clear its tmux id before the Host replies.
+      const sameSession = sessionId != null && current.sessionId !== null
+        ? current.sessionId === sessionId
+        : current.sessionName === sessionName;
+      if (!sameSession || current.topic?.id !== topicId) return;
+      started = true;
+      await holder.disconnect();
+      if (holder.current() === null) goHome();
+    }, (error) => ({ title: 'Could not disconnect', reason: describeError(error) }));
+  }, [attach, sessionName, sessionId, topicId, holder, goHome, raise]);
 
   /**
    * A tmux verb, on the Session and the Pane that are active now. Its Placeholder
