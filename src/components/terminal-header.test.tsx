@@ -23,7 +23,7 @@ async function mount(title: HeaderTitle, hostName?: string) {
 afterEach(async () => { await act(async () => renderer?.unmount()); });
 
 it("says with a spinner what tmux verb runs, in place of the Pane's program", async () => {
-  await mount({ kind: 'session', session: 'work', program: 'vim', doing: 'Splitting the Pane' });
+  await mount({ kind: 'session', session: 'work', program: 'vim', notice: { kind: 'busy', key: 'split', text: 'Splitting the Pane…', since: 0 } });
   expect(lines()).toEqual(['work', 'Splitting the Pane…']);
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(1);
 });

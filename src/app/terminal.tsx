@@ -1138,18 +1138,26 @@ export default function TerminalScreen() {
     [runVerb],
   );
   const hostName = useHostName(hostId);
+  const newest = making.at(-1);
+  const target = newest?.target;
+  const kind = newest?.placeholder.kind;
+  const going = chooser.going;
+  const notice = useMemo((): HeaderTitle['notice'] => {
+    const text = kind ? (kind === 'window' ? 'Adding a Window' : 'Splitting the Pane')
+      : going !== null ? `Going to ${going}` : settling ? 'Settling the Topic' : undefined;
+    if (text === undefined) return undefined;
+    return { kind: 'busy', key: target ?? text, text: `${text}…`, since: systemClock.now() };
+  }, [target, kind, going, settling]);
+
   /** The header's lines. Until a Topic read lands, a Topic's Session reads as a Session. */
   const headerTitle = useMemo((): HeaderTitle | null => {
     if (!state) return null;
     const program = topology?.activePane?.command ?? null;
-    const newest = making.at(-1)?.placeholder;
-    const doing = (newest === undefined ? undefined : newest.kind === 'window' ? 'Adding a Window' : 'Splitting the Pane')
-      ?? (chooser.going !== null ? `Going to ${chooser.going}` : settling ? 'Settling the Topic' : undefined);
     const title: HeaderTitle = topic
       ? { kind: 'topic', topic: topic.label, program, session: headerSessionName(topic, state.sessionName, chooser.topicWindows) }
       : { kind: 'session', session: state.sessionName, program };
-    return doing === undefined ? title : { ...title, doing };
-  }, [state, topology, topic, making, chooser.going, chooser.topicWindows, settling]);
+    return notice === undefined ? title : { ...title, notice };
+  }, [state, topology, topic, notice, chooser.topicWindows]);
 
 
   // Paste Path from the Go to sheet over this screen: the sheet closes with the path in this route, which takes it once.

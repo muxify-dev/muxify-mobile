@@ -6,6 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
 import { CHAT_COLOURS, type Appearance, type TerminalPalette } from '@/constants/app-theme';
+import type { InlineNotice } from '@/domain/inline-notice';
 import type { PaneView } from '@/chat/chat-view-choice';
 import { optionGroups } from '@/lib/options-table';
 
@@ -17,7 +18,7 @@ export type HeaderTitle = (
   | { kind: 'thread'; name: string; topic: string | null; session: string }
 ) & {
   /** A tmux verb that runs from a tap, such as "Splitting the Pane". The dim line says it, with a spinner, in place of the program. */
-  doing?: string;
+  notice?: InlineNotice;
 };
 
 /**
@@ -170,18 +171,18 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
               {hostName}
             </Text>
-            {title.doing === undefined && detail === null && session === null ? null : dot}
+            {title.notice === undefined && detail === null && session === null ? null : dot}
           </>
         )}
-        {title.doing === undefined ? null : (
+        {title.notice === undefined ? null : (
           <>
             <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]} testID="header-doing">
-              {`${title.doing}…`}
+              {title.notice.text}
             </Text>
           </>
         )}
-        {title.doing !== undefined || detail === null ? null : (
+        {title.notice !== undefined || detail === null ? null : (
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
@@ -192,7 +193,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         )}
         {session === null ? null : (
           <>
-            {title.doing === undefined && detail === null ? null : dot}
+            {title.notice === undefined && detail === null ? null : dot}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
