@@ -1,7 +1,7 @@
-"""The environment cause, or the agent-device cause, of a failed e2e attempt, when its log shows one.
+"""The environment or tool cause of a failed e2e attempt, when its log shows one.
 
     python3 -I e2e/failure_cause.py env <log>    prints the cause and exits 0; exits 1 when the log shows none
-    python3 -I e2e/failure_cause.py tool <log>   the same for a failure that agent-device caused
+    python3 -I e2e/failure_cause.py tool <log>   the same for a failure of a test tool
 
 e2e/run.sh runs a failed suite once more in a run of every suite, because a pass on the second try is what shows a
 FLAKY suite. A failure with an environment cause is not a flake of the suite: the simulator, the agent-device daemon or
