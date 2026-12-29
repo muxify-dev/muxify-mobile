@@ -101,7 +101,8 @@ print(round(x0 + 10.5 * w / cols), round(y0 + 0.5 * h / rows))
 # shellcheck disable=SC2086
 agent-device press $TAP >/dev/null 2>&1
 agent-device wait 'text="host-only-marker"' 20000 >/dev/null 2>&1 || fail "the page of $URL never showed"
-agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 || fail "the Web View has no Header title"
+# A wait, because `is exists` can answer from the read that found the page's text.
+agent-device wait 'id="web-view-title"' 8000 >/dev/null 2>&1 || fail "the Web View has no Header title"
 echo "     the page showed"
 
 echo "2/2  the Log says that the request went through the Host"

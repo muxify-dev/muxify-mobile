@@ -103,7 +103,8 @@ close_sheet() {
 
 page_on_top() {
   agent-device wait "text=\"$1\"" 20000 >/dev/null 2>&1 || fail "$2"
-  agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 || fail "the Web View has no Header title"
+  # A wait, because `is exists` can answer from the read that found the page's text.
+  agent-device wait 'id="web-view-title"' 8000 >/dev/null 2>&1 || fail "the Web View has no Header title"
 }
 
 # What the sheet lists must be this, in this order.
