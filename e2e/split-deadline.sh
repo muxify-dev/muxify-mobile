@@ -63,7 +63,13 @@ panes 1 || fail "expected one Pane"
 capture before
 
 echo "1/3  The link is down before the tap. The same frame waits, expires and accepts a retry."
-stop_link
+simulated=no
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; then
+  simulated=yes
+  link_fault on connection.drops '{"downMs":"until-end"}' || exit 1
+else
+  stop_link
+fi
 wait_until 30 "the first reconnect" bash -c 'agent-device snapshot | grep -Eq "Reconnecting|Host not answering|Try now"' || fail "the phone did not see the break"
 split
 words "New Pane waits" 8
@@ -74,7 +80,11 @@ panes 1 || fail "tmux split without a link"
 press "Try again"
 words "Waiting for link…" 8
 capture retry
-restore_link
+if [ "$simulated" = yes ]; then
+  link_fault off connection.drops || exit 1
+else
+  restore_link
+fi
 wait_until 30 "one Split after retry" panes 2 || fail "the retry did not split"
 finished
 panes 2 || fail "the expired tap also ran"
