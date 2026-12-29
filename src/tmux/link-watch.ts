@@ -11,7 +11,8 @@
  * a Blocker (which the Cover words, with its reason).
  */
 import type { OutageWait } from '@/domain/outage';
-import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
+import type { InlineNotice } from '@/domain/inline-notice';
+import { outageNotice, outageOf } from '@/domain/outage';
 
 import type { DisconnectReason } from './disconnect-reason';
 
@@ -97,31 +98,12 @@ export function graceEndsAt(link: Link): number | null {
   return link.kind === 'suspect' ? link.since + GRACE_MS : null;
 }
 
-/**
- * What a screen tells of the link, or null for nothing. A short drop shows
- * nothing: a `suspect` link says nothing until the Grace Time has passed, unless
- * `actionWaits` (something the user did waits for the link), which shows the
- * Wait at once. A Refused link says nothing here: its Blocker is the Cover's, with the reason.
- */
-export function linkNotice(
-  link: Link,
-  now: number,
-  actionWaits: boolean,
-  { host, onTryNow }: { host: string; onTryNow: () => void },
-): ScreenNotice | null {
-  switch (link.kind) {
-    case 'up':
-    case 'refused':
-      return null;
-    case 'suspect':
-      if (!actionWaits && now < link.since + GRACE_MS) return null;
-      return wait(host, link.since, onTryNow);
-    case 'down':
-      return wait(host, link.since, onTryNow);
-  }
-}
-
-function wait(host: string, since: number, onTryNow: () => void): ScreenNotice {
-  const tryNow: NoticeAction = { id: 'try-now', label: 'Try now', onPress: onTryNow, testID: 'try-now' };
-  return { kind: 'wait', key: 'link', title: `Reconnecting to ${host}`, since, retryingHost: host, actions: [tryNow] };
+export function linkNotice(link: Link, now: number, actionWaits: boolean,
+  { host, onTryNow }: { host: string; onTryNow: () => void }): InlineNotice | null {
+  if (link.kind === 'up' || link.kind === 'refused') return null;
+  if (!actionWaits && now < link.since + GRACE_MS) return null;
+  const wait = linkWait(host, link);
+  const outage = wait && outageOf(wait, now);
+  return outage ? outageNotice(outage, host, [{ id: 'try-now', label: 'Try now', onPress: onTryNow }], 'session')
+    : { kind: 'busy', key: 'link', text: 'Reconnecting', since: link.since };
 }

@@ -3,7 +3,7 @@ import { retries } from '@/tmux/link-watch';
 import type { TopicView } from '@/topics/topic-detail';
 
 import { hostProblemWords } from './cover';
-import { hostProblemNotice, type ScreenNotice } from './screen-notice';
+import { readProblem, type SheetMessage } from './inline-notice';
 
 /**
  * The Title Sheet's one notice. A failed read has one button that tries it
@@ -49,26 +49,16 @@ export function titleSheetNotice({
   return null;
 }
 
-/**
- * The Title Sheet's notice as a Screen Notice, for the sheet's own layer: a
- * failed read is a Blocker with the one Try again, and the answer to the last
- * tap is an Event that its ✕ closes.
- */
 export function titleSheetScreenNotice(
   notice: TitleSheetNotice | null,
   { retrying, onRetryHost, onRetryTopic, onClose }: {
     retrying: boolean; onRetryHost: () => void; onRetryTopic: () => void; onClose: () => void;
   },
-): ScreenNotice | null {
+): SheetMessage | null {
   if (notice === null) return null;
   if (notice.kind === 'act') {
     return { kind: 'event', key: 'title-sheet-act', title: notice.text, at: notice.at, close: { by: 'x', onClose, actions: [] } };
   }
-  return hostProblemNotice({
-    key: 'title-sheet-read',
-    title: notice.text,
-    reason: null,
-    retrying: notice.retry === 'host' && retrying,
-    onRetry: notice.retry === 'host' ? onRetryHost : onRetryTopic,
-  });
+  return readProblem('title-sheet-read', notice.text, notice.retry === 'host' && retrying,
+    notice.retry === 'host' ? onRetryHost : onRetryTopic);
 }

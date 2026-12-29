@@ -1,5 +1,6 @@
 import { lastAnswer, type Listing } from '@/domain/host-listing';
-import { hostProblemNotice, tryAgainAction, type ScreenNotice } from '@/domain/screen-notice';
+import { tryAgainAction } from '@/domain/screen-notice';
+import { readProblem, type SheetMessage } from './inline-notice';
 import { timeAgo } from '@/lib/relative-time';
 import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
@@ -525,13 +526,6 @@ function unansweredNotices(listing: Listing): HostScreenNotice[] {
   }
 }
 
-/**
- * A notice of the Host Screen as a candidate: a wait is a Wait, the Host
- * Problem is a Blocker with the one Try again of the screen, and a refusal is
- * a Blocker where the rows need the answer and else an Event, which
- * `closing` times and closes. A list that could not be updated still works,
- * so it is an Event that says how old the list is at `now`.
- */
 export function hostScreenNotice(
   notice: HostScreenNotice,
   { retrying, onRetry, closing, now }: {
@@ -540,10 +534,10 @@ export function hostScreenNotice(
     closing: { at: number; onClose: () => void };
     now: number;
   },
-): ScreenNotice {
+): SheetMessage {
   switch (notice.kind) {
     case 'wait':
-      return { kind: 'wait', key: notice.key, title: notice.text, ...(notice.takesLong ? { takesLong: true } : {}) };
+      return { kind: 'busy', key: notice.key, text: notice.text, since: now };
     case 'not-updated':
       return {
         kind: 'event',
@@ -554,7 +548,7 @@ export function hostScreenNotice(
         close: { by: 'x', onClose: closing.onClose, actions: [tryAgainAction(onRetry, retrying)] },
       };
     case 'refused':
-      if (notice.blocks) return hostProblemNotice({ key: notice.key, title: notice.message, reason: null, retrying, onRetry });
+      if (notice.blocks) return readProblem(notice.key, notice.message, retrying, onRetry);
       return {
         kind: 'event',
         key: notice.key,
@@ -563,6 +557,6 @@ export function hostScreenNotice(
         close: { by: 'x', onClose: closing.onClose, actions: [tryAgainAction(onRetry, retrying)] },
       };
     case 'host-problem':
-      return hostProblemNotice({ key: 'host-problem', title: notice.title, reason: notice.detail, retrying, onRetry });
+      return readProblem('host-problem', notice.title, retrying, onRetry, notice.detail ?? undefined);
   }
 }

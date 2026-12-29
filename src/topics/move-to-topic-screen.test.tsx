@@ -39,7 +39,6 @@ jest.mock('@/storage/device-store', () => ({
 jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }) }));
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
 jest.mock('@/hooks/use-host-listing', () => ({
-  topicsReadNotice: jest.requireActual('@/hooks/use-host-listing').topicsReadNotice,
   useHostListing: () => {
     const received = mockListing && { snapshot: require('@/topics/environment').parseEnvironment(mockListing), at: 0 };
     return { ...mockHold, topics: { ...mockHold.topics, received, last: received && { received, doubt: null } } };
