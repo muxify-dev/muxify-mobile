@@ -53,9 +53,7 @@ open_chooser
 ad wait 'id="chooser-hidden-sessions"' 8000
 ad press 'id="chooser-hidden-sessions"'
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back
-ad back
-ad wait 'label="Session 0"' 15000
+return_home
 ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 # A press while the push still moves can be lost.
@@ -81,9 +79,7 @@ ad wait 'role=button label="Settings"' 8000
 ad press 'role=button label="Settings"'
 open_chooser
 ad wait 'id="chooser-shown-sessions"' 8000
-ad back
-ad back
-ad wait 'label="Session 0"' 15000
+return_home
 ad press 'role=button label="Session 0"'
 ad wait 'id="pane-command"' 20000
 ad press 'id="header-title"'
