@@ -58,6 +58,7 @@ function useGoToList<Row>(
       if (!host) return readFailed(new Error('This Host is no longer saved.'));
       return fetch(host, text, signal);
     },
+    overlap: true,
     debounceMs: (text) => (text === '' ? 0 : GO_TO_DEBOUNCE_MS),
     announce: (rows) => {
       const n = count(rows);

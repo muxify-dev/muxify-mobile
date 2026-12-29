@@ -222,6 +222,7 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   };
 
   return {
+    query,
     /** Null while Go to is closed. */
     mode, hasGoTo, ranked, hostEntry, keys,
     dimTopics: outage ? touches(outage, { kind: 'topic', hostId, id: '' }) : read.error !== null || dimTopics,

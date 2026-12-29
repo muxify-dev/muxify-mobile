@@ -174,10 +174,9 @@ const goToLines = () => shownRoot()
   .findAllByType(Button)
   .map((node) => labelOf(node))
   .filter((line) => line !== undefined && line !== 'New Session here');
-/** The Wait shows 0.5 s after it starts (ADR 0060). */
 const readingShown = async () => {
   await act(async () => { jest.advanceTimersByTime(500); });
-  return noticeTexts(renderer).includes(READING);
+  return shownRoot().findAllByType('Text' as never).some((node) => node.props.children === READING);
 };
 const labelOf = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
   node.props.modifiers?.find((modifier) => modifier.name === 'accessibilityLabel')?.value as string | undefined;
@@ -514,7 +513,7 @@ describe('Go to on a Host that ranks the list', () => {
     });
     afterEach(() => { jest.useRealTimers(); });
 
-    it('keeps the rows and says that it reads from the keystroke, cancels the replaced read, and drops its late answer', async () => {
+    it('keeps the rows and says that it reads from the keystroke, lets the replaced read finish, and drops its late answer', async () => {
       const before = labels();
       const sent = goToRequests().length;
       await type('m');
@@ -524,7 +523,7 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       await type('mu');
       await act(async () => { jest.advanceTimersByTime(150); });
-      expect(mockServer.cancelled).toEqual([{ go_to: { query: 'm' } }]);
+      expect(mockServer.cancelled).toEqual([]);
 
       await act(async () => { waiting.m!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
@@ -535,6 +534,19 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(['Topic Ship music']);
       expect(texts()).not.toContain('Reading Go to…');
+    });
+
+    it('runs two searches at most and asks only for the latest waiting text', async () => {
+      for (const word of ['m', 'mu', 'mux', 'muxi']) {
+        await type(word);
+        await act(async () => { jest.advanceTimersByTime(150); });
+      }
+      expect(Object.keys(waiting)).toEqual(['m', 'mu']);
+      await act(async () => { waiting.m!.answer(withTagRows); });
+      expect(Object.keys(waiting)).toEqual(['m', 'mu', 'muxi']);
+      await act(async () => { waiting.muxi!.answer(rankedAnswer); });
+      await act(async () => { waiting.mu!.answer(withTagRows); });
+      expect(labels()).toContain('Session muxify');
     });
 
     it('keeps only matching rows while the Host reads and after it refuses', async () => {
@@ -550,15 +562,17 @@ describe('Go to on a Host that ranks the list', () => {
       await type('x');
       await act(async () => { jest.advanceTimersByTime(150); });
       await act(async () => { waiting.x!.fail(refused('The Config is broken.', 'config_invalid')); });
-      expect(texts()).toContain('The Config is broken.');
-
-      await act(async () => { row('Try again').props.onPress(); });
-      expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'The Config is broken.']));
-      expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
-
+      expect(noticeButton(renderer, 'Try again')).toBeFalsy();
+      const retry = row('Not updated · Try again').props.onPress;
+      const before = goToRequests().length;
+      await act(async () => { retry(); retry(); });
+      expect(goToRequests()).toHaveLength(before + 1);
+      expect(texts()).toContain('Trying again…');
       await act(async () => { waiting.x!.answer(withTagRows); });
-      await act(async () => { jest.advanceTimersByTime(500); });
-      expect(texts()).not.toContain('The Config is broken.');
+      await act(async () => { jest.advanceTimersByTime(999); });
+      expect(texts()).toContain('Trying again…');
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(texts()).not.toContain('Trying again…');
       expect(labels()).toEqual(['Topic Ship music']);
     });
 

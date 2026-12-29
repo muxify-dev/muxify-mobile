@@ -17,6 +17,8 @@ export interface HostReadOptions<K, D> {
   read(key: K, signal: AbortSignal): Promise<ReadEnd<D>>;
   /** How long an ask of `key` waits before the read is sent. The progress line does not wait. Try again never waits. */
   debounceMs?(key: K): number;
+  /** A search can let the previous query finish while the latest one runs. */
+  overlap?: boolean;
   /** What VoiceOver says when a slow read ends with `data`, such as "4 results". A slow failure says its reason. */
   announce?(data: D): string | null;
 }
@@ -52,7 +54,8 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
   const current = useRef(read);
   const latest = useRef(options);
   const present = useRef(true);
-  const inFlight = useRef<AbortController | null>(null);
+  const running = useRef(new Set<AbortController>());
+  const waiting = useRef<(() => void) | null>(null);
   const timer = useRef<Timer | null>(null);
   const queued = useRef<((data: D) => void) | null>(null);
 
@@ -68,8 +71,9 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
 
   const stop = useCallback(() => {
     systemClock.cancel(timer.current);
-    inFlight.current?.abort();
-    inFlight.current = null;
+    waiting.current = null;
+    for (const controller of running.current) controller.abort();
+    running.current.clear();
   }, []);
 
   useEffect(() => {
@@ -82,14 +86,25 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
   }, [stop]);
 
   const run = useCallback((delay: number) => {
-    stop();
+    if (latest.current.overlap) {
+      systemClock.cancel(timer.current);
+      waiting.current = null;
+    } else stop();
     const { ticket, pending } = current.current;
     if (pending === null) return;
-    const controller = new AbortController();
-    inFlight.current = controller;
     const go = async () => {
+      if (running.current.size >= 2) {
+        waiting.current = go;
+        return;
+      }
+      const controller = new AbortController();
+      running.current.add(controller);
       // A reader that throws has a bug, and its read shows as failed.
       const end = await latest.current.read(pending.key, controller.signal).catch(readFailed);
+      if (!running.current.delete(controller)) return;
+      const nextSearch = waiting.current;
+      waiting.current = null;
+      nextSearch?.();
       const outcome = end.kind === 'answered'
         ? { ok: true as const, data: end.answer }
         : { ok: false as const, reason: end.reason, hostProblem: end.hostProblem };
@@ -100,7 +115,6 @@ export function useHostRead<K extends string | number, D>(options: HostReadOptio
         : failed(before, ticket, outcome.reason, outcome.hostProblem);
       // A newer ask or a cancel replaced this one.
       if (next === before) return;
-      inFlight.current = null;
       move(next);
       const pick = queued.current;
       queued.current = null;

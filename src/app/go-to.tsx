@@ -87,8 +87,8 @@ export default function GoToScreen() {
     paste: overTerminal ? (path: string) => router.dismissTo({ pathname: '/terminal', params: { pastePath: path } }) : null,
   }), [copyPath.copy, overTerminal, router]);
 
-  const goNotices = useGoToNotices(go, { hostProblemShown: false });
-  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry, ...copyPath.notices);
+  const goNotices = useGoToNotices(go);
+  const notices = noticesOf(goNotices.write, ...goNotices.entry, ...copyPath.notices);
 
   const cancel = useCallback(() => router.back(), [router]);
   useScreenKeyboardShortcuts({ ...go.keys, 'list-close': cancel });

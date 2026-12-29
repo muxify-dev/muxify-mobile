@@ -3,7 +3,7 @@ import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor,
 
 import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
-import type { GoToGroup } from '@/components/go-to-list';
+import { GoToHeader, type GoToGroup } from '@/components/go-to-list';
 import { SectionHeader } from '@/components/section-header';
 import { DENSE_ROW_TEXT, TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
@@ -61,7 +61,8 @@ export function HostGoToList({ dimTopics, dimSessions, sections, highlighted, pa
     const title = at === 0 && group ? [group.title, section.title].filter((part) => part !== null).join(' · ') : section.title;
     return (
     <Section key={section.id}
-      header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
+      header={at === 0 && group ? <GoToHeader group={group} palette={palette} title={title ?? group.title} />
+        : title === null ? undefined : <SectionHeader palette={palette}>{title}</SectionHeader>}
       modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
       {section.rows.map((row) => {
         const dimmed = 'session' in row.target ? dimSessions : dimTopics;

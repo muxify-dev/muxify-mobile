@@ -35,6 +35,21 @@ export function goToRowKey(row: GoToRow): string {
 export interface GoToGroup {
   title: string;
   label: string;
+  status?: React.ReactNode;
+}
+
+export function GoToHeader({ group, palette, title }: {
+  group: GoToGroup;
+  palette: Appearance;
+  title?: string;
+}) {
+  return (
+    <HStack modifiers={[frame({ height: 22 })]}>
+      <SectionHeader palette={palette} label={group.label}>{title ?? group.title}</SectionHeader>
+      <Spacer />
+      {group.status}
+    </HStack>
+  );
 }
 
 /** Whether a Go to list draws its Section: it has rows, or it says that nothing matches. */
@@ -93,7 +108,7 @@ export function GoToList({
   return (
     <>
       {goToListDraws(rows.length, listed, reading) ? <Section
-        header={group ? <SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader> : undefined}
+        header={group ? <GoToHeader group={group} palette={palette} /> : undefined}
         modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
         {rows.map((row, index) => {
           const face = rowFace(row, now);

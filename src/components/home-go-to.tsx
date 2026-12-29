@@ -68,10 +68,10 @@ export function HomeGoToGroup({ host, field, endField, active, palette, onGoTo, 
     groupGo.change(field.query);
   }, [field.mode, field.query]);
 
-  const goNotices = useGoToNotices(go, { hostProblemShown: false });
+  const goNotices = useGoToNotices(go);
   // Home has no Pane, so its rows offer Copy Path and no Paste Path.
   const copyPath = useCopyPath(`go-to-path-${hostId}`);
-  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry, ...copyPath.notices);
+  const notices = noticesOf(goNotices.write, ...goNotices.entry, ...copyPath.notices);
   // Each render builds new notices, so Home hears of them only when what they say changes: else Home's render renders them again.
   const said = JSON.stringify(notices);
   const latestNotices = useRef(notices);
