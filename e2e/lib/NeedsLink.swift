@@ -1,10 +1,19 @@
 let before = try Screen("before")
 let offline = try Screen("offline")
 let after = try Screen("after")
+// Accessibility reports fractional points. Compare all four edges on the screenshot grid.
+func edges(_ screen: Screen, _ id: String) -> [Int] {
+    guard let width = screen.nodes.first?.rect?.width, width > 0 else { fail("missing app frame") }
+    let scale = CGFloat(screen.width) / width
+    let frame = screen.frame(id)
+    return [frame.minX, frame.minY, frame.maxX, frame.maxY].map { Int(($0 * scale).rounded()) }
+}
+
 for name in ["composer-input", "chat-view", CommandLine.arguments[2]] {
-    let frame = before.frame(name)
+    let frame = edges(before, name)
     for screen in [offline, after] {
-        guard screen.frame(name).equalTo(frame) else { fail("\(name) moved on \(screen.name)") }
+        let next = edges(screen, name)
+        guard next == frame else { fail("\(name) moved from \(frame) to \(next) on \(screen.name)") }
     }
 }
 let message = offline.frame("Needs the link")

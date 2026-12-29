@@ -15,7 +15,8 @@ link_children() {
 
 needs_link() {
   local control=$1 anchor=$2 pid root=$MUXIFY_E2E_ROOT
-  local pictures=${MUXIFY_E2E_SHOTS:-$root/shots}
+  local evidence=${MUXIFY_E2E_EVIDENCE:-$root/needs-link.failure}
+  local pictures=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
   mkdir -p "$pictures" || fail "cannot save pictures"
   link_picture before
   case "$root" in /private/tmp/muxify-e2e.*|/tmp/muxify-e2e.*) ;; *) fail "expected an isolated sandbox" ;; esac
