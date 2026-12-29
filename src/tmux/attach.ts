@@ -22,7 +22,7 @@ import { parseSaid } from '@/ssh/host-say';
 import type { RequestId } from '@/topics/request';
 import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent } from './make-hold';
 import { paneToward, type HeldPick } from './held-pick';
-import { describeVerb, type Verb, type VerbFate } from '@/outbox/verb-lane';
+import { describeVerb, type Verb, type VerbFate, type VerbWatch } from '@/outbox/verb-lane';
 
 export interface TopicOrigin { id: TopicId; seed: TopicDetail | null }
 export interface SessionDestination {
@@ -327,8 +327,8 @@ export interface Attach {
    * also when that is later, and says `dropped` for a verb that the Attach
    * closed on.
    */
-  split(direction: 'right' | 'down', onFate?: (fate: VerbFate) => void): Promise<void>;
-  newWindow(onFate?: (fate: VerbFate) => void): Promise<void>;
+  split(direction: 'right' | 'down', onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void>;
+  newWindow(onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void>;
   /** The user raised or dismissed the keyboard: the Keyboard key, a tap on the Pane. */
   setKeyboard(intent: KeyboardIntent): void;
   /**
@@ -531,6 +531,7 @@ export function openAttach(options: AttachOptions): Attach {
   let client: TmuxClient | null = null;
   let topology: TopologyStore | null = null;
   let currentSessionId: string | null = null;
+  let lastSessionId: string | null = null;
 
   function canType(): boolean {
     return !state.keyChanged && !switchHolds() && takesKeys(state.typing);
@@ -670,6 +671,7 @@ export function openAttach(options: AttachOptions): Attach {
   };
 
   const lanes = outboxOf(host).attach({
+    clock,
     now: () => clock.now(),
     ttlMs: INPUT_TTL_MS,
     onNotices: (input) => change({ input }),
@@ -1221,6 +1223,7 @@ export function openAttach(options: AttachOptions): Attach {
     const otherOwner = !sameOwner(placeOwner(topic?.id ?? null, destination.sessionName), ownerNow());
     const moved = otherTopic || destination.sessionName !== state.sessionName;
     if (moved) cancelPick();
+    if (destination.sessionName !== state.sessionName) lastSessionId = currentSessionId;
     if (otherOwner) shownTab = null;
     // The Topic followed now keeps its view: its subscription pushes each change.
     const followed = topic !== null && !otherTopic && state.topic !== null && topicFeed?.id === topic.id;
@@ -1770,6 +1773,7 @@ export function openAttach(options: AttachOptions): Attach {
     client = null;
     coloured = new Set();
     ownFocus = [];
+    if (currentSessionId !== null) lastSessionId = currentSessionId;
     currentSessionId = null;
     topology?.dispose();
     topology = null;
@@ -2045,14 +2049,13 @@ export function openAttach(options: AttachOptions): Attach {
     }
   }
 
-  async function runSessionVerb(verb: Verb, onFate?: (fate: VerbFate) => void): Promise<void> {
-    const mine = generation;
-    const answer = answerAct(verb.kind, state.typing);
+  async function runSessionVerb(verb: Verb, onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void> {
+    const answer = state.keyChanged ? 'host-key' : switchHolds() ? 'switching' : answerAct(verb.kind, state.typing);
     if (answer === 'host-key' || answer === 'switching') {
       onFate?.({ kind: 'dropped', reason: answer === 'host-key' ? 'the Host key changed' : 'the Session is changing' });
       return;
     }
-    if (!client) {
+    if (answer !== 'waits' && (answer !== 'now' || !client)) {
       onFate?.({ kind: 'dropped', reason: 'there was no Connection' });
       return;
     }
@@ -2066,7 +2069,9 @@ export function openAttach(options: AttachOptions): Attach {
       heard = true;
       onFate?.(fate);
     };
-    await lanes.runVerb(verb, currentSessionTarget(), (fate) => {
+    const session = answer === 'waits' ? lastSessionId ?? state.sessionName : currentSessionTarget();
+    let returned = false;
+    await lanes.runVerb(verb, session, (fate) => {
       if (from !== undefined) {
         const listed = fate.kind === 'made' && state.topology.panes.some((pane) => pane.id === fate.paneId);
         holding({ kind: 'settled', id: tap, fate, listed });
@@ -2081,8 +2086,16 @@ export function openAttach(options: AttachOptions): Attach {
       }
       // A Pane the phone made takes the keyboard, when the verb ends as made,
       // which after a break is later than this call. A refused split leaves it where it was.
-      if (fate.kind === 'made') attach.setKeyboard('up');
-    });
+      if (fate.kind === 'made') {
+        attach.setKeyboard('up');
+        if (returned) background(generation, async () => {
+          try { await settleAfterVerb(generation); }
+          finally { madeButUnlisted.get(fate.paneId)?.(); }
+        });
+      }
+    }, undefined, watch);
+    returned = true;
+    const mine = generation;
     const current = client;
     try {
       await settleAfterVerb(mine);
@@ -2267,8 +2280,8 @@ export function openAttach(options: AttachOptions): Attach {
       reportWindowColours();
     },
 
-    split: (direction, onFate) => runSessionVerb({ kind: 'split', direction }, onFate),
-    newWindow: (onFate) => runSessionVerb({ kind: 'new-window' }, onFate),
+    split: (direction, onFate, watch) => runSessionVerb({ kind: 'split', direction }, onFate, watch),
+    newWindow: (onFate, watch) => runSessionVerb({ kind: 'new-window' }, onFate, watch),
 
     setKeyboard(intent: KeyboardIntent): void {
       if (closed || state.keyboard === intent) return;

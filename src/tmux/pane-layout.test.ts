@@ -3,6 +3,7 @@ import {
   clippedRowHeight,
   gridForContainer,
   paneBoxes,
+  placeholderBox,
   windowGridOf,
   windowSlide,
   type PaneBox,
@@ -255,5 +256,25 @@ describe('the partial row clipped above the Window', () => {
     expect(clippedRowHeight(0, cell)).toBe(0);
     expect(clippedRowHeight(cell.height * 4, cell)).toBe(0);
     expect(clippedRowHeight(10, null)).toBe(0);
+  });
+});
+
+describe('the visible place for a Split', () => {
+  const size = { width: 402, height: 414 };
+  const full = { left: 0, top: 0, width: 402, height: 680 };
+  it('keeps the actions above the keyboard and inside a slid Pane', () => {
+    for (const top of [0, -266]) {
+      expect(placeholderBox(size, { ...full, top }, 1)).toEqual({ left: 0, top: 207, width: 402, height: 207 });
+    }
+  });
+
+  it('keeps controls visible even when the Pane is one line high', () => {
+    const box = placeholderBox(size, { ...full, top: 394, height: 20 }, 1);
+    expect(box.height).toBeGreaterThanOrEqual(64);
+    expect(box.top + box.height).toBe(414);
+  });
+
+  it('uses the entire visible area for a New Window', () => {
+    expect(placeholderBox(size, null, 1)).toEqual({ top: 0, left: 0, ...size });
   });
 });

@@ -207,3 +207,12 @@ export function clippedRowHeight(slide: number, cell: Extent | null): number {
   if (slide <= 0 || !cell || cell.height <= 0) return 0;
   return Math.ceil(slide / cell.height) * cell.height - slide;
 }
+
+/** The Window can extend behind the keyboard. A Placeholder needs room for its actions above it. */
+export function placeholderBox(area: Extent, pane: PaneBox | null, count: number): PaneBox {
+  if (!pane) return { left: 0, top: 0, ...area };
+  const top = Math.max(0, pane.top);
+  const bottom = Math.min(area.height, pane.top + pane.height);
+  const height = Math.min(area.height, Math.max(64 * count, (bottom - top) * count / (count + 1)));
+  return { left: pane.left, width: pane.width, top: Math.max(0, bottom - height), height };
+}

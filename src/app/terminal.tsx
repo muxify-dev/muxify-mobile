@@ -110,7 +110,7 @@ import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from 
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
 import type { Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import { cellOf, paneBoxes, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
+import { cellOf, paneBoxes, placeholderBox, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
 import { readSurfaceRows } from '@/tmux/native-control';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
@@ -302,7 +302,6 @@ export default function TerminalScreen() {
   const switchFlashed = usePaneSwitchFlash(activePaneId, topology?.panes.length ?? 0, state?.arrived ?? false);
   /** Whether keys reach the active Pane. Every control that sends keys reads this. */
   const open = state !== undefined && state !== null && takesKeys(state.typing);
-  /** The link is up: what needs an answer from tmux (a verb, a held key's Send) is off while a lost link is tried again. */
   const linkUp = state?.typing.kind === 'open';
   /** The same, where the Surface's input callback can read it without rebuilding. */
   const typingOpen = useRef(false);
@@ -1123,12 +1122,11 @@ export default function TerminalScreen() {
    * will. A new Pane takes the lower part of the active Pane's slot, one
    * strip for each tap, so every tap shows.
    */
-  const makingBox = useMemo(() => {
-    if (making.some(({ placeholder }) => placeholder.kind === 'window')) return { left: 0, top: -slide, ...windowArea };
-    const box = activeSlot?.box ?? { left: 0, top: -slide, ...windowArea };
-    const share = making.length / (making.length + 1);
-    return { left: box.left, width: box.width, top: box.top + box.height * (1 - share), height: box.height * share };
-  }, [making, activeSlot, slide, windowArea]);
+  const makingBox = placeholderBox(
+    containerSize,
+    making.some(({ placeholder }) => placeholder.kind === 'window') ? null : activeSlot?.box ?? null,
+    making.length,
+  );
   /** The Splits: the Panes sheet's bottom bar. The sheet closes at the tap, and the Placeholder shows what tmux has not answered. */
   const runSheetAction = useCallback(
     (id: string) => {
@@ -1139,7 +1137,9 @@ export default function TerminalScreen() {
     [runVerb],
   );
   const hostName = useHostName(hostId);
-  const newest = making.at(-1);
+  // A retry keeps its slot but takes the newest make hold.
+  const activeMakes = making.filter((row) => row.progress !== 'failed').sort((a, b) => a.order - b.order);
+  const newest = linkUp ? activeMakes.at(-1) : undefined;
   const target = newest?.target;
   const kind = newest?.placeholder.kind;
   const going = chooser.going;
@@ -1282,19 +1282,19 @@ export default function TerminalScreen() {
         attach?.setZoom(true);
       }),
     ...chatViewOption(paneView.view, chooseView),
-    action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !linkUp }),
+    action('new-window', 'New Window', 'plus.rectangle', () => runVerb('new-window'), { disabled: !open }),
     // A Host with `topic-windows` opens a Window in a folder of the Topic: the folder rows are Add a Session's.
     ...(state?.topic && chooser.topicWindows ? [action('new-window-in', 'New Window in…', 'plus.rectangle.on.folder', () => {
       if (!hostId || !state.topic) return;
       router.push({ pathname: '/topic-add-session', params: { hostId, topicId: state.topic.id, newWindow: '1', fromAttach: '1',
         ...(topic ? { seed: topicSeedParam(topic) } : {}) } });
     })] : []),
-    action('split-right', 'Split →', 'rectangle.split.2x1', () => runVerb('split-right'), { disabled: !linkUp }),
-    action('split-down', 'Split ↓', 'rectangle.split.1x2', () => runVerb('split-down'), { disabled: !linkUp }),
+    action('split-right', 'Split →', 'rectangle.split.2x1', () => runVerb('split-right'), { disabled: !open }),
+    action('split-down', 'Split ↓', 'rectangle.split.1x2', () => runVerb('split-down'), { disabled: !open }),
     action('copy-pane', 'Copy Pane text', 'doc.on.clipboard', copyPaneText, { disabled: !activePaneId }),
   ], [
     action, composerOpen, chatShown, toggleComposer, activePaneId, toggleKeyboard, state?.zoomed, state?.topic, attach,
-    paneView.view, chooseView, runVerb, linkUp, chooser.topicWindows, hostId, router, topic, copyPaneText,
+    paneView.view, chooseView, runVerb, open, chooser.topicWindows, hostId, router, topic, copyPaneText,
   ]);
 
   /**
@@ -1508,7 +1508,7 @@ export default function TerminalScreen() {
     onLeave: { label: 'Show Terminal', onPress: () => chooseView('terminal') },
   });
   // Something the user did that waits for the link: a Split or New Window, a Go to, a Settle, or keys typed into a new Pane.
-  const actionWaits = making.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0 ||
+  const actionWaits = activeMakes.length > 0 || chooser.going !== null || settling || (state?.typedForNew.length ?? 0) > 0 ||
     // Keys typed into the active Pane wait in its Lane while the link is lost (R10).
     (state?.input.some((one) => one.kind === 'waiting' && one.paneId === activePaneId) ?? false);
   const loss = transition.lost;
@@ -1717,22 +1717,6 @@ export default function TerminalScreen() {
             ) : null}
           </LoadingPass>
 
-          {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). Touches go through it. */}
-          {!chatShown && making.length > 0 ? (
-            <View style={[styles.makingBox, makingBox]} pointerEvents="none" testID="placeholders">
-              {/* The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane. */}
-              {making.map(({ target, placeholder }, index) => (
-                <PlaceholderPane
-                  key={target}
-                  placeholder={placeholder}
-                  typed={state?.typedForNew[index - (making.length - state.typedForNew.length)] ?? ''}
-                  foreground={terminal.foreground}
-                  dim={terminal.dim}
-                />
-              ))}
-            </View>
-          ) : null}
-
           {chatLayer ? (
             <TrackpadSwipe
               style={StyleSheet.absoluteFill}
@@ -1761,6 +1745,24 @@ export default function TerminalScreen() {
                 approvals={approvals}
               />
             </TrackpadSwipe>
+          ) : null}
+
+          {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). */}
+          {making.length > 0 ? (
+            <View style={[styles.makingBox, makingBox]} pointerEvents="box-none" testID="placeholders">
+              {/* The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane. */}
+              {making.map((row) => (
+                <PlaceholderPane
+                  key={row.target}
+                  placeholder={row.placeholder}
+                  background={terminal.background}
+                  status={row}
+                  typed={row.progress === 'failed' ? '' : state?.typedForNew[activeMakes.indexOf(row) - (activeMakes.length - state.typedForNew.length)] ?? ''}
+                  foreground={terminal.foreground}
+                  dim={terminal.dim}
+                />
+              ))}
+            </View>
           ) : null}
 
           {state?.scrolled && !chatShown ? (

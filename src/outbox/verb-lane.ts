@@ -12,6 +12,7 @@ export type Verb =
 
 export interface SentVerb {
   readonly op: Op;
+  readonly tappedAt: number;
   readonly verb: Verb;
   /** The Session target at the tap: its id when the Attach knows it, so a rename does not lose it. */
   readonly session: string;
@@ -47,6 +48,7 @@ export type VerbAnswer =
 
 export type GuardPhase =
   | { readonly kind: 'idle' }
+  | { readonly kind: 'waiting' | 'verifying'; readonly sent: SentVerb }
   /** The line is on its way on this Connection. `again`: a new Connection sends it a second time. */
   | { readonly kind: 'sending'; readonly sent: SentVerb; readonly again: boolean; readonly doubt?: true }
   /** The Connection broke before tmux answered. */
@@ -61,7 +63,8 @@ export interface Guard {
 }
 
 export type GuardEvent =
-  | ({ readonly kind: 'tapped'; readonly verb: Verb; readonly session: string } & VerbServer)
+  | ({ readonly kind: 'tapped'; readonly verb: Verb; readonly session: string; readonly connected?: boolean; readonly tappedAt?: number } & VerbServer)
+  | { readonly kind: 'expired'; readonly op: Op }
   | { readonly kind: 'answered'; readonly answer: VerbAnswer }
   | { readonly kind: 'lost' }
   | { readonly kind: 'connected' }
@@ -83,6 +86,12 @@ export type Outcome =
 
 /** How a verb ended: every Outcome but `waits`, which is not an end. Each tap gets exactly one. */
 export type VerbFate = Exclude<Outcome, { readonly kind: 'waits' }>;
+
+export type VerbProgress = 'waiting' | 'sending' | 'unknown';
+export interface VerbWatch {
+  signal: AbortSignal;
+  show(progress: VerbProgress): void;
+}
 
 export type GuardEffect =
   | { readonly kind: 'send'; readonly sent: SentVerb }
@@ -106,14 +115,14 @@ function report(phase: GuardPhase, event: GuardEvent, effects: GuardEffect[]): s
   if (phase.kind === 'idle' || !effects.length) return null;
   const name = label(phase.sent);
   const first = effects[0];
-  if (first.kind === 'send') return `${name} did not run before the break; sending it again`;
+  if (first.kind === 'send' && phase.kind === 'checking') return `${name} did not run before the break; sending it again`;
   if (first.kind === 'doubt') return `${name} has no answer in time: in doubt`;
   if (first.kind !== 'settled') return null;
   const result = first.outcome;
   if (result.kind === 'waits') return `${name} waits for the Connection to learn if tmux ran it`;
   if (result.kind === 'refused') return `${name} refused: ${result.error}`;
   if (phase.kind === 'checking' && event.kind === 'answered' && event.answer.kind === 'read' &&
-      event.answer.serverPid === phase.sent.serverPid) {
+      event.answer.serverPid === phase.sent.serverPid && event.answer.held >= phase.sent.op) {
     return `${name} ran before the break${result.kind === 'dropped' ? `, but ${result.reason}` : ''}`;
   }
   if (result.kind !== 'dropped') return null;
@@ -122,9 +131,9 @@ function report(phase: GuardPhase, event: GuardEvent, effects: GuardEffect[]): s
     : `${name} dropped: ${result.reason}`;
 }
 
-export function step(guard: Guard, event: GuardEvent): { guard: Guard; effects: GuardEffect[] } {
+export function step(guard: Guard, event: GuardEvent, now = 0): { guard: Guard; effects: GuardEffect[] } {
   const { phase, nextOp, effects }: Guard & { effects: GuardEffect[] } =
-    JSON.parse(stepLane(JSON.stringify({ lane: 'split', ...guard, event })));
+    JSON.parse(stepLane(JSON.stringify({ lane: 'split', ...guard, event, now })));
   const line = report(guard.phase, event, effects);
   if (line) effects.unshift({ kind: 'say', line });
   return { guard: { phase, nextOp }, effects };
@@ -136,12 +145,12 @@ export function step(guard: Guard, event: GuardEvent): { guard: Guard; effects: 
  */
 export const verbRule: LaneRule<Guard, GuardEvent, GuardEffect> = {
   afterBreak: 'ask-first',
-  step: (guard, event) => {
-    const next = step(guard, event);
+  step: (guard, event, { now }) => {
+    const next = step(guard, event, now);
     return { state: next.guard, effects: next.effects };
   },
   view: (guard) => {
     const { phase } = guard;
-    return phase.kind === 'idle' ? { kind: 'waiting' } : { kind: 'sent', at: 0, tries: phase.kind === 'sending' && phase.again ? 2 : 1 } satisfies EntryState;
+    return phase.kind === 'idle' || phase.kind === 'waiting' || phase.kind === 'verifying' ? { kind: 'waiting' } : { kind: 'sent', at: phase.sent.tappedAt, tries: phase.kind === 'sending' && phase.again ? 2 : 1 } satisfies EntryState;
   },
 };

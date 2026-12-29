@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 
+import { PlaceholderPane } from '@/components/placeholder-pane';
 import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
 import { createComposer } from '@/composer/composer';
 import type { ComposerDestination } from '@/composer/types';
 import { createTestClock } from '@/lib/test-clock';
-import type { VerbFate } from '@/outbox/verb-lane';
+import { systemClock } from '@/lib/clock';
+import type { VerbFate, VerbWatch } from '@/outbox/verb-lane';
 import type { Attach, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
@@ -30,28 +32,29 @@ const mockPalette = CHROME;
 function fakeAttach() {
   const live = {
     sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login', view: { kind: 'shown', topic: { sessions: [{ id: '$1', name: 'work' }] } } },
-    active: '%1', panes: ['%1', '%2'], typing: 'open',
+    active: '%1', panes: ['%1', '%2'], typing: 'open', waitFor: 'switching',
   };
   const attach = {
     live,
+    reconnect: jest.fn(),
     composer: createComposer(() => ({}) as ComposerDestination),
     state: () => ({
       sessionName: live.sessionName,
       sessionId: live.sessionId,
       topic: live.topic,
-      typing: { kind: live.typing },
+      typing: { kind: live.typing, for: live.waitFor },
       topology: {
         panes: live.panes.map((id) => ({ id })),
         activePane: live.panes.includes(live.active) ? { id: live.active } : undefined,
       },
     }),
     // tmux made the Pane, unless a test says otherwise.
-    split: jest.fn<Promise<void>, ['right' | 'down', ((fate: VerbFate) => void)?]>(async (_direction, onFate) => { onFate?.({ kind: 'made', paneId: '%3' }); }),
-    newWindow: jest.fn<Promise<void>, [((fate: VerbFate) => void)?]>(async (onFate) => { onFate?.({ kind: 'made', paneId: '%4' }); }),
+    split: jest.fn<Promise<void>, ['right' | 'down', ((fate: VerbFate) => void)?, VerbWatch?]>(async (_direction, onFate) => { onFate?.({ kind: 'made', paneId: '%3' }); }),
+    newWindow: jest.fn<Promise<void>, [((fate: VerbFate) => void)?, VerbWatch?]>(async (onFate) => { onFate?.({ kind: 'made', paneId: '%4' }); }),
     paste: jest.fn<Promise<void>, [Paste, unknown]>(async () => {}),
     selectPane: jest.fn((id: string) => {
       live.active = id;
-      return true;
+      return 'now';
     }),
   };
   return attach;
@@ -75,7 +78,11 @@ function Screen() {
     actions = shown;
     raise = raised;
   });
-  return <NoticeLayer notices={notices} clock={layerClock}><Text>Pane</Text></NoticeLayer>;
+  return <NoticeLayer notices={notices} clock={layerClock}>
+    <Text>Pane</Text>
+    {shown.making.map((row) => <PlaceholderPane key={row.target} placeholder={row.placeholder} status={row}
+      foreground="#fff" dim="#777" typed="" />)}
+  </NoticeLayer>;
 }
 
 /** Lets the Promises of an action and its Event settle. */
@@ -91,11 +98,15 @@ function pressOnBanner(label: string) {
 }
 
 beforeEach(() => {
+  jest.spyOn(systemClock, 'now').mockImplementation(layerClock.now);
+  jest.spyOn(systemClock, 'after').mockImplementation(layerClock.after);
   attach = fakeAttach();
   holder = { current: () => attach as unknown as Attach, disconnect: jest.fn() };
   goHome = jest.fn();
   render(<Screen />);
 });
+
+afterEach(() => jest.restoreAllMocks());
 
 describe('the Placeholder of a verb that tmux has not answered', () => {
   /** A split that tmux answers when the test says. */
@@ -117,6 +128,8 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     expect(actions.making).toHaveLength(2);
     await tmux.answer(0, { kind: 'made', paneId: '%4' });
     await tmux.answer(2, { kind: 'dropped', reason: 'there was no Connection' });
+    expect(screen.getByText('there was no Connection')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Close'));
     expect(actions.making).toEqual([]);
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
   });
@@ -127,14 +140,54 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'window', session: 'work' }]);
   });
 
-  it('drops the Placeholder and says why when tmux refuses the split', async () => {
+  it.each(['no space for new pane', 'no space for a new pane'])('keeps the refusal in the Placeholder until Close: %s', async (error) => {
     const tmux = held();
     act(() => actions.runVerb('split-right'));
-    await tmux.answer(0, { kind: 'refused', error: 'no space for new pane' });
+    await tmux.answer(0, { kind: 'refused', error });
     await settle();
+    expect(actions.making).toHaveLength(1);
+    expect(screen.queryByText('Could not split the Pane')).toBeNull();
+    expect(screen.getByText('No space for a new Pane')).toHaveStyle({ backgroundColor: '#ffc9c5' });
+    expect(screen.queryByLabelText('Try again')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Close'));
     expect(actions.making).toEqual([]);
-    expect(screen.getByText('Could not split the Pane')).toBeTruthy();
-    expect(screen.getByText('no space for new pane')).toBeTruthy();
+  });
+
+  it('keeps one frame for the wait, the error and the new attempt, and Close cancels it', async () => {
+    const tmux = held();
+    attach.live.waitFor = 'reconnecting';
+    attach.live.typing = 'waiting';
+    act(() => actions.runVerb('split-down'));
+    const target = actions.making[0].target;
+    expect(screen.getByText('New Pane waits')).toHaveStyle({ backgroundColor: '#ffd9a0' });
+    await tmux.answer(0, { kind: 'dropped', reason: 'tmux did not run it within 30 s' });
+    expect(screen.getByText('Not split: no link for 30 s')).toHaveStyle({ backgroundColor: '#ffc9c5' });
+    const retry = actions.making[0].retry!;
+    act(() => { retry(); retry(); });
+    expect(attach.split).toHaveBeenCalledTimes(2);
+    expect(attach.reconnect).toHaveBeenCalledTimes(1);
+    expect(actions.making[0].target).toBe(target);
+    expect(screen.getByText('Waiting for link…')).toBeTruthy();
+    const watch = attach.split.mock.calls[1][2]!;
+    fireEvent.press(screen.getByLabelText('Close'));
+    expect(watch.signal.aborted).toBe(true);
+    expect(actions.making).toEqual([]);
+  });
+
+  it('reports an unanswered send without offering to repeat it', async () => {
+    const tmux = held();
+    act(() => actions.runVerb('split-down'));
+    const watch = attach.split.mock.calls[0][2]!;
+    const close = actions.making[0].close;
+    act(() => { watch.show('sending'); close(); });
+    expect(watch.signal.aborted).toBe(false);
+    expect(screen.getByText('Splitting…')).toBeTruthy();
+    act(() => watch.show('unknown'));
+    expect(screen.getByText('Not known yet')).toHaveStyle({ backgroundColor: '#ffd9a0' });
+    expect(screen.getByText('The app checks when the link is back.')).toBeTruthy();
+    expect(screen.queryByLabelText('Try again')).toBeNull();
+    await tmux.answer(0, { kind: 'made', paneId: '%3' });
+    expect(actions.making).toEqual([]);
   });
 });
 
@@ -143,16 +196,32 @@ describe('Try again on the Terminal menu', () => {
     attach.split.mockRejectedValueOnce(new Error('no space for new pane'));
     act(() => actions.runVerb('split-right'));
     await settle();
-    expect(screen.getByText('Could not split the Pane')).toBeTruthy();
+    expect(screen.queryByText('Could not split the Pane')).toBeNull();
     expect(screen.getByText('no space for new pane')).toBeTruthy();
 
     attach.live.active = '%2';
-    pressOnBanner('Try again');
+    fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
+    act(() => layerClock.advance(1000));
     expect(attach.selectPane).toHaveBeenCalledWith('%1');
     expect(attach.selectPane.mock.invocationCallOrder[0]).toBeLessThan(attach.split.mock.invocationCallOrder[1]);
     expect(attach.split).toHaveBeenCalledTimes(2);
-    expect(attach.split).toHaveBeenLastCalledWith('right', expect.any(Function));
+    expect(attach.split).toHaveBeenLastCalledWith('right', expect.any(Function), expect.any(Object));
+  });
+
+  it('never queues a Pane pick to retry a Split on an inactive Pane while offline', async () => {
+    attach.split.mockRejectedValueOnce(new Error('no reply'));
+    act(() => actions.runVerb('split-down'));
+    await settle();
+    attach.live.active = '%2';
+    attach.live.typing = 'waiting';
+    attach.live.waitFor = 'reconnecting';
+    fireEvent.press(screen.getByLabelText('Try again'));
+    await settle();
+    act(() => layerClock.advance(1000));
+    expect(attach.selectPane).not.toHaveBeenCalled();
+    expect(attach.split).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The Pane is no longer active.')).toBeTruthy();
   });
 
   it('splits nothing when the Pane is gone, and says so without a Try again', async () => {
@@ -162,8 +231,9 @@ describe('Try again on the Terminal menu', () => {
 
     attach.live.panes = ['%2'];
     attach.live.active = '%2';
-    pressOnBanner('Try again');
+    fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
+    act(() => layerClock.advance(1000));
     expect(attach.split).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Pane is gone.')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
@@ -173,11 +243,24 @@ describe('Try again on the Terminal menu', () => {
     attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
     act(() => actions.runVerb('new-window'));
     await settle();
-    expect(screen.getByText('Could not add a Window')).toBeTruthy();
+    expect(screen.getByText('index in use')).toBeTruthy();
 
     attach.live.sessionName = 'logs';
-    pressOnBanner('Try again');
+    fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
+    act(() => layerClock.advance(1000));
+    expect(attach.newWindow).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The Terminal is no longer on work.')).toBeTruthy();
+  });
+
+  it('does not retry on a replacement Session with the same name', async () => {
+    attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
+    act(() => actions.runVerb('new-window'));
+    await settle();
+    attach.live.sessionId = '$2';
+    fireEvent.press(screen.getByLabelText('Try again'));
+    await settle();
+    act(() => layerClock.advance(1000));
     expect(attach.newWindow).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Terminal is no longer on work.')).toBeTruthy();
   });
@@ -187,8 +270,9 @@ describe('Try again on the Terminal menu', () => {
     act(() => actions.runVerb('new-window'));
     await settle();
     attach.live.active = '%2';
-    pressOnBanner('Try again');
+    fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
+    act(() => layerClock.advance(1000));
     expect(attach.newWindow).toHaveBeenCalledTimes(2);
     expect(attach.selectPane).not.toHaveBeenCalled();
   });

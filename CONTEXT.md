@@ -1563,8 +1563,7 @@ in it shows one. The keyboard goes down when Typing stops and comes back when
 it opens, if the Keyboard Intent is up. A Pane's first paint is not part of
 Typing: before it, the Connection is up and tmux takes keys.
 While the Link Watch tries a lost link (waiting for reconnecting or restoring), the keys still go: they wait in the
-Pane's key Lane and reach the Pane when a try works (`keyFlow`, R10). Only what needs an answer from tmux (a split, a
-Pane pick) is off until Typing is open.
+Pane's key Lane and reach the Pane when a try works (`keyFlow`, R10). A Split or New Window can wait for 30 s from the tap.
 _Avoid_: connected (which is one phase of the Attach), input enabled, ready
 
 **Keyboard Intent**:
@@ -1707,13 +1706,15 @@ The verb Lane of the Outbox: what makes a split or a New Window happen one time 
 gets a number from one count that only grows (its Op), and the Session keeps
 the highest Op it took. tmux runs a verb only while the Session's Op is below
 the verb's. One verb with no answer is kept through a break and sent again only
-when the Session does not have its Op. The Session also keeps the Pane that the
+when the Session does not have its Op and less than 30 s passed since the tap.
+An unsent tap expires at 30 s. A sent tap still checks the Op on reconnect.
+The Session also keeps the Pane that the
 Op made, so the guard ends every verb as made (with that Pane), refused, or
 dropped, also after a break. Keys typed between the tap and that end are kept
 in a make hold, one for each tap in the order tapped. They go to the new Pane
 when the verb is made, and are held on the old Pane when it is not. See ADR 0023,
 ADR 0039 and ADR 0098.
-_Avoid_: retry, queue (a verb tapped with no Connection does nothing)
+_Avoid_: retry (for a receipt check)
 
 **Agent**:
 A coding-agent program running in a Pane that names itself to Muxify through
