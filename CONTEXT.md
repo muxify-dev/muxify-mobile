@@ -391,6 +391,12 @@ Screen the Cover says why the Attach stopped. A refusal from a Host that
 answered is not a Host Problem: the screen that asked shows it.
 _Avoid_: connection error, offline, unreachable (which is one kind of it)
 
+**Outage**:
+A wait that has lasted at least 8 s, or a refusal. It names the Host, the cause, the time the wait
+began and the stage. The stages are slow from 8 s, not answering from 18 s and needs you from 60 s
+or at once for a refusal. The cause says which records it affects (ADR 0110). A changed host key
+is a safety question outside these stages.
+
 **Link Watch**:
 The shared Swift rule for a lost link (`LinkWatch.swift`, through `src/tmux/link-watch.ts`). It holds no clock and does no I/O: the Attach and
 Home's hold give it each end of a try and the time, and it answers when to try next and what the user sees. A Link is

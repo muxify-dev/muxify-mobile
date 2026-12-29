@@ -7,7 +7,7 @@
 
 import type { HostReadError } from './host-read';
 import { hostWriteDoing, SHOW_ELAPSED_AFTER_S, withElapsed, type HostWrite } from './host-write';
-import { nextWaitNoteAt, waitNote } from './wait-note';
+import { nextStageAt, waitNote } from './outage';
 
 /** A Wait shows this long after it starts (D7), so a quick answer shows nothing. */
 export const WAIT_SHOWS_AFTER_MS = 500;
@@ -50,6 +50,8 @@ export type ScreenNotice =
       elapsedFrom?: number;
       /** When the wait began, where that is before the Banner could show it, such as the loss of a link in its Grace Time. */
       since?: number;
+      /** A lost link names the Host it is trying again. */
+      retryingHost?: string;
       /** Work that is long when all is well, such as an install: it never says that it takes too long. */
       takesLong?: true;
       /** A Wait that the user can hurry, such as the Link Watch's "Try now". */
@@ -160,7 +162,7 @@ export function nextChange(
     if (notice.kind !== 'wait') continue;
     if (!timing.bannerShown) consider(stampOf(notice, timing, now) + WAIT_SHOWS_AFTER_MS);
     const ran = ranFor(notice, timing, now);
-    const noteAt = ran === null ? null : nextWaitNoteAt(ran);
+    const noteAt = ran === null ? null : nextStageAt(ran);
     if (ran !== null && noteAt !== null) consider(now + noteAt - ran);
     if (notice.elapsedFrom !== undefined) {
       const seconds = Math.floor(Math.max(0, now - notice.elapsedFrom) / 1000);
@@ -176,7 +178,7 @@ export function noticeWords(notice: ScreenNotice, now: number, timing: NoticeTim
     case 'wait': {
       const title = notice.elapsedFrom === undefined ? notice.title : withElapsed(notice.title, notice.elapsedFrom, now);
       const ran = ranFor(notice, timing, now);
-      const note = ran === null ? null : waitNote(ran);
+      const note = ran === null ? null : waitNote(ran, notice.retryingHost);
       return note === null ? { title } : { title, body: note };
     }
     case 'blocker':

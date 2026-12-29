@@ -331,6 +331,8 @@ export default function WebViewScreen() {
       />
       <EdgeDrawer {...switcher.drawer} hostName={hostName} />
       <ConnectionScreen
+        hostId={hostId}
+        link={state?.link}
         cover={coldStart && cover.kind === 'connection-screen' ? cover : null}
         place={opening.missing === null && place.hostName !== '' ? place : null}
         palette={palette}

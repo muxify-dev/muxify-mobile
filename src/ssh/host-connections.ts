@@ -82,6 +82,8 @@ export type Dial = (host: Host, dropped: () => void, progress?: (step: ConnectSt
 export type ScreenUse<T> = (transport: TmuxTransport) => Promise<T>;
 
 export interface ScreenOptions {
+  /** The first dial that still has no answer. A screen that joins a retry gets the original time. */
+  onWaiting?: (since: number) => void;
   /**
    * Asked before the Connection is used, with the verdict of its Host key.
    * False closes the Connection and fails with HOST_KEY_REJECTED.
@@ -270,6 +272,7 @@ export function createHostConnections(options: {
   const listingListeners = new Set<(hostId: string) => void>();
   /** One value, so a reader that compares snapshots sees no change. */
   const NOT_STARTED: HostCliState = { kind: 'idle' };
+  const firstDial = new Map<string, number>();
   const problems = new Map<string, DisconnectReason>();
   const problemListeners = new Set<(hostId: string) => void>();
   /** Hosts turned off in this run: a record read before that carries no flag. */
@@ -286,6 +289,7 @@ export function createHostConnections(options: {
     const id = (options.connectionId ?? newConnectionId)();
     const name = named({ host, id });
     const connect: ConnectTimeline = { started: clock.now(), parts: [], serving: null, live: null, told: false };
+    if (!firstDial.has(host.id)) firstDial.set(host.id, connect.started);
     say(`${name}: connecting to ${host.address}:${host.port}${host.overTailscale ? ' over Tailscale' : ''}`);
     let self: Entry | undefined;
     const dialed = (async () => {
@@ -383,6 +387,7 @@ export function createHostConnections(options: {
    * reader that met the same fault.
    */
   function setProblem(host: Host, reason: DisconnectReason | null): void {
+    if (reason?.kind !== 'host-unreachable' && reason?.kind !== 'transport-lost') firstDial.delete(host.id);
     const held = problems.get(host.id) ?? null;
     if (held === reason || (held && reason && held.kind === reason.kind && held.detail === reason.detail)) return;
     if (reason) problems.set(host.id, reason);
@@ -568,10 +573,12 @@ export function createHostConnections(options: {
   }
 
   /** The Host's Connection, open and connected, made new when the one held is dead. */
-  async function acquire(host: Host, progress?: (step: ConnectStep) => void): Promise<{ entry: Entry; dialed: Dialed }> {
+  async function acquire(host: Host, progress?: (step: ConnectStep) => void, onWaiting?: (since: number) => void): Promise<{ entry: Entry; dialed: Dialed }> {
     for (;;) {
       const held = entries.get(host.id);
       const entry = held ?? open(host, progress);
+      const since = firstDial.get(host.id);
+      if (since !== undefined) onWaiting?.(since);
       const dialed = await entry.dialed;
       if (!entry.gone && dialed.isConnected()) return { entry, dialed };
       void drop(entry, 'it was no longer connected');
@@ -594,7 +601,7 @@ export function createHostConnections(options: {
     let entry: Entry;
     let dialed: Dialed;
     try {
-      ({ entry, dialed } = await acquire(host, options?.progress));
+      ({ entry, dialed } = await acquire(host, options?.progress, options?.onWaiting));
       checkHostKey(entry, dialed, options);
     } catch (error) {
       throw unusable(host, error);
@@ -793,6 +800,7 @@ export function createHostConnections(options: {
         return;
       }
       off.add(hostId);
+      firstDial.delete(hostId);
       problems.delete(hostId);
       const entry = entries.get(hostId);
       if (entry) await drop(entry, 'the Host was turned off');

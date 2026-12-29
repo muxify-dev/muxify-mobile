@@ -10,6 +10,7 @@
  * retry cannot fix, and it is the only one that stops the retries and shows
  * a Blocker (which the Cover words, with its reason).
  */
+import type { OutageWait } from '@/domain/outage';
 import type { NoticeAction, ScreenNotice } from '@/domain/screen-notice';
 
 import type { DisconnectReason } from './disconnect-reason';
@@ -33,7 +34,7 @@ export type Link =
   /** `tries` are the tries made since the loss; `retryAt` is when the next one is due. */
   | { kind: 'suspect'; since: number; tries: number; retryAt: number }
   | { kind: 'down'; since: number; tries: number; retryAt: number }
-  | { kind: 'refused'; reason: DisconnectReason };
+  | { kind: 'refused'; since: number; reason: DisconnectReason };
 
 export const UP: Link = { kind: 'up' };
 
@@ -45,7 +46,7 @@ function advance(link: Link, event: string, now: number, luck = 0.5, reason?: Di
   const next = JSON.parse(watch.step(snapshots.get(link) ?? initial, JSON.stringify({ event, now, luck })));
   const lost = link.kind === 'suspect' || link.kind === 'down';
   let state: Link;
-  if (next.kind === 'refused' && reason) state = { kind: 'refused', reason };
+  if (next.kind === 'refused' && reason) state = { kind: 'refused', since: lost ? link.since : now, reason };
   else if (next.kind === 'up') return UP;
   else state = {
     kind: next.kind,
@@ -55,6 +56,23 @@ function advance(link: Link, event: string, now: number, luck = 0.5, reason?: Di
   };
   snapshots.set(state, watch);
   return state;
+}
+
+// A changed key needs a safety decision. A Session that ended is a fact about that Session alone.
+export function linkWait(hostId: string, link: Link): OutageWait | null {
+  switch (link.kind) {
+    case 'up':
+      return null;
+    case 'suspect':
+    case 'down':
+      return { hostId, cause: { kind: 'host' }, since: link.since, refused: false };
+    case 'refused':
+      switch (link.reason.kind) {
+        case 'authentication': return { hostId, cause: { kind: 'sign-in' }, since: link.since, refused: true };
+        case 'tmux-unavailable': return { hostId, cause: { kind: 'tmux' }, since: link.since, refused: true };
+        default: return null;
+      }
+  }
 }
 
 export function retries(reason: DisconnectReason): boolean {
@@ -105,5 +123,5 @@ export function linkNotice(
 
 function wait(host: string, since: number, onTryNow: () => void): ScreenNotice {
   const tryNow: NoticeAction = { id: 'try-now', label: 'Try now', onPress: onTryNow, testID: 'try-now' };
-  return { kind: 'wait', key: 'link', title: `Reconnecting to ${host}`, since, actions: [tryNow] };
+  return { kind: 'wait', key: 'link', title: `Reconnecting to ${host}`, since, retryingHost: host, actions: [tryNow] };
 }

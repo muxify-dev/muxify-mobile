@@ -5,15 +5,17 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { answered, asking, hostProblem, refused, UNASKED, type Listing } from '@/domain/host-listing';
 import type { TryStep } from '@/domain/host-header';
+import type { OutageWait } from '@/domain/outage';
 import { pacedSteps } from '@/domain/paced-steps';
 import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
+import { useOutage } from '@/hooks/use-outage';
 import { systemClock } from '@/lib/clock';
 import { HostProblem } from '@/ssh/failures';
 import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
 import { useLastServed } from '@/topics/last-served';
 import { describeConnectionFailure, type DisconnectReason } from '@/tmux/disconnect-reason';
-import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from '@/tmux/link-watch';
+import { graceEndsAt, linkWait, nextTryAt, onEnd, retries, retryNow, UP, type Link } from '@/tmux/link-watch';
 import { appConnections } from '@/tmux/ssh-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
 import { freshness, lastSnapshot, liveReading, withHostCli, type Freshness, type HostTopics } from '@/topics/host-topics';
@@ -58,6 +60,7 @@ export function useHostListing(hostId: string, held = true) {
   const [failure, setFailure] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Listing>(UNASKED);
   const [hostName, setHostName] = useState('this Host');
+  const [holdSince, setHoldSince] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** What the Link Watch says of the Host: the tries in a row that it did not answer, and since when. */
   const watch = useRef<Link>(UP);
@@ -121,11 +124,15 @@ export function useHostListing(hostId: string, held = true) {
       }
       setHostName(host.displayName);
       try {
-        const held = await appConnections().hold(host, { progress: (step) => pacer.step(step) }).finally(() => { if (!left) setRetrying(false); });
+        const held = await appConnections().hold(host, {
+          progress: (step) => pacer.step(step),
+          onWaiting: (since) => { if (!left) setHoldSince(since); },
+        }).finally(() => { if (!left) setRetrying(false); });
         if (left) held();
         else {
           release = held;
           watching(UP);
+          setHoldSince(null);
           setFailure(null);
           setReading(true);
           pacer.step('reading');
@@ -136,6 +143,7 @@ export function useHostListing(hostId: string, held = true) {
         if (left) return;
         endTry(true);
         if (!(error instanceof HostProblem)) {
+          setHoldSince(null);
           setFailure(message);
           return;
         }
@@ -212,7 +220,9 @@ export function useHostListing(hostId: string, held = true) {
     pacer.start('connecting');
     setAttempt((count) => count + 1);
   }, [retrying, trying]);
+  const outage = useOutage(focused ? listingWait(hostId, link, holdSince, live) : null);
   return {
+    outage,
     listing,
     topics,
     freshness: useFreshness(topics),
@@ -229,6 +239,17 @@ export function useHostListing(hostId: string, held = true) {
     trying,
     lastTry,
   };
+}
+
+/** The first dial can itself be slow. Its clock survives a restart of the Backoff. */
+function listingWait(hostId: string, link: Link, holdSince: number | null, live: LiveListing | null): OutageWait | null {
+  const loss = linkWait(hostId, link);
+  if (loss) return { ...loss, since: holdSince ?? loss.since };
+  if (link.kind === 'refused') return null;
+  if (holdSince !== null) return { hostId, cause: { kind: 'host' }, since: holdSince, refused: false };
+  const asked = live?.doubt?.asked;
+  if (asked == null) return null;
+  return { hostId, cause: { kind: 'host-server' }, since: asked, refused: live?.server.kind === 'sessions-only' };
 }
 
 /**

@@ -1876,6 +1876,8 @@ export default function TerminalScreen() {
         <EdgeDrawer {...switcher.drawer} hostName={hostName} />
 
         <ConnectionScreen
+          hostId={hostId}
+          link={state?.link}
           interrupt={moving}
           cover={cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
           place={missing === null && place.hostName !== '' ? place : null}
