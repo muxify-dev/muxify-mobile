@@ -1192,7 +1192,7 @@ describe('Sessions only', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session-form', params: { hostId: 'host' } });
   });
 
-  it('falls to Sessions only from a live Host Server that keeps stopping', async () => {
+  it('keeps Topics when a live Host Server keeps stopping', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const server = connect({ kind: 'live', build: 'muxify 1', protocol: 1 });
     await mount();
@@ -1201,9 +1201,8 @@ describe('Sessions only', () => {
     await act(async () => { server.become({ kind: 'sessions-only', reason: 'the Host Server stopped 3 times in a minute (boom)' }); });
     await rowsSettle();
 
-    expect(topics()).toEqual([]);
-    expect(rowLabels(SESSIONS_ONLY_HEADER)).toEqual(['Session api']);
-    expect(texts()).toContain('Topics are unavailable on Dev Host: the Host Server stopped 3 times in a minute (boom)');
+    expect(topics()).toEqual(['Topic Ship']);
+    expect(texts()).not.toContain('No Topics on this Host');
   });
 });
 

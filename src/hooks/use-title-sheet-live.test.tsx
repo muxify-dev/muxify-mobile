@@ -31,7 +31,9 @@ let mockServer: HostServer | null = null;
 let mockAttach: Attach | null = null;
 /** The Listing the Host Server of the Connection pushed, which offers the Session and Window Actions. */
 let mockListing: LiveListing | null = null;
+let mockSaved: LiveListing['received'] = null;
 let mockLists = ['windows'];
+let mockHostSessions: { name: string; windowCount: number }[] | undefined;
 const mockRouter = { push: jest.fn() };
 
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
@@ -71,7 +73,8 @@ jest.mock('@/settings/settings-context', () => ({
   useChooserLists: () => mockLists,
 }));
 jest.mock('@/hooks/use-host-reading', () => ({
-  useHostReading: () => ({ topics: { kind: 'unasked' }, listing: { phase: 'idle' }, read: async () => {}, problem: null }),
+  useHostReading: (hostId: string) => ({
+    ...jest.requireActual('@/topics/last-served').useLastServed(hostId), topics: { kind: 'unasked' }, listing: { phase: 'reading', sessions: mockHostSessions }, read: async () => {}, problem: null }),
 }));
 jest.mock('@/hooks/use-host-entry', () => ({ useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), notices: [] }) }));
 const mockHolder = { current: () => mockAttach };
@@ -82,7 +85,7 @@ jest.mock('@/browser/live-pages-context', () => ({
   useLivePages: () => MOCK_LIVE_PAGES,
 }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
+  deviceHostStore: () => ({ listingFor: async () => mockSaved, pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }) }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({
@@ -129,7 +132,7 @@ function fakeServer() {
 }
 
 /** An Attach in Topic `t`, on Session `game/ship`, whose `showTopic` follows the Topic on the Host Server. */
-function fakeAttach(sessions: { name: string; windowCount: number }[] = []): Attach {
+function fakeAttach(sessions: { name: string; windowCount: number }[] | null = [], typing = 'open'): Attach {
   const listeners = new Set<(state: AttachState) => void>();
   let state = {
     sessionName: 'game/ship',
@@ -139,7 +142,7 @@ function fakeAttach(sessions: { name: string; windowCount: number }[] = []): Att
       activeWindow: { id: '@2', index: 1, name: 'claude', active: true, paneCount: 1, command: 'claude' },
       panes: [],
     },
-    sessions, previews: new Map(), typing: { kind: 'open' }, link: { kind: 'up' },
+    sessions, previews: new Map(), typing: { kind: typing }, link: { kind: 'up' },
   } as unknown as AttachState;
   const settle = (read: TopicRead) => {
     state = { ...state, topic: { id: state.topic!.id, view: settledTopic(state.topic!.view, read) } };
@@ -194,6 +197,8 @@ beforeEach(() => {
   fake = fakeServer();
   mockServer = fake.server;
   mockListing = null;
+  mockSaved = null;
+  mockHostSessions = undefined;
   mockLists = ['windows'];
   jest.clearAllMocks();
 });
@@ -274,7 +279,7 @@ it('lists no page group for a Window whose Browser has none', async () => {
   expect(renderer.root.findAllByType('Section' as never).flatMap((node: { props: { header?: { props: { children: string } } } }) => (node.props.header ? [node.props.header.props.children] : []))).toEqual([]);
 });
 
-it('keeps the pushed Tabs while a new Connection has not pushed, and drops them in Sessions only', async () => {
+it('keeps the pushed Tabs while a new Connection has not pushed, and in Sessions only', async () => {
   const snapshot = parseEnvironment(snapshotPush({ sessions: [{ id: '$1', name: 'game/ship' }] }));
   const pushed = { ...snapshot, sessions: snapshot.sessions.map((session) => ({ ...session, windows: [{
     id: '@2', index: 1, name: 'claude', active: true, mark: null, agents: null,
@@ -291,7 +296,7 @@ it('keeps the pushed Tabs while a new Connection has not pushed, and drops them 
   await listing({ server: { kind: 'starting' }, received: null, doubt: null } as LiveListing);
   expect(labels()).toContain('Tab GitHub');
   await listing({ server: { kind: 'sessions-only', reason: 'the Host Server did not answer' }, received: null, doubt: null });
-  expect(labels()).not.toContain('Tab GitHub');
+  expect(labels()).toContain('Tab GitHub');
 });
 
 describe('the Session and Window Actions', () => {
@@ -370,6 +375,45 @@ describe('the Session and Window Actions', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/rename', params: { hostId: 'host', kind: 'session', id: '$1', name: 'game/ship' },
     });
+  });
+
+  it.each(['open', 'waiting'])('keeps the saved Sessions until the %s Attach answers', async (typing) => {
+    mockSaved = live().received;
+    mockLists = ['sessions'];
+    await mount(fakeAttach(null, typing));
+    expect(labels()).toContain('game/ship');
+    expect(labels()).toContain('app');
+    await act(async () => renderer.update(<Screen attach={fakeAttach([], typing)} />));
+    expect(labels()).not.toContain('game/ship');
+    expect(labels()).not.toContain('app');
+  });
+
+  it('uses the Host read before the saved Listing while the Attach has no answer', async () => {
+    mockSaved = live().received;
+    mockLists = ['sessions'];
+    mockHostSessions = [{ name: 'fresh', windowCount: 2 }];
+    await mount(fakeAttach(null));
+    expect(labels()).toContain('fresh');
+    expect(labels()).not.toContain('game/ship');
+  });
+
+  it('offers the saved Window actions after a restart without a live Listing', async () => {
+    mockSaved = { ...live().received!, topicWindows: true };
+    await mount();
+    await fake.push(topicItem('Ship', 'claude', 'working'));
+    expect(labels()).toContain('Rename Window…');
+    expect(labels()).toContain('Close Window…');
+  });
+
+  it('keeps Window actions when the Host Server stops', async () => {
+    mockListing = live();
+    const attach = fakeAttach();
+    await mount(attach);
+    await fake.push(topicItem('Ship', 'claude', 'working'));
+    expect(labels()).toContain('Rename Window…');
+    mockListing = { server: { kind: 'sessions-only', reason: 'server stopped' }, received: null, doubt: null };
+    await act(async () => renderer.update(<Screen attach={attach} />));
+    expect(labels()).toContain('Rename Window…');
   });
 
   it('offers none of them in Sessions only', async () => {

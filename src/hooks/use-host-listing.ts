@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { answered, asking, HOST_PROBLEM, refused, UNASKED, type Listing } from '@/domain/host-listing';
+import { answered, asking, hostProblem, refused, UNASKED, type Listing } from '@/domain/host-listing';
 import type { TryStep } from '@/domain/host-header';
 import { pacedSteps } from '@/domain/paced-steps';
 import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
@@ -11,12 +11,12 @@ import { systemClock } from '@/lib/clock';
 import { HostProblem } from '@/ssh/failures';
 import { deviceHostStore } from '@/storage/device-store';
 import { execCommandRunner } from '@/tmux/exec-runner';
-import type { LiveListing } from '@/ssh/host-listing-feed';
+import { useLastServed } from '@/topics/last-served';
 import { describeConnectionFailure, type DisconnectReason } from '@/tmux/disconnect-reason';
 import { graceEndsAt, nextTryAt, onEnd, retries, retryNow, UP, type Link } from '@/tmux/link-watch';
 import { appConnections } from '@/tmux/ssh-connection';
 import { TmuxClient } from '@/tmux/tmux-client';
-import { freshness, liveReading, withHostCli, type Freshness, type HostTopics, type Shown } from '@/topics/host-topics';
+import { freshness, lastSnapshot, liveReading, withHostCli, type Freshness, type HostTopics } from '@/topics/host-topics';
 import { findEnabledHost } from '@/storage/records';
 
 /** The screens' own voice in the Log: what the Host answered when asked. */
@@ -77,7 +77,7 @@ export function useHostListing(hostId: string, held = true) {
   const quiet = graceEnd !== null && systemClock.now() < graceEnd;
   // From the tap on Try again until the hold it starts ends, so the row says at once that it tries again.
   const [retrying, setRetrying] = useState(false);
-  const { live, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName, quiet });
+  const { live, last, listing, topics, problem } = useLiveReading(hostId, { sessions, failure, host: hostName, quiet });
 
   const [trying, setTrying] = useState<TryStep | null>(null);
   const [lastTry, setLastTry] = useState<number | null>(null);
@@ -168,6 +168,13 @@ export function useHostListing(hostId: string, held = true) {
     };
   }, [focused, hostId, closed, attempt]);
 
+  // The next fallback must start from the latest push, even if tmux
+  // answered an earlier fallback on this screen.
+  const [lastPush, setLastPush] = useState(live?.received);
+  if (live?.received && live.received !== lastPush) {
+    setLastPush(live.received);
+    setSessions(UNASKED);
+  }
   const fallback = live?.server.kind === 'sessions-only' || live?.server.kind === 'installing';
   useEffect(() => {
     if (!focused || !fallback) return;
@@ -189,7 +196,7 @@ export function useHostListing(hostId: string, held = true) {
       } catch (error) {
         const message = describeConnectionFailure(error);
         say(`${host.displayName} refused the listing: ${message}`);
-        if (!left) setSessions(error instanceof HostProblem ? HOST_PROBLEM : refused(message));
+        if (!left) setSessions((previous) => error instanceof HostProblem ? hostProblem(previous) : refused(message, previous));
       }
     })();
     return () => {
@@ -209,11 +216,11 @@ export function useHostListing(hostId: string, held = true) {
     listing,
     topics,
     freshness: useFreshness(topics),
-    /** No Host Server runs: Topic Actions, Go to and New Topic are hidden. */
-    sessionsOnly: live?.server.kind === 'sessions-only',
-    hostRanksGoTo: live?.server.kind === 'live' && live.server.goTo === true,
+    /** Without a Host Server or a saved Board, only Sessions are available. */
+    sessionsOnly: live?.server.kind === 'sessions-only' && lastSnapshot(topics) === null,
+    hostRanksGoTo: last?.received.goTo === true,
     /** The Host declared `topic-windows`: New Window in… opens a Window of a Topic in a folder. */
-    topicWindows: live?.server.kind === 'live' && live.server.topicWindows === true,
+    topicWindows: last?.received.topicWindows === true,
     problem,
     /** The Link Watch has the Host as suspect and the Grace Time has not ended: the Host's status says nothing (R9). */
     quiet,
@@ -236,33 +243,16 @@ export function useHostListing(hostId: string, held = true) {
  */
 export function useLiveReading(hostId: string, read: { sessions: Listing; failure: string | null; host: string; quiet?: boolean }) {
   const connections = appConnections();
-  const live = useLiveListing(hostId);
+  const { live, last } = useLastServed(hostId);
   const hostCli = useSyncExternalStore(
     useCallback((changed: () => void) => connections.subscribeHostCli(changed), [connections]),
     () => connections.hostCli(hostId),
   );
-  /** The latest push and the doubt of it, which stay on screen until the next Connection's first push. */
-  const [last, setLast] = useState<Shown | null>(null);
-  // A cold start has no push yet: the Listing saved from the last one stands in
-  // for it, in doubt since then, until this Connection's first push replaces it.
-  useEffect(() => {
-    let left = false;
-    void deviceHostStore().listingFor(hostId).then((saved) => {
-      if (left || saved === null) return;
-      setLast((had) => had ?? { received: { snapshot: saved.snapshot, at: saved.at }, doubt: { since: saved.at, asked: systemClock.now() } });
-    }, () => {});
-    return () => {
-      left = true;
-    };
-  }, [hostId]);
-  if (live?.received && (live.received !== last?.received || live.doubt !== last.doubt)) {
-    setLast({ received: live.received, doubt: live.doubt });
-  }
   const raw = useHostProblem(hostId);
   // A Host Problem inside the Grace Time shows nothing: the Link Watch has not said that the link is down (R9).
   const problem = read.quiet === true ? null : raw;
   const reading = liveReading({ live, last, sessions: read.sessions, failure: read.failure, host: read.host, problem: problem !== null });
-  return { live, listing: reading.listing, topics: withHostCli(reading.topics, hostCli), problem };
+  return { live, last, listing: reading.listing, topics: withHostCli(reading.topics, hostCli), problem };
 }
 
 /** What Move to Topic says while it has no Topics to list: a wait, or the Host Problem with Try again. */
@@ -292,21 +282,6 @@ function useFreshness(topics: HostTopics): Freshness {
     return () => systemClock.cancel(timer);
   }, [until]);
   return shown;
-}
-
-/**
- * The Listing that the Host Server of the Host's Connection pushes, and where
- * that server stands, as it changes. It holds nothing: null while no
- * Connection has a Host Server.
- */
-export function useLiveListing(hostId: string): LiveListing | null {
-  const connections = appConnections();
-  return useSyncExternalStore(
-    useCallback((changed: () => void) => connections.subscribeListing((which) => {
-      if (which === hostId) changed();
-    }), [connections, hostId]),
-    () => connections.listing(hostId),
-  );
 }
 
 /** The Host Problem of one Host, as it changes: why the phone could not use it, or null. */

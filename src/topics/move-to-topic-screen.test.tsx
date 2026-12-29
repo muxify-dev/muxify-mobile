@@ -39,9 +39,10 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearan
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
 jest.mock('@/hooks/use-host-listing', () => ({
   topicsReadNotice: jest.requireActual('@/hooks/use-host-listing').topicsReadNotice,
-  useHostListing: () => mockHold,
-  useLiveListing: () => (mockListing === null ? null
-    : { server: { kind: 'live' }, received: { snapshot: require('@/topics/environment').parseEnvironment(mockListing), at: 0 }, doubt: null }),
+  useHostListing: () => {
+    const received = mockListing && { snapshot: require('@/topics/environment').parseEnvironment(mockListing), at: 0 };
+    return { ...mockHold, topics: { ...mockHold.topics, received, last: received && { received, doubt: null } } };
+  },
 }));
 jest.mock('@/tmux/attach-context', () => ({
   useAttachHolder: () => ({

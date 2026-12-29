@@ -8,6 +8,7 @@ import {
   frame,
   lineLimit,
   listRowBackground,
+  opacity,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 
@@ -54,6 +55,7 @@ export interface GoToListReading {
  * them, with a Screen Notice.
  */
 export function GoToList({
+  dimSessions,
   rows,
   highlighted,
   reading,
@@ -68,6 +70,7 @@ export function GoToList({
 }: {
   /** The header of the group that these rows start. */
   group?: GoToGroup;
+  dimSessions?: boolean;
   rows: readonly GoToRow[];
   /** How many rows the whole list has, mounted or not: the Host's and these. Nothing matches only when it is 0. */
   listed?: number;
@@ -98,7 +101,7 @@ export function GoToList({
             <Button
               key={goToRowKey(row)}
               onPress={() => onPick(row)}
-              modifiers={[buttonStyle('plain'), disabled(locked), accessibilityLabel(face.name)]}>
+              modifiers={[buttonStyle('plain'), disabled(locked), opacity(dimSessions && row.kind === 'session' ? 0.5 : 1), accessibilityLabel(face.name)]}>
               <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
                 {opening?.(row) ? <ProgressView /> : <Image systemName={face.icon} size={20} color={palette.rowIcon} />}
                 <VStack spacing={2} alignment="leading">

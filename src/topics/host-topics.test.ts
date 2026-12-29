@@ -1,5 +1,5 @@
 import { parseEnvironment } from './environment';
-import { freshness, lastSnapshot, QUIET_ASK_MS, QUIET_WAIT_MS, TOPICS_UNASKED, withHostCli, type Freshness, type HostTopics } from './host-topics';
+import { freshness, liveReading, lastSnapshot, QUIET_ASK_MS, QUIET_WAIT_MS, TOPICS_UNASKED, withHostCli, type Freshness, type HostTopics } from './host-topics';
 import benchLine from './__fixtures__/environment-bench-line.json';
 
 const snapshot = parseEnvironment(benchLine);
@@ -13,22 +13,36 @@ describe('what the Host last said about its Topics', () => {
     expect(lastSnapshot({ kind: 'loading', last: { received: { snapshot, at: 0 }, doubt: null } })).toBe(snapshot);
   });
 
-  it('keeps the last snapshot through a failure, which the Listing does not', () => {
+  it('keeps the last snapshot through a failure', () => {
     expect(lastSnapshot({ kind: 'failed', error: 'no route', last: { received: { snapshot, at: 0 }, doubt: null } })).toBe(snapshot);
   });
 
+  it('keeps the saved Board on restart and respects an empty answer from tmux', () => {
+    const last = { received: { snapshot, at: 1 }, doubt: null };
+    const input = {
+      host: 'Mac', last, failure: null, problem: false,
+      live: { server: { kind: 'sessions-only', reason: 'too old' }, received: null, doubt: null },
+    } as const;
+    const { topics, listing } = liveReading({ ...input, sessions: { phase: 'read', sessions: [] } });
+    expect(lastSnapshot(topics)).toBe(snapshot);
+    expect(lastSnapshot(withHostCli(topics, { kind: 'running' }))).toBe(snapshot);
+    expect(listing.sessions).toEqual([]);
+    const offline = liveReading({ ...input, problem: true, sessions: { phase: 'reading' } });
+    expect(offline.listing.sessions?.map(({ name }) => name)).toEqual(snapshot.sessions.map(({ name }) => name));
+  });
+
   it('has no snapshot to keep when the Host has no Host CLI, or no Host Server', () => {
-    const states: HostTopics[] = [{ kind: 'absent' }, { kind: 'unavailable', host: 'Mac', reason: 'x' }];
+    const states: HostTopics[] = [{ kind: 'absent', last: null }, { kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }];
     for (const state of states) expect(lastSnapshot(state)).toBeNull();
   });
 
   it('says a Host CLI too old for a Host Server is being updated while the install runs', () => {
-    expect(withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x' }, { kind: 'running' })).toEqual({ kind: 'updating', last: null });
-    expect(withHostCli({ kind: 'unavailable', host: 'Mac', reason: 'x', tooOld: 'host' }, { kind: 'running' })).toEqual({ kind: 'updating', last: null });
+    expect(withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, { kind: 'running' })).toEqual({ kind: 'updating', last: null });
+    expect(withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x', tooOld: 'host' }, { kind: 'running' })).toEqual({ kind: 'updating', last: null });
   });
 
   it('keeps the reason of a phone too old for the Host while the install runs: no update of the Host helps it', () => {
-    const phoneTooOld: HostTopics = { kind: 'unavailable', host: 'Mac', reason: 'x', tooOld: 'phone' };
+    const phoneTooOld: HostTopics = { kind: 'unavailable', last: null, host: 'Mac', reason: 'x', tooOld: 'phone' };
 
     expect(withHostCli(phoneTooOld, { kind: 'running' })).toEqual(phoneTooOld);
   });

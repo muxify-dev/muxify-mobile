@@ -47,7 +47,8 @@ jest.mock('@/settings/settings-context', () => ({
   useChooserLists: () => ['windows'],
 }));
 jest.mock('@/hooks/use-host-reading', () => ({
-  useHostReading: () => ({ topics: { kind: 'absent' }, listing: { phase: 'answered', sessions: [] }, read: async () => {}, problem: null }),
+  useHostReading: (hostId: string) => ({
+    ...jest.requireActual('@/topics/last-served').useLastServed(hostId), topics: { kind: 'absent', last: null }, listing: { phase: 'answered', sessions: [] }, read: async () => {}, problem: null }),
 }));
 jest.mock('@/hooks/use-host-entry', () => ({
   useHostEntry: () => ({ openSession: jest.fn(), openTopic: jest.fn(), busyCard: null, notices: [] }),

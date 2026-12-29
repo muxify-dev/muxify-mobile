@@ -2,6 +2,7 @@ import {
   answered,
   asking,
   lastAnswer,
+  hostProblem,
   refused,
   UNASKED,
   type Listing,
@@ -41,10 +42,14 @@ describe('what the Host last said', () => {
     expect(lastAnswer(listing)).toEqual([running('beta')]);
   });
 
-  it('drops the list when the Host refuses, rather than offering Sessions twice', () => {
-    // Deliberately not held. A Host that cannot be reached has no Sessions to
-    // offer, and the last ones left on screen under an error would be an offer
-    // to open something that may not be there.
+  it('keeps the last answer through a refusal, a Host Problem and a retry', () => {
+    const read = answered([running('alpha')]);
+    const failed = refused('no route', asking(read));
+    expect(lastAnswer(failed)).toEqual([running('alpha')]);
+    expect(lastAnswer(asking(hostProblem(failed)))).toEqual([running('alpha')]);
+  });
+
+  it('has nothing to show when the Host refuses the first read', () => {
     const refusal = refused('The Host could not be reached.');
 
     expect(lastAnswer(refusal)).toBeUndefined();

@@ -1,5 +1,5 @@
 import { Button, ContextMenu, HStack, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor, frame, lineLimit, listRowBackground } from '@expo/ui/swift-ui/modifiers';
+import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor, frame, lineLimit, listRowBackground, opacity } from '@expo/ui/swift-ui/modifiers';
 
 import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
@@ -43,7 +43,8 @@ function rowLabel({ target, title }: HostGoToRow): string {
   return `Reopen ${title.text}`;
 }
 
-export function HostGoToList({ sections, highlighted, palette, locked, onPick, onWake, paths, opening, group }: {
+export function HostGoToList({ dimTopics, dimSessions, sections, highlighted, palette, locked, onPick, onWake, paths, opening, group }: {
+  dimTopics?: boolean; dimSessions?: boolean;
   sections: GoToSection[]; highlighted: number; palette: Appearance;
   /** The header of the group that these rows start, on the first Section. */
   group?: GoToGroup;
@@ -63,8 +64,9 @@ export function HostGoToList({ sections, highlighted, palette, locked, onPick, o
       header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
       modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
       {section.rows.map((row) => {
+        const dimmed = 'session' in row.target ? dimSessions : dimTopics;
         const line = (
-          <Button key={row.id} onPress={() => onPick(row)} modifiers={[buttonStyle('plain'), disabled(locked), accessibilityLabel(rowLabel(row))]}>
+          <Button key={row.id} onPress={() => onPick(row)} modifiers={[buttonStyle('plain'), disabled(locked), opacity(dimmed ? 0.5 : 1), accessibilityLabel(rowLabel(row))]}>
             <HStack spacing={8} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
               {row.mark ? <MarkImage mark={row.mark} palette={palette} /> : null}
               <VStack spacing={2} alignment="leading">

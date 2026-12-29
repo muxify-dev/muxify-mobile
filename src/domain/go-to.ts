@@ -1,3 +1,5 @@
+import { openTopics, type EnvironmentSnapshot } from '@/topics/environment';
+import type { GoToSection } from '@/topics/go-to-answer';
 import type { RecentSession } from '@/storage/records';
 import { availableName, folderSessionName } from '@/topics/add-session';
 import { searchFields, type SessionPathRow } from '@/topics/session-paths';
@@ -92,6 +94,31 @@ function matches(text: string, fields: readonly string[]): boolean {
     }
     return true;
   });
+}
+
+/**
+ * When the Host has no answer for the new text, keep its order and only
+ * those rows that still match. The marks belonged to the old text.
+ */
+export function matchingSections(sections: GoToSection[], query: string): GoToSection[] {
+  return sections.flatMap((section) => {
+    const rows = section.rows
+      .filter((row) => matches(query.trim(), [row.title.text, row.detail.text, row.path ?? '']))
+      .map((row) => ({ ...row, title: { text: row.title.text, marks: [] }, detail: { text: row.detail.text, marks: [] } }));
+    return rows.length === 0 ? [] : [{ ...section, rows }];
+  });
+}
+
+/** Before a first Go to answer, an unavailable Host still has its saved Board. */
+export function savedTopics(snapshot: EnvironmentSnapshot): GoToSection[] {
+  return [{
+    id: 'topics', title: 'Topics',
+    rows: openTopics(snapshot).map(({ id, label, note, state }) => ({
+      id, kind: 'topic', target: { topic: { id, state } },
+      title: { text: label, marks: [] }, detail: { text: note ?? '', marks: [] },
+      mark: null, trailing: '', path: null,
+    })),
+  }];
 }
 
 /** What a pick of a folder does: goes to the Session that runs there, or makes one with this name. */

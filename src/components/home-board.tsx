@@ -193,7 +193,8 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
       {held.map((item) => {
         if (item.kind === 'title') return <GroupTitle key={item.id} titleId={item.id} palette={palette} onFrame={frameOf(item.id)}>{item.text}</GroupTitle>;
         if (item.kind !== 'row') return null;
-        const dimmed = item.hostId !== null && item.hostId !== undefined && feeds[item.hostId]?.problem === true;
+        const feed = item.hostId ? feeds[item.hostId] : undefined;
+        const dimmed = feed?.problem === true || (item.row.kind === 'topic' && feed?.dimTopics === true);
         return (
           <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
             {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}

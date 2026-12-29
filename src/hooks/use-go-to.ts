@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   folderOpening,
   goToRows,
+  matchingSections,
+  savedTopics,
   pathOpening,
   typedFolderRows,
   type GoToMode,
@@ -17,7 +19,7 @@ import type { FolderRow } from '@/components/go-to-list';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import type { Host, PlaceTab, RecentSession } from '@/storage/records';
 import type { HostGoToRow } from '@/topics/go-to-answer';
-import { lastSnapshot } from '@/topics/host-topics';
+import { lastSnapshot, topicsDimmed } from '@/topics/host-topics';
 import { recordVisit } from '@/topics/visit';
 import type { Wake } from '@/topics/wake-topic';
 
@@ -56,7 +58,8 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   const { listing, topics, sessionsOnly, hostRanksGoTo, problem } = hostListing;
   // A Host Server serves Go to. Without it, New Session is in the Options
   // menu, and in Sessions only there is no New Topic.
-  const hasGoTo = !sessionsOnly && lastSnapshot(topics) !== null;
+  const snapshot = lastSnapshot(topics);
+  const hasGoTo = !sessionsOnly && snapshot !== null;
   // Every Host Server serves Go to, so a Go to opened before the Topics come reads once the Host is ready.
   const waits = !hasGoTo && problem === null;
 
@@ -123,9 +126,19 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   const sessions = useMemo(() => runningSessions(listing, topics) ?? [], [listing, topics]);
   const sessionNames = sessions.map((session) => session.name);
   // The last answer stays on screen while the next one is on its way, so the rows do not blink on each keystroke.
-  const rankedSections = mode !== null && ranked ? hostList.data ?? [] : [];
+  const dimTopics = topicsDimmed(topics);
+  // A new keystroke clears the error. Only a Go to answer, including an
+  // empty one, replaces the Board rows already on screen for this search.
+  const [keepingBoard, setKeepingBoard] = useState(false);
+  const fromBoard = mode === 'all' && snapshot !== null && (ranked
+    ? hostList.data === undefined && (keepingBoard || dimTopics || read.error !== null)
+    : dimTopics);
+  if (keepingBoard !== fromBoard) setKeepingBoard(fromBoard);
+  const rankedSections = fromBoard ? matchingSections(savedTopics(snapshot), query)
+    : mode === null || !ranked || !hostList.data ? []
+    : hostList.dataKey === query.trim() ? hostList.data : matchingSections(hostList.data, query);
   const rankedRows = rankedSections.flatMap((section) => section.rows);
-  const localRowsOf = (paths: RankedPaths) => mode === null ? [] : ranked ? typedFolderRows(query) : goToRows({
+  const localRowsOf = (paths: RankedPaths) => mode === null ? [] : ranked && !fromBoard ? typedFolderRows(query) : goToRows({
     query,
     mode,
     sessions: sessions.map(({ name, topicLabel }) => ({ name, topicLabel: topicLabel ?? null })),
@@ -206,6 +219,8 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
   return {
     /** Null while Go to is closed. */
     mode, hasGoTo, ranked, hostEntry, keys,
+    dimTopics: fromBoard || dimTopics || read.error !== null,
+    dimSessions: problem !== null || listing.phase === 'failed' || listing.phase === 'host-problem',
     open, close, reset, change, submit,
     /** Highlights the row at this index, as the List Keys do: for a list of several Go tos, such as Home's, that moves the keys across them. */
     highlight: setHighlighted,

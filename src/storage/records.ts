@@ -244,6 +244,8 @@ export function emptyRecords(): Records {
  * `parseEnvironment` reads: see `encodeEnvironment`.
  */
 export interface SavedListing {
+  topicWindows?: true;
+  goTo?: true;
   hostId: string;
   snapshot: EnvironmentSnapshot;
   at: number;
@@ -322,7 +324,11 @@ export function parseListings(raw: unknown): SavedListing[] {
   for (const entry of raw) {
     if (!isObject(entry) || !isName(entry.hostId) || typeof entry.at !== 'number' || !Number.isFinite(entry.at)) continue;
     try {
-      byHost.set(entry.hostId, { hostId: entry.hostId, snapshot: parseEnvironment(entry.snapshot), at: entry.at });
+      byHost.set(entry.hostId, {
+        hostId: entry.hostId, snapshot: parseEnvironment(entry.snapshot), at: entry.at,
+        ...(entry.topicWindows === true ? { topicWindows: true } : {}),
+        ...(entry.goTo === true ? { goTo: true } : {}),
+      });
     } catch {
       // A snapshot this build cannot read is the same as none.
     }

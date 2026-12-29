@@ -84,6 +84,19 @@ describe('the Listing of a Host Server', () => {
     expect(heard).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps the features of the last push until a new Connection answers', () => {
+    const old = fakeServer({ ...LIVE, topicWindows: true, goTo: true });
+    const first = followListing(old.server);
+    old.subscriptions[0]!.onItem(snapshot('Ship'));
+    const next = fakeServer(LIVE);
+    const feed = followListing(next.server, undefined, undefined, first.current().received!);
+    expect(feed.current().previous).toMatchObject({ topicWindows: true, goTo: true });
+    next.subscriptions[0]!.onItem(snapshot('Docs'));
+    expect(feed.current().previous).toBeUndefined();
+    expect(feed.current().received?.goTo).toBeUndefined();
+    expect(feed.current().received?.topicWindows).toBeUndefined();
+  });
+
   it('subscribes again on a server that starts again, and keeps the last push until the new first item', () => {
     const fake = fakeServer(LIVE);
     const feed = followListing(fake.server);

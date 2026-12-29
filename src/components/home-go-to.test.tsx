@@ -126,7 +126,7 @@ async function mount(topics: HostTopics = { kind: 'listed', ...got(snapshot()) }
     topics,
     freshness: { kind: 'current' },
     hostRanksGoTo,
-    sessionsOnly: topics.kind === 'unavailable',
+    sessionsOnly: topics.kind === 'unavailable' && topics.last === null,
     problem: null,
     retry: jest.fn(),
     trying: null,
@@ -278,8 +278,15 @@ describe('a Host that cannot be reached', () => {
 });
 
 describe('in Sessions only', () => {
+  it('keeps the saved Topics and the Sessions from tmux when the Host Server stops', async () => {
+    await mount({ kind: 'unavailable', last: got(snapshot()), host: 'Dev Host', reason: 'stopped' });
+    await focusGoTo();
+    expect(labels()).toContain('Topic Fix login');
+    expect(labels()).toContain('Session api');
+  });
+
   it('has no group in Go to', async () => {
-    await mount({ kind: 'unavailable', host: 'Dev Host', reason: 'the Host Server did not answer' });
+    await mount({ kind: 'unavailable', last: null, host: 'Dev Host', reason: 'the Host Server did not answer' });
     await focusGoTo();
 
     expect(goToLines()).toEqual([]);
@@ -355,6 +362,29 @@ describe('Go to on a Host that ranks the list', () => {
     await ranked();
     const query = hostId === 'host' ? { query: '', current_session: 'api' } : { query: '' };
     expect(mockServer.requests.at(-1)).toEqual({ go_to: query });
+  });
+
+  it('keeps saved matches after a failed first read until Go to answers, even with no matches', async () => {
+    jest.useFakeTimers();
+    try {
+      mockServer.on.go_to = () => { throw refused('Could not read.', 'config_invalid'); };
+      await mount(undefined, true);
+      await focusGoTo();
+      expect(labels()).toContain('Topic Fix login');
+      let answer!: (value: unknown) => void;
+      mockServer.on.go_to = () => new Promise((resolve) => { answer = resolve; });
+      await type('fix');
+      expect(labels()).toContain('Topic Fix login');
+      expect(labels()).toContain('Session api/fix-login');
+      expect(labels()).not.toContain('Session api');
+      await act(async () => { jest.advanceTimersByTime(150); });
+      expect(labels()).toContain('Topic Fix login');
+      await act(async () => { answer({ sections: [] }); });
+      expect(labels()).not.toContain('Topic Fix login');
+      expect(labels()).not.toContain('Session api/fix-login');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('shows the Host sections and row order and opens a Topic, a Board Session and a running Session by their targets', async () => {
@@ -507,6 +537,15 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(['Topic Ship music']);
       expect(texts()).not.toContain('Reading Go to…');
+    });
+
+    it('keeps only matching rows while the Host reads and after it refuses', async () => {
+      await type('ship');
+      expect(labels()).toEqual(['Topic Ship music']);
+      await act(async () => { jest.advanceTimersByTime(150); });
+      await act(async () => { waiting.ship!.fail(refused('Could not read.', 'config_invalid')); });
+      expect(labels()).toContain('Topic Ship music');
+      expect(labels()).not.toContain('Session muxify');
     });
 
     it('offers Try again for a failed read, and shows at once that it tries again', async () => {

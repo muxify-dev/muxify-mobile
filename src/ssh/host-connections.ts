@@ -445,7 +445,8 @@ export function createHostConnections(options: {
         tell(name, connect, `Sessions only: ${state.reason}`);
       }
     });
-    const feed = followListing(entry.server, (line) => say(`${name}: Host Server: ${line}`), clock);
+    const previous = feeds.get(host.id)?.feed.current();
+    const feed = followListing(entry.server, (line) => say(`${name}: Host Server: ${line}`), clock, previous?.received ?? previous?.previous);
     /** The Sessions that the last prune that succeeded kept records for, so a push that changes none of them writes nothing. */
     let prunedFor: string | null = null;
     const changed = () => {

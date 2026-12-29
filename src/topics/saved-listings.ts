@@ -29,7 +29,7 @@ export function keepListingsSaved(
 
   const write = (hostId: string, received: Received) => {
     lastWrite.set(hostId, clock.now());
-    store.saveListing({ hostId, snapshot: received.snapshot, at: received.at }).catch((error: unknown) => {
+    store.saveListing({ hostId, ...received }).catch((error: unknown) => {
       say(`could not save the Listing of ${hostId}: ${describeError(error)}`);
     });
   };

@@ -25,14 +25,14 @@ import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { useHostName } from '@/hooks/use-host-name';
-import { topicsReadNotice, useHostListing, useLiveListing } from '@/hooks/use-host-listing';
+import { topicsReadNotice, useHostListing } from '@/hooks/use-host-listing';
 import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
 import { useSettings } from '@/settings/settings-context';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { openTopics, type SessionId } from '@/topics/environment';
 import { moveSession, listingRead } from '@/topics/host-writes';
 import { then, value, refuse } from '@/topics/ask';
-import { topicsUnavailable } from '@/topics/host-topics';
+import { lastSnapshot, topicsUnavailable } from '@/topics/host-topics';
 import { movedTopic, type MoveDestination, type Moved } from '@/topics/move-to-topic';
 
 /** The Session the sheet moves, by tmux's id, with the name it had when the sheet opened. */
@@ -55,7 +55,7 @@ export default function MoveToTopicScreen() {
   // that cannot be reached says why, with Try again.
   const listing = useHostListing(hostId);
   const hostName = useHostName(hostId);
-  const snapshot = useLiveListing(hostId)?.received?.snapshot ?? null;
+  const snapshot = lastSnapshot(listing.topics);
   const hostWrite = useHostWrite(hostId);
   const { state, check, start } = hostWrite;
   const locked = holds(state);

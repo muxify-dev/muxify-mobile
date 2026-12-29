@@ -44,7 +44,8 @@ jest.mock('@/settings/settings-context', () => ({
   useChooserLists: () => ['sessions'],
 }));
 jest.mock('@/hooks/use-host-reading', () => ({
-  useHostReading: () => ({
+  useHostReading: (hostId: string) => ({
+    ...jest.requireActual('@/topics/last-served').useLastServed(hostId),
     topics: { kind: 'unasked' },
     listing: { phase: 'answered', sessions: [{ name: 'play', windowCount: 1 }] },
     read: async () => {},
@@ -61,7 +62,7 @@ jest.mock('@/browser/live-pages-context', () => ({
   useLivePages: () => MOCK_LIVE_PAGES,
 }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({ pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
+  deviceHostStore: () => ({ listingFor: async () => null, pageRecords: () => null, subscribePageRecords: () => () => {}, load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }), placeFor: (...args: unknown[]) => mockPlaceFor(...args) }),
 }));
 jest.mock('@/tmux/ssh-connection', () => ({
   appConnections: () => ({ listing: () => null, subscribeListing: () => () => {} }),
