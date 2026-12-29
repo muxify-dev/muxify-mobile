@@ -9,6 +9,7 @@ export type PageKey = Omit<PhoneTabKey, 'id'> & { tab: TabId | null };
 export interface LivePage extends PageKey {
   id: number;
   closedOnHost: boolean;
+  ownerGone: boolean;
   /** Where the page loads the first time: the link, or the page and offset it was left at. */
   start: Pick<PlaceTab, 'page' | 'scrollY'>;
   /** Clock milliseconds, which a Listing's receipt is compared with. */
@@ -83,8 +84,8 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
   const listeners = new Set<() => void>();
 
   function keep(kept: readonly LivePage[], why: string): void {
-    if (kept.length === pages.length) return;
-    for (const page of pages) if (!kept.includes(page)) say(`releasing the page of ${page.url} (${why})`);
+    if (kept.length === pages.length && kept.every((page, i) => pages[i] === page)) return;
+    for (const page of pages) if (!kept.some((next) => next.id === page.id)) say(`releasing the page of ${page.url} (${why})`);
     pages = kept;
     for (const listener of [...listeners]) listener();
   }
@@ -101,7 +102,7 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
     open(key, start) {
       const found = findLivePage(pages, key);
       if (found) return found;
-      const page: LivePage = { ...key, id: nextId++, closedOnHost: false, start, openedAt: clock.now() };
+      const page: LivePage = { ...key, id: nextId++, closedOnHost: false, ownerGone: false, start, openedAt: clock.now() };
       say(`a new page for ${key.url}`);
       pages = [...pages, page];
       for (const listener of [...listeners]) listener();
@@ -120,7 +121,7 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
       visible.add(id);
       return () => {
         visible.delete(id);
-        keep(pages.filter((page) => page.id !== id || !page.closedOnHost), 'left a closed Tab');
+        keep(pages.filter((page) => page.id !== id || !(page.closedOnHost || page.ownerGone)), 'left a closed Tab');
       };
     },
     hostClosed(id) {
@@ -131,12 +132,20 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
       keep(pages.filter((page) => page.id !== id), 'closed');
     },
     prune(hostId, listed, readAt) {
-      keep(pages.filter((page) =>
-        page.hostId !== hostId
-        || page.openedAt >= readAt
-        || (page.owner.kind === 'topic' ? listed.topics.has(page.owner.topicId) : listed.sessions.has(page.owner.session))
-          && (listed.windows === null || listed.windows.has(page.window))),
-      'its owner is gone from the Host');
+      const next: LivePage[] = [];
+      for (const page of pages) {
+        if (page.hostId !== hostId || page.openedAt >= readAt) {
+          next.push(page);
+          continue;
+        }
+        const found = page.owner.kind === 'topic'
+          ? listed.topics.has(page.owner.topicId)
+          : listed.sessions.has(page.owner.session);
+        const ownerGone = !found || (listed.windows !== null && !listed.windows.has(page.window));
+        if (ownerGone && !visible.has(page.id)) continue;
+        next.push(page.ownerGone === ownerGone ? page : { ...page, ownerGone });
+      }
+      keep(next, 'its owner is gone from the Host');
     },
     releaseHost(hostId) {
       keep(pages.filter((page) => page.hostId !== hostId), 'its Host was deleted');

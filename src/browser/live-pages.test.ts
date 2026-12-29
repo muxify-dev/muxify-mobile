@@ -129,3 +129,24 @@ describe('Live Pages', () => {
     expect(pages.find({ ...key('host1', TOPIC_B), tab: 't1' as TabId })?.id).toBe(page.id);
   });
 });
+
+it.each([TOPIC_A, SESSION])('keeps only the visible page of a missing owner until Back', (owner) => {
+  const pages = createLivePages(clockAt());
+  const first = pages.open(key('dev', owner), START);
+  pages.open(key('dev', owner, '@2'), START);
+  const leave = pages.show(first.id);
+  pages.prune('dev', listed([], []), 10);
+  expect(pages.all()).toEqual([{ ...first, ownerGone: true }]);
+  leave();
+  expect(pages.all()).toHaveLength(0);
+});
+
+it('keeps the same page after its Topic comes back', () => {
+  const pages = createLivePages(clockAt());
+  const first = pages.open(key('dev', TOPIC_A), START);
+  const leave = pages.show(first.id);
+  pages.prune('dev', listed([], []), 10);
+  pages.prune('dev', listed(['topic-a'], []), 11);
+  leave();
+  expect(pages.all()).toEqual([first]);
+});
