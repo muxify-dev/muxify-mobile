@@ -11,7 +11,7 @@ struct Snapshot: Decodable {
     let data: Tree
     struct Tree: Decodable { let nodes: [Node] }
     struct Node: Decodable {
-        let label, identifier: String?
+        let label, identifier, type: String?
         let rect: Frame?
     }
     struct Frame: Decodable {
@@ -49,7 +49,11 @@ struct Screen {
     }
 
     func frame(_ id: String) -> CGRect {
-        guard let rect = nodes.first(where: { $0.identifier == id || $0.label == id })?.rect else {
+        // XCTest also gives the parent scroll view the label of the Home picker.
+        guard let rect = nodes.first(where: {
+            if id == "Home view" { return $0.type == "SegmentedControl" && $0.label == id }
+            return $0.identifier == id || $0.label == id
+        })?.rect else {
             fail("\(name): no frame for \(id)")
         }
         return rect.bounds
