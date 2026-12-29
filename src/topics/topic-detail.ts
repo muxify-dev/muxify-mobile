@@ -38,6 +38,10 @@ export interface TopicWindow {
 export interface TopicSession {
   id: SessionId;
   name: string;
+  /** The Topic push names the folder. A Listing can omit it. */
+  directory?: string;
+  /** Desktop gives a Worktree a base commit only when the Topic made it. */
+  newWorktreeBaseName?: string;
   /** Null when an old CLI did not include Windows in its Listing. */
   windows: TopicWindow[] | null;
 }
@@ -51,6 +55,13 @@ export interface TopicDetail {
   sessions: TopicSession[];
   /** The Panes where an Agent runs, by Pane id, as the Host said when it sent the Topic. */
   agentPanes: readonly string[];
+}
+
+function newWorktreeBaseName(session: Record<string, unknown>): string | undefined {
+  const tree = session.worktree;
+  if (!tree || typeof tree !== 'object' || !('base' in tree) || !('path' in tree)) return undefined;
+  if (typeof tree.base !== 'string' || !tree.base || typeof tree.path !== 'string' || tree.path !== session.directory) return undefined;
+  return typeof session.base_name === 'string' ? session.base_name : undefined;
 }
 
 /**
@@ -73,6 +84,8 @@ export function parseTopicDetail(json: unknown): TopicDetail {
       return {
         id: sessionId(session.id, `${at}.id`),
         name: string(session.name, `${at}.name`),
+        directory: typeof session.directory === 'string' ? session.directory : undefined,
+        newWorktreeBaseName: newWorktreeBaseName(session),
         windows: array(session.windows, `${at}.windows`).map((window, w) =>
           parseWindow(window, `${at}.windows[${w}]`, agentPanes),
         ),
@@ -197,6 +210,8 @@ export function topicSeedFromParam(param: string | undefined): TopicDetail | nul
         return {
           id: sessionId(session.id, `seed.sessions[${i}].id`),
           name: string(session.name, `seed.sessions[${i}].name`),
+          directory: typeof session.directory === 'string' ? session.directory : undefined,
+          newWorktreeBaseName: typeof session.newWorktreeBaseName === 'string' ? session.newWorktreeBaseName : undefined,
           windows: session.windows == null ? null : array(session.windows, `seed.sessions[${i}].windows`).map((value, w) => {
             const at = `seed.sessions[${i}].windows[${w}]`;
             const window = object(value, at);

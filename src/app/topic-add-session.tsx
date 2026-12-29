@@ -39,12 +39,12 @@ import { useAttachHolder, useOpenSession } from '@/tmux/attach-context';
 import { appConnections } from '@/tmux/ssh-connection';
 import { captureAttachOrigin } from '@/tmux/attach-holder';
 import { topicSeedFromParam } from '@/topics/topic-detail';
-import { freeSessionName } from '@/topics/add-session';
+import { freeSessionName, sessionStem } from '@/topics/add-session';
 import { topicSessionPaths } from '@/topics/host-session-paths';
-import { local, refuse, then, value } from '@/topics/ask';
-import { addSession, listingRead, newWindowIn, topicRead } from '@/topics/host-writes';
+import { local, refuse, then, unsure, value } from '@/topics/ask';
+import { addSession, listingRead, newWindowIn, topicRead, windowFolderRead } from '@/topics/host-writes';
 import { showWindow } from '@/tmux/show-window';
-import { newWindowSections, windowCount } from '@/topics/new-window';
+import { newWindowSections, windowCount, windowFolder } from '@/topics/new-window';
 import { sessionPathSections, type SessionPathChoice } from '@/topics/session-paths';
 import { findEnabledHost } from '@/storage/records';
 
@@ -98,6 +98,7 @@ export default function TopicAddSessionScreen() {
   // The Request of the last Create and open, and the Session name picked for
   // it, so a second try at the same folder finds the Session of the first.
   const sent = useRef<{ key: string; name: string } | null>(null);
+  const [windowPick, setWindowPick] = useState<{ folder: string; newWorktree: boolean } | null>(null);
   const sections = folders.data
     ? windowMode ? newWindowSections(folders.data, query, seed) : sessionPathSections(folders.data, query)
     : [];
@@ -134,12 +135,13 @@ export default function TopicAddSessionScreen() {
   const opened = (done: true | undefined) => { if (done && !closed.current) router.dismissTo('/terminal'); };
 
   const addFolder = (wanted: string, newWorktree = false) => {
-    if (closed.current || madeRef.current !== null) return;
+    if (closed.current || madeRef.current !== null || hostWrite.busy()) return;
     if (wanted === '') {
       setFolderError('Give a folder on the Host.');
       return;
     }
     setFolderError(undefined);
+    if (windowMode) setWindowPick({ folder: wanted, newWorktree });
     if (windowMode && !newWorktree) {
       void start(then(newWindowIn(topicId as TopicId, wanted), (done) => attach(done.session, done.window)), shown).then(opened);
       return;
@@ -174,12 +176,44 @@ export default function TopicAddSessionScreen() {
 
   const create = () => (made === null ? addFolder(selectedFolder ?? folder.value.trim()) : retryAttach());
 
+  const retry = () => {
+    if (windowPick && made === null) addFolder(windowPick.folder, windowPick.newWorktree);
+    else create();
+  };
+
   // A new Session is one the Topic did not have when the sheet opened.
   const checkMade = () => {
+    if (windowPick && !windowPick.newWorktree) {
+      void check(then(windowFolderRead(windowPick.folder), (folder) => then(topicRead(topicId as TopicId), (topic, host) => {
+        if (!seed || seed.sessions.some((session) => session.windows === null)) {
+          return unsure('Check the Windows in the Topic. The old list was incomplete.');
+        }
+        const before = new Set(seed.sessions.flatMap((session) => session.windows?.map((window) => window.id) ?? []));
+        const directory = windowFolder(folder, folders.data ?? []);
+        const added = topic.sessions.flatMap((session) => session.directory === directory
+          ? session.windows?.filter((window) => !before.has(window.id)).map((window) => ({ session: session.name, window: window.id })) ?? []
+          : []);
+        if (added.length > 1) return unsure('More than one Window opened. Check the Windows in the Topic.');
+        if (added.length === 1) return attach(added[0].session, added[0].window);
+        if (topic.sessions.some((session) => session.windows?.some((window) => !before.has(window.id)))) {
+          return unsure('Check the Windows in the Topic. The folder did not match.');
+        }
+        return refuse(`${topic.label} has no new Window in that folder on ${host.displayName}.`);
+      }))).then(opened);
+      return;
+    }
     void check(then(topicRead(topicId as TopicId), (topic, host) => {
       const before = new Set(seed?.sessions.map((session) => session.id));
-      const added = topic.sessions.find((session) => !before.has(session.id));
-      return added ? attach(added.name) : refuse(`${topic.label} has no new Session on ${host.displayName}. Create and open sends it again.`);
+      const added = topic.sessions.filter((session) => !before.has(session.id));
+      if (windowPick?.newWorktree) {
+        const source = folders.data?.find((row) => row.directory === windowPick.folder);
+        const base = added[0]?.newWorktreeBaseName;
+        const known = folders.data?.some((row) => row.directory === added[0]?.directory);
+        if (!seed || added.length !== 1 || !source || !base || known || sessionStem(base) !== sessionStem(source.name)) {
+          return unsure('Check the Sessions in the Topic. The new Worktree could not be identified.');
+        }
+      }
+      return added.length ? attach(added[0].name) : refuse(`${topic.label} has no new Session on ${host.displayName}. Create and open sends it again.`);
     })).then(opened);
   };
 
@@ -193,9 +227,9 @@ export default function TopicAddSessionScreen() {
       sending: windowMode ? `Opening a Window in ${seed?.label ?? 'the Topic'}` : `Creating a Session in ${seed?.label ?? 'the Topic'}`,
       attaching: made === null ? undefined : `Opening ${made}`,
       mayHaveHappened: windowMode ? 'The Window may exist.' : 'The Session may exist.',
-      onRetry: create,
+      onRetry: retry,
       retryLabel: made === null ? 'Retry' : 'Retry Attach',
-      onCheck: windowMode ? create : checkMade,
+      onCheck: checkMade,
     }),
     hostReadNotice({ key: 'add-session-folders', read: folders, doing: 'Reading folders', failure: 'blocker' }),
   );

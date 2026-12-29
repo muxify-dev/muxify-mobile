@@ -99,6 +99,7 @@ export function useHostWrite(hostId: string) {
     /** What the sheet gives to SheetWrite: the write as a Pending Action of the sheet. */
     state: action.state,
     hostName: action.hostName,
+    busy: action.busy,
     start: action.start,
     check: action.check,
     /** Closes the failed or unsure end that the sheet's Event shows. */

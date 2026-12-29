@@ -16,6 +16,7 @@ const mockOpen = jest.fn();
 const mockBack = jest.fn();
 const mockDismiss = jest.fn();
 let mockCreated: string | undefined;
+let mockSeed: string | undefined;
 let mockNewWindow: string | undefined;
 const mockRouter = { back: mockBack, dismissTo: mockDismiss };
 const mockHolder = { current: () => null };
@@ -25,11 +26,13 @@ jest.mock('expo-router', () => ({
   ...require('@/test-support/toolbar').mockStack,
   useFocusEffect: (run: () => void) => require('react').useEffect(run, [run]),
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic', created: mockCreated, newWindow: mockNewWindow }),
+  useLocalSearchParams: () => ({ hostId: 'host', topicId: 'topic', seed: mockSeed, created: mockCreated, newWindow: mockNewWindow }),
 }));
 jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
+  const through = ({ children }: { children?: React.ReactNode }) => children;
   return {
+    ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
     Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', LabeledContent: 'LabeledContent', ProgressView: 'ProgressView', Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
@@ -51,6 +54,7 @@ let renderer: ReactTestRenderer;
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreated = undefined;
+  mockSeed = undefined;
   mockNewWindow = undefined;
   mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Host' }] });
   mockPaths.mockResolvedValue(listed);
@@ -315,6 +319,126 @@ describe('New Window in…', () => {
     await mount();
     await act(async () => { row().props.onPress(); });
   }
+
+  async function lostWindow() {
+    mockNewWindow = '1';
+    const old = { id: '@1', index: 0, name: 'shell', mark: null };
+    const session = { id: '$1', name: 'project/fix', directory: ' /exact folder/ ', windows: [old] };
+    const topic = { id: 'topic', label: 'Fix login', note: null, state: 'live', sessions: [session] };
+    mockSeed = JSON.stringify(topic);
+    mockServer.answer = () => { throw lost(); };
+    await mount();
+    await act(async () => { row().props.onPress(); });
+    expect(mockServer.writes()).toHaveLength(2);
+    return { topic, session, old };
+  }
+
+  it('checks the Topic for a new Window in the chosen folder without a third write', async () => {
+    const { topic, session, old } = await lostWindow();
+    const attach = attachShowing([{ id: '@1', index: 0, active: true }, { id: '@7', index: 3, active: false }]);
+    mockOpen.mockResolvedValue(attach);
+    mockServer.pushes.topic = { topic: { ...topic, sessions: [
+      { id: '$2', name: 'other/fix', directory: '/other', windows: [{ ...old, id: '@6' }] },
+      { ...session, windows: [old, { ...old, id: '@7', index: 3 }] },
+    ] } };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+
+    expect(mockServer.writes()).toHaveLength(2);
+    expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'project/fix' }) }));
+    expect(attach.selectWindow).toHaveBeenCalledWith(3);
+    expect(mockDismiss).toHaveBeenCalledWith('/terminal');
+  });
+
+  it('keeps the sheet when no Window appeared and retries the same folder and Request only on Retry', async () => {
+    const { topic } = await lostWindow();
+    mockServer.pushes.topic = { topic };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockDismiss).not.toHaveBeenCalled();
+    expect(mockServer.writes()).toHaveLength(2);
+
+    mockServer.answer = () => ({ changed: { session_name: 'project/fix' } });
+    await act(async () => { noticeButton(renderer, 'Retry')!.props.onPress(); });
+    const writes = mockServer.writes();
+    expect(writes).toHaveLength(3);
+    expect(writes[2]).toEqual(writes[0]);
+  });
+
+  const project = { kind: 'session_path' as const, name: 'api', label: 'API', directory: '/work/api', worktree: null, inThisTopic: false, alsoIn: [] };
+  const checkout = { ...project, kind: 'worktree' as const, directory: '/work/api/fix', worktree: { path: '/work/api/fix', branch: 'fix' } };
+  const empty = { id: 'topic', label: 'Fix login', note: null, state: 'empty', sessions: [] };
+
+  async function lostPick(seed: string | undefined) {
+    mockNewWindow = '1';
+    mockSeed = seed;
+    mockPaths.mockResolvedValue(sessionPathChoicesJson(empty, [project, checkout]));
+    mockServer.answer = () => { throw lost(); };
+    mockOpen.mockResolvedValue(attachShowing([{ id: '@7', index: 0, active: true }]));
+    await mount();
+  }
+
+  it.each([
+    ['/work/api/fix//src/./tests/../', '/work/api/fix'],
+    ['/work/api/fixes/', '/work/api'],
+    ['/work/api2/', '/work/api2'],
+  ])('checks %s in the closest Session Path or Worktree', async (path, directory) => {
+    await lostPick(JSON.stringify(empty));
+    await type(path);
+    await submit();
+    mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
+      { id: '$1', name: 'chosen', directory, windows: [{ id: '@7', index: 0, name: 'shell', mark: null }] },
+    ] } };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ sessionName: 'chosen' }) }));
+    expect(mockServer.writes()).toHaveLength(2);
+  });
+
+  it('checks the first row when two taps arrive before the rows disable', async () => {
+    await lostPick(JSON.stringify(empty));
+    const rows = renderer.root.findAllByType(Button).filter((button) => button.props.label === undefined);
+    await act(async () => { rows[0].props.onPress(); rows[1].props.onPress(); });
+    mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
+      { id: '$1', name: 'chosen', directory: checkout.directory, windows: [{ id: '@7', index: 0, name: 'shell', mark: null }] },
+    ] } };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    expect(mockServer.writes()).toHaveLength(2);
+  });
+
+  it.each([
+    ['one unrelated Session', JSON.stringify(empty), [{ id: '$1', name: 'other' }]],
+    ['no earlier list', undefined, [{ id: '$1', name: 'other' }]],
+    ['two new Sessions', JSON.stringify(empty), [{ id: '$1', name: 'other' }, { id: '$2', name: 'second' }]],
+  ] as const)('does not guess which Session New Worktree made with %s', async (_, seed, sessions) => {
+    await lostPick(seed);
+    const add = renderer.root.findAllByType(Button).find((button) => button.props.label === 'New Worktree…')!;
+    await act(async () => { add.props.onPress(); });
+    mockServer.pushes.topic = topicPush('topic', 'Fix login', [...sessions]);
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockDismiss).not.toHaveBeenCalled();
+    expect(mockServer.writes()).toHaveLength(2);
+    expect(noticeButton(renderer, 'Check')).toBeTruthy();
+  });
+
+  it.each([
+    ['api+2', true],
+    ['other', false],
+  ] as const)('checks the Worktree of the requested Session Path when the new Session has base name %s', async (base, matches) => {
+    await lostPick(JSON.stringify(empty));
+    const add = renderer.root.findAllByType(Button).find((button) => button.props.label === 'New Worktree…')!;
+    await act(async () => { add.props.onPress(); });
+    const directory = '/worktrees/fix-login';
+    mockServer.pushes.topic = { topic: { ...empty, state: 'live', sessions: [
+      { id: '$1', name: base + '/fix-login', base_name: base, directory, windows: [],
+        worktree: { path: directory, branch: 'fix-login', base: '6f72982d49f6af9bd1c5bf4b5eb8a925d6652072' } },
+    ] } };
+    await act(async () => { noticeButton(renderer, 'Check')!.props.onPress(); });
+    expect(mockOpen).toHaveBeenCalledTimes(matches ? 1 : 0);
+    expect(mockDismiss).toHaveBeenCalledTimes(matches ? 1 : 0);
+    expect(mockServer.writes()).toHaveLength(2);
+    if (!matches) expect(noticeButton(renderer, 'Check')).toBeTruthy();
+  });
 
   it('goes to the new Window of the Session the Topic already shows', async () => {
     const attach = attachShowing([{ id: '@1', index: 0, active: true }, { id: '@7', index: 3, active: false }]);
