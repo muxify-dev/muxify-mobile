@@ -43,8 +43,12 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
     if (timeout && await dialWait(faults, clock, timeout, 30000)) {
       throw sshError('TIMEOUT', 'connection attempt exceeded 30000 ms');
     }
+    if (timeout) return withLinkFaults(dial, faults, clock)(host, dropped, progress);
     const slow = find('connection.slow');
     if (slow) await dialWait(faults, clock, slow, slow.settings.waitMs);
+    if (down(find, clock) || find('connection.sign-in-refused') || find('connection.no-answer')) {
+      return withLinkFaults(dial, faults, clock)(host, dropped, progress);
+    }
     const changed = find('connection.key-changed');
     let gone = false;
     let cleanup = () => {};
@@ -143,7 +147,7 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
           return link.transport.exec(command).then(value => deliver(value));
         },
         async openControl(command, events) {
-          const wait = find('terminal.slow') ?? delay();
+          const wait = silent() ?? find('terminal.slow') ?? delay();
           if (wait) await deliver(null, wait);
           const stream = channel(events.onClosed);
           const raw = await link.transport.openControl(command, {
@@ -196,6 +200,9 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
     };
     if (openForward) wrapped.openForward = async (host, port, onClosed) => {
       if (gone || offline()) throw refused();
+      const wait = delay();
+      if (wait) await deliver(null, wait);
+      if (offline()) throw refused();
       activity();
       const end = () => { if (tunnels.delete(stop)) onClosed(); };
       let close: (() => Promise<void>) | undefined;

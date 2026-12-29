@@ -39,6 +39,7 @@ export function frames(find: Find, faults: LinkFaults, queue: Delivery, receive:
   }
 
   function answer(line: Uint8Array, pass: boolean) {
+    if (!requests.size && pass) return;
     const frame = read(line);
     const req = frame && requests.get(frame.id);
     const push = req?.seen && frame?.kind === 'item';
@@ -54,7 +55,7 @@ export function frames(find: Find, faults: LinkFaults, queue: Delivery, receive:
     const hold = find('connection.silent') ?? (push && chat ? find('chat.stops') ?? find('chat.answer-lost')
       : push && home ? find('home.stops') : undefined);
     const drop = name === 'say' ? find('chat.answer-lost')
-      : name?.startsWith('environment ') && name !== 'environment edit_tabs' ? find('home.answer-lost')
+      : (name === 'environment' || name?.startsWith('environment ')) && name !== 'environment edit_tabs' ? find('home.answer-lost')
       : search ? find('go-to.no-answer') : upload && !req?.firstPiece ? find('upload.stops') : undefined;
     if (!hold && drop && !drop.consumed) {
       if (frame?.kind === 'end') faults.consume(drop);

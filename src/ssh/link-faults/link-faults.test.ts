@@ -39,7 +39,7 @@ function fixture() {
     const channel = await link.openServerChannel!('serve', events);
     return (id: number, request: object) => channel.write(encode(JSON.stringify({ id, kind: 'request', request }) + '\n'));
   }
-  return { clock, faults, drop, forward, disconnect, open, events, write, send, answer, server, tty: () => tty };
+  return { clock, faults, drop, forward, disconnect, open, events, write, send, answer, server, wire: () => wire, tty: () => tty };
 }
 
 it('lists 21 distinct problems, each with a default deadline', () => {
@@ -48,13 +48,15 @@ it('lists 21 distinct problems, each with a default deadline', () => {
 });
 
 it('passes bytes and calls through unchanged without a Test', async () => {
-  const { open, events, write, clock, faults } = fixture();
+  const { open, events, write, clock, faults, wire } = fixture();
   const link = await open();
   expect(await link.transport.exec('ls')).toBe(ok);
   const bytes = encode('a\n🌍\n');
   const channel = await link.openServerChannel!('s',events);
   channel.write(bytes);
   expect(write.mock.calls[0][0]).toBe(bytes);
+  wire().onData(bytes.buffer);
+  expect(events.onData.mock.calls[0][0]).toBe(bytes.buffer);
   expect(faults.tests()).toEqual([]);
   expect(clock.pending()).toBe(0);
 });
@@ -257,4 +259,44 @@ it('drops only the later upload answers, or the sole answer of a small file', as
     answer(Number(id));
   }
   expect(events.onData).toHaveBeenCalledTimes(1);
+});
+
+it('ends a pending dial delay on reset and never connects during a stronger fault', async () => {
+  const { open, faults, clock } = fixture();
+  faults.start('connection.slow');
+  const pending = open();
+  faults.start('connection.drops');
+  clock.advance(3000);
+  await expect(pending).rejects.toMatchObject({ code: 'CONNECT' });
+  faults.resetAll();
+  faults.start('connection.no-answer');
+  const blocked = open();
+  faults.resetAll();
+  expect((await blocked).isConnected()).toBe(true);
+});
+
+it('keeps the original chunks when a test starts halfway through a line', async () => {
+  const { server, send, faults, events } = fixture();
+  const request = await server();
+  request(1,{ go_to: {} });
+  const a = '{"id":1,';
+  const b = '"kind":"end","end":{}}\n';
+  send(a);
+  faults.start('go-to.no-answer');
+  send(b);
+  expect(events.onData.mock.calls.map(([v]) => Buffer.from(v).toString())).toEqual([a,b]);
+  expect(faults.tests()).toHaveLength(1);
+});
+
+it('delays a tunnel open but never intercepts an open page', async () => {
+  const { open, faults, clock } = fixture();
+  const link = await open();
+  faults.start('connection.slow');
+  const forwarded = jest.fn();
+  const result = link.openForward!('web',80,jest.fn()).then(forwarded);
+  clock.advance(2999);
+  expect(forwarded).not.toHaveBeenCalled();
+  clock.advance(1);
+  await result;
+  expect(forwarded).toHaveBeenCalledTimes(1);
 });
