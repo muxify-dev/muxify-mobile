@@ -1,15 +1,13 @@
 context platform=ios kind=simulator
 
-# The Session on screen has ended on the Host. Its last content stays, dimmed
-# and taking no touch, with a Blocker at the top that says so: Choose a Session and Go
-# Home, and no Reconnect, which would fail the same way. Choose a Session opens
-# the Title Sheet with the Host's Sessions, and a pick attaches.
+# The Session on screen has ended on the Host. Its last content stays visible.
+# Choose a Session opens the Title Sheet with the Host's Sessions.
 #
 # Run with:  bash e2e/reconnect-on-start.sh
 
 open "dev.muxify.app"
 wait "id=\"notice-blocker\"" 15000
-is "visible" "id=\"notice-dimmed\""
+is "absent" "id=\"notice-dimmed\""
 is "exists" "label=\"e2e-reconnect-ends has ended\""
 is "visible" "id=\"choose-session\""
 is "visible" "id=\"go-home\""
@@ -21,9 +19,7 @@ press "label=\"e2e-reconnect\" role=button"
 # for the new Session's name, not for a pane.
 wait "id=\"attached-session\" label=\"e2e-reconnect\"" 20000
 is "text" "id=\"attached-session\"" "e2e-reconnect"
-# The new name can appear while the old picture is still dimmed.
-wait absent "id=\"notice-dimmed\"" 5000
-is "absent" "id=\"notice-blocker\""
+wait absent "id=\"notice-blocker\"" 5000
 is "absent" "id=\"notice-dimmed\""
 
 close

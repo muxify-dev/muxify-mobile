@@ -131,6 +131,10 @@
   "limit": 1,
   "proves": "A Host that SSH cannot reach shows one Host Problem, and Try again connects when sshd is back"
  },
+ "seam:ssh-host-key": {
+  "limit": 1,
+  "proves": "After the sandbox SSH server changes its key, the phone keeps the Pane readable and sends no input until acceptance"
+ },
  "seam:tmux-control": {
   "limit": 3,
   "proves": "The Attach reads the Host's Topology into the Header and the Title Sheet, follows a font change, and Disconnect leaves no Client"

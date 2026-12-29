@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, View, type ViewProps, type ColorValue } from 'react-native';
+import { PanResponder, StyleSheet, View, type ViewProps } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import {
@@ -21,18 +21,9 @@ export const PASS_THROUGH_MS = 500;
 /** How far up a swipe goes to close a Banner. */
 const SWIPE_UP_PX = 24;
 
-/** The dim of locked content: the colour of the screen at about 40%. */
-const DIM_OPACITY = 0.6;
-
 export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
   /** What the sources of the screen have to say; the layer picks one (D10). */
   notices: readonly ScreenNotice[];
-  /** The colour that locked content is dimmed to. The palette's background by default. */
-  dimColor?: ColorValue;
-  /** Content that takes no input whatever the notice says, as the Terminal's while a Session switch runs. A Blocker locks it too. */
-  locked?: boolean;
-  /** Outside the lock, so it takes touches under a Blocker: the way out, such as the Edge Grip. */
-  live?: ReactNode;
   /** How far down the Banner floats: the bar's height when the content runs under the bar. */
   bannerTop?: number;
   clock?: Clock;
@@ -41,15 +32,12 @@ export interface NoticeLayerProps extends Omit<ViewProps, 'children'> {
 
 /**
  * Picks one Screen Notice (D10), times it with the Clock, and draws it as a
- * Banner that floats at the top, over the content. The one owner of what the
- * content under it can do (ADR 0060, D14): under a Blocker, or when the screen
- * says `locked`, the content is dimmed and takes no touch. The content never
- * moves for a Banner (ADR 0071): it gets no top space, and a new Banner lets
- * touches through for `PASS_THROUGH_MS`. It owns when a Wait began: a Wait is
+ * Banner over the content. The content keeps its place and still takes
+ * touches. A new Banner lets touches through for PASS_THROUGH_MS. A Wait is
  * timed from the first render that has its key.
  */
 export function NoticeLayer({
-  notices, dimColor, locked: lockedByScreen = false, live, bannerTop = 0, clock = systemClock, children, style, ...view
+  notices, bannerTop = 0, clock = systemClock, children, style, ...view
 }: NoticeLayerProps) {
   const { palette, appearance } = useSettings();
   const [, setTick] = useState(0);
@@ -94,21 +82,9 @@ export function NoticeLayer({
     }
   });
 
-  const locked = lockedByScreen || picked?.kind === 'blocker';
-
   return (
     <View {...view} style={[styles.fill, style]}>
-      <View style={styles.fill} pointerEvents={locked ? 'none' : 'auto'}>
-        {children}
-      </View>
-      {locked ? (
-        <View
-          pointerEvents="none"
-          testID="notice-dimmed"
-          style={[StyleSheet.absoluteFill, { backgroundColor: dimColor ?? palette.background, opacity: DIM_OPACITY }]}
-        />
-      ) : null}
-      {live}
+      <View style={styles.fill}>{children}</View>
       <View
         style={[styles.top, { top: bannerTop }]}
         testID="notice-top"

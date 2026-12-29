@@ -90,7 +90,6 @@ export default function ChatThreadScreen() {
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <NoticeLayer
         notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : [...chat.notices, ...raisedNotices]}
-        dimColor={CHAT_COLOURS.background}
         style={{ backgroundColor: CHAT_COLOURS.background }}
         testID="chat-thread">
         {params === null ? (

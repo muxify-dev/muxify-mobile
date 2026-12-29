@@ -695,13 +695,13 @@ describe('the Chat View reads from the Host', () => {
     expect(opened).toEqual([two, one]);
   });
 
-  it("shows the reason in place of the chat while the Agent's Chat Adapter cannot run, and the chat again once it runs", async () => {
+  it("keeps the chat readable while the Agent's Chat Adapter cannot run", async () => {
     const held = conversation([entry(0, { role: 'user', text: 'what is on today?' })], { agent: 'membr', id: 'm-1' });
     await mountScreen({ ...held, adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true } });
     expect(texts()).toEqual(expect.arrayContaining(['The Adapter exited with status 1: boom', 'Restarting…']));
     expect(byTestID('notice-blocker').length).toBeGreaterThan(0);
-    // The chat needs the Adapter, so the Blocker locks it.
-    expect(byTestID('notice-dimmed')).toHaveLength(1);
+    expect(byTestID('notice-dimmed')).toHaveLength(0);
+    expect(said()).toContain('what is on today?');
     await act(async () => { reset(held); });
     await afterHalfSecond();
     expect(byTestID('notice-blocker')).toHaveLength(0);

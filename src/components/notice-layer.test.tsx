@@ -44,12 +44,7 @@ function Screen({ notice, clock, onHeader, onRow }: {
 }
 
 describe('what the content under a Screen Notice can do (D14)', () => {
-  it.each([
-    ['a Wait', 'wait', true],
-    ['an Event', 'event', true],
-    ['a Note', 'note', true],
-    ['a Blocker', 'blocker', false],
-  ] as const)('under %s a press on the content arrives: %s', (_name, kind, arrives) => {
+  it.each(['wait', 'event', 'note', 'blocker'] as const)('under a %s a press reaches the content and Header', (kind) => {
     const clock = createTestClock(1_000);
     const onHeader = jest.fn();
     const onRow = jest.fn();
@@ -61,8 +56,8 @@ describe('what the content under a Screen Notice can do (D14)', () => {
 
     expect(screen.getByTestId(`notice-${kind}`)).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Row'));
-    expect(onRow).toHaveBeenCalledTimes(arrives ? 1 : 0);
-    expect(screen.queryByTestId('notice-dimmed') !== null).toBe(!arrives);
+    expect(onRow).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('notice-dimmed')).toBeNull();
 
     fireEvent.press(screen.getByLabelText('Header button'));
     expect(onHeader).toHaveBeenCalledTimes(1);
@@ -83,18 +78,16 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a press on the live part of a screen under a Blocker', () => {
-    const onPress = jest.fn();
-    render(
-      <NoticeLayer
-        notices={[NOTICES.blocker]}
-        clock={createTestClock(0)}
-        live={<Pressable onPress={onPress} accessibilityLabel="Go Home" />}>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    fireEvent.press(screen.getByLabelText('Go Home'));
-    expect(onPress).toHaveBeenCalledTimes(1);
+  it('keeps the row usable when a Wait becomes a Blocker', () => {
+    const clock = createTestClock(0);
+    const onRow = jest.fn();
+    const props = { clock, onRow, onHeader: jest.fn() };
+    const view = render(<Screen {...props} notice={NOTICES.wait} />);
+    act(() => clock.advance(PASS_THROUGH_MS));
+    view.rerender(<Screen {...props} notice={NOTICES.blocker} />);
+    fireEvent.press(screen.getByLabelText('Row'));
+    expect(onRow).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Could not reach Dev')).toBeTruthy();
   });
 });
 
@@ -247,24 +240,6 @@ describe('a Blocker over an Event (D10)', () => {
       </NoticeLayer>,
     );
     expect(screen.getByText('Could not paste')).toBeTruthy();
-  });
-});
-
-describe('the lock of the content', () => {
-  it('locks the content for a screen that says so, under any notice, and not for a Wait of its own', () => {
-    const clock = createTestClock(1_000);
-    const view = render(
-      <NoticeLayer notices={[]} clock={clock} locked>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    expect(screen.getByTestId('notice-dimmed')).toBeTruthy();
-    view.rerender(
-      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    expect(screen.queryByTestId('notice-dimmed')).toBeNull();
   });
 });
 

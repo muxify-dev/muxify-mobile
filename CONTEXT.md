@@ -949,8 +949,8 @@ Screen a sideways drag is the Pane Swipe, as on a Pane that is not the active
 one. A page does not scroll from the square. See ADR 0099. The Grip is off
 while a Selection is open and while a sheet is open. It stays on while keys
 cannot reach the active Pane (see Typing), as after a lost link or a failed
-move, over the dimmed content: its Go to, Edge Drawer and Options are the
-way out, and a Grip action that needs the keys is dimmed.
+move. Go to, Edge Drawer and Options still work. A Grip action that needs
+the keys is dimmed.
 
 VoiceOver reads it as "Grip actions". Its activate opens the Edge Drawer at
 once, and the drawer stays open. Each other Grip action that the screen can
@@ -1495,7 +1495,7 @@ _Avoid_: toast, notification, snackbar, alert (that is the system's modal)
 **Screen Notice**:
 What a screen tells the user about a wait or a problem, outside the content
 itself. Its kind (Wait, Blocker, Event, Note or Pointer) sets its form, its
-place, how long it stays, its controls, and what the content under it can do.
+place, how long it stays and its controls. The content still takes touches.
 The screen picks the kind and nothing else. A source keeps its own state (a
 Host Read, a Host Write, the Host Problem, the Cover), and the screen turns it
 into a Screen Notice. A notice drawn in place, such as a row's spinner or a
@@ -1514,13 +1514,14 @@ such as an install, says nothing of it. See ADR 0110.
 _Avoid_: loading, progress row
 
 **Blocker**:
-A Screen Notice for a fault that stops the screen: a Banner with what is wrong,
+A Screen Notice for a fault that needs a fix. Its Banner shows what is wrong,
 the reason, and the fix (Try again, Reconnect, Check, Edit Host, Go Home).
 It shows at once and goes when the fault clears; the user cannot close it.
 A failure is a Blocker only over content that needs the failed source; when the
 content works without it, the failure is an Event.
 While its fix runs, it shows a spinner and "Trying again…" over the reason.
-The content under it is dimmed and takes no touch; the Header stays live.
+The user can still scroll, go Home or use the Header. The Attach refuses
+input to a Pane until the user accepts a changed Host key.
 _Avoid_: error screen, failure card
 
 **Event**:
@@ -1617,7 +1618,7 @@ What the Terminal Screen draws over the Window while Typing is not open, and
 before the Attach has painted anything. With nothing painted yet, it is the
 Connection Screen: the steps of the connect,
 the failure if there is one, and Go Home. With content painted, it is a Wait
-for a wait, and a Blocker over that content, dimmed, for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
+for a wait and a Blocker over the content for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
 where a retry by the user could work, Edit Host where the Host answered and its
 record could be the cause (a refused Identity, no tmux), Choose a Session for a
 Session that ended, Accept new key for a changed key, and always Go Home, which goes back to Home and scrolls to the
@@ -1625,8 +1626,8 @@ header of that Host's section (ADR 0078). Choose a Session reads the Topic of th
 Session that ended: when that Topic is Empty, it opens Add a Session for it, as
 the Topic's card on Home does. Else it opens the Title Sheet with
 the Host's Sessions only. A lost link that the Link Watch tries again is no failure of the Cover: the content stays
-undimmed and unlocked, and the Link Watch's Wait says it. A Session switch dims and says nothing:
-the Title Sheet shows it. No Surface shows before its Pane is painted, so an
+undimmed and unlocked, and the Link Watch's Wait says it. The Title Sheet shows
+a Session switch. The Cover keeps the content usable during the switch. No Surface shows before its Pane is painted, so an
 empty Surface is never on screen.
 _Avoid_: overlay, loading screen, error screen, Reconnect Screen (the old name)
 

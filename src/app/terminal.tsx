@@ -1602,26 +1602,12 @@ export default function TerminalScreen() {
 
         <NoticeLayer
           notices={notices}
-          locked={dim || (!moving && cover.kind === 'content' && cover.says.kind === 'none')}
-          dimColor={chatShown ? CHAT_COLOURS.background : terminal.background}
           style={[
             styles.surfaceArea,
             // The Chat View goes on up under the glass bar (ADR 0097). The Panes keep their own clip.
             { backgroundColor: chatShown ? CHAT_COLOURS.background : terminal.background, overflow: chatShown ? 'visible' : 'hidden' },
           ]}
           testID="surface-area"
-          // Outside the lock, so the Grip stays a way out while keys cannot reach
-          // the Pane. Off during a Selection: a handle can be at the edge.
-          live={
-            <EdgeGrip
-              enabled={!selecting && !sheetOpen}
-              actions={gripActions}
-              titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
-              onFanChange={setFanOpen}
-              {...switcher.grip}
-              swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
-            />
-          }
           onLayout={({ nativeEvent }) => {
             const size = { width: nativeEvent.layout.width, height: nativeEvent.layout.height };
             say(
@@ -1808,13 +1794,20 @@ export default function TerminalScreen() {
             />
           ) : null}
 
-          {/* Over the Surfaces and under the Cover, which dims it with the rest. */}
           <View style={[styles.top, styles.barArea]} pointerEvents="box-none">
             <Presence shown={held !== null}>
               {held ? <ApprovalBar held={held} answers={answers} appearance={appearance} palette={chrome} /> : null}
             </Presence>
           </View>
 
+          <EdgeGrip
+            enabled={!selecting && !sheetOpen}
+            actions={gripActions}
+            titles={{ ...(composerOpen && !chatShown ? { compose: 'Close composer' } : {}), ...(chatShown ? { 'chat-view': 'Terminal View' } : {}) }}
+            onFanChange={setFanOpen}
+            {...switcher.grip}
+            swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
+          />
         </NoticeLayer>
 
         <PickerSheet
