@@ -1,5 +1,6 @@
 import './native-menus';
 
+import { fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import type { ReactTestInstance } from 'react-test-renderer';
@@ -346,6 +347,7 @@ function tap(target: Target): void {
   const { props } = target.node;
   if (typeof props.onPress === 'function') props.onPress();
   else if (typeof props.onSelected === 'function') props.onSelected();
+  else if (props.accessibilityRole === 'button') fireEvent.press(target.node);
   else throw new Error(`${String(target.node.type)} "${labelsOf(props)[0]}" takes no tap.`);
 }
 
@@ -426,7 +428,7 @@ export async function mountApp(options: MountOptions = {}) {
     await waitForLabel(label);
     // A Button and the Text of its own label are one thing: the Button.
     const matched = targets(label);
-    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && String(other.node.type) === 'Button' && other.node.findAll((node) => node === target.node).length > 0);
+    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && (String(other.node.type) === 'Button' || other.node.props.accessibilityRole === 'button') && other.node.findAll((node) => node === target.node).length > 0);
     const found = matched.filter((target) => !labelOfButton(target));
     if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
     return found[0]!;
