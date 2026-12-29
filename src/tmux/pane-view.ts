@@ -238,6 +238,10 @@ export interface PaneView {
   followSelectionPress(point: SurfacePoint, lifted: boolean): void;
   /** The Selection is over: the Layer closes, and the Pane is live again. */
   endSelection(): void;
+  /** Release the Connection and keep the Surface, its grid and the Scrollback position. */
+  detach(): void;
+  /** Paint the same Pane through a new Connection. */
+  reattach(reader: PaneReader, events: PaneViewEvents): void;
   /**
    * Nothing more is wanted from this view. Hides the cursor on the Surface,
    * which keeps its last content, and releases it.
@@ -314,10 +318,10 @@ export const OUTPUT_SETTLE_MS = 300;
  */
 export function createPaneView(
   paneId: string,
-  reader: PaneReader,
+  initialReader: PaneReader,
   /** What the view types. A paste does not come from the Surface. */
   input: Pick<PaneInput, 'type' | 'press'>,
-  events: PaneViewEvents,
+  initialEvents: PaneViewEvents,
   options: { clock?: Clock; log?: Log; scrollLog?: ScrollLog } = {},
 ): PaneView {
   const clock = options.clock ?? systemClock;
@@ -326,6 +330,9 @@ export function createPaneView(
   let lastUserScrollLine = -Infinity;
   let lastOutputScrollLine = -Infinity;
 
+  // A late reply belongs to the binding that asked for it, even if the Surface stayed.
+  type Binding = { reader: PaneReader; events: PaneViewEvents };
+  let binding: Binding | null = { reader: initialReader, events: initialEvents };
   let disposed = false;
   let paused = false;
 
@@ -337,8 +344,8 @@ export function createPaneView(
    */
   let droppedWithoutSurface = false;
   /**
-   * Which Surface a repaint was started for, so one that lands after the
-   * Surface was swapped does not paint the new one with the old one's screen.
+   * A repaint belongs to one Surface on one Connection. Either can change
+   * before the capture returns.
    */
   let generation = 0;
   /** The one reading taken after a burst of output stops; see readWhenSettled. */
@@ -406,23 +413,50 @@ export function createPaneView(
   } | null = null;
 
   function direct(): boolean {
-    return !!surface?.nativeTag && !!reader.captureNative;
+    return !!surface?.nativeTag && !!binding?.reader.captureNative;
   }
 
   function suspendNative(detach = false): void {
     clock.cancel(retry);
     retry = null;
-    if (direct()) reader.nativeSurface?.(paneId, detach ? 0 : (surface?.nativeTag?.() ?? 0), false, false);
+    if (direct()) binding?.reader.nativeSurface?.(paneId, detach ? 0 : (surface?.nativeTag?.() ?? 0), false, false);
+  }
+
+  function detach(): void {
+    if (!binding) return;
+    if (!direct()) surface?.write(HIDE_CURSOR);
+    suspendNative(true);
+    clock.cancel(settleTimer);
+    settleTimer = null;
+    binding = null;
+    generation += 1;
+    painting = false;
+    wanted = false;
+    held = null;
+    painted = false;
+    missedGrid = null;
+    wheelCarry = 0;
+  }
+
+  function reattach(reader: PaneReader, events: PaneViewEvents): void {
+    if (disposed) return;
+    detach();
+    binding = { reader, events };
+    stateReadAt = -Infinity;
+    reportedMouse = false;
+    reportedAlternate = undefined;
+    reportedRow = null;
+    armPaint();
   }
 
   function activity(): void {
-    if (disposed || paused || selection) return;
+    if (!binding || paused || selection) return;
     refreshState();
     readWhenSettled();
   }
 
-  function report(error: unknown): void {
-    if (!disposed) events.onError?.(error);
+  function report(source: Binding, error: unknown): void {
+    if (binding === source) source.events.onError?.(error);
   }
 
   /** The one way anything reaches the Surface. */
@@ -455,20 +489,20 @@ export function createPaneView(
 
   function announce(): void {
     if (disposed) return;
-    events.onScroll(back === 0 ? null : { back, scrollbackLines: state?.scrollbackLines ?? back });
+    binding?.events.onScroll(back === 0 ? null : { back, scrollbackLines: state?.scrollbackLines ?? back });
   }
 
   function announceMouse(): void {
     const asked = state?.wantsMouse ?? false;
     if (disposed || asked === reportedMouse) return;
     reportedMouse = asked;
-    events.onMouseTracking?.(asked);
+    binding?.events.onMouseTracking?.(asked);
   }
 
   function announceAlternate(): void {
     if (disposed || !state || state.alternate === reportedAlternate) return;
     reportedAlternate = state.alternate;
-    events.onAlternate?.(state.alternate);
+    binding?.events.onAlternate?.(state.alternate);
   }
 
   function announceRowInSight(): void {
@@ -477,7 +511,7 @@ export function createPaneView(
     if (row === reportedRow) return;
     reportedRow = row;
     say(`row in sight ${row}`);
-    events.onRowInSight?.(row);
+    binding?.events.onRowInSight?.(row);
   }
 
   /**
@@ -508,19 +542,21 @@ export function createPaneView(
    * readWhenSettled for why the throttled ones are not enough on their own.
    */
   function refreshState(force = false): void {
+    const source = binding;
+    if (!source) return;
     if (!force && clock.now() - stateReadAt < STATE_STALE_MS) return;
     stateReadAt = clock.now();
-    void reader
+    void source.reader
       .paneState(paneId)
       .then((next) => {
-        if (disposed || !next) return;
+        if (binding !== source || !next) return;
         learn(next);
         announce();
         announceMouse();
         announceRowInSight();
         announceAlternate();
       })
-      .catch(report);
+      .catch((error) => report(source, error));
   }
 
   /**
@@ -552,7 +588,7 @@ export function createPaneView(
    * past a whole screen leaves no lines without text between two it can
    * select.
    */
-  async function repaintFrozen(held: NonNullable<typeof selection>): Promise<void> {
+  async function repaintFrozen(reader: PaneReader, held: NonNullable<typeof selection>): Promise<void> {
     const mine = generation;
     const view = scrollbackRange(back, rows);
     const known = held.known;
@@ -564,7 +600,7 @@ export function createPaneView(
     try {
       shot = await reader.captureSelection(paneId, start, end);
     } catch (error) {
-      if (selection === held) endSelection();
+      if (mine === generation && selection === held) endSelection();
       throw new SelectionCaptureFailed(error);
     }
     if (disposed || mine !== generation || selection !== held) return;
@@ -601,7 +637,8 @@ export function createPaneView(
   }
 
   async function paintNative(view: PaneSurface, size: Grid, capture: NonNullable<PaneReader['captureNative']>): Promise<void> {
-    const current = () => !disposed && !paused && !selection && !back && surface === view && grid === size && !wanted;
+    const source = binding;
+    const current = () => binding === source && !paused && !selection && !back && surface === view && grid === size && !wanted;
     let next: PaneState | undefined;
     try {
       const tag = view.nativeTag?.();
@@ -624,17 +661,17 @@ export function createPaneView(
     missedGrid = null;
     readState(next);
     painted = true;
-    events.onPainted?.();
+    binding?.events.onPainted?.();
     announce();
   }
 
   /** Paints whatever the Pane should be showing right now. */
-  async function repaint(): Promise<void> {
+  async function repaint(reader: PaneReader): Promise<void> {
     const mine = generation;
     if (surface === null || paused) return;
 
     if (selection) {
-      await repaintFrozen(selection);
+      await repaintFrozen(reader, selection);
       return;
     }
 
@@ -688,7 +725,7 @@ export function createPaneView(
             : ', Pane state unread') +
           (paused ? ', while paused' : ''),
       );
-      if (!paused) events.onPainted?.();
+      if (!paused) binding?.events.onPainted?.();
     } finally {
       // Written after the repaint and in the order it arrived, so the last
       // second of the Pane's life lands on top of it rather than under it.
@@ -709,15 +746,18 @@ export function createPaneView(
    * slow Host coalesces harder and a fast one barely at all.
    */
   function schedule(): void {
+    const source = binding;
+    if (!source) return;
     if (selection || back || painting || retry !== null) suspendNative();
     if (painting) {
       wanted = true;
       return;
     }
     painting = true;
-    void repaint()
-      .catch(report)
+    void repaint(source.reader)
+      .catch((error) => report(source, error))
       .finally(() => {
+        if (binding !== source) return;
         painting = false;
         if (!wanted) return;
         wanted = false;
@@ -847,7 +887,7 @@ export function createPaneView(
       if (direct()) {
         const tag = surface?.nativeTag?.();
         if (tag && grid && !paused && !selection && !back && !wanted && retry === null) {
-          reader.nativeSurface?.(paneId, tag, true, shown && state?.cursorShown !== false);
+          binding?.reader.nativeSurface?.(paneId, tag, true, shown && state?.cursorShown !== false);
         }
         return;
       }
@@ -888,7 +928,7 @@ export function createPaneView(
     activity,
 
     receive(bytes: Uint8Array): void {
-      if (disposed || paused || direct()) return;
+      if (!binding || paused || direct()) return;
       if (held !== null) {
         held.push(bytes);
         return;
@@ -910,7 +950,7 @@ export function createPaneView(
     },
 
     click(column: number, row: number): boolean {
-      if (disposed || selection) return false;
+      if (!binding || selection) return false;
       // Only an application that asked for the mouse can do anything with a
       // click; sending one to a shell would paste a `[<0;…M` into the prompt.
       if (!state?.wantsMouse) return false;
@@ -926,7 +966,8 @@ export function createPaneView(
     },
 
     async linkAt(point: SurfacePoint, column: number, row: number): Promise<string | null> {
-      if (disposed || selection || surface === null) return null;
+      const source = binding;
+      if (!source || selection || surface === null) return null;
       // A Surface whose program listens for the mouse cannot see links, and a
       // query there could report a mouse move to the program, so the row is
       // read from tmux instead, with a few rows on each side: a URL that tmux
@@ -935,8 +976,8 @@ export function createPaneView(
       const line = scrollbackRange(back, rows).start + row - 1;
       const { width, scrollbackLines } = state;
       const start = Math.max(line - WRAP_REACH, -scrollbackLines);
-      const shot = await reader.captureSelection(paneId, start, line + WRAP_REACH);
-      if (disposed || selection) return null;
+      const shot = await source.reader.captureSelection(paneId, start, line + WRAP_REACH);
+      if (binding !== source || selection) return null;
       const wraps = shot.rows(width).map((captured) => captured.wraps);
       return linkInRows(shot.lines, wraps, line - start, column - 1);
     },
@@ -948,7 +989,8 @@ export function createPaneView(
     scrolledBack: () => back > 0,
 
     beginSelection(press: SurfacePoint): boolean {
-      const refused = disposed ? 'the view is gone' : selection ? 'a Selection is already open'
+      const refused = disposed ? 'the view is gone' : !binding ? 'the view has no Connection'
+        : selection ? 'a Selection is already open'
         : surface === null ? 'no Surface' : grid === null ? 'no grid yet' : null;
       if (refused !== null) {
         say(`Selection refused at ${Math.round(press.x)},${Math.round(press.y)}: ${refused}`);
@@ -968,7 +1010,7 @@ export function createPaneView(
     },
 
     scroll(lines: number, size: Grid): void {
-      if (disposed || lines === 0) return;
+      if (!binding || lines === 0) return;
 
       // A gesture starting after a pause may be the first since the Pane began
       // running something else entirely, and what a scroll should become
@@ -1014,20 +1056,15 @@ export function createPaneView(
       schedule();
     },
 
+    detach,
+    reattach,
     dispose(): void {
-      if (!disposed) {
-        say('disposed');
-        // The Surface keeps this content after the view goes, and nothing
-        // that follows can type into it.
-        if (direct()) suspendNative(true);
-        else surface?.write(HIDE_CURSOR);
-      }
+      if (disposed) return;
+      say('disposed');
+      detach();
       disposed = true;
-      clock.cancel(settleTimer);
-      settleTimer = null;
       surface = null;
       selection = null;
-      held = null;
     },
   };
 }
