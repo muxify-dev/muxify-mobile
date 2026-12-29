@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { BottomSheet, Button, Picker, Text } from '@expo/ui/swift-ui';
 
 import { CHROME } from '@/constants/app-theme';
-import type { ScreenNotice } from '@/domain/screen-notice';
+import { readProblem, type SheetMessage } from '@/domain/inline-notice';
 
 import { TitleSheet, type TitleSheetProps } from './title-sheet';
 import type { TabRow } from '@/domain/window-pages';
@@ -205,7 +205,7 @@ it('shows a remaining list when the selected list is disabled', async () => {
 });
 
 const noop = () => {};
-const retry = (key: string): ScreenNotice => ({ kind: 'blocker', key, title: 'Could not reach Dev', actions: [{ id: 'try-again', label: 'Try again', onPress: noop, testID: 'try-again' }] });
+const retry = (key: string) => readProblem(key, 'Could not reach Dev', false, noop);
 
 it('says a failure in the sheet\'s header, with one Try again, and not No Sessions', async () => {
   props.sessions = { ...props.sessions, cards: [], loading: false };
@@ -230,7 +230,7 @@ it('keeps the Session row and gives the Host outage one retry in the header', as
 });
 
 describe('the Topics tab', () => {
-  const topics = (notices: ScreenNotice[]): TitleSheetProps['topics'] => ({
+  const topics = (notices: SheetMessage[]): TitleSheetProps['topics'] => ({
     sections: [], notices, palette: CHROME, onOpenTopic: jest.fn(),
   });
   const texts = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
@@ -245,7 +245,7 @@ describe('the Topics tab', () => {
 
   it('says the wait or the refusal of the Topics read in the header, and not No Topics', async () => {
     props.lists = ['sessions', 'topics'];
-    props.topics = topics([{ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' }]);
+    props.topics = topics([{ kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…', since: 0 }]);
     await mount();
     await select('topics');
     expect(texts()).toContain('Checking Topics…');

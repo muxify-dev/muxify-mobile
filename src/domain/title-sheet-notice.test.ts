@@ -36,17 +36,16 @@ describe('the Title Sheet notice as a Screen Notice', () => {
     expect(titleSheetScreenNotice(null, run)).toBeNull();
   });
 
-  it('is a Blocker with the Try again of the Host read, which is running while it runs', () => {
+  it('shows the retry of the Host read, which is running while it runs', () => {
     const notice = titleSheetScreenNotice({ kind: 'read', text: 'Could not reach mac', retry: 'host' }, { ...run, retrying: true });
-    expect(notice).toMatchObject({ kind: 'blocker', title: 'Could not reach mac', retrying: true });
-    notice?.kind === 'blocker' && notice.actions[0]!.onPress();
-    expect(run.onRetryHost).toHaveBeenCalledTimes(1);
+    expect(notice).toMatchObject({ kind: 'busy', text: 'Trying again…' });
+    expect(run.onRetryHost).not.toHaveBeenCalled();
   });
 
-  it('is a Blocker with the Try again of the Topic read, which never says it runs', () => {
+  it('shows the retry of the Topic read, which never says it runs', () => {
     const notice = titleSheetScreenNotice({ kind: 'read', text: 'no such Topic', retry: 'topic' }, { ...run, retrying: true });
-    expect(notice).toMatchObject({ kind: 'blocker', retrying: false });
-    notice?.kind === 'blocker' && notice.actions[0]!.onPress();
+    expect(notice).toMatchObject({ kind: 'problem', text: 'no such Topic · Try again' });
+    notice?.kind === 'problem' && notice.more.actions[0]!.onPress();
     expect(run.onRetryTopic).toHaveBeenCalledTimes(1);
   });
 

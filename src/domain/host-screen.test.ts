@@ -812,15 +812,15 @@ describe('the Host Screen notice, as a candidate', () => {
   const now = 2 * 3_600_000 + 5;
   const of = (notice: HostScreenNotice) => hostScreenNotice(notice, { retrying: true, onRetry: noop, closing, now });
 
-  it('waits as a Wait under the key of its source', () => {
-    expect(of({ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' });
+  it('shows progress in the header', () => {
+    expect(of({ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…', since: now });
   });
 
-  it('blocks on a refusal that the rows need, and the Host Problem, with Try again', () => {
+  it('shows a retry in progress for a refusal or a Host Problem', () => {
     expect(of({ kind: 'refused', key: 'host-refused-listing', message: 'no server', blocks: true }))
-      .toMatchObject({ kind: 'blocker', title: 'no server', retrying: true, actions: [{ label: 'Try again' }] });
+      .toMatchObject({ kind: 'busy', text: 'Trying again…' });
     expect(of({ kind: 'host-problem', title: 'Could not reach Dev', detail: 'Timed out' }))
-      .toMatchObject({ kind: 'blocker', title: 'Could not reach Dev', reason: 'Timed out' });
+      .toMatchObject({ kind: 'busy', text: 'Trying again…' });
   });
 
   it('is an Event with Try again and ✕ for a refusal where the rows still work, so they stay usable', () => {

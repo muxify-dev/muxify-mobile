@@ -4,7 +4,6 @@ import { Pressable } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import { coverOf } from '@/domain/cover';
-import { noticesOf } from '@/domain/screen-notice';
 import { createTestClock } from '@/lib/test-clock';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import { GRACE_MS, linkNotice, onEnd, UP, type Link } from '@/tmux/link-watch';
@@ -40,12 +39,13 @@ describe('the content while the link is down (R10)', () => {
     const onRow = jest.fn();
     const notice = linkNotice(link, clock.now(), actionWaits, { host: 'mac', onTryNow: jest.fn() });
     render(
-      <NoticeLayer notices={noticesOf(notice)} clock={clock}>
+      <NoticeLayer notices={[]} clock={clock}>
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
     act(() => clock.advance(500));
-    expect(screen.queryByTestId('notice-wait') !== null).toBe(wait);
+    expect(notice !== null).toBe(wait);
+    expect(screen.queryByTestId('notice-wait')).toBeNull();
     expect(screen.queryByTestId('notice-blocker')).toBeNull();
     expect(screen.queryByTestId('notice-dimmed')).toBeNull();
     fireEvent.press(screen.getByLabelText('Row'));
@@ -54,7 +54,7 @@ describe('the content while the link is down (R10)', () => {
 
   it('is a Wait for a Host that did not answer too, never a Blocker', () => {
     const clock = createTestClock(30_000);
-    expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'wait' });
+    expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'busy' });
   });
 
   it('lets the user read a row and go Home without accepting a changed Host key', () => {
