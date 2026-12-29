@@ -27,7 +27,6 @@ function lostFor(seconds: number, reason: DisconnectReason = LOST): Link {
   return link;
 }
 
-/** R10: the content of a screen under a lost link takes touches and is not dimmed; only a Refused link locks it. */
 describe('the content while the link is down (R10)', () => {
   it.each([
     ['2 s into a drop, nothing is said', 2, false, false],
@@ -57,8 +56,31 @@ describe('the content while the link is down (R10)', () => {
     expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'wait' });
   });
 
-  it('locks the content under a refusal, the only Blocker', () => {
-    const refused: DisconnectReason = { kind: 'authentication', detail: 'no key' };
+  it('lets the user read a row and go Home without accepting a changed Host key', () => {
+    const cover = coverOf({
+      missing: null, lookup: null,
+      attach: { typing: { kind: 'waiting', for: 'host-key' }, step: 'attaching', paintedOnce: true },
+      place: { hostName: 'mac', session: 'main' },
+    });
+    const onRow = jest.fn();
+    const onAction = jest.fn();
+    const clock = createTestClock(0);
+    render(
+      <NoticeLayer notices={noticesOf(coverNotice({ key: 'cover', cover, onAction }))} clock={clock}>
+        <Pressable onPress={onRow} accessibilityLabel="Row" />
+      </NoticeLayer>,
+    );
+    act(() => clock.advance(500));
+    fireEvent.press(screen.getByLabelText('Row'));
+    expect(onRow).toHaveBeenCalledTimes(1);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId('accept-key')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-home'));
+    expect(onAction.mock.calls).toEqual([['go-home']]);
+  });
+
+  it.each(['authentication', 'session-ended'] as const)('keeps the content usable after %s', (kind) => {
+    const refused: DisconnectReason = { kind, detail: 'refused' };
     const link = onEnd(UP, refused, 0, 0.5);
     expect(link.kind).toBe('refused');
     const cover = coverOf({
@@ -74,8 +96,8 @@ describe('the content while the link is down (R10)', () => {
       </NoticeLayer>,
     );
     expect(screen.getByTestId('notice-blocker')).toBeTruthy();
-    expect(screen.getByTestId('notice-dimmed')).toBeTruthy();
+    expect(screen.queryByTestId('notice-dimmed')).toBeNull();
     fireEvent.press(screen.getByLabelText('Row'));
-    expect(onRow).not.toHaveBeenCalled();
+    expect(onRow).toHaveBeenCalledTimes(1);
   });
 });

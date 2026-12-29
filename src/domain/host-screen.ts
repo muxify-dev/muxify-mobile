@@ -274,7 +274,6 @@ interface CardsContext {
  */
 function boardSections(topics: HostTopics, context: CardsContext): TabSections {
   const last = lastSnapshot(topics);
-  // A Host Problem keeps the last cards: Home dims them, and the Host Screen's Blocker locks them.
   if (topics.kind === 'host-problem' && last === null) return { status: [], notices: [], sections: [] };
   const board = (rows: HostScreenRow[], notices: HostScreenNotice[]): TabSections => ({
     status: [],

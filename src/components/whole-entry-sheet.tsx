@@ -123,8 +123,7 @@ function WholeEntryText({ whole }: { whole: WholeEntry }) {
       <NoticeLayer
         notices={noticesOf(!failure.closed && whole.tapped !== null && hostReadNotice({
           key: 'whole-entry', read: whole.read, doing: 'Reading the whole text', failure: 'event', at: failure.at, onClose: failure.close,
-        }))}
-        dimColor={palette.sheet}>
+        }))}>
       <FlatList
         style={styles.list}
         contentContainerStyle={styles.content}

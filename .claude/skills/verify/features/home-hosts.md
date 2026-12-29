@@ -2,13 +2,14 @@
 
 Home lists the saved Hosts. The user adds and orders Hosts, opens a Connection to one, and sees one Host Problem when a Host cannot be reached. Settings holds Reconnect on start and the Logs, which the user copies to send. Under it is the Host Server link and the phone's Host CLI install.
 
-Suites: `hosts` `host-problem` `link-faults` `test-a-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli`
+Suites: `hosts` `host-problem` `link-faults` `test-a-problem` `reconnect-on-start` `connect-log` `jest:host-server` `jest:host-server-contract` `jest:host-cli` `changed-host-key`
 
 ## Sub-features
 
 - `hosts` opens the Hosts page from Settings, changes the Host order with a real drag after Edit, turns a Host off with Turn Off in its row's menu and on with the On switch of its Host form and Save, offers Copy log, and deletes a Host after the Alert (`hosts`).
 - `host-problem` shows one Host Problem per fault, once per screen, with one Try again (`host-problem`).
 - `link-faults` drops the live Connection from the Debug sandbox and checks the new control client and the same Session and Pane after recovery.
+- `changed-host-key` changes the key of the sandbox sshd. It checks the warning, the position and colour of the text, Scrollback, Tab before and after acceptance, and Go Home.
 - `reconnect` opens the Last Place at launch, or Home, by the setting (`reconnect-on-start`).
 - `logs` connects to the dev Host, relaunches, copies the previous launch's Log, and finds the connect summary and the connection id on the Connection's lines in it (`connect-log`).
 - `host-server` proves the handshake, Host Writes, Go to, Browser Tabs and uploads against a real `muxify server` (`jest:host-server`).

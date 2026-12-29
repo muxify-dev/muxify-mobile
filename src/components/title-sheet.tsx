@@ -229,7 +229,7 @@ export function TitleSheet({
             {/* The sheet is its own screen: its Banner is drawn here, below the header that dismisses it. */}
             <ZStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
               <RNHostView>
-                <NoticeLayer notices={layerNotices} dimColor={palette.sheet} style={styles.fill} testID="title-sheet-layer">
+                <NoticeLayer notices={layerNotices} style={styles.fill} testID="title-sheet-layer">
                   <Host style={styles.fill} matchContents={false} modifiers={[DENSE_ROW_TEXT]}>
                   <SheetLists>
                     {lists.length > 1 ? <Picker

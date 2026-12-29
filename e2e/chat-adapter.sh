@@ -11,8 +11,8 @@
 #
 #   1  the Chat View shows the Adapter's Entries
 #   2  Send gives the text to the Adapter as a Say, not as a paste, and its Entry takes the Pending Message's place
-#   3  while the Adapter cannot start, the Chat View shows the reason from the Host in place of the chat
-#   4  when the Host starts the Adapter again, the chat comes back
+#   3  while the Adapter cannot start, the Chat View keeps its Entries and shows the reason from the Host
+#   4  when the Host starts the Adapter again, the reason goes away
 #
 # Jest proves the Composer's side: the reason as the Composer's line and Send off while the Adapter cannot run,
 # and Send on once it runs (src/chat/send-off.test.ts, src/components/chat-view.test.tsx).
@@ -135,8 +135,8 @@ echo "== 3  the Adapter cannot start"
 echo "--die-after-hello 1" >"$MODE"
 pkill -f -- "--state $STATE" || fail "no Adapter process to stop"
 until_true 'exists "id=\"notice-blocker\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
-# Under a Blocker the chat stays on screen, dimmed, and takes no touch (ADR 0060, D13 and D14).
-exists 'id="notice-dimmed"' || { screen; fail "the chat is not dimmed under the failure"; }
+texts | grep -qF -- "$TEXT" || { screen; fail "the Chat View lost the Entry when the Adapter failed"; }
+exists 'id="notice-dimmed"' && { screen; fail "the failure dimmed the chat"; }
 shot adapter-failure
 # The Host restarts the Adapter after a wait; "Restarting…" shows only during that wait.
 if shows "Restarting…"; then echo "ok: the reason and Restarting…"; else echo "ok: the reason (no restart waited at the snapshot)"; fi
@@ -145,7 +145,7 @@ echo "== 4  the Adapter starts again"
 : >"$MODE"
 until_true '! exists "id=\"notice-blocker\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
 shot adapter-back
-echo "ok: the chat came back"
+echo "ok: the failure cleared and the chat stayed on screen"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "PASS"
