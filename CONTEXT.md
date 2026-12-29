@@ -1264,7 +1264,9 @@ page waits for the Host's proxy before it loads. It stays loaded while the Web V
 not show it, with its form text, its script state and its scroll, so
 the Tab opened again by the same owner shows it as the user left it. The same
 Tab in another Topic is another Live Page: a Topic never sees what was typed
-in another. Only these release it: a close of its Browser Tab on any client, a Listing that no longer has
+in another. When another client closes the Tab, the visible page stays until
+the user leaves. Open again gives the same page a new Tab. A hidden page
+goes at once. Close Page also releases the page. Other causes are a Listing that no longer has
 its Topic (the Topic was settled or forgotten), its Session or its Window, and
 deleting the Host. A Disconnect
 keeps it. Live Pages do not survive an app restart: the Place then loads the
