@@ -128,6 +128,7 @@ for (name, words, colour) in [
     ("both", "No answer · Try now", "red"),
     ("restored", "Hosts", "none")
 ] {
+    if CommandLine.arguments.last == "open" && !["slow", "recovered"].contains(name) { continue }
     let screen = try Screen(name)
     screen.checkTitle(words, colour)
     for id in ["hosts-title", "Home view"] + cards {

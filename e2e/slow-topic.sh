@@ -1,0 +1,104 @@
+#!/bin/bash
+# e2e: drawing:slow-topic
+# e2e proves: `src/components/connection-screen.tsx` `src/app/terminal.tsx` `src/components/home-host-feed.tsx` `src/hooks/use-host-entry.ts` `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts`
+
+[ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
+set -uo pipefail
+
+HERE=$(dirname "$0")
+. "$HERE/wait.sh"
+. "$HERE/host-screen.sh"
+APP=dev.muxify.app
+ROOT=${MUXIFY_E2E_ROOT:?}
+deviceId=${MUXIFY_E2E_DEVICE:?}
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/slow-topic.failure}
+pictures=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+ad() { agent-device "$@" --udid "$deviceId"; }
+fail() { echo "FAIL: $1"; ad snapshot -i; ad close; exit 1; }
+capture() {
+  ad snapshot --json >"$shots/$1.json" || fail "no tree for $1"
+  xcrun simctl io "$deviceId" screenshot "$shots/$1.png" || fail "no picture for $1"
+}
+slow() {
+  link_fault on connection.slow "{\"host\":\"e2e-dev\",\"waitMs\":$delay}" || fail "no slow connection"
+}
+tap() {
+  start=$(now_ms)
+  ad press "role=button label=\"Topic $1, on $2\"" >/dev/null || fail "no $1 on $2"
+}
+stage() {
+  local elapsed
+  ad wait "label=\"$2\"" "$3" >/dev/null || fail "missing $2"
+  elapsed=$(( $(now_ms) - start ))
+  echo "$1: $2 at $elapsed ms"
+  (( elapsed >= $4 && elapsed < $4 + 5000 )) || fail "stage $1 at $elapsed ms from tap"
+  capture "$1"
+}
+
+bash "$(dirname "$0")/topics-tab.sh" || exit 1
+for title in One Two; do
+  topic=$(muxify topic new "$title" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["changed"]["topic_id"])') || fail "no Topic"
+  mkdir -p "$ROOT/$title"
+  muxify topic add-session "$ROOT/$title" --topic "$topic" --json >/dev/null || fail "no Session for $title"
+done
+
+python3 -I - "${MUXIFY_E2E_UI_STATE%/*}/muxify-records.json" <<'PY' || fail "could not set up two Hosts"
+import json, sys
+path = sys.argv[1]
+records = json.load(open(path))
+dev = records["hosts"][0]
+records["hosts"] = [{**dev, "id": "e2e-dev"}, {**dev, "id": "e2e-mini", "displayName": "Mac mini"}]
+json.dump(records, open(path, "w"))
+PY
+for delay in 3000 6000; do
+  shots=$pictures/$delay
+  mkdir -p "$shots" || fail "no evidence directory"
+  echo "Dev Host takes $delay ms per reply"
+  ad open "$APP" --platform ios --relaunch >/dev/null || fail "no Home"
+  for name in "Dev Host" "Mac mini"; do
+    for title in One Two; do
+      ad wait "label=\"Topic $title, on $name\"" 25000 >/dev/null || fail "no $title on $name"
+    done
+  done
+  ad wait stable 500 8000 >/dev/null
+  capture before
+  slow
+  tap One "Dev Host"
+  ad wait 'id="connection-screen"' 5000 >/dev/null || fail "missing first open"
+  capture connecting
+  stage first "This is taking longer than usual." 12000 8000
+  back_to_home
+  ad wait 'label="Dev Host is slow"' 4000 >/dev/null || fail "Home did not count the open"
+  capture slow
+  link_fault off connection.slow || fail "no recovery"
+  ad wait 'id="hosts-title" label="Hosts"' 25000 >/dev/null || fail "Home stayed dim"
+  ad wait stable 500 8000 >/dev/null
+  capture recovered
+  swift "$HERE/notice-still/appearance.swift" "$shots" open || fail "Home moved or dimmed the wrong Host"
+
+  tap One "Mac mini"
+  ad wait 'id="topic-title"' 20000 >/dev/null || fail "no Session on Mac mini"
+  ad wait absent 'id="switch-loading"' 20000 >/dev/null || fail "Mac mini never opened"
+  ad wait absent 'id="connection-screen"' 20000 >/dev/null || fail "Mac mini never connected"
+  back_to_home
+  slow
+  # The delayed Host can still finish before 60 s. Hold tmux output to reach the last stage.
+  link_fault on terminal.stops '{"host":"e2e-dev"}' || fail "could not hold tmux output"
+  tap Two "Dev Host"
+  ad wait 'id="switch-loading"' 6000 >/dev/null || fail "missing switch"
+  ad wait 'id="topic-title" label="Two"' 5000 >/dev/null || fail "wrong destination"
+  capture switching
+  stage longer "This is taking longer than usual." 12000 8000
+  stage down "Dev Host does not answer. Trying again." 15000 18000
+  stage needs "Still no answer. Check that Dev Host is on and that this phone is online." 50000 60000
+  ad wait 'label="Try now"' 3000 >/dev/null || fail "missing Try now"
+  link_fault off terminal.stops || fail "no tmux reply"
+  link_fault off connection.slow || fail "no recovery"
+  ad wait absent 'id="switch-loading"' 30000 >/dev/null || fail "switch did not finish"
+  ad wait absent 'id="switch-status"' 5000 >/dev/null || fail "status stayed"
+  back_to_home
+  ad close >/dev/null
+  cat "$HERE/lib/Screen.swift" "$HERE/lib/SlowTopic.swift" >"$ROOT/slow-topic.swift"
+  swift "$ROOT/slow-topic.swift" "$shots" || fail "the opening picture changed"
+done
+echo "PASS: both Topic opens and Home count from the tap with 3 s and 6 s replies"

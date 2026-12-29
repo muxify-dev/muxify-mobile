@@ -105,8 +105,10 @@ it('does not deliver a Topic read after the originating screen loses focus', asy
   await mount();
   await act(async () => { actions.openTopic({ ...topic, sessions: [] }); });
   expect(mockReadTopic).toHaveBeenCalledTimes(1);
+  expect(actions.openingSince).toEqual(expect.any(Number));
   await act(async () => { mockBlur?.(); });
   await act(async () => { answer({ kind: 'shown', topic }); });
+  expect(actions.openingSince).toBeNull();
   expect(mockLoad).not.toHaveBeenCalled();
   expect(mockOpenAttach).not.toHaveBeenCalled();
   expect(mockEntered).not.toHaveBeenCalled();
