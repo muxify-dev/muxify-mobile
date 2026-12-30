@@ -215,6 +215,20 @@ it('says a failure in the sheet\'s header, with one Try again, and not No Sessio
   expect(texts).toContain('Could not reach Dev · Try again');
 });
 
+it('keeps the Session row and gives the Host outage one retry in the header', async () => {
+  const onPress = jest.fn();
+  const text = 'No answer · Try now';
+  props.status = { kind: 'problem', key: 'host', text, at: 1,
+    more: { title: text, actions: [{ id: 'try-now', label: 'Try now', onPress }] } };
+  props.notices = [retry('title-sheet-read')];
+  await mount();
+  expect(button('work')).toBeDefined();
+  expect(button('Could not reach Dev · Try again')).toBeUndefined();
+  await act(async () => button(text)!.props.onPress());
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(props.onDismiss).not.toHaveBeenCalled();
+});
+
 describe('the Topics tab', () => {
   const topics = (notices: ScreenNotice[]): TitleSheetProps['topics'] => ({
     sections: [], notices, palette: CHROME, onOpenTopic: jest.fn(),

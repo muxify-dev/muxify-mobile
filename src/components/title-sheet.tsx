@@ -192,7 +192,7 @@ export function TitleSheet({
     return next;
   });
   const height = screen.height * 0.65;
-  const failed = notices.length > 0;
+  const failed = status != null || notices.length > 0;
   const windows = titleWindows(rows);
   const messages = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
   const message = messages[0];

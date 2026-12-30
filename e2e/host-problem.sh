@@ -11,7 +11,7 @@
 #   2  Terminal Screen: with the sshd and its connections stopped, Session 0
 #      shows nothing for the Grace Time, then the Link Watch's Wait and no Blocker
 #      (R9). The content is not dimmed, and the Scrollback still moves (R10). The
-#      Title Sheet shows the same Wait with one Try now, and no Blocker and no Retry.
+#      Title Sheet keeps one Try now in its header.
 #
 #   3  Home under the Host Problem: with the sshd stopped and Session 0 held,
 #      the line below Hosts says the problem, and
@@ -99,8 +99,7 @@ echo "ok: the content is not dimmed or locked while the link is down"
 
 ad press 'id="header-title"' >/dev/null 2>&1
 ad wait 'label="Close Choose"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never opened"
-# The sheet has a layer of its own: the Link Watch's Wait with Try now shows there, and no Blocker (R9, R10).
-ad wait 'label="Try now"' 15000 >/dev/null 2>&1 || fail "the Title Sheet never showed the Wait with Try now"
+ad wait 'label="No answer · Try now"' 15000 >/dev/null 2>&1 || fail "the Title Sheet has no retry in its header"
 ad wait 3000 >/dev/null 2>&1
 snap=$(ad snapshot 2>/dev/null)
 echo "$snap" | grep -E 'Reconnecting|Could not reach|\[button\]' | sed 's/^/     /'
@@ -108,7 +107,7 @@ on_screen=$(grep '\[button\]' <<<"$snap")
 [ "$(count 'Try again' "$on_screen")" = 0 ] || fail "the Title Sheet has a Try again, which is a Blocker's, for a link that can come back"
 [ "$(count Retry "$on_screen")" = 0 ] || fail "the Title Sheet has a Retry button"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers the Title Sheet for a link that can come back"
-echo "ok: the Title Sheet shows the Wait with Try now, no Blocker, no Try again, no Retry"
+echo "ok: the Title Sheet shows one retry in its header"
 
 echo "3/5  Home under the Host Problem: the rows stay, and a tap opens the Attach"
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
