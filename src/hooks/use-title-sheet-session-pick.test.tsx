@@ -48,7 +48,7 @@ jest.mock('@/settings/settings-context', () => ({
 jest.mock('@/hooks/use-host-reading', () => ({
   useHostReading: (hostId: string) => ({
     ...jest.requireActual('@/topics/last-served').useLastServed(hostId),
-    topics: { kind: 'unasked' },
+    topics: jest.requireActual('@/topics/host-topics').TOPICS_UNASKED,
     listing: { phase: 'answered', sessions: [{ name: 'play', windowCount: 1 }] },
     read: async () => {},
     problem: null,
@@ -251,13 +251,16 @@ it('waits on the same Attach and runs only the last Session pick on reconnect', 
   await mount(attach);
   await pick('play');
   expect(shownRef.current!.sessions.cards.find((card) => card.id === 'play')?.waiting).toBe(true);
+  const tappedAt = systemClock.now();
   await pick('notes');
+  await act(async () => { (systemClock as TestClock).advance(9_000); });
   expect(sessionSwitch(mockHolder).snapshot().phase).toBe('idle');
   expect(switches).toEqual([]);
   await act(async () => {
     attach.state().typing = { kind: 'open' };
     listeners.forEach((notify) => notify(attach.state()));
   });
+  expect(sessionSwitch(mockHolder).snapshot().since).toBe(tappedAt);
   await act(async () => { (systemClock as TestClock).advance(450); });
   expect(switches.map((next) => next.sessionName)).toEqual(['notes']);
   expect(moved.mock.calls).toEqual([[null]]);

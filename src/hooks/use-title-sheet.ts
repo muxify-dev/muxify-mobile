@@ -147,10 +147,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   useFocusEffect(useCallback(() => () => {
     if (attach?.state().heldPick) attach.cancelPick();
   }, [attach]));
-  const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false) => {
+  const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false, tappedAt = systemClock.now()) => {
     closeChooser();
     stopHandover();
-    const token = switching ? sessionSwitch(holder).pick() : undefined;
+    const token = switching ? sessionSwitch(holder).pick(tappedAt) : undefined;
     const timer = systemClock.after(SHEET_HANDOVER_MS, () => {
       handover.current = null;
       if (!token || sessionSwitch(holder).owns(token)) next(token);
@@ -203,11 +203,12 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     const session = state?.sessionName;
     const changesSession = row.seed.state === 'live' &&
       (row.seed.sessions.length !== 1 || row.seed.sessions[0].name !== session);
+    const tappedAt = systemClock.now();
     const enter = () => afterDismissal((token) => {
       if (holder.current() === attach && navigation.isFocused()) {
         hostEntry.openTopic(row.seed, undefined, token);
       } else if (token) sessionSwitch(holder).cancel(token);
-    }, !!attach && changesSession);
+    }, !!attach && changesSession, tappedAt);
     if (row.seed.state === 'live') whenLinked('topic', row.seed.id, enter);
     else enter();
   }, [attach, closeChooser, afterDismissal, holder, hostEntry, navigation, whenLinked, state?.sessionName, state?.topic?.id]);
@@ -494,12 +495,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       choose(pick, explicitTopic);
       return;
     }
+    const tappedAt = systemClock.now();
     whenLinked('session', pick.session, () => afterDismissal((token) => {
       if (holder.current() === attach && navigation.isFocused()) {
         if (!choose(pick, explicitTopic, undefined, 'drawer', token)) return;
       }
       if (token) sessionSwitch(holder).cancel(token);
-    }, !!attach));
+    }, !!attach, tappedAt));
   }, [attach, choose, afterDismissal, holder, navigation, state?.sessionName, whenLinked]);
   const selectSession = useCallback((session: string) => {
     if (!sessionsFromHost) {
