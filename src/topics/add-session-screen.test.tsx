@@ -4,7 +4,7 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, sessionPathChoicesJson, snapshotPush, topicPush } from '@/test-support/fake-host-server';
 import { automaticCheck, finishStatus } from '@/test-support/sheet';
-import { toolbarSide } from '@/test-support/toolbar';
+import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
 import TopicAddSessionScreen from '@/app/topic-add-session';
 
@@ -34,7 +34,7 @@ jest.mock('@expo/ui/swift-ui', () => {
   const through = ({ children }: { children?: React.ReactNode }) => children;
   return {
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', LabeledContent: 'LabeledContent', ProgressView: 'ProgressView', Section: 'Section', Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
+    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', Image: 'Image', LabeledContent: 'LabeledContent', ProgressView: 'ProgressView', Section: ({ header, children }: { header?: React.ReactNode; children: React.ReactNode }) => jest.requireActual('react').createElement('Section', null, header, children), Spacer: 'Spacer', Text: 'Text', TextField: 'TextField', VStack: 'VStack',
     useNativeState: (value: string) => React.useRef({ value }).current,
   };
 });
@@ -132,7 +132,7 @@ it('selects without a write, then creates once and reuses the Session after Atta
   await act(async () => { pick(); });
   expect(mockAdd).toHaveBeenCalledTimes(1);
   await finishStatus();
-  expect(right().props.children).toBe('Try again');
+  expect(right().props.children).toBe('Retry Attach');
   mockOpen.mockResolvedValue(undefined);
   const retry = right().props.onPress;
   await act(async () => { retry(); retry(); });
@@ -161,8 +161,8 @@ it('keeps typed entry last and available after a read failure', async () => {
   await mount();
   await type('  ~/folder with spaces  ');
   const buttons = renderer.root.findAllByType(Button);
-  expect(buttons.map((button) => button.props.label)).toEqual(['Use ~/folder with spaces']);
-  await act(async () => { buttons[0].props.onPress(); });
+  expect(buttons.map((button) => button.props.label)).toEqual(['Try again', 'Use ~/folder with spaces']);
+  await act(async () => { buttons[1].props.onPress(); });
   expect(mockAdd).not.toHaveBeenCalled();
   await submit();
   // The Host Server takes only absolute folders, so ~ is the Host's home.
@@ -178,7 +178,7 @@ it('ignores a late read after a successful write', async () => {
   await submit();
   await act(async () => { finish(listed); });
   await finishStatus();
-  expect(right().props.children).toBe('Try again');
+  expect(right().props.children).toBe('Retry Attach');
   expect(renderer.root.findByType(TextField).props.placeholder).toBe('Search folders or type a path');
   expect(mockAdd).toHaveBeenCalledTimes(1);
 });
@@ -272,7 +272,7 @@ describe('the Session name and the Request id', () => {
     await submit();
     mockServer.pushes.snapshot = sessions('project/fix-login');
     await automaticCheck();
-    await act(async () => { button('Retry').props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
 
     const [first, second, retry] = mockServer.writes();
     expect(mockServer.writes()).toHaveLength(3);
@@ -291,15 +291,21 @@ it('shows that it reads the folders, and that Try again runs, until the Host ans
   expect(texts()).toContain('Reading folders…');
 
   await act(async () => { fail(refused('read failed', 'config_invalid')); });
-  expect(texts()).toContain('read failed');
+  expect(renderer.root.findByProps({ label: 'Try again' }).props.modifiers).toContainEqual({ name: 'accessibilityLabel', value: 'read failed · Try again' });
 
   let answer!: (value: unknown) => void;
   mockPaths.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-  await act(async () => { noticeButton(renderer, 'Try again')!.props.onPress(); });
-  expect(texts()).toEqual(expect.arrayContaining(['read failed', 'Trying again…']));
+  const retry = renderer.root.findByProps({ label: 'Try again' }).props.onPress;
+  const before = mockPaths.mock.calls.length;
+  await act(async () => { retry(); retry(); });
+  expect(mockPaths).toHaveBeenCalledTimes(before + 1);
+  expect(texts()).toContain('Searching…');
 
   await act(async () => { answer(listed); });
-  await act(async () => { jest.advanceTimersByTime(500); });
+  await act(async () => { jest.advanceTimersByTime(999); });
+  expect(texts()).toContain('Searching…');
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(texts()).not.toContain('Searching…');
   expect(texts()).not.toContain('read failed');
   expect(row().props.modifiers).toContainEqual({ name: 'accessibilityLabel', value: 'Select folder  /exact folder/ ' });
 });
@@ -362,7 +368,7 @@ describe('New Window in…', () => {
     expect(mockServer.writes()).toHaveLength(2);
 
     mockServer.answer = () => ({ changed: { session_name: 'project/fix' } });
-    await act(async () => { noticeButton(renderer, 'Retry')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
     const writes = mockServer.writes();
     expect(writes).toHaveLength(3);
     expect(writes[2]).toEqual(writes[0]);

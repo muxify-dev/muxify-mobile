@@ -1,3 +1,4 @@
+import { PlatformColor } from 'react-native';
 import { Button, HStack, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
@@ -9,6 +10,7 @@ import {
   frame,
   labelStyle,
   lineLimit,
+  minimumScaleFactor,
 } from '@expo/ui/swift-ui/modifiers';
 
 import type { SheetPalette } from '@/constants/app-theme';
@@ -28,7 +30,7 @@ import { HEADER_HEIGHT } from './sheet-layout';
  * The accessibility label is still set by hand: the role draws a glyph, and a
  * glyph is unreadable to anything but an eye and unpressable to the e2e suite.
  */
-export function SheetHeader({ title, detail, onDismiss }: { title: string; detail?: string; onDismiss: () => void }) {
+export function SheetHeader({ title, detail, answer, onDismiss }: { answer?: { width: number; text: string; busy: boolean; onPress?: () => void }; title: string; detail?: string; onDismiss: () => void }) {
   return (
     <ZStack>
       <VStack spacing={0}>
@@ -50,6 +52,13 @@ export function SheetHeader({ title, detail, onDismiss }: { title: string; detai
           ]}
         />
         <Spacer />
+        {answer ? (
+          <Button onPress={answer.onPress} modifiers={[buttonStyle('plain'), frame({ maxWidth: answer.width, alignment: 'trailing' }), accessibilityLabel(answer.text)]}>
+            <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1), minimumScaleFactor(0.7), foregroundColor(PlatformColor(answer.busy ? 'systemOrange' : 'systemRed'))]}>
+              {answer.text}
+            </Text>
+          </Button>
+        ) : null}
       </HStack>
     </ZStack>
   );

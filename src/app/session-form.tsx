@@ -17,10 +17,8 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { FieldError } from '@/components/field-error';
-import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
-import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
 import { sheetShown } from '@/hooks/use-host-write';
 import { useSheetWrite } from '@/hooks/use-sheet-write';
@@ -126,17 +124,6 @@ export default function SessionFormScreen() {
       : refuse(`${wanted} is not on ${host.displayName}. Create makes it.`))).then(opened(wanted));
   };
 
-  const notices = noticesOf(
-    state.kind === 'failed' && hostWriteNotice('session-write', hostWrite, {
-      sending: `Creating ${name.value.trim()}`,
-      attaching: `Opening ${name.value.trim()}`,
-      mayHaveHappened: 'The Session may exist.',
-      onRetry: create,
-      retryLabel: made ? 'Retry Attach' : 'Retry',
-      onCheck: checkMade,
-    }),
-  );
-
   return (
     <View style={styles.fill}>
       <SheetWrite
@@ -147,39 +134,37 @@ export default function SessionFormScreen() {
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: !made ? 'Create' : made === name.value.trim() ? 'Retry Attach' : 'Save', onPress: create }}
       >
-        <NoticeLayer notices={notices}>
-          <Host style={styles.fill} matchContents={false}>
-            <Form
-              modifiers={[
-                environment('colorScheme', appearance),
-                scrollContentBackground('hidden'),
-                background(palette.background),
-                tint(palette.controlAccent),
-              ]}>
-              <Section
-                header={<Header palette={palette}>Name</Header>}
-                footer={
-                  <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
-                    The Session keeps this name on the Host, and every other tmux client
-                    sees it.
-                  </Text>
-                }
-                modifiers={[listRowBackground(palette.rowSurface)]}>
-                <TextField
-                  text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
-                  placeholder="notes"
-                  modifiers={[
-                    font({ textStyle: 'body', design: 'monospaced' }),
-                    textInputAutocapitalization('never'),
-                    autocorrectionDisabled(),
-                    accessibilityLabel('Session name'),
-                  ]}
-                />
-                <FieldError reserved error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
-              </Section>
-            </Form>
-          </Host>
-        </NoticeLayer>
+        <Host style={styles.fill} matchContents={false}>
+          <Form
+            modifiers={[
+              environment('colorScheme', appearance),
+              scrollContentBackground('hidden'),
+              background(palette.background),
+              tint(palette.controlAccent),
+            ]}>
+            <Section
+              header={<Header palette={palette}>Name</Header>}
+              footer={
+                <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+                  The Session keeps this name on the Host, and every other tmux client
+                  sees it.
+                </Text>
+              }
+              modifiers={[listRowBackground(palette.rowSurface)]}>
+              <TextField
+                text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
+                placeholder="notes"
+                modifiers={[
+                  font({ textStyle: 'body', design: 'monospaced' }),
+                  textInputAutocapitalization('never'),
+                  autocorrectionDisabled(),
+                  accessibilityLabel('Session name'),
+                ]}
+              />
+              <FieldError reserved error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined) ?? (state.kind === 'failed' ? state.reason : undefined)} palette={palette} />
+            </Section>
+          </Form>
+        </Host>
       </SheetWrite>
     </View>
   );

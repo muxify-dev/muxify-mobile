@@ -32,7 +32,7 @@ export function SheetWrite({ action, edited = false, onCheck, title, cancel, sav
       onCheck();
     }
   }, [says, onCheck]);
-  const label = { save: save?.label, saving: 'Saving…', 'try-again': 'Try again', check: 'Check', checking: 'Checking…' }[says];
+  const label = { save: save?.label, saving: 'Saving…', 'try-again': save?.label === 'Retry Attach' ? 'Retry Attach' : 'Try again', check: 'Check', checking: 'Checking…' }[says];
   const disabled = !enabled || (says === 'save' && save?.disabled === true);
   const color = !enabled ? PlatformColor('systemOrange') : says === 'save' ? palette.controlAccent : palette.destructive;
   return (

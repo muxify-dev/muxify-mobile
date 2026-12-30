@@ -133,7 +133,7 @@ describe('the title step', () => {
     expect(text()).toContain('The Config is locked.');
     expect(toolbarSide(renderer, 'left').props.children).toBe('Cancel');
 
-    await act(async () => { button('Retry')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
     await finishStatus();
     expect(toolbarSide(renderer, 'left').props.children).toBe('Add later');
   });
@@ -221,7 +221,7 @@ describe('the Add a Session step', () => {
     await act(async () => { folder('/work/api').props.onPress(); });
     expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
     await automaticCheck();
-    await act(async () => { button('Retry')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Try again').props.onPress(); });
 
     expect(mockAdd).toHaveBeenCalledTimes(3);
     expect(mockAdd.mock.calls[2]).toEqual(mockAdd.mock.calls[0]);
@@ -240,12 +240,12 @@ describe('the Add a Session step', () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
   });
 
-  it('keeps Retry Attach in the toolbar after the user closes the error', async () => {
+  it('keeps Retry Attach in the toolbar without a popup', async () => {
     mockOpen.mockRejectedValueOnce(new Error('no route'));
     await toAddSession();
     await act(async () => { folder('/work/api').props.onPress(); });
     await finishStatus();
-    await act(async () => { noticeButton(renderer, 'Close')!.props.onPress(); });
+    expect(noticeButton(renderer, 'Close')).toBeUndefined();
 
     const retry = toolbarButton(renderer, 'Retry Attach');
     expect(retry.props.disabled).toBe(false);
@@ -265,7 +265,7 @@ describe('the Add a Session step', () => {
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
 
     await finishStatus();
-    await act(async () => { button('Retry Attach')!.props.onPress(); });
+    await act(async () => { toolbarButton(renderer, 'Retry Attach').props.onPress(); });
 
     expect(mockAdd).toHaveBeenCalledTimes(1);
     expect(mockOpen).toHaveBeenCalledTimes(2);

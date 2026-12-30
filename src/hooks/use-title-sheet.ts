@@ -12,11 +12,10 @@ import type { PreviewCard } from '@/components/picker-sheet';
 import type { TitlePick, TitleSheetProps } from '@/components/title-sheet';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { actionsFor } from '@/domain/cover';
 import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
-import { linkNotice, UP } from '@/tmux/link-watch';
+import { UP } from '@/tmux/link-watch';
 import type { InlineNotice } from '@/domain/inline-notice';
 import { pickWindow } from '@/tmux/show-window';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
@@ -45,7 +44,7 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
 import { sessionOptionsMenu } from '@/topics/card-menu';
-import { touches } from '@/domain/outage';
+import { outageNotice, touches } from '@/domain/outage';
 import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
@@ -294,10 +293,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const sessionName = state?.sessionName;
   const tabsFailure = useRaisedNotices('browser-tabs');
   const tabsRaise = tabsFailure.raise;
-  const closedTabs = useRaisedNotices('closed-tabs');
-  const closedRaise = closedTabs.raise;
-  // The Undo belongs to the open sheet: the next one starts without it.
-  useEffect(() => { if (!titleSheet.open) closedRaise.clear(); }, [titleSheet.open, closedRaise]);
+  const [closed, setClosed] = useState<{ rows: readonly TabRow[]; before: readonly TabRow[]; title: string; undo: () => void } | null>(null);
+  useEffect(() => { if (!titleSheet.open) setClosed(null); }, [titleSheet.open]);
   const { sync } = useLivePages();
   useEffect(() => sync.onRefusal((refused) => {
     if (refused.hostId === hostId) tabsRaise.fail({ title: refused.title, reason: refused.reason });
@@ -545,37 +542,42 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [hostId, holder, router, openSessionsOnly]);
   const pickTitleRow = useCallback((pick: TitlePick) => chooseFromSheet(pick, true), [chooseFromSheet]);
 
-  /**
-   * The one Try again for a Host Problem: every read of the Host the sheet
-   * shows, and the Attach too when its Cover would offer the same.
-   */
-  const [retrying, setRetrying] = useState(false);
+  const { write: retry, start: startRetry } = usePendingAction<void>('chooser-retry', 'one-at-a-time');
+  const retrying = retry.kind === 'running';
+  const [slowRetry, setSlowRetry] = useState(false);
   const tryHostAgain = useCallback(() => {
-    if (retrying) return;
-    setRetrying(true);
-    void readHost().finally(() => setRetrying(false));
-    rereadTopic();
-    const typing = attach?.state().typing;
-    if (typing?.kind === 'stopped' && typing.reason &&
-        actionsFor(typing.reason.kind).some((action) => action === 'reconnect' || action === 'try-again')) {
-      attach?.reconnect();
-    }
-  }, [attach, readHost, rereadTopic, retrying]);
+    void startRetry(local('attaching', async () => {
+      setSlowRetry(false);
+      const slow = systemClock.after(8000, () => setSlowRetry(true));
+      try {
+        const minimum = new Promise<void>((done) => systemClock.after(1000, done));
+        if (attach && attach.state().link.kind !== 'up') attach.reconnect();
+        rereadTopic();
+        await Promise.allSettled([readHost(), minimum]);
+      } finally {
+        systemClock.cancel(slow);
+      }
+    }), { placeholder: { kind: 'applied' } });
+  }, [attach, readHost, rereadTopic, startRetry]);
   const notice = titleSheet.open && titleSheet.via === 'sheet'
     ? titleSheetNotice({ actionError: titleSheet.error, problem, hostName: attach?.hostName ?? 'the Host', topic: topicView })
     : null;
 
-  // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
-  // The Events of the sheet's picks and of the drawer's moves go to the layer that shows while they stand.
-  // A read that met a lost link says nothing: the Link Watch's Wait stands for it (R9), as for a failed Topic read.
+  // The sheet owns the action while it is open. The screen takes over after dismissal.
   const linkLost = state != null && state.link.kind !== 'up';
   const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices, ...(linkLost ? [] : tabsFailure.notices)];
   const [toSheet, toScreen] = titleSheet.open && titleSheet.via === 'sheet' ? [raised, []] : [[], raised];
-  // The sheet has a layer of its own, so a lost link's Wait with Try now shows here too, from the same Link Watch (R9).
-  const linkWait = titleSheet.open && titleSheet.via === 'sheet' && state && attach
-    ? linkNotice(state.link, systemClock.now(), false, { host: attach.hostName, onTryNow: tryHostAgain })
-    : null;
-  const sheetNotices = noticesOf(...toSheet, ...closedTabs.notices, linkWait, titleSheetScreenNotice(notice, {
+  const edit = outage?.cause.kind === 'sign-in' || outage?.cause.kind === 'tmux';
+  const editHost = () => afterDismissal(() => {
+    if (navigation.isFocused() && hostId) router.push({ pathname: '/host-form', params: { id: hostId } });
+  });
+  const linkWait: InlineNotice | null = retrying
+    ? { kind: 'busy', key: 'retry', text: slowRetry ? 'Still trying…' : 'Trying now…', since: 0 }
+    : outage && attach ? outageNotice(outage, attach.hostName, [
+        edit ? { id: 'edit-host', label: 'Edit Host', onPress: editHost }
+          : { id: 'try-now', label: 'Try now', onPress: tryHostAgain },
+      ]) : null;
+  const sheetNotices = noticesOf(...toSheet, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
@@ -596,6 +598,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     rows: titleRows,
     topic,
     loading: titleSheet.open && topicView?.kind === 'loading',
+    status: linkWait,
     notices: sheetNotices,
     dimSessions: dimmed('session'),
     dimTab: (row) => dimmed('tab', row.tab?.id ?? row.key),
@@ -622,9 +625,12 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       if (hostId === undefined) return;
       say(`closing ${rows.length === 1 ? `Tab ${rows[0]!.phone?.url ?? rows[0]!.tab?.url}` : `${rows.length} Tabs`}`);
       const undo = sync.close(hostId, rows.map(({ window, tab, phone, title }) => ({ window, id: tab?.id ?? null, phone, title })));
-      if (undo) closedRaise.offer(`Closed ${tabsNamed(rows)}`, { label: 'Undo', onPress: undo });
-      else closedRaise.clear();
-    }, [hostId, sync, closedRaise]),
+      setClosed(undo ? { rows, before: tabs, title: `Closed ${tabsNamed(rows)}`, undo: () => {
+        setClosed(null);
+        undo();
+      } } : null);
+    }, [hostId, sync, tabs]),
+    closed: closed ?? undefined,
     waiting: edits.waiting === 0 ? null : `${edits.waiting} ${plural(edits.waiting, 'change')} ${edits.waiting === 1 ? 'waits' : 'wait'} for ${attach?.hostName ?? 'the Host'}`,
   };
 

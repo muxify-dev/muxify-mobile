@@ -20,10 +20,10 @@ it('starts on the first Host, and makes the Topic on the Host you pick with the 
   // The first Host refuses. Its reason goes when another Host is picked, and the title stays.
   await app.fill('Topic title', TITLE);
   await app.press('Create');
-  await app.waitFor('Retry');
+  await app.waitFor('Try again');
   expect(app.hostServer.writes()).toEqual([create]);
   await app.select('Host', app.hosts[1]!.id);
-  expect(app.shows('Retry')).toBe(false);
+  expect(app.shows('Try again')).toBe(false);
   await app.press('Create');
   expect(second.writes()).toEqual([create]);
 

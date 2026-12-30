@@ -5,7 +5,7 @@ import { TextField } from '@expo/ui/swift-ui';
 import SessionFormScreen from '@/app/session-form';
 import { ExecDeadlineError } from '@/ssh/host-connections';
 import { automaticCheck, finishStatus } from '@/test-support/sheet';
-import { toolbarSide } from '@/test-support/toolbar';
+import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 import { TmuxError } from '@/tmux/tmux-error';
 
 const mockLoad = jest.fn();

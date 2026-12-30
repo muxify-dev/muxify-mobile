@@ -6,7 +6,7 @@ import RenameScreen, { type RenameParams } from '@/app/rename';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
 import { automaticCheck, finishStatus } from '@/test-support/sheet';
-import { toolbarSide } from '@/test-support/toolbar';
+import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
 let mockServer = fakeHostServer();
 let mockParams: RenameParams = { hostId: 'host', kind: 'session', id: '$1', name: 'api' };
@@ -90,7 +90,7 @@ it("sends nothing for an empty name or the same one, and shows the Host's refusa
   await act(async () => { save().props.onPress(); });
   await finishStatus();
   expect(texts()).toContain('A Session name cannot have a dot.');
-  expect(button('Retry')).toBeDefined();
+  expect(toolbarButton(renderer, 'Try again')).toBeDefined();
   expect(mockBack).not.toHaveBeenCalled();
 });
 
