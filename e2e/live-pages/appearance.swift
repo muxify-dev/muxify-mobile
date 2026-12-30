@@ -1,8 +1,16 @@
 let before = try Screen("before")
 let failed = try Screen("failed")
 let opening = try Screen("opening")
+// WebKit sometimes gives the paragraph the same label as the text inside it.
+func draftText(_ screen: Screen) -> CGRect {
+    guard let frame = screen.nodes.last(where: { $0.label == "typed: draft-a" })?.rect else {
+        fail("missing draft text on \(screen.name)")
+    }
+    return frame.bounds
+}
 for screen in [failed, opening] {
-    for name in ["Draft field", "typed: draft-a", "Reload"] {
+    guard draftText(screen).equalTo(draftText(before)) else { fail("draft text moved on \(screen.name)") }
+    for name in ["Draft field", "Reload"] {
         guard screen.frame(name).equalTo(before.frame(name)) else { fail("\(name) moved on \(screen.name)") }
     }
 }
