@@ -11,6 +11,7 @@ import { placeTabRoute } from '@/browser/place-tab-route';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { UnavailableView } from '@/components/unavailable-view';
 import { NoticeLayer } from '@/components/notice-layer';
+import { PageStatusTitle } from '@/components/page-status-title';
 import { pageOptionsMenu } from '@/components/page-options-menu';
 import { EdgeDrawer, useEdgeSwitcher } from '@/components/edge-drawer';
 import { EdgeGrip } from '@/components/edge-grip';
@@ -41,6 +42,10 @@ import { tabId, type TabId } from '@/domain/window-tabs';
 import { systemClock } from '@/lib/clock';
 
 const say = speakingAs(deviceLog(), 'browser');
+
+function retryPath(url: string): string {
+  try { return new URL(url).pathname; } catch { return url; }
+}
 
 interface ShownPage {
   /** The Window's Tab, or null for a link that a tap opened: the Window gets its Tab from the record. */
@@ -129,7 +134,7 @@ export default function WebViewScreen() {
   const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
   const pageId = page?.id;
-  const { title, failure, page: livePage } = useLivePageState(view);
+  const { title, failure, hasContent, retrying, page: livePage } = useLivePageState(view);
 
   // The Attach's token for this Tab. Back keeps the Tab in the Place; a pick
   // that leaves the page (see `leaving`) gives the token back, which clears the
@@ -299,7 +304,15 @@ export default function WebViewScreen() {
         {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
-      {headerTitle === null ? null : (
+      {hasContent && (failure || retrying) ? (
+        <PageStatusTitle
+          title={pageTitle}
+          onTitle={chooser.openTitleSheet}
+          tone={retrying ? 'busy' : 'problem'}
+          text={retrying ? `Opening ${retryPath(retrying)}…` : 'Not opened · Try again'}
+          onPress={retrying ? undefined : view?.tryAgain}
+        />
+      ) : headerTitle === null ? null : (
         <HeaderTitleButton
           title={headerTitle}
           hostName={hostName}
@@ -312,13 +325,13 @@ export default function WebViewScreen() {
       {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
       <NoticeLayer notices={[...chooser.notices, ...raised, ...leftWrites]}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
-        {failure === null ? null : (
+        {failure === null || hasContent ? null : (
           <UnavailableView
             lead={{ kind: 'failure', symbol: 'exclamationmark.triangle' }}
             title="Could not open the page"
-            subtitle={shown.page}
-            description={failure}
-            actions={[{ label: 'Try again', onPress: reload }]}
+            subtitle={failure.url}
+            description={failure.reason}
+            actions={[{ label: retrying ? 'Opening…' : 'Try again', onPress: () => view?.tryAgain() }]}
             background={palette.background}
             accent={palette.controlAccent}
             appearance={appearance}

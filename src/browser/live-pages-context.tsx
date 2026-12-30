@@ -25,12 +25,17 @@ const SCROLL_SETTLE_MS = 400;
 
 type Where = Pick<PlaceTab, 'page' | 'scrollY'>;
 
+export type PageFailure = { kind: 'load'; url: string; reason: string };
+
 /** What the Web View that shows a Live Page reads of it, and asks of it. */
 export interface LivePageView {
   /** The page's own title, empty until it has one. */
   title(): string;
   /** Why the last load failed; null while the page loads or shows. */
-  failure(): string | null;
+  failure(): PageFailure | null;
+  hasContent(): boolean;
+  retrying(): string | null;
+  tryAgain(): void;
   /** The page shown now and how far it is scrolled, for the Place. */
   where(): Where;
   /** Hears a new title or failure, a followed link, and a scroll that has come to rest. */
@@ -96,7 +101,7 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       pages,
       shows(id) {
         const view = viewOf(id);
-        return { page: view.where().page, title: view.title(), failed: view.failure() !== null };
+        return { page: view.where().page, title: view.title(), failed: !view.hasContent() && view.failure() !== null };
       },
       store: deviceHostStore(),
       edits: tabEditsOf,
@@ -170,14 +175,16 @@ function pushedTabs(hostId: string): PushedTabs | null {
   return { windows: pushedTabsByWindow(listing.received.snapshot, null), at: listing.received.at };
 }
 
-const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, where: () => ({ page: '' }) };
+const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, hasContent: () => false, retrying: () => null, where: () => ({ page: '' }) };
 
 /** The title, the failure and the current address of the page a Web View shows ('' with no page). Re-renders when they change. */
-export function useLivePageState(view: LivePageView | null): { title: string; failure: string | null; page: string } {
-  const { subscribe, title, failure, where } = view ?? NO_PAGE;
+export function useLivePageState(view: LivePageView | null) {
+  const { subscribe, title, failure, hasContent, retrying, where } = view ?? NO_PAGE;
   return {
     title: useSyncExternalStore(subscribe, title),
     failure: useSyncExternalStore(subscribe, failure),
+    hasContent: useSyncExternalStore(subscribe, hasContent),
+    retrying: useSyncExternalStore(subscribe, retrying),
     page: useSyncExternalStore(subscribe, () => where().page),
   };
 }
@@ -188,7 +195,9 @@ export function LivePageHost({ id }: { id: number }) {
 }
 
 interface PageViewState extends LivePageView {
-  set(change: { title?: string; failure?: string | null; where?: Where }): void;
+  set(change: { title?: string; where?: Where }): void;
+  started(url: string): void;
+  ended(reason?: string): void;
   /** Where the page is, without telling anyone: a scroll that has not come to rest. */
   move(where: Where): void;
   /** The ref of the page's WebView, which `reload` and the scroll back use. */
@@ -198,11 +207,51 @@ interface PageViewState extends LivePageView {
 
 function pageViewState(start: Where): PageViewState {
   let title = '';
-  let failure: string | null = null;
+  let failure: PageFailure | null = null;
+  let content = false;
+  let requested = start.page;
+  let opening: string | null = null;
+  let minimum: Timer | null = null;
+  let loading = false;
   let where = start;
   const listeners = new Set<() => void>();
   let webView: WebView | null = null;
+  function notify() {
+    for (const listener of [...listeners]) listener();
+  }
+  function finish() {
+    if (!loading && minimum === null) opening = null;
+    notify();
+  }
   return {
+    hasContent: () => content,
+    retrying: () => opening,
+    started(url) {
+      requested = url;
+      loading = true;
+      failure = null;
+      notify();
+    },
+    ended(reason) {
+      loading = false;
+      if (reason === undefined) content = true;
+      failure = reason === undefined ? null : { kind: 'load', url: requested, reason };
+      finish();
+    },
+    tryAgain() {
+      if (!failure || opening || !webView) return;
+      const { url } = failure;
+      opening = url;
+      loading = true;
+      minimum = systemClock.after(1000, () => {
+        minimum = null;
+        finish();
+      });
+      notify();
+      // A reload after a failed link would replace the form with its initial values.
+      if (content && /^https?:\/\//i.test(url)) webView.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`);
+      else webView.reload();
+    },
     title: () => title,
     failure: () => failure,
     where: () => where,
@@ -212,14 +261,13 @@ function pageViewState(start: Where): PageViewState {
     },
     reload() {
       failure = null;
-      for (const listener of [...listeners]) listener();
+      notify();
       webView?.reload();
     },
     set(change) {
       if (change.title !== undefined) title = change.title;
-      if (change.failure !== undefined) failure = change.failure;
       if (change.where !== undefined) where = change.where;
-      for (const listener of [...listeners]) listener();
+      notify();
     },
     move(next) {
       where = next;
@@ -262,6 +310,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
   // Where the page is when this WKWebView is made: the Live Page's start, or
   // where the page was when the proxy changed.
   const [start] = useState(() => view.where());
+  const navigating = useRef(false);
   const scrolled = useRef(start.scrollY === 0);
   const settle = useRef<Timer | null>(null);
   useEffect(() => () => systemClock.cancel(settle.current), []);
@@ -287,7 +336,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
         }}
         onNavigationStateChange={(navigation) => {
           if (navigation.title) view.set({ title: navigation.title });
-          if (!navigation.loading && navigation.url && navigation.url !== view.where().page) {
+          if (!navigating.current && !navigation.loading && navigation.url && navigation.url !== view.where().page) {
             view.set({ where: { page: navigation.url, scrollY: 0 } });
           }
         }}
@@ -306,13 +355,23 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
           systemClock.cancel(settle.current);
           settle.current = systemClock.after(SCROLL_SETTLE_MS, () => view.set({}));
         }}
-        onLoadStart={() => view.set({ failure: null })}
+        onLoadStart={({ nativeEvent }) => {
+          navigating.current = true;
+          view.started(nativeEvent.url);
+        }}
+        onLoad={({ nativeEvent }) => {
+          navigating.current = false;
+          if (nativeEvent.url && nativeEvent.url !== view.where().page) view.set({ where: { page: nativeEvent.url, scrollY: 0 } });
+          view.ended();
+        }}
         onError={({ nativeEvent }) => {
-          say(`could not load ${nativeEvent.url}: ${nativeEvent.description}`);
-          view.set({ failure: nativeEvent.description });
+          navigating.current = false;
+          // WebKit reports the old document here. The top frame named its destination at load start.
+          view.ended(nativeEvent.description);
+          say(`could not load ${view.failure()?.url}: ${nativeEvent.description}`);
         }}
         onHttpError={({ nativeEvent }) => say(`${nativeEvent.url} answered ${nativeEvent.statusCode}`)}
-        // The Web View draws the reason over the page, where Reload is.
+        // The screen owns both the first-load error and the title of a failed link.
         renderError={() => <View />}
       />
     </Portal>
