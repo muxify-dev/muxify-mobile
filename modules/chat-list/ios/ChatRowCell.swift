@@ -180,6 +180,23 @@ final class RowText: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate
     return attributedText.attribute(.chatLink, at: range.location, effectiveRange: nil) as? String
   }
 
+  /// Whether UIKit can take a tap at `point` as a tap on a link. It also takes one a little beside the words, so
+  /// this has a slop. When UIKit then finds no link, the text takes the keys, and the keyboard goes down.
+  func hasLink(near point: CGPoint) -> Bool {
+    var found = false
+    attributedText.enumerateAttribute(.chatLink, in: NSRange(location: 0, length: attributedText.length)) { link, range, stop in
+      guard link != nil,
+            let start = position(from: beginningOfDocument, offset: range.location),
+            let end = position(from: start, offset: range.length),
+            let words = textRange(from: start, to: end) else { return }
+      found = selectionRects(for: words).contains { $0.rect.insetBy(dx: -Self.linkSlop, dy: -Self.linkSlop).contains(point) }
+      stop.pointee = ObjCBool(found)
+    }
+    return found
+  }
+
+  private static let linkSlop: CGFloat = 10
+
   @available(iOS 17.0, *)
   func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
     guard case .link = textItem.content, let link = link(at: textItem.range) else { return defaultAction }

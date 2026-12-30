@@ -32,7 +32,8 @@
 #      drag lines and the scroll that the Send asked for, and no row text
 #   6  a long press on a word opens the system Copy menu, which stays when a
 #      row comes, a drag sideways then is no Pane Swipe, a markdown link
-#      opens its app, a long press on a link opens its Link Menu and no
+#      opens its app, also with the keyboard up, which then goes down, a long
+#      press on a link opens its Link Menu and no
 #      selection, Copy Link puts the URL on the clipboard with the Note "Link
 #      copied", and a code block's Copy button puts its code, with no fence,
 #      on the clipboard
@@ -855,6 +856,29 @@ xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return t
 echo "ok: the labeled link opened iOS Settings"
 
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after iOS Settings"
+
+# escape date: 2026-12-30
+# escape bug: with the keyboard up, a tap on a link in the last rows only hides the keyboard
+# escape found: user
+# escape layer: e2e
+# escape state: fixed
+# The keyboard that goes down moves the last rows down, and UIKit looks for the link under the tap only after its wait
+# for a double tap. So the link must open first.
+append_assistant "[Open Settings with keys](app-settings:)"
+until_true 'shows "Open Settings with keys"' 10 || fail "the link for the tap with the keyboard up did not appear"
+xcrun simctl terminate "$DEVICE" com.apple.Preferences >/dev/null 2>&1 || true
+wait_until 5 "iOS Settings stopped before the link tap with the keyboard up" eval '! settings_started' || fail "iOS Settings was already running"
+agent-device press 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come up before the link tap"
+read -r keys_link_y keys_link_height <<<"$(row_top "Open Settings with keys")"
+[ -n "${keys_link_y:-}" ] || fail "the link is not visible with the keyboard up"
+agent-device press "$link_x" "$((keys_link_y + keys_link_height / 2))" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not tap the link with the keyboard up"
+wait_until 8 "iOS Settings opened from the link with the keyboard up" settings_started || fail "a tap on a link with the keyboard up did not open it"
+xcrun simctl launch "$DEVICE" "$APP" >/dev/null 2>&1 || fail "could not return to the Chat View after the link with the keyboard up"
+agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "no Chat View after the link with the keyboard up"
+wait_until 10 "the keyboard down after the link opened" keyboard_down || fail "the keyboard stayed up after a tap on a link"
+[ "$(row_top "Open Settings with keys" | cut -d' ' -f1)" -gt "$keys_link_y" ] || fail "the link did not move as the keyboard went down, so this check proves nothing"
+echo "ok: with the keyboard up, one tap on a link opened it, and the keyboard went down"
 
 # A long press on a link opens its Link Menu, and selects nothing (ADR 0100).
 append_assistant "Read [the docs](https://example.com/docs) first"

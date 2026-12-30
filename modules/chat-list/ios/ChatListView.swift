@@ -11,7 +11,8 @@ import UIKit.UIGestureRecognizerSubclass
 /// decides "at the bottom" from the offset at the change, and tells JS with `atBottom`. It sends the
 /// scroll events for the Scroll log and the horizontal drags for the Pane Swipe (D5). The rows' texts
 /// select in place (ADR 0052): a tap outside the selection clears it, and no Pane Swipe starts while it shows.
-/// A tap anywhere on the view, the Bottom Slot too, puts the keyboard down when the finger lifts.
+/// A tap anywhere on the view, the Bottom Slot too, puts the keyboard down when the finger lifts. A tap on a
+/// link in a row puts it down when the link opens.
 ///
 /// The view's React Native children are the Bottom Slot (D3): the list puts them in its content after
 /// the last row, in `SlotHost`, and their height goes into the layout pass that places the rows.
@@ -305,7 +306,10 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
       case .showAll(let entry): self?.emit(.showAll(entry: entry))
       }
     }
-    cell.onLink = { [weak self] url in self?.emit(.link(url: url)) }
+    cell.onLink = { [weak self] url in
+      self?.emit(.link(url: url))
+      self?.window?.endEditing(true)
+    }
     cell.onLinkAction = { [weak self] url, action in self?.emit(.linkAction(url: url, action: action)) }
     cell.onEntryAction = row.content.isMessage ? { [weak self] action in self?.emit(.entryAction(key: key, action: action)) } : nil
     return cell
@@ -483,9 +487,19 @@ final class ChatListView: ExpoView, UICollectionViewDataSource, UICollectionView
   /// lift, and a tap between rows or on a button takes none. So the list ends the editing itself, at the lift.
   /// The Composer reports it as the user's move, and the Keyboard Intent follows. A tap in the selected range
   /// keeps the selection: the text that selects holds the keys, and no keyboard is up.
+  /// A keyboard that goes down moves the last rows, and UIKit looks for a link where the finger was only after
+  /// the same wait. So a tap on a link leaves the keyboard up at the lift, and `onLink` ends the editing.
   @objc private func putKeyboardDown() {
-    guard selectedText == nil else { return }
+    guard selectedText == nil, !isOnLink(keyboardTap.location(in: self)) else { return }
     window?.endEditing(true)
+  }
+
+  /// Asks only the view that gets the touch: a button near a link is not the link.
+  private func isOnLink(_ point: CGPoint) -> Bool {
+    var view = hitTest(point, with: nil)
+    while let current = view, !(current is RowText) { view = current.superview }
+    guard let text = view as? RowText else { return false }
+    return text.hasLink(near: convert(point, to: text))
   }
 
   @objc private func clearSelection() {
