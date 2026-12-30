@@ -120,6 +120,48 @@ describe('a page that the phone opened', () => {
 });
 
 describe('a close', () => {
+  it('keeps the form on screen after a remote close and releases it on leaving', async () => {
+    const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
+    const page = phone.load(phoneTab({ id: T1 }));
+    const leave = phone.pages.show(page.id);
+    phone.push();
+    await settled();
+    expect(phone.records()).toEqual([]);
+    expect(phone.pages.all()).toEqual([{ ...page, closedOnHost: true }]);
+    expect(phone.sends).toEqual([]);
+    leave();
+    expect(phone.pages.all()).toEqual([]);
+  });
+
+  it('opens the current address once without replacing the visible page', async () => {
+    const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
+    const page = phone.load(phoneTab({ id: T1 }));
+    const leave = phone.pages.show(page.id);
+    phone.shown.set(page.id, { page: LINK + 'form', title: 'Form', failed: false });
+    phone.push();
+    const first = phone.sync.openAgain(page.id);
+    void phone.sync.openAgain(page.id);
+    expect(phone.kinds()).toEqual(['open']);
+    expect(phone.sends[0]!.edit).toMatchObject({ open: { tabs: [{ url: LINK + 'form' }] } });
+    await phone.opened(0, T2);
+    await first;
+    leave();
+    expect(phone.pages.all()).toEqual([{ ...page, tab: T2 }]);
+    expect(phone.records()).toMatchObject([{ id: T2, page: LINK + 'form' }]);
+  });
+
+  it('keeps a closed page after a refused Open again', async () => {
+    const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
+    const page = phone.load(phoneTab({ id: T1 }));
+    phone.pages.show(page.id);
+    phone.push();
+    const opening = phone.sync.openAgain(page.id);
+    phone.sends[0]!.reject(new Error('Window gone'));
+    await expect(opening).rejects.toThrow('Window gone');
+    expect(phone.pages.all()).toEqual([{ ...page, closedOnHost: true }]);
+    expect(phone.records()).toEqual([]);
+  });
+
   it('on another client closes the page and forgets it', async () => {
     const phone = setUp([phoneTab({ id: T1 })], { tabs: [tab(T1)] });
     phone.load(phoneTab({ id: T1 }));

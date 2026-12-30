@@ -5,7 +5,7 @@ import type { HostStore } from '@/storage/store';
 import { samePhoneTab, type PhoneTab, type PhoneTabKey } from '@/storage/records';
 import { newRequestId } from '@/topics/request';
 
-import type { LivePage, LivePages } from './live-pages';
+import { phoneTabKey, type LivePage, type LivePages } from './live-pages';
 import { matchKey } from './match-key';
 import { newClosedEntry, tabsWithEdits, type TabEdits } from './tab-edits';
 import { isPageOf, type BrowserTab, type BrowserTabs } from './tabs';
@@ -20,7 +20,7 @@ export interface PushedTabs {
 export interface TabSyncOptions {
   pages: LivePages;
   /** What a Live Page shows now. */
-  shows(page: number): { page: string; title: string; failed: boolean };
+  shows(page: number): { scrollY?: number; page: string; title: string; failed: boolean };
   store: Pick<HostStore, 'pageRecords' | 'rememberPhoneTab' | 'identifyPhoneTab' | 'forgetPhoneTab'>;
   edits(hostId: string): TabEdits;
   /** Null while the Host has no live Host Server, and always for one that takes no edits of its Tabs. */
@@ -61,6 +61,7 @@ export interface TabSync {
   compare(hostId: string): void;
   /** The page of a Live Page moved, or has a new title. */
   moved(page: number): void;
+  openAgain(id: number): Promise<void>;
   /**
    * Closes the Tabs in one step, on the phone and on every client. Answers the
    * Undo that brings all of them back, or null when the Host cannot do that.
@@ -81,6 +82,7 @@ export function createTabSync({ pages, shows, store, edits, pushed, reopens, clo
   const openedAt = new Map<TabId, number>();
   /** The page and the title that the Window last had from a Live Page, by the Live Page's id. */
   const told = new Map<number, { page: string; title: string }>();
+  const reopening = new Set<number>();
   const settling = new Map<number, Timer>();
   const listeners = new Set<(refusal: TabRefusal) => void>();
 
@@ -106,9 +108,12 @@ export function createTabSync({ pages, shows, store, edits, pushed, reopens, clo
     store.identifyPhoneTab(key, id).catch(failed('keep the id of a Tab'));
   }
 
-  function release(key: PhoneTabKey): Promise<void> {
+  function release(key: PhoneTabKey, remote = false): Promise<void> {
     const live = pages.find(pageKey(key));
-    if (live) pages.close(live.id);
+    if (live) {
+      if (remote) pages.hostClosed(live.id);
+      else pages.close(live.id);
+    }
     refused = refused.filter((each) => !samePhoneTab(each, key));
     return store.forgetPhoneTab(key).catch(failed(`forget the Phone Tab ${key.url}`));
   }
@@ -139,7 +144,7 @@ export function createTabSync({ pages, shows, store, edits, pushed, reopens, clo
 
   /** Sends what the phone did to the page. What another client did to the Tab stays. */
   function tell(page: LivePage, tab: BrowserTab): void {
-    if (page.tab === null) return;
+    if (page.tab === null || page.closedOnHost) return;
     const now = shows(page.id);
     const last = told.get(page.id) ?? { page: page.start.page, title: '' };
     if (now.failed) {
@@ -167,6 +172,25 @@ export function createTabSync({ pages, shows, store, edits, pushed, reopens, clo
   }
 
   return {
+    async openAgain(id) {
+      const page = pages.all().find((each) => each.id === id);
+      if (!page?.closedOnHost || reopening.has(id)) return;
+      reopening.add(id);
+      try {
+        const now = shows(id);
+        const tab = await edits(page.hostId).open(page.window, { id: tabId(newRequestId()), url: now.page, title: now.title });
+        openedAt.set(tab, clock.now());
+        if (!pages.all().some((each) => each.id === id)) return;
+        told.set(id, { page: now.page, title: now.title });
+        pages.identify(id, tab);
+        await store.rememberPhoneTab({
+          ...phoneTabKey(page), id: tab, page: now.page, title: now.title, scrollY: now.scrollY ?? page.start.scrollY,
+          at: new Date(clock.now()).toISOString(),
+        }).catch(failed('remember the reopened Tab'));
+      } finally {
+        reopening.delete(id);
+      }
+    },
     compare(hostId) {
       const tabs = tabsOf(hostId);
       if (!tabs) return;
@@ -185,7 +209,7 @@ export function createTabSync({ pages, shows, store, edits, pushed, reopens, clo
           if (live && live.tab === null) pages.identify(live.id, record.id);
         } else if (tabs.at > Math.max(Date.parse(record.at), openedAt.get(record.id) ?? 0)) {
           say(`the Tab ${record.url} is closed`);
-          void release(record);
+          void release(record, true);
         }
       }
       tellAll(hostId, tabs);

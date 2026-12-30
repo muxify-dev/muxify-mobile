@@ -103,7 +103,7 @@ export function LivePagesProvider({ children }: { children: ReactNode }) {
       pages,
       shows(id) {
         const view = viewOf(id);
-        return { page: view.where().page, title: view.title(), failed: !view.hasContent() && view.failure() !== null };
+        return { ...view.where(), title: view.title(), failed: !view.hasContent() && view.failure() !== null };
       },
       store: deviceHostStore(),
       edits: tabEditsOf,

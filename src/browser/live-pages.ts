@@ -8,6 +8,7 @@ export type PageKey = Omit<PhoneTabKey, 'id'> & { tab: TabId | null };
 /** One Live Page: the page the phone loaded for one Phone Tab. */
 export interface LivePage extends PageKey {
   id: number;
+  closedOnHost: boolean;
   /** Where the page loads the first time: the link, or the page and offset it was left at. */
   start: Pick<PlaceTab, 'page' | 'scrollY'>;
   /** Clock milliseconds, which a Listing's receipt is compared with. */
@@ -46,6 +47,9 @@ export interface LivePages {
   identify(id: number, tab: TabId): void;
   /** Loads the page's Tab again at `url`, in place of a page that did not load. */
   restart(id: number, url: string): void;
+  /** The screen keeps a remotely closed Tab only while it shows that page. */
+  show(id: number): () => void;
+  hostClosed(id: number): void;
   close(id: number): void;
   /**
    * Releases the pages of the Host's owners that a Listing received at
@@ -75,6 +79,7 @@ export function phoneTabKey({ tab, hostId, owner, window, url }: PageKey): Phone
 export function createLivePages(clock: Clock = systemClock, say: (line: string) => void = () => {}): LivePages {
   let pages: readonly LivePage[] = [];
   let nextId = 1;
+  const visible = new Set<number>();
   const listeners = new Set<() => void>();
 
   function keep(kept: readonly LivePage[], why: string): void {
@@ -96,20 +101,31 @@ export function createLivePages(clock: Clock = systemClock, say: (line: string) 
     open(key, start) {
       const found = findLivePage(pages, key);
       if (found) return found;
-      const page: LivePage = { ...key, id: nextId++, start, openedAt: clock.now() };
+      const page: LivePage = { ...key, id: nextId++, closedOnHost: false, start, openedAt: clock.now() };
       say(`a new page for ${key.url}`);
       pages = [...pages, page];
       for (const listener of [...listeners]) listener();
       return page;
     },
     identify(id, tab) {
-      change(id, (page) => (page.tab === tab ? page : { ...page, tab }));
+      change(id, (page) => (page.tab === tab && !page.closedOnHost ? page : { ...page, tab, closedOnHost: false }));
     },
     restart(id, url) {
       change(id, (page) => {
         say(`loading ${url} in place of ${page.start.page}, which did not load`);
         return { ...page, id: nextId++, start: { page: url, scrollY: 0 }, openedAt: clock.now() };
       });
+    },
+    show(id) {
+      visible.add(id);
+      return () => {
+        visible.delete(id);
+        keep(pages.filter((page) => page.id !== id || !page.closedOnHost), 'left a closed Tab');
+      };
+    },
+    hostClosed(id) {
+      if (visible.has(id)) change(id, (page) => page.closedOnHost ? page : { ...page, closedOnHost: true });
+      else keep(pages.filter((page) => page.id !== id), 'closed on the Host');
     },
     close(id) {
       keep(pages.filter((page) => page.id !== id), 'closed');
