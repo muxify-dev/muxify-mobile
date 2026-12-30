@@ -207,8 +207,8 @@ save_without_waiting() {
   agent-device wait stable 500 8000 >/dev/null
   if [ "$2" = left-b ]; then
     # The field can keep focus with the software keyboard already down.
-    if agent-device is visible 'label="space" role=key' >/dev/null 2>&1; then
-      agent-device press 'label="return" role=key' >/dev/null || fail "could not finish typing"
+    if agent-device wait 'label="space" role=key' 1500 >/dev/null 2>&1; then
+      agent-device keyboard enter >/dev/null || fail "could not finish typing"
     fi
     agent-device wait absent 'label="space"' 5000 >/dev/null || fail "keyboard still open"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
