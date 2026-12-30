@@ -248,7 +248,9 @@ grabber=$(agent-device snapshot --json | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
 r = next(n["rect"] for n in nodes if n.get("label") == "Sheet Grabber")
-print(round(r["x"] + r["width"]/2), round(r["y"] + r["height"]/2), round(nodes[0]["rect"]["height"] - 45))
+# The accessibility container sometimes covers the whole sheet. The
+# visible handle is always at its top edge, above the navigation bar.
+print(round(r["x"] + r["width"]/2), round(r["y"] + 10), round(nodes[0]["rect"]["height"] - 45))
 ') || fail "no sheet grabber"
 read -r x y bottom <<<"$grabber"
 # Follow the sheet through the drag instead of giving it a short flick.
