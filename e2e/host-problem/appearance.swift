@@ -1,8 +1,8 @@
 let connected = try Screen("connected")
 for name in ["reconnecting", "unanswered", "try"] {
     let current = try Screen(name)
-    guard current.frame("surface-area") == connected.frame("surface-area") else {
-        fail("the Surface moved when the title changed")
+    for id in ["surface-area", "tab", "Keyboard"] {
+        guard current.frame(id) == connected.frame(id) else { fail("\(id) moved in \(name)") }
     }
     let area = current.frame("header-doing")
     let ink = current.matching(area) { r, g, b in
