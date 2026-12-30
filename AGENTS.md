@@ -14,7 +14,7 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 ## Install on a device
 
-`make install DEVICE=<id or name>` builds Release and installs it on a paired iPhone or iPad, then opens the app. Without `DEVICE` it prints the devices and fails. `make` exits 2 for every failure, so read the code of `scripts/ios-install` in its last line, `make: *** [install] Error <code>`: 2 a choice is needed (the message says which), 3 the device is locked or out of reach (ask the human to unlock it), 4 the install or launch failed. `scripts/ios-install --list --json` lists the devices.
+`make install-ios DEVICE=<id or name>` builds Release and installs it on a paired iPhone or iPad, then opens the app. Without `DEVICE` it prints the devices and fails. `make` exits 2 for every failure, so read the code of `scripts/ios-install` in its last line, `make: *** [install-ios] Error <code>`: 2 a choice is needed (the message says which), 3 the device is locked or out of reach (ask the human to unlock it), 4 the install or launch failed. `scripts/ios-install --list --json` lists the devices.
 
 ## Upload to TestFlight
 

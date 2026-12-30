@@ -291,5 +291,26 @@ class IosInstallTest(unittest.TestCase):
         self.assertEqual(self.installs(), [IPHONE, IPHONE])
 
 
+class IosInstallMkTest(unittest.TestCase):
+    def test_install_ios_passes_the_settings_and_leaves_install_to_the_repo(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root/'scripts').mkdir()
+        shutil.copy(SCRIPTS/'ios-install.mk', root/'scripts'/'ios-install.mk')
+        script = root/'scripts'/'ios-install'
+        script.write_text('#!/bin/sh\necho "$IOS_PROJECT $IOS_SCHEME $DEVICE"\n')
+        script.chmod(0o755)
+        (root/'Makefile').write_text('install:\n\t@echo the tool\nIOS_PROJECT := A.xcodeproj\nIOS_SCHEME := A\n'
+                                     'include scripts/ios-install.mk\n')
+
+        def make(*args):
+            env = {k: v for k, v in os.environ.items() if k not in ('MAKEFLAGS', 'MAKELEVEL', 'DEVICE')}
+            result = subprocess.run(['make', '-s', *args], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            return result.returncode, result.stdout, result.stderr
+
+        self.assertEqual(make('install-ios', 'DEVICE=ipad'), (0, 'A.xcodeproj A ipad\n', ''))
+        self.assertEqual(make('install'), (0, 'the tool\n', ''))
+
+
 if __name__ == '__main__':
     unittest.main()
