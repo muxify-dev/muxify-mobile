@@ -542,24 +542,22 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [hostId, holder, router, openSessionsOnly]);
   const pickTitleRow = useCallback((pick: TitlePick) => chooseFromSheet(pick, true), [chooseFromSheet]);
 
-  const [retrying, setRetrying] = useState(false);
+  const { busy: retrying, start: startRetry } = usePendingAction<void>('chooser-retry', 'one-at-a-time');
   const [slowRetry, setSlowRetry] = useState(false);
-  const inFlight = useRef(false);
   const tryHostAgain = useCallback(() => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setRetrying(true);
-    setSlowRetry(false);
-    const slow = systemClock.after(8000, () => setSlowRetry(true));
-    const minimum = new Promise<void>((done) => systemClock.after(1000, done));
-    if (attach && attach.state().link.kind !== 'up') attach.reconnect();
-    rereadTopic();
-    void Promise.allSettled([readHost(), minimum]).then(() => {
-      systemClock.cancel(slow);
-      inFlight.current = false;
-      setRetrying(false);
-    });
-  }, [attach, readHost, rereadTopic]);
+    void startRetry(local('attaching', async () => {
+      setSlowRetry(false);
+      const slow = systemClock.after(8000, () => setSlowRetry(true));
+      try {
+        const minimum = new Promise<void>((done) => systemClock.after(1000, done));
+        if (attach && attach.state().link.kind !== 'up') attach.reconnect();
+        rereadTopic();
+        await Promise.allSettled([readHost(), minimum]);
+      } finally {
+        systemClock.cancel(slow);
+      }
+    }), { placeholder: { kind: 'applied' } });
+  }, [attach, readHost, rereadTopic, startRetry]);
   const notice = titleSheet.open && titleSheet.via === 'sheet'
     ? titleSheetNotice({ actionError: titleSheet.error, problem, hostName: attach?.hostName ?? 'the Host', topic: topicView })
     : null;
