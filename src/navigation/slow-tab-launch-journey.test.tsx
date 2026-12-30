@@ -1,5 +1,5 @@
 import { mountApp } from '@/test-support/whole-app';
-import { act, screen } from 'expo-router/testing-library';
+import { act } from 'expo-router/testing-library';
 
 it('limits the wait for a Host-only Tab to the same two seconds', async () => {
   const page = 'http://localhost:3000/form';
@@ -9,7 +9,7 @@ it('limits the wait for a Host-only Tab to the same two seconds', async () => {
     lastPlace: { host: 'Dev Host', session: 'api', tab: { window: '@2', url: page, page, scrollY: 0 } },
     unreachable: ['Dev Host'],
   });
-  const remaining = Number(screen.getSearchParams().launchUntil) - Date.now();
+  const remaining = Number(app.searchParams().launchUntil) - Date.now();
   expect(remaining).toBeGreaterThan(0);
   expect(remaining).toBeLessThanOrEqual(2000);
   await act(async () => { await jest.advanceTimersByTimeAsync(remaining - 1); });

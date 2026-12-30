@@ -486,6 +486,7 @@ export async function mountApp(options: MountOptions = {}) {
     hosts,
     /** The route on show, as `/terminal`. */
     pathname: () => rendered.getPathname(),
+    searchParams: () => rendered.getSearchParams(),
     waitFor: waitForLabel,
     /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
     shows: (label: string) => targets(label).length > 0,
