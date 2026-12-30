@@ -1,3 +1,5 @@
+import { useReopenHere } from '@/hooks/use-host-entry';
+import { PageStatusTitle } from '@/components/page-status-title';
 import { LoadingPass, PaneLoading, usePaneLoading } from '@/components/pane-loading';
 import { sessionSwitch } from '@/tmux/session-switch';
 import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
@@ -1143,6 +1145,7 @@ export default function TerminalScreen() {
   const target = newest?.target;
   const kind = newest?.placeholder.kind;
   const going = chooser.going;
+  const settled = useReopenHere(hostId, state?.topic);
   const notice = useMemo((): HeaderTitle['notice'] => {
     if (state?.olderUnavailable) return { kind: 'note', text: 'Older output needs the link' };
     if (chooser.pickNotice?.kind === 'pick') return chooser.pickNotice;
@@ -1586,6 +1589,9 @@ export default function TerminalScreen() {
     <TerminalHeader
       hostName={hostName}
       title={headerTitle}
+      statusTitle={settled && state ? (
+        <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
+      ) : null}
       terminal={terminal}
       chrome={cover.kind === 'connection-screen' ? chrome : null}
       onTitle={openTitleSheet}

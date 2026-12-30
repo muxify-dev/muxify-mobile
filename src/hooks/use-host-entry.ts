@@ -1,5 +1,7 @@
+import type { AttachedTopic } from '@/tmux/attach';
+import { TOPIC_GONE } from '@/topics/topic-detail';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS } from 'react-native';
 
 import type { BoardSessionRow } from '@/domain/host-screen';
@@ -323,4 +325,46 @@ async function wakeOnce(hostId: string, wake: (host: Host, sending: () => void) 
   } catch (error) {
     return { end: ended(write, endOfThrow(error), now()), session: null };
   }
+}
+
+
+/** Reopen the Topic under the current screen without picking a different Session. */
+export function useReopenHere(hostId: string | undefined, topic: AttachedTopic | null | undefined) {
+  const id = topic?.id;
+  const gone = topic?.view.kind === 'failed' && topic.view.error === TOPIC_GONE;
+  const [status, setStatus] = useState<'ready' | 'opening' | 'still' | 'failed' | 'opened'>('ready');
+  const current = useRef<object | null>(null);
+  const [owner, setOwner] = useState({ hostId, id });
+  const busy = status === 'opening' || status === 'still';
+  if (owner.hostId !== hostId || owner.id !== id) {
+    setOwner({ hostId, id });
+    setStatus('ready');
+  } else if (!gone && !busy && status !== 'ready') {
+    setStatus('ready');
+  }
+  useEffect(() => () => { current.current = null; }, [hostId, id]);
+  if (!hostId || !id || (!gone && !busy) || status === 'opened') return null;
+  const reopen = async () => {
+    if (current.current) return;
+    const run = {};
+    current.current = run;
+    setStatus('opening');
+    const slow = systemClock.after(8000, () => {
+      if (current.current === run) setStatus('still');
+    });
+    const minimum = new Promise<void>((resolve) => systemClock.after(1000, resolve));
+    const { end } = await wakeOnce(hostId, (host, sending) =>
+      sendCardOrder(host, { kind: 'topic', id }, { kind: 'wake', wake: 'reopen' }, sending));
+    await minimum;
+    systemClock.cancel(slow);
+    if (current.current !== run) return;
+    current.current = null;
+    setStatus(end.kind === 'idle' ? 'opened' : 'failed');
+  };
+  return {
+    text: status === 'still' ? 'Still opening…' : busy ? 'Opening…'
+      : status === 'failed' ? 'Not opened · Try again' : 'Settled · Open again',
+    tone: busy ? 'busy' as const : status === 'failed' ? 'problem' as const : 'info' as const,
+    onPress: busy ? undefined : reopen,
+  };
 }
