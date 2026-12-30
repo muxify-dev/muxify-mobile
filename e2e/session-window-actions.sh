@@ -31,7 +31,7 @@ trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 APP=dev.muxify.app
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 
-fail() { echo "FAIL: $*"; agent-device close >/dev/null 2>&1; exit 1; }
+fail() { echo "FAIL: $*"; agent-device snapshot -i; agent-device close >/dev/null 2>&1; exit 1; }
 
 case "$(tmux display-message -p '#{socket_path}')" in
   "$(cd "$MUXIFY_E2E_ROOT" && pwd -P)"/*) ;;
@@ -200,17 +200,27 @@ agent-device open "$APP" --platform ios --relaunch >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 >/dev/null || fail "no Dev Host on Home after the relaunch"
 agent-device press 'label="Sessions"' >/dev/null 2>&1 || fail "no Sessions view on Home"
 agent-device wait stable 500 8000 >/dev/null 2>&1
+sheet_down() {
+  agent-device snapshot --json | python3 -c '
+import json, sys
+nodes = json.load(sys.stdin)["data"]["nodes"]
+grabber = next(n["rect"] for n in nodes if n.get("label") == "Sheet Grabber")
+print("grabber", grabber["y"], "screen", nodes[0]["rect"]["height"])
+sys.exit(grabber["y"] < nodes[0]["rect"]["height"] * 0.5 or any(n.get("type") == "Keyboard" for n in nodes))'
+}
+
 # Types $2 into the name sheet's field $1 and saves over a held link, and leaves the sheet open for the caller to leave.
 save_without_waiting() {
   agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   agent-device wait stable 500 8000 >/dev/null
   if [ "$2" = left-b ]; then
-    # The field can keep focus with the software keyboard already down.
-    if agent-device wait 'label="space" role=key' 1500 >/dev/null 2>&1; then
+    # iOS raises this sheet above the keyboard. Wait for its 40% detent
+    # before saving so the swipe starts on the grabber, even on a slow run.
+    if ! sheet_down; then
       agent-device keyboard enter >/dev/null || fail "could not finish typing"
     fi
-    agent-device wait absent 'label="space"' 5000 >/dev/null || fail "keyboard still open"
+    wait_until 6 "the lowered rename sheet" sheet_down || fail "keyboard still up"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
   fi
   hold_link
@@ -232,7 +242,8 @@ echo "ok: Cancel leaves a sheet whose write runs"
 menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
 save_without_waiting "Session name" "left-b"
 agent-device wait 'role=button label="Saving…"' 8000 >/dev/null || fail "the rename is not pending"
-# Start at the grabber of the sheet after the keyboard has gone.
+agent-device wait stable 400 4000 >/dev/null || fail "Save did not settle"
+sheet_down || fail "Save raised the sheet"
 grabber=$(agent-device snapshot --json | python3 -c '
 import json, sys
 nodes = json.load(sys.stdin)["data"]["nodes"]
@@ -243,7 +254,8 @@ read -r x y bottom <<<"$grabber"
 # Follow the sheet through the drag instead of giving it a short flick.
 distance=$((bottom - y))
 [ "$distance" -gt 100 ] || fail "the grabber is outside the sheet"
-agent-device gesture pan "$x" "$y" 0 "$distance" 400 >/dev/null || fail "could not drag the grabber"
+echo "drag the sheet from $x $y down $distance"
+agent-device gesture pan "$x" "$y" 0 "$distance" 300 >/dev/null || fail "could not drag the grabber"
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
 # The sheet can leave the accessibility tree before its dismissal finishes.
 agent-device wait 'label="Home view"' 5000 >/dev/null || fail "Home did not return"
