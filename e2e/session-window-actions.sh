@@ -220,7 +220,7 @@ save_without_waiting() {
     if ! sheet_down; then
       # Return can reach the field even when the driver reports a timeout.
       # Check the sheet below before sending any further input.
-      agent-device keyboard press return >/dev/null || echo "Check whether Return reached the field"
+      agent-device keyboard enter >/dev/null || echo "Check whether Return reached the field"
     fi
     wait_until 6 "the lowered rename sheet" sheet_down || fail "keyboard still up"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
