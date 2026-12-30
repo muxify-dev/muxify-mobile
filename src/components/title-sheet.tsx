@@ -48,6 +48,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, useWindowDimensions, type ColorValue } from 'react-native';
 
+import type { InlineNotice } from '@/domain/inline-notice';
 import type { ScreenNotice } from '@/domain/screen-notice';
 
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
@@ -91,6 +92,7 @@ export interface TitleSheetProps {
   loading: boolean;
   /** What the sheet's own layer says: a failed read or pick, the Topics' wait or refusal (ADR 0060). The lists say no "No Sessions" while it has one. */
   notices: readonly ScreenNotice[];
+  status?: InlineNotice | null;
   /** `onAction` is an item of a Session card's long-press menu, which `PreviewCard.menu` holds. */
   sessions: { cards: PreviewCard[]; loading: boolean; onSelect: (id: string) => void; onAction?: (id: string, action: string) => void };
   topics?: SheetTopics;
@@ -140,6 +142,7 @@ export function TitleSheet({
   topic,
   loading,
   notices,
+  status,
   sessions,
   topics,
   dimSessions,
@@ -196,7 +199,11 @@ export function TitleSheet({
   const action = message?.kind === 'event' ? message.close.actions[0]
     : message?.kind === 'note' ? undefined : message?.actions?.[0];
   const dismiss = message?.kind === 'event' && message.close.by === 'x' ? message.close.onClose : undefined;
-  const answer = message && {
+  const answer = status ? {
+    text: status.text,
+    busy: status.kind === 'busy',
+    onPress: status.kind === 'problem' ? status.more.actions[0]?.onPress : undefined,
+  } : message && {
     text: message.kind === 'blocker' && message.retrying ? 'Trying again…'
       : action ? `${message.title} · ${action.label}` : message.title,
     onPress: message.kind === 'blocker' && message.retrying ? undefined : action?.onPress ?? dismiss,

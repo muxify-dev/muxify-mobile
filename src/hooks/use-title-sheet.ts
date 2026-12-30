@@ -12,11 +12,10 @@ import type { PreviewCard } from '@/components/picker-sheet';
 import type { TitlePick, TitleSheetProps } from '@/components/title-sheet';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { actionsFor } from '@/domain/cover';
 import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
 import { noticesOf } from '@/domain/screen-notice';
-import { linkNotice, UP } from '@/tmux/link-watch';
+import { UP } from '@/tmux/link-watch';
 import type { InlineNotice } from '@/domain/inline-notice';
 import { pickWindow } from '@/tmux/show-window';
 import { titleSheetNotice, titleSheetScreenNotice, type ActError } from '@/domain/title-sheet-notice';
@@ -45,7 +44,7 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
 import { sessionOptionsMenu } from '@/topics/card-menu';
-import { touches } from '@/domain/outage';
+import { outageNotice, touches } from '@/domain/outage';
 import type { TopicId } from '@/topics/environment';
 import { readTopic } from '@/topics/read-topic';
 import { lastTopic, topicSeedParam } from '@/topics/topic-detail';
@@ -543,37 +542,43 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [hostId, holder, router, openSessionsOnly]);
   const pickTitleRow = useCallback((pick: TitlePick) => chooseFromSheet(pick, true), [chooseFromSheet]);
 
-  /**
-   * The one Try again for a Host Problem: every read of the Host the sheet
-   * shows, and the Attach too when its Cover would offer the same.
-   */
   const [retrying, setRetrying] = useState(false);
+  const [slowRetry, setSlowRetry] = useState(false);
+  const inFlight = useRef(false);
   const tryHostAgain = useCallback(() => {
-    if (retrying) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setRetrying(true);
-    void readHost().finally(() => setRetrying(false));
+    setSlowRetry(false);
+    const slow = systemClock.after(8000, () => setSlowRetry(true));
+    const minimum = new Promise<void>((done) => systemClock.after(1000, done));
+    if (attach && attach.state().link.kind !== 'up') attach.reconnect();
     rereadTopic();
-    const typing = attach?.state().typing;
-    if (typing?.kind === 'stopped' && typing.reason &&
-        actionsFor(typing.reason.kind).some((action) => action === 'reconnect' || action === 'try-again')) {
-      attach?.reconnect();
-    }
-  }, [attach, readHost, rereadTopic, retrying]);
+    void Promise.allSettled([readHost(), minimum]).then(() => {
+      systemClock.cancel(slow);
+      inFlight.current = false;
+      setRetrying(false);
+    });
+  }, [attach, readHost, rereadTopic]);
   const notice = titleSheet.open && titleSheet.via === 'sheet'
     ? titleSheetNotice({ actionError: titleSheet.error, problem, hostName: attach?.hostName ?? 'the Host', topic: topicView })
     : null;
 
-  // The sheet is a native sheet over the screen, with a layer of its own: the screen's would be drawn behind it.
-  // The Events of the sheet's picks and of the drawer's moves go to the layer that shows while they stand.
-  // A read that met a lost link says nothing: the Link Watch's Wait stands for it (R9), as for a failed Topic read.
+  // The sheet owns the action while it is open. The screen takes over after dismissal.
   const linkLost = state != null && state.link.kind !== 'up';
   const raised = [...hostEntry.notices, ...sessionMenu.notices, ...moveFailure.notices, ...(linkLost ? [] : tabsFailure.notices)];
   const [toSheet, toScreen] = titleSheet.open && titleSheet.via === 'sheet' ? [raised, []] : [[], raised];
-  // The sheet has a layer of its own, so a lost link's Wait with Try now shows here too, from the same Link Watch (R9).
-  const linkWait = titleSheet.open && titleSheet.via === 'sheet' && state && attach
-    ? linkNotice(state.link, systemClock.now(), false, { host: attach.hostName, onTryNow: tryHostAgain })
-    : null;
-  const sheetNotices = noticesOf(...toSheet, linkWait, titleSheetScreenNotice(notice, {
+  const edit = outage?.cause.kind === 'sign-in' || outage?.cause.kind === 'tmux';
+  const editHost = () => afterDismissal(() => {
+    if (navigation.isFocused() && hostId) router.push({ pathname: '/host-form', params: { id: hostId } });
+  });
+  const linkWait: InlineNotice | null = retrying
+    ? { kind: 'busy', key: 'retry', text: slowRetry ? 'Still trying…' : 'Trying now…', since: 0 }
+    : outage && attach ? outageNotice(outage, attach.hostName, [
+        edit ? { id: 'edit-host', label: 'Edit Host', onPress: editHost }
+          : { id: 'try-now', label: 'Try now', onPress: tryHostAgain },
+      ]) : null;
+  const sheetNotices = noticesOf(...toSheet, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
@@ -594,6 +599,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     rows: titleRows,
     topic,
     loading: titleSheet.open && topicView?.kind === 'loading',
+    status: linkWait,
     notices: sheetNotices,
     dimSessions: dimmed('session'),
     dimTab: (row) => dimmed('tab', row.tab?.id ?? row.key),
