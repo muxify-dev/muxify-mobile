@@ -13,7 +13,9 @@ is "text" "id=\"header-doing\"" "Ended"
 is "exists" "label=\"Ended · Choose a Session\""
 is "visible" "id=\"surface-area\""
 press "id=\"choose-session\""
-wait "label=\"e2e-reconnect\"" 15000
+wait "label=\"e2e-reconnect\" role=button" 15000
+# The row enters the tree while the Title Sheet is still moving.
+wait stable 500 8000
 press "label=\"e2e-reconnect\" role=button"
 # The ended Session's pane stays under the cover until the new Attach, so wait
 # for the new Session's name, not for a pane.
