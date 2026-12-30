@@ -236,7 +236,10 @@ r = next(n["rect"] for n in nodes if n.get("label") == "Sheet Grabber")
 print(round(r["x"] + r["width"]/2), round(r["y"] + r["height"]/2), round(nodes[0]["rect"]["height"] - 45))
 ') || fail "no sheet grabber"
 read -r x y bottom <<<"$grabber"
-agent-device swipe "$x" "$y" "$x" "$bottom" >/dev/null || fail "could not swipe the grabber"
+# Follow the sheet through the drag instead of giving it a short flick.
+distance=$((bottom - y))
+[ "$distance" -gt 100 ] || fail "the grabber is outside the sheet"
+agent-device gesture pan "$x" "$y" 0 "$distance" 400 >/dev/null || fail "could not drag the grabber"
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
 release_link
 # The newest Event shows first, over the one of the first rename.
