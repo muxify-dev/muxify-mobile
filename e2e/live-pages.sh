@@ -208,8 +208,10 @@ echo "3/4  The Mac closes the visible Tab, then the phone opens it again"
 pictures="$shots/closed"
 mkdir -p "$pictures" || fail "cannot save evidence"
 picture() {
+  xcrun simctl io "$MUXIFY_E2E_DEVICE" screenshot "$pictures/$1.png" &
+  local shot=$!
   agent-device snapshot --json >"$pictures/$1.json" || fail "cannot read $1"
-  xcrun simctl io "$MUXIFY_E2E_DEVICE" screenshot "$pictures/$1.png" || fail "cannot capture $1"
+  wait "$shot" || fail "cannot capture $1"
 }
 picture before-close
 for window in $(tmux list-windows -a -F '#{window_id}'); do
@@ -218,9 +220,17 @@ done
 agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "no Open again"
 picture closed
 has_draft draft-a "closing the Tab removed the form"
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ]; then
+  link_fault on connection.slow '{"host":"e2e-dev","waitMs":3000}' || exit 1
+fi
 agent-device press 'label="Closed · Open again"' >/dev/null || fail "could not tap Open again"
 agent-device wait 'label="Opening…"' 3000 >/dev/null || fail "no Opening status"
 picture opening
+agent-device wait absent 'label="Opening…"' 20000 >/dev/null || fail "the Tab is still opening"
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ]; then
+  link_fault off connection.slow || exit 1
+fi
+agent-device wait absent 'id="page-status"' 5000 >/dev/null || fail "the Tab did not reopen"
 agent-device wait 'id="web-view-title"' 20000 >/dev/null || fail "the Tab did not return"
 picture reopened
 has_draft draft-a "opening again lost the draft"
