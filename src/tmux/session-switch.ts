@@ -7,6 +7,7 @@ import type { AttachHolder } from './attach-holder';
 import { shownPanes } from './topology';
 
 interface Picture {
+  since: number | null;
   phase: 'idle' | 'dim' | 'loading';
   token: symbol | null;
   lost: { count: number; at: number } | null;
@@ -37,7 +38,7 @@ export function sessionSwitch(holder: AttachHolder) {
 }
 
 export function createSessionSwitch(holder: AttachHolder, clock: Clock) {
-  let picture: Picture = { phase: 'idle', token: null, lost: null, confirmed: false };
+  let picture: Picture = { since: null, phase: 'idle', token: null, lost: null, confirmed: false };
   let core: PaneSwitch | null = null;
   let claimed = false;
   let released = false;
@@ -76,7 +77,7 @@ export function createSessionSwitch(holder: AttachHolder, clock: Clock) {
     core = null;
     claimed = false;
     released = false;
-    publish({ phase: 'idle', token: null, confirmed: false });
+    publish({ since: null, phase: 'idle', token: null, confirmed: false });
   }
 
   function cancel(token?: symbol) {
@@ -86,7 +87,7 @@ export function createSessionSwitch(holder: AttachHolder, clock: Clock) {
     finish();
   }
 
-  function pick() {
+  function pick(since = clock.now()) {
     cancel();
     const token = Symbol();
     core = createPaneSwitch();
@@ -96,7 +97,7 @@ export function createSessionSwitch(holder: AttachHolder, clock: Clock) {
       if (step(core, 'deadline').actions.includes('reveal')) publish({ phase: 'loading' });
       if (released && destination) progress(destination.attach);
     });
-    publish({ token, phase: 'dim' });
+    publish({ token, since, phase: 'dim' });
     return token;
   }
 

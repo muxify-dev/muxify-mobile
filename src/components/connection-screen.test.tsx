@@ -56,6 +56,28 @@ describe('the Outage of the open Host', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
+  it('keeps counting from the tap when the switch hands off to Connecting', () => {
+    const tappedAt = Date.now();
+    const draw = (switching: boolean) => (
+      <ConnectionScreen hostId="dev" tappedAt={switching ? tappedAt : undefined} switching={switching}
+        cover={switching ? null : WAITING} place={{ hostName: 'Dev Host', session: 'api' }}
+        palette={palette} appearance="dark" onAction={() => {}} />
+    );
+    pass(4_000);
+    const { rerender } = render(draw(true));
+    pass(3_999);
+    expect(screen.queryByText(LONG)).toBeNull();
+    pass(1);
+    expect(screen.getByText(LONG)).toBeTruthy();
+    pass(9_999);
+    rerender(draw(false));
+    expect(says(LONG)).toBe(true);
+    pass(1);
+    expect(says('Dev Host does not answer. Trying again.')).toBe(true);
+    pass(42_000);
+    expect(says('Still no answer. Check that Dev Host is on and that this phone is online.')).toBe(true);
+  });
+
   it('uses the original loss on a late mount and after Try now', () => {
     const since = Date.now() - 18_000;
     const connect = (tries: number) => (

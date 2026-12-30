@@ -7,6 +7,10 @@
   "limit": 1,
   "proves": "A Note on Logs and a Host problem on Home keep the rows in place. Only the cards of unavailable Hosts become dim."
  },
+ "drawing:slow-topic": {
+  "limit": 1,
+  "proves": "Both ways to open a Topic show the stage from the tap. Home dims only that Host while it answers slowly."
+ },
  "drawing:split-deadline": {
   "limit": 1,
   "proves": "A Split keeps its frame and shows the right words and colour when the link breaks before or after send, or tmux refuses"

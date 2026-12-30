@@ -31,6 +31,7 @@ interface UnavailableViewProps {
   description?: string | null;
   /** A line that can come later, in the same style. Null keeps its room empty, so nothing moves when it comes; left out, it takes none. */
   note?: string | null;
+  noteColor?: string;
   /** SwiftUI content under the words, as the step list. */
   detail?: ReactNode;
   actions: readonly UnavailableAction[];
@@ -56,6 +57,7 @@ export function UnavailableView({
   subtitle,
   description,
   note,
+  noteColor,
   detail,
   actions,
   background,
@@ -105,7 +107,7 @@ export function UnavailableView({
                 <Text
                   modifiers={[
                     font({ textStyle: 'body' }),
-                    foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                    foregroundStyle(noteColor ?? { type: 'hierarchical', style: 'secondary' }),
                     multilineTextAlignment('center'),
                     lineLimit({ min: 2, max: 8 }),
                     accessibilityHidden(note === null),

@@ -108,7 +108,7 @@ import { DEFAULT_QUICK_ACTIONS, quickActionLabel, type QuickAction, type QuickAc
 import { runQuickAction } from '@/keyboard/run-quick-action';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
-import type { Paste } from '@/tmux/attach';
+import { BUSY, type Paste } from '@/tmux/attach';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
 import { cellOf, paneBoxes, placeholderBox, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
 import { readSurfaceRows } from '@/tmux/native-control';
@@ -1526,7 +1526,7 @@ export default function TerminalScreen() {
     coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     state && !state.heldPick && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
     cover.kind !== 'connection-screen' && heldNotice,
-    attach && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
+    attach && !((moving || cover.kind === 'connection-screen') && state?.trouble?.text === BUSY) && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
     ...leftWrites,
     ...topicWrites.notices,
@@ -1878,6 +1878,8 @@ export default function TerminalScreen() {
         <EdgeDrawer {...switcher.drawer} hostName={hostName} />
 
         <ConnectionScreen
+          tappedAt={transition.since ?? state?.openingSince}
+          switching={loading}
           hostId={hostId}
           link={state?.link}
           interrupt={moving}

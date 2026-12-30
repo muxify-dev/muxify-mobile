@@ -137,7 +137,7 @@ export type AttachPhase =
 
 /** What a probe found the Connection to be. See askTmux. */
 type Probed = 'cancelled' | 'open' | 'silent' | 'busy' | 'closed';
-const BUSY = 'Waiting for tmux to answer.';
+export const BUSY = 'Waiting for tmux to answer.';
 
 /** The parts of the state that belong to the active Pane. See paneFacts. */
 type PaneFacts = Pick<AttachState, 'scrolled' | 'mouseTracking' | 'rowInSight' | 'alternate'>;
@@ -158,6 +158,8 @@ export interface Trouble {
 
 /** Everything the Terminal Screen, the Host Screen and the Hosts list draw. */
 export interface AttachState {
+  /** The open continues off screen until tmux has answered. A visible Pane can paint first. */
+  openingSince?: number;
   phase: AttachPhase;
   /** Whether keys reach the active Pane now. See typingOf. */
   typing: Typing;
@@ -430,6 +432,7 @@ export interface Attach {
 }
 
 export interface AttachOptions {
+  tappedAt?: number;
   recordSessionVisit?: (host: Host, session: string) => void;
   host: Host;
   destination: SessionDestination;
@@ -646,6 +649,7 @@ export function openAttach(options: AttachOptions): Attach {
     keyboard: options.keyboard ?? DEFAULT_INTENT,
     step: 'connecting',
     painted: new Set(),
+    openingSince: options.tappedAt,
     paintedOnce: false,
     link: UP,
     sessionName: options.destination.sessionName,
@@ -752,6 +756,7 @@ export function openAttach(options: AttachOptions): Attach {
     // The id rides on the next published state, so taking it adds no publish of its own.
     const next = { ...state, ...over, sessionId: currentSessionId };
     const typing = typingOf({ phase: next.phase, switching: switchHolds(), keyChanged: next.keyChanged });
+    if (next.paintedOnce || next.arrived || typing.kind === 'stopped' || next.keyChanged) next.openingSince = undefined;
     const retyped = !sameTyping(typing, state.typing);
     state = retyped ? { ...next, typing } : next;
     if (retyped) {

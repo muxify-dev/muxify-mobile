@@ -12,6 +12,7 @@ export interface AttachOrigin {
   sessionName: string | null;
   topicId: string | null;
   switchToken?: symbol;
+  tappedAt?: number;
 }
 
 export function captureAttachOrigin(attach: Attach | null): AttachOrigin {
@@ -77,7 +78,7 @@ export interface AttachHolder {
  * stops being in use, the Attach held now is told once (ADR 0039).
  */
 export function createAttachHolder(
-  open: (request: Pick<AttachRequest, 'host' | 'destination' | 'zoomed' | 'keyboard'> & { colours: PaneColours | null }) => Attach,
+  open: (request: Pick<AttachRequest, 'host' | 'destination' | 'zoomed' | 'keyboard'> & { tappedAt?: number; colours: PaneColours | null }) => Attach,
   lastPlace: Pick<HostStore, 'forgetLastPlace'>,
   log: Log = silentLog,
   subscribeKeyboard?: SubscribeKeyboard,
@@ -142,7 +143,7 @@ export function createAttachHolder(
         if (attached && (token || attached.hostId !== request.host.id || state?.sessionName !== request.destination.sessionName)) {
           const transition = sessionSwitch(holder);
           if (token && !transition.owns(token)) throw new Error('This Session request is no longer current.');
-          if (!token) transition.pick();
+          if (!token) transition.pick(origin?.tappedAt);
           token = transition.claim();
         }
         const confirm = (target: Attach) => {
@@ -181,7 +182,7 @@ export function createAttachHolder(
 
         if (mine !== revision) throw new Error('The Attach was disconnected before the Session opened.');
         if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
-        const next = open({ host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
+        const next = open({ tappedAt: origin?.tappedAt, host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
         current = next;
         publish();
         confirm(next);
