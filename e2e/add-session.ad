@@ -8,6 +8,8 @@ wait "label=\"Topic e2e Add Session\"" 15000
 press "label=\"Topic e2e Add Session\" role=button"
 wait "label=\"Search folders\"" 15000
 fill "role=text-field" "/tmp/muxify e2e"
+wait "label=\"Use /tmp/muxify e2e\" role=button" 10000
+wait stable 500 8000
 press "label=\"Use /tmp/muxify e2e\" role=button"
 press "label=\"Create and open\" role=button"
 wait "text" "No launch directory is available" 15000
@@ -19,6 +21,8 @@ press "role=text-field"
 wait "label=\"space\"" 15000
 wait stable 500 10000
 type " add"
+wait "label=\"Use /tmp/muxify e2e add\" role=button" 10000
+wait stable 500 8000
 press "label=\"Use /tmp/muxify e2e add\" role=button"
 press "label=\"Create and open\" role=button"
 wait "id=\"pane-command\"" 20000
