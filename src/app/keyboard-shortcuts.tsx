@@ -63,6 +63,7 @@ export default function KeyboardShortcutsScreen() {
     ? 'Tap a shortcut, then press the new keys on the hardware keyboard. Escape cancels.'
     : `Press the keys for ${KEYBOARD_ACTION_TITLES[recording]}. Escape cancels.`;
 
+  // Restoring the defaults discards every custom shortcut in this list.
   const restore = () =>
     Alert.alert('Restore the default Keyboard Shortcuts?', 'Your own choices in this list go.', [
       { text: 'Cancel', style: 'cancel' },

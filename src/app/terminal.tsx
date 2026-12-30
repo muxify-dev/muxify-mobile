@@ -1618,6 +1618,7 @@ export default function TerminalScreen() {
             near-white terminal are a status bar nobody can read. */}
         <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
 
+        {/* A result from a closed sheet or a previous screen has no control here. */}
         <NoticeLayer
           notices={notices}
           style={[

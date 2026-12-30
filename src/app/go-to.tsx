@@ -98,6 +98,7 @@ export default function GoToScreen() {
         title="Go to"
         cancel={{ label: 'Cancel', accessibilityLabel: 'Cancel Go to', onPress: cancel }}
       >
+        {/* A pick can fail after a new search has replaced its row. */}
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
             <Form

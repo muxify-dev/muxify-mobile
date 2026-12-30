@@ -299,6 +299,7 @@ export default function HomeScreen() {
       ) : (
         <View style={styles.fill}>
           <Stack.Screen options={{ headerTransparent: true, headerStyle: { backgroundColor: 'transparent' } }} />
+          {/* The form or card that started a write can be gone when its answer arrives. */}
           <NoticeLayer bannerTop={barHeight} notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice, ...leftWrites)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
             <RowHoldProvider value={rowHold}>

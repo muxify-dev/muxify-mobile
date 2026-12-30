@@ -87,6 +87,7 @@ export default function ChatThreadScreen() {
       <Stack.Screen options={{ headerTintColor: CHAT_COLOURS.label }} />
       <HeaderTitleButton title={title} hostName={hostName} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
+      {/* The link menu closes before the action returns. */}
       <NoticeLayer
         notices={raisedNotices}
         style={{ backgroundColor: CHAT_COLOURS.background }}
