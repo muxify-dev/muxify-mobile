@@ -202,7 +202,8 @@ has_draft draft-a "the form lost its text after Back and the Topic opened again"
 echo "     $LOAD_A, draft-a"
 
 echo "3/3  a failed link keeps the form and Try again requests /settings"
-shots=${MUXIFY_E2E_SHOTS:-$ROOT/shots}
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/live-pages.failure}
+shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
 mkdir -p "$shots" || fail "cannot make the evidence directory"
 capture() {
   agent-device wait stable 500 10000 >/dev/null || fail "the page did not settle"
@@ -230,6 +231,7 @@ fi
 agent-device press 'label="Not opened · Try again"' >/dev/null || fail "cannot retry"
 agent-device wait 'label="Opening /settings…"' 10000 >/dev/null || fail "no retry status"
 has_draft draft-a "the retry lost the form"
+agent-device wait 'label="Loading page"' 10000 >/dev/null || fail "slow link has no progress line"
 capture opening
 touch "$ROOT/www/ready"
 agent-device wait 'text="Saved settings page"' 20000 >/dev/null || fail "the retry did not open /settings"

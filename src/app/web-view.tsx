@@ -134,7 +134,7 @@ export default function WebViewScreen() {
   const page = shownKey ? findLivePage(livePages, shownKey) : null;
   const view = page ? kept.view(page.id) : null;
   const pageId = page?.id;
-  const { title, failure, hasContent, retrying, page: livePage } = useLivePageState(view);
+  const { title, failure, hasContent, progress, reloading, retrying, page: livePage } = useLivePageState(view);
 
   // The Attach's token for this Tab. Back keeps the Tab in the Place; a pick
   // that leaves the page (see `leaving`) gives the token back, which clears the
@@ -304,7 +304,15 @@ export default function WebViewScreen() {
         {pageOptionsMenu({ url: livePage || shown.page, raise, openSettings: () => router.push('/settings') })}
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close Page" onPress={closePage} />
       </Stack.Toolbar>
-      {hasContent && (failure || retrying) ? (
+      {failure?.kind === 'stopped' || reloading ? (
+        <PageStatusTitle
+          title={pageTitle}
+          onTitle={chooser.openTitleSheet}
+          tone={reloading ? 'busy' : 'problem'}
+          text={reloading ? 'Reloading…' : 'The page stopped · Reload'}
+          onPress={reloading ? undefined : reload}
+        />
+      ) : hasContent && (failure || retrying) ? (
         <PageStatusTitle
           title={pageTitle}
           onTitle={chooser.openTitleSheet}
@@ -325,7 +333,17 @@ export default function WebViewScreen() {
       {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
       <NoticeLayer notices={[...chooser.notices, ...raised, ...leftWrites]}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
-        {failure === null || hasContent ? null : (
+        {progress !== null && (
+          <View
+            testID="page-progress"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading page"
+            accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, left: 0, height: 2, width: `${progress * 100}%`, backgroundColor: palette.controlAccent }}
+          />
+        )}
+        {failure?.kind !== 'load' || hasContent || reloading ? null : (
           <UnavailableView
             lead={{ kind: 'failure', symbol: 'exclamationmark.triangle' }}
             title="Could not open the page"

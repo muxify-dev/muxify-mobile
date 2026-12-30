@@ -25,7 +25,7 @@ const SCROLL_SETTLE_MS = 400;
 
 type Where = Pick<PlaceTab, 'page' | 'scrollY'>;
 
-export type PageFailure = { kind: 'load'; url: string; reason: string };
+export type PageFailure = { kind: 'load' | 'stopped'; url: string; reason: string };
 
 /** What the Web View that shows a Live Page reads of it, and asks of it. */
 export interface LivePageView {
@@ -34,6 +34,8 @@ export interface LivePageView {
   /** Why the last load failed; null while the page loads or shows. */
   failure(): PageFailure | null;
   hasContent(): boolean;
+  progress(): number | null;
+  reloading(): boolean;
   retrying(): string | null;
   tryAgain(): void;
   /** The page shown now and how far it is scrolled, for the Place. */
@@ -175,13 +177,15 @@ function pushedTabs(hostId: string): PushedTabs | null {
   return { windows: pushedTabsByWindow(listing.received.snapshot, null), at: listing.received.at };
 }
 
-const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, hasContent: () => false, retrying: () => null, where: () => ({ page: '' }) };
+const NO_PAGE = { subscribe: () => () => {}, title: () => '', failure: () => null, hasContent: () => false, progress: () => null, reloading: () => false, retrying: () => null, where: () => ({ page: '' }) };
 
 /** The title, the failure and the current address of the page a Web View shows ('' with no page). Re-renders when they change. */
 export function useLivePageState(view: LivePageView | null) {
-  const { subscribe, title, failure, hasContent, retrying, where } = view ?? NO_PAGE;
+  const { subscribe, title, failure, hasContent, progress, reloading, retrying, where } = view ?? NO_PAGE;
   return {
     title: useSyncExternalStore(subscribe, title),
+    progress: useSyncExternalStore(subscribe, progress),
+    reloading: useSyncExternalStore(subscribe, reloading),
     failure: useSyncExternalStore(subscribe, failure),
     hasContent: useSyncExternalStore(subscribe, hasContent),
     retrying: useSyncExternalStore(subscribe, retrying),
@@ -196,6 +200,8 @@ export function LivePageHost({ id }: { id: number }) {
 
 interface PageViewState extends LivePageView {
   set(change: { title?: string; where?: Where }): void;
+  stopped(): void;
+  advanced(value: number): void;
   started(url: string): void;
   ended(reason?: string): void;
   /** Where the page is, without telling anyone: a scroll that has not come to rest. */
@@ -212,6 +218,8 @@ function pageViewState(start: Where): PageViewState {
   let requested = start.page;
   let opening: string | null = null;
   let minimum: Timer | null = null;
+  let progress: number | null = null;
+  let reloading = false;
   let loading = false;
   let where = start;
   const listeners = new Set<() => void>();
@@ -220,19 +228,49 @@ function pageViewState(start: Where): PageViewState {
     for (const listener of [...listeners]) listener();
   }
   function finish() {
-    if (!loading && minimum === null) opening = null;
+    if (!loading && minimum === null) {
+      opening = null;
+      reloading = false;
+    }
+    notify();
+  }
+  function begin(url: string) {
+    requested = url;
+    opening = url;
+    loading = true;
+    minimum = systemClock.after(1000, () => {
+      minimum = null;
+      finish();
+    });
     notify();
   }
   return {
+    progress: () => progress,
+    reloading: () => reloading,
+    stopped() {
+      systemClock.cancel(minimum);
+      minimum = null;
+      content = loading = false;
+      progress = null;
+      failure = { kind: 'stopped', url: where.page, reason: 'The page stopped' };
+      finish();
+    },
+    advanced(value) {
+      if (!loading) return;
+      progress = Math.max(0.05, Math.min(1, value));
+      notify();
+    },
     hasContent: () => content,
     retrying: () => opening,
     started(url) {
+      progress = 0.05;
       requested = url;
       loading = true;
       failure = null;
       notify();
     },
     ended(reason) {
+      progress = null;
       loading = false;
       if (reason === undefined) content = true;
       failure = reason === undefined ? null : { kind: 'load', url: requested, reason };
@@ -241,13 +279,7 @@ function pageViewState(start: Where): PageViewState {
     tryAgain() {
       if (!failure || opening || !webView) return;
       const { url } = failure;
-      opening = url;
-      loading = true;
-      minimum = systemClock.after(1000, () => {
-        minimum = null;
-        finish();
-      });
-      notify();
+      begin(url);
       // A reload after a failed link would replace the form with its initial values.
       if (content && /^https?:\/\//i.test(url)) webView.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`);
       else webView.reload();
@@ -260,9 +292,11 @@ function pageViewState(start: Where): PageViewState {
       return () => { listeners.delete(listener); };
     },
     reload() {
+      if (!webView || opening) return;
+      reloading = true;
       failure = null;
-      notify();
-      webView?.reload();
+      begin(where.page);
+      webView.reload();
     },
     set(change) {
       if (change.title !== undefined) title = change.title;
@@ -355,6 +389,11 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
           systemClock.cancel(settle.current);
           settle.current = systemClock.after(SCROLL_SETTLE_MS, () => view.set({}));
         }}
+        onContentProcessDidTerminate={() => {
+          navigating.current = false;
+          view.stopped();
+        }}
+        onLoadProgress={({ nativeEvent }) => view.advanced(nativeEvent.progress)}
         onLoadStart={({ nativeEvent }) => {
           navigating.current = true;
           view.started(nativeEvent.url);
