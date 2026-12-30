@@ -322,7 +322,7 @@ function pageViewState(start: Where): PageViewState {
 function useWebProxy(hostId: string): { id: string; port: number } | null | undefined {
   const [proxy, setProxy] = useState<{ id: string; port: number } | null | undefined>(undefined);
   useEffect(
-    () => watchWebProxyPort(hostId, (port) => setProxy(port === null ? null : { id: hostId, port })),
+    () => watchWebProxyPort(hostId, (port) => setProxy((last) => port === null ? last ?? null : { id: hostId, port })),
     [hostId],
   );
   return proxy;
@@ -330,19 +330,16 @@ function useWebProxy(hostId: string): { id: string; port: number } | null | unde
 
 /**
  * One page's WebView, in the Web View that shows it or out of sight here.
- * WebKit reads the proxy when it makes the WKWebView, so a new port of the
- * Host's proxy makes the page again, where it was.
+ * A port change updates the Host’s data store. Keep the WebView and its form.
  */
 function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
   const proxy = useWebProxy(page.hostId);
-  // The proxy is read when the WKWebView is made, so the page waits for it.
+  // Use the Host’s store even if its proxy cannot listen yet.
   if (proxy === undefined) return null;
-  return <ProxiedPage key={proxy?.port ?? 'no proxy'} page={page} view={view} proxy={proxy} />;
+  return <ProxiedPage page={page} view={view} proxy={proxy} />;
 }
 
 function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewState; proxy: { id: string; port: number } | null }) {
-  // Where the page is when this WKWebView is made: the Live Page's start, or
-  // where the page was when the proxy changed.
   const [start] = useState(() => view.where());
   const navigating = useRef(false);
   const scrolled = useRef(start.scrollY === 0);
@@ -360,7 +357,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
       <WebView
         ref={(webView) => view.bind(webView)}
         source={{ uri: start.page }}
-        proxy={proxy ?? undefined}
+        proxy={proxy ?? { id: page.hostId, port: 0 }}
         style={[styles.fill, { backgroundColor: firstLoadEnded ? palette.background : 'transparent' }]}
         pullToRefreshEnabled
         injectedJavaScript={SEND_TITLE}
