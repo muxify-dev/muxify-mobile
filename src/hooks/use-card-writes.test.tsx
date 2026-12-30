@@ -92,6 +92,7 @@ describe('a write from a card', () => {
   it("shows the Host's reason on a refusal, and reads nothing after", async () => {
     await mount({ order: host({ kind: 'failed', error: 'The card is already Pinned.' }) });
     await act(async () => { await card.order(TOPIC_CARD, PIN); });
+    expect(card.notices[0]).toMatchObject({ row: TOPIC });
     expect(noticeTexts(renderer)).toEqual(['Could not Pin', 'The card is already Pinned.', 'Try again']);
     expect(order).toEqual(['write']);
   });

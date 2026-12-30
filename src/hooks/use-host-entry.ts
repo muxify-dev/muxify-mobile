@@ -159,12 +159,13 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       if (token) sessionSwitch(holder).cancel(token);
       if (!isCurrent()) return;
       if (feedback) { feedback.onError(error); return; }
+      const row = card?.key ?? (session === null ? undefined : `session:${session}`);
       const newest = appConnections().listing(hostId)?.received?.snapshot;
       if (card?.topic && newest && !hasTopic(newest, card.topic.id)) {
-        raise.fail({ title: 'Could not open Topic', reason: `${card.topic.label} was closed on the Mac.` });
+        raise.fail({ row, title: 'Could not open Topic', reason: `${card.topic.label} was closed on the Mac.` });
         return;
       }
-      raise.fail({ title, reason: describeError(error), tryAgain: againWith(options.retry ?? work) });
+      raise.fail({ row, title, reason: describeError(error), tryAgain: againWith(options.retry ?? work) });
     }).finally(() => {
       finishPick(holder, pick);
       if (running.current !== operation) return;
@@ -208,7 +209,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
             sendCardOrder(host, { kind: 'topic', id: topic.id }, { kind: 'wake', wake }, sending));
           if (!delivery.isCurrent()) return;
           if (end.kind !== 'idle') {
-            raiseCardWrite(raise, WAKE_LABEL[wake], end, { retry: wakeAgain, also: { label: 'Open Topic', onPress: () => run(card, read) } });
+            raiseCardWrite({ fail: (event) => raise.fail({ ...event, row: card.key }) }, WAKE_LABEL[wake], end, { retry: wakeAgain, also: { label: 'Open Topic', onPress: () => run(card, read) } });
             return;
           }
           await read(delivery);
@@ -239,7 +240,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     run({ key: cardKey({ kind: 'dormant-session', id }), topic: null }, async (delivery, wakeAgain) => {
       const { end, session } = await wakeOnce(hostId, (host, sending) => wakeBoardSession(host, id, wake, newRequestId(), sending));
       if (!delivery.isCurrent()) return;
-      if (session === null) { raiseCardWrite(raise, WAKE_LABEL[wake], end, { retry: wakeAgain }); return; }
+      if (session === null) { raiseCardWrite({ fail: (event) => raise.fail({ ...event, row: cardKey({ kind: 'dormant-session', id }) }) }, WAKE_LABEL[wake], end, { retry: wakeAgain }); return; }
       woken = session;
       await attachSession(session, delivery);
     }, {
