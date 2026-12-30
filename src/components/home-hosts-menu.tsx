@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import type { HostFeedState } from '@/components/home-host-feed';
+import { TITLE_LINE_HEIGHT, TitlePill } from '@/components/title-pill';
 import type { Appearance } from '@/constants/app-theme';
 import { menu, useProblemMenu } from '@/ssh/link-faults/menu';
 import { homeLine } from '@/domain/host-status';
@@ -50,20 +51,8 @@ export function HostsMenu({ feeds, hosts, hiddenHosts, palette, movingTitle, onH
           onPress={act}
           style={{ height: 44, width: width / 2, alignItems: 'center', justifyContent: 'center' }}>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: palette.toolbarTint, fontSize: 17, fontWeight: '600', lineHeight: 21 }}>{title}</Text>
-          <View style={{ height: 17, maxWidth: '100%', justifyContent: 'center' }}>
-            {line && (
-              <View style={{
-                maxWidth: '100%', borderRadius: 8, paddingHorizontal: 6,
-                backgroundColor: canStop ? '#cfe3ff' : line.failed ? '#ffc9c5' : '#ffd9a0',
-              }}>
-                <Text
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.1}
-                  style={{ fontSize: 13, lineHeight: 16, fontWeight: '600', color: canStop ? '#003a80' : line.failed ? '#7a0a00' : '#5c3200' }}>
-                  {action ? <>{line.text.slice(0, -action.length)}<Text style={{ textDecorationLine: 'underline' }}>{action}</Text></> : line.text}
-                </Text>
-              </View>
-            )}
+          <View style={{ height: TITLE_LINE_HEIGHT, maxWidth: '100%', justifyContent: 'center' }}>
+            {line && <TitlePill text={line.text} action={action} tone={canStop ? 'info' : line.failed ? 'problem' : 'busy'} />}
           </View>
         </Pressable>
       </Stack.Title>
