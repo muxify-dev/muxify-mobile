@@ -5,6 +5,7 @@ import type { Cover } from '@/domain/cover';
 
 import { ConnectionScreen } from './connection-screen';
 
+jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 const palette = { background: '#000', destructive: '#f00', controlAccent: '#0af' } as Appearance;

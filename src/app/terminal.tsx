@@ -1,4 +1,5 @@
 import { TerminalResultSheet, useTerminalResult } from '@/components/terminal-result';
+import { HostKeyQuestion } from '@/components/host-key-question';
 import { useReopenHere } from '@/hooks/use-host-entry';
 import { PageStatusTitle } from '@/components/page-status-title';
 import { LoadingPass, PaneLoading, usePaneLoading } from '@/components/pane-loading';
@@ -52,7 +53,7 @@ import { CHAT_COLOURS, type TerminalPalette } from '@/constants/app-theme';
 import type { NamedKey } from '@/constants/row-keys';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { coverNotice, coverOf } from '@/domain/cover';
+import { coverOf } from '@/domain/cover';
 import { takesKeys } from '@/domain/typing';
 import { useTerminalStatus } from '@/hooks/use-terminal-status';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
@@ -1526,7 +1527,6 @@ export default function TerminalScreen() {
   });
   const status = useTerminalStatus(hostId, place.hostName, state?.link, cover, runCoverAction, actionWaits);
   const ended = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'session-ended';
-  const keyChanged = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed';
   const result = useTerminalResult(noticesOf(
     switchNotice,
     cover.kind !== 'connection-screen' && heldNotice,
@@ -1536,7 +1536,6 @@ export default function TerminalScreen() {
   const line = state?.keyChanged || ended ? status : result.line ?? status;
   // A write can finish after the form or row that started it has gone.
   const notices = noticesOf(
-    keyChanged && coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     ...leftWrites,
     ...topicWrites.notices,
     ...chooser.notices,
@@ -1619,6 +1618,7 @@ export default function TerminalScreen() {
             near-white terminal are a status bar nobody can read. */}
         <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
 
+        {/* A result from a closed sheet or a previous screen has no control here. */}
         <NoticeLayer
           notices={notices}
           style={[
@@ -1823,6 +1823,9 @@ export default function TerminalScreen() {
             {...switcher.grip}
             swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
           />
+          {cover.kind === 'content' && <HostKeyQuestion cover={cover} host={place.hostName}
+            scrollback={{ olderUnavailable: !!state?.scrolled && !!state.olderUnavailable && !chatShown }}
+            fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint} onAction={runCoverAction} />}
         </NoticeLayer>
 
         <TerminalResultSheet result={result.result} close={result.close} />
@@ -1895,6 +1898,7 @@ export default function TerminalScreen() {
         <ConnectionScreen
           tappedAt={transition.since ?? state?.openingSince}
           switching={loading}
+          fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint}
           hostId={hostId}
           link={state?.link}
           interrupt={moving}

@@ -2831,7 +2831,7 @@ describe('the Link Watch in the Attach', () => {
     await pass(kit, 2000);
     // The Attach publishes at the end of the Grace Time, so a screen draws its Wait without a try.
     expect(kit.seen.length).toBeGreaterThan(published);
-    expect(noticeAt(kit)).toMatchObject({ kind: 'wait', key: 'link', title: 'Reconnecting to Dev Host' });
+    expect(noticeAt(kit)).toMatchObject({ kind: 'busy', text: 'Reconnecting' });
     expect(kit.attach.state().phase.kind).toBe('reconnecting');
 
     await pass(kit, 10_000);

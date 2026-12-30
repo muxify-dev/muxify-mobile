@@ -1,3 +1,4 @@
+import { HostKeyQuestion } from '@/components/host-key-question';
 import { useReopenHere } from '@/hooks/use-host-entry';
 import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -23,7 +24,7 @@ import { HeaderTitleButton, type HeaderTitle } from '@/components/terminal-heade
 import { TitleSheet } from '@/components/title-sheet';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { coverNotice, coverOf } from '@/domain/cover';
+import { coverOf } from '@/domain/cover';
 import { noticesOf } from '@/domain/screen-notice';
 import type { OnScreen } from '@/domain/destinations';
 import type { TabToOpen } from '@/domain/window-pages';
@@ -306,9 +307,6 @@ export default function WebViewScreen() {
   const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession: chooser.chooseSession, say });
 
   const cover = coldStart ? pageCover(shown.page, sessionCover) : sessionCover;
-  const keyQuestion = coldStart && cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed'
-    ? coverNotice({ key: 'web-host-key', cover, onAction: runCoverAction }) : null;
-
   const hostName = useHostName(hostId);
   const settled = useReopenHere(hostId, state?.topic);
   const pageTitle = title || shown.title || shown.page;
@@ -368,7 +366,7 @@ export default function WebViewScreen() {
         />
       )}
       {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
-      <NoticeLayer notices={noticesOf(keyQuestion, ...chooser.notices, ...raised, ...leftWrites)}>
+      <NoticeLayer notices={noticesOf(...chooser.notices, ...raised, ...leftWrites)}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
         {progress !== null && (
           <View
@@ -392,6 +390,8 @@ export default function WebViewScreen() {
             appearance={appearance}
           />
         )}
+        {(!coldStart || cover.kind === 'content') && <HostKeyQuestion cover={cover} host={place.hostName}
+          fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint} onAction={runCoverAction} />}
       </NoticeLayer>
       <EdgeGrip
         enabled={!chooser.sheet.isPresented && cover.kind !== 'connection-screen'}
@@ -400,6 +400,7 @@ export default function WebViewScreen() {
       />
       <EdgeDrawer {...switcher.drawer} hostName={hostName} />
       <ConnectionScreen
+        fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint}
         hostId={hostId}
         link={state?.link}
         cover={coldStart && cover.kind === 'connection-screen' ? cover : null}

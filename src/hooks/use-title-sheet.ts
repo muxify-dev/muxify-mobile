@@ -14,7 +14,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { lastAnswer } from '@/domain/host-listing';
 import { hostScreenNotice, topicSections } from '@/domain/host-screen';
-import { noticesOf } from '@/domain/screen-notice';
+import { sheetMessages } from '@/domain/inline-notice';
 import { UP } from '@/tmux/link-watch';
 import type { InlineNotice } from '@/domain/inline-notice';
 import { pickWindow } from '@/tmux/show-window';
@@ -577,13 +577,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         edit ? { id: 'edit-host', label: 'Edit Host', onPress: editHost }
           : { id: 'try-now', label: 'Try now', onPress: tryHostAgain },
       ]) : null;
-  const sheetNotices = noticesOf(...toSheet, titleSheetScreenNotice(notice, {
+  const sheetNotices = sheetMessages(...toSheet, titleSheetScreenNotice(notice, {
     retrying,
     onRetryHost: tryHostAgain,
     onRetryTopic: rereadTopic,
     onClose: () => setTitleSheet((previous) => previous.open ? { ...previous, error: undefined } : previous),
   }));
-  const topicNotices = noticesOf(...pickerTopics.notices.map((each) => each === refusal && refusalEvent.closed ? null : hostScreenNotice(each, {
+  const topicNotices = sheetMessages(...pickerTopics.notices.map((each) => each === refusal && refusalEvent.closed ? null : hostScreenNotice(each, {
     retrying: listing.phase === 'reading',
     onRetry: () => void readHost(),
     closing: { at: refusalEvent.at, onClose: refusalEvent.close },

@@ -1,4 +1,4 @@
-import { coverNotice, coverOf, type CoverFacts } from '@/domain/cover';
+import { coverOf, type CoverFacts } from '@/domain/cover';
 
 import { coldStartRoute, pageCover, phoneTabRoute, placeTabRoute } from './place-tab-route';
 
@@ -70,13 +70,9 @@ describe('the reconnect behind the saved page', () => {
       ...opening, lookup: { kind: 'found' },
       attach: { typing: { kind: 'waiting', for: 'host-key' }, step: 'attaching', paintedOnce: true },
     });
-    const onAction = jest.fn();
-    const question = coverNotice({ key: 'web-host-key', cover: pageCover(page, changed), onAction });
-    expect(question?.title).toBe('Dev Host presented a different host key');
-    expect(onAction).not.toHaveBeenCalled();
-    if (!question || !('actions' in question) || !question.actions) throw new Error('No question about the changed key');
-    question.actions[0].onPress();
-    expect(onAction).toHaveBeenCalledWith('accept-key');
+    expect(pageCover(page, changed)).toMatchObject({
+      kind: 'content', says: { kind: 'failure', failure: { stop: 'key-changed' } },
+    });
   });
 
   it('keeps the question about a changed Host key over a public site', () => {

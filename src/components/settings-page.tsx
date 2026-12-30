@@ -20,6 +20,7 @@ export function SettingsPage({ notices = [], editMode = false, onRefresh, childr
   children: ReactNode;
 }) {
   const { appearance, palette, saveNotice } = useSettings();
+  // The settings file can fail to save after the user leaves the control.
   return (
     <NoticeLayer notices={noticesOf(saveNotice, ...notices)}>
       <Host style={styles.fill} matchContents={false}>

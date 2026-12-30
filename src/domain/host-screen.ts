@@ -1,5 +1,6 @@
 import { lastAnswer, type Listing } from '@/domain/host-listing';
-import { hostProblemNotice, tryAgainAction, type ScreenNotice } from '@/domain/screen-notice';
+import { tryAgainAction } from '@/domain/screen-notice';
+import { readProblem, type SheetMessage } from './inline-notice';
 import { timeAgo } from '@/lib/relative-time';
 import type { BoardCard, BoardSessionCard } from '@/topics/board-card';
 import { openTopics, type Card, type EnvironmentSnapshot, type Mark, type SessionId, type SnapshotSession, type TopicId } from '@/topics/environment';
@@ -54,20 +55,18 @@ export interface SessionRow {
 }
 
 /**
- * What the Host Screen says outside its rows (ADR 0060). Each source has its
- * own key, so the layer times each Wait on its own.
+ * The sheet header shows the progress of a read without moving the rows.
  */
 export type HostScreenNotice =
   /** The first question to the Host is in flight, an old list is updating, or the Host CLI install or update runs. */
-  | { kind: 'wait'; key: string; text: string; takesLong?: true }
+  | { kind: 'busy'; key: string; text: string }
   /**
    * The list on screen, last known to be the Host's `at`, could not be
    * updated, and `message` says why. The list still works, so it is an Event.
    */
   | { kind: 'not-updated'; key: string; at: number; message: string }
   /**
-   * The Host answered, and refused. It is a Blocker where the content under it
-   * needs the answer (`blocks`), and an Event where the rows still work.
+   * A refusal takes the place of the missing answer. Saved rows still work.
    */
   | { kind: 'refused'; key: string; message: string; blocks: boolean }
   /** The Host could not be used: its Host Problem, the one notice that says so. */
@@ -281,7 +280,7 @@ function boardSections(topics: HostTopics, context: CardsContext): TabSections {
     sections: [topicsSection('topics', 'Board', rows)],
   });
   if (topics.kind === 'absent' && last === null) return board([{ kind: 'note', text: 'No Topics on this Host' }], []);
-  if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' }]);
+  if (topics.kind === 'loading' && last === null) return board([], [{ kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…' }]);
   const said = freshnessNotices(context.freshness);
   // With no snapshot the Board has nothing to show, so a refusal blocks; with one, its cards still work.
   const { rows, notices } = said.length > 0 ? { rows: [], notices: said } : topicsStatus(topics, last === null);
@@ -296,7 +295,7 @@ function boardSections(topics: HostTopics, context: CardsContext): TabSections {
 function freshnessNotices(freshness: Freshness): HostScreenNotice[] {
   switch (freshness.kind) {
     case 'updating':
-      return [{ kind: 'wait', key: 'host-updating', text: 'Updating…' }];
+      return [{ kind: 'busy', key: 'host-updating', text: 'Updating…' }];
     case 'not-updated':
       return [{ kind: 'not-updated', key: 'host-not-updated', at: freshness.at, message: freshness.error }];
     case 'current':
@@ -312,9 +311,9 @@ function freshnessNotices(freshness: Freshness): HostScreenNotice[] {
 function topicsStatus(topics: HostTopics, blocks: boolean): { rows: HostScreenRow[]; notices: HostScreenNotice[] } {
   switch (topics.kind) {
     case 'installing':
-      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true }] };
+      return { rows: [], notices: [{ kind: 'busy', key: 'host-cli', text: 'Installing Muxify on this Host…' }] };
     case 'updating':
-      return { rows: [], notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true }] };
+      return { rows: [], notices: [{ kind: 'busy', key: 'host-cli', text: 'Updating Muxify on this Host…' }] };
     case 'failed':
       return { rows: [], notices: [{ kind: 'refused', key: 'host-refused-topics', message: topics.error, blocks }] };
     case 'unavailable':
@@ -521,17 +520,10 @@ function unansweredNotices(listing: Listing): HostScreenNotice[] {
       return [];
     case 'reading':
     case 'read':
-      return [{ kind: 'wait', key: 'host-checking-sessions', text: 'Checking Sessions…' }];
+      return [{ kind: 'busy', key: 'host-checking-sessions', text: 'Checking Sessions…' }];
   }
 }
 
-/**
- * A notice of the Host Screen as a candidate: a wait is a Wait, the Host
- * Problem is a Blocker with the one Try again of the screen, and a refusal is
- * a Blocker where the rows need the answer and else an Event, which
- * `closing` times and closes. A list that could not be updated still works,
- * so it is an Event that says how old the list is at `now`.
- */
 export function hostScreenNotice(
   notice: HostScreenNotice,
   { retrying, onRetry, closing, now }: {
@@ -540,10 +532,10 @@ export function hostScreenNotice(
     closing: { at: number; onClose: () => void };
     now: number;
   },
-): ScreenNotice {
+): SheetMessage {
   switch (notice.kind) {
-    case 'wait':
-      return { kind: 'wait', key: notice.key, title: notice.text, ...(notice.takesLong ? { takesLong: true } : {}) };
+    case 'busy':
+      return { kind: 'busy', key: notice.key, text: notice.text, since: now };
     case 'not-updated':
       return {
         kind: 'event',
@@ -554,7 +546,7 @@ export function hostScreenNotice(
         close: { by: 'x', onClose: closing.onClose, actions: [tryAgainAction(onRetry, retrying)] },
       };
     case 'refused':
-      if (notice.blocks) return hostProblemNotice({ key: notice.key, title: notice.message, reason: null, retrying, onRetry });
+      if (notice.blocks) return readProblem(notice.key, notice.message, retrying, onRetry);
       return {
         kind: 'event',
         key: notice.key,
@@ -563,6 +555,6 @@ export function hostScreenNotice(
         close: { by: 'x', onClose: closing.onClose, actions: [tryAgainAction(onRetry, retrying)] },
       };
     case 'host-problem':
-      return hostProblemNotice({ key: 'host-problem', title: notice.title, reason: notice.detail, retrying, onRetry });
+      return readProblem('host-problem', notice.title, retrying, onRetry, notice.detail ?? undefined);
   }
 }

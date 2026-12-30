@@ -1,8 +1,7 @@
 import type { ConnectStep } from '@/tmux/attach';
 import type { DisconnectKind } from '@/tmux/disconnect-reason';
 
-import type { ScreenNotice } from './screen-notice';
-import { actionsFor, coverNotice, coverOf, type Cover, type CoverAction, type CoverFacts, type Stop } from './cover';
+import { actionsFor, coverOf, type Cover, type CoverAction, type CoverFacts, type Stop } from './cover';
 import type { Lookup } from './reconnect';
 import type { Typing } from './typing';
 
@@ -22,10 +21,10 @@ function shape(cover: Cover): string {
     }
     case 'content':
       switch (cover.says.kind) {
-        case 'wait':
-          return `content, Wait ${cover.says.label}`;
+        case 'busy':
+          return `content, busy ${cover.says.label}`;
         case 'failure':
-          return `content, Blocker ${cover.says.failure.title} [${cover.says.failure.actions.join(', ')}]`;
+          return `content, failure ${cover.says.failure.title} [${cover.says.failure.actions.join(', ')}]`;
         case 'none':
           return 'content, says nothing';
         case 'link':
@@ -53,21 +52,21 @@ describe('coverOf', () => {
     // S3, S4, S10: the link drops while working.
     ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'content, the Link Watch says'],
     ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'content, the Link Watch says'],
-    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, Blocker Could not reach dev-box [try-again, go-home]'],
+    ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, failure Could not reach dev-box [try-again, go-home]'],
     // S5: a first connect that fails.
     ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting @signing-in failed: dev-box did not accept the Identity [edit-host, go-home]'],
     // S7: the Session ends.
-    ['a Session that ended', { attach: attach({ kind: 'stopped', reason: reason('session-ended') }, true) }, 'content, Blocker api has ended [choose-session, go-home]'],
+    ['a Session that ended', { attach: attach({ kind: 'stopped', reason: reason('session-ended') }, true) }, 'content, failure api has ended [choose-session, go-home]'],
     // S8: a Session switch: the Title Sheet says it, not a Banner.
     ['a Session switch', { attach: attach({ kind: 'waiting', for: 'switching' }, true) }, 'content, says nothing'],
     // S11: a changed key waits for the user.
-    ['a changed key over content', { attach: attach({ kind: 'waiting', for: 'host-key' }, true) }, 'content, Blocker dev-box presented a different host key [accept-key, go-home]'],
+    ['a changed key over content', { attach: attach({ kind: 'waiting', for: 'host-key' }, true) }, 'content, failure dev-box presented a different host key [accept-key, go-home]'],
     ['a changed key before any paint', { attach: attach({ kind: 'waiting', for: 'host-key' }, false) }, 'screen Connecting @attaching failed: dev-box presented a different host key [accept-key, go-home]'],
     // S12: Disconnect.
     ['closed on purpose', { attach: attach({ kind: 'stopped', reason: null }, true) }, 'none'],
     ['cancelled by the user', { attach: attach({ kind: 'stopped', reason: reason('user-closed') }, false) }, 'none'],
-    ['tmux missing', { attach: attach({ kind: 'stopped', reason: reason('tmux-unavailable') }, true) }, 'content, Blocker tmux is not on dev-box [edit-host, go-home]'],
-    ['an ending nobody named', { attach: attach({ kind: 'stopped', reason: reason('unknown') }, true) }, 'content, Blocker Disconnected [try-again, go-home]'],
+    ['tmux missing', { attach: attach({ kind: 'stopped', reason: reason('tmux-unavailable') }, true) }, 'content, failure tmux is not on dev-box [edit-host, go-home]'],
+    ['an ending nobody named', { attach: attach({ kind: 'stopped', reason: reason('unknown') }, true) }, 'content, failure Disconnected [try-again, go-home]'],
   ])('is right for %s', (_, over, expected) => {
     expect(shape(coverOf(facts(over)))).toBe(expected);
   });
@@ -101,32 +100,5 @@ describe('actionsFor', () => {
     ['host-missing', ['go-home']],
   ])('offers the right buttons for %s', (stop, actions) => {
     expect(actionsFor(stop)).toEqual(actions);
-  });
-});
-
-describe('coverNotice, the Cover over painted content as a candidate notice', () => {
-  const noop = () => {};
-  const painted = (typing: Typing): Cover => coverOf(facts({ attach: attach(typing, true) }));
-  const notice = (cover: Cover) => coverNotice({ key: 'cover', cover, onAction: noop });
-
-  it('is a Wait while painted content waits for a Connection', () => {
-    expect(notice(painted({ kind: 'waiting', for: 'connecting' }))).toEqual({ kind: 'wait', key: 'cover', title: 'Connecting' });
-  });
-
-  it('leaves the notice of a lost link to the Link Watch (R9)', () => {
-    expect(notice(painted({ kind: 'waiting', for: 'reconnecting' }))).toBeNull();
-    expect(notice(painted({ kind: 'waiting', for: 'restoring' }))).toBeNull();
-  });
-
-  it('is a Blocker with the actions of its Stop when painted content stopped, and asks for the first', () => {
-    const blocked: ScreenNotice | null = notice(painted({ kind: 'stopped', reason: reason('host-unreachable', 'Timed out') }));
-    expect(blocked).toMatchObject({ kind: 'blocker', title: 'Could not reach dev-box', reason: 'Timed out' });
-    if (blocked?.kind !== 'blocker') throw new Error('expected a Blocker');
-    expect(blocked.actions.map((a) => [a.label, a.prominent])).toEqual([['Try again', undefined], ['Go Home', false]]);
-  });
-
-  it('says nothing for a Session switch or the Connection Screen', () => {
-    expect(notice(painted({ kind: 'waiting', for: 'switching' }))).toBeNull();
-    expect(notice(coverOf(facts({ missing: 'no Host' })))).toBeNull();
   });
 });

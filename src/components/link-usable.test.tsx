@@ -1,9 +1,9 @@
+import { HostKeyQuestion } from './host-key-question';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
-import { coverNotice, coverOf } from '@/domain/cover';
-import { noticesOf } from '@/domain/screen-notice';
+import { coverOf } from '@/domain/cover';
 import { createTestClock } from '@/lib/test-clock';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
 import { GRACE_MS, linkNotice, onEnd, UP, type Link } from '@/tmux/link-watch';
@@ -39,12 +39,13 @@ describe('the content while the link is down (R10)', () => {
     const onRow = jest.fn();
     const notice = linkNotice(link, clock.now(), actionWaits, { host: 'mac', onTryNow: jest.fn() });
     render(
-      <NoticeLayer notices={noticesOf(notice)} clock={clock}>
+      <NoticeLayer notices={[]} clock={clock}>
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
     act(() => clock.advance(500));
-    expect(screen.queryByTestId('notice-wait') !== null).toBe(wait);
+    expect(notice !== null).toBe(wait);
+    expect(screen.queryByTestId('notice-wait')).toBeNull();
     expect(screen.queryByTestId('notice-blocker')).toBeNull();
     expect(screen.queryByTestId('notice-dimmed')).toBeNull();
     fireEvent.press(screen.getByLabelText('Row'));
@@ -53,7 +54,7 @@ describe('the content while the link is down (R10)', () => {
 
   it('is a Wait for a Host that did not answer too, never a Blocker', () => {
     const clock = createTestClock(30_000);
-    expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'wait' });
+    expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'busy' });
   });
 
   it('lets the user read a row and go Home without accepting a changed Host key', () => {
@@ -66,7 +67,8 @@ describe('the content while the link is down (R10)', () => {
     const onAction = jest.fn();
     const clock = createTestClock(0);
     render(
-      <NoticeLayer notices={noticesOf(coverNotice({ key: 'cover', cover, onAction }))} clock={clock}>
+      <NoticeLayer notices={[]} clock={clock}>
+        <HostKeyQuestion host="mac" cover={cover} fingerprint="SHA256:a" onAction={onAction} />
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
@@ -74,7 +76,10 @@ describe('the content while the link is down (R10)', () => {
     fireEvent.press(screen.getByLabelText('Row'));
     expect(onRow).toHaveBeenCalledTimes(1);
     expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByTestId('accept-key')).toBeTruthy();
+    fireEvent.press(screen.getByText('Review'));
+    expect(screen.getByText('SHA256:a')).toBeTruthy();
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByText('Accept new key')).toBeTruthy();
     fireEvent.press(screen.getByTestId('go-home'));
     expect(onAction.mock.calls).toEqual([['go-home']]);
   });
@@ -91,11 +96,12 @@ describe('the content while the link is down (R10)', () => {
     const clock = createTestClock(0);
     const onRow = jest.fn();
     render(
-      <NoticeLayer notices={noticesOf(coverNotice({ key: 'cover', cover, onAction: jest.fn() }))} clock={clock}>
+      <NoticeLayer notices={[]} clock={clock}>
+        <HostKeyQuestion host="mac" cover={cover} onAction={jest.fn()} />
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
-    expect(screen.getByTestId('notice-blocker')).toBeTruthy();
+    expect(screen.queryByTestId('host-key-question')).toBeNull();
     expect(screen.queryByTestId('notice-dimmed')).toBeNull();
     fireEvent.press(screen.getByLabelText('Row'));
     expect(onRow).toHaveBeenCalledTimes(1);

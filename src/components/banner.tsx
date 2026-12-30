@@ -22,6 +22,7 @@ export interface BannerProps {
   /** The title is text from a terminal, and is set in the terminal's kind of type. */
   code?: boolean;
   body?: string;
+  showFullBody?: boolean;
   /**
    * What leads the text. A spinner while something is being waited on, a
    * symbol when the Banner is reporting something that has already happened.
@@ -65,6 +66,7 @@ export function Banner({
   title,
   code = false,
   body,
+  showFullBody = false,
   leading,
   tone,
   actions = [],
@@ -94,7 +96,7 @@ export function Banner({
             {title}
           </Text>
           {body ? (
-            <Text style={[styles.body, { color: palette.secondaryLabel }]} numberOfLines={3}>
+            <Text style={[styles.body, { color: palette.secondaryLabel }]} numberOfLines={showFullBody ? undefined : 3}>
               {body}
             </Text>
           ) : null}

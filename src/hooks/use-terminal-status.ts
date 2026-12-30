@@ -56,6 +56,6 @@ export function useTerminalStatus(hostId: string | undefined, hostName: string, 
     return { kind: 'problem', key: failure.stop, text: 'No answer · Try now', at: 0,
       more: { title: failure.title, actions: [{ id: 'try-now', label: 'Try now', onPress: retry }] } };
   }
-  if (says?.kind === 'wait') return { kind: 'busy', key: 'wait', since: systemClock.now(), text: says.label };
+  if (says?.kind === 'busy') return { kind: 'busy', key: 'busy', since: systemClock.now(), text: says.label };
   if (wait && waiting) return { kind: 'busy', key: 'link', since: wait.since, text: 'Reconnecting' };
 }

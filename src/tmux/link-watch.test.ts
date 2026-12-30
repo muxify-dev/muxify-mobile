@@ -1,5 +1,3 @@
-import { noticeWords } from '@/domain/screen-notice';
-
 import type { DisconnectKind } from './disconnect-reason';
 import {
   BACKOFF_MS,
@@ -40,7 +38,7 @@ function outage(backAt: number, reason = lost, actionWaits = false) {
 }
 
 describe('the Link Watch', () => {
-  it('says nothing for a drop shorter than the Grace Time, and a Wait after it', () => {
+  it('says nothing for a drop shorter than the Grace Time, and a status after it', () => {
     const table: [outageMs: number, firstNoticeAt: number | null][] = [
       [3_000, null],
       [6_000, null],
@@ -94,29 +92,25 @@ describe('the Link Watch', () => {
     expect(linkNotice(refused, 60_000, true, ask)).toBeNull();
   });
 
-  it('shows a Wait at once for an action that waits, inside the Grace Time, and nothing when the link is up', () => {
+  it('shows progress at once for an action that waits, inside the Grace Time, and nothing when the link is up', () => {
     const suspect = onEnd(UP, unreachable, 0);
     expect(linkNotice(suspect, 1_000, false, ask)).toBeNull();
-    expect(linkNotice(suspect, 1_000, true, ask)).toMatchObject({ kind: 'wait', key: 'link', title: 'Reconnecting to Dev Host' });
+    expect(linkNotice(suspect, 1_000, true, ask)).toMatchObject({ kind: 'busy', text: 'Reconnecting' });
     expect(linkNotice(UP, 1_000, true, ask)).toBeNull();
   });
 
-  it('counts its Wait from the loss of the link, also after Try now', () => {
+  it('counts the Outage from the loss of the link, also after Try now', () => {
     const down = onEnd(onEnd(UP, lost, 100), lost, 12_000);
-    expect(linkNotice(down, 12_000, false, ask)).toMatchObject({ kind: 'wait', since: 100 });
-    expect(linkNotice(retryNow(down, 15_000), 15_000, false, ask)).toMatchObject({ kind: 'wait', since: 100 });
+    expect(linkNotice(down, 12_000, false, ask)).toMatchObject({ kind: 'busy', since: 100 });
+    expect(linkNotice(retryNow(down, 15_000), 15_000, false, ask)).toMatchObject({ kind: 'busy', since: 100 });
   });
 
-  it('names the Host in the note after the Grace Time, even after Try now', () => {
+  it('changes the title at each stage and offers Try now only at the last one', () => {
     const link = retryNow(onEnd(UP, lost, 700), 15_000);
-    const notice = linkNotice(link, 18_700, false, ask)!;
-    expect(noticeWords(notice, 18_700).body).toBe('Dev Host does not answer. Trying again.');
-    expect(noticeWords(notice, 60_700).body).toBe('Still no answer. Check that Dev Host is on and that this phone is online.');
-  });
-
-  it('offers Try now on its Wait', () => {
-    const notice = linkNotice(onEnd(UP, lost, 0), GRACE_MS, false, ask);
-    expect(notice?.kind === 'wait' ? notice.actions?.map((action) => action.label) : null).toEqual(['Try now']);
+    expect(linkNotice(link, 18_700, false, ask)).toMatchObject({ kind: 'busy', text: 'Host not answering' });
+    const retry = linkNotice(link, 60_700, false, ask);
+    expect(retry).toMatchObject({ kind: 'problem', text: 'No answer · Try now' });
+    expect(retry?.kind === 'problem' && retry.more.actions[0]?.onPress).toBe(ask.onTryNow);
   });
 
   it('tries at once and keeps the notice visible on a tap', () => {

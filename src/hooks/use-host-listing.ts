@@ -7,7 +7,6 @@ import { answered, asking, hostProblem, refused, UNASKED, type Listing } from '@
 import type { TryStep } from '@/domain/host-header';
 import type { OutageWait } from '@/domain/outage';
 import { pacedSteps } from '@/domain/paced-steps';
-import { hostProblemNotice, type ScreenNotice } from '@/domain/screen-notice';
 import { useOutage } from '@/hooks/use-outage';
 import { systemClock } from '@/lib/clock';
 import type { LiveListing } from '@/ssh/host-listing-feed';
@@ -283,14 +282,6 @@ export function useLiveReading(hostId: string, read: { sessions: Listing; failur
   const problem = read.quiet === true ? null : raw;
   const reading = liveReading({ live, last, sessions: read.sessions, failure: read.failure, host: read.host, problem: problem !== null });
   return { live, last, listing: reading.listing, topics: withHostCli(reading.topics, hostCli), problem };
-}
-
-/** What Move to Topic says while it has no Topics to list: a wait, or the Host Problem with Try again. */
-export function topicsReadNotice(key: string, listing: Pick<ReturnType<typeof useHostListing>, 'topics' | 'problem' | 'retry' | 'retrying'>): ScreenNotice {
-  const { topics: read, problem, retry, retrying } = listing;
-  return read.kind === 'failed' || read.kind === 'host-problem'
-    ? hostProblemNotice({ key, title: read.kind === 'failed' ? read.error : problem?.detail ?? 'The Host could not be used.', reason: null, retrying, onRetry: retry })
-    : { kind: 'wait', key, title: 'Reading Topics…' };
 }
 
 /**

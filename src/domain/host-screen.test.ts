@@ -62,8 +62,8 @@ const installDone = (kind: HostCliOutcome, text: string): HostCliState => ({
 const topicsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'topics', title: 'Board', rows });
 const sessionsSection = (...rows: HostScreenRow[]): HostScreenSection => ({ id: 'sessions', title: null, rows });
 
-// What the Board tab shows before the Host has answered about Topics: nothing under the Wait.
-const CHECKING_TOPICS: HostScreenNotice = { kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' };
+// What the Board tab shows before the Host has answered about Topics: no cards yet.
+const CHECKING_TOPICS: HostScreenNotice = { kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…' };
 
 interface TopicsCase {
   name: string;
@@ -398,13 +398,13 @@ describe('the Board tab of the Host Screen', () => {
     {
       name: 'says the Host CLI is being installed on a Host with none',
       topics: withHostCli({ kind: 'absent', last: null }, INSTALL_RUNNING),
-      notices: [{ kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true }],
+      notices: [{ kind: 'busy', key: 'host-cli', text: 'Installing Muxify on this Host…' }],
       sections: [],
     },
     {
       name: 'says a Host CLI too old for a Host Server is being updated, with nothing under it',
       topics: withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, INSTALL_RUNNING),
-      notices: [{ kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true }],
+      notices: [{ kind: 'busy', key: 'host-cli', text: 'Updating Muxify on this Host…' }],
       sections: [],
     },
     {
@@ -607,12 +607,12 @@ describe('the Sessions tab of the Host Screen', () => {
 
   it('waits for the first Sessions with a notice and no row', () => {
     expect(sessions(UNASKED, TOPICS_UNASKED)).toEqual([]);
-    expect(notices(UNASKED, TOPICS_UNASKED)).toEqual([{ kind: 'wait', key: 'host-checking-sessions', text: 'Checking Sessions…' }]);
+    expect(notices(UNASKED, TOPICS_UNASKED)).toEqual([{ kind: 'busy', key: 'host-checking-sessions', text: 'Checking Sessions…' }]);
   });
 
   it.each<{ name: string; topics: HostTopics; notice: HostScreenNotice }>([
-    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent', last: null }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Installing Muxify on this Host…', takesLong: true } },
-    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'wait', key: 'host-cli', text: 'Updating Muxify on this Host…', takesLong: true } },
+    { name: 'the Host CLI is being installed', topics: withHostCli({ kind: 'absent', last: null }, INSTALL_RUNNING), notice: { kind: 'busy', key: 'host-cli', text: 'Installing Muxify on this Host…' } },
+    { name: 'an old Host CLI is being updated', topics: withHostCli({ kind: 'unavailable', last: null, host: 'Mac', reason: 'x' }, INSTALL_RUNNING), notice: { kind: 'busy', key: 'host-cli', text: 'Updating Muxify on this Host…' } },
     {
       name: 'the Host CLI could not be installed',
       topics: withHostCli({ kind: 'absent', last: null }, installDone('failed', 'neither curl nor wget')),
@@ -702,10 +702,10 @@ describe('the freshness notice of the Host Screen', () => {
   const notices = (...args: Parameters<typeof input>) => hostScreenNotices(input(...args));
   const ids = (sections: HostScreenSection[]) => sections.map((shown) => shown.id);
 
-  it.each(['board', 'sessions'] as const)('says "Updating…" as a Wait over the old list on the %s tab, and keeps its rows', (tab) => {
+  it.each(['board', 'sessions'] as const)('says "Updating…" while the old list stays visible on the %s tab, and keeps its rows', (tab) => {
     const args = [tab, { kind: 'loading', last: kept }, { kind: 'updating' }] as const;
 
-    expect(notices(...args)).toEqual([{ kind: 'wait', key: 'host-updating', text: 'Updating…' }]);
+    expect(notices(...args)).toEqual([{ kind: 'busy', key: 'host-updating', text: 'Updating…' }]);
     expect(screen(...args).flatMap((shown) => shown.rows).map((row) => row.kind)).toEqual(tab === 'board' ? ['topic'] : ['session']);
   });
 
@@ -780,7 +780,7 @@ describe('the Host Problem on the Host Screen', () => {
     const sections = hostScreen(input);
 
     expect(sections.map((shown) => shown.id)).toEqual(lists);
-    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }, { kind: 'wait', key: 'host-updating', text: 'Updating…' }]);
+    expect(hostScreenNotices(input)).toEqual([{ kind: 'host-problem', ...problem }, { kind: 'busy', key: 'host-updating', text: 'Updating…' }]);
   });
 
   it.each<HostTopics>([
@@ -812,15 +812,15 @@ describe('the Host Screen notice, as a candidate', () => {
   const now = 2 * 3_600_000 + 5;
   const of = (notice: HostScreenNotice) => hostScreenNotice(notice, { retrying: true, onRetry: noop, closing, now });
 
-  it('waits as a Wait under the key of its source', () => {
-    expect(of({ kind: 'wait', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'wait', key: 'host-checking-topics', title: 'Checking Topics…' });
+  it('shows progress in the header', () => {
+    expect(of({ kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…' })).toEqual({ kind: 'busy', key: 'host-checking-topics', text: 'Checking Topics…', since: now });
   });
 
-  it('blocks on a refusal that the rows need, and the Host Problem, with Try again', () => {
+  it('shows a retry in progress for a refusal or a Host Problem', () => {
     expect(of({ kind: 'refused', key: 'host-refused-listing', message: 'no server', blocks: true }))
-      .toMatchObject({ kind: 'blocker', title: 'no server', retrying: true, actions: [{ label: 'Try again' }] });
+      .toMatchObject({ kind: 'busy', text: 'Trying again…' });
     expect(of({ kind: 'host-problem', title: 'Could not reach Dev', detail: 'Timed out' }))
-      .toMatchObject({ kind: 'blocker', title: 'Could not reach Dev', reason: 'Timed out' });
+      .toMatchObject({ kind: 'busy', text: 'Trying again…' });
   });
 
   it('is an Event with Try again and ✕ for a refusal where the rows still work, so they stay usable', () => {

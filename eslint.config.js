@@ -113,13 +113,14 @@ module.exports = defineConfig([
     },
   },
   {
-    // ADR 0060, D14: only NoticeLayer decides what the content under a notice can do, so only it draws a Banner.
+    // ADR 0060. The host key question must stay visible until the user decides.
     // The Approval bar is drawn in place and is not a Screen Notice.
     files: ['src/**'],
     ignores: [
       'src/components/banner.tsx',
       'src/components/notice-layer.tsx',
       'src/components/approval-bar.tsx',
+      'src/components/host-key-question.tsx',
     ],
     rules: {
       'no-restricted-imports': [
@@ -128,7 +129,7 @@ module.exports = defineConfig([
           patterns: [
             {
               group: ['**/components/banner', './banner'],
-              message: 'Give NoticeLayer a ScreenNotice; it decides what the content under it can do (ADR 0060).',
+              message: 'Use the control that started the action or pass a ScreenNotice to NoticeLayer (ADR 0060).',
             },
           ],
         },
@@ -147,6 +148,7 @@ module.exports = defineConfig([
       'src/components/notice-layer.tsx',
       'src/components/banner.tsx',
       'src/components/approval-bar.tsx',
+      'src/components/host-key-question.tsx',
       'src/**/*.test.{ts,tsx}',
     ],
     rules: {
@@ -160,7 +162,7 @@ module.exports = defineConfig([
             },
             {
               group: ['**/components/banner', './banner'],
-              message: 'Give NoticeLayer a ScreenNotice; it decides what the content under it can do (ADR 0060).',
+              message: 'Use the control that started the action or pass a ScreenNotice to NoticeLayer (ADR 0060).',
             },
           ],
         },

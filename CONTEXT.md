@@ -218,12 +218,9 @@ _Avoid_: workspace, saved session, history, Recent Sessions list (the old list o
 Where the user was when Muxify last closed: the Host, the Session and the Topic
 the Attach currently holds, if any. The app writes it each time an Attach reaches its
 attached phase or switches Session, and clears it on Disconnect. With Reconnect
-on start on, a cold start opens it again behind the Connection Screen, titled
-"Trying to reconnect". Its Topic, when it has one, opens at that Topic's Topic
-Place, and a Session with no Topic at its Session Place. When that Place has a
-Tab, the cold start opens the Web View right away, with the Connection Screen
-over the page until the Session is attached, and no Terminal Screen comes
-first; else it opens the Terminal Screen.
+on start on, the app has two seconds to show the Last Place. A public page
+opens directly. A slow Host leaves the user on Home. The user can tap the
+card to open the Session when it is ready. A late answer cannot move the user.
 A Disconnect means "do not take me back", so the next cold start opens Home.
 _Avoid_: last session, resume point, saved state
 
@@ -396,9 +393,8 @@ is a safety question outside these stages.
 **Link Watch**:
 The shared Swift rule for a lost link (`LinkWatch.swift`, through `src/tmux/link-watch.ts`). It holds no clock and does no I/O: the Attach and
 Home's hold give it each end of a try and the time, and it answers when to try next and what the user sees. A Link is
-`up`, `suspect` (lost for less than the Grace Time), `down` (lost longer) or `refused` (a retry cannot help). Only
-`refused` is a Blocker; `down` shows a small Wait "Reconnecting to <Host>" with Try now; a short drop shows nothing.
-A Wait shows at once, inside the Grace Time, when an action of the user waits for the link, such as keys typed.
+`up`, `suspect` (lost for less than the Grace Time), `down` (lost longer) or `refused` (a retry cannot help). A refusal ends the retries. The Session title stays quiet for the Grace Time
+unless an action waits for the link. Then it shows the stage of the Outage.
 While a link is `suspect` or `down`, the content stays usable: no dim, no lock, nothing blocked that the Outbox can
 hold. You can read, scroll, go back and type; keys and a Chat Say wait in their Lanes (ADR 0060, R10).
 _Avoid_: reconnect rule, retry logic
@@ -422,9 +418,9 @@ unsure. Failed means that nothing reached the Host or the Host refused, and
 the user can send it again. Unsure means that a command may have reached the
 Host and no answer came, or that the Host has the Request in doubt, so the
 user checks before sending again: a sheet offers Check, which reads the Host,
-and a card reads the Listing again. A sheet reports it in its Banner: a Wait
-while it runs, an Event when it failed, and a Blocker with Check when it is
-unsure. A Topic card reports it with a spinner and an Event. See ADR 0020 and ADR 0021.
+and a card reads the Listing again. The Save button reports progress and offers Try again or Check.
+The fields stay editable. A card reports the result on its own row.
+See ADR 0020 and ADR 0021.
 _Avoid_: request (a Request is the Host CLI command of a Host Write, with its id), save (for the general idea), mutation
 
 **Host Read**:
@@ -432,11 +428,9 @@ One question the user asks of a Host, from the tap or keystroke until its
 answer, its failure or a newer question: the Go to list, the hold of each open
 section of Home, and the reads of folders and Topics that a sheet makes before
 the user can act. A screen owns each Host Read separately, and each one is pending in the render
-of the tap. A Wait shows after 0.5 s, and a failure shows the reason with Try
-again in a Blocker. The last answer stays on screen, and the user can tap its rows,
-until a newer answer replaces it. Each open of Go to is a new search, with
-no rows until its first answer. A newer question cancels the older one on
-the Host Server, and a late answer to the older one changes nothing. Try
+of the tap. The list header reports progress or offers Try again.
+The last answer stays on screen until a new answer replaces it. Go to keeps
+the rows that match the text and ignores replies for an older search. Try
 again asks the same question again at once, and a second tap while it runs
 does nothing. A read that meets the Host Problem says it only on a screen
 that does not show the Host Problem itself, such as a sheet. A Host Read changes nothing on
@@ -1492,54 +1486,32 @@ An image or file included in a Draft. Can be previewed when it is an image,
 removed, or retried when preparation fails. Send copies it to the Host and
 includes its remote path in the message delivered to the Pane.
 
+**Inline Notice**:
+A message in space that the screen already uses, such as the second line of
+a Session title, the right side of a list header or a Save button. The control
+keeps its size while its words and colour change. Amber means work or a
+delay, red means a failure or a decision, and blue gives a fact.
+
 **Banner**:
-The form of every Screen Notice but the Pointer: a Liquid Glass card that
-slides in at the top, under the Header, the way iOS delivers a notification
-over whatever is on screen. It floats over the content and never moves it: no
-row, section header or tab control moves when it comes or goes. For its first
-0.5 s it lets touches through to the content. One at a time: a Blocker first, then an Event, a
-Wait and a Note, and the newest of one kind. It takes only the touches on
-itself. At most three controls. Drawn in the app's Appearance, in the system
-colours, so a light card never sits over a dark terminal. Only NoticeLayer draws
-it; the Approval bar is not a Banner. See ADR 0060 and ADR 0071.
-_Avoid_: toast, notification, snackbar, alert (that is the system's modal)
+A card above the content. The content keeps its position and takes touches.
+The first half second of a new Banner lets an earlier tap reach the row
+under it. An Event takes priority over a Note. The latest of a kind wins.
+See ADR 0060 and ADR 0071.
+_Avoid_: toast, notification, snackbar
 
 **Screen Notice**:
-What a screen tells the user about a wait or a problem, outside the content
-itself. Its kind (Wait, Blocker, Event, Note or Pointer) sets its form, its
-place, how long it stays and its controls. The content still takes touches.
-The screen picks the kind and nothing else. A source keeps its own state (a
-Host Read, a Host Write, the Host Problem, the Cover), and the screen turns it
-into a Screen Notice. A notice drawn in place, such as a row's spinner or a
-field's error, is not a Screen Notice. See ADR 0060.
-_Avoid_: notice (that is the Chat View's line for a finished task), toast, status
+An Event or Note for a result that has no visible control to report it.
+For example, the user left a form before the Host refused its change.
+A Pointer leads to content outside the view and has its own place.
 
-**Wait**:
-A Screen Notice for work the user waits for: a Banner with a spinner and what
-runs, such as "Reading Dev Host…". It shows 0.5 s after the wait starts, so a
-quick answer shows nothing; a Banner already on screen changes to it at once.
-It goes when the wait ends. No controls. The content under it works. The layer
-that draws it counts the 0.5 s from the first time it saw the wait. A Wait that
-does not end says so under its title, in stronger words after 8, 18 and 60 s, and
-the Connection Screen uses the same words. Work that is long when all is well,
-such as an install, says nothing of it. See ADR 0110.
-_Avoid_: loading, progress row
-
-**Blocker**:
-A Screen Notice for a fault that needs a fix. Its Banner shows what is wrong,
-the reason, and the fix (Try again, Reconnect, Check, Edit Host, Go Home).
-It shows at once and goes when the fault clears; the user cannot close it.
-A failure is a Blocker only over content that needs the failed source; when the
-content works without it, the failure is an Event.
-While its fix runs, it shows a spinner and "Trying again…" over the reason.
-The user can still scroll, go Home or use the Header. The Attach refuses
-input to a Pane until the user accepts a changed Host key.
-_Avoid_: error screen, failure card
+**Must-answer**:
+The changed host key question. It stays above the bottom controls until the
+user reviews the fingerprint and accepts the key or goes Home. The Attach
+refuses input to a Pane. The user can read and scroll the kept text.
 
 **Event**:
-A Screen Notice for something that failed or happened once, while the screen
-can still do its work, such as "Could not open Session", or "Closed 3 Tabs" with
-Undo, which has a neutral look because nothing failed. A Banner that stays
+A result that needs the user's attention after the action has left the screen.
+For example, a Host can refuse a change after the form closes. The Banner stays
 until the user closes it with ✕, a swipe up or an action that closes it, or
 until a newer Event of the same source replaces it. Never on a timer. The
 content under it works.
@@ -1625,21 +1597,13 @@ In an e2e run, a Debug build takes GameController's answer from the sandbox
 _Avoid_: presence, keyboard frame
 
 **Cover**:
-What the Terminal Screen draws over the Window while Typing is not open, and
-before the Attach has painted anything. With nothing painted yet, it is the
-Connection Screen: the steps of the connect,
-the failure if there is one, and Go Home. With content painted, it is a Wait
-for a wait and a Blocker over the content for a failure. Each failure has its actions: Try again (Reconnect for a lost link)
-where a retry by the user could work, Edit Host where the Host answered and its
-record could be the cause (a refused Identity, no tmux), Choose a Session for a
-Session that ended, Accept new key for a changed key, and always Go Home, which goes back to Home and scrolls to the
-header of that Host's section (ADR 0078). Choose a Session reads the Topic of the
-Session that ended: when that Topic is Empty, it opens Add a Session for it, as
-the Topic's card on Home does. Else it opens the Title Sheet with
-the Host's Sessions only. A lost link that the Link Watch tries again is no failure of the Cover: the content stays
-undimmed and unlocked, and the Link Watch's Wait says it. The Title Sheet shows
-a Session switch. The Cover keeps the content usable during the switch. No Surface shows before its Pane is painted, so an
-empty Surface is never on screen.
+The state of a Session before the first paint or while Typing is unavailable.
+Before the first paint the Connection Screen shows the moving M and the
+stage of a long wait. After the first paint the Pane keeps its text and
+position. The title shows progress or the next action. When a Session
+ends, Choose a Session replaces the Key Row or an empty Composer.
+An Empty Topic opens Add a Session. Otherwise the Title Sheet lists
+the Host's Sessions. A changed host key requires a separate decision.
 _Avoid_: overlay, loading screen, error screen, Reconnect Screen (the old name)
 
 **Change**:

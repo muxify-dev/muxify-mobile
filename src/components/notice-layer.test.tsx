@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Appearance } from '@/constants/app-theme';
@@ -23,8 +23,6 @@ const mockPalette = {
 const noop = () => {};
 const fix = { id: 'fix', label: 'Fix it', onPress: noop };
 const NOTICES = {
-  wait: { kind: 'wait', key: 'w', title: 'Reading…' },
-  blocker: { kind: 'blocker', key: 'b', title: 'Could not reach Dev', actions: [fix] },
   event: { kind: 'event', key: 'e', title: 'Could not paste', at: 0, close: { by: 'x', onClose: noop, actions: [] } },
   note: { kind: 'note', key: 'n', title: 'Log copied', at: 0, onGone: noop },
 } as const satisfies Record<string, ScreenNotice>;
@@ -44,14 +42,13 @@ function Screen({ notice, clock, onHeader, onRow }: {
 }
 
 describe('what the content under a Screen Notice can do (D14)', () => {
-  it.each(['wait', 'event', 'note', 'blocker'] as const)('under a %s a press reaches the content and Header', (kind) => {
+  it.each(['event', 'note'] as const)('under a %s a press reaches the content and Header', (kind) => {
     const clock = createTestClock(1_000);
     const onHeader = jest.fn();
     const onRow = jest.fn();
     // The Note came now.
     const notice = kind === 'note' ? { ...NOTICES.note, at: clock.now() } : NOTICES[kind];
     render(<Screen notice={notice} clock={clock} onHeader={onHeader} onRow={onRow} />);
-    // A Wait shows 0.5 s after the layer first has it.
     act(() => clock.advance(500));
 
     expect(screen.getByTestId(`notice-${kind}`)).toBeTruthy();
@@ -63,12 +60,12 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     expect(onHeader).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a press on the Banner itself under a Blocker, once its pass-through ends', () => {
+  it('takes a press on the Banner itself for an Event, once its pass-through ends', () => {
     const clock = createTestClock(0);
     const onPress = jest.fn();
     render(
       <NoticeLayer
-        notices={[{ ...NOTICES.blocker, actions: [{ ...fix, onPress }] }]}
+        notices={[{ ...NOTICES.event, close: { by: 'action', actions: [{ ...fix, onPress }] } }]}
         clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
@@ -76,48 +73,6 @@ describe('what the content under a Screen Notice can do (D14)', () => {
     act(() => clock.advance(PASS_THROUGH_MS));
     fireEvent.press(screen.getByLabelText('Fix it'));
     expect(onPress).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the row usable when a Wait becomes a Blocker', () => {
-    const clock = createTestClock(0);
-    const onRow = jest.fn();
-    const props = { clock, onRow, onHeader: jest.fn() };
-    const view = render(<Screen {...props} notice={NOTICES.wait} />);
-    act(() => clock.advance(PASS_THROUGH_MS));
-    view.rerender(<Screen {...props} notice={NOTICES.blocker} />);
-    fireEvent.press(screen.getByLabelText('Row'));
-    expect(onRow).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Could not reach Dev')).toBeTruthy();
-  });
-});
-
-describe('the timing of a Screen Notice', () => {
-  it('shows a Wait 0.5 s after it starts, and not before', () => {
-    const clock = createTestClock(1_000);
-    render(
-      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    expect(screen.queryByTestId('notice-wait')).toBeNull();
-    act(() => clock.advance(499));
-    expect(screen.queryByTestId('notice-wait')).toBeNull();
-    act(() => clock.advance(1));
-    expect(screen.getByTestId('notice-wait')).toBeTruthy();
-  });
-
-  it('says under a Wait that it takes too long, by itself, and starts again for the next Wait', () => {
-    const clock = createTestClock(1_000);
-    const layer = (notices: ScreenNotice[]) => <NoticeLayer notices={notices} clock={clock}><Text>Row</Text></NoticeLayer>;
-    const { rerender } = render(layer([NOTICES.wait]));
-    act(() => clock.advance(500));
-    expect(screen.getByLabelText('Reading…')).toBeTruthy();
-    act(() => clock.advance(7_500));
-    expect(screen.getByLabelText('Reading…. This is taking longer than usual.')).toBeTruthy();
-    act(() => clock.advance(10_000));
-    expect(screen.getByLabelText('Reading…. This is taking too long. Something may be wrong.')).toBeTruthy();
-    rerender(layer([{ ...NOTICES.wait, key: 'next' }]));
-    expect(screen.getByLabelText('Reading…')).toBeTruthy();
   });
 
   it('tells the source that a Note is over after 4 s', () => {
@@ -157,7 +112,7 @@ describe('the timing of a Screen Notice', () => {
   it('leaves no timer behind when it unmounts', () => {
     const clock = createTestClock(1_000);
     const view = render(
-      <NoticeLayer notices={[NOTICES.wait]} clock={clock}>
+      <NoticeLayer notices={[NOTICES.note]} clock={clock}>
         <Text>Row</Text>
       </NoticeLayer>,
     );
@@ -193,53 +148,12 @@ describe('a new Banner lets touches through (ADR 0071)', () => {
         <Text>Row</Text>
       </NoticeLayer>
     );
-    const view = render(page(NOTICES.wait));
-    // The Wait shows after 0.5 s, and its pass-through ends 0.5 s later.
+    const view = render(page(NOTICES.note));
     act(() => clock.advance(500));
     act(() => clock.advance(PASS_THROUGH_MS));
-    view.rerender(page({ ...NOTICES.blocker, actions: [{ ...fix, onPress }] }));
+    view.rerender(page({ ...NOTICES.event, close: { by: 'action', actions: [{ ...fix, onPress }] } }));
     fireEvent.press(screen.getByLabelText('Fix it'));
     expect(onPress).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the layer owns when a Wait began', () => {
-  it('times a Wait from the render that first has its key, and again after the key leaves', async () => {
-    const clock = createTestClock(1_000);
-    const layer = (notices: ScreenNotice[]) => (
-      <NoticeLayer notices={notices} clock={clock}>
-        <Text>Row</Text>
-      </NoticeLayer>
-    );
-    const view = render(layer([NOTICES.wait]));
-    act(() => clock.advance(600));
-    expect(screen.getByTestId('notice-wait')).toBeTruthy();
-
-    view.rerender(layer([]));
-    await waitFor(() => expect(screen.queryByTestId('notice-wait')).toBeNull());
-    view.rerender(layer([NOTICES.wait]));
-    expect(screen.queryByTestId('notice-wait')).toBeNull();
-    act(() => clock.advance(500));
-    expect(screen.getByTestId('notice-wait')).toBeTruthy();
-  });
-});
-
-describe('a Blocker over an Event (D10)', () => {
-  it('shows the Event that was held under a Blocker once the Blocker clears', () => {
-    const clock = createTestClock(1_000);
-    const view = render(
-      <NoticeLayer notices={[NOTICES.event, NOTICES.blocker]} clock={clock}>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    expect(screen.getByText('Could not reach Dev')).toBeTruthy();
-    expect(screen.queryByText('Could not paste')).toBeNull();
-    view.rerender(
-      <NoticeLayer notices={[NOTICES.event]} clock={clock}>
-        <Text>Row</Text>
-      </NoticeLayer>,
-    );
-    expect(screen.getByText('Could not paste')).toBeTruthy();
   });
 });
 

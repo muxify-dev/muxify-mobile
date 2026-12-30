@@ -48,8 +48,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, useWindowDimensions, type ColorValue } from 'react-native';
 
-import type { InlineNotice } from '@/domain/inline-notice';
-import type { ScreenNotice } from '@/domain/screen-notice';
+import type { InlineNotice, SheetMessage } from '@/domain/inline-notice';
 
 import type { Appearance, SheetPalette } from '@/constants/app-theme';
 import { titleWindows, type TitleRow, type TitleWindowRow } from '@/domain/title-rows';
@@ -91,7 +90,7 @@ export interface TitleSheetProps {
   /** A Topic read in flight with nothing read before it. */
   loading: boolean;
   /** What the sheet's own layer says: a failed read or pick, the Topics' wait or refusal (ADR 0060). The lists say no "No Sessions" while it has one. */
-  notices: readonly ScreenNotice[];
+  notices: readonly SheetMessage[];
   status?: InlineNotice | null;
   /** `onAction` is an item of a Session card's long-press menu, which `PreviewCard.menu` holds. */
   sessions: { cards: PreviewCard[]; loading: boolean; onSelect: (id: string) => void; onAction?: (id: string, action: string) => void };
@@ -119,7 +118,7 @@ export interface SheetTopics {
   palette: Appearance;
   onOpenTopic: (row: TopicRow) => void;
   /** The Topics' wait and refusal, which the layer shows while the Topics tab is open. */
-  notices: readonly ScreenNotice[];
+  notices: readonly SheetMessage[];
   /** Whether a Topic card, by its `cardKey`, opens now. */
   isBusy?: (id: string) => boolean;
   waitingTopic?: string;
@@ -195,20 +194,18 @@ export function TitleSheet({
   const failed = status != null || notices.length > 0;
   const windows = titleWindows(rows);
   const messages = selectedTab === 'topics' && topics ? [...notices, ...topics.notices] : notices;
-  const message = messages[0];
-  const action = message?.kind === 'event' ? message.close.actions[0]
-    : message?.kind === 'note' ? undefined : message?.actions?.[0];
+  const message = status ?? messages[0];
+  const action = message?.kind === 'event' ? message.close.actions[0] : undefined;
   const dismiss = message?.kind === 'event' && message.close.by === 'x' ? message.close.onClose : undefined;
-  const answer = status ? {
-    text: status.text,
-    busy: status.kind === 'busy',
-    onPress: status.kind === 'problem' ? status.more.actions[0]?.onPress : undefined,
-  } : message && {
-    text: message.kind === 'blocker' && message.retrying ? 'Trying again…'
-      : action ? `${message.title} · ${action.label}` : message.title,
-    onPress: message.kind === 'blocker' && message.retrying ? undefined : action?.onPress ?? dismiss,
-    busy: message.kind === 'wait' || (message.kind === 'blocker' && message.retrying === true),
-  };
+  const answer = message && ('text' in message ? {
+    text: message.text,
+    onPress: message.kind === 'problem' ? message.more.actions[0]?.onPress : undefined,
+    busy: message.kind === 'busy',
+  } : {
+    text: action ? `${message.title} · ${action.label}` : message.title,
+    onPress: action?.disabled ? undefined : action?.onPress ?? dismiss,
+    busy: action?.disabled === true,
+  });
   // The title stays centred. The answer fits between its right edge and the sheet margin.
   const answerWidth = Math.max(0, (measuredWidth ?? screen.width) / 2 - SHEET_PADDING - 40);
   const display = [...tabs];

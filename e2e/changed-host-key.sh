@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh-host-key
-# e2e proves: `src/domain/late-run.ts` `src/domain/cover.ts` `src/hooks/use-cover-action.ts` `src/ssh/host-connections.ts` `src/tmux/attach.ts` `src/components/notice-layer.tsx`
+# e2e proves: `src/domain/late-run.ts` `src/domain/cover.ts` `src/hooks/use-cover-action.ts` `src/ssh/host-connections.ts` `src/tmux/attach.ts` `src/components/notice-layer.tsx` `src/components/host-key-question.tsx`
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -29,7 +29,7 @@ descendants() {
   done
 }
 stopped() { ! kill -0 "$1" 2>/dev/null; }
-change_key() {
+replace_sandbox_key() {
   local pid port
   pid=$(cat "$ROOT/sshd.pid") || fail "no sandbox sshd"
   [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -gt 1 ] || fail "invalid sandbox pid"
@@ -41,7 +41,15 @@ change_key() {
   mv "$ROOT/key-$1" "$ROOT/host_key" && mv "$ROOT/key-$1.pub" "$ROOT/host_key.pub" || fail "could not change the sandbox key"
   /usr/sbin/sshd -f "$ROOT/sshd_config" -E "$ROOT/sshd.log" || fail "sandbox sshd did not start"
   wait_until 5 "sandbox sshd on port $port" nc -z 127.0.0.1 "$port" || fail "sandbox sshd did not answer"
-  agent-device wait 'role=button label="Accept new key"' "$(attach_ms 45)" >/dev/null || fail "no question about the changed key"
+}
+
+change_key() {
+  if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+    replace_sandbox_key "$1"
+  else
+    link_fault on connection.key-changed || fail "could not simulate the changed key"
+  fi
+  agent-device wait 'role=button label="Review"' "$(attach_ms 45)" >/dev/null || fail "no question about the changed key"
   agent-device wait 'role=button label="Go Home"' "$(attach_ms 8)" >/dev/null || fail "no Go Home"
 }
 
@@ -103,9 +111,18 @@ agent-device press 'role=button label="Jump to latest"' >/dev/null || fail "coul
 agent-device wait absent 'id="scroll-position"' "$(attach_ms 8)" >/dev/null || fail "still in Scrollback"
 [ ! -s "$ROOT/keys" ] || fail "the Pane received input before acceptance"
 [ "$(trusted_key)" = "$original" ] || fail "the key changed without consent"
+agent-device press 'role=button label="Review"' >/dev/null || fail "could not review the key"
+agent-device wait 'role=button label="Accept new key"' "$(attach_ms 8)" >/dev/null || fail "no key decision"
+[ "$(trusted_key)" = "$original" ] || fail "Review alone accepted the key"
+capture review
+expected=$(ssh-keygen -lf "$ROOT/host_key.pub" | awk '{print $2}')
+[ -n "$expected" ] && python3 -c 'import json,sys; sys.exit(not any(sys.argv[1] in n.get("label","") for n in json.load(open(sys.argv[2]))["data"]["nodes"]))' "$expected" "$SHOTS/review.json" || fail "Review omitted the sandbox fingerprint"
 agent-device press 'role=button label="Accept new key"' >/dev/null || fail "could not accept the sandbox key"
 agent-device wait absent 'label="Accept new key"' "$(attach_ms 10)" >/dev/null || fail "the warning stayed after acceptance"
 agent-device wait 'id="pane-command"' "$(attach_ms 20)" >/dev/null || fail "the Pane did not reconnect"
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ]; then
+  link_fault off connection.key-changed || fail "could not end the changed key test"
+fi
 capture accepted
 [ ! -s "$ROOT/keys" ] || fail "a refused tap ran on acceptance"
 tap_tab accepted
@@ -114,7 +131,12 @@ printf '\t' | cmp - "$ROOT/keys" || fail "the Pane did not get exactly one Tab"
 { cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/changed-host-key/appearance.swift"; } | swift - "$SHOTS" || fail "the warning or text did not match"
 echo "2/2  Go Home leaves without accepting the next key."
 accepted=$(trusted_key) || fail "the accepted key was not saved"
-[ "$accepted" != "$original" ] || fail "the original key stayed after acceptance"
+[ "$accepted" = "$expected" ] || fail "the saved fingerprint is not the sandbox key"
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+  [ "$accepted" != "$original" ] || fail "the original key stayed after acceptance"
+else
+  [ "$accepted" = "$original" ] || fail "the simulated change replaced the real fingerprint"
+fi
 change_key second
 agent-device press 'role=button label="Go Home"' >/dev/null || fail "could not press Go Home"
 wait_until 10 "Home on top" home_on_top || fail "Go Home did not leave the Terminal"
