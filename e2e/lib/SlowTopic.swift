@@ -37,7 +37,8 @@ func markColour(_ screen: Screen) -> [Int] {
     let middle = CGRect(x: area.midX - 115, y: area.midY - 92, width: 230, height: 184)
     let ink = screen.matching(middle) { r, g, b in r < 50 && g > 65 && g < 170 && b > 210 }
     guard ink.count > 200 else { fail("missing blue M in \(screen.name): \(ink.count) pixels") }
-    let solid = ink.min { screen.pixels[$0] < screen.pixels[$1] }!
+    let solid = ink.min { (screen.pixels[$0], screen.pixels[$0 + 1], screen.pixels[$0 + 2]) <
+                            (screen.pixels[$1], screen.pixels[$1 + 1], screen.pixels[$1 + 2]) }!
     return (0...2).map { Int(screen.pixels[solid + $0]) }
 }
 
