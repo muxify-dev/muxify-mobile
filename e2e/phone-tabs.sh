@@ -15,7 +15,7 @@
 #      loads the page where it was left
 #   3  Close in the row's long-press menu closes the Tab on the Host, and the
 #      page on screen goes
-#   4  a Tab that another client closes takes its page off the phone
+#   4  a remote close leaves the page visible until you leave
 #   5  Select closes two Tabs on the Host in one step, and Undo brings both
 #      back there, in their places (ADR 0108)
 #
@@ -217,12 +217,16 @@ expect_rows "Tab ${OTHER_TAB#*://}|" "the closed Tab is still listed"
 close_sheet
 echo "     the Tab left the Host, the sheet and the screen"
 
-echo "4/5  a Tab that another client closes takes its page off the phone"
+echo "4/5  a remote close leaves the page visible until you leave"
 press_link
 page_on_top "link-a-marker" "a second tap on the link did not open its page"
 expect_host "the page to be a Tab again" "$OTHER_TAB" "$LINK"
 stored-tabs "$WINDOW" 0 "$OTHER_TAB" || fail "could not close the Tab $LINK"
-agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the page stayed on screen after another client closed its Tab"
+agent-device wait 'label="Closed · Open again"' 20000 >/dev/null 2>&1 || fail "the title did not report the remote close"
+page_on_top "link-a-marker" "the remote close removed the page"
+expect_host "the Tab to stay closed while its page is visible" "$OTHER_TAB"
+agent-device press 'label="Close Page"' >/dev/null 2>&1 || fail "cannot leave the closed Tab"
+agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Close Page did not return to the Terminal Screen"
 open_sheet header-title
 expect_rows "Tab ${OTHER_TAB#*://}|" "the Tab that another client closed is still listed"
 close_sheet
