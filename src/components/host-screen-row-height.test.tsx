@@ -101,23 +101,37 @@ describe('the room of a mark', () => {
 });
 
 it('offers the failed order on the affected Topic while the Topic can still open', () => {
+  jest.useFakeTimers();
   const retry = jest.fn();
   const open = jest.fn();
   const event = {
     kind: 'event', key: 'pin', title: 'Could not Pin', at: 1,
-    close: { by: 'x', onClose: jest.fn(), actions: [{ id: 'retry', label: 'Try again', onPress: retry }] },
+    close: { by: 'x', onClose: jest.fn(), actions: [{ id: 'try-again', label: 'Try again', onPress: retry }] },
   } as const;
   let view!: ReactTestRenderer;
-  act(() => {
-    view = create(<HostScreenRowView row={BASE.topic} palette={CHROME}
-      actions={{ ...noActions, onOpenTopic: open, eventFor: () => event }} />);
-  });
+  const row = (busy: boolean) => <HostScreenRowView row={BASE.topic} palette={CHROME}
+    actions={{ ...noActions, onOpenTopic: open, eventFor: () => busy ? undefined : event, isBusy: (id) => busy && id === topicId }} />;
+  act(() => { view = create(row(false)); });
   const button = (label: string) => view.root.findAllByType('Button' as never).find((b) =>
     b.props.modifiers?.some((m: { value: string }) => m.value === label));
-  act(() => button('Could not Pin · Try again')!.props.onPress());
+  const press = button('Could not Pin · Try again')!.props.onPress;
+  act(() => { press(); press(); });
   expect(retry).toHaveBeenCalledTimes(1);
   expect(open).not.toHaveBeenCalled();
   act(() => button('Topic Ship')!.props.onPress());
   expect(open).toHaveBeenCalledWith(BASE.topic);
+  const words = () => view.root.findAllByType('Text' as never).map((text) => text.props.children);
+  act(() => { jest.advanceTimersByTime(999); });
+  expect(words()).toContain('Trying again…');
+  act(() => { jest.advanceTimersByTime(1); });
+  expect(button('Could not Pin · Try again')).toBeDefined();
+  act(() => { button('Could not Pin · Try again')!.props.onPress(); view.update(row(true)); });
+  act(() => { jest.advanceTimersByTime(7999); });
+  expect(words()).toContain('Trying again…');
+  act(() => { jest.advanceTimersByTime(1); });
+  expect(words()).toContain('Still trying…');
+  act(() => view.update(row(false)));
+  expect(words()).not.toContain('Still trying…');
   act(() => view.unmount());
+  jest.useRealTimers();
 });

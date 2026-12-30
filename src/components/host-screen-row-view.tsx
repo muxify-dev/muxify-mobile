@@ -1,4 +1,4 @@
-import type { ColorValue } from 'react-native';
+import { PlatformColor, type ColorValue } from 'react-native';
 import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHidden,
@@ -12,7 +12,9 @@ import {
   opacity,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
-import type { ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+
+import { systemClock, type Timer } from '@/lib/clock';
 
 import { useRowButtonStyle } from '@/components/row-press';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
@@ -149,6 +151,31 @@ export function rowKey(row: HostScreenRow, index: number): string {
   }
 }
 
+// The Event goes away as soon as the user retries. The row stays until the Host answers.
+function useRowRetry(busy: boolean) {
+  const [stage, setStage] = useState<'minimum' | 'pending' | 'slow' | null>(null);
+  const minimum = useRef<Timer | null>(null);
+  const slow = useRef<Timer | null>(null);
+  useEffect(() => () => {
+    systemClock.cancel(minimum.current);
+    systemClock.cancel(slow.current);
+  }, []);
+  const trying = stage === 'minimum' || (busy && stage !== null);
+  if (!trying && stage !== null) setStage(null);
+  function start(send: () => void) {
+    if (busy || minimum.current !== null) return;
+    setStage('minimum');
+    minimum.current = systemClock.after(1000, () => {
+      minimum.current = null;
+      setStage('pending');
+    });
+    systemClock.cancel(slow.current);
+    slow.current = systemClock.after(8000, () => setStage((current) => current && 'slow'));
+    send();
+  }
+  return { start, text: trying ? stage === 'slow' ? 'Still trying…' : 'Trying again…' : null };
+}
+
 /**
  * One row of the Host Screen, drawn the same wherever a Host Screen row shows:
  * on the Host Screen itself and in a Host's section of Home.
@@ -176,15 +203,28 @@ export function HostScreenRowView({
 }) {
   const hostName = host?.name;
   const pressStyle = useRowButtonStyle();
+  const busy = row.kind === 'session'
+    ? (row.onHost !== undefined && actions.isBusy?.(row.onHost.id) === true) || actions.isOpening?.(row.name) === true
+    : row.kind === 'topic' || row.kind === 'board-session'
+      ? actions.isBusy?.(row.kind === 'topic' ? row.id : cardKey(row.card)) === true : false;
+  const retry = useRowRetry(busy);
   if (move !== undefined) {
     const face = moveFace(row, palette, hostName);
     if (face !== null) return <MovingRow face={face} move={move} palette={palette} />;
   }
   const event = actions.eventFor?.(row);
   function withAnswer(face: ReactElement) {
+    if (retry.text) return (
+      <ZStack alignment="trailing">
+        {face}
+        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(PlatformColor('systemOrange')),
+          lineLimit(1), background(palette.rowSurface)]}>{retry.text}</Text>
+      </ZStack>
+    );
     if (event?.kind !== 'event') return face;
     const action = event.close.actions[0];
-    const press = action?.onPress ?? (event.close.by === 'x' ? event.close.onClose : undefined);
+    const press = action?.id === 'try-again' ? () => { if (!action.disabled) retry.start(action.onPress); }
+      : action?.onPress ?? (event.close.by === 'x' ? event.close.onClose : undefined);
     const label = action ? `${event.title} · ${action.label}` : event.title;
     return (
       <ZStack alignment="trailing">
@@ -204,7 +244,7 @@ export function HostScreenRowView({
           row={row}
           palette={palette}
           attached={attached}
-          busy={(row.onHost !== undefined && (actions.isBusy?.(row.onHost.id) ?? false)) || (actions.isOpening?.(row.name) ?? false)}
+          busy={busy}
           onPress={() => actions.onOpenSession(row.name)}
           onAction={actions.onSessionAction}
           host={host}
@@ -228,7 +268,7 @@ export function HostScreenRowView({
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
             <IconSlot
-              busy={actions.isBusy?.(row.id) === true}
+              busy={busy}
               symbol={row.pinned ? 'pin.fill' : 'rectangle.stack'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
@@ -269,7 +309,7 @@ export function HostScreenRowView({
           modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             <IconSlot
-              busy={actions.isBusy?.(cardKey(row.card)) === true}
+              busy={busy}
               symbol={row.pinned ? 'pin.fill' : 'terminal'}
               color={row.pinned ? palette.controlAccent : palette.rowIcon}
             />
