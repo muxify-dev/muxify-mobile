@@ -202,7 +202,8 @@ has_draft draft-a "the form lost its text after Back and the Topic opened again"
 echo "     $LOAD_A, draft-a"
 
 echo "3/3  a failed link keeps the form and Try again requests /settings"
-shots=${MUXIFY_E2E_SHOTS:-$ROOT/shots}
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/live-pages.failure}
+shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
 mkdir -p "$shots" || fail "cannot make the evidence directory"
 capture() {
   agent-device wait stable 500 10000 >/dev/null || fail "the page did not settle"
