@@ -30,10 +30,10 @@ You can start developing by editing the files inside the **app** directory. This
 Pair the device with your Mac once: connect it with a cable and trust the Mac. Then run:
 
 ```bash
-make install
+make install-ios
 ```
 
-It lists the paired iPhones and iPads, asks which one, builds Release, installs the app and opens it. `make install DEVICE=<id, name or all>` does not ask. `CONFIG=Debug` builds Debug, which needs Metro (`pnpm start`), and `LAUNCH=0` does not open the app. The first run makes `ios/` with `expo prebuild`, and `pod install` needs Go.
+It lists the paired iPhones and iPads, asks which one, builds Release, installs the app and opens it. `make install-ios DEVICE=<id, name or all>` does not ask. `CONFIG=Debug` builds Debug, which needs Metro (`pnpm start`), and `LAUNCH=0` does not open the app. The first run makes `ios/` with `expo prebuild`, and `pod install` needs Go.
 
 To sign with your own Apple team, add `TEAM=<your team id>`. If the build says the bundle identifier is not available, set your own `ios.bundleIdentifier` in `app.json`, and run `pnpm exec expo prebuild -p ios --clean`.
 
