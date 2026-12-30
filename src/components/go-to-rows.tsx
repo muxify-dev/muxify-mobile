@@ -78,8 +78,8 @@ function useReadStatus(go: GoTo, palette: Appearance) {
   };
   const line = [font({ textStyle: 'footnote' }), lineLimit(1)];
   if (pending || retrying) {
-    const words = slow ? 'Still trying…' : retrying || read.error ? 'Trying again…'
-      : go.ranked ? 'Reading Go to…' : 'Reading folders…';
+    const words = slow ? 'Still trying…' : go.ranked ? 'Searching…'
+      : retrying || read.error ? 'Trying again…' : 'Reading folders…';
     return <Text modifiers={[...line, foregroundColor(PlatformColor('systemOrange'))]}>{words}</Text>;
   }
   if (!read.error) return null;

@@ -273,25 +273,32 @@ agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null || 
 agent-device wait 'label="Home view"' 45000 >/dev/null || fail "Home did not open"
 open_go_to "before the Host stops answering"
 agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topic One"
-agent-device wait absent 'label="Reading Go to…"' 15000 >/dev/null || fail "first read did not end"
+agent-device wait absent 'label="Searching…"' 15000 >/dev/null || fail "first read did not end"
 agent-device wait stable 500 8000 >/dev/null || fail "the keyboard did not settle"
 capture before
 if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
   hold_link
 else
-  link_fault on go-to.slow '{"waitMs":6000}' || exit 1
+  link_fault on go-to.no-answer '{"times":"every"}' || exit 1
 fi
 agent-device type One >/dev/null || fail "could not type in Go to"
-agent-device wait 'label="Reading Go to…"' 5000 >/dev/null || fail "no read in the header"
+agent-device wait 'label="Searching…"' 5000 >/dev/null || fail "no read in the header"
 capture reading
 if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
   release_link
 else
+  agent-device wait 'label="Not updated · Try again"' 16000 >/dev/null || fail "no retry after the lost answer"
+  capture failed
+  link_fault off go-to.no-answer || exit 1
+  link_fault on go-to.slow '{"waitMs":6000}' || exit 1
+  agent-device press 'label="Not updated · Try again"' >/dev/null || fail "retry was not available"
+  agent-device wait 'label="Searching…"' 5000 >/dev/null || fail "retry did not show the search"
+  capture retry
   link_fault off go-to.slow || exit 1
 fi
-agent-device wait absent 'label="Reading Go to…"' 15000 >/dev/null || fail "the read did not end"
+agent-device wait absent 'label="Searching…"' 15000 >/dev/null || fail "the read did not end"
 agent-device wait stable 500 8000 >/dev/null || fail "the answer did not settle"
 capture after
-cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/go-to/appearance.swift" | swift - "$SHOTS" || fail "Go to moved"
+cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/go-to/appearance.swift" | swift - "$SHOTS" "${MUXIFY_E2E_REAL_SSH:-0}" || fail "Go to moved"
 agent-device close >/dev/null 2>&1
 echo "PASS"

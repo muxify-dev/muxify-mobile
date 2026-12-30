@@ -528,12 +528,12 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { waiting.m!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(before);
-      expect(texts()).toContain('Reading Go to…');
+      expect(texts()).toContain('Searching…');
 
       await act(async () => { waiting.mu!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(['Topic Ship music']);
-      expect(texts()).not.toContain('Reading Go to…');
+      expect(texts()).not.toContain('Searching…');
     });
 
     it('runs two searches at most and asks only for the latest waiting text', async () => {
@@ -567,12 +567,12 @@ describe('Go to on a Host that ranks the list', () => {
       const before = goToRequests().length;
       await act(async () => { retry(); retry(); });
       expect(goToRequests()).toHaveLength(before + 1);
-      expect(texts()).toContain('Trying again…');
+      expect(texts()).toContain('Searching…');
       await act(async () => { waiting.x!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(999); });
-      expect(texts()).toContain('Trying again…');
+      expect(texts()).toContain('Searching…');
       await act(async () => { jest.advanceTimersByTime(1); });
-      expect(texts()).not.toContain('Trying again…');
+      expect(texts()).not.toContain('Searching…');
       expect(labels()).toEqual(['Topic Ship music']);
     });
 
