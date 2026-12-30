@@ -21,6 +21,9 @@ let saved = earlier.matching(middle, cyan)
 guard saved.count > 200, saved.symmetricDifference(scrolled.matching(middle, cyan)).count * 100 < saved.count else {
     fail("the oldest saved rows changed colour or moved while offline")
 }
+guard scrolled.frame("Jump to latest").minY > scrolled.frame("host-key-question").maxY else {
+    fail("the question covers Jump to latest")
+}
 let question = "The host key of Dev Host changed"
 for screen in [changed, scrolled] {
     guard screen.nodes.contains(where: { $0.label?.hasPrefix(question) == true }) else {

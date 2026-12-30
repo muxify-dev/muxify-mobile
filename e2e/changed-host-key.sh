@@ -116,7 +116,7 @@ agent-device wait 'role=button label="Accept new key"' "$(attach_ms 8)" >/dev/nu
 [ "$(trusted_key)" = "$original" ] || fail "Review alone accepted the key"
 capture review
 expected=$(ssh-keygen -lf "$ROOT/host_key.pub" | awk '{print $2}')
-[ -n "$expected" ] && grep -Fq "$expected" "$SHOTS/review.json" || fail "Review omitted the sandbox fingerprint"
+[ -n "$expected" ] && python3 -c 'import json,sys; sys.exit(not any(sys.argv[1] in n.get("label","") for n in json.load(open(sys.argv[2]))["data"]["nodes"]))' "$expected" "$SHOTS/review.json" || fail "Review omitted the sandbox fingerprint"
 agent-device press 'role=button label="Accept new key"' >/dev/null || fail "could not accept the sandbox key"
 agent-device wait absent 'label="Accept new key"' "$(attach_ms 10)" >/dev/null || fail "the warning stayed after acceptance"
 agent-device wait 'id="pane-command"' "$(attach_ms 20)" >/dev/null || fail "the Pane did not reconnect"

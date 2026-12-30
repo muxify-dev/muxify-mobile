@@ -1824,6 +1824,7 @@ export default function TerminalScreen() {
             swipe={{ swipe, width: activeSlot?.box.width ?? containerSize.width }}
           />
           {cover.kind === 'content' && <HostKeyQuestion cover={cover} host={place.hostName}
+            scrollback={{ olderUnavailable: !!state?.scrolled && !!state.olderUnavailable && !chatShown }}
             fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint} onAction={runCoverAction} />}
         </NoticeLayer>
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { PlatformColor, Text, View } from 'react-native';
 
 import type { Cover, CoverAction } from '@/domain/cover';
 import { useSettings } from '@/settings/settings-context';
@@ -8,7 +8,8 @@ import { Banner } from './banner';
 
 // A changed key needs a decision even when the user has left the Host list.
 // Keep it above the controls so the user can still scroll the Pane or page.
-export function HostKeyQuestion({ cover, host, fingerprint, onAction }: {
+export function HostKeyQuestion({ cover, host, fingerprint, onAction, scrollback }: {
+  scrollback?: { olderUnavailable: boolean };
   cover: Cover; host: string; fingerprint?: string; onAction: (action: CoverAction) => void;
 }) {
   const { palette, appearance } = useSettings();
@@ -16,7 +17,12 @@ export function HostKeyQuestion({ cover, host, fingerprint, onAction }: {
     : cover.kind === 'content' && cover.says.kind === 'failure' ? cover.says.failure : null;
   if (failure?.stop !== 'key-changed') return null;
   return (
-    <View style={{ position: 'absolute', bottom: 8, left: 8, right: 8 }} pointerEvents="box-none">
+    <View style={{ position: 'absolute', bottom: scrollback ? 56 : 8, left: 8, right: 8 }} pointerEvents="box-none">
+      {scrollback?.olderUnavailable && (
+        <Text pointerEvents="none" style={{ alignSelf: 'center', color: PlatformColor('systemOrange'), backgroundColor: palette.background }}>
+          Older output needs the link
+        </Text>
+      )}
       <Decision key={JSON.stringify([host, fingerprint])} host={host} fingerprint={fingerprint}
         onAction={onAction} palette={palette} appearance={appearance} />
     </View>
