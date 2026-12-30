@@ -283,7 +283,7 @@ agent-device wait absent 'id="connection-screen"' 5000 >/dev/null || fail "the M
 release_link
 agent-device wait 'id="hosts-title" label="Hosts"' 15000 >/dev/null || fail "the Host did not recover"
 agent-device wait stable 500 8000 >/dev/null || fail "Home did not settle"
-agent-device is visible 'label="Home view"' >/dev/null || fail "the late answer took Home away"
+agent-device is visible 'role=segmented-control label="Home view"' >/dev/null || fail "the late answer took Home away"
 agent-device press "role=button label=\"Topic $TOPIC\"" >/dev/null || fail "the saved Topic did not open"
 fresh_page "a tap after the cold start did not show the page of $TOPIC"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
