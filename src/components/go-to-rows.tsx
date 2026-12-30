@@ -1,88 +1,122 @@
-import { Section } from '@expo/ui/swift-ui';
+import { Button, Section, Text } from '@expo/ui/swift-ui';
 import * as Clipboard from 'expo-clipboard';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Appearance } from '@/constants/app-theme';
-import { GoToList, goToListDraws, type GoToGroup } from '@/components/go-to-list';
-import { SectionHeader } from '@/components/section-header';
+import { GoToHeader, GoToList, goToListDraws, type GoToGroup } from '@/components/go-to-list';
+import { accessibilityLabel, buttonStyle, font, foregroundColor, lineLimit } from '@expo/ui/swift-ui/modifiers';
+import { PlatformColor } from 'react-native';
+
+import { systemClock, type Timer } from '@/lib/clock';
 import { HostGoToList, type PathActions } from '@/components/host-go-to-list';
 import { MoreRows } from '@/components/more-rows';
-import { hostReadNotice, hostWriteNotice, type ScreenNotice } from '@/domain/screen-notice';
 import type { GoTo } from '@/hooks/use-go-to';
-import { useRaisedNotices } from '@/hooks/use-raised-notices';
-import { describeError } from '@/lib/describe-error';
 import { limitRows } from '@/hooks/use-row-budget';
 import { cardKey } from '@/topics/board-card';
 
-/**
- * The Screen Notices of a Go to: its pick's Host Write and its list's Host
- * Read. The list needs its read, so a failed read is a Blocker. With
- * `hostProblemShown`, a read that met the Host Problem says nothing.
- */
-export function useGoToNotices(go: GoTo, { hostProblemShown }: { hostProblemShown: boolean }): { write: ScreenNotice | null; read: ScreenNotice | null; entry: ScreenNotice[] } {
-  const { read, pick } = go;
+export function useCopyPath() {
+  const [result, setResult] = useState<{ path: string; ok: boolean } | null>(null);
+  const last = useRef(0);
+  const timer = useRef<Timer | null>(null);
+  useEffect(() => () => {
+    last.current++;
+    systemClock.cancel(timer.current);
+  }, []);
+  const copy = useCallback(async (path: string) => {
+    const attempt = ++last.current;
+    const ok = await Clipboard.setStringAsync(path).catch(() => false);
+    if (attempt !== last.current) return;
+    systemClock.cancel(timer.current);
+    setResult({ path, ok });
+    timer.current = systemClock.after(4000, () => setResult(null));
+  }, []);
+  return { copy, result };
+}
+
+function folderResult({ pick }: GoTo, palette: Appearance) {
+  const { write, picked } = pick;
+  if (!picked || write.kind === 'idle') return undefined;
+  const directory = picked.directory;
+  if (write.kind === 'running') return {
+    directory,
+    text: write.step === 'checking' ? 'Checking…' : write.step === 'attaching' ? 'Opening…' : 'Creating…',
+    color: PlatformColor('systemOrange'),
+    onPress: undefined,
+  };
   return {
-    // A pick that failed to open: an Event with Try again.
-    entry: go.hostEntry.notices,
-    write: hostWriteNotice('go-to-write', pick, {
-      sending: `Creating ${pick.picked?.name ?? 'a Session'}`,
-      attaching: pick.picked ? `Opening ${pick.picked.name}` : undefined,
-      mayHaveHappened: 'The Session may exist.',
-      onRetry: pick.retry,
-      onCheck: pick.check,
-    }),
-    read: hostReadNotice({
-      key: 'go-to-read',
-      // The first read, before the Topics come, has no ask of its own.
-      read: { isPending: read.isPending || go.waits, error: read.error, retry: read.retry },
-      doing: go.ranked ? 'Reading Go to' : 'Reading folders',
-      failure: 'blocker',
-      hostProblemShown,
-    }),
+    directory,
+    text: write.kind === 'unsure' ? 'May exist · Check' : write.reason + ' · Try again',
+    color: palette.destructive,
+    onPress: write.kind === 'unsure' ? pick.check : pick.retry,
   };
 }
 
-/**
- * Copy Path of a Go to row: the path on the clipboard, then a Note. A failure
- * is an Event. `key` names the source of the notices, one for each Go to on a
- * screen.
- */
-export function useCopyPath(key: string): { copy: (path: string) => void; notices: ScreenNotice[] } {
-  const { raise, notices } = useRaisedNotices(key);
-  const copy = useCallback((path: string) => {
-    void Clipboard.setStringAsync(path).then(
-      () => raise.tell('Path copied'),
-      (error: unknown) => raise.fail({ title: 'Could not copy the path', reason: describeError(error) }),
-    );
-  }, [raise]);
-  return { copy, notices };
+function useReadStatus(go: GoTo, palette: Appearance) {
+  const { read, query } = go;
+  const [retrying, setRetrying] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const minimum = useRef<Timer | null>(null);
+  const pending = read.isPending || go.waits;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = systemClock.after(8000, () => setSlow(true));
+    return () => { systemClock.cancel(timer); setSlow(false); };
+  }, [pending, query]);
+  useEffect(() => () => {
+    systemClock.cancel(minimum.current);
+    minimum.current = null;
+    setRetrying(false);
+  }, [query]);
+  const retry = () => {
+    if (minimum.current !== null || pending) return;
+    setRetrying(true);
+    minimum.current = systemClock.after(1000, () => {
+      minimum.current = null;
+      setRetrying(false);
+    });
+    read.retry();
+  };
+  const line = [font({ textStyle: 'footnote' }), lineLimit(1)];
+  if (pending || retrying) {
+    const words = slow ? 'Still searching…' : go.ranked ? 'Searching…'
+      : retrying || read.error ? 'Trying again…' : 'Reading folders…';
+    return <Text modifiers={[...line, foregroundColor(PlatformColor('systemOrange'))]}>{words}</Text>;
+  }
+  if (!read.error) return null;
+  const label = 'Not updated · Try again';
+  return (
+    <Button label={label} onPress={retry}
+      modifiers={[...line, buttonStyle('plain'), foregroundColor(palette.destructive), accessibilityLabel(label)]} />
+  );
 }
 
 /**
- * The rows of one Go to, as Form Sections: the Host's rows and the phone's own. Notices: `useGoToNotices`.
+ * The rows of one Go to, as Form Sections: the Host's rows and the phone's own.
  * With `highlightShown` false no row is highlighted: on Home, only the group that has the List Keys shows one.
  */
-export function GoToRows({ go, palette, paths, highlightShown = true, group }: {
+export function GoToRows({ go, palette, paths, highlightShown = true, group: hostGroup }: {
   go: GoTo; palette: Appearance; paths: PathActions; highlightShown?: boolean;
   /** On Home, the Host's header. It goes on the first Section the rows draw, so no Section stands empty under it. */
   group?: GoToGroup;
 }) {
   const { read, hostEntry, budget } = go;
+  const group = { ...(hostGroup ?? { title: 'Go to', label: 'Go to' }), status: useReadStatus(go, palette) };
+  const result = folderResult(go, palette);
   const rows = highlightShown ? go.rows : { ...go.rows, onShow: -1 };
   const ranked = limitRows(rows.ranked, budget.budget);
   const local = rows.local.slice(0, Math.max(budget.budget - rows.rankedCount, 0));
   const reading = { isPending: read.isPending, failed: read.error !== null };
   const localDraws = goToListDraws(local.length, rows.total, reading);
   // Before any row comes, the header stands alone in a Section of its own.
-  const headerOnly = group && ranked.length === 0 && !localDraws;
+  const headerOnly = ranked.length === 0 && !localDraws;
   return (
     <>
       {headerOnly ? (
-        <Section header={<SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader>}>
+        <Section header={<GoToHeader group={group} palette={palette} />}>
           {null}
         </Section>
       ) : null}
-      <HostGoToList dimTopics={go.dimTopics} dimSessions={go.dimSessions} sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} paths={paths} highlighted={rows.onShow}
+      <HostGoToList result={result} dimTopics={go.dimTopics} dimSessions={go.dimSessions} sections={ranked} group={ranked.length > 0 ? group : undefined} palette={palette} locked={go.locked} onPick={go.pickRow} onWake={go.wakeRow} paths={paths} highlighted={rows.onShow}
         opening={(row) => {
           const t = row.target;
           if ('session' in t) return hostEntry.busySession === t.session.name;
@@ -93,6 +127,7 @@ export function GoToRows({ go, palette, paths, highlightShown = true, group }: {
         }} />
       <GoToList
         dimSessions={go.dimSessions}
+        result={result}
         listed={rows.total}
         rows={local}
         group={ranked.length === 0 ? group : undefined}

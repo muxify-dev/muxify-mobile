@@ -17,8 +17,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
-import { noticesOf } from '@/domain/screen-notice';
-import { GoToRows, useCopyPath, useGoToNotices } from '@/components/go-to-rows';
+import { GoToRows, useCopyPath } from '@/components/go-to-rows';
 import { actionOf } from '@/domain/pending-action';
 import { SHEET } from '@/hooks/use-host-write';
 import { NoticeLayer } from '@/components/notice-layer';
@@ -81,14 +80,13 @@ export default function GoToScreen() {
   // Paste Path goes to the active Pane of the Terminal Screen under the sheet, so a Web View under it has none.
   // The Terminal Screen takes the path from its route and puts it in the Pane.
   const overTerminal = navigation.getState()?.routes.at(-2)?.name === 'terminal';
-  const copyPath = useCopyPath('go-to-path');
+  const copyPath = useCopyPath();
   const paths = useMemo(() => ({
-    copy: copyPath.copy,
+    result: copyPath.result, copy: copyPath.copy,
     paste: overTerminal ? (path: string) => router.dismissTo({ pathname: '/terminal', params: { pastePath: path } }) : null,
-  }), [copyPath.copy, overTerminal, router]);
+  }), [copyPath.copy, copyPath.result, overTerminal, router]);
 
-  const goNotices = useGoToNotices(go, { hostProblemShown: false });
-  const notices = noticesOf(goNotices.write, goNotices.read, ...goNotices.entry, ...copyPath.notices);
+  const notices = go.hostEntry.notices;
 
   const cancel = useCallback(() => router.back(), [router]);
   useScreenKeyboardShortcuts({ ...go.keys, 'list-close': cancel });

@@ -8,7 +8,7 @@ import { answered, HOST_PROBLEM } from '@/domain/host-listing';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import { fakeHostServer, OLDER_HOST, refused } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
-import { noticeButton, noticeLabels, noticeTexts } from '@/test-support/notice';
+import { noticeButton, noticeLabels } from '@/test-support/notice';
 import { searchBar, toolbarMenuActions } from '@/test-support/toolbar';
 import type { EnvironmentSnapshot, SessionId, TopicId } from '@/topics/environment';
 import type { DisconnectReason } from '@/tmux/disconnect-reason';
@@ -174,10 +174,9 @@ const goToLines = () => shownRoot()
   .findAllByType(Button)
   .map((node) => labelOf(node))
   .filter((line) => line !== undefined && line !== 'New Session here');
-/** The Wait shows 0.5 s after it starts (ADR 0060). */
 const readingShown = async () => {
   await act(async () => { jest.advanceTimersByTime(500); });
-  return noticeTexts(renderer).includes(READING);
+  return shownRoot().findAllByType('Text' as never).some((node) => node.props.children === READING);
 };
 const labelOf = (node: { props: { modifiers?: { name: string; value: unknown }[] } }) =>
   node.props.modifiers?.find((modifier) => modifier.name === 'accessibilityLabel')?.value as string | undefined;
@@ -428,7 +427,7 @@ describe('Go to on a Host that ranks the list', () => {
     const copies = shownRoot().findAllByType(Button).filter((node) => node.props.label === 'Copy Path');
     await act(async () => { copies[1]!.props.onPress(); });
     expect(mockCopied).toEqual(['/home/me/code/muxify']);
-    expect(noticeTexts(renderer)).toContain('Path copied');
+    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Path copied');
   });
 
   it('offers no Copy Path on the rows of a Host that sends no folder', async () => {
@@ -514,7 +513,7 @@ describe('Go to on a Host that ranks the list', () => {
     });
     afterEach(() => { jest.useRealTimers(); });
 
-    it('keeps the rows and says that it reads from the keystroke, cancels the replaced read, and drops its late answer', async () => {
+    it('keeps the rows and says that it reads from the keystroke, lets the replaced read finish, and drops its late answer', async () => {
       const before = labels();
       const sent = goToRequests().length;
       await type('m');
@@ -524,17 +523,30 @@ describe('Go to on a Host that ranks the list', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       await type('mu');
       await act(async () => { jest.advanceTimersByTime(150); });
-      expect(mockServer.cancelled).toEqual([{ go_to: { query: 'm' } }]);
+      expect(mockServer.cancelled).toEqual([]);
 
       await act(async () => { waiting.m!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(before);
-      expect(texts()).toContain('Reading Go to…');
+      expect(texts()).toContain('Searching…');
 
       await act(async () => { waiting.mu!.answer(withTagRows); });
       await act(async () => { jest.advanceTimersByTime(500); });
       expect(labels()).toEqual(['Topic Ship music']);
-      expect(texts()).not.toContain('Reading Go to…');
+      expect(texts()).not.toContain('Searching…');
+    });
+
+    it('runs two searches at most and asks only for the latest waiting text', async () => {
+      for (const word of ['m', 'mu', 'mux', 'muxi']) {
+        await type(word);
+        await act(async () => { jest.advanceTimersByTime(150); });
+      }
+      expect(Object.keys(waiting)).toEqual(['m', 'mu']);
+      await act(async () => { waiting.m!.answer(withTagRows); });
+      expect(Object.keys(waiting)).toEqual(['m', 'mu', 'muxi']);
+      await act(async () => { waiting.muxi!.answer(rankedAnswer); });
+      await act(async () => { waiting.mu!.answer(withTagRows); });
+      expect(labels()).toContain('Session muxify');
     });
 
     it('keeps only matching rows while the Host reads and after it refuses', async () => {
@@ -549,16 +561,20 @@ describe('Go to on a Host that ranks the list', () => {
     it('offers Try again for a failed read, and shows at once that it tries again', async () => {
       await type('x');
       await act(async () => { jest.advanceTimersByTime(150); });
+      await act(async () => { jest.advanceTimersByTime(8000); });
+      expect(texts()).toContain('Still searching…');
       await act(async () => { waiting.x!.fail(refused('The Config is broken.', 'config_invalid')); });
-      expect(texts()).toContain('The Config is broken.');
-
-      await act(async () => { row('Try again').props.onPress(); });
-      expect(texts()).toEqual(expect.arrayContaining(['Trying again…', 'The Config is broken.']));
-      expect(noticeButton(renderer, 'Try again')!.props.disabled).toBe(true);
-
+      expect(noticeButton(renderer, 'Try again')).toBeFalsy();
+      const retry = row('Not updated · Try again').props.onPress;
+      const before = goToRequests().length;
+      await act(async () => { retry(); retry(); });
+      expect(goToRequests()).toHaveLength(before + 1);
+      expect(texts()).toContain('Searching…');
       await act(async () => { waiting.x!.answer(withTagRows); });
-      await act(async () => { jest.advanceTimersByTime(500); });
-      expect(texts()).not.toContain('The Config is broken.');
+      await act(async () => { jest.advanceTimersByTime(999); });
+      expect(texts()).toContain('Searching…');
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(texts()).not.toContain('Searching…');
       expect(labels()).toEqual(['Topic Ship music']);
     });
 
@@ -684,10 +700,10 @@ describe('Go to', () => {
     await focusGoTo();
     await act(async () => { row('Folder /work/web').props.onPress(); });
 
-    expect(renderer.root.findAllByType('Text' as never).map((node) => node.props.children)).toContain('No folder at /work/web.');
+    expect(renderer.root.findAllByType('Text' as never).map((node) => node.props.children)).toContain('No folder at /work/web. · Try again');
     expect(mockRouter.push).not.toHaveBeenCalled();
 
-    await act(async () => { noticeButton(renderer, 'Retry')!.props.onPress(); });
+    await act(async () => { row('No folder at /work/web. · Try again').props.onPress(); });
     const [first, second] = mockServer.writes();
     expect(mockServer.writes()).toHaveLength(2);
     expect(second!.request).not.toBe(first!.request);
@@ -723,9 +739,10 @@ describe('Go to while the Host reads the folders', () => {
     await mount();
     await focusGoTo();
     await type('zzz');
-    await act(async () => { jest.runAllTimers(); });
-
+    await act(async () => { jest.advanceTimersByTime(150); });
     expect(await readingShown()).toBe(true);
+    await act(async () => { jest.advanceTimersByTime(7350); });
+    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Still searching…');
     expect(goToLines()).toEqual([]);
     expect(renderer.root.findAllByType('Text' as never).filter((node) => node.props.children === 'Nothing matches.')).toEqual([]);
   });

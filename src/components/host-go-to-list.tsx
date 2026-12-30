@@ -3,7 +3,7 @@ import { accessibilityLabel, bold, buttonStyle, disabled, font, foregroundColor,
 
 import { splitGraphemes } from 'unicode-segmenter/grapheme';
 
-import type { GoToGroup } from '@/components/go-to-list';
+import { GoToHeader, type FolderResult, type GoToGroup } from '@/components/go-to-list';
 import { SectionHeader } from '@/components/section-header';
 import { DENSE_ROW_TEXT, TAPPABLE_ROW } from '@/components/tappable-row';
 import { MarkImage } from '@/components/topic-marks';
@@ -15,6 +15,7 @@ const WAKES: readonly Wake[] = ['reopen', 'start-fresh'];
 
 /** What the long-press menu of a row with a folder does with the folder's path. */
 export interface PathActions {
+  result?: { path: string; ok: boolean } | null;
   copy: (path: string) => void;
   /** Null where the screen has no Pane to paste into. */
   paste: ((path: string) => void) | null;
@@ -43,11 +44,12 @@ function rowLabel({ target, title }: HostGoToRow): string {
   return `Reopen ${title.text}`;
 }
 
-export function HostGoToList({ dimTopics, dimSessions, sections, highlighted, palette, locked, onPick, onWake, paths, opening, group }: {
+export function HostGoToList({ result, dimTopics, dimSessions, sections, highlighted, palette, locked, onPick, onWake, paths, opening, group }: {
   dimTopics?: boolean; dimSessions?: boolean;
   sections: GoToSection[]; highlighted: number; palette: Appearance;
   /** The header of the group that these rows start, on the first Section. */
   group?: GoToGroup;
+  result?: FolderResult;
   locked: boolean; onPick: (row: HostGoToRow, another?: boolean) => void;
   /** Wakes the Dormant Board Session of a row, from its long-press menu. A tap on the row Reopens it. */
   onWake: (row: HostGoToRow, wake: Wake) => void;
@@ -61,12 +63,15 @@ export function HostGoToList({ dimTopics, dimSessions, sections, highlighted, pa
     const title = at === 0 && group ? [group.title, section.title].filter((part) => part !== null).join(' · ') : section.title;
     return (
     <Section key={section.id}
-      header={title === null ? undefined : <SectionHeader palette={palette} label={at === 0 ? group?.label : undefined}>{title}</SectionHeader>}
+      header={at === 0 && group ? <GoToHeader group={group} palette={palette} title={title ?? group.title} />
+        : title === null ? undefined : <SectionHeader palette={palette}>{title}</SectionHeader>}
       modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
       {section.rows.map((row) => {
         const dimmed = 'session' in row.target ? dimSessions : dimTopics;
+        const status = 'session_path' in row.target && row.target.session_path.directory === result?.directory ? result : undefined;
+        const copied = paths.result?.path === row.path ? paths.result : null;
         const line = (
-          <Button key={row.id} onPress={() => onPick(row)} modifiers={[buttonStyle('plain'), disabled(locked), opacity(dimmed ? 0.5 : 1), accessibilityLabel(rowLabel(row))]}>
+          <Button key={row.id} onPress={status ? status.onPress : () => onPick(row)} modifiers={[buttonStyle('plain'), disabled(status ? !status.onPress : locked), opacity(dimmed ? 0.5 : 1), accessibilityLabel(status?.text ?? rowLabel(row))]}>
             <HStack spacing={8} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
               {row.mark ? <MarkImage mark={row.mark} palette={palette} /> : null}
               <VStack spacing={2} alignment="leading">
@@ -74,7 +79,7 @@ export function HostGoToList({ dimTopics, dimSessions, sections, highlighted, pa
                 {row.detail.text ? <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>{markedText(row.detail)}</Text> : null}
               </VStack>
               <Spacer />
-              {opening?.(row) ? <ProgressView /> : <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel)]}>{row.trailing}</Text>}
+              {opening?.(row) ? <ProgressView /> : <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(status?.color ?? (copied ? copied.ok ? palette.controlAccent : palette.destructive : palette.secondaryLabel)), lineLimit(1)]}>{status?.text ?? (copied ? copied.ok ? 'Path copied' : 'Copy failed' : row.trailing)}</Text>}
               {index++ === highlighted ? <Text>↩</Text> : null}
             </HStack>
           </Button>

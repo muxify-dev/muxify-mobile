@@ -230,9 +230,6 @@ picked_first() { [ "$(ranked_rows | grep '^Session ' | head -1)" = "$picked" ]; 
 wait_until 5 "$picked first on the Host" picked_first || fail "the phone visit did not move $picked up on the Host"
 echo "ok: the phone shows the Host order, and a visit on the phone moves $picked above the other Session on the Host"
 
-# On a slow link the rows stay while the Host reads, a line says that Go to
-# reads, and each open of Go to is a new search with no rows until its answer.
-# Jest proves both, in src/components/home-go-to.test.tsx.
 back_to_home
 
 echo "== Go to after a scroll"
@@ -259,5 +256,53 @@ top=$(edge "$shown" top "Go to on Dev Host")
 agent-device press 'role=button label="close"' --settle >/dev/null
 echo "ok: Go to opens at the top after a scroll down on the Board"
 
+agent-device close >/dev/null 2>&1
+echo "== Go to on a slow link"
+. "$(dirname "$0")/slow-launch.sh"
+trap '[ -z "$RELAY" ] || kill "$RELAY" 2>/dev/null' EXIT
+DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:?}}
+xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
+DATA=$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then slow_link; fi
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/go-to.failure}
+SHOTS=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+mkdir -p "$SHOTS" || exit 1
+capture() {
+  agent-device snapshot --json >"$SHOTS/$1.json" || fail "no tree for $1"
+  xcrun simctl io "$DEVICE" screenshot "$SHOTS/$1.png" || fail "no picture for $1"
+}
+agent-device open "$APP" --platform ios "${device[@]}" --relaunch >/dev/null || fail "open"
+agent-device wait 'label="Home view"' 45000 >/dev/null || fail "Home did not open"
+open_go_to "before the Host stops answering"
+agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topic One"
+agent-device wait absent 'label="Searching…"' 15000 >/dev/null || fail "first read did not end"
+agent-device wait stable 500 8000 >/dev/null || fail "the keyboard did not settle"
+capture before
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+  hold_link
+else
+  link_fault on go-to.no-answer '{"times":"every"}' || exit 1
+fi
+agent-device type One >/dev/null || fail "could not type in Go to"
+agent-device wait 'label="Searching…"' 5000 >/dev/null || fail "no read in the header"
+capture reading
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+  release_link
+else
+  agent-device wait 'label="Still searching…"' 10000 >/dev/null || fail "no eight-second search status"
+  capture slow
+  agent-device wait 'label="Not updated · Try again"' 5000 >/dev/null || fail "no retry after the lost answer"
+  capture failed
+  link_fault off go-to.no-answer || exit 1
+  link_fault on go-to.slow '{"waitMs":6000}' || exit 1
+  agent-device press 'label="Not updated · Try again"' >/dev/null || fail "retry was not available"
+  agent-device wait 'label="Searching…"' 5000 >/dev/null || fail "retry did not show the search"
+  capture retry
+  link_fault off go-to.slow || exit 1
+fi
+agent-device wait absent 'label="Searching…"' 15000 >/dev/null || fail "the read did not end"
+agent-device wait stable 500 8000 >/dev/null || fail "the answer did not settle"
+capture after
+cat "$(dirname "$0")/lib/Screen.swift" "$(dirname "$0")/go-to/appearance.swift" | swift - "$SHOTS" "${MUXIFY_E2E_REAL_SSH:-0}" || fail "Go to moved"
 agent-device close >/dev/null 2>&1
 echo "PASS"

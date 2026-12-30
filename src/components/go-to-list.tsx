@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
@@ -18,6 +19,13 @@ import type { Appearance } from '@/constants/app-theme';
 import type { GoToRow } from '@/domain/go-to';
 import { timeAgoFrom } from '@/lib/relative-time';
 
+export interface FolderResult {
+  directory: string;
+  text: string;
+  color: ColorValue;
+  onPress?: () => void;
+}
+
 export type FolderRow = Extract<GoToRow, { kind: 'path' | 'typed' }>;
 
 export function goToRowKey(row: GoToRow): string {
@@ -35,6 +43,21 @@ export function goToRowKey(row: GoToRow): string {
 export interface GoToGroup {
   title: string;
   label: string;
+  status?: React.ReactNode;
+}
+
+export function GoToHeader({ group, palette, title }: {
+  group: GoToGroup;
+  palette: Appearance;
+  title?: string;
+}) {
+  return (
+    <HStack modifiers={[frame({ height: 22 })]}>
+      <SectionHeader palette={palette} label={group.label}>{title ?? group.title}</SectionHeader>
+      <Spacer />
+      {group.status}
+    </HStack>
+  );
 }
 
 /** Whether a Go to list draws its Section: it has rows, or it says that nothing matches. */
@@ -56,6 +79,7 @@ export interface GoToListReading {
  */
 export function GoToList({
   dimSessions,
+  result,
   rows,
   highlighted,
   reading,
@@ -81,6 +105,7 @@ export function GoToList({
   /** The time that "2 hr ago" counts from. */
   now: Date;
   /** While a pick runs, no row takes a tap. */
+  result?: FolderResult;
   locked: boolean;
   onPick: (row: GoToRow) => void;
   /** The one item of a folder row's long-press menu. A list that does not pass it gives the folder rows no menu. */
@@ -93,22 +118,24 @@ export function GoToList({
   return (
     <>
       {goToListDraws(rows.length, listed, reading) ? <Section
-        header={group ? <SectionHeader palette={palette} label={group.label}>{group.title}</SectionHeader> : undefined}
+        header={group ? <GoToHeader group={group} palette={palette} /> : undefined}
         modifiers={[listRowBackground(palette.rowSurface), DENSE_ROW_TEXT]}>
         {rows.map((row, index) => {
           const face = rowFace(row, now);
+          const path = row.kind === 'path' ? row.path.directory : row.kind === 'typed' ? row.directory : null;
+          const status = result?.directory === path ? result : undefined;
           const line = (
             <Button
               key={goToRowKey(row)}
-              onPress={() => onPick(row)}
-              modifiers={[buttonStyle('plain'), disabled(locked), opacity(dimSessions && row.kind === 'session' ? 0.5 : 1), accessibilityLabel(face.name)]}>
+              onPress={status ? status.onPress : () => onPick(row)}
+              modifiers={[buttonStyle('plain'), disabled(status ? !status.onPress : locked), opacity(dimSessions && row.kind === 'session' ? 0.5 : 1), accessibilityLabel(status?.text ?? face.name)]}>
               <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
                 {opening?.(row) ? <ProgressView /> : <Image systemName={face.icon} size={20} color={palette.rowIcon} />}
                 <VStack spacing={2} alignment="leading">
-                  <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1)]}>{face.title}</Text>
+                  <Text modifiers={[font({ textStyle: 'body' }), lineLimit(1)]}>{status && !face.about ? status.text : face.title}</Text>
                   {face.about === '' ? null : (
-                    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.secondaryLabel), lineLimit(1)]}>
-                      {face.about}
+                    <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(status?.color ?? palette.secondaryLabel), lineLimit(1)]}>
+                      {status?.text ?? face.about}
                     </Text>
                   )}
                 </VStack>
