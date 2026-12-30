@@ -230,6 +230,8 @@ picked_first() { [ "$(ranked_rows | grep '^Session ' | head -1)" = "$picked" ]; 
 wait_until 5 "$picked first on the Host" picked_first || fail "the phone visit did not move $picked up on the Host"
 echo "ok: the phone shows the Host order, and a visit on the phone moves $picked above the other Session on the Host"
 
+back_to_home
+
 echo "== Go to after a scroll"
 # Enough Topics that the Board scrolls, and enough folders that the Go to list
 # is longer than the Board's scroll offset. Go to opens at the top, not at the
