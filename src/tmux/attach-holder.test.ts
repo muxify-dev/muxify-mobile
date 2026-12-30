@@ -152,6 +152,16 @@ describe('a Session pick in the Attach holder', () => {
     expect(move.snapshot().phase).toBe('idle');
   });
 
+  it('opens the current Session from Home while the Host reconnects', async () => {
+    const { holder } = holderOn();
+    const first = await holder.open(request('a', 'work'));
+    first.reconnect();
+    expect(first.state().typing).toEqual({ kind: 'waiting', for: 'reconnecting' });
+    first.subscribe = () => { throw new Error('Home waited for a Session it already holds'); };
+    expect(await holder.open(request('a', 'work'))).toBe(first);
+    expect(sessionSwitch(holder).snapshot().phase).toBe('idle');
+  });
+
   it('keeps the pick from the sheet while changing Session on the same Host', async () => {
     const { holder } = holderOn();
     const first = await holder.open(request('a', 'work'));

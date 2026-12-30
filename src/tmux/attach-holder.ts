@@ -154,7 +154,9 @@ export function createAttachHolder(
           sessionSwitch(holder).confirm(token, target, request.destination.sessionName);
         }
       };
-      if (attached && signal && attached.hostId === request.host.id && waitingForLink(attached.state())) {
+      // Home can show the Session it already holds while the link reconnects.
+      const sameSession = state?.sessionName === request.destination.sessionName;
+      if (attached && signal && attached.hostId === request.host.id && !sameSession && waitingForLink(attached.state())) {
         await waitForLink(attached, signal);
         if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
       }
