@@ -257,7 +257,7 @@ export default function NewTopicScreen() {
           ) : (
             <Form modifiers={form}>
               <Section
-                header={<ReadHeader palette={palette} doing="Reading folders…" pending={folders.isPending}
+                header={<ReadHeader search palette={palette} doing="Reading folders…" pending={folders.isPending}
                   error={folders.error?.reason} retry={folders.retry}>Add a Session</ReadHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
                 <TextField

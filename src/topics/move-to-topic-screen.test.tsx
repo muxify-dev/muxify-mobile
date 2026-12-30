@@ -209,12 +209,15 @@ describe('before the Host pushes its Listing', () => {
     mockHold.topics = { kind: 'failed', error: 'Dev Host refused the key.' };
     await mount();
     expect(renderer.root.findAllByProps({ label: 'Try again' }).length).toBeGreaterThan(0);
-    await act(async () => { button('Try again').props.onPress(); });
+    const retry = button('Try again').props.onPress;
+    await act(async () => { retry(); retry(); });
     expect(mockHold.retry).toHaveBeenCalledTimes(1);
 
     mockHold = { ...mockHold, retrying: true };
     await act(async () => { renderer.update(<MoveToTopicScreen />); });
     expect(texts()).toContain('Trying again…');
+    await act(async () => { jest.advanceTimersByTime(8000); });
+    expect(texts()).toContain('Still trying…');
     expect(renderer.root.findAllByProps({ label: 'Try again' })).toHaveLength(0);
   });
 });

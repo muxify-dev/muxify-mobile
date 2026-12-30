@@ -295,11 +295,17 @@ it('shows that it reads the folders, and that Try again runs, until the Host ans
 
   let answer!: (value: unknown) => void;
   mockPaths.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-  await act(async () => { renderer.root.findByProps({ label: 'Try again' }).props.onPress(); });
-  expect(texts()).toContain('Trying again…');
+  const retry = renderer.root.findByProps({ label: 'Try again' }).props.onPress;
+  const before = mockPaths.mock.calls.length;
+  await act(async () => { retry(); retry(); });
+  expect(mockPaths).toHaveBeenCalledTimes(before + 1);
+  expect(texts()).toContain('Searching…');
 
   await act(async () => { answer(listed); });
-  await act(async () => { jest.advanceTimersByTime(500); });
+  await act(async () => { jest.advanceTimersByTime(999); });
+  expect(texts()).toContain('Searching…');
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(texts()).not.toContain('Searching…');
   expect(texts()).not.toContain('read failed');
   expect(row().props.modifiers).toContainEqual({ name: 'accessibilityLabel', value: 'Select folder  /exact folder/ ' });
 });

@@ -263,7 +263,7 @@ export default function TopicAddSessionScreen() {
               <Text>{`Selected folder: ${selectedFolder}`}</Text>
             </Section>}
             <Section
-              header={<ReadHeader palette={palette} doing="Reading folders…" pending={folders.isPending}
+              header={<ReadHeader search palette={palette} doing="Reading folders…" pending={folders.isPending}
                   error={folders.error?.reason} retry={folders.retry}>Search or enter a folder</ReadHeader>}
               modifiers={[listRowBackground(palette.rowSurface)]}>
               <TextField
