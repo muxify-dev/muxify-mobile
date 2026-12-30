@@ -737,8 +737,9 @@ echo "ok: a Send after the 5 KB answer shows its Pending Message on screen"
 
 echo "== 5b Scroll logging writes the Chat View's scroll lines, and no row text"
 STEP_START_MS=$(python3 -c 'import time; print(int(time.time() * 1000) - 60000)')
-out=$(agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" 2>&1) || { echo "$out"; fail "could not drag the Chat View up"; }
-agent-device scroll down 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View down"
+# The keyboard is up. Start both drags in the transcript above the Composer.
+drag 200 200 0 200 || fail "could not drag the Chat View up"
+drag 200 400 0 -200 || fail "could not drag the Chat View down"
 until_true 'scroll_lines | grep -q "^chat .* drag end at "' 8 || { scroll_lines | tail -20; fail "no drag lines from the Chat View in the saved Log"; }
 scroll_lines | grep -q "^chat .* drag begin at " || fail "the saved Log has a drag end but no drag begin"
 scroll_lines | grep -q "^chat .* scrollToOffset 0 asked by pending message$" || { scroll_lines | tail -20; fail "the Send's scroll to the bottom has no line"; }
