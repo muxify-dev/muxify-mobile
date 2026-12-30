@@ -22,6 +22,11 @@ pane=$(tmux display -p -t 0 '#{pane_id}')
 check_stages link_fault on connection.drops '{"downMs":"until-end"}'
 wait_until 10 "the control client to leave" dropped || fail "the link stayed open"
 ad is text 'id="attached-session"' 0 >/dev/null || fail "the Session left the screen"
+ad press 'id="header-doing"' >/dev/null || fail "could not tap Try now"
+ad wait 'id="header-doing" label="Trying now…"' 3000 >/dev/null || fail "no retry progress"
+capture trying
+ad is absent 'label="Close Choose"' >/dev/null || fail "Try now opened the Title Sheet"
+cat e2e/lib/Screen.swift e2e/host-problem/appearance.swift | swift - "$SHOTS" trying
 link_fault off connection.drops
 wait_until 60 "a new Control Connection" connected || fail "the link did not return"
 ad wait absent 'id="header-doing"' 30000 >/dev/null || fail "the Wait stayed after recovery"

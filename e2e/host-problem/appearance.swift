@@ -1,5 +1,6 @@
 let connected = try Screen("connected")
-for name in ["reconnecting", "unanswered", "try"] {
+let stages = CommandLine.arguments.count > 2 ? ["trying"] : ["reconnecting", "unanswered", "try"]
+for name in stages {
     let current = try Screen(name)
     for id in ["surface-area", "tab", "Keyboard"] {
         guard current.frame(id) == connected.frame(id) else { fail("\(id) moved in \(name)") }
@@ -11,4 +12,4 @@ for name in ["reconnecting", "unanswered", "try"] {
     }
     guard ink.count > 10 else { fail("wrong status colour in " + name) }
 }
-print("PASS: three link stages kept the Surface fixed and showed amber, amber and red")
+print("PASS: fixed Surface and correct title colours for " + stages.joined(separator: ", "))
