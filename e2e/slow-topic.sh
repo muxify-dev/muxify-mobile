@@ -79,7 +79,8 @@ for delay in 3000 6000; do
   ad wait 'id="connection-screen"' 5000 >/dev/null || fail "missing first open"
   baseline connecting
   stage first "This is taking longer than usual." 12000 8000
-  back_to_home
+  ad press 'role=button label="Go Home"' >/dev/null || fail "could not go Home during the open"
+  ad wait absent 'id="header-title"' 4000 >/dev/null || fail "Terminal still on top"
   ad wait 'label="Dev Host is slow"' 4000 >/dev/null || fail "Home did not count the open"
   capture slow
   link_fault off connection.slow || fail "no recovery"
