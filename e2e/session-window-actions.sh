@@ -205,7 +205,7 @@ save_without_waiting() {
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   agent-device wait stable 500 8000 >/dev/null
   if [ "$2" = left-b ]; then
-    agent-device keyboard return >/dev/null || fail "could not finish typing"
+    agent-device press 'label="return" role=key' >/dev/null || fail "could not finish typing"
     agent-device wait absent 'label="space"' 5000 >/dev/null || fail "keyboard still open"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
   fi
