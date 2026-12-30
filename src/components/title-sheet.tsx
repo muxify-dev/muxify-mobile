@@ -209,6 +209,8 @@ export function TitleSheet({
     onPress: message.kind === 'blocker' && message.retrying ? undefined : action?.onPress ?? dismiss,
     busy: message.kind === 'wait' || (message.kind === 'blocker' && message.retrying === true),
   };
+  // The title stays centred. The answer fits between its right edge and the sheet margin.
+  const answerWidth = Math.max(0, (measuredWidth ?? screen.width) / 2 - SHEET_PADDING - 40);
   const display = [...tabs];
   const removed = new Set<string>();
   if (closed) {
@@ -250,7 +252,7 @@ export function TitleSheet({
               frame({ minWidth: 0, maxWidth: Infinity }),
               onGeometryChange(({ width }) => { if (width > 0) setMeasuredWidth(width); }),
             ]}>
-            <SheetHeader title="Choose" detail={hostName} answer={answer} onDismiss={onDismiss} />
+            <SheetHeader title="Choose" detail={hostName} answer={answer && { ...answer, width: answerWidth }} onDismiss={onDismiss} />
 
             <VStack modifiers={[DENSE_ROW_TEXT, frame({ maxWidth: Infinity, maxHeight: Infinity })]}>
               <SheetLists>

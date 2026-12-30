@@ -10,6 +10,7 @@ import {
   frame,
   labelStyle,
   lineLimit,
+  minimumScaleFactor,
 } from '@expo/ui/swift-ui/modifiers';
 
 import type { SheetPalette } from '@/constants/app-theme';
@@ -29,18 +30,12 @@ import { HEADER_HEIGHT } from './sheet-layout';
  * The accessibility label is still set by hand: the role draws a glyph, and a
  * glyph is unreadable to anything but an eye and unpressable to the e2e suite.
  */
-export function SheetHeader({ title, detail, answer, onDismiss }: { answer?: { text: string; busy: boolean; onPress?: () => void }; title: string; detail?: string; onDismiss: () => void }) {
+export function SheetHeader({ title, detail, answer, onDismiss }: { answer?: { width: number; text: string; busy: boolean; onPress?: () => void }; title: string; detail?: string; onDismiss: () => void }) {
   return (
     <ZStack>
       <VStack spacing={0}>
         <Text modifiers={[font({ textStyle: 'headline' })]}>{title}</Text>
-        {answer ? (
-          <Button onPress={answer.onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(answer.text)]}>
-            <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1), foregroundColor(PlatformColor(answer.busy ? 'systemOrange' : 'systemRed'))]}>
-              {answer.text}
-            </Text>
-          </Button>
-        ) : detail === undefined ? null : (
+        {detail === undefined ? null : (
           <Text modifiers={[font({ textStyle: 'caption' }), foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>{detail}</Text>
         )}
       </VStack>
@@ -57,6 +52,13 @@ export function SheetHeader({ title, detail, answer, onDismiss }: { answer?: { t
           ]}
         />
         <Spacer />
+        {answer ? (
+          <Button onPress={answer.onPress} modifiers={[buttonStyle('plain'), frame({ maxWidth: answer.width, alignment: 'trailing' }), accessibilityLabel(answer.text)]}>
+            <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1), minimumScaleFactor(0.7), foregroundColor(PlatformColor(answer.busy ? 'systemOrange' : 'systemRed'))]}>
+              {answer.text}
+            </Text>
+          </Button>
+        ) : null}
       </HStack>
     </ZStack>
   );
