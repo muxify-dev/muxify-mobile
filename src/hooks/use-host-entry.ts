@@ -11,6 +11,7 @@ import type { Host, PlaceTab } from '@/storage/records';
 import { findEnabledHost } from '@/storage/records';
 import { useAttachHolder, useOpenSession } from '@/tmux/attach-context';
 import { captureAttachOrigin, type AttachOrigin } from '@/tmux/attach-holder';
+import { beginPick, cancelPick as cancelCurrentPick, finishPick, waitingForLink, waitForLink } from '@/tmux/session-pick';
 import { sessionSwitch } from '@/tmux/session-switch';
 import { appConnections } from '@/tmux/ssh-connection';
 import { sendCardOrder } from '@/topics/act-on-card';
@@ -65,6 +66,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   const cancelPick = useRef<(() => void) | null>(null);
   // The failure of an entry: an Event on the screen that holds this hook, from `notices`.
   const { raise, notices } = useRaisedNotices('host-entry');
+  const cancel = useCallback(() => cancelPick.current?.(), []);
   const focused = useRef(false);
   const focusRevision = useRef(0);
   useFocusEffect(useCallback(() => {
@@ -92,6 +94,11 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
   }, [hostId, onAttached, deliverSession]);
 
   const readAndAttach = useCallback(async (id: TopicId, delivery: Delivery) => {
+    const { attach, pick } = delivery.origin;
+    if (attach?.hostId === hostId && pick && waitingForLink(attach.state())) {
+      await waitForLink(attach, pick.signal);
+      if (!delivery.isCurrent()) return;
+    }
     const result = await readTopic(hostId, id);
     if (!delivery.isCurrent()) return;
     if (result.kind === 'failed') throw new Error(result.error);
@@ -129,8 +136,18 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
     const token = earlyPick ?? (fromAttach && changesSession ? sessionSwitch(holder).pick() : undefined);
     origin.tappedAt = (token && sessionSwitch(holder).snapshot().since) ?? systemClock.now();
     if (token) origin.switchToken = token;
-    cancelPick.current = token ? () => sessionSwitch(holder).cancel(token) : null;
+    const pick = beginPick(holder);
+    origin.pick = pick;
     const operation = Symbol();
+    cancelPick.current = () => pick.abort();
+    pick.signal.addEventListener('abort', () => {
+      if (token) sessionSwitch(holder).cancel(token);
+      if (running.current === operation) {
+        running.current = null;
+        cancelPick.current = null;
+        setEntry(null);
+      }
+    });
     const revision = focusRevision.current;
     running.current = operation;
     const isCurrent = () => focused.current && focusRevision.current === revision && running.current === operation && (feedback?.isCurrent() ?? true);
@@ -147,6 +164,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       }
       raise.fail({ title, reason: describeError(error), tryAgain: againWith(options.retry ?? work) });
     }).finally(() => {
+      finishPick(holder, pick);
       if (running.current !== operation) return;
       cancelPick.current = null;
       running.current = null;
@@ -171,6 +189,7 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       if (earlyPick) sessionSwitch(holder).cancel(earlyPick);
       return;
     }
+    if (topic.state !== 'live') cancelCurrentPick(holder);
     if (topic.state === 'empty') {
       // Add a Session is the phone's Empty Topic page: opening it is the Mac's visit to that page.
       markTopicRead(hostId, topic.id);
@@ -260,13 +279,14 @@ export function useHostEntry(hostId: string, onAttached: (tab: PlaceTab | null) 
       run({ key: cardKey(card), topic: null }, (delivery) => attachSession(row.name, delivery));
       return;
     }
+    cancelCurrentPick(holder);
     askWake(row.name, 'This Board Session has no live Session.', (wake) => {
       wakeSession(card.id, wake);
     });
-  }, [wakeSession, run, attachSession, askWake]);
+  }, [wakeSession, run, attachSession, askWake, holder]);
 
   return {
-    openTopic, openSession, openBoardSession, reopenSettled, wakeSession, notices,
+    openTopic, openSession, openBoardSession, reopenSettled, wakeSession, notices, cancel,
     openingSince: entry?.since ?? null,
     busyCard: entry?.card ?? null, busySession: entry?.session ?? null, busy: entry !== null,
   };

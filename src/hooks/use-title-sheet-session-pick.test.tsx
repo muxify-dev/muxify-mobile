@@ -3,6 +3,7 @@ import React from 'react';
 import { ON_PANE } from '@/domain/destinations';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import type { TopicRow } from '@/components/host-screen-row-view';
 import type { TitleSheetProps } from '@/components/title-sheet';
 import { systemClock } from '@/lib/clock';
 import type { TestClock } from '@/lib/test-clock';
@@ -23,6 +24,7 @@ import { useTitleSheet } from './use-title-sheet';
 
 const mockPlaceFor = jest.fn();
 const mockOpenSession = jest.fn();
+const mockOpenTopic = jest.fn();
 let mockAttach: Attach | null = null;
 const mockHolder = { current: () => mockAttach } as AttachHolder;
 
@@ -41,19 +43,19 @@ jest.mock('@/lib/clock', () => ({
 jest.mock('@/diagnostics/device-log', () => ({ deviceLog: () => ({ record: () => {} }) }));
 jest.mock('@/settings/settings-context', () => ({
   useSettings: () => ({ appearance: 'dark', palette: require('@/constants/app-theme').CHROME }),
-  useChooserLists: () => ['sessions'],
+  useChooserLists: () => ['sessions', 'topics'],
 }));
 jest.mock('@/hooks/use-host-reading', () => ({
   useHostReading: (hostId: string) => ({
     ...jest.requireActual('@/topics/last-served').useLastServed(hostId),
-    topics: { kind: 'unasked' },
+    topics: jest.requireActual('@/topics/host-topics').TOPICS_UNASKED,
     listing: { phase: 'answered', sessions: [{ name: 'play', windowCount: 1 }] },
     read: async () => {},
     problem: null,
   }),
 }));
 jest.mock('@/hooks/use-host-entry', () => ({
-  useHostEntry: () => ({ openSession: mockOpenSession, openTopic: jest.fn(), busyCard: null, notices: [] }),
+  useHostEntry: () => ({ openSession: mockOpenSession, openTopic: mockOpenTopic, busyCard: null, notices: [] }),
 }));
 jest.mock('@/tmux/attach-context', () => ({ useAttachHolder: () => mockHolder }));
 jest.mock('@osuki-dev/react-native-ssh', () => ({ connect: jest.fn() }));
@@ -226,4 +228,73 @@ it('marks the Window row picked as busy until tmux has selected it', async () =>
 
   await act(async () => { selected(); });
   expect(shownRef.current!.isRowBusy!({ session: null, window: '@2' })).toBe(false);
+});
+
+it('moves to the newest Session when a previous Place read is still pending', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'open' });
+  await mount(attach);
+  let finish!: (place: Place) => void;
+  mockPlaceFor.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await pick('play');
+  mockPlaceFor.mockResolvedValueOnce(null);
+  await pick('notes');
+  await act(async () => { finish(playPlace); });
+  expect(switches.map((next) => next.sessionName)).toEqual(['notes']);
+  expect(moved.mock.calls).toEqual([[null]]);
+});
+
+it('waits on the same Attach and runs only the last Session pick on reconnect', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'waiting', for: 'reconnecting' });
+  const listeners = new Set<(state: AttachState) => void>();
+  attach.subscribe = (notify) => { listeners.add(notify); notify(attach.state()); return () => { listeners.delete(notify); }; };
+  mockPlaceFor.mockResolvedValue(null);
+  await mount(attach);
+  await pick('play');
+  expect(shownRef.current!.sessions.cards.find((card) => card.id === 'play')?.waiting).toBe(true);
+  const tappedAt = systemClock.now();
+  await pick('notes');
+  await act(async () => { (systemClock as TestClock).advance(9_000); });
+  expect(sessionSwitch(mockHolder).snapshot().phase).toBe('idle');
+  expect(switches).toEqual([]);
+  await act(async () => {
+    attach.state().typing = { kind: 'open' };
+    listeners.forEach((notify) => notify(attach.state()));
+  });
+  expect(sessionSwitch(mockHolder).snapshot().since).toBe(tappedAt);
+  await act(async () => { (systemClock as TestClock).advance(450); });
+  expect(switches.map((next) => next.sessionName)).toEqual(['notes']);
+  expect(moved.mock.calls).toEqual([[null]]);
+});
+
+it('drops the waiting switch and its held keys when the screen leaves', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'waiting', for: 'reconnecting' });
+  await mount(attach);
+  await pick('play');
+  await act(async () => renderer.unmount());
+  expect(sessionSwitch(mockHolder).snapshot().phase).toBe('idle');
+  expect(switches).toEqual([]);
+});
+
+it('cancels the pick when the waiting row is tapped again', async () => {
+  const { attach, switches } = fakeAttach({ kind: 'waiting', for: 'restoring' });
+  const unsubscribe = jest.fn();
+  attach.subscribe = () => unsubscribe;
+  await mount(attach);
+  await pick('play');
+  await pick('play');
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(shownRef.current!.sessions.cards.some((card) => card.waiting)).toBe(false);
+  expect(switches).toEqual([]);
+});
+
+it('cancels a waiting Topic before the link returns', async () => {
+  const { attach } = fakeAttach({ kind: 'waiting', for: 'restoring' });
+  await mount(attach);
+  const row = { seed: { id: 'ship', label: 'Ship', state: 'live', sessions: [{ name: 'play' }] } } as TopicRow;
+  await act(async () => { shownRef.current!.topics!.onOpenTopic(row); });
+  expect(shownRef.current!.topics!.waitingTopic).toBe('ship');
+  await act(async () => { shownRef.current!.topics!.onOpenTopic(row); });
+  expect(shownRef.current!.topics!.waitingTopic).toBeUndefined();
+  await act(async () => { (systemClock as TestClock).advance(450); });
+  expect(mockOpenTopic).not.toHaveBeenCalled();
 });

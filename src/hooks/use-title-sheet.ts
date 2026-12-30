@@ -40,6 +40,7 @@ import { deviceHostStore } from '@/storage/device-store';
 import type { ChooserLists } from '@/settings/settings';
 import { useChooserLists, useSettings } from '@/settings/settings-context';
 import type { Attach, AttachState } from '@/tmux/attach';
+import { beginPick, finishPick, moveToPick, waitingForLink, waitForLink } from '@/tmux/session-pick';
 import { sessionSwitch } from '@/tmux/session-switch';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { trimPreview } from '@/tmux/preview';
@@ -105,7 +106,9 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   const { appearance, palette: chrome } = useSettings();
   const [titleSheet, setTitleSheet] = useState<TitleSheetState>({ open: false });
   const chooserRevision = useRef(0);
+  const move = useRef<AbortController | null>(null);
   const closeChooser = useCallback(() => {
+    move.current?.abort();
     chooserRevision.current += 1;
     setTitleSheet({ open: false });
   }, []);
@@ -144,10 +147,10 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   useFocusEffect(useCallback(() => () => {
     if (attach?.state().heldPick) attach.cancelPick();
   }, [attach]));
-  const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false) => {
+  const afterDismissal = useCallback((next: (token?: symbol) => void, switching = false, tappedAt = systemClock.now()) => {
     closeChooser();
     stopHandover();
-    const token = switching ? sessionSwitch(holder).pick() : undefined;
+    const token = switching ? sessionSwitch(holder).pick(tappedAt) : undefined;
     const timer = systemClock.after(SHEET_HANDOVER_MS, () => {
       handover.current = null;
       if (!token || sessionSwitch(holder).owns(token)) next(token);
@@ -157,6 +160,37 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       if (token) sessionSwitch(holder).cancel(token);
     };
   }, [closeChooser, holder, stopHandover]);
+  // The Title Sheet stays open while there is no link. Only a switch
+  // that can run needs the sheet to leave before it starts.
+  const [waiting, setWaiting] = useState<{ kind: 'session' | 'topic'; id: string } | null>(null);
+  const whenLinked = useCallback((kind: 'session' | 'topic', id: string, next: () => void) => {
+    move.current?.abort();
+    hostEntry.cancel?.();
+    if (waiting?.kind === kind && waiting.id === id) return;
+    if (!attach || !waitingForLink(attach.state())) { next(); return; }
+    const pick = beginPick(holder);
+    move.current = pick;
+    setWaiting({ kind, id });
+    const clear = () => {
+      if (move.current === pick) {
+        move.current = null;
+        setWaiting(null);
+      }
+    };
+    pick.signal.addEventListener('abort', clear);
+    void waitForLink(attach, pick.signal).then(() => {
+      if (!pick.signal.aborted && holder.current() === attach && navigation.isFocused()) {
+        clear();
+        next();
+      }
+    }, (error) => {
+      if (!pick.signal.aborted) setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous);
+    }).finally(() => {
+      clear();
+      finishPick(holder, pick);
+    });
+  }, [attach, holder, navigation, waiting, hostEntry]);
+
   const openTopic = useCallback((row: TopicRow) => {
     // The Topic the user is in: nothing to open, and a restore would show its page again.
     if (row.seed.id === state?.topic?.id) {
@@ -169,12 +203,15 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     const session = state?.sessionName;
     const changesSession = row.seed.state === 'live' &&
       (row.seed.sessions.length !== 1 || row.seed.sessions[0].name !== session);
-    afterDismissal((token) => {
-      if (holder.current() === attach && attach?.state().sessionName === session && navigation.isFocused()) {
+    const tappedAt = systemClock.now();
+    const enter = () => afterDismissal((token) => {
+      if (holder.current() === attach && navigation.isFocused()) {
         hostEntry.openTopic(row.seed, undefined, token);
       } else if (token) sessionSwitch(holder).cancel(token);
-    }, !!attach && changesSession);
-  }, [attach, closeChooser, afterDismissal, holder, hostEntry, navigation, state?.sessionName, state?.topic?.id]);
+    }, !!attach && changesSession, tappedAt);
+    if (row.seed.state === 'live') whenLinked('topic', row.seed.id, enter);
+    else enter();
+  }, [attach, closeChooser, afterDismissal, holder, hostEntry, navigation, whenLinked, state?.sessionName, state?.topic?.id]);
 
   const served = last?.received.snapshot ?? null;
   const topicWindows = last?.received.topicWindows === true;
@@ -236,6 +273,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     return (shown ?? []).map((session) => ({
       id: session.name,
       title: session.name,
+      waiting: waiting?.kind === 'session' && waiting.id === session.name,
       detail: session.windowCount === undefined
         ? session.name
         : `${session.name} · ${session.windowCount} ${plural(session.windowCount, 'window')}`,
@@ -243,7 +281,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       busy: !sessionsFromHost && session.name === switchingTo,
       preview: state ? previewOf(state.previews, `${session.name}:`) : [],
     }));
-  }, [state, sessionsFromHost, listing, switchingTo, served]);
+  }, [state, sessionsFromHost, listing, switchingTo, served, waiting]);
 
   const topicView = state?.topic?.view;
   const topic = topicView ? lastTopic(topicView) : null;
@@ -343,8 +381,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
     [attach, onOpenTab, closeChooser],
   );
 
-  // One move at a time: a second pick while one runs is turned away with its reason.
-  const { busy: moving, start: startMove } = usePendingAction<void>('chooser-move', 'one-at-a-time');
+  const { busy: moving, start: startMove } = usePendingAction<void>('chooser-move', 'newest-wins');
   // The newest `choose`, for the Try again of a move that failed: it acts on the Attach of now.
   const latestChoose = useRef<Choose | null>(null);
   /**
@@ -356,18 +393,27 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
    */
   const choose = useCallback<Choose>((pick, explicitTopic, then, from = 'sheet', earlyPick) => {
     if (!attach || !state) return 'No Session is open.';
-    if (moving()) return 'Another move is still going.';
+    const switching = pick.session !== null && pick.session !== state.sessionName;
+    if (moving() && !switching && !move.current) return 'Another move is still going.';
+    const operation = beginPick(holder);
     const revision = chooserRevision.current;
-    const current = () => chooserRevision.current === revision && holder.current() === attach;
+    const current = () => !operation.signal.aborted && chooserRevision.current === revision && holder.current() === attach;
     setPicking({ ...pick, from });
     const transition = sessionSwitch(holder);
-    const switching = pick.session !== null && pick.session !== state.sessionName;
+    move.current = switching ? operation : null;
     if (switching) {
       setSwitchingTo(pick.session);
       if (!earlyPick) transition.pick();
     }
     const token = switching ? transition.claim() : undefined;
     let confirmed = false;
+    const clear = () => {
+      if (token && !confirmed) transition.cancel(token);
+      if (move.current === operation) move.current = null;
+      setPicking(null);
+      setSwitchingTo(null);
+    };
+    operation.signal.addEventListener('abort', clear);
     void startMove(local('attaching', async () => {
       try {
         // A pick from the Sessions list opens another Session at its Session
@@ -378,8 +424,13 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
           : null;
         if (!current() || (token && !transition.owns(token))) return;
         if (pick.session !== null) {
-          await attach.switchSession({ sessionName: pick.session,
-            topic: explicitTopic && state.topic ? { id: state.topic.id, seed: topic } : null, restore });
+          const sessionName = pick.session;
+          await moveToPick(holder, operation.signal, async () => {
+            if (switching && waitingForLink(attach.state())) await waitForLink(attach, operation.signal);
+            if (!current() || (token && !transition.owns(token))) return;
+            await attach.switchSession({ sessionName,
+              topic: explicitTopic && state.topic ? { id: state.topic.id, seed: topic } : null, restore });
+          });
         }
         if (!current() || attach.state().sessionName !== (pick.session ?? state.sessionName)) return;
         if (token && !transition.owns(token)) return;
@@ -411,6 +462,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         // A Topic held now that lists the Session keeps it, and the Session Place does not apply.
         entered(attach.state().topic === null ? restore?.tab ?? null : null);
       } catch (error) {
+        if (!current()) return;
         say(`a move to ${pick.session ?? state.sessionName} failed: ${describeError(error)}`);
         if (from === 'drawer') {
           // The same Session again, also when the pick named the one the Attach was on then.
@@ -424,9 +476,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
         }
         else if (current()) setTitleSheet((previous) => previous.open ? { ...previous, error: actError(error) } : previous);
       } finally {
-        if (token && !confirmed) transition.cancel(token);
-        setPicking(null);
-        setSwitchingTo(null);
+        if (!operation.signal.aborted) clear();
+        finishPick(holder, operation);
       }
     }), { placeholder: { kind: 'applied' } });
     return null;
@@ -444,14 +495,14 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       choose(pick, explicitTopic);
       return;
     }
-    const session = state?.sessionName;
-    afterDismissal((token) => {
-      if (holder.current() === attach && attach?.state().sessionName === session && navigation.isFocused()) {
+    const tappedAt = systemClock.now();
+    whenLinked('session', pick.session, () => afterDismissal((token) => {
+      if (holder.current() === attach && navigation.isFocused()) {
         if (!choose(pick, explicitTopic, undefined, 'drawer', token)) return;
       }
       if (token) sessionSwitch(holder).cancel(token);
-    }, !!attach);
-  }, [attach, choose, afterDismissal, holder, navigation, state?.sessionName]);
+    }, !!attach, tappedAt));
+  }, [attach, choose, afterDismissal, holder, navigation, state?.sessionName, whenLinked]);
   const selectSession = useCallback((session: string) => {
     if (!sessionsFromHost) {
       chooseFromSheet({ session, window: null }, false);
@@ -558,6 +609,7 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
       dimmed: dimmed('topic'),
       sections: pickerTopics.sections, notices: topicNotices, palette: chrome, onOpenTopic: openTopic,
       isBusy: (id) => hostEntry.busyCard === id,
+      waitingTopic: waiting?.kind === 'topic' ? waiting.id : undefined,
     } : undefined,
     onPick: pickTitleRow,
     onWindowAction: served === null ? undefined : actOnWindow,

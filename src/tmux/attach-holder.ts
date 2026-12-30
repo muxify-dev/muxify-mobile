@@ -5,6 +5,7 @@ import type { HostStore } from '@/storage/store';
 
 import type { Attach, LifecyclePhase, SessionDestination } from './attach';
 import type { PaneColours } from './commands';
+import { beginPick, cancelPick, finishPick, moveToPick, requireCurrent, waitingForLink, waitForLink } from './session-pick';
 import { sessionSwitch } from '@/tmux/session-switch';
 
 export interface AttachOrigin {
@@ -13,6 +14,7 @@ export interface AttachOrigin {
   topicId: string | null;
   switchToken?: symbol;
   tappedAt?: number;
+  pick?: AbortController;
 }
 
 export function captureAttachOrigin(attach: Attach | null): AttachOrigin {
@@ -105,6 +107,7 @@ export function createAttachHolder(
   async function disconnect(): Promise<void> {
     if (disconnecting) return disconnecting;
     revision += 1;
+    cancelPick(holder);
     sessionSwitch(holder).cancel();
     const attached = current;
     const closing = pendingClose;
@@ -123,74 +126,95 @@ export function createAttachHolder(
     try { await disconnecting; } finally { disconnecting = null; }
   }
 
+  async function deliver(request: AttachRequest, signal?: AbortSignal): Promise<Attach> {
+    if (opening || disconnecting) throw new Error('A Session is already being opened or disconnected.');
+    opening = true;
+    const mine = revision;
+    let token = request.origin?.switchToken;
+    try {
+      if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
+      const origin = request.origin;
+      const state = current?.state();
+      if (origin && (current !== origin.attach || (!origin.pick &&
+          ((state?.sessionName ?? null) !== origin.sessionName || (state?.topic?.id ?? null) !== origin.topicId)))) {
+        throw new Error('The attached Session or Topic changed. Open the Session from Home.');
+      }
+      const attached = current;
+      if (attached && (token || attached.hostId !== request.host.id || state?.sessionName !== request.destination.sessionName)) {
+        const transition = sessionSwitch(holder);
+        if (token && !transition.owns(token)) throw new Error('This Session request is no longer current.');
+        if (!token) transition.pick(origin?.tappedAt);
+        token = transition.claim();
+      }
+      const confirm = (target: Attach) => {
+        if (!token) return;
+        if (current !== target || mine !== revision || (request.isCurrent && !request.isCurrent())) {
+          sessionSwitch(holder).cancel(token);
+        } else {
+          sessionSwitch(holder).confirm(token, target, request.destination.sessionName);
+        }
+      };
+      // Home can show the Session it already holds while the link reconnects.
+      const sameSession = state?.sessionName === request.destination.sessionName;
+      if (attached && signal && attached.hostId === request.host.id && !sameSession && waitingForLink(attached.state())) {
+        await waitForLink(attached, signal);
+        if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
+      }
+      if (attached && attached.hostId === request.host.id && attached.state().phase.kind !== 'closed' &&
+          (attached.state().phase.kind === 'connected' || attached.state().sessionName === request.destination.sessionName)) {
+        await attached.switchSession(request.destination);
+        if (signal) requireCurrent(signal);
+        // Opening the Session the Attach lost is the user asking for it again.
+        // The same Attach reconnects, so its Drafts and held keys stay.
+        if (attached.state().phase.kind === 'disconnected') attached.reconnect();
+        // A new open of the Session: the Intent of the Session before it is not this one's.
+        attached.setKeyboard(request.keyboard ?? DEFAULT_INTENT);
+        confirm(attached);
+        return attached;
+      }
+
+      // Closed *first*, and awaited: two Connections to account for is exactly
+      // what holding one at a time is meant to avoid, and a Host that sees the
+      // new one before the old one has gone is a Host with two Clients sizing
+      // the same Session.
+      if (attached) {
+        say(`open ${request.host.displayName}:${request.destination.sessionName}: closing ${attached.hostName}:${attached.state().sessionName} first`);
+        current = null;
+        publish();
+        pendingClose = attached.close();
+        try { await pendingClose; } finally { pendingClose = null; }
+      } else {
+        say(`open ${request.host.displayName}:${request.destination.sessionName}`);
+      }
+
+      if (mine !== revision) throw new Error('The Attach was disconnected before the Session opened.');
+      if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
+      if (signal) requireCurrent(signal);
+      const next = open({ tappedAt: origin?.tappedAt, host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
+      current = next;
+      publish();
+      confirm(next);
+      return next;
+    } catch (error) {
+      if (token) sessionSwitch(holder).cancel(token);
+      throw error;
+    } finally { opening = false; }
+  }
+
   const holder: AttachHolder = {
     current: () => current,
 
     async open(request: AttachRequest): Promise<Attach> {
-      if (opening || disconnecting) throw new Error('A Session is already being opened or disconnected.');
-      opening = true;
-      const mine = revision;
-      let token = request.origin?.switchToken;
+      if (disconnecting) throw new Error('A Session is being disconnected.');
+      // A late form result still needs its exact origin. A pick can follow an
+      // earlier switch on the same Attach, even if its Session already changed.
+      if (request.origin && !request.origin.pick) return deliver(request);
+      const pick = request.origin?.pick ?? beginPick(holder);
       try {
-        if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
-        const origin = request.origin;
-        const state = current?.state();
-        if (origin && (current !== origin.attach || (state?.sessionName ?? null) !== origin.sessionName ||
-            (state?.topic?.id ?? null) !== origin.topicId)) {
-          throw new Error('The attached Session or Topic changed. Open the Session from Home.');
-        }
-        const attached = current;
-        if (attached && (token || attached.hostId !== request.host.id || state?.sessionName !== request.destination.sessionName)) {
-          const transition = sessionSwitch(holder);
-          if (token && !transition.owns(token)) throw new Error('This Session request is no longer current.');
-          if (!token) transition.pick(origin?.tappedAt);
-          token = transition.claim();
-        }
-        const confirm = (target: Attach) => {
-          if (!token) return;
-          if (current !== target || mine !== revision || (request.isCurrent && !request.isCurrent())) {
-            sessionSwitch(holder).cancel(token);
-          } else {
-            sessionSwitch(holder).confirm(token, target, request.destination.sessionName);
-          }
-        };
-        if (attached && attached.hostId === request.host.id && attached.state().phase.kind !== 'closed' &&
-            (attached.state().phase.kind === 'connected' || attached.state().sessionName === request.destination.sessionName)) {
-          await attached.switchSession(request.destination);
-          // Opening the Session the Attach lost is the user asking for it again.
-          // The same Attach reconnects, so its Drafts and held keys stay.
-          if (attached.state().phase.kind === 'disconnected') attached.reconnect();
-          // A new open of the Session: the Intent of the Session before it is not this one's.
-          attached.setKeyboard(request.keyboard ?? DEFAULT_INTENT);
-          confirm(attached);
-          return attached;
-        }
-
-        // Closed *first*, and awaited: two Connections to account for is exactly
-        // what holding one at a time is meant to avoid, and a Host that sees the
-        // new one before the old one has gone is a Host with two Clients sizing
-        // the same Session.
-        if (attached) {
-          say(`open ${request.host.displayName}:${request.destination.sessionName}: closing ${attached.hostName}:${attached.state().sessionName} first`);
-          current = null;
-          publish();
-          pendingClose = attached.close();
-          try { await pendingClose; } finally { pendingClose = null; }
-        } else {
-          say(`open ${request.host.displayName}:${request.destination.sessionName}`);
-        }
-
-        if (mine !== revision) throw new Error('The Attach was disconnected before the Session opened.');
-        if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
-        const next = open({ tappedAt: origin?.tappedAt, host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
-        current = next;
-        publish();
-        confirm(next);
-        return next;
-      } catch (error) {
-        if (token) sessionSwitch(holder).cancel(token);
-        throw error;
-      } finally { opening = false; }
+        return await moveToPick(holder, pick.signal, () => deliver(request, pick.signal));
+      } finally {
+        if (!request.origin?.pick) finishPick(holder, pick);
+      }
     },
 
     disconnect,
