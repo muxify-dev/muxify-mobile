@@ -26,13 +26,15 @@ import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
 import { useHostName } from '@/hooks/use-host-name';
 import { topicsReadNotice, useHostListing } from '@/hooks/use-host-listing';
-import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown } from '@/hooks/use-host-write';
+import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
 import { useAttachHolder } from '@/tmux/attach-context';
 import { openTopics, type SessionId } from '@/topics/environment';
 import { moveSession, listingRead } from '@/topics/host-writes';
 import { then, value, refuse } from '@/topics/ask';
 import { lastSnapshot, topicsUnavailable } from '@/topics/host-topics';
+import { checkTitle, saveTitle } from '@/topics/save-topic-title';
 import { movedTopic, type MoveDestination, type Moved } from '@/topics/move-to-topic';
 
 /** The Session the sheet moves, by tmux's id, with the name it had when the sheet opened. */
@@ -56,7 +58,7 @@ export default function MoveToTopicScreen() {
   const listing = useHostListing(hostId);
   const hostName = useHostName(hostId);
   const snapshot = lastSnapshot(listing.topics);
-  const hostWrite = useHostWrite(hostId);
+  const hostWrite = useSheetWrite(hostId);
   const { state, check, start } = hostWrite;
   const locked = holds(state);
 
@@ -72,20 +74,25 @@ export default function MoveToTopicScreen() {
     if (attach?.hostId === hostId) attach.movedIntoTopic(session, name, done.topic);
     return done;
   };
-  const moved = (done: Moved | undefined) => {
-    if (done !== undefined) router.back();
+  const [made, setMade] = useState<Moved | null>(null);
+  const moved = (to: MoveDestination) => (done: Moved | undefined) => {
+    if (!done) return;
+    if (to.kind === 'new-topic' && title.value.trim() !== to.title) setMade(done);
+    else router.back();
   };
 
   const move = (to: MoveDestination) => {
-    if (locked) return;
+    if (locked || hostWrite.busy()) return;
     setSent(to);
     void start(
-      then(moveSession(session, to), (done) => value(told(done))),
+      made && to.kind === 'new-topic'
+        ? then(saveTitle(made.topic, to.title), (topic) => value({ topic }))
+        : then(moveSession(session, to), (done) => value(told(done))),
       sheetShown(
         { host: hostWrite.hostName, sending: `Moving ${name}`, mayHaveHappened: `${name} may be in the Topic.`, done: `Moved ${name}`, failed: `Could not move ${name}` },
         () => router.push({ pathname: '/move-to-topic', params: { hostId, session, name } }),
       ),
-    ).then(moved);
+    ).then(moved(to));
   };
 
   const create = () => {
@@ -100,10 +107,14 @@ export default function MoveToTopicScreen() {
 
   const checkMoved = () => {
     if (sent === null) return;
+    if (made && sent.kind === 'new-topic') {
+      void check(checkTitle(made.topic, sent.title)).then((topic) => moved(sent)(topic ? { topic } : undefined));
+      return;
+    }
     void check(then(listingRead, (listing, host) => {
       const topic = movedTopic(listing, session, sent);
       return topic === null ? refuse(`${name} is not in the Topic on ${host.displayName}. Retry sends the move again.`) : value(told({ topic }));
-    })).then(moved);
+    })).then(moved(sent));
   };
 
   const form = [
@@ -120,7 +131,7 @@ export default function MoveToTopicScreen() {
   const topicsNotice = readingTopics ? topicsReadNotice('move-topics', listing) : null;
 
   const notices = noticesOf(
-    hostWriteNotice('move-write', hostWrite, {
+    state.kind === 'failed' && hostWriteNotice('move-write', hostWrite, {
       sending: `Moving ${name}`,
       mayHaveHappened: `${name} may be in the Topic.`,
       onRetry: naming ? create : () => { if (sent) move(sent); },
@@ -133,9 +144,11 @@ export default function MoveToTopicScreen() {
     <View style={styles.fill}>
       <SheetWrite
         action={state}
+        edited={sent?.kind === 'new-topic' && sent.title !== title.value.trim()}
+        onCheck={checkMoved}
         title={naming ? 'New Topic' : 'Move to Topic'}
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
-        save={{ label: 'Create', onPress: create }}
+        save={{ label: made ? 'Save' : 'Create', onPress: !naming && sent ? () => move(sent) : create }}
       >
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
@@ -146,12 +159,12 @@ export default function MoveToTopicScreen() {
                   header={<SectionHeader palette={palette}>Title</SectionHeader>}
                   modifiers={[listRowBackground(palette.rowSurface)]}>
                   <TextField
-                    text={title}
+                    text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
                     autoFocus
                     placeholder="Fix login"
-                    modifiers={[accessibilityLabel('Topic title'), disabled(locked), submitLabel('done'), onSubmit(create)]}
+                    modifiers={[accessibilityLabel('Topic title'), submitLabel('done'), onSubmit(create)]}
                   />
-                  <FieldError error={titleError} palette={palette} />
+                  <FieldError reserved error={titleError} palette={palette} />
                 </Section>
               ) : (
                 <>

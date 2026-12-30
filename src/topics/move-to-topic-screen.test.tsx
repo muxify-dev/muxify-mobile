@@ -5,7 +5,8 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 import MoveToTopicScreen, { type MoveToTopicParams } from '@/app/move-to-topic';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
-import { toolbarButton } from '@/test-support/toolbar';
+import { automaticCheck, finishStatus } from '@/test-support/sheet';
+import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
 let mockServer = fakeHostServer();
 const mockParams = { hostId: 'host', session: '$3', name: 'scratch' } as MoveToTopicParams;
@@ -62,6 +63,7 @@ const checked = () => renderer.root.findAllByType(Button)
   .map(rowLabel);
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockServer = fakeHostServer();
   mockServer.answer = () => ({ changed: { topic_id: 'ship', created: false, session: '$3', session_name: 'scratch/ship' } });
@@ -106,6 +108,7 @@ it('moves the Session into a picked Topic as one Host Write on the Session, then
   expect(mockServer.writes()).toEqual([
     { version: 2, command: { move: { to: { topic: { ref: { id: 'ship' } } } } }, target: { session: '$3' }, request: expect.any(String) },
   ]);
+  await finishStatus();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -121,6 +124,7 @@ it('moves the Session into a new Topic with the title given, and asks for one fi
   expect(mockServer.writes()).toEqual([
     { version: 2, command: { move: { to: { new_topic: { title: 'Fix login' } } } }, target: { session: '$3' }, request: expect.any(String) },
   ]);
+  await finishStatus();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -130,6 +134,7 @@ it('tells an Attach on the Host which Topic the Session moved into, and none on 
   await act(async () => { button('Ship').props.onPress(); });
   expect(mockMovedIntoTopic).toHaveBeenCalledWith('$3', 'scratch', 'ship');
 
+  await finishStatus();
   mockMovedIntoTopic.mockClear();
   mockAttachedHost = 'other';
   await act(async () => { button('Dock').props.onPress(); });
@@ -140,6 +145,7 @@ it("shows the Host's refusal, stays open, and a Retry is a new Request", async (
   mockServer.answer = () => { throw refused('The Topic is gone.', 'topic_unavailable'); };
   await mount();
   await act(async () => { button('Ship').props.onPress(); });
+  await finishStatus();
   expect(texts()).toContain('The Topic is gone.');
   expect(mockBack).not.toHaveBeenCalled();
 
@@ -148,6 +154,7 @@ it("shows the Host's refusal, stays open, and a Retry is a new Request", async (
   const [first, again] = mockServer.writes();
   expect(again!.command).toEqual(first!.command);
   expect(again!.request).not.toBe(first!.request);
+  await finishStatus();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -155,19 +162,19 @@ it('checks a move the Host did not answer in the pushed Listing, and closes once
   mockServer.answer = () => { throw lost(); };
   await mount();
   await act(async () => { button('Dock').props.onPress(); });
-  expect(texts()).toContain('scratch may be in the Topic.');
+  expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
   const [first, again] = mockServer.writes();
   expect(again!.request).toBe(first!.request);
 
   mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'dock', label: 'Dock' }], sessions: [{ id: '$3', name: 'scratch' }] });
-  await act(async () => { button('Check').props.onPress(); });
+  await automaticCheck();
   expect(texts()).toContain('scratch is not in the Topic on Dev Host. Retry sends the move again.');
   expect(mockBack).not.toHaveBeenCalled();
 
   mockServer.answer = () => { throw lost(); };
   await act(async () => { button('Retry').props.onPress(); });
   mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'dock', label: 'Dock' }], sessions: [{ id: '$3', name: 'scratch/dock', topic: 'dock' }] });
-  await act(async () => { button('Check').props.onPress(); });
+  await automaticCheck();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -177,12 +184,14 @@ it('sends the title as it is now when Retry follows a refused new Topic', async 
   await act(async () => { button('New Topic…').props.onPress(); });
   renderer.root.findByType(TextField).props.text.value = 'Fix login';
   await act(async () => { toolbarButton(renderer, 'Create').props.onPress(); });
+  await finishStatus();
   expect(texts()).toContain('A Topic has that title.');
 
   mockServer.answer = () => ({ changed: { topic_id: 'made' } });
   renderer.root.findByType(TextField).props.text.value = 'Fix logout';
   await act(async () => { button('Retry').props.onPress(); });
   expect(mockServer.writes().at(-1)!.command).toEqual({ move: { to: { new_topic: { title: 'Fix logout' } } } });
+  await finishStatus();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -191,8 +200,7 @@ describe('before the Host pushes its Listing', () => {
 
   it('says that it reads the Topics', async () => {
     mockHold.topics = { kind: 'loading' };
-    jest.useFakeTimers();
-    await mount();
+      await mount();
     await act(async () => { jest.advanceTimersByTime(500); });
     expect(texts()).toContain('Reading Topics…');
   });
@@ -210,4 +218,21 @@ describe('before the Host pushes its Listing', () => {
     expect(texts()).toContain('Trying again…');
     expect(button('Try again').props.disabled).toBe(true);
   });
+});
+
+it('renames the new Topic after a later edit without moving the Session twice', async () => {
+  await mount();
+  await act(async () => { button('New Topic…').props.onPress(); });
+  const title = renderer.root.findByType(TextField).props.text;
+  title.value = 'Ship';
+  await act(async () => { toolbarButton(renderer, 'Create').props.onPress(); });
+  title.value = 'Ship first';
+  await finishStatus();
+  expect(mockBack).not.toHaveBeenCalled();
+  await act(async () => { toolbarButton(renderer, 'Save').props.onPress(); });
+  await finishStatus();
+  expect(mockServer.writes().map((w) => w.command)).toEqual([
+    { move: { to: { new_topic: { title: 'Ship' } } } }, { rename: { title: 'Ship first' } },
+  ]);
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });

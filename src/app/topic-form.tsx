@@ -6,7 +6,6 @@ import { Form, Host, Section, TextField, useNativeState } from '@expo/ui/swift-u
 import {
   accessibilityLabel,
   background,
-  disabled,
   environment,
   listRowBackground,
   scrollContentBackground,
@@ -19,12 +18,11 @@ import { NoticeLayer } from '@/components/notice-layer';
 import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
-import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown } from '@/hooks/use-host-write';
+import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
 import type { TopicId } from '@/topics/environment';
-import { refuse, then, value } from '@/topics/ask';
-import { createTopic, listingRead } from '@/topics/host-writes';
-import { emptyTopicTitled } from '@/topics/new-topic';
+import { checkTitle, saveTitle } from '@/topics/save-topic-title';
 import { topicSeedParam } from '@/topics/topic-detail';
 
 
@@ -37,28 +35,35 @@ export default function TopicFormScreen() {
   }>();
   const { appearance, palette } = useSettings();
 
+  const [madeTopic, setMadeTopic] = useState<TopicId | null>(null);
+  const [sent, setSent] = useState('');
   const title = useNativeState(draft ?? '');
   const [titleError, setTitleError] = useState<string | undefined>();
-  const hostWrite = useHostWrite(hostId);
+  const hostWrite = useSheetWrite(hostId);
   const { state, start, check } = hostWrite;
   const locked = holds(state);
 
   const opened = (topic: TopicId | undefined, label: string) => {
     if (topic === undefined) return;
+    if (title.value.trim() !== label) {
+      setMadeTopic(topic);
+      return;
+    }
     router.replace({ pathname: '/topic-add-session', params: { hostId, topicId: topic, created: '1',
       seed: topicSeedParam({ id: topic, label, note: null, state: 'empty', sessions: [], agentPanes: [] }) } });
   };
 
   const save = () => {
-    if (locked) return;
+    if (locked || hostWrite.busy()) return;
     const wanted = title.value.trim();
     if (wanted === '') {
       setTitleError('Give the Topic a title.');
       return;
     }
     setTitleError(undefined);
+    setSent(wanted);
     void start(
-      then(createTopic(wanted), (made) => value(made.topic)),
+      saveTitle(madeTopic, wanted),
       sheetShown(
         { host: hostWrite.hostName, sending: `Creating ${wanted}`, mayHaveHappened: 'The Topic may exist.', done: `Created ${wanted}`, failed: 'Could not create the Topic' },
         () => router.push({ pathname: '/topic-form', params: { hostId, draft: wanted } }),
@@ -67,15 +72,11 @@ export default function TopicFormScreen() {
   };
 
   const checkMade = () => {
-    const wanted = title.value.trim();
-    void check(then(listingRead, (listing, host) => {
-      const topic = emptyTopicTitled(listing, wanted);
-      return topic === undefined ? refuse(`${wanted} is not on ${host.displayName}. Save creates it.`) : value(topic);
-    })).then((topic) => opened(topic, wanted));
+    void check(checkTitle(madeTopic, sent)).then((topic) => opened(topic, sent));
   };
 
   const notices = noticesOf(
-    hostWriteNotice('topic-form-write', hostWrite, {
+    state.kind === 'failed' && hostWriteNotice('topic-form-write', hostWrite, {
       sending: `Creating ${title.value.trim()}`,
       mayHaveHappened: 'The Topic may exist.',
       onRetry: save,
@@ -87,6 +88,8 @@ export default function TopicFormScreen() {
     <View style={styles.fill}>
       <SheetWrite
         action={state}
+        edited={title.value.trim() !== sent}
+        onCheck={checkMade}
         title={'New Topic'}
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: 'Save', onPress: save }}
@@ -104,11 +107,11 @@ export default function TopicFormScreen() {
                 header={<SectionHeader palette={palette}>Title</SectionHeader>}
                 modifiers={[listRowBackground(palette.rowSurface)]}>
                 <TextField
-                  text={title}
+                  text={title} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
                   placeholder="Fix login"
-                  modifiers={[accessibilityLabel('Topic title'), disabled(locked)]}
+                  modifiers={[accessibilityLabel('Topic title')]}
                 />
-                <FieldError error={titleError} palette={palette} />
+                <FieldError reserved error={titleError} palette={palette} />
               </Section>
             </Form>
           </Host>

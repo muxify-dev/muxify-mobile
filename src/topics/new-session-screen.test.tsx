@@ -1,14 +1,15 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Button, TextField } from '@expo/ui/swift-ui';
+import { TextField } from '@expo/ui/swift-ui';
 
 import SessionFormScreen from '@/app/session-form';
 import { ExecDeadlineError } from '@/ssh/host-connections';
-import { noticeButton } from '@/test-support/notice';
-import { toolbarButton } from '@/test-support/toolbar';
+import { automaticCheck, finishStatus } from '@/test-support/sheet';
+import { toolbarSide } from '@/test-support/toolbar';
 import { TmuxError } from '@/tmux/tmux-error';
 
 const mockLoad = jest.fn();
+const mockRenameSession = jest.fn();
 const mockCreateSession = jest.fn();
 const mockListSessions = jest.fn();
 const mockOpen = jest.fn();
@@ -32,6 +33,7 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearan
 jest.mock('@/tmux/attach-context', () => ({ useOpenSession: () => mockOpen }));
 jest.mock('@/tmux/exec-runner', () => ({ execCommandRunner: () => ({}) }));
 jest.mock('@/tmux/tmux-client', () => ({ TmuxClient: class {
+  renameSession = mockRenameSession;
   createSession = mockCreateSession;
   listSessions = mockListSessions;
 } }));
@@ -41,17 +43,17 @@ jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({
 }) }));
 
 let renderer: ReactTestRenderer;
-const create_ = () => toolbarButton(renderer, 'Create');
+const create_ = () => toolbarSide(renderer, 'right');
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
-const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Dev Host' }] });
   mockOpen.mockResolvedValue(undefined);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => { await act(async () => renderer?.unmount()); jest.useRealTimers(); });
 
 async function mount(name: string) {
   await act(async () => { renderer = create(<SessionFormScreen />); });
@@ -63,6 +65,7 @@ it("puts tmux's refusal of the name under the name, and lets the user send again
   await mount('notes');
   await act(async () => { create_().props.onPress(); });
   expect(texts()).toContain('A Session with that name is already running on this Host.');
+  await finishStatus();
   expect(create_().props.disabled).toBe(false);
   expect(mockOpen).not.toHaveBeenCalled();
 });
@@ -71,11 +74,28 @@ it('checks a create the Host did not answer, then attaches to the Session it fin
   mockCreateSession.mockRejectedValueOnce(new ExecDeadlineError());
   await mount('notes');
   await act(async () => { create_().props.onPress(); });
-  expect(texts()).toContain('The Host did not answer in time. The Session may exist.');
+  expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
   expect(create_().props.disabled).toBe(true);
   mockListSessions.mockResolvedValueOnce([{ name: 'notes', windowCount: 1 }]);
-  await act(async () => { button('Check').props.onPress(); });
+  await automaticCheck();
   expect(mockCreateSession).toHaveBeenCalledTimes(1);
   expect(mockOpen).toHaveBeenCalledWith({ hostId: 'host', destination: { sessionName: 'notes', topic: null }, keyboard: 'up' });
   expect(mockDismiss).toHaveBeenCalledWith('/terminal');
+});
+
+it('keeps a name typed while creating and renames the same Session before Attach', async () => {
+  let finish!: () => void;
+  mockCreateSession.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+  await mount('notes');
+  await act(async () => { create_().props.onPress(); });
+  renderer.root.findByType(TextField).props.text.value = 'todo';
+  await act(async () => { finish(); });
+  await finishStatus();
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(create_().props.children).toBe('Save');
+  await act(async () => { create_().props.onPress(); });
+  await finishStatus();
+  expect(mockCreateSession).toHaveBeenCalledTimes(1);
+  expect(mockRenameSession).toHaveBeenCalledWith('notes', 'todo');
+  expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('todo');
 });

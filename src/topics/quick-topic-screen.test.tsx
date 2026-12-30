@@ -6,6 +6,7 @@ import NewTopicScreen from '@/app/new-topic';
 import type { KeyboardHandlers } from '@/keyboard/key-commands';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, OLDER_HOST, refused, snapshotPush, topicPush } from '@/test-support/fake-host-server';
+import { automaticCheck, finishStatus } from '@/test-support/sheet';
 import { toolbarButton, toolbarSide } from '@/test-support/toolbar';
 import { sessionPathRowsJson, type SessionPathRow } from '@/topics/session-paths';
 
@@ -27,7 +28,7 @@ jest.mock('@expo/ui/swift-ui', () => {
   const React = require('react');
   const through = ({ children }: { children?: React.ReactNode }) => children;
   return {
-    Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', ScrollView: 'ScrollView', ProgressView: 'ProgressView',
+    Picker: 'Picker', Button: 'Button', Form: 'Form', Host: 'Host', HStack: 'HStack', VStack: 'VStack', ScrollView: 'ScrollView', ProgressView: 'ProgressView',
     Section: 'Section', Text: 'Text', TextField: 'TextField', Image: 'Image', Spacer: 'Spacer',
     Menu: 'Menu',
     ContextMenu: Object.assign(through, { Items: through, Trigger: through }),
@@ -46,12 +47,13 @@ jest.mock('@/tmux/attach-context', () => ({ useOpenSession: () => mockOpen }));
 jest.mock('@/tmux/ssh-connection', () => {
   const exec = async (command: string) => ({ stdout: command.includes('$HOME') ? '/Users/me\n' : '', stderr: '', exitCode: 0 });
   const work = (_host: unknown, run: Function) => run({ exec });
-  return { appConnections: () => ({ read: work, write: work, onServer: mockServer.onServer }) };
+  return { appConnections: () => ({ read: work, write: work, listing: () => null, onServer: mockServer.onServer }) };
 });
 
 const path = (name: string, directory: string): SessionPathRow => ({ kind: 'session_path', name, label: name, directory, worktree: null, alsoIn: [], lastVisit: null });
 let renderer: ReactTestRenderer;
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Dev Host' }] });
   mockServer = fakeHostServer();
@@ -71,7 +73,7 @@ beforeEach(() => {
   mockOpen.mockResolvedValue(undefined);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => { await act(async () => renderer?.unmount()); jest.useRealTimers(); });
 
 /** The Topic each `add_session` went to, and its Request id. */
 const addTargets = () => mockServer.writes().filter((write) => 'add_session' in write.command).map(({ target, request }) => ({ target, request }));
@@ -91,6 +93,7 @@ async function mount(title: string) {
 async function toAddSession() {
   await mount('Quick topic');
   await act(async () => { pressReturn(); });
+  await finishStatus();
 }
 
 describe('the title step', () => {
@@ -108,6 +111,7 @@ describe('the title step', () => {
     await act(async () => { pressReturn(); });
 
     expect(mockCreate).toHaveBeenCalledWith({ title: 'Quick topic' });
+    await finishStatus();
     expect(toolbarSide(renderer, 'left').props.children).toBe('Add later');
     expect(folder('/work/muxify mobile')).toBeDefined();
     expect(folder('/work/api')).toBeDefined();
@@ -125,10 +129,12 @@ describe('the title step', () => {
     await mount('Quick topic');
     await act(async () => { toolbarButton(renderer, 'Create').props.onPress(); });
 
+    await finishStatus();
     expect(text()).toContain('The Config is locked.');
     expect(toolbarSide(renderer, 'left').props.children).toBe('Cancel');
 
     await act(async () => { button('Retry')!.props.onPress(); });
+    await finishStatus();
     expect(toolbarSide(renderer, 'left').props.children).toBe('Add later');
   });
 
@@ -136,10 +142,10 @@ describe('the title step', () => {
     mockCreate.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost());
     await mount('Quick topic');
     await act(async () => { pressReturn(); });
-    expect(text()).toContain('The Topic may exist.');
+    expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
 
     mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'made', label: 'Quick topic' }] });
-    await act(async () => { button('Check')!.props.onPress(); });
+    await automaticCheck();
     await act(async () => { folder('/work/api').props.onPress(); });
 
     expect(mockCreate).toHaveBeenCalledTimes(2);
@@ -163,6 +169,7 @@ describe('the Add a Session step', () => {
       keyboard: 'up',
     }));
     expect(mockVisit).toHaveBeenCalledWith({ folder: '/work/muxify mobile' });
+    await finishStatus();
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
   });
 
@@ -212,8 +219,8 @@ describe('the Add a Session step', () => {
     mockServer.pushes.topic = topicPush('new', 'Quick topic');
     await toAddSession();
     await act(async () => { folder('/work/api').props.onPress(); });
-    expect(text()).toContain('The Session may exist.');
-    await act(async () => { button('Check')!.props.onPress(); });
+    expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
+    await automaticCheck();
     await act(async () => { button('Retry')!.props.onPress(); });
 
     expect(mockAdd).toHaveBeenCalledTimes(3);
@@ -226,7 +233,7 @@ describe('the Add a Session step', () => {
     mockServer.pushes.topic = topicPush('new', 'Quick topic', [{ id: '$1', name: 'api/quick-topic' }]);
     await toAddSession();
     await act(async () => { folder('/work/api').props.onPress(); });
-    await act(async () => { button('Check')!.props.onPress(); });
+    await automaticCheck();
 
     expect(mockAdd).toHaveBeenCalledTimes(2);
     expect(mockOpen.mock.calls[0][0].destination.sessionName).toBe('api/quick-topic');
@@ -237,6 +244,7 @@ describe('the Add a Session step', () => {
     mockOpen.mockRejectedValueOnce(new Error('no route'));
     await toAddSession();
     await act(async () => { folder('/work/api').props.onPress(); });
+    await finishStatus();
     await act(async () => { noticeButton(renderer, 'Close')!.props.onPress(); });
 
     const retry = toolbarButton(renderer, 'Retry Attach');
@@ -245,6 +253,7 @@ describe('the Add a Session step', () => {
 
     expect(mockAdd).toHaveBeenCalledTimes(1);
     expect(mockOpen).toHaveBeenCalledTimes(2);
+    await finishStatus();
     expect(mockOpen.mock.calls[1]).toEqual(mockOpen.mock.calls[0]);
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
   });
@@ -255,10 +264,30 @@ describe('the Add a Session step', () => {
     await act(async () => { folder('/work/api').props.onPress(); });
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
 
+    await finishStatus();
     await act(async () => { button('Retry Attach')!.props.onPress(); });
 
     expect(mockAdd).toHaveBeenCalledTimes(1);
     expect(mockOpen).toHaveBeenCalledTimes(2);
+    await finishStatus();
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/terminal');
   });
+});
+
+it('keeps a newly selected Host while Check looks for the Topic on the original Host', async () => {
+  mockLoad.mockResolvedValue({ hosts: [{ id: 'host', displayName: 'Dev Host' }, { id: 'other', displayName: 'Other' }] });
+  mockCreate.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost());
+  const calls = jest.spyOn(mockServer, 'onServer');
+  await mount('First');
+  await act(async () => { pressReturn(); });
+  expect(mockCreate).toHaveBeenCalledTimes(2);
+  const picker = renderer.root.findByType('Picker' as never);
+  expect(picker.props.modifiers).not.toContainEqual({ name: 'disabled', value: true });
+  await act(async () => { picker.props.onSelectionChange('other'); });
+  mockServer.pushes.snapshot = snapshotPush({ topics: [{ id: 'made', label: 'First' }] });
+  await automaticCheck();
+  expect(calls.mock.calls.at(-1)?.[0]).toMatchObject({ id: 'host' });
+  expect(renderer.root.findByType('Picker' as never).props.selection).toBe('other');
+  expect(toolbarSide(renderer, 'right').props.children).toBe('Create');
+  expect(mockCreate).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,9 @@
 import { Stack } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { PlatformColor, Pressable, Text } from 'react-native';
 
-import { holds, type PendingAction } from '@/domain/pending-action';
+import type { PendingAction } from '@/domain/pending-action';
+import { saveButton } from '@/domain/save-button';
 import { useSettings } from '@/settings/settings-context';
 
 interface SheetButton {
@@ -9,15 +11,11 @@ interface SheetButton {
   onPress: () => void;
 }
 
-/**
- * A sheet whose form writes to the Host. You can always leave it (D2 B): Cancel
- * and swipe-down work while the write runs, and the write goes on in its Outbox
- * Lane, with its end as an Event once the sheet is gone. The one thing the write
- * holds is Save: while it runs or is unsure, Save is off, so a second tap sends
- * no second write (R6). A sheet gives its write here and sets none of this itself.
- */
-export function SheetWrite({ action, title, cancel, save, children }: {
+/** Save owns the status. The fields and Cancel stay available. */
+export function SheetWrite({ action, edited = false, onCheck, title, cancel, save, children }: {
   action: PendingAction<unknown>;
+  edited?: boolean;
+  onCheck?: () => void;
   title: string;
   cancel: SheetButton & { accessibilityLabel?: string };
   /** The right button. `disabled` adds to the write's lock what the form itself needs. Absent: the sheet has none. */
@@ -25,6 +23,18 @@ export function SheetWrite({ action, title, cancel, save, children }: {
   children: ReactNode;
 }) {
   const { palette } = useSettings();
+  const { says, enabled } = saveButton(action, edited);
+  const checked = useRef(false);
+  useLayoutEffect(() => {
+    if (says === 'saving') checked.current = false;
+    if (says === 'check' && !checked.current && onCheck) {
+      checked.current = true;
+      onCheck();
+    }
+  }, [says, onCheck]);
+  const label = { save: save?.label, saving: 'Saving…', 'try-again': 'Try again', check: 'Check', checking: 'Checking…' }[says];
+  const disabled = !enabled || (says === 'save' && save?.disabled === true);
+  const color = !enabled ? PlatformColor('systemOrange') : says === 'save' ? palette.controlAccent : palette.destructive;
   return (
     <>
       <Stack.Screen options={{ title }} />
@@ -38,9 +48,16 @@ export function SheetWrite({ action, title, cancel, save, children }: {
       </Stack.Toolbar>
       {save ? (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button variant="done" tintColor={palette.controlAccent} disabled={holds(action) || save.disabled === true} onPress={save.onPress}>
-            {save.label}
-          </Stack.Toolbar.Button>
+          <Stack.Toolbar.View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              style={{ width: save.label.length > 10 ? 136 : 104, height: 44, alignItems: 'center', justifyContent: 'center', opacity: enabled && disabled ? 0.4 : 1 }}
+              disabled={disabled}
+              onPress={says === 'check' ? onCheck : save.onPress}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ color, fontSize: 17, fontWeight: '600' }}>{label}</Text>
+            </Pressable>
+          </Stack.Toolbar.View>
         </Stack.Toolbar>
       ) : null}
       {children}

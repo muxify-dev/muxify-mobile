@@ -204,6 +204,11 @@ save_without_waiting() {
   agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   agent-device wait stable 500 8000 >/dev/null
+  if [ "$2" = left-b ]; then
+    agent-device press 'label="return" role=key' >/dev/null || fail "could not finish typing"
+    agent-device wait absent 'label="space"' 5000 >/dev/null || fail "keyboard still open"
+    agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
+  fi
   hold_link
   agent-device press 'label="Save"' >/dev/null || fail "no Save on the name sheet"
 }
@@ -222,8 +227,23 @@ echo "ok: Cancel leaves a sheet whose write runs"
 
 menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
 save_without_waiting "Session name" "left-b"
-agent-device swipe 200 200 200 700 >/dev/null 2>&1
+agent-device wait 'role=button label="Saving…"' 8000 >/dev/null || fail "the rename is not pending"
+# Start at the grabber of the sheet after the keyboard has gone.
+grabber=$(agent-device snapshot --json | python3 -c '
+import json, sys
+nodes = json.load(sys.stdin)["data"]["nodes"]
+r = next(n["rect"] for n in nodes if n.get("label") == "Sheet Grabber")
+print(round(r["x"] + r["width"]/2), round(r["y"] + r["height"]/2), round(nodes[0]["rect"]["height"] - 45))
+') || fail "no sheet grabber"
+read -r x y bottom <<<"$grabber"
+# Follow the sheet through the drag instead of giving it a short flick.
+distance=$((bottom - y))
+[ "$distance" -gt 100 ] || fail "the grabber is outside the sheet"
+agent-device gesture pan "$x" "$y" 0 "$distance" 400 >/dev/null || fail "could not drag the grabber"
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
+# The sheet can leave the accessibility tree before its dismissal finishes.
+agent-device wait 'label="Home view"' 5000 >/dev/null || fail "Home did not return"
+agent-device wait stable 500 5000 >/dev/null || fail "the dismissal did not finish"
 release_link
 # The newest Event shows first, over the one of the first rename.
 agent-device wait 'label="Renamed to left-b"' 40000 >/dev/null || fail "Home shows no Event for the rename after the swipe"

@@ -6,6 +6,7 @@ import {
   capturePanesCommand,
   burnSeqCommand,
   createSessionCommand,
+  renameSessionCommand,
   deliverCommands,
   guardsLateLines,
   hostCommand,
@@ -217,6 +218,10 @@ export class TmuxClient {
    */
   async createSession(name: string): Promise<void> {
     await this.mustRun('create Session', createSessionCommand(name));
+  }
+
+  async renameSession(previous: string, name: string): Promise<void> {
+    await this.mustRun('rename Session', renameSessionCommand(previous, name));
   }
 
   /** The Windows of a Session. A Session that has vanished reads as none. */

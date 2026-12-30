@@ -5,7 +5,8 @@ import { Button, TextField } from '@expo/ui/swift-ui';
 import RenameScreen, { type RenameParams } from '@/app/rename';
 import { noticeButton } from '@/test-support/notice';
 import { fakeHostServer, lost, refused, snapshotPush } from '@/test-support/fake-host-server';
-import { toolbarButton } from '@/test-support/toolbar';
+import { automaticCheck, finishStatus } from '@/test-support/sheet';
+import { toolbarSide } from '@/test-support/toolbar';
 
 let mockServer = fakeHostServer();
 let mockParams: RenameParams = { hostId: 'host', kind: 'session', id: '$1', name: 'api' };
@@ -32,18 +33,19 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({ appearan
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({ onServer: mockServer.onServer }) }));
 
 let renderer: ReactTestRenderer;
-const save = () => toolbarButton(renderer, 'Save');
+const save = () => toolbarSide(renderer, 'right');
 const texts = () => renderer.root.findAllByType('Text' as never).map((node) => node.props.children).join('\n');
 const button = (label: string) => renderer.root.findAllByType(Button).find((node) => node.props.label === label) ?? noticeButton(renderer, label)!;
 const field = () => renderer.root.findByType(TextField);
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   mockServer = fakeHostServer();
   mockParams = { hostId: 'host', kind: 'session', id: '$1', name: 'api' };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(async () => { await act(async () => renderer?.unmount()); });
+afterEach(async () => { await act(async () => renderer?.unmount()); jest.useRealTimers(); });
 
 async function mount() {
   await act(async () => { renderer = create(<RenameScreen />); });
@@ -58,6 +60,7 @@ it('renames a Session as one Host Write on the Session, with its Request id, and
     { version: 2, command: { rename_session: { name: 'web' } }, target: { session: '$1' }, request: expect.any(String) },
   ]);
   expect(mockServer.requests).toHaveLength(1);
+  await finishStatus();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -85,6 +88,7 @@ it("sends nothing for an empty name or the same one, and shows the Host's refusa
   mockServer.answer = () => { throw refused('A Session name cannot have a dot.', 'session_name_invalid'); };
   field().props.text.value = 'a.b';
   await act(async () => { save().props.onPress(); });
+  await finishStatus();
   expect(texts()).toContain('A Session name cannot have a dot.');
   expect(button('Retry')).toBeDefined();
   expect(mockBack).not.toHaveBeenCalled();
@@ -95,19 +99,34 @@ it('checks a rename the Host did not answer in the pushed Listing, and closes wh
   await mount();
   field().props.text.value = 'web';
   await act(async () => { save().props.onPress(); });
-  expect(texts()).toContain('The Session may have its new name.');
+  expect(toolbarSide(renderer, 'right').props.children).toBe('Saving…');
   expect(save().props.disabled).toBe(true);
   const [first, again] = mockServer.writes();
   expect(again!.request).toBe(first!.request);
 
   mockServer.pushes.snapshot = snapshotPush({ sessions: [{ id: '$1', name: 'api' }] });
-  await act(async () => { button('Check').props.onPress(); });
+  await automaticCheck();
   expect(texts()).toContain('Dev Host has the old name. Save sends the new one.');
   expect(mockBack).not.toHaveBeenCalled();
 
   mockServer.answer = () => { throw lost(); };
   await act(async () => { save().props.onPress(); });
   mockServer.pushes.snapshot = snapshotPush({ sessions: [{ id: '$1', name: 'web+2' }] });
-  await act(async () => { button('Check').props.onPress(); });
+  await automaticCheck();
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+it('renames back to the original name if the user restored it while saving', async () => {
+  await mount();
+  field().props.text.value = 'web';
+  await act(async () => { save().props.onPress(); });
+  field().props.text.value = 'api';
+  await finishStatus();
+  expect(mockBack).not.toHaveBeenCalled();
+  await act(async () => { save().props.onPress(); });
+  await finishStatus();
+  expect(mockServer.writes().map((w) => w.command)).toEqual([
+    { rename_session: { name: 'web' } }, { rename_session: { name: 'api' } },
+  ]);
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

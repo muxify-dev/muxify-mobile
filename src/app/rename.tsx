@@ -7,7 +7,6 @@ import {
   accessibilityLabel,
   autocorrectionDisabled,
   background,
-  disabled,
   environment,
   font,
   foregroundColor,
@@ -23,7 +22,8 @@ import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import { SectionHeader } from '@/components/section-header';
-import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown } from '@/hooks/use-host-write';
+import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { useSettings } from '@/settings/settings-context';
 import type { SessionId } from '@/topics/environment';
 import { refuse, then, value } from '@/topics/ask';
@@ -43,51 +43,58 @@ export default function RenameScreen() {
   const router = useRouter();
   const { hostId, kind, id, name: was, draft } = useLocalSearchParams<RenameParams>();
   const { appearance, palette } = useSettings();
-  const hostWrite = useHostWrite(hostId);
+  const hostWrite = useSheetWrite(hostId);
   const { state, start, check } = hostWrite;
   const locked = holds(state);
   const what = kind === 'window' ? 'Window' : 'Session';
 
   const name = useNativeState(draft ?? was ?? '');
+  const [saved, setSaved] = useState(was);
+  const [sent, setSent] = useState(was);
   const [nameError, setNameError] = useState<string | undefined>();
   const wanted = () => name.value.trim();
-  const finished = (done: true | undefined) => { if (done) router.back(); };
+  const finished = (typed: string) => (done: true | undefined) => {
+    if (!done) return;
+    setSaved(typed);
+    if (wanted() === typed) router.back();
+  };
 
   const save = () => {
-    if (locked) return;
+    if (locked || hostWrite.busy()) return;
     const typed = wanted();
     if (typed === '') {
       setNameError(`Give the ${what} a name.`);
       return;
     }
     setNameError(undefined);
-    if (typed === was) {
+    if (typed === saved) {
       router.back();
       return;
     }
     const order: TmuxOrder = kind === 'window'
       ? { kind: 'rename-window', window: id, name: typed }
       : { kind: 'rename-session', session: id as SessionId, name: typed };
+    setSent(typed);
     void start(tmuxOrder(order), sheetShown(
       { host: hostWrite.hostName, sending: `Renaming ${was}`, mayHaveHappened: `The ${what} may have its new name.`, done: `Renamed to ${typed}`, failed: `Could not rename` },
       () => router.push({ pathname: '/rename', params: { hostId, kind, id, name: was ?? '', draft: typed } }),
-    )).then(finished);
+    )).then(finished(typed));
   };
 
   // The Listing as the Host Server pushes it now: the Session or Window with its new name, or still with the old one.
   const checkRenamed = () => {
-    const typed = wanted();
+    const typed = sent;
     void check(then(listingRead, (snapshot, host) => {
       const now = kind === 'window'
         ? snapshot.sessions.flatMap((session) => session.windows ?? []).find((window) => window.id === id)?.name
         : snapshot.sessions.find((session) => session.id === id)?.name;
       if (now === undefined) return refuse(`The ${what} is no longer on ${host.displayName}.`);
-      const renamed = kind === 'window' ? now === typed : now !== was;
+      const renamed = kind === 'window' ? now === typed : now !== saved;
       return renamed ? value(true as const) : refuse(`${host.displayName} has the old name. Save sends the new one.`);
-    })).then(finished);
+    })).then(finished(typed));
   };
 
-  const notices = noticesOf(hostWriteNotice('rename-write', hostWrite, {
+  const notices = noticesOf(state.kind === 'failed' && hostWriteNotice('rename-write', hostWrite, {
     sending: `Renaming ${was}`,
     mayHaveHappened: `The ${what} may have its new name.`,
     onRetry: save,
@@ -98,6 +105,8 @@ export default function RenameScreen() {
     <View style={styles.fill}>
       <SheetWrite
         action={state}
+        edited={wanted() !== sent}
+        onCheck={checkRenamed}
         title={`Rename ${what}`}
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
         save={{ label: 'Save', onPress: save }}
@@ -122,16 +131,15 @@ export default function RenameScreen() {
                 }
                 modifiers={[listRowBackground(palette.rowSurface)]}>
                 <TextField
-                  text={name}
+                  text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
                   modifiers={[
                     font({ textStyle: 'body', design: 'monospaced' }),
                     textInputAutocapitalization('never'),
                     autocorrectionDisabled(),
                     accessibilityLabel(`${what} name`),
-                    disabled(locked),
                   ]}
                 />
-                <FieldError error={nameError} palette={palette} />
+                <FieldError reserved error={nameError} palette={palette} />
               </Section>
             </Form>
           </Host>

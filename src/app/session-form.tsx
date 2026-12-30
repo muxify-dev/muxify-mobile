@@ -8,7 +8,6 @@ import {
   autocorrectionDisabled,
   background,
   environment,
-  disabled,
   font,
   foregroundColor,
   listRowBackground,
@@ -23,7 +22,8 @@ import { SheetWrite } from '@/components/sheet-write';
 import { holds } from '@/domain/pending-action';
 import { hostWriteNotice, noticesOf } from '@/domain/screen-notice';
 import type { Appearance } from '@/constants/app-theme';
-import { sheetShown, useHostWrite } from '@/hooks/use-host-write';
+import { sheetShown } from '@/hooks/use-host-write';
+import { useSheetWrite } from '@/hooks/use-sheet-write';
 import { readFailed } from '@/ssh/host-call';
 import { local, readAsk, refuse, then, unsure, value, type Stop } from '@/topics/ask';
 import { useSettings } from '@/settings/settings-context';
@@ -46,10 +46,11 @@ export default function SessionFormScreen() {
   const openSession = useOpenSession();
   const { hostId, draft } = useLocalSearchParams<{ hostId: string; /** The name that was sent and refused, from Edit again. */ draft?: string }>();
   const { appearance, palette } = useSettings();
-  const hostWrite = useHostWrite(hostId);
+  const hostWrite = useSheetWrite(hostId);
   const { write, state, start, check } = hostWrite;
   const locked = holds(state);
-  /** The Session this sheet made: a later tap attaches to it and sends no second write. */
+  const [sent, setSent] = useState('');
+  // A later tap opens this Session, renaming it first if its name changed.
   const [made, setMade] = useState<string | null>(null);
   // The name of a create that got no answer. tmux has no Request id, so a
   // "duplicate session" for this name can be the Session of that create.
@@ -61,20 +62,21 @@ export default function SessionFormScreen() {
   const attach = (session: string) => local('attaching', async ({ gone }) => {
     setMade(session);
     // A sheet that you left opens nothing: its end is an Event.
-    if (gone()) return true as const;
+    if (gone() || name.value.trim() !== session) return true as const;
     await openSession({ hostId, destination: { sessionName: session, topic: null }, keyboard: 'up' });
     return true as const;
   });
-  const opened = (done: true | undefined) => { if (done) router.dismissTo('/terminal'); };
+  const opened = (session: string) => (done: true | undefined) => { if (done && name.value.trim() === session) router.dismissTo('/terminal'); };
 
   const create = () => {
-    if (locked) return;
-    const wanted = made ?? name.value.trim();
+    if (locked || hostWrite.busy()) return;
+    const wanted = name.value.trim();
     if (wanted === '') {
       setNameError('Give the Session a name.');
       return;
     }
     setNameError(undefined);
+    setSent(wanted);
     // tmux has no Request id and the create is not an Outbox Change: a Sessions-only Host has no Host Server.
     const create = local('connecting', async ({ host, step }): Promise<true | Stop> => {
       if (!host) return refuse('This Host is no longer saved.');
@@ -83,7 +85,9 @@ export default function SessionFormScreen() {
           step('sending');
           // Loud when the name is taken, rather than silently handing back
           // someone else's Session — see createSessionCommand.
-          await new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath)).createSession(wanted);
+          const client = new TmuxClient(execCommandRunner(transport, host.tmuxExecutablePath));
+          if (made) await client.renameSession(made, wanted);
+          else await client.createSession(wanted);
         });
       } catch (caught) {
         if (caught instanceof WriteOutcomeUnknown) {
@@ -91,7 +95,7 @@ export default function SessionFormScreen() {
           return unsure(caught.message);
         }
         if (!(caught instanceof TmuxError)) throw caught;
-        if (unanswered.name === wanted && isDuplicateSession(caught)) {
+        if (!made && unanswered.name === wanted && isDuplicateSession(caught)) {
           setMade(wanted);
           return refuse('The Host has a Session with this name. It can be the one that you made. Retry Attach opens it.');
         }
@@ -100,14 +104,14 @@ export default function SessionFormScreen() {
       }
       return true as const;
     });
-    void start(then(made ? value(true as const) : create, () => attach(wanted)), sheetShown(
+    void start(then(made === wanted ? value(true as const) : create, () => attach(wanted)), sheetShown(
       { host: hostWrite.hostName, sending: `Creating ${wanted}`, attaching: `Opening ${wanted}`, mayHaveHappened: 'The Session may exist.', done: `Created ${wanted}`, failed: 'Could not create the Session' },
       () => router.push({ pathname: '/session-form', params: { hostId, draft: wanted } }),
-    )).then(opened);
+    )).then(opened(wanted));
   };
 
   const checkMade = () => {
-    const wanted = name.value.trim();
+    const wanted = sent;
     // A Sessions-only Host has no Host Server, so this read goes straight to tmux.
     const listed = readAsk<{ name: string }[]>(async (host) => {
       try {
@@ -119,11 +123,11 @@ export default function SessionFormScreen() {
     });
     void check(then(listed, (sessions, host) => sessions.some((session) => session.name === wanted)
       ? attach(wanted)
-      : refuse(`${wanted} is not on ${host.displayName}. Create makes it.`))).then(opened);
+      : refuse(`${wanted} is not on ${host.displayName}. Create makes it.`))).then(opened(wanted));
   };
 
   const notices = noticesOf(
-    hostWriteNotice('session-write', hostWrite, {
+    state.kind === 'failed' && hostWriteNotice('session-write', hostWrite, {
       sending: `Creating ${name.value.trim()}`,
       attaching: `Opening ${name.value.trim()}`,
       mayHaveHappened: 'The Session may exist.',
@@ -137,9 +141,11 @@ export default function SessionFormScreen() {
     <View style={styles.fill}>
       <SheetWrite
         action={state}
+        edited={name.value.trim() !== sent}
+        onCheck={checkMade}
         title={'New Session'}
         cancel={{ label: 'Cancel', onPress: () => router.back() }}
-        save={{ label: made ? 'Retry Attach' : 'Create', onPress: create }}
+        save={{ label: !made ? 'Create' : made === name.value.trim() ? 'Retry Attach' : 'Save', onPress: create }}
       >
         <NoticeLayer notices={notices}>
           <Host style={styles.fill} matchContents={false}>
@@ -160,17 +166,16 @@ export default function SessionFormScreen() {
                 }
                 modifiers={[listRowBackground(palette.rowSurface)]}>
                 <TextField
-                  text={name}
+                  text={name} onTextChange={() => { if (state.kind === 'failed') hostWrite.dismiss(); }}
                   placeholder="notes"
                   modifiers={[
                     font({ textStyle: 'body', design: 'monospaced' }),
                     textInputAutocapitalization('never'),
                     autocorrectionDisabled(),
                     accessibilityLabel('Session name'),
-                    disabled(locked || made !== null),
                   ]}
                 />
-                <FieldError error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
+                <FieldError reserved error={nameError ?? (write.kind === 'failed' ? write.fields?.name : undefined)} palette={palette} />
               </Section>
             </Form>
           </Host>
