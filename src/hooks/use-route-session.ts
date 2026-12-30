@@ -181,12 +181,9 @@ export function useLaunchDeadline(until: string | undefined, ready: boolean, hos
   const router = useRouter();
   const [deadline, setDeadline] = useState(() => Number(until) || null);
   const launching = deadline !== null && !ready;
+  if (deadline !== null && ready) setDeadline(null);
   useEffect(() => {
-    if (deadline === null) return;
-    if (!launching) {
-      setDeadline(null);
-      return;
-    }
+    if (!launching || deadline === null) return;
     const timer = systemClock.after(Math.max(0, deadline - systemClock.now()), () => {
       if (navigation.isFocused()) router.dismissTo({ pathname: '/', params: {
         toHost: hostId, openingTopic: opening.topicId ?? '', openingSession: opening.session,
