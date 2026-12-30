@@ -21,8 +21,8 @@ function shape(cover: Cover): string {
     }
     case 'content':
       switch (cover.says.kind) {
-        case 'wait':
-          return `content, Wait ${cover.says.label}`;
+        case 'busy':
+          return `content, busy ${cover.says.label}`;
         case 'failure':
           return `content, failure ${cover.says.failure.title} [${cover.says.failure.actions.join(', ')}]`;
         case 'none':

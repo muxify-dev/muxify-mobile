@@ -108,6 +108,7 @@ menu() {
   [[ "$1" == "Session "* ]] && role="role=button "
   agent-device longpress "${role}label=\"$1\"" 1000 >/dev/null
   agent-device wait "role=button label=\"$3\"" 5000 >/dev/null || fail "no $3 in the menu of $1"
+  agent-device wait stable 300 5000 >/dev/null || fail "menu did not settle"
   items=$(menu_items "Rename Session…|Move to Topic…|Remove from Topic|Kill Session…|Rename Window…|Close Window…|Mark as Read|Mark as Unread")
   [ "$items" = "$2" ] || fail "the menu of $1 is '$items', not '$2'"
   agent-device press "role=button label=\"$3\"" --settle >/dev/null
@@ -205,7 +206,10 @@ save_without_waiting() {
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
   agent-device wait stable 500 8000 >/dev/null
   if [ "$2" = left-b ]; then
-    agent-device press 'label="return" role=key' >/dev/null || fail "could not finish typing"
+    # The field can keep focus with the software keyboard already down.
+    if agent-device is visible 'label="space" role=key' >/dev/null 2>&1; then
+      agent-device press 'label="return" role=key' >/dev/null || fail "could not finish typing"
+    fi
     agent-device wait absent 'label="space"' 5000 >/dev/null || fail "keyboard still open"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
   fi

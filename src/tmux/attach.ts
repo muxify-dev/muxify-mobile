@@ -1723,7 +1723,7 @@ export function openAttach(options: AttachOptions): Attach {
     // for, and a reconnect must not be held up by a socket that will not shut.
     void teardown(keepSSH);
     stopWatching();
-    // The Link Watch decides: a retry in silence, a Wait, or the end of the tries with the reason (R9).
+    // The Link Watch decides when to retry and when to report the loss.
     // A Connection that never opened has no link to watch.
     const watched = everConnected && !closed;
     if (watched) link = onEnd(link, reason, clock.now(), Math.random());
@@ -1738,7 +1738,7 @@ export function openAttach(options: AttachOptions): Attach {
     if (tryAt === null && !suspended) cancelPick();
     change({ phase: waiting ? { kind: after } : { kind: 'disconnected', reason }, link, ...noTrouble() });
     if (!waiting || tryAt === null) return;
-    // The screen draws again when the Grace Time ends, so a link still lost shows its Wait.
+    // The screen draws again when the Grace Time ends, so the title can report a lost link.
     const graceEnd = graceEndsAt(link);
     if (graceEnd !== null) graceTimer = clock.after(Math.max(0, graceEnd - clock.now()), () => {
       graceTimer = null;

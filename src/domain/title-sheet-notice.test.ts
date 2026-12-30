@@ -9,7 +9,7 @@ describe('the Title Sheet notice', () => {
       .toEqual({ kind: 'read', text: 'mac did not accept the Identity. No key matched.', retry: 'host' });
   });
 
-  it('is nothing for a lost link that a retry can mend: that is the Link Watch\'s Wait, and no Blocker (R10)', () => {
+  it('lets the Link Watch report a lost link once for all reads', () => {
     expect(titleSheetNotice({ actionError: undefined, problem: unreachable, hostName: 'mac', topic: { kind: 'failed', error: 'Topics are unavailable on this Host: no Host Server runs on its Connection.', last: null } }))
       .toBeNull();
   });

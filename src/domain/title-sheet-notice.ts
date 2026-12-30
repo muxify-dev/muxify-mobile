@@ -24,8 +24,7 @@ export interface ActError {
  *
  * An act the user started in the sheet comes first, because it answers the
  * last tap. Then the Host Problem, which also stands for every read that met
- * it, when the Host refused: a lost link that a retry can mend is the Link
- * Watch's Wait, not a Blocker (R9, R10). Last a Topic read that the Host refused.
+ * it. A Topic refusal comes last.
  */
 export function titleSheetNotice({
   actionError,
@@ -39,7 +38,7 @@ export function titleSheetNotice({
   topic: TopicView | undefined;
 }): TitleSheetNotice | null {
   if (actionError !== undefined) return { kind: 'act', text: actionError.message, at: actionError.at };
-  // The Wait of the Link Watch stands for every read that met a lost link, so a Topic read that failed with it says nothing.
+  // The Link Watch reports a lost link once for all affected reads.
   if (problem !== null && retries(problem)) return null;
   if (problem !== null) {
     const { title, detail } = hostProblemWords(problem, hostName);

@@ -6,9 +6,8 @@
  *
  * A link that is lost goes through four states. `suspect` retries in silence
  * for the Grace Time, so a drop shorter than it shows nothing. `down` is
- * still retried, and says so with a small Wait. `refused` is an ending that a
- * retry cannot fix, and it is the only one that stops the retries and shows
- * a Blocker (which the Cover words, with its reason).
+ * retried while the title reports the Outage. A refusal stops automatic
+ * retries. The user can read the failure and choose what to do.
  */
 import type { OutageWait } from '@/domain/outage';
 import type { InlineNotice } from '@/domain/inline-notice';

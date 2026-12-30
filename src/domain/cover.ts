@@ -116,7 +116,7 @@ export type ContentSays =
   | { kind: 'none' }
   /** The link is being tried again. Its notice, if any, is the Link Watch's (R9), not the Cover's. */
   | { kind: 'link' }
-  | { kind: 'wait'; label: string }
+  | { kind: 'busy'; label: string }
   | { kind: 'failure'; failure: Failure };
 
 export interface CoverFacts {
@@ -180,7 +180,7 @@ export function coverOf({ missing, lookup, attach, place }: CoverFacts): Cover {
       }
       const label = WAIT_LABELS[typing.for];
       return paintedOnce
-        ? { kind: 'content', says: { kind: 'wait', label } }
+        ? { kind: 'content', says: { kind: 'busy', label } }
         : screen(title(label), marks(steps, at, false), null);
     }
     case 'stopped': {

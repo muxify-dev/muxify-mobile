@@ -38,7 +38,7 @@ function outage(backAt: number, reason = lost, actionWaits = false) {
 }
 
 describe('the Link Watch', () => {
-  it('says nothing for a drop shorter than the Grace Time, and a Wait after it', () => {
+  it('says nothing for a drop shorter than the Grace Time, and a status after it', () => {
     const table: [outageMs: number, firstNoticeAt: number | null][] = [
       [3_000, null],
       [6_000, null],
@@ -92,14 +92,14 @@ describe('the Link Watch', () => {
     expect(linkNotice(refused, 60_000, true, ask)).toBeNull();
   });
 
-  it('shows a Wait at once for an action that waits, inside the Grace Time, and nothing when the link is up', () => {
+  it('shows progress at once for an action that waits, inside the Grace Time, and nothing when the link is up', () => {
     const suspect = onEnd(UP, unreachable, 0);
     expect(linkNotice(suspect, 1_000, false, ask)).toBeNull();
     expect(linkNotice(suspect, 1_000, true, ask)).toMatchObject({ kind: 'busy', text: 'Reconnecting' });
     expect(linkNotice(UP, 1_000, true, ask)).toBeNull();
   });
 
-  it('counts its Wait from the loss of the link, also after Try now', () => {
+  it('counts the Outage from the loss of the link, also after Try now', () => {
     const down = onEnd(onEnd(UP, lost, 100), lost, 12_000);
     expect(linkNotice(down, 12_000, false, ask)).toMatchObject({ kind: 'busy', since: 100 });
     expect(linkNotice(retryNow(down, 15_000), 15_000, false, ask)).toMatchObject({ kind: 'busy', since: 100 });
