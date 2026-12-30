@@ -1,12 +1,12 @@
 let before = try Screen("before")
 let row = before.frame("Topic One")
-let names = CommandLine.arguments[2] == "1" ? ["reading", "after"] : ["reading", "failed", "retry", "after"]
+let names = CommandLine.arguments[2] == "1" ? ["reading", "after"] : ["reading", "slow", "failed", "retry", "after"]
 for name in names {
     let screen = try Screen(name)
     guard row == screen.frame("Topic One") else { fail("Topic One moved during " + name) }
     if name == "after" { continue }
     let failure = name == "failed"
-    let words = screen.frame(failure ? "Not updated · Try again" : "Searching…")
+    let words = screen.frame(failure ? "Not updated · Try again" : name == "slow" ? "Still searching…" : "Searching…")
     guard words.maxY <= row.minY + 1, words.minX >= screen.frame("Go to on Dev Host").maxX else {
         fail("the status overlaps the Host name or the first row in " + name)
     }

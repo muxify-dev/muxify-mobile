@@ -561,6 +561,8 @@ describe('Go to on a Host that ranks the list', () => {
     it('offers Try again for a failed read, and shows at once that it tries again', async () => {
       await type('x');
       await act(async () => { jest.advanceTimersByTime(150); });
+      await act(async () => { jest.advanceTimersByTime(8000); });
+      expect(texts()).toContain('Still searching…');
       await act(async () => { waiting.x!.fail(refused('The Config is broken.', 'config_invalid')); });
       expect(noticeButton(renderer, 'Try again')).toBeFalsy();
       const retry = row('Not updated · Try again').props.onPress;
@@ -740,7 +742,7 @@ describe('Go to while the Host reads the folders', () => {
     await act(async () => { jest.advanceTimersByTime(150); });
     expect(await readingShown()).toBe(true);
     await act(async () => { jest.advanceTimersByTime(7350); });
-    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Still trying…');
+    expect(shownRoot().findAllByType('Text' as never).map((node) => node.props.children)).toContain('Still searching…');
     expect(goToLines()).toEqual([]);
     expect(renderer.root.findAllByType('Text' as never).filter((node) => node.props.children === 'Nothing matches.')).toEqual([]);
   });

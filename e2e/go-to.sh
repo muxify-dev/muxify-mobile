@@ -287,7 +287,9 @@ capture reading
 if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
   release_link
 else
-  agent-device wait 'label="Not updated · Try again"' 16000 >/dev/null || fail "no retry after the lost answer"
+  agent-device wait 'label="Still searching…"' 10000 >/dev/null || fail "no eight-second search status"
+  capture slow
+  agent-device wait 'label="Not updated · Try again"' 5000 >/dev/null || fail "no retry after the lost answer"
   capture failed
   link_fault off go-to.no-answer || exit 1
   link_fault on go-to.slow '{"waitMs":6000}' || exit 1
