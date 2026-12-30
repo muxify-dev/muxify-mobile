@@ -542,7 +542,8 @@ export function useTitleSheet({ attach, state, hostId, onOpenTab, onMoved, befor
   }, [hostId, holder, router, openSessionsOnly]);
   const pickTitleRow = useCallback((pick: TitlePick) => chooseFromSheet(pick, true), [chooseFromSheet]);
 
-  const { busy: retrying, start: startRetry } = usePendingAction<void>('chooser-retry', 'one-at-a-time');
+  const { write: retry, start: startRetry } = usePendingAction<void>('chooser-retry', 'one-at-a-time');
+  const retrying = retry.kind === 'running';
   const [slowRetry, setSlowRetry] = useState(false);
   const tryHostAgain = useCallback(() => {
     void startRetry(local('attaching', async () => {
