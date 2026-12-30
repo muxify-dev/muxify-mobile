@@ -261,7 +261,7 @@ trap '[ -z "$RELAY" ] || kill "$RELAY" 2>/dev/null' EXIT
 DEVICE=${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:?}}
 xcrun simctl terminate "$DEVICE" "$APP" >/dev/null 2>&1
 DATA=$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents
-slow_link
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then slow_link; fi
 evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/go-to.failure}
 SHOTS=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
 mkdir -p "$SHOTS" || exit 1
@@ -276,11 +276,19 @@ agent-device wait 'label="Topic One"' 15000 >/dev/null || fail "no Topic One"
 agent-device wait absent 'label="Reading Go to…"' 15000 >/dev/null || fail "first read did not end"
 agent-device wait stable 500 8000 >/dev/null || fail "the keyboard did not settle"
 capture before
-hold_link
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+  hold_link
+else
+  link_fault on go-to.slow '{"waitMs":6000}' || exit 1
+fi
 agent-device type One >/dev/null || fail "could not type in Go to"
 agent-device wait 'label="Reading Go to…"' 5000 >/dev/null || fail "no read in the header"
 capture reading
-release_link
+if [ "${MUXIFY_E2E_REAL_SSH:-0}" = 1 ]; then
+  release_link
+else
+  link_fault off go-to.slow || exit 1
+fi
 agent-device wait absent 'label="Reading Go to…"' 15000 >/dev/null || fail "the read did not end"
 agent-device wait stable 500 8000 >/dev/null || fail "the answer did not settle"
 capture after
