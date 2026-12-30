@@ -230,7 +230,7 @@ agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press "role=button label=\"Topic $OTHER\"" >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic pick did not go to the Terminal Screen"
 agent-device is text 'id="topic-title"' "$OTHER" >/dev/null 2>&1 || fail "the Topic pick did not open $OTHER"
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Topic pick"
+agent-device is exists "role=text text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Topic pick"
 echo "     $OTHER on the Terminal Screen"
 
 echo "3/7  $TOPIC opened again has its page on top, in the Window the phone was in"
@@ -296,7 +296,7 @@ agent-device wait 'label="second"' 15000 >/dev/null 2>&1 || fail "the Web View's
 agent-device wait stable 500 8000 >/dev/null 2>&1
 agent-device press 'label="second"' >/dev/null 2>&1
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Window pick did not go to the Terminal Screen"
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Window pick"
+agent-device is exists "role=text text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Web View is still on top after the Window pick"
 wait_until 10 "the terminal to size Window 1" phone_sized 1 \
   || fail "Window 1 is still $MAC_SIZE with the Terminal Screen shown"
 back_to_home
@@ -304,7 +304,7 @@ open_topic "$TOPIC"
 # The Window is already the picked one, so only time shows that no restore moves it.
 # absence: the forgotten page over the terminal, and a move off Window 1
 sleep 3
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened its page again after a Window pick"
+agent-device is exists "role=text text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened its page again after a Window pick"
 in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
@@ -314,11 +314,11 @@ press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
 agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "the Tab did not report the close"
-agent-device is visible "text=\"$MARKER\"" >/dev/null || fail "closing the Tab removed the page"
+agent-device is visible "role=text text=\"$MARKER\"" >/dev/null || fail "closing the Tab removed the page"
 back_to_home
 open_topic "$TOPIC"
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic did not open on its Pane"
-agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened the page of a closed Tab"
+agent-device is exists "role=text text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened the page of a closed Tab"
 echo "     the page until Back and the Pane in the Topic opened again"
 
 agent-device close >/dev/null 2>&1
