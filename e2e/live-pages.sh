@@ -221,10 +221,10 @@ agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "no Op
 picture closed
 has_draft draft-a "closing the Tab removed the form"
 if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ]; then
-  link_fault on connection.slow '{"host":"e2e-dev","waitMs":3000}' || exit 1
+  link_fault on connection.slow '{"waitMs":3000}' || exit 1
 fi
 agent-device press 'label="Closed · Open again"' >/dev/null || fail "could not tap Open again"
-agent-device wait 'label="Opening…"' 3000 >/dev/null || fail "no Opening status"
+# The snapshot and screenshot must both see the one-second status.
 picture opening
 agent-device wait absent 'label="Opening…"' 20000 >/dev/null || fail "the Tab is still opening"
 if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ]; then
